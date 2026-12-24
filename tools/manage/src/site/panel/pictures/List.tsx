@@ -198,13 +198,13 @@ const Line = memo(
         {full ? (
           <>
             <td className="pw-c-tags">
-              <TagsBox picture={p} name={name} groups={["what"]} addTo="what" onEdit={edit} />
+              <TagsBox picture={p} name={name} groups={["what"]} keywords onEdit={edit} />
             </td>
             <td className="pw-c-tags">
-              <TagsBox picture={p} name={name} groups={["scene"]} addTo="scene" onEdit={edit} />
+              <TagsBox picture={p} name={name} groups={["scene"]} onEdit={edit} />
             </td>
             <td className="pw-c-tags">
-              <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={edit} />
+              <TagsBox picture={p} name={name} groups={["who"]} onEdit={edit} />
             </td>
             <td className="pw-c-gear">
               <GearCell picture={p} />

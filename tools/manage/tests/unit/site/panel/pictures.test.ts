@@ -311,6 +311,24 @@ const idle = () => act(() => new Promise((r) => setTimeout(r, 20)));
 const rowOf = (name: string) =>
   (screen.getByRole("button", { name: `Open ${name}` }).closest("li, tr") as HTMLElement) ?? null;
 
+/** The tag picker's options, as they read. */
+const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+
+/** The row the tag menus are tried on. */
+const rowA = () => rowOf("a.jpg");
+
+/** A tag's or keyword's menu, opened from its chip in that row. */
+const menuOf = (name: string) => {
+  fireEvent.click(within(rowA()).getByRole("button", { name }));
+  return within(screen.getByRole("dialog"));
+};
+
+/** The tag picker's box, opened from a row's Add button. */
+const picker = (name: string): HTMLInputElement => {
+  fireEvent.click(within(rowOf(name)).getByRole("button", { name: `Add a tag to ${name}` }));
+  return screen.getByRole("combobox", { name: `Add a tag to ${name}` }) as HTMLInputElement;
+};
+
 /** Sets a picture's words from its row: they wait for Publish. */
 const wordsOf = (name: string, value: string) => {
   const box = screen.getByLabelText(`Words for ${name}`);
@@ -645,11 +663,16 @@ describe("filling in", { tags: ["smoke"] }, () => {
     // The same words again hold nothing new.
     wordsOf("a.jpg", "Pack ice");
     // Tags: one taken off, one added with its group typed in front.
-    fireEvent.click(within(rowOf("a.jpg")).getByRole("button", { name: "Remove Ana" }));
+    fireEvent.click(within(rowOf("a.jpg")).getByRole("button", { name: "Tag Ana" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Who › People › Ana" })).getByRole("button", {
+        name: "Remove",
+      }),
+    );
     expect(within(rowOf("a.jpg")).queryByText("Ana")).toBeNull();
-    fireEvent.click(within(rowOf("a.jpg")).getByRole("button", { name: "Add a tag to a.jpg" }));
-    const tag = within(rowOf("a.jpg")).getByRole("textbox", { name: "Add a tag to a.jpg" });
+    const tag = picker("a.jpg");
     fireEvent.change(tag, { target: { value: "Scene: Glacier" } });
+    expect(screen.getByRole("option", { name: "New tag Scene › Glacier" })).toBeTruthy();
     // Enter that ends a composed word picks the word, adding nothing.
     fireEvent.keyDown(tag, { key: "Enter", isComposing: true });
     expect(within(rowOf("a.jpg")).queryByText("Glacier")).toBeNull();
@@ -1162,9 +1185,9 @@ describe("several selected", { tags: ["smoke"] }, () => {
     // Shown at once in each row.
     expect((screen.getByLabelText("Words for b.jpg") as HTMLInputElement).value).toBe("Ice");
     fireEvent.click(within(bulk).getByRole("button", { name: "Tags" }));
-    fireEvent.change(within(bulk).getByLabelText("Tag group"), { target: { value: "who" } });
+    fireEvent.click(within(bulk).getByRole("radio", { name: "Who" }));
     fireEvent.change(within(bulk).getByLabelText("Tag 3 pictures"), { target: { value: "Bo" } });
-    fireEvent.submit(within(bulk).getByLabelText("Tag 3 pictures"));
+    fireEvent.keyDown(within(bulk).getByLabelText("Tag 3 pictures"), { key: "Enter" });
     expect(await screen.findByText("Tag Bo added: saved for Publish")).toBeTruthy();
     expect(within(rowOf("b.jpg")).getByText("Bo")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
@@ -1515,9 +1538,9 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Tag" })[0] as HTMLElement);
     const bulk = await screen.findByRole("region", { name: /selected$/ });
-    const box = within(bulk).getByRole("textbox");
+    const box = within(bulk).getByRole("combobox");
     fireEvent.keyDown(box, { key: "Escape" });
-    expect(within(bulk).queryByRole("textbox")).toBeNull();
+    expect(within(bulk).queryByRole("combobox")).toBeNull();
     fireEvent.keyDown(screen.getByLabelText("Words for a.jpg"), { key: "Escape" });
     expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
     expect(within(bulk).queryByRole("button", { name: "Tick" })).toBeNull();
@@ -1558,20 +1581,102 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("a tag typed in a row: Enter adds it, Escape leaves it, leaving the box adds it", async () => {
+  test("the tag picker: finds tags in use, narrows to a root, makes a new one, offers the last used", async () => {
+    localStorage.removeItem("manage:recent-tags");
     drawIn("fill");
     await grid();
-    const row = rowOf("b.jpg");
-    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
-    let box = within(row).getByRole("textbox", { name: /tag/i });
+    let box = picker("b.jpg");
+    // Every tag in use on the page's pictures but its own, the most used first, with how many.
+    expect(options()).toEqual(["Who › People › Ana1"]);
+    // Escape with words typed empties the box; with none, it closes the picker.
     fireEvent.change(box, { target: { value: "Seal" } });
+    expect(options()).toEqual(["New tag What › Seal"]);
     fireEvent.keyDown(box, { key: "Escape" });
-    expect(within(row).queryByRole("textbox", { name: /tag/i })).toBeNull();
-    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
-    box = within(row).getByRole("textbox", { name: /tag/i });
-    fireEvent.change(box, { target: { value: "Ice" } });
-    fireEvent.blur(box);
-    expect(await screen.findByText("Tag Ice added: saved for Publish")).toBeTruthy();
+    expect(box.value).toBe("");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // A root narrows the list and is where a new tag goes; levels are split by ›.
+    box = picker("b.jpg");
+    fireEvent.click(screen.getByRole("radio", { name: "Scene" }));
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    fireEvent.change(box, { target: { value: "Ice > Brash" } });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("Tag Brash added: saved for Publish")).toBeTruthy();
+    expect(within(rowOf("b.jpg")).getByRole("button", { name: "Tag Brash" }).title).toBe(
+      "Scene › Ice › Brash",
+    );
+    // The picker stays for the next; a tag in use is found by a part of its name, and pressed.
+    fireEvent.click(screen.getByRole("radio", { name: "Any" }));
+    fireEvent.change(box, { target: { value: "an" } });
+    expect(options()).toEqual(["Who › People › Ana1", "New tag What › an"]);
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: "New tag What › an" }).ariaSelected).toBe("true");
+    fireEvent.click(screen.getByRole("option", { name: /Who › People › Ana/ }));
+    expect(within(rowOf("b.jpg")).getByRole("button", { name: "Tag Ana" })).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Escape" });
+    // The last used are offered to the next picture, one press each.
+    picker("c.jpg");
+    const recent = screen.getByText("Recent").parentElement as HTMLElement;
+    expect(
+      within(recent)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Who › People › Ana", "Scene › Ice › Brash"]);
+    fireEvent.click(within(recent).getByRole("button", { name: "Scene › Ice › Brash" }));
+    expect(within(rowOf("c.jpg")).getByRole("button", { name: "Tag Brash" })).toBeTruthy();
+  });
+
+  test("a tag's menu: changed here, moved to another root, removed; a plain keyword filed", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p) =>
+        p.id === "/f/a.jpg"
+          ? Object.assign({}, p, {
+              facts: Object.assign({}, p.facts, { keywords: ["ice", "boat"] }),
+            })
+          : p,
+      ),
+    };
+    drawIn("fill");
+    await grid();
+    // One picture has a Keywords group of its own while it has any.
+    fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
+    const one = await screen.findByRole("region", { name: "a.jpg" });
+    expect(within(one).getByText("Keywords")).toBeTruthy();
+    expect(within(one).getByRole("button", { name: "Keyword boat" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    // Moved to another root, its path kept.
+    fireEvent.click(menuOf("Tag Ana").getByRole("button", { name: "Move to Scene" }));
+    expect(await screen.findByText("Tag Ana moved to Scene: saved for Publish")).toBeTruthy();
+    expect(within(rowA()).getByRole("button", { name: "Tag Ana" }).title).toBe(
+      "Scene › People › Ana",
+    );
+    // Changed on this picture: the picker opens on its root, and what is picked takes its place.
+    fireEvent.click(menuOf("Tag Ana").getByRole("button", { name: "Change to…" }));
+    const box = screen.getByRole("combobox", { name: "Change Ana to" });
+    expect((screen.getByRole("radio", { name: "Scene" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(box, { target: { value: "Glacier" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("Tag Ana changed to Glacier: saved for Publish")).toBeTruthy();
+    expect(within(rowA()).queryByRole("button", { name: "Tag Ana" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A plain keyword shows after the tags; filed under a root it becomes a tag there.
+    fireEvent.click(menuOf("Keyword ice").getByRole("button", { name: "File under Scene" }));
+    expect(
+      await screen.findByText("Keyword ice filed under Scene: saved for Publish"),
+    ).toBeTruthy();
+    expect(within(rowA()).getByRole("button", { name: "Tag ice" }).title).toBe("Scene › ice");
+    expect(within(rowA()).queryByRole("button", { name: "Keyword ice" })).toBeNull();
+    // Or taken off the picture.
+    fireEvent.click(menuOf("Keyword boat").getByRole("button", { name: "Remove" }));
+    expect(within(rowA()).queryByRole("button", { name: "Keyword boat" })).toBeNull();
+    expect(heard("POST /edits")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Open c.jpg" }));
+    await screen.findByRole("region", { name: "c.jpg" });
+    expect(screen.queryByText("Keywords")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
   });
 
   test("the bar: a camera picked and back to any; a search and back to all", async () => {
@@ -1836,9 +1941,14 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(within(bulk).getByRole("button", { name: "Time" }));
     fireEvent.keyDown(within(bulk).getByRole("form"), { key: "a" });
     expect(within(bulk).getByRole("form")).toBeTruthy();
+    // Escape in the words box closes it alone.
+    fireEvent.click(within(bulk).getByRole("button", { name: "Words" }));
+    fireEvent.keyDown(within(bulk).getByLabelText("Words for 1 picture"), { key: "a" });
+    fireEvent.keyDown(within(bulk).getByLabelText("Words for 1 picture"), { key: "Escape" });
+    expect(within(bulk).queryByLabelText("Words for 1 picture")).toBeNull();
     fireEvent.click(within(bulk).getByRole("button", { name: "Tags" }));
-    fireEvent.keyDown(within(bulk).getByRole("textbox"), { key: "a" });
-    expect(within(bulk).getByRole("textbox")).toBeTruthy();
+    fireEvent.keyDown(within(bulk).getByRole("combobox"), { key: "a" });
+    expect(within(bulk).getByRole("combobox")).toBeTruthy();
     // ⌘ on the one selected takes it off.
     select("a.jpg", "add");
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
@@ -1855,10 +1965,12 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
   test("an empty tag adds nothing; Next past the last stays; a cover set alone; ticks of the site's own", async () => {
     drawIn("fill");
     await grid();
-    const row = rowOf("b.jpg");
-    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
-    fireEvent.keyDown(within(row).getByRole("textbox", { name: /tag/i }), { key: "Enter" });
-    expect(heard("POST /edits")).toHaveLength(0);
+    const empty = picker("b.jpg");
+    fireEvent.click(screen.getByRole("radio", { name: "Scene" }));
+    fireEvent.keyDown(empty, { key: "Enter" });
+    fireEvent.keyDown(empty, { key: "ArrowDown" });
+    fireEvent.keyDown(empty, { key: "Escape" });
+    expect(screen.queryByText(/saved for Publish/)).toBeNull();
     const names = screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title);
     fireEvent.click(screen.getByRole("button", { name: `Open ${names.at(-1)}` }));
     const one = await screen.findByRole("region", { name: names.at(-1) as string });
@@ -1904,9 +2016,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
   test("a client gallery's tag makes no copies; a guess's time in full at Full", async () => {
     gallery();
     await grid();
-    const row = rowOf("b.jpg");
-    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
-    const box = within(row).getByRole("textbox", { name: /tag/i });
+    const box = picker("b.jpg");
     fireEvent.change(box, { target: { value: "Seal" } });
     fireEvent.keyDown(box, { key: "Enter" });
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));

@@ -5,7 +5,6 @@ import { describe, expect, test } from "vitest";
 import type { AlbumSync } from "../../../../../src/app/sync/plan.ts";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import { besidesOf, cloudChanges } from "../../../../../src/site/panel/pictures/model.ts";
-import { parseTag } from "../../../../../src/site/panel/pictures/Cells.tsx";
 import {
   camerasOf,
   gearOf,
@@ -65,14 +64,6 @@ describe("what a run changes besides the pictures", { tags: ["smoke"] }, () => {
         { title: "f", edit: { files: ["/f/a.jpg"], set: { alt: "y" } } },
       ]),
     ).toMatchObject([{ id: "held-0", set: { alt: "x", caption: "" }, add: [], remove: [] }]);
-  });
-});
-
-describe("a tag typed", { tags: ["smoke"] }, () => {
-  test("in its group, or the one typed in front; nothing for nothing", () => {
-    expect(parseTag("  ", "what")).toBeUndefined();
-    expect(parseTag("Ice", "what")).toBe("what|Ice");
-    expect(parseTag("who: Ana", "what")).toBe("who|Ana");
   });
 });
 

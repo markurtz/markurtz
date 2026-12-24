@@ -56,7 +56,11 @@ export const Popover = ({
     };
     /* v8 ignore stop */
     place();
-    el.querySelector<HTMLElement>("[autofocus], input, select, textarea, button")?.focus();
+    // The box it opens to be typed in, where it marks one; else its first control.
+    (
+      el.querySelector<HTMLElement>("[data-first]") ??
+      el.querySelector<HTMLElement>("input, select, textarea, button")
+    )?.focus();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {

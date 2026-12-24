@@ -316,6 +316,10 @@ export const tagsOf = (
     p.facts[group].map((tag) => ({ group, tag, name: tag.split("|").at(-1) ?? tag })),
   );
 
+/** A picture's plain keywords, outside Who, What and Scene; a site's record may carry none. */
+export const keywordsOf = (p: Picture): readonly string[] =>
+  (p.facts as { readonly keywords?: readonly string[] }).keywords ?? [];
+
 /**
  * A picture's time, as the views show it: `Dec 24, 10:18 −03:00` whole, `10:18 −03:00` where its
  * day shows already, or `10:18` short.

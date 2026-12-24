@@ -58,6 +58,7 @@ import { Check } from "./pictures/Check.tsx";
 import { ChooseView } from "./pictures/Grid.tsx";
 import { EDITORS, EditorsProvider } from "./pictures/editors.tsx";
 import { List } from "./pictures/List.tsx";
+import { TagsProvider, useTagsFrom } from "./pictures/Tags.tsx";
 import { One } from "./pictures/One.tsx";
 import { type BulkTool, type Item, useCalls, type ViewProps } from "./pictures/parts.tsx";
 import { type How, picked } from "./pictures/select.ts";
@@ -255,6 +256,7 @@ export const PictureWorkspace = ({
     [album, placed, wantsAlt, ticking],
   );
   const items = useItems(pictures, judge);
+  const tagsFrom = useTagsFrom(pictures);
   // A client gallery takes every photo: Fill in has them all.
   const fillItems = useMemo(() => (send ? items : items.filter((x) => x.state.on)), [items, send]);
   const fillPictures = useMemo(() => fillItems.map((x) => x.picture), [fillItems]);
@@ -577,23 +579,25 @@ export const PictureWorkspace = ({
   )
     return (
       <EditorsProvider value={editorsFrom}>
-        <div ref={root} className="pw-root" data-dock={dock}>
-          {inner ? null : <BackTo to={W.workspace} onBack={() => go({ name: "work" }, from)} />}
-          {view.name === "add" ? (
-            <Add
-              album={album}
-              onBack={() => go({ name: "work" }, "add")}
-              onDone={(words) => {
-                say(words);
-                copies.again();
-                again();
-              }}
-            />
-          ) : (
-            oneOf(view.id, "screen")
-          )}
-          {saidLine}
-        </div>
+        <TagsProvider value={tagsFrom}>
+          <div ref={root} className="pw-root" data-dock={dock}>
+            {inner ? null : <BackTo to={W.workspace} onBack={() => go({ name: "work" }, from)} />}
+            {view.name === "add" ? (
+              <Add
+                album={album}
+                onBack={() => go({ name: "work" }, "add")}
+                onDone={(words) => {
+                  say(words);
+                  copies.again();
+                  again();
+                }}
+              />
+            ) : (
+              oneOf(view.id, "screen")
+            )}
+            {saidLine}
+          </div>
+        </TagsProvider>
       </EditorsProvider>
     );
 
@@ -721,62 +725,64 @@ export const PictureWorkspace = ({
 
   return (
     <EditorsProvider value={editorsFrom}>
-      <div ref={root} className="pw-root" data-dock={dock} data-stage={stage}>
-        {bare ? null : (
-          <div className="pw-top">
-            <Stages stage={stage} counts={counts} onStage={(s) => setStage(s)} send={send} />
-            {stage === "choose" ? (
-              <div className="pw-choose">
-                <AddLink label={W.folders} icon="folder" onClick={() => go({ name: "add" })} />
-                {copies.making ? <span className="pw-quiet">{W.making}</span> : null}
-              </div>
-            ) : null}
-            {copies.failed ? (
-              <p className="pw-alert" role="alert">
-                {W.copiesFailed(copies.failed)}
-              </p>
-            ) : null}
-          </div>
-        )}
-        {stage === "check" ? (
-          send ? (
-            <Send
-              album={album}
-              onBack={() => setStage("fill")}
-              onDone={(words) => {
-                setStage("choose");
-                say(words);
-                again();
-              }}
-            />
+      <TagsProvider value={tagsFrom}>
+        <div ref={root} className="pw-root" data-dock={dock} data-stage={stage}>
+          {bare ? null : (
+            <div className="pw-top">
+              <Stages stage={stage} counts={counts} onStage={(s) => setStage(s)} send={send} />
+              {stage === "choose" ? (
+                <div className="pw-choose">
+                  <AddLink label={W.folders} icon="folder" onClick={() => go({ name: "add" })} />
+                  {copies.making ? <span className="pw-quiet">{W.making}</span> : null}
+                </div>
+              ) : null}
+              {copies.failed ? (
+                <p className="pw-alert" role="alert">
+                  {W.copiesFailed(copies.failed)}
+                </p>
+              ) : null}
+            </div>
+          )}
+          {stage === "check" ? (
+            send ? (
+              <Send
+                album={album}
+                onBack={() => setStage("fill")}
+                onDone={(words) => {
+                  setStage("choose");
+                  say(words);
+                  again();
+                }}
+              />
+            ) : (
+              <Check
+                album={album}
+                items={items}
+                held={held}
+                away={away}
+                onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
+                onSaid={(words) => {
+                  say(words);
+                  copies.again();
+                  again();
+                }}
+                onDiscard={() => {
+                  // The files' values stand: the site's edits waiting for them are dropped too.
+                  void dropWaiting(album, held)
+                    .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
+                    .catch((e: unknown) => say((e as Error).message));
+                }}
+                onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
+                onScreen={inner ? setSub : undefined}
+              />
+            )
           ) : (
-            <Check
-              album={album}
-              items={items}
-              held={held}
-              away={away}
-              onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
-              onSaid={(words) => {
-                say(words);
-                copies.again();
-                again();
-              }}
-              onDiscard={() => {
-                // The files' values stand: the site's edits waiting for them are dropped too.
-                void dropWaiting(album, held)
-                  .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
-                  .catch((e: unknown) => say((e as Error).message));
-              }}
-              onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
-              onScreen={inner ? setSub : undefined}
-            />
-          )
-        ) : (
-          views
-        )}
-        {saidLine}
-        {bulk}
-      </div>
+            views
+          )}
+          {saidLine}
+          {bulk}
+        </div>
+      </TagsProvider>
     </EditorsProvider>
   );
 };

@@ -608,30 +608,6 @@ textarea.pw-words {
   border-radius: 4px;
 }
 
-.pw-tag button {
-  display: none;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-right: -4px;
-  padding: 0;
-  color: var(--k-muted);
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.pw-tag:hover button,
-.pw-tag button:focus-visible {
-  display: inline-grid;
-}
-
-.pw-tag button .ic {
-  width: 10px;
-  height: 10px;
-}
-
 .pw-more {
   color: var(--k-faint);
   font-size: 0.72rem;
@@ -659,17 +635,6 @@ textarea.pw-words {
 .pw-tag-add:focus-visible {
   color: var(--k-accent);
   border-color: var(--k-line);
-}
-
-.pw-tag-in {
-  width: 8em;
-  min-height: 22px;
-  padding: 0 6px;
-  font: inherit;
-  font-size: 0.76rem;
-  border: 1px solid var(--k-accent);
-  border-radius: 4px;
-  outline: none;
 }
 
 /* ---------- List: rows at the Panel width ---------- */
@@ -1746,4 +1711,158 @@ textarea.pw-words {
 .pw-tick-why .ic {
   width: 12px;
   height: 12px;
+}
+
+/* ---------- The tag picker, and a tag's menu ---------- */
+
+.pw-tag-pop {
+  width: min(320px, calc(100vw - 24px));
+}
+
+.pw-tagpick {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pw-tagpick-in {
+  width: 100%;
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: inherit;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.pw-tagpick-in:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tagpick-list {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.pw-tagpick-list:empty {
+  display: none;
+}
+
+.pw-tagpick-list > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pw-tagpick-list > div > b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pw-tagpick-list > div > small {
+  flex: none;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-tagpick-list > div:hover,
+.pw-tagpick-list > div[aria-selected="true"] {
+  background: var(--k-hover);
+}
+
+.pw-tagpick-list > .new {
+  color: var(--k-accent);
+}
+
+.pw-tagpick-list .ic {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.pw-tagpick-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.pw-tagpick-label {
+  width: 100%;
+  color: var(--k-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* A tag that can change is a button; a plain keyword is drawn quieter, outlined. */
+button.pw-tag {
+  min-height: 20px;
+  font: inherit;
+  font-size: 0.74rem;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+button.pw-tag:hover,
+button.pw-tag[aria-expanded="true"] {
+  background: var(--k-hover);
+}
+
+button.pw-tag:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tag.keyword {
+  color: var(--k-muted);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--k-line);
+}
+
+.pw-tag-menu {
+  display: grid;
+  gap: 2px;
+}
+
+.pw-tag-menu > b {
+  padding: 2px 8px 4px;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.pw-tag-menu > button {
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pw-tag-menu > button:hover {
+  background: var(--k-hover);
+}
+
+.pw-tag-menu > button:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tag-menu > button[data-danger] {
+  color: var(--k-red);
 }

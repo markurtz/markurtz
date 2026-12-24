@@ -20,7 +20,8 @@ import type { Editors } from "./editors.tsx";
 import { type OnEdit, Field, GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
 import { coversWith, nameOf, numberOf, thumbOf } from "./model.ts";
 import { isCover, type Item, Marks, PictureTick, Stars } from "./parts.tsx";
-import { cameraOf, type Guess, type Guesses, timeOf, wordsOf } from "./shape.ts";
+import { cameraOf, type Guess, type Guesses, keywordsOf, timeOf, wordsOf } from "./shape.ts";
+import { KeywordChip } from "./Tags.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** How one picture opens. */
@@ -268,17 +269,20 @@ export const One = ({
               />
             </Field>
             <Field label={`${W.what} · ${W.scene}`}>
-              <TagsBox
-                picture={p}
-                name={name}
-                groups={["what", "scene"]}
-                addTo="what"
-                onEdit={onEdit}
-              />
+              <TagsBox picture={p} name={name} groups={["what", "scene"]} onEdit={onEdit} />
             </Field>
             <Field label={W.who}>
-              <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={onEdit} />
+              <TagsBox picture={p} name={name} groups={["who"]} onEdit={onEdit} />
             </Field>
+            {keywordsOf(p).length ? (
+              <Field label={W.keywords}>
+                <span className="pw-tags">
+                  {keywordsOf(p).map((k) => (
+                    <KeywordChip key={k} keyword={k} onEdit={onEdit} />
+                  ))}
+                </span>
+              </Field>
+            ) : null}
             <Field label={W.gear} how={W.gearHow}>
               <GearCell picture={p} />
             </Field>

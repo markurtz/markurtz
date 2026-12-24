@@ -20,7 +20,17 @@ import { type FileEdit, nameOf as nameOfPicture } from "./model.ts";
 import { Popover } from "./Popover.tsx";
 import { placeLine } from "../places/line.ts";
 import { PLACE_FACTS } from "../places/model.ts";
-import { gearOf, type Guess, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
+import { gearOf, type Guess, keywordsOf, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
+import {
+  ALL_GROUPS,
+  KeywordChip,
+  leafOf,
+  TagChip,
+  type TagGroup,
+  tagKey,
+  TagPicker,
+  usePop,
+} from "./Tags.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** An edit of a picture's files, kept for Publish, with its words for History. */
@@ -87,109 +97,71 @@ export const WordsBox = ({
   );
 };
 
-/** The tag groups. */
-export type TagGroup = "who" | "what" | "scene";
-
-/** A tag typed with its group in front (`Who: Ana`), else the group given. */
-export const parseTag = (typed: string, group: TagGroup): string | undefined => {
-  const text = typed.trim();
-  if (!text) return undefined;
-  const at = /^(who|what|scene)\s*:\s*(.+)$/i.exec(text);
-  return at ? `${(at[1] as string).toLowerCase()}|${(at[2] as string).trim()}` : `${group}|${text}`;
-};
-
-/** Every tag group, in the order a picture shows them. */
-const ALL_GROUPS: readonly TagGroup[] = ["who", "what", "scene"];
-
 /**
- * A picture's tags in some groups, each a chip with its remove on hover, then a small box that
- * adds one: to the group given, or the one typed in front (`Scene: Ice`).
+ * A picture's tags in some groups, each a chip that opens its menu, then its plain keywords, then
+ * a small button that opens the tag picker, on the one group shown or on any.
  */
 export const TagsBox = ({
   picture,
   name,
   groups = ALL_GROUPS,
-  addTo = "what",
+  keywords = groups === ALL_GROUPS,
   limit,
   onEdit,
 }: {
   readonly picture: Picture;
   readonly name: string;
   readonly groups?: readonly TagGroup[];
-  readonly addTo?: TagGroup;
+  /** Whether its plain keywords show after its tags: where every group does, unless said. */
+  readonly keywords?: boolean;
   /** How many to show, the rest as "+N". */
   readonly limit?: number;
   readonly onEdit?: OnEdit;
 }) => {
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const tags = tagsOf(picture).filter((t) => groups.includes(t.group));
+  const { ref, open, toggle, pop } = usePop();
+  const all = tagsOf(picture).map(tagKey);
+  const tags = all.filter((t) => groups.some((g) => t.startsWith(`${g}|`)));
+  const plain = keywords ? keywordsOf(picture) : [];
   const shown = limit === undefined ? tags : tags.slice(0, limit);
-  const add = (): void => {
-    const tag = parseTag(text, addTo);
-    setText("");
-    if (!tag) return;
-    onEdit?.(W.tagAdded(tag.split("|").at(-1) ?? tag), { add: [tag] });
-  };
+  // Keywords get as much room again: they are what is still to file.
+  const room = limit ?? plain.length;
+  const more = tags.length - shown.length + Math.max(plain.length - room, 0);
   return (
     <span className="pw-tags">
       {shown.map((t) => (
-        <span key={`${t.group}|${t.tag}`} className="pw-tag" title={`${W[t.group]}: ${t.tag}`}>
-          {t.name}
-          {onEdit ? (
-            <button
-              type="button"
-              aria-label={W.removeTag(t.name)}
-              onClick={() => onEdit(W.tagRemoved(t.name), { remove: [`${t.group}|${t.tag}`] })}
-            >
-              <Icon name="close" />
-            </button>
-          ) : null}
-        </span>
+        <TagChip key={t} tag={t} skip={all} onEdit={onEdit} />
       ))}
-      {tags.length > shown.length ? (
-        <span className="pw-more">{`+${tags.length - shown.length}`}</span>
-      ) : null}
+      {plain.slice(0, room).map((k) => (
+        <KeywordChip key={k} keyword={k} onEdit={onEdit} />
+      ))}
+      {more ? <span className="pw-more">{`+${more}`}</span> : null}
       {onEdit ? (
-        adding ? (
-          <input
-            ref={input}
-            className="pw-tag-in"
-            aria-label={W.addTagTo(name)}
-            placeholder={W[addTo]}
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened by its button, to type in
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={() => {
-              add();
-              setAdding(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                add();
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                setText("");
-                setAdding(false);
-              }
-            }}
-          />
-        ) : (
+        <>
           <button
             type="button"
+            ref={ref}
             className="pw-tag-add"
             aria-label={W.addTagTo(name)}
             title={W.addTag}
-            onClick={() => setAdding(true)}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={toggle}
           >
             <Icon name="plus" />
           </button>
-        )
+          {pop(
+            W.addTagTo(name),
+            () => (
+              <TagPicker
+                label={W.addTagTo(name)}
+                root={groups.length === 1 ? (groups[0] as TagGroup) : "any"}
+                skip={all}
+                onPick={(tag) => onEdit(W.tagAdded(leafOf(tag)), { add: [tag] })}
+              />
+            ),
+            "pw-tag-pop",
+          )}
+        </>
       ) : null}
     </span>
   );

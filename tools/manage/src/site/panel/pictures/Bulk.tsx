@@ -15,7 +15,8 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { Tip } from "../kit/parts.tsx";
-import { type OnEdit, parseTag, type TagGroup } from "./Cells.tsx";
+import type { OnEdit } from "./Cells.tsx";
+import { leafOf, TagPicker } from "./Tags.tsx";
 import type { BulkTool } from "./parts.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
@@ -74,17 +75,16 @@ export const Bulk = ({
         />
       ) : null}
       {tool === "tags" ? (
-        <TextTool
-          key={ids.length}
-          label={W.tagFor(ids.length)}
-          group="what"
-          onApply={(text, group) => {
-            const tag = parseTag(text, group ?? "what");
-            if (tag) onEdit(W.tagAdded(tag.split("|").at(-1) ?? tag), { add: [tag] });
-            close();
-          }}
-          onCancel={close}
-        />
+        <Drawn tool="tags" onClose={close}>
+          <TagPicker
+            key={ids.length}
+            label={W.tagFor(ids.length)}
+            onPick={(tag) => {
+              onEdit(W.tagAdded(leafOf(tag)), { add: [tag] });
+              close();
+            }}
+          />
+        </Drawn>
       ) : null}
       {tool === "place" && place ? (
         <Drawn tool="place" onClose={() => onTool(undefined)}>
@@ -179,22 +179,18 @@ const Drawn = ({
   );
 };
 
-/** A tool that takes a line of text: words for all, or a tag (its group picked or typed in front). */
+/** A tool that takes a line of text: words for all. */
 const TextTool = ({
   label,
-  group,
   onApply,
   onCancel,
 }: {
   readonly label: string;
-  /** For a tag: the group it goes in unless one is typed in front. */
-  readonly group?: TagGroup;
-  readonly onApply: (text: string, group?: TagGroup) => void;
+  readonly onApply: (text: string) => void;
   readonly onCancel: () => void;
 }) => {
   const id = useId();
   const [text, setText] = useState("");
-  const [into, setInto] = useState<TagGroup>(group ?? "what");
   const escape = (e: KeyboardEvent): void => {
     if (e.key !== "Escape") return;
     e.preventDefault();
@@ -202,7 +198,7 @@ const TextTool = ({
     onCancel();
   };
   const apply = (): void => {
-    if (text.trim()) onApply(text.trim(), into);
+    if (text.trim()) onApply(text.trim());
   };
   return (
     <form
@@ -215,20 +211,6 @@ const TextTool = ({
       <label htmlFor={id} className="vh">
         {label}
       </label>
-      {group ? (
-        <select
-          aria-label={W.tagGroupOf}
-          value={into}
-          onKeyDown={escape}
-          onChange={(e) => setInto(e.target.value as TagGroup)}
-        >
-          {(["what", "scene", "who"] as const).map((g) => (
-            <option key={g} value={g}>
-              {W[g]}
-            </option>
-          ))}
-        </select>
-      ) : null}
       <input
         id={id}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened by its button, to type in

@@ -25,6 +25,7 @@ import {
   cameraOf,
   type Guesses,
   guessed,
+  keywordsOf,
   type PictureState,
   placeOf,
   tagsOf,
@@ -93,7 +94,7 @@ export const matches = (p: Picture, search: string | undefined, guesses?: Guesse
     placeOf(p),
     g?.place?.text,
     ...tagsOf(p).map((t) => t.name),
-    ...(p.facts.keywords ?? []),
+    ...keywordsOf(p),
     cameraOf(p),
   ]
     .filter(Boolean)

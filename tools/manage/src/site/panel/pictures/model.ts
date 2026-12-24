@@ -489,10 +489,12 @@ export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
     for (const [k, v] of Object.entries(edit.set ?? {})) next[k] = v;
     for (const k of edit.clear ?? []) delete next[k];
     for (const tag of [...(edit.add ?? []), ...(edit.remove ?? [])]) {
-      const [g, ...rest] = tag.split("|");
-      const name = rest.join("|");
-      const list = (next[g as string] as readonly string[] | undefined) ?? [];
-      next[g as string] = edit.add?.includes(tag)
+      // A plain keyword is named with no group in front.
+      const cut = tag.indexOf("|");
+      const g = cut < 0 ? "keywords" : tag.slice(0, cut);
+      const name = tag.slice(cut + 1);
+      const list = (next[g] as readonly string[] | undefined) ?? [];
+      next[g] = edit.add?.includes(tag)
         ? [...list.filter((t) => t !== name), name]
         : list.filter((t) => t !== name);
     }
