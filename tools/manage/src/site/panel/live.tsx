@@ -181,6 +181,18 @@ const useChanges = (changed: number): Shared => {
 /** A part's key in a list: its folder (`` for Home), or the settings' own, which have none. */
 const partKey = (p: PageChanges): string => p.folder ?? "\u0000settings";
 
+/**
+ * The one count of changes waiting, as the foot, the Changes screen and any stage bar say it:
+ * the whole site's, or one page's card's by its folder ("" for Home). None until read.
+ */
+export const useChangeCount = (changed: number, folder?: string): number | undefined => {
+  const { view } = useChanges(changed);
+  if (!view) return undefined;
+  if (folder === undefined) return countOf(view.changes);
+  const page = view.changes.find((p) => (p.folder ?? null) === folder);
+  return page ? countOf([page]) : 0;
+};
+
 /** How many changes wait: the lines Changes shows, each page's as its card counts them. */
 export const countOf = (changes: readonly PageChanges[]): number =>
   changes.reduce((n, p) => n + linesIn(p), 0);
