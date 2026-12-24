@@ -127,5 +127,9 @@ describe("an import in place of a recipe", { tags: ["smoke"] }, () => {
     );
     // None there: the import as it is.
     expect(keepFacts("Old.\n", "New.\n")).toBe("New.\n");
+    // A key with signs a pattern would read is matched as written.
+    expect(keepFacts(there, "---\nyield (a: 2\nservings: 4\n---\n\nNew.\n")).toBe(
+      "---\nservings: 8\ncuisine: American\nyield (a: 2\n---\n\nNew.\n",
+    );
   });
 });

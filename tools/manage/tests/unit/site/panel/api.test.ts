@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   changeLabel,
   checkPage,
+  readAlbumGear,
   readCook,
   readLabels,
   readPage,
@@ -93,6 +94,16 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       throw new TypeError("offline");
     });
     expect(await checkPage("/a/")).toEqual({ ok: true });
+  });
+});
+
+describe("an album's gear", { tags: ["smoke"] }, () => {
+  test("is read from the media routes, by the album", async () => {
+    const calls = answer(200, { camera: "EOS R8 and Apple iPhone 15 Pro" });
+    expect(await readAlbumGear("studio/albums/antarctica")).toEqual({
+      camera: "EOS R8 and Apple iPhone 15 Pro",
+    });
+    expect(calls[0]?.[0]).toBe("/_manage/api/albums/gear?id=studio%2Falbums%2Fantarctica");
   });
 });
 

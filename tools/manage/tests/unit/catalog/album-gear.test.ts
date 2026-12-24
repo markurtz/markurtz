@@ -20,10 +20,13 @@ afterEach(() => {
 const page = (): string =>
   content(process.env["MEDIA_SITE"] as string, "studio/albums/antarctica/page.yaml");
 
+/** Antarctica's page.yaml, by the facts a camera it doesn't name gives. */
+const albumFile = (): string =>
+  (albumFactsFor(ANT, [{ camera: "Pixel" }]) as { file: string }).file;
+
 /** Antarctica's page with no camera or lenses facts, as a new album starts. */
 const emptied = (): void => {
-  const facts = albumFactsFor(ANT, [{ camera: "Pixel" }]);
-  editFacts((facts as { file: string }).file, { camera: null, lenses: null });
+  editFacts(albumFile(), { camera: null, lenses: null });
 };
 
 describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
@@ -69,39 +72,28 @@ describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
     expect(page()).toBe(was);
   });
 
-  test("keep the names they give while a file names no gear at all", () => {
+  test("a guess is what the files name, never joined to what was typed", () => {
     // Antarctica's facts say an EOS R8 and the RF24-240mm; one of its files was never read.
-    const facts = albumFactsFor(ANT, [{ camera: "EOS R6 Mark II", lens: "RF15-35mm" }, {}]);
-    expect(facts?.guesses).toEqual({
-      camera: "EOS R6 Mark II and EOS R8",
-      lenses: "RF15-35mm and RF24-240mm F4-6.3 IS USM",
+    expect(albumFactsFor(ANT, [{ camera: "EOS R6 Mark II", lens: "RF15-35mm" }, {}])).toEqual({
+      file: expect.any(String),
+      changed: {},
+      guesses: { camera: "EOS R6 Mark II", lenses: "RF15-35mm" },
+    });
+    // Every file names the camera: a fact naming more is a guess the other way.
+    expect(albumFactsFor(ANT, [{ camera: "EOS R8" }, { camera: "Pixel" }])?.guesses).toEqual({
+      camera: "EOS R8 and Pixel",
     });
   });
 
-  test("a file that names a lens but no camera keeps the camera names; names split as the site splits them", () => {
-    const facts = albumFactsFor(ANT, [
-      { camera: "EOS R6 Mark II", lens: "RF15-35mm" },
-      { lens: "RF15-35mm" },
-    ]);
-    expect(facts?.guesses).toEqual({ camera: "EOS R6 Mark II and EOS R8", lenses: "RF15-35mm" });
-    editFacts((facts as { file: string }).file, { camera: "Phone,Canon EOS R8" });
-    expect(albumFactsFor(ANT, [{ camera: "EOS R8" }, {}])?.guesses).toMatchObject({
-      camera: "EOS R8 and Phone",
-    });
-  });
-
-  test("names only removed files gave leave the guess; a fact no file names stays", () => {
-    // Antarctica says the RF24-240mm; its only picture with that lens goes, a phone's stays.
-    const facts = albumFactsFor(
-      ANT,
-      [{ camera: "Pixel" }],
-      [{ camera: "Canon EOS R8", lens: "RF24-240mm F4-6.3 IS USM" }],
-    );
-    expect(facts).toMatchObject({ changed: {}, guesses: { camera: "Pixel" } });
-    // A lens the fact names that no file taken out had stays.
+  test("no guess while a file that names no gear may have been taken with what the fact names", () => {
+    expect(albumFactsFor(ANT, [{ camera: "EOS R8" }, {}])).toBeUndefined();
     expect(
-      albumFactsFor(ANT, [{ camera: "Canon EOS R8" }], [{ camera: "EOS R8", lens: "RF15-35mm" }]),
+      albumFactsFor(ANT, [{ camera: "Canon EOS R8", lens: "RF24-240mm F4-6.3 IS USM" }]),
     ).toBeUndefined();
+    // Names split as the site splits them.
+    editFacts(albumFile(), { camera: "Phone,Canon EOS R8" });
+    expect(albumFactsFor(ANT, [{ camera: "EOS R8" }, {}])).toBeUndefined();
+    expect(albumFactsFor(ANT, [{ lens: "RF24-240mm F4-6.3 IS USM" }])).toBeUndefined();
   });
 
   test("an album with no file of its own, or no gear named, changes nothing", () => {

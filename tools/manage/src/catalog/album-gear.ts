@@ -39,19 +39,15 @@ const namesIn = (fact: unknown): string[] =>
     : [];
 
 /**
- * The camera and lenses facts an album's files call for. A fact no file names (a phone writes no
- * lens) stays as it was; while some file names no camera (or, for lenses, no gear at all), the
- * names the fact already gives stay too, as that file may have been taken with them.
+ * The camera and lenses facts an album's files call for. An empty fact is filled; one with words in
+ * it is never changed, and what the files name is only a guess beside it, unless the fact already
+ * names it all (or more, while some file names no gear, as it may have been taken with that).
  *
  * @param path The album's page path.
  * @param shots What each of its files was taken with, as its record will say.
  * @returns The facts that differ from the album file's, or undefined when none do.
  */
-export const albumFactsFor = (
-  path: string,
-  shots: readonly Shot[],
-  gone: readonly Shot[] = [],
-): AlbumFacts | undefined => {
+export const albumFactsFor = (path: string, shots: readonly Shot[]): AlbumFacts | undefined => {
   const file = itemFileOf({ kind: "album", slug: (parseItemPath(path) as { slug: string }).slug });
   if (!file || !existsSync(file)) return undefined;
   const was = readFacts(file);
@@ -68,20 +64,18 @@ export const albumFactsFor = (
     const names = namesIn(facts[k]);
     // No file names any: the fact stays as it is.
     if (!names.length) continue;
-    // Names only files taken out named leave with them.
-    const left = new Set(
-      gone.map((g) => recordName(g[SHOT_OF[k]])).filter((n) => n && !names.includes(n)),
-    );
-    const kept = unknown[k]
-      ? namesIn(was[k])
-          .map((n) => recordName(n) as string)
-          .filter((n) => !names.includes(n) && !left.has(n))
-      : [];
-    const text = andList([...names, ...kept]);
-    // A fact naming the same gear by another of its names ("Canon EOS R8") already says it.
-    if (andList(namesIn(was[k]).map((n) => recordName(n) ?? n)) === text) continue;
-    if (namesIn(was[k]).length) guesses[k] = text;
-    else changed[k] = text;
+    const typed = namesIn(was[k]).map((n) => recordName(n) ?? n);
+    if (!typed.length) {
+      changed[k] = andList(names);
+      continue;
+    }
+    // A fact naming the same gear by another of its names ("Canon EOS R8") already says it, and
+    // one naming more than the files do may name what a file that names none was taken with.
+    const says = unknown[k]
+      ? names.every((n) => typed.includes(n))
+      : andList(typed) === andList(names);
+    // A guess is what the pictures name, never joined to what was typed.
+    if (!says) guesses[k] = andList(names);
   }
   return Object.keys(changed).length || Object.keys(guesses).length
     ? { file, changed, guesses }

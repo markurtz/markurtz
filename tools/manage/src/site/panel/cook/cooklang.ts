@@ -281,9 +281,11 @@ export const keepFacts = (there: string, imported: string): string => {
   const found = FACTS.exec(imported);
   const body = found ? imported.slice(found[0].length).replace(/^\s*\n/u, "") : imported;
   const facts = kept[1] ?? "";
+  // A key is matched as written, whatever it holds ("yield (a"), never read as a pattern.
+  const keys = new Set(facts.split("\n").map((l) => /^([^:#\s][^:]*):/u.exec(l)?.[1]));
   const extra = (found?.[1] ?? "").split("\n").filter((l) => {
     const key = /^([^:#\s][^:]*):/u.exec(l)?.[1];
-    return key !== undefined && !new RegExp(`^${key}:`, "mu").test(facts);
+    return key !== undefined && !keys.has(key);
   });
   return `---\n${[facts, ...extra].filter(Boolean).join("\n")}\n---\n\n${body}`;
 };

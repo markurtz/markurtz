@@ -272,8 +272,10 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
     expect((await call("/changes/put-back", { trash: "../saves.jsonl" })).status).toBe(400);
     // Only a name the trash gives: never "." or "..", which name the folders above a copy.
     const before = readdirSync(repo.content, { recursive: true }).toSorted();
-    for (const trash of ["..", ".", "...", "saves.jsonl"])
-      expect((await call("/changes/put-back", { trash })).status).toBe(400);
+    const refused = ["..", ".", "...", "saves.jsonl"].map((trash) =>
+      call("/changes/put-back", { trash }),
+    );
+    for (const res of await Promise.all(refused)) expect(res.status).toBe(400);
     expect(readdirSync(repo.content, { recursive: true }).toSorted()).toEqual(before);
     // A page taken away here has no page to delete: its Undo puts it back instead.
     rmSync(join(repo.content, "about/page.yaml"));
