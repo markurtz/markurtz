@@ -30,10 +30,11 @@ export const LIFE = {
   renameGo: (slug: string): string => `Rename to ${slug}`,
   renameNone: "No other page points here: only its address changes.",
   renameTo: "New address",
+  renameFixed: (why: string): string => `It can't be renamed: ${why}.`,
   delete: "Delete",
   deleteHelp: "Shows what goes first. Nothing changes until you confirm.",
   deleteCheck: "See what goes",
-  deleteFiles: "Its folder goes",
+  deleteFiles: "Files deleted with it:",
   deleteHosted: (n: number): string =>
     n === 1
       ? "1 file on the media host leaves by the 30-day clean-up."
