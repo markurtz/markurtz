@@ -310,7 +310,8 @@ export const PlaceCell = ({
 }) => {
   const { town, state, country } = picture.facts;
   const text = placeOf(picture, short);
-  if (needed && !guess && text && !(town || state || country))
+  // A guess to accept says what it would name; with none, the point says it needs a town.
+  if (needed && guess?.how !== "guess" && text && !(town || state || country))
     return (
       <span className="pw-filled">
         <Fill label={W.place} how="file" value={text} why={W.fromFile} />

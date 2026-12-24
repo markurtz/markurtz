@@ -902,6 +902,31 @@ describe("the site shows the edits now", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("the site shows the edits now, across a reload", { tags: ["regression"] }, () => {
+  test("words the copies carried come off at a Discard after the page reloaded", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
+      timeout: COPIES_WAIT * 8,
+    });
+    // The copies reload the page: the workspace is drawn anew, its edits still waiting.
+    cleanup();
+    draw();
+    await grid();
+    publishStage();
+    discard();
+    expect(await screen.findByText("Edits discarded")).toBeTruthy();
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
+      timeout: COPIES_WAIT * 8,
+    });
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
+      album: ALBUM,
+      dropped: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
+    });
+  });
+});
+
 describe("choosing", { tags: ["smoke"] }, () => {
   test("a tick off puts its file on its folder's skip list, on takes it off; web copies follow", async () => {
     draw();

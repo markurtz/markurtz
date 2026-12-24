@@ -252,19 +252,21 @@ const Head = ({ full, wantsAlt }: { readonly full: boolean; readonly wantsAlt: b
 /** The width a table needs for a column per tag group and Gear, in px. */
 const ROOMY = 1100;
 
-/** Whether a box is roomy enough for every column: at Full beside the outline it may not be. */
-const useRoomy = (box: { readonly current: HTMLElement | null }): boolean => {
-  const [roomy, setRoomy] = useState(true);
+/** The width below which a table cuts its names short: rows instead, as at the Panel width. */
+const TIGHT = 800;
+
+/** A box's width as it changes, once it is drawn; none known before (or without the observer). */
+const useWidth = (box: HTMLElement | null): number => {
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
   useEffect(() => {
-    const at = box.current;
-    if (!at || typeof ResizeObserver === "undefined") return undefined;
+    if (!box || typeof ResizeObserver === "undefined") return undefined;
     const seen = new ResizeObserver(([e]) => {
-      if (e) setRoomy(e.contentRect.width >= ROOMY);
+      if (e) setWidth(e.contentRect.width);
     });
-    seen.observe(at);
+    seen.observe(box);
     return () => seen.disconnect();
   }, [box]);
-  return roomy;
+  return width;
 };
 
 export const List = (props: ViewProps) => {
@@ -277,12 +279,13 @@ export const List = (props: ViewProps) => {
   };
   // Every column at Full, given the room; with the drawer open beside them, its fields stand in
   // for the tags.
-  const box = useRef<HTMLDivElement>(null);
-  const roomy = useRoomy(box);
-  const full = dock === "full" && !props.drawer && roomy;
-  if (dock === "panel")
+  // Rows where a table would be too tight, as at the Panel width.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const width = useWidth(box);
+  const full = dock === "full" && !props.drawer && width >= ROOMY;
+  if (dock === "panel" || width < TIGHT)
     return (
-      <div className="pw-list" data-dock={dock}>
+      <div ref={setBox} className="pw-list" data-dock={dock}>
         {props.groups.map((g) => (
           <section key={g.key} className="pw-group" aria-label={g.title}>
             <GroupHead
@@ -294,7 +297,13 @@ export const List = (props: ViewProps) => {
             />
             <ul className="pw-rows">
               {g.items.map((x) => (
-                <Row key={x.picture.id} item={x} props={props} onSelect={select(x.picture.id)} />
+                <Fragment key={x.picture.id}>
+                  <Row item={x} props={props} onSelect={select(x.picture.id)} />
+                  {/* At Wide, a picture opens in place under its row. */}
+                  {dock === "wide" && props.open === x.picture.id ? (
+                    <li className="pw-inline">{props.one(x.picture.id)}</li>
+                  ) : null}
+                </Fragment>
               ))}
             </ul>
           </section>
@@ -303,7 +312,7 @@ export const List = (props: ViewProps) => {
     );
   const columns = (props.wantsAlt ? 7 : 6) + (full ? 3 : 0);
   return (
-    <div ref={box} className="pw-list" data-dock={dock}>
+    <div ref={setBox} className="pw-list" data-dock={dock}>
       <table className={full ? "pw-table full" : "pw-table"}>
         <Head full={full} wantsAlt={props.wantsAlt} />
         {props.groups.map((g) => (
