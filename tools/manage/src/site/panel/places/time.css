@@ -890,3 +890,46 @@ label.tp-all {
   color: var(--k-amber);
   border-color: color-mix(in srgb, var(--k-amber) 60%, transparent);
 }
+
+/* Looking places up online, as a setting. */
+.pl-online {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  border: 0;
+}
+
+.pl-online-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-online-account {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-online-account span,
+.pl-online small {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.manage .pl-online-account input {
+  min-height: var(--k-target);
+  padding: 2px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.pl-online .pl-limit {
+  color: var(--k-amber);
+}

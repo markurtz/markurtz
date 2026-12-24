@@ -66,6 +66,7 @@ export const PICK_WORDS = {
     "When on, the place picker and place names send a picture's rounded point, or the words you type, to GeoNames, with your account name. Nothing else about the picture is sent.",
   account: "GeoNames account name",
   accountHint: "Your free account at geonames.org",
+  noAccount: "Add an account name to look places up online.",
 } as const;
 
 /** The time fields of one picture. */

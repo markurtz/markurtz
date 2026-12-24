@@ -118,7 +118,12 @@ export const placesApiOf = (ctx: AppContext) => {
       checked(
         "json",
         z.strictObject({
-          account: z.string().trim().max(64).nullable().optional(),
+          account: z
+            .string()
+            .trim()
+            .regex(/^[\w.@-]{0,64}$/)
+            .nullable()
+            .optional(),
           off: z.boolean().optional(),
         }),
       ),
