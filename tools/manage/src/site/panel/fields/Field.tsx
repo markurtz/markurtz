@@ -24,7 +24,6 @@ import { Icon } from "../icon.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
-import { useOrgWords } from "./orgs.ts";
 import { Typed } from "./typed.tsx";
 import {
   addOne,
@@ -845,7 +844,6 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
   const { spec, value, onChange, error } = props;
   const id = useId();
   const control = controlProps(spec, id, error);
-  const orgs = useOrgWords(spec.labels === "orgs");
   switch (spec.type) {
     case "text":
     case "link":
@@ -907,7 +905,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
             )}
             {(spec.choices ?? []).map((c) => (
               <option key={c.value} value={c.value}>
-                {orgs?.get(c.value) ?? c.words}
+                {c.words}
               </option>
             ))}
             {value !== undefined &&

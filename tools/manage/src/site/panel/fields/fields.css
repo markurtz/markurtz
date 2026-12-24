@@ -1163,3 +1163,36 @@ fieldset.field > legend .k-tip,
 .gear-table thead th.num {
   width: 7.5rem;
 }
+
+/* An entry's row: its title first, its line in what's left; either ends in an ellipsis. */
+.entry-rows > li {
+  min-width: 0;
+}
+
+.entry-rows .k-row-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-rows .k-row-preview {
+  display: block;
+  flex: 1 1 0;
+  min-width: 4.5em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Beside the open entry on a narrower screen, the table keeps its first three columns. */
+@container screen (max-width: 1300px) {
+  .list-split .entry-table [data-col="3"] {
+    display: none;
+  }
+}
+
+/* A segmented choice wraps in a narrow column rather than running past it. */
+.field .k-seg {
+  flex-wrap: wrap;
+}

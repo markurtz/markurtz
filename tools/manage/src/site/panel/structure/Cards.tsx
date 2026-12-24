@@ -15,15 +15,14 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
-import { readSite, type Site } from "@markurtz/content/site";
 import { Icon } from "../icon.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
 import { CARDS } from "./entry-words.ts";
-import { type PageLink, type PageView, readPages, readSettings } from "../api.ts";
+import { type PageLink, type PageView, readPages } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import type { Entry } from "./api.ts";
-import { useEntries } from "./EntryList.tsx";
+import { useEntries, useSite } from "./EntryList.tsx";
 import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
 import { STRUCTURE } from "./words.ts";
@@ -409,21 +408,6 @@ const MoreLink = ({
   );
 };
 
-/** The filters a kind's list can offer, from site.yaml. */
-const useSite = (): Site | undefined => {
-  const [site, setSite] = useState<Site>();
-  useEffect(() => {
-    let live = true;
-    void readSettings()
-      .then((s) => live && setSite(readSite(s.raw)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return site;
-};
-
 /** A rule run's kind, in the words its kind names its entries by. */
 const nounsOf = (kindName: string): string => {
   try {
@@ -564,8 +548,8 @@ const Which = (
     : String(data["cards"]);
   const { entries } = useEntries(kindName ? listedKinds(kindName) : []);
   const { cards: _, where: _w, limit: _l, filters: _f, ...keep } = data;
+  // The segmented control calls with the other way only.
   const choose = (way: "hand" | "rule"): void => {
-    if ((way === "hand") === hand) return;
     if (way === "rule")
       save([{ path: ["body", n], value: { cards: kindName, limit: picks.length, ...keep } }]);
     else {

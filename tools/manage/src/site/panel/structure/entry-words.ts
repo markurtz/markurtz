@@ -35,6 +35,8 @@ export const ENTRY = {
   // Its table.
   tableTitle: "Title",
   tableYears: "Year",
+  /** A column's name where its field's label reads as a sentence in the form. */
+  columns: { eventKind: "Event" } as Readonly<Record<string, string>>,
 } as const;
 
 /** Every word the cards screen shows. */

@@ -385,6 +385,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </Card>
@@ -413,6 +414,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </PageRow>
