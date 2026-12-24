@@ -171,6 +171,11 @@ export const READ_TAGS = [
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
   "-ExifIFD:OffsetTimeOriginal",
+  // Read only to be moved with the time taken: a file's times agree once written.
+  "-ExifIFD:CreateDate",
+  "-ExifIFD:SubSecTimeDigitized",
+  "-ExifIFD:OffsetTimeDigitized",
+  "-XMP-xmp:CreateDate",
   "-ExifIFD:ColorSpace",
   "-ExifIFD:LensModel",
   "-ExifIFD:SerialNumber",
