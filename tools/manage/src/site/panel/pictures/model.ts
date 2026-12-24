@@ -42,6 +42,9 @@ export const numberOf = (p: Picture): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+/** Whether a picture is off the page: its file is on its folder's skip list. */
+export const isOff = (p: Picture): boolean => p.outOf === "skip";
+
 /** A picture's name, as its tile and details say it. */
 export const nameOf = (p: Picture): string =>
   p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id.slice(p.id.lastIndexOf("#") + 1);

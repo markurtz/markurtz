@@ -51,7 +51,8 @@ export const carriedOf = (album: string): Map<string, FileEditAsked> => {
 /** Keeps the edits a page's copies carry; storage that can't be written keeps them for now. */
 const keepCarried = (album: string, carried: ReadonlyMap<string, FileEditAsked>): void => {
   try {
-    if (carried.size) sessionStorage.setItem(CARRIED + album, JSON.stringify([...carried.values()]));
+    if (carried.size)
+      sessionStorage.setItem(CARRIED + album, JSON.stringify([...carried.values()]));
     else sessionStorage.removeItem(CARRIED + album);
   } catch {
     // The page's own memory still has them.

@@ -4,7 +4,9 @@
 /**
  * The page document's short form, as `page.yaml` holds it, and the model the site lays pages out
  * from. On disk a page is its shared keys, its kind's own keys under `facts`, `top` and `covers`,
- * and `body`: one list, read top to bottom, each row starting with the word for what it is.
+ * and `body`: one list, read top to bottom, each row starting with the word for what it is. A
+ * section row takes its rule's parts and its `look`; `rest: hidden` after the body leaves the
+ * pictures no section takes (Everything else) off it.
  *
  * ```yaml
  * title: Silence at the Bottom of the World
@@ -66,7 +68,7 @@ export const SHARED_KEYS = [
 ] as const;
 
 /** The keys of a page's short form besides the shared ones, in the order a page writes them. */
-export const PAGE_KEYS = ["top", "covers", "facts", "body"] as const;
+export const PAGE_KEYS = ["top", "covers", "facts", "body", "rest"] as const;
 
 /** The parts of a section's rule, written on its row. */
 const RULE_KEYS = ["from", "to", "places", "who", "what", "scene", "camera", "kind", "items"];
@@ -76,7 +78,7 @@ const PLACING_KEYS = ["id", "width", "after", "before", "time", "end"];
 
 /** The keys each kind of row takes besides its word. */
 export const ROW_KEYS: Readonly<Record<RowWord, readonly string[]>> = {
-  section: ["id", ...RULE_KEYS],
+  section: ["id", ...RULE_KEYS, "look"],
   text: PLACING_KEYS,
   note: PLACING_KEYS,
   media: [...PLACING_KEYS, "caption"],
@@ -249,6 +251,8 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
       ...(doc.covers !== undefined && { covers: doc.covers }),
     };
   page["flow"] = shape.flow;
+  // `rest: hidden` leaves the pictures no section takes off the body.
+  if (doc["rest"] !== undefined) page["rest"] = doc["rest"];
 
   const sections: Record<string, unknown>[] = [];
   const blocks: Record<string, unknown>[] = [];
@@ -308,6 +312,7 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
         id,
         ...(title !== null && title !== undefined && title !== "" && { title }),
         ...(Object.keys(rule).length > 0 && { rule }),
+        ...(value["look"] !== undefined && { look: value["look"] }),
       });
       sectionRows.push(r);
       section = typeof id === "string" ? id : undefined;
@@ -461,7 +466,9 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
     const own =
       typeof head === "string" &&
       (factKeys.has(head) ||
-        !([...SHARED_KEYS, "flow", "sections", "blocks"] as readonly string[]).includes(head));
+        !([...SHARED_KEYS, "flow", "sections", "blocks", "rest"] as readonly string[]).includes(
+          head,
+        ));
     return own ? ["facts", ...plain(path)] : plain(path);
   };
   return { page, issues, where };
@@ -513,7 +520,7 @@ const rowOf = (block: Block): Record<string, unknown> => {
 
 /**
  * A page in the model as its short form, for `page.yaml`: the shared keys first, then `top`,
- * `covers`, `facts` and `body`. An id is written only where the reader would make another.
+ * `covers`, `facts`, `body` and `rest`. An id is written only where the reader would make another.
  *
  * @param page The page as the model holds it, checked.
  * @param shape How the page's kind lays it out.
@@ -568,7 +575,10 @@ export const writePage = (
   const inSection = (id: string | undefined) => page.blocks.filter((b) => home.get(b) === id);
   for (const b of inSection(undefined)) rows.push({ row: { ...rowOf(b), ...timed(b) }, id: b.id });
   for (const s of page.sections) {
-    rows.push({ row: { section: s.title ?? null, ...s.rule }, id: s.id });
+    rows.push({
+      row: { section: s.title ?? null, ...s.rule, ...(s.look !== undefined && { look: s.look }) },
+      id: s.id,
+    });
     // A section's own words are a text row under its heading, as page.yaml writes them.
     if (s.text !== undefined) rows.push({ row: { text: s.text } });
     const under = inSection(s.id);
@@ -624,6 +634,7 @@ export const writePage = (
     wrong.row["id"] = wrong.id;
   }
   if (body.length > 0) out["body"] = body;
+  if (page["rest"] !== undefined) out["rest"] = page["rest"];
   return out;
 };
 

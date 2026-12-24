@@ -149,6 +149,7 @@ const headOf = (r: Row): { title?: string; text?: string } =>
       <section
         class:list={["rail ptl-m", { "ptl-sec": r.kind === "section" }]}
         id={r.id}
+        data-look={r.kind === "section" ? r.section.look : undefined}
         data-moment
         aria-label={unmark(written ? (head.title ?? caption) : railLabel(r, words))}
       >

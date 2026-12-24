@@ -245,8 +245,7 @@ const Filled = ({
 /** The element with focus, inside the panel's shadow root too. */
 const focused = (): Element | null => {
   let at = document.activeElement;
-  // The panel lives in a shadow root on the site; the tests draw it in the page itself.
-  /* v8 ignore next */
+  /* v8 ignore next -- the panel lives in a shadow root on the site; the tests draw it in the page */
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
   return at;
 };
@@ -312,15 +311,7 @@ export const PlaceCell = ({
 }) => {
   const { town, state, country } = picture.facts;
   const text = placeOf(picture, short);
-  // A guess to accept says what it would name; with none, the point says it needs a town.
-  if (needed && guess?.how !== "guess" && text && !(town || state || country))
-    return (
-      <span className="pw-filled">
-        <Fill label={W.place} how="file" value={text} why={W.fromFile} />
-        <Fill label={W.place} how="need" why={W.needTown} />
-      </span>
-    );
-  return (
+  const filled = (
     <Filled
       label={W.place}
       text={text}
@@ -330,6 +321,14 @@ export const PlaceCell = ({
       from={W.fromFile}
       {...(onAccept ? { onAccept } : {})}
     />
+  );
+  // A point with no town says so beside its degrees, or beside a guess still to accept.
+  if (!needed || town || state || country || !text) return filled;
+  return (
+    <span className="pw-filled">
+      {filled}
+      <Fill label={W.place} how="need" why={W.needTown} />
+    </span>
   );
 };
 

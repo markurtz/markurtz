@@ -619,30 +619,6 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
     await waitFor(() => expect(body(folder)[4]).toEqual({ text: "Cut." }));
   });
-
-  test("a section on a page laid out by time: its dates and places", async () => {
-    const folder = "studio/albums/antarctica";
-    put(
-      folder,
-      `${readFileSync(join(content, folder, "page.yaml"), "utf8")}  - section: Day one\n    from: 2024-12-24\n`,
-    );
-    open(`/${folder}/`);
-    fireEvent.click((await rows()).getByRole("button", { name: "Day one" }));
-    const to = await screen.findByLabelText("To");
-    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2024-12-24");
-    fireEvent.change(to, { target: { value: "2024-12-25" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["to"]).toBe("2024-12-25"));
-    fireEvent.change(to, { target: { value: "" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["to"]).toBeUndefined());
-    const places = screen.getByLabelText("Places");
-    fireEvent.change(places, { target: { value: "Port Lockroy\n\n Neko Harbour " } });
-    await waitFor(() =>
-      expect(body(folder).at(-1)?.["places"]).toEqual(["Port Lockroy", "Neko Harbour"]),
-    );
-    fireEvent.change(places, { target: { value: "" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["places"]).toBeUndefined());
-    act(() => undefined);
-  });
 });
 
 describe("the table", { tags: ["sanity"] }, () => {

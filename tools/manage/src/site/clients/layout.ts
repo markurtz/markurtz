@@ -47,6 +47,7 @@ import {
   type Row,
   rowOf,
   StaleError,
+  topRow,
   underOf,
 } from "../document.ts";
 import { GALLERY } from "./kind.ts";
@@ -64,7 +65,7 @@ export const GALLERY_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** The keys of its page, the only ones a layout edit may change. */
-const PAGE_KEYS: ReadonlySet<string> = new Set(["flow", "top", "covers", "body"]);
+const PAGE_KEYS: ReadonlySet<string> = new Set(["flow", "top", "covers", "body", "rest"]);
 
 /** The keys only the long form has, which converting takes out. */
 const LONG_KEYS = ["intro", "sections", "blocks", "top", "flow"] as const;
@@ -178,7 +179,7 @@ const viewOf = (
     title,
     summary: "",
     // Every row was read, so each starts with a word the panel lists.
-    rows: underOf(body.map((r, n) => rowOf(r, n) as Row)),
+    rows: [topRow(short, "behind"), ...underOf(body.map((r, n) => rowOf(r, n) as Row))],
     kind: GALLERY,
     doc: { ...short },
   };
