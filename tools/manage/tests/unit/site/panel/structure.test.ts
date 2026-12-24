@@ -596,6 +596,26 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body("about")[1]?.["text"]).toBe("- Here now"));
   });
 
+  test("an entry's own page opens on its entry screen, then its body, at every width", async () => {
+    const folder = "lab/projects/queen-bed";
+    open(`/${folder}/`);
+    // Card, Details and Page settings as its row in the list opens them; no Details or Facts row.
+    expect(await screen.findByRole("region", { name: "Card" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: /^Title/ })).toBeTruthy();
+    const list = await rows();
+    expect(list.queryByRole("button", { name: /^Details/ })).toBeNull();
+    expect(list.queryByRole("button", { name: /^Facts/ })).toBeNull();
+    expect(list.getByRole("button", { name: "Add a row" })).toBeTruthy();
+    cleanup();
+    // At Full, its rows are the outline beside the entry's form.
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open(`/${folder}/`);
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(within(outline).getByRole("button", { name: "Add a row" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Card" })).toBeTruthy();
+    expect(within(outline).queryByRole("region", { name: "Card" })).toBeNull();
+  });
+
   test("an entry's page: a tip, a width, a note added, and cards from their first pick", async () => {
     const folder = "lab/projects/queen-bed";
     put(
@@ -637,7 +657,9 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Build" } });
+    // The entry's own Title is on its screen too, above its rows.
+    const adding = within(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.change(adding.getByLabelText("Title"), { target: { value: "Build" } });
     fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
     await waitFor(() => expect(body(folder)[3]).toEqual({ section: "Build" }));
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));

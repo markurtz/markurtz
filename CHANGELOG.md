@@ -136,6 +136,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - an album's Rename is off with the reason as its hint, the delete sheet names the files that go with it, and Escape in an open step closes that step only
 - a tag a picture brings that the site's lists lack stays off its record and its web copies until the album's page has it added, so the site still builds; the page suggests it, and a camera or lens Toolkit lacks, with one press to add
 - Everything else splits into one titled section a day or a place, a map is a row of its own, and Full opens a page as its outline beside its first row
+- an entry's own page opens on the same entry screen as its row in the list (card preview, Card, Details, Page settings), then its body rows; at Full its rows sit beside it
 
 ## [0.4.0] - 2026-12-17
 
