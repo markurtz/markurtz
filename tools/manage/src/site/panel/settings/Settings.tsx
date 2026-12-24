@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Settings: site.yaml's labels and weights. Each list of labels opens to its values, each with the
- * pages that use it; a value is added, renamed or merged into another (every page and filter that
- * uses it changes with it), or taken out once no page uses it. Weights are grams in a cup by
- * ingredient, for recipes' metric switch. Screens other parts mark for Settings list after these,
- * one row each.
+ * Settings: one page in three sections, with a short index at the top. Pictures first: the
+ * screens other parts mark for Settings (location history, faces, tags, where writes go,
+ * storage), one row each. Then Site labels: each list of site.yaml's labels opens to its values,
+ * each with the pages that use it; a value is added, renamed or merged into another (every page
+ * and filter that uses it changes with it), or taken out once no page uses it. Then Recipes:
+ * grams in a cup by ingredient, for recipes' metric switch.
  *
  * @module
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   changeLabel,
   type LabelChange,
@@ -23,7 +24,14 @@ import {
 } from "../api.ts";
 import { Icon } from "../icon.tsx";
 import { settingsOf, type ToolProps } from "../registry.ts";
-import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
+import {
+  listName,
+  pagesWords,
+  renamedWords,
+  SETTINGS_WORDS,
+  valueControl,
+  weighedWords,
+} from "./words.ts";
 
 /** The message of anything thrown. */
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -138,6 +146,7 @@ export const keepOpenList = (list: string, open: boolean): void => {
 /** One list of labels, opened by its heading's button; it stays open across the site's reload. */
 const List = ({
   list,
+  field,
   values,
   onChange,
 }: Labels["lists"][number] & {
@@ -160,7 +169,7 @@ const List = ({
           }}
         >
           <Icon name="chevron-down" flip={open} />
-          {listName(list)}
+          {listName(list, field)}
           <span className="row-detail"> {values.length}</span>
         </button>
       </h4>
@@ -179,7 +188,7 @@ const List = ({
         >
           <input
             type="text"
-            aria-label={`${SETTINGS_WORDS.newLabel}, ${listName(list)}`}
+            aria-label={`${SETTINGS_WORDS.newLabel}, ${listName(list, field)}`}
             placeholder={SETTINGS_WORDS.newLabel}
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
@@ -201,15 +210,16 @@ const Weights = ({
   readonly settings: SiteFile;
   readonly onWrite: (name: string, grams: number | undefined) => Promise<boolean>;
 }) => {
+  const gramsBox = useRef<HTMLInputElement>(null);
   const weights = (settings.raw as { weights?: Record<string, number> } | null)?.weights ?? {};
   const [name, setName] = useState("");
   const [grams, setGrams] = useState("");
   const [problem, setProblem] = useState<string>();
   return (
-    <section aria-labelledby="settings-weights">
-      <h3 id="settings-weights" className="sub-title">
+    <div>
+      <h4 id="settings-weights" className="sub-title">
         {SETTINGS_WORDS.weights}
-      </h3>
+      </h4>
       <p className="field-help">{SETTINGS_WORDS.weightsHelp}</p>
       <table className="weights">
         <thead>
@@ -245,12 +255,17 @@ const Weights = ({
         className="item weigh"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Number(grams);
-          if (!name.trim()) return setProblem(SETTINGS_WORDS.nameNeeded);
-          if (!grams.trim() || !Number.isFinite(n) || n <= 0)
+          const n = Number(grams.trim().replace(",", "."));
+          const ingredient = name.trim().toLowerCase();
+          if (!ingredient) return setProblem(SETTINGS_WORDS.nameNeeded);
+          // An ingredient here already keeps its grams: a new number never replaces it unseen.
+          if (Object.hasOwn(weights, ingredient)) return setProblem(weighedWords(ingredient));
+          if (!grams.trim() || !Number.isFinite(n) || n <= 0) {
+            gramsBox.current?.focus();
             return setProblem(SETTINGS_WORDS.gramsNeeded);
+          }
           setProblem(undefined);
-          void onWrite(name.trim().toLowerCase(), n).then((ok) => {
+          void onWrite(ingredient, n).then((ok) => {
             if (ok) {
               setName("");
               setGrams("");
@@ -268,10 +283,12 @@ const Weights = ({
           onChange={(e) => setName(e.target.value)}
         />
         <input
+          ref={gramsBox}
           type="text"
           inputMode="decimal"
           aria-label={SETTINGS_WORDS.grams}
-          placeholder={SETTINGS_WORDS.grams}
+          placeholder={SETTINGS_WORDS.gramsShort}
+          aria-invalid={problem === SETTINGS_WORDS.gramsNeeded || undefined}
           value={grams}
           onChange={(e) => setGrams(e.target.value)}
         />
@@ -284,9 +301,16 @@ const Weights = ({
           {problem}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 };
+
+/** A section's heading, which the index at the top moves to. */
+const Head = ({ id, text }: { readonly id: string; readonly text: string }) => (
+  <h3 id={id} className="sub-title" tabIndex={-1}>
+    {text}
+  </h3>
+);
 
 /** The Settings screen. */
 export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => {
@@ -357,12 +381,55 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
 
   const more = settingsOf();
   if (!labels || !settings) return <p className="quiet">{said?.text ?? SETTINGS_WORDS.loading}</p>;
+  const sections = [
+    { id: "settings-pictures", text: SETTINGS_WORDS.pictures },
+    { id: "settings-labels", text: SETTINGS_WORDS.labels },
+    { id: "settings-recipes", text: SETTINGS_WORDS.recipes },
+  ].filter((t) => t.id !== "settings-pictures" || more.length > 0);
   return (
     <div className="fields settings">
+      <nav aria-label={SETTINGS_WORDS.index}>
+        <ul className="settings-index">
+          {sections.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                className="add quiet-button"
+                onClick={(e) => {
+                  // The panel draws in a shadow root: its heading is found there.
+                  const root = e.currentTarget.getRootNode() as ShadowRoot | Document;
+                  const head = root.getElementById(t.id);
+                  head?.scrollIntoView?.({ block: "start" });
+                  head?.focus({ preventScroll: true });
+                }}
+              >
+                {t.text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {more.length > 0 ? (
+        <section aria-labelledby="settings-pictures">
+          <Head id="settings-pictures" text={SETTINGS_WORDS.pictures} />
+          <ul className="rows">
+            {more.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  className="row"
+                  onClick={() => go({ name: "tool", tool: t.id })}
+                >
+                  <span className="row-name">{t.name}</span>
+                  <Icon name="arrow-right" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section aria-labelledby="settings-labels">
-        <h3 id="settings-labels" className="sub-title">
-          {SETTINGS_WORDS.labels}
-        </h3>
+        <Head id="settings-labels" text={SETTINGS_WORDS.labels} />
         <p className="field-help">{SETTINGS_WORDS.labelsHelp}</p>
         <ul className="setting-lists">
           {labels.lists.map((l) => (
@@ -370,23 +437,10 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
           ))}
         </ul>
       </section>
-      <Weights settings={settings} onWrite={onWeight} />
-      {more.length > 0 ? (
-        <ul className="rows" aria-label={SETTINGS_WORDS.more}>
-          {more.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                className="row"
-                onClick={() => go({ name: "tool", tool: t.id })}
-              >
-                <span className="row-name">{t.name}</span>
-                <Icon name="arrow-right" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <section aria-labelledby="settings-recipes">
+        <Head id="settings-recipes" text={SETTINGS_WORDS.recipes} />
+        <Weights settings={settings} onWrite={onWeight} />
+      </section>
       <output className="status" data-status={said?.failed ? "failed" : "saved"}>
         {said?.text}
       </output>

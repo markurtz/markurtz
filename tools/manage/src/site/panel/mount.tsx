@@ -138,7 +138,7 @@ registerLife();
 addJobs();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
-// The library's own screens, listed in Settings.
+// The library's own screens, listed under Pictures in Settings, in the order they show.
 addScreen({
   id: "location-history",
   name: HISTORY_WORDS.name,
@@ -150,7 +150,7 @@ addScreen({
 addScreen({
   id: "writes-to",
   name: UPKEEP_WORDS.writesName,
-  order: 11,
+  order: 13,
   menu: false,
   settings: true,
   Screen: WritesTo,
@@ -158,7 +158,7 @@ addScreen({
 addScreen({
   id: "storage",
   name: UPKEEP_WORDS.storageName,
-  order: 12,
+  order: 14,
   menu: false,
   settings: true,
   Screen: Storage,
@@ -166,7 +166,7 @@ addScreen({
 addScreen({
   id: "faces",
   name: LIBRARY_WORDS.facesName,
-  order: 13,
+  order: 11,
   menu: false,
   settings: true,
   Screen: Faces,
@@ -174,7 +174,7 @@ addScreen({
 addScreen({
   id: "tags",
   name: LIBRARY_WORDS.tagsName,
-  order: 14,
+  order: 12,
   menu: false,
   settings: true,
   Screen: Tags,

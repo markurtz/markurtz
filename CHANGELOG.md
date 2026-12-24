@@ -60,6 +60,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager shows an album's or client gallery's sections as cards with their rules as chips and a strip of the pictures each takes, ending with Everything else; a section's screen sets its title, layout, rules, words and hand picks, and Top's Layout and cover picks how the page opens and its covers
 - a client gallery's screen in the Site manager is laid out as its page: its details and Layout and cover in Top, its Links, then its sections. While a gallery is open, the foot's Publish is its Send, and the last stage of its photos is Send
 - a section's screen lists its pictures in the picture workspace's List view, sorted by time
+- each client link says what its client may do, set when it is made: download originals, share single photos, make collections to share; and the day it was last opened. Links sent before keep everything they allowed. A gallery shows on the site as one link's client sees it
+- the Site manager's Tags files a plain Lightroom keyword under Who, What or Scene in every picture that has it
 
 ### Changed
 
@@ -86,6 +88,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - client photos are private and revalidated (no-cache with an ETag); originals, zips and share previews are never stored
 - the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
 - every CI job runs behind the firewall without sudo, except the ones that install browsers
+- the Site manager's Settings is one page in three sections with an index, Pictures first, then Site labels and Recipes. Each list of labels is named by its form field, an organization or a slug reads as its words, and a weight that is already there or not a number above 0 says why
 
 ### Fixed
 

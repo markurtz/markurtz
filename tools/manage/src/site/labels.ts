@@ -43,6 +43,8 @@ export interface LabelValue {
 /** One list of labels, such as `software.kind`. */
 export interface LabelList {
   readonly list: string;
+  /** The name of the form field that takes it, such as Languages; none for a list no form takes. */
+  readonly field?: string;
   readonly values: readonly LabelValue[];
 }
 
@@ -56,6 +58,7 @@ export interface Labels {
 interface LabelField {
   readonly kind: string;
   readonly path: readonly string[];
+  readonly label: string;
   readonly many: boolean;
 }
 
@@ -70,6 +73,7 @@ const labelFields = (site: Site): Map<string, LabelField[]> => {
       at.push({
         kind,
         path: f.path,
+        label: f.label,
         many: f.type === "labels",
       });
       out.set(f.labels, at);
@@ -127,6 +131,32 @@ const siteText = (content: string): string => {
   return existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
 };
 
+/**
+ * The words a value reads as in Settings: the site's own words for it, else an organization's
+ * experience page title, else, for a slug such as `3d-printing`, the words a filter group of a
+ * kind that takes it shows; else the value itself.
+ */
+const valueWords = (
+  site: Site,
+  list: string,
+  value: string,
+  takes: readonly LabelField[],
+  pages: readonly PageDoc[],
+): string => {
+  const own = wordsOf(site, list, value);
+  if (own !== value) return own;
+  if (list === ORGS) {
+    const title = pages.find((p) => p.kind === "experience" && basename(p.folder) === value)?.doc[
+      "title"
+    ];
+    if (typeof title === "string" && title.trim()) return title.trim();
+  }
+  if (!value.includes("-")) return value;
+  // A filter group's name needn't be its field's key (a talk's `kind` group filters its tags).
+  const groups = takes.flatMap((f) => [...(site.filters.get(f.kind)?.values() ?? [])]);
+  return groups.map((g) => g.values.words[value]).find(Boolean) ?? value;
+};
+
 /** Every list of labels with the pages that use each value. */
 export const labelsIn = (content: string): Labels => {
   const text = siteText(content);
@@ -137,16 +167,15 @@ export const labelsIn = (content: string): Labels => {
     .filter(([list]) => !list.startsWith("media."))
     .map(([list, { values }]) => {
       const takes = fields.get(list) ?? [];
-      return {
-        list,
-        values: values.map((value) => ({
-          value,
-          words: wordsOf(site, list, value),
-          pages: pages
-            .filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)))
-            .map((p) => p.address),
-        })),
-      };
+      const field = takes[0]?.label;
+      const shown = values.map((value) => ({
+        value,
+        words: valueWords(site, list, value, takes, pages),
+        pages: pages
+          .filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)))
+          .map((p) => p.address),
+      }));
+      return field === undefined ? { list, values: shown } : { list, field, values: shown };
     });
   return { lists, stamp: stampOf(text) };
 };

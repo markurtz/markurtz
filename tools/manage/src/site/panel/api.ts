@@ -165,7 +165,12 @@ export interface LabelValue {
 
 /** Every list of labels, and the version of site.yaml they were read from. */
 export interface Labels {
-  readonly lists: readonly { readonly list: string; readonly values: readonly LabelValue[] }[];
+  readonly lists: readonly {
+    readonly list: string;
+    /** The name of the form field that takes it, such as Languages. */
+    readonly field?: string;
+    readonly values: readonly LabelValue[];
+  }[];
   readonly stamp: string;
 }
 
