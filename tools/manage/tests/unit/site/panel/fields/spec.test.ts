@@ -79,8 +79,10 @@ describe("a facts form", { tags: ["smoke"] }, () => {
   });
 
   test("says what a date takes as the kind's rule does", () => {
-    expect(date("project")).toBe("A year, such as 2024");
-    expect(date("talk")).toBe("A year or a month, such as 2024 or 2024-10");
+    expect(date("project")).toBe(
+      "A day, such as 2024-06-12, or a month or a year until the day is known",
+    );
+    expect(date("talk")).toBe(date("project"));
   });
 
   test("holds a group's own fields, named by the hints every kind shares", () => {
@@ -156,7 +158,9 @@ describe("facts checked as the site checks them", { tags: ["smoke"] }, () => {
       facts: { venue: "V", org: "personal", eventKind: "zzz" },
     });
     expect([...found.keys()]).toEqual(["nope", "date", "facts.eventKind"]);
-    expect(found.get("date")).toBe("a year or a month, such as 2024 or 2024-10");
+    expect(found.get("date")).toBe(
+      "a day, such as 2024-06-12, or a month or a year until the day is known",
+    );
   });
 
   test("put a problem across the kind's keys under no field", () => {

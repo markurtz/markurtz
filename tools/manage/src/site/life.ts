@@ -736,13 +736,11 @@ const plainly = (message: string): string =>
       : message;
 
 /** A kind's date for today: a day, a month or a year, whichever its rule takes. */
-const today = (kind: Kind, site: Site, now: Date): string | number | undefined => {
+const today = (kind: Kind, site: Site, now: Date): string | undefined => {
   const date = kind.facts(labelsFrom(site))["date"];
   if (!date) return undefined;
   const day = now.toISOString().slice(0, 10);
-  const found = [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
-  // A year is written as a number, as every page writes one.
-  return found?.length === 4 ? Number(found) : found;
+  return [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
 };
 
 /** A kind by its name, among the kinds of entry. */
@@ -755,7 +753,7 @@ const entryKind = (name: string): Kind => {
 /** The page a new entry starts as, before what was asked is filled in. */
 const startOf = (kind: Kind, site: Site, now: Date): Record<string, unknown> => {
   const own = kind.facts(labelsFrom(site));
-  // A kind that narrows its date gets today as it dates entries; any other entry, the year.
+  // Each kind gets today as it dates entries: a day where its rule takes one.
   const date = today(kind, site, now) ?? Number(now.getUTCFullYear());
   const needs = problemsOf(kind, site, { title: "-" });
   return {

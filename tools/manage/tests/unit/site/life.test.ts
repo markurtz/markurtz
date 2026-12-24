@@ -377,7 +377,7 @@ describe("new", { tags: ["sanity"] }, () => {
     expect(newForm(dir, "software", NOW)).toMatchObject({
       kind: "software",
       asks: ["summary", "kind", "role", "status", "org", "repo"],
-      starts: { date: 2026 },
+      starts: { date: "2026-12-23" },
     });
     expect(newForm(dir, "software", NOW).choices["kind"]).toEqual({
       values: [
@@ -446,7 +446,7 @@ describe("new", { tags: ["sanity"] }, () => {
     });
     expect(readIn(dir, "professional/software/guidellm-2/page.yaml")).toBe(`title: GuideLLM
 summary: Again.
-date: 2026
+date: 2026-12-23
 draft: true
 facts:
   kind: tool

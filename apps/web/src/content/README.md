@@ -108,8 +108,8 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 | Key | Required | Takes | What it is |
 |---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `until` | no | a year, such as 2024 | When it ended, for a span, written like date. |
+| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
+| `until` | no | a day, such as 2024-06-12, or a month or a year until the day is known | When it ended, for a span, written like date. |
 | `school` | no | `true` | A school, listed under Education. |
 | `titles` | yes | a list of text or fields: `title`, `when` | Each title held there, newest first. |
 | `bullets` | no | a list of text | What I did there, one line each. |
@@ -119,7 +119,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 | Key | Required | Takes | What it is |
 |---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
+| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of text | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` | How large its card is in its list: 1 (the default), 2 or 3. |
@@ -138,7 +138,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 | Key | Required | Takes | What it is |
 |---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
+| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the research.topic labels | What it's about: its filters on the site. |
 | `kind` | yes | one of the research.kind labels | What kind of entry it is. |
@@ -153,7 +153,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 | Key | Required | Takes | What it is |
 |---|---|---|---|
-| `date` | yes | a year or a month, such as 2024 or 2024-10 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
+| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
@@ -168,7 +168,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 | Key | Required | Takes | What it is |
 |---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
+| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |

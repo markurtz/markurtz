@@ -167,7 +167,7 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe(
-      "Not saved: a year or a month, such as 2024 or 2024-10",
+      "Not saved: a day, such as 2024-06-12, or a month or a year until the day is known",
     );
     expect(date.value).toBe("20x9");
     fireEvent.change(date, { target: { value: "2020" } });

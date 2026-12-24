@@ -230,7 +230,17 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
         tags: ["talk"],
         facts: { venue: "V", org: "red-hat" },
       }),
-    ).toEqual(["date: a year or a month, such as 2024 or 2024-10"]);
+    ).toEqual([]);
+    // A day orders an entry among the others of its month; one the calendar lacks is refused.
+    expect(
+      problems("talk", {
+        title: "T",
+        date: "2026-02-30",
+        order: 1,
+        tags: ["talk"],
+        facts: { venue: "V", org: "red-hat" },
+      }),
+    ).toEqual(["date: a day the calendar has"]);
   });
 
   test("dates as YAML may give them: a year as a number or text, a day as a Date", () => {
