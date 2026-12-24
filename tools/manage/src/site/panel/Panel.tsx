@@ -48,7 +48,7 @@ import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
 import { EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows, takeMoved } from "./structure/PageRows.tsx";
+import { listsEntries, PageRows, takeMoved } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
@@ -545,8 +545,15 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   );
 
   const asked = place.screen;
+  // At Full, the page's first screen is its outline beside its first row, not one stretched
+  // column.
+  // A list page keeps its table across the whole width.
+  const landing =
+    dock === "full" && asked.name === "page" && page?.file && !listsEntries(page)
+      ? page.rows[0]
+      : undefined;
   const row =
-    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
+    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -656,7 +663,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (row) {
       const shown = (
         <>
-          <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
+          {landing && !inner ? null : (
+            <Back
+              to={inner?.to ?? title}
+              onBack={inner ? inner.back : () => go({ name: "page" })}
+            />
+          )}
           <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
@@ -678,6 +690,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       return dock === "full" ? (
         <div className="split">
           <nav className="split-outline" aria-label={WORDS.outline}>
+            {landing
+              ? listPartsOf().map(({ id, Part }) => (
+                  <Part key={id} address={address} page={page} go={go} changed={changed} />
+                ))
+              : null}
             <PageRows
               page={page}
               cameFrom={undefined}

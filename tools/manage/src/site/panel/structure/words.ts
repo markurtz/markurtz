@@ -40,6 +40,7 @@ export const STRUCTURE = {
   addText: "Text",
   addNote: "Note",
   addCards: "Cards",
+  addMap: "Map",
   addCardsOf: (words: string): string => `Section of ${words}`,
   fixed: "Where this page needs it: it stays.",
   // The section screen.
@@ -107,6 +108,8 @@ export const SECTIONS = {
   restHidden: "Hidden: these pictures are left off the page.",
   hide: "Hide on the page",
   show: "Show on the page",
+  splitDay: "Split by day",
+  splitPlace: "Split by place",
   // A rule's chips.
   when: "When",
   span: (from: string, to: string): string => `${from} – ${to}`,

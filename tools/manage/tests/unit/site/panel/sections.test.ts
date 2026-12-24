@@ -42,6 +42,7 @@ import {
   sectionOfPicture,
   sectionsOf,
   shortWhen,
+  splitRows,
   tookOf,
 } from "../../../../src/site/panel/structure/sections.ts";
 import { coversOf, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
@@ -401,6 +402,38 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("splitting Everything else", { tags: ["sanity"] }, () => {
+  test("makes one titled section a day, or a place, of its pictures on the site", async () => {
+    put("title: Silence\nbody:\n  - text: Ending 2024 in Antarctica.\n  - section: Empty\n");
+    open();
+    const list = await rows();
+    const rest = (await list.findByText("Everything else")).closest(".card-box") as HTMLElement;
+    await waitFor(() => expect(rest.textContent).toContain("pictures"));
+    fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split by day" }));
+    await waitFor(() =>
+      expect(body().slice(2)).toEqual([
+        { section: "Dec 24", from: "2024-12-24", to: "2024-12-24" },
+        { section: "Dec 25", from: "2024-12-25", to: "2024-12-25" },
+        { section: "Dec 26", from: "2024-12-26", to: "2024-12-26" },
+      ]),
+    );
+    // It opens the first new section, to rename.
+    expect(await screen.findByRole("heading", { name: "Dec 24" })).toBeTruthy();
+  });
+
+  test("by place, the most exact place each picture names; none offered for one place", () => {
+    const by = splitRows(SHOWN, "place");
+    expect(by).toEqual([
+      { section: "Ushuaia", places: ["Ushuaia"] },
+      { section: "Port Lockroy", places: ["Port Lockroy"] },
+    ]);
+    // A picture not on the site yet, or with no place, splits nothing.
+    expect(splitRows(SHOWN.slice(0, 2), "place")).toEqual([]);
+    expect(splitRows([], "day")).toEqual([]);
+  });
+});
+
 describe("the album's suggestions", { tags: ["sanity"] }, () => {
   test("tags the lists lack and gear Toolkit lacks, each added with one press", async () => {
     suggest = {
@@ -462,6 +495,20 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
         from: "2024-12-26",
         to: "2024-12-26",
       }),
+    );
+  });
+
+  test("a map is a row of its own, before the first section", async () => {
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Map" }));
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    await waitFor(() =>
+      expect(body().slice(0, 3)).toEqual([
+        { text: "Ending 2024 in Antarctica." },
+        { place: "page", look: "route-map" },
+        { section: "The Drake", from: "2024-12-24", to: "2024-12-24" },
+      ]),
     );
   });
 

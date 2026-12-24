@@ -21,15 +21,15 @@ import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
 import { daysOf } from "./SectionScreen.tsx";
-import { refOf, sectionsOf } from "./sections.ts";
+import { hasPictures, refOf, sectionsOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
 /** One kind of row the page takes, as the form offers it. */
 interface Choice {
   readonly id: string;
   readonly name: string;
-  /** What the form asks for: a title, words, both, or a first card to pick. */
-  readonly asks: "title" | "words" | "both" | "pick";
+  /** What the form asks for: a title, words, both, a first card to pick, or nothing. */
+  readonly asks: "title" | "words" | "both" | "pick" | "none";
   /** The rows it writes, from what was typed (or the address picked, as the words). */
   readonly rows: (title: string, words: string) => unknown[];
 }
@@ -86,6 +86,13 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
         { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
         { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
         { id: "cards", name: STRUCTURE.addCards, asks: "pick", rows: (_, p) => [{ cards: [p] }] },
+        // A route map of every place the page's pictures were taken in, as a row of its own.
+        {
+          id: "map",
+          name: STRUCTURE.addMap,
+          asks: "none",
+          rows: () => [{ place: "page", look: "route-map" }],
+        },
       ];
     default:
       return [];
@@ -94,8 +101,9 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
 
 /** Whether a choice has what it needs typed. */
 const ready = (choice: Choice, title: string, words: string): boolean =>
-  (choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
-  (choice.asks === "title" || choice.id === "section" || words.trim() !== "");
+  choice.asks === "none" ||
+  ((choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
+    (choice.asks === "title" || choice.id === "section" || words.trim() !== ""));
 
 /**
  * The day a new section on a page laid out by time takes its pictures from: a page by time needs
@@ -160,7 +168,8 @@ export const AddRow = ({
   readonly save: (edits: readonly Edit[]) => void;
   readonly go: (screen: Screen) => void;
 }) => {
-  const choices = choicesOf(kind);
+  // A map shows where the page's pictures were taken: only a page with pictures offers one.
+  const choices = choicesOf(kind).filter((c) => c.id !== "map" || hasPictures(page));
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(0);
   const [title, setTitle] = useState("");
@@ -211,7 +220,11 @@ export const AddRow = ({
     button.current?.focus({ preventScroll: true });
   };
   const add = (pick?: string): void => {
-    const at = addAt(kind, bodyOf(page));
+    const body = bodyOf(page);
+    // A row after a section's heading is that section's: a map of the whole page goes before the
+    // first one, a row of its own.
+    const first = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
+    const at = choice.id === "map" && first >= 0 ? first : addAt(kind, body);
     const made = choice.rows(title.trim(), pick ?? words.trim());
     const rows = byDay
       ? made.map((r, i) => (i === 0 ? { ...(r as object), from: day, to: day } : r))

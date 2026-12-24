@@ -22,10 +22,12 @@ import { focusBack, useFocusBack } from "./kept.ts";
 import {
   albumOfPage,
   chipsOf,
+  endOf,
   hasPictures,
   onPage,
   restHidden,
   sectionsOf,
+  splitRows,
   tookOf,
 } from "./sections.ts";
 import { SECTIONS } from "./words.ts";
@@ -148,7 +150,7 @@ const MENU = "button[aria-haspopup], button[aria-expanded]";
  * Everything else: the body's closing card, always last, holding every picture no section took.
  * Its menu hides them from the page (`rest: hidden`) or shows them again.
  */
-export const RestCard = ({ page, save }: BodyPartProps) => {
+export const RestCard = ({ page, save, go }: BodyPartProps) => {
   const pictures = usePagePictures(page);
   // Hide and Show hand the focus back to its menu, across the reload the write brings.
   const toMenu = `${page.address}:rest`;
@@ -156,6 +158,14 @@ export const RestCard = ({ page, save }: BodyPartProps) => {
   if (!hasPictures(page)) return null;
   const hidden = restHidden(page);
   const rest = pictures ? tookOf(page, pictures).rest : undefined;
+  const byDay = rest ? splitRows(rest, "day") : [];
+  const byPlace = rest ? splitRows(rest, "place") : [];
+  // A split adds one titled section a day (or place) after the last, and opens the first.
+  const split = (rows: readonly unknown[]): void => {
+    const at = endOf(page);
+    save([{ path: ["body", at], insert: rows }]);
+    go({ name: "row", row: `body.${at}` });
+  };
   return (
     <div className={hidden ? "card-box k-rest-hidden" : "card-box"} data-card="rest" ref={box}>
       <Card
@@ -177,6 +187,12 @@ export const RestCard = ({ page, save }: BodyPartProps) => {
               save([{ path: ["rest"], value: hidden ? undefined : "hidden" }]);
             },
           },
+          ...(byDay.length
+            ? [{ label: SECTIONS.splitDay, icon: "calendar" as const, onPick: () => split(byDay) }]
+            : []),
+          ...(byPlace.length
+            ? [{ label: SECTIONS.splitPlace, icon: "pin" as const, onPick: () => split(byPlace) }]
+            : []),
         ]}
       >
         {rest?.length ? <Strip pictures={rest} /> : null}

@@ -77,6 +77,16 @@ export const kindOfPage = (page: PageView): Kind | undefined =>
       ? kindNamed(page.kind)
       : undefined;
 
+/**
+ * Whether a page's first screen lists entries (a list page, or Professional's lists), which take
+ * the panel's whole width as a table at Full.
+ */
+export const listsEntries = (page: PageView): boolean => {
+  const kind = kindOfPage(page);
+  const form = kind ? formOf(kind) : "entry";
+  return form === "list" || form === "lists";
+};
+
 /** Where the moved card is kept across the site's reload. */
 const MOVED_KEY = "manage:moved";
 

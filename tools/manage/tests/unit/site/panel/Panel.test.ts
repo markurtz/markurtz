@@ -917,6 +917,16 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     expect(within(recipe).getByText("cook part cook")).toBeTruthy();
   });
 
+  test("at Full, the page opens as its outline beside its first row, with no Back", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    open();
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(outline.querySelector("[data-open]")?.textContent).toContain("Details");
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
   test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {
     localStorage.setItem("manage:dock", JSON.stringify("full"));
     serve(PAGE);

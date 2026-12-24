@@ -11,6 +11,7 @@
  */
 
 import { ruleMatches, type ComposeItem } from "@markurtz/content/compose";
+import { addAt } from "@markurtz/content/rows";
 import type { Rule, Section } from "@markurtz/content/schema";
 import { readPage } from "@markurtz/content/short";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
@@ -20,7 +21,7 @@ import type { IconName } from "../kit/icons.tsx";
 import { GALLERY } from "../../clients/kind.ts";
 import type { PageView } from "../api.ts";
 import { albumOf } from "../pictures/model.ts";
-import { kindOfPage } from "./PageRows.tsx";
+import { bodyOf, kindOfPage } from "./PageRows.tsx";
 import { SECTIONS } from "./words.ts";
 
 /** A picture's name in its page's document: its number on the site, or a client photo's id. */
@@ -193,4 +194,41 @@ export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
     chips.push({ key: "items", icon: "check", words, title: SECTIONS.pickedTitle });
   }
   return chips;
+};
+
+/** How Everything else splits into sections: one a day, or one a place. */
+export type SplitBy = "day" | "place";
+
+/** The day a picture was taken, or the most exact place it was taken in. */
+const splitKey = (by: SplitBy, p: Picture): string | undefined =>
+  by === "day" ? p.facts.taken?.slice(0, 10) : (p.facts.town ?? p.facts.state ?? p.facts.country);
+
+/**
+ * The sections that split a page's Everything else, one for each day (or place) of its pictures on
+ * the site, in the order they were taken, each titled with its day (or place) to rename later.
+ * A picture with no day (or place) stays in Everything else.
+ *
+ * @returns The rows to add, none when the pictures left hold fewer than two days (or places).
+ */
+export const splitRows = (rest: readonly Picture[], by: SplitBy): Record<string, unknown>[] => {
+  const keys = new Map<string, string>();
+  for (const p of rest
+    .filter((x) => refOf(x) !== undefined)
+    .toSorted((a, b) => (a.facts.taken ?? "").localeCompare(b.facts.taken ?? ""))) {
+    const key = splitKey(by, p);
+    if (key !== undefined && !keys.has(key)) keys.set(key, p.facts.taken ?? "");
+  }
+  if (keys.size < 2) return [];
+  return [...keys.keys()].map((key) =>
+    by === "day"
+      ? { section: shortWhen(key), from: key, to: key }
+      : { section: key, places: [key] },
+  );
+};
+
+/** Where new sections go on a page: after its last row, before any its kind keeps at the end. */
+export const endOf = (page: PageView): number => {
+  const kind = kindOfPage(page);
+  const body = bodyOf(page);
+  return kind ? addAt(kind, body) : body.length;
 };
