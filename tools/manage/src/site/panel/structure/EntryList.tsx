@@ -348,8 +348,8 @@ export const EntryList = ({
       open={dock === "full" ? opened?.folder : undefined}
       onOpen={openEntry}
       label={kinds.join(", ")}
-      // At Wide the site is beside the panel: an entry with a page of its own goes there.
-      linksOut={dock === "wide"}
+      // At Full an entry opens beside the table; elsewhere one with a page of its own goes there.
+      opensBeside={dock === "full"}
     />
   );
   return (

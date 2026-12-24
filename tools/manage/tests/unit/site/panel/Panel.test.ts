@@ -373,6 +373,54 @@ describe("the head and the width", { tags: ["smoke"] }, () => {
     expect(document.documentElement.classList.contains("manage-docked")).toBe(false);
     expect(document.documentElement.style.getPropertyValue("--manage-dock")).toBe("");
   });
+
+  test("a window too narrow for the site beside it can set the panel aside, kept, and back", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("600px");
+    fireEvent.click(screen.getByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    fireEvent.click(screen.getByRole("button", { name: "See the site" }));
+    // The panel is out of sight, the site has the window, and the way back has the focus.
+    expect(screen.queryByRole("region", { name: "Site manager" })).toBeNull();
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("0px");
+    const back = screen.getByRole("button", { name: "Back to the panel" });
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
+    // Back on the same screen, which was never left.
+    expect(region()).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Pictures" })).toBeTruthy();
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("600px");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
+  });
+
+  test("Escape with the panel set aside brings it back on the same screen, not closed", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    serve(PAGE);
+    const { keys, props } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    fireEvent.click(screen.getByRole("button", { name: "See the site" }));
+    let back = false;
+    act(() => {
+      back = keys.back();
+    });
+    expect(back).toBe(true);
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Pictures" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
+  });
+
+  test("a window with room for the site beside the panel offers no way to set it aside", async () => {
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(screen.queryByRole("button", { name: "See the site" })).toBeNull();
+  });
 });
 
 /** The panel on a row whose editor hands the test its way to write. */
