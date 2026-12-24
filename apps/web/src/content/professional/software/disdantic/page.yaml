@@ -1,6 +1,6 @@
 title: disdantic
 summary: Polymorphic Pydantic models with automatic subclass lookup.
-date: 2026
+date: 2026-06-13
 tags:
   - pydantic
 facts:

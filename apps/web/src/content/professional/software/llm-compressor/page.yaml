@@ -1,6 +1,6 @@
 title: llm-compressor
 summary: Quantization and sparsity for LLMs, ready to serve in vLLM.
-date: 2024
+date: 2024-08-08
 tags:
   - quantization
   - sparsity

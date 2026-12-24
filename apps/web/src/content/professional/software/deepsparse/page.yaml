@@ -1,6 +1,6 @@
 title: deepsparse
 summary: An inference runtime for sparse models on CPUs.
-date: 2021
+date: 2021-02-04
 tags:
   - sparsity
   - inference

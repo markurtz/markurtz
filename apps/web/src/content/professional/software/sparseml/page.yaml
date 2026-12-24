@@ -1,6 +1,6 @@
 title: sparseml
 summary: Sparsity and quantization recipes for PyTorch. Became LLM Compressor.
-date: 2021
+date: 2021-02-04
 tags:
   - sparsity
 facts:

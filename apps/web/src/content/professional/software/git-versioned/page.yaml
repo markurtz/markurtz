@@ -1,6 +1,6 @@
 title: git-versioned
 summary: Package versions taken straight from Git tags.
-date: 2026
+date: 2026-05-12
 tags:
   - packaging
 facts:

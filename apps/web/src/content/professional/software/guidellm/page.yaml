@@ -1,6 +1,6 @@
 title: guidellm
 summary: Benchmark LLM deployments under real-world load.
-date: 2024
+date: 2024-08-29
 tags:
   - benchmarking
 pin: true
