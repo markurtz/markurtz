@@ -6,6 +6,8 @@
 // fading in over their blurred previews, Cook and the dock with one recipe or several, Build mode
 // for a project's guide, the Download button; and the shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 import { siteConfig } from "../../src/site.config";
@@ -640,11 +642,26 @@ test(
 
 /**
  * No real project has files yet, so the test puts the Download button's sample on Kitchen table
- * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and answers
- * the two files it lists.
+ * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and serves the
+ * two files it lists from a server of its own on another port: another origin, as the media host
+ * is. WebKit doesn't start a download for a file from another origin that page.route answers, so
+ * the files come from a real server.
+ *
+ * @returns Stops the files' server.
  */
-const withMenu = async (page: Page): Promise<void> => {
-  const menu = await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8");
+const withMenu = async (page: Page): Promise<() => Promise<void>> => {
+  const files = createServer((_, res) => {
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment",
+    });
+    res.end("file");
+  });
+  await new Promise<void>((go) => files.listen(0, "127.0.0.1", go));
+  const { port } = files.address() as AddressInfo;
+  const menu = (
+    await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8")
+  ).replaceAll(siteConfig.media, `http://127.0.0.1:${port}/`);
   await page.route("**/lab/projects/kitchen-table/", async (route) => {
     const response = await route.fetch();
     const html = (await response.text()).replace(
@@ -653,14 +670,7 @@ const withMenu = async (page: Page): Promise<void> => {
     );
     await route.fulfill({ response, body: html });
   });
-  await page.route(`${siteConfig.media}lab/projects/kitchen-table/**`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/octet-stream",
-      headers: { "Content-Disposition": "attachment" },
-      body: "file",
-    }),
-  );
+  return () => new Promise<void>((done) => files.close(() => done()));
 };
 
 test.describe("downloading", () => {
@@ -668,34 +678,38 @@ test.describe("downloading", () => {
     "the Download button lists each file, closes on Escape, and Download all fetches every file",
     { tag: "@sanity" },
     async ({ page }) => {
-      await withMenu(page);
-      await page.goto("./lab/projects/kitchen-table/");
-      const summary = page.locator("[data-download] > summary");
-      await expect(summary).toHaveAccessibleName("Download files from Kitchen table");
-      await summary.click();
-      const rows = page.locator("[data-download] .dl-list a");
-      await expect(rows).toHaveCount(3);
-      await expect(rows.first()).toContainText("The plans");
-      await expect(rows.first()).toContainText("PDF · 14 pages · 2.4 MB");
-      expect(await axeViolations(page)).toEqual([]);
-      // Escape closes it and puts focus back on the button.
-      await rows.first().focus();
-      await page.keyboard.press("Escape");
-      await expect(rows.first()).toBeHidden();
-      await expect(summary).toBeFocused();
-      // A click elsewhere closes it too.
-      await summary.click();
-      await page.locator("h1").click();
-      await expect(rows.first()).toBeHidden();
-      // Download all starts both files, one after the other, and the page stays.
-      await summary.click();
-      const names: string[] = [];
-      page.on("download", (d) => names.push(d.suggestedFilename()));
-      await page.getByRole("button", { name: "Download all" }).click();
-      await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
-      await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
-      await expect(rows.first()).toBeHidden();
-      await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
+      const stop = await withMenu(page);
+      try {
+        await page.goto("./lab/projects/kitchen-table/");
+        const summary = page.locator("[data-download] > summary");
+        await expect(summary).toHaveAccessibleName("Download files from Kitchen table");
+        await summary.click();
+        const rows = page.locator("[data-download] .dl-list a");
+        await expect(rows).toHaveCount(3);
+        await expect(rows.first()).toContainText("The plans");
+        await expect(rows.first()).toContainText("PDF · 14 pages · 2.4 MB");
+        expect(await axeViolations(page)).toEqual([]);
+        // Escape closes it and puts focus back on the button.
+        await rows.first().focus();
+        await page.keyboard.press("Escape");
+        await expect(rows.first()).toBeHidden();
+        await expect(summary).toBeFocused();
+        // A click elsewhere closes it too.
+        await summary.click();
+        await page.locator("h1").click();
+        await expect(rows.first()).toBeHidden();
+        // Download all starts both files, one after the other, and the page stays.
+        await summary.click();
+        const names: string[] = [];
+        page.on("download", (d) => names.push(d.suggestedFilename()));
+        await page.getByRole("button", { name: "Download all" }).click();
+        await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
+        await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
+        await expect(rows.first()).toBeHidden();
+        await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
+      } finally {
+        await stop();
+      }
     },
   );
 });
