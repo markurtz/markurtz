@@ -20,7 +20,12 @@ import { siteApiOf } from "../../../../src/site/routes.ts";
 import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
-import { keepFocus, readKept, useFocusBack } from "../../../../src/site/panel/structure/kept.ts";
+import {
+  focusHeld,
+  keepFocus,
+  readKept,
+  useFocusBack,
+} from "../../../../src/site/panel/structure/kept.ts";
 import { forgetRead } from "../../../../src/site/panel/structure/SectionCards.tsx";
 import {
   daysOf,
@@ -297,7 +302,13 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     const two = render(createElement(Probe));
     expect(document.activeElement?.textContent).toBe("Here");
     two.unmount();
-    expect(sessionStorage.getItem("manage:kept:focus")).toBeNull();
+    // Used up, it holds off a heading for a moment, then lets it be.
+    expect(focusHeld()).toBe(true);
+    expect(focusHeld(Date.now() + 5000)).toBe(false);
+    (box.querySelector("h2") as HTMLElement).focus();
+    render(createElement(Probe)).unmount();
+    expect(document.activeElement?.localName).toBe("h2");
+    expect(focusHeld(Date.now() + 60_000)).toBe(false);
     // Too old, or another's: nothing happens.
     keepFocus("probe", Date.now() - 60_000);
     (box.querySelector("h2") as HTMLElement).focus();
@@ -443,6 +454,9 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     fireEvent.keyDown(screen.getByRole("group", { name: "Add a rule" }), { key: "a" });
     fireEvent.keyDown(screen.getByRole("group", { name: "Add a rule" }), { key: "Escape" });
     expect(screen.queryByRole("group", { name: "Add a rule" })).toBeNull();
+    // Laid out by time: its sections keep their place in time.
+    expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add a rule" }));
     fireEvent.click(
       within(screen.getByRole("group", { name: "Add a rule" })).getByRole("button", {

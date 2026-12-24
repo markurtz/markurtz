@@ -64,6 +64,7 @@ import {
   type InnerBack,
 } from "./registry.ts";
 import { isField } from "./reload.ts";
+import { focusHeld } from "./structure/kept.ts";
 import {
   backOf,
   keepPlace,
@@ -149,7 +150,7 @@ const useFocusOnDraw = <T extends HTMLElement>(focus: boolean) => {
     const root = ref.current?.getRootNode();
     const typing =
       root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
-    if (focus && !isField(typing)) ref.current?.focus({ preventScroll: true });
+    if (focus && !isField(typing) && !focusHeld()) ref.current?.focus({ preventScroll: true });
   }, [focus]);
   return ref;
 };
