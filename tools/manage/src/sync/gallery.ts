@@ -1081,7 +1081,7 @@ export const planGallery = async (
   // "Download all" needs every photo in the folder and a zip small enough for one upload; a
   // gallery that can't have one isn't offered again on every run.
   const zipFits = !missing && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
-  const zip = zipFits && uploads.length > 0 && ZIPS.some((z) => !hosted.has(keys.zip(id, z)));
+  const zip = zipFits && uploads.length > 0 && ZIPS.some((kind) => !hosted.has(keys.zip(id, kind)));
   const changing = steps.some((s) => s.outcome !== "same" && s.outcome !== "missing");
   // A photo gone from the folder that went up with its GPS and camera serial is cleaned on the host.
   const unclean = steps.some((s) => s.outcome === "missing" && s.before?.clean !== true);
@@ -1185,16 +1185,16 @@ export const sendGallery = async (
   // HDR came or went, or whose Share download now keeps its gain map, or one sent before its files
   // were cleaned; that zip holds the old file.
   const changed = ZIPS.filter(
-    (z) =>
+    (kind) =>
       unclean.length > 0 ||
       todo.some(
         (s) =>
           s.outcome !== "repaired" ||
           s.before?.file !== s.upload?.name ||
-          zipStale(id, s.before as Photo, s.upload as Upload, hosted, z),
+          zipStale(id, s.before as Photo, s.upload as Upload, hosted, kind),
       ),
   );
-  await pool(changed, POOL, (z) => storage.delete(keys.zip(id, z)));
+  await pool(changed, POOL, (kind) => storage.delete(keys.zip(id, kind)));
   await writeJson(storage, keys.gallery(id), gallery);
   // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.
   const obsolete = up.flatMap((s) => {
@@ -1204,15 +1204,15 @@ export const sendGallery = async (
   });
   await pool(obsolete, POOL, (k) => storage.delete(k));
   let zipNote: GalleryResult["zipNote"];
-  const due = ZIPS.filter((z) => changed.includes(z) || !hosted.has(keys.zip(id, z)));
+  const due = ZIPS.filter((kind) => changed.includes(kind) || !hosted.has(keys.zip(id, kind)));
   if (due.length > 0 && missing) zipNote = "missing";
   else
-    for (const z of due)
+    for (const kind of due)
       if (
         !plan.zipFits ||
         // oxlint-disable-next-line no-await-in-loop -- one zip at a time, for the scratch disk
         !(await withScratch("media-gallery-zip", async (dir) =>
-          sendZip(storage, id, await zipFiles(tool, uploads, dir, z), z),
+          sendZip(storage, id, await zipFiles(tool, uploads, dir, kind), kind),
         ))
       )
         /* v8 ignore next -- a zip this big can't be made in a test; sendZip's own test covers the limit */
@@ -1317,7 +1317,7 @@ export const removePhotos = async (
   );
   job.begin?.();
   const out = new Set(gone.map((p) => p.id));
-  await pool(ZIPS, POOL, (z) => storage.delete(keys.zip(id, z)));
+  await pool(ZIPS, POOL, (kind) => storage.delete(keys.zip(id, kind)));
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const run: GalleryRun = {
     at: `${new Date().toISOString().slice(0, 19)}Z`,

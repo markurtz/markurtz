@@ -167,7 +167,8 @@ export const ZIPS = ["share", "screen"] as const satisfies readonly Download[];
 export type Zip = (typeof ZIPS)[number];
 
 /** A zip's file name: the gallery's id, the Share one marked as its photos are. */
-export const zipName = (g: string, z: Zip): string => (z === "share" ? `${g}-2048.zip` : `${g}.zip`);
+export const zipName = (g: string, z: Zip): string =>
+  z === "share" ? `${g}-2048.zip` : `${g}.zip`;
 
 /** The downloads a photo has: none for a film, the print file only when it has one. */
 export const downloadsOf = (photo: Photo): Download[] =>
