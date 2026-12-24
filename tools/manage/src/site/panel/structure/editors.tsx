@@ -13,6 +13,7 @@
 import { useId, useState } from "react";
 import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
+import { Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
 import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
 import { hasPictures } from "./sections.ts";
@@ -124,7 +125,10 @@ const RowLine = ({
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {help ? <Tip text={help} /> : null}
+      </div>
       <Typed
         id={id}
         field={field}
@@ -133,9 +137,9 @@ const RowLine = ({
         {...(help && { "aria-describedby": `${id}-help` })}
       />
       {help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {help}
-        </p>
+        </span>
       ) : null}
     </div>
   );
@@ -340,7 +344,10 @@ const Words = ({
   );
   return (
     <div className="field">
-      <label htmlFor={id}>{STRUCTURE.words}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{STRUCTURE.words}</label>
+        <Tip text={STRUCTURE.wordsHelp} />
+      </div>
       <div className="md-tools" role="toolbar" aria-label={STRUCTURE.words} aria-controls={id}>
         {tool("bold", STRUCTURE.bold, "B")}
         {tool("italic", STRUCTURE.italic, "I")}
@@ -348,12 +355,15 @@ const Words = ({
         {tool("list", STRUCTURE.list, "•")}
       </div>
       <textarea id={id} rows={8} aria-describedby={`${id}-help`} {...typed} />
-      <p className="field-help" id={`${id}-help`}>
+      <span className="vh" id={`${id}-help`}>
         {STRUCTURE.wordsHelp}
-      </p>
+      </span>
       {held.length > 0 ? (
         <fieldset className="held" aria-label={STRUCTURE.held}>
-          <p className="field-help">{STRUCTURE.heldHelp}</p>
+          <legend className="field-head">
+            {STRUCTURE.held}
+            <Tip text={STRUCTURE.heldHelp} />
+          </legend>
           <ul className="items">
             {held.map((h) => (
               <li key={`${h.start}-${h.text}`} className="item">

@@ -34,11 +34,12 @@ const shape = (kind: string) =>
   specsOf(kindNamed(kind), SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`);
 
 describe("a facts form", { tags: ["smoke"] }, () => {
-  test("is the kind's dates and tags, then its own keys, each drawn as its rule says", () => {
+  test("is the kind's dates, priority and tags, then its own keys, each drawn as its rule says", () => {
     expect(shape("talk")).toEqual([
       "date:date!",
       "until:date",
-      "tags:labels!",
+      "priority:priority",
+      "tags:tags!",
       "facts.venue:text!",
       "facts.yt:text",
       "facts.img:picture",
@@ -97,7 +98,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
   test("leaves out the keys other screens hold, and can hold only some keys", () => {
     for (const kind of KINDS)
       for (const f of specsOf(kind, SITE))
-        expect(["title", "summary", "pin", "priority", "order", "facts.steps"]).not.toContain(f.id);
+        expect(["title", "summary", "pin", "order", "facts.steps"]).not.toContain(f.id);
     expect(specsOf(kindNamed("talk"), SITE, ["venue", "date"]).map((f) => f.id)).toEqual([
       "date",
       "facts.venue",
@@ -123,6 +124,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(specsOf(odd, SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`)).toEqual([
       "date:date!",
       "until:date",
+      "priority:priority",
       "tags:list",
       "facts.size:choice",
       "facts.half:number",
@@ -130,6 +132,20 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     ]);
     const plain = { ...kindNamed("about"), facts: () => ({ tags: z.array(z.string()) }) };
     expect(specsOf(plain, SITE).map((f) => f.id)).toEqual(["tags"]);
+  });
+
+  test("takes the priorities a kind allows, and says what each does", () => {
+    const priority = (kind: string) =>
+      specsOf(kindNamed(kind), SITE).find((f) => f.id === "priority");
+    expect(priority("album")?.choices?.map((c) => c.value)).toEqual(["1", "2", "3"]);
+    // Software narrows it to 1 or 2, and its hover says only those.
+    expect(priority("software")?.choices?.map((c) => c.value)).toEqual(["1", "2"]);
+    expect(priority("software")?.help).toBe(
+      "How large its card is in its list: 1 a third of a row, 2 two thirds. A higher one comes first on Home.",
+    );
+    expect(priority("album")?.help).toContain("3 the whole row");
+    // A page with no date of its own (Home) has none.
+    expect(specsOf(kindNamed("about"), SITE).some((f) => f.id === "priority")).toBe(false);
   });
 
   test("names a key with no hint from the key itself", () => {

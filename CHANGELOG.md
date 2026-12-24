@@ -128,6 +128,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Top reads Details, the page art (or Layout and cover), then Facts on every page
 - a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
+- an album's Facts pick dates from a calendar beside the box, set its priority (1, 2 or 3, its hover saying what each does) and add its tags by typing from the site's list; every entry's Card group sets its priority too, with only the numbers its kind takes
+- a field's help is its info hover alone, never a sentence under it as well
 
 ## [0.4.0] - 2026-12-17
 

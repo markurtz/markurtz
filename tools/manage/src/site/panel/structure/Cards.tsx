@@ -110,7 +110,10 @@ export const Picker = ({
   const shown = found.filter((f) => !q || f.title.toLowerCase().includes(q)).slice(0, 40);
   return (
     <div className="field picker">
-      <label htmlFor={id}>{STRUCTURE.addCard}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{STRUCTURE.addCard}</label>
+        <Tip text={STRUCTURE.addCardHelp} />
+      </div>
       <input
         id={id}
         type="search"
@@ -119,9 +122,9 @@ export const Picker = ({
         aria-describedby={`${id}-help`}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <p className="field-help" id={`${id}-help`}>
+      <span className="vh" id={`${id}-help`}>
         {STRUCTURE.addCardHelp}
-      </p>
+      </span>
       {shown.length === 0 ? <p className="quiet">{STRUCTURE.pickNone}</p> : null}
       <ul className="rows" aria-label={STRUCTURE.addCard}>
         {shown.map((f) => {
@@ -340,7 +343,10 @@ const DoorWords = ({
   const id = useId();
   return (
     <div className="field door-words">
-      <label htmlFor={id}>{STRUCTURE.cardWords(title)}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{STRUCTURE.cardWords(title)}</label>
+        <Tip text={STRUCTURE.cardWordsHelp} />
+      </div>
       <Typed
         id={id}
         field={`door-${i}`}
@@ -356,9 +362,9 @@ const DoorWords = ({
           ])
         }
       />
-      <p className="field-help" id={`${id}-help`}>
+      <span className="vh" id={`${id}-help`}>
         {STRUCTURE.cardWordsHelp}
-      </p>
+      </span>
     </div>
   );
 };
@@ -376,7 +382,10 @@ const MoreLink = ({
   const [address, setAddress] = useState(more.address);
   return (
     <fieldset className="field group" aria-describedby={`${id}-help`}>
-      <legend>{STRUCTURE.more}</legend>
+      <legend>
+        {STRUCTURE.more}
+        <Tip text={STRUCTURE.moreHelp} />
+      </legend>
       <div className="field">
         <label htmlFor={`${id}-w`}>{STRUCTURE.moreWords}</label>
         <Typed
@@ -401,9 +410,9 @@ const MoreLink = ({
           }}
         />
       </div>
-      <p className="field-help" id={`${id}-help`}>
+      <span className="vh" id={`${id}-help`}>
         {STRUCTURE.moreHelp}
-      </p>
+      </span>
     </fieldset>
   );
 };

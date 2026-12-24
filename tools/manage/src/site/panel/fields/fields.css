@@ -155,6 +155,44 @@ fieldset.field.group > legend {
   gap: var(--space-1);
 }
 
+/* A date: typed, with a calendar button at its end. */
+.field-date {
+  position: relative;
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.field-date > input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The calendar the button opens: under the button, never seen or reached itself. */
+.field-date-calendar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A page's tags: chips, then the finder or its add button, wrapping. */
+.field-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.field-tags-find {
+  flex-basis: 100%;
+}
+
 .field-switch label {
   display: flex;
   gap: var(--space-2);

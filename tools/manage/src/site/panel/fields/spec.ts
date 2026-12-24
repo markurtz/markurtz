@@ -35,6 +35,10 @@ export type FieldType =
   | "label"
   /** Any of a list in site.yaml, as chips. */
   | "labels"
+  /** A page's tags, any of a list in site.yaml: the ones it has as chips, more found by typing. */
+  | "tags"
+  /** How large its card is in its list: one of a few numbers, 1 the default. */
+  | "priority"
   /** On or off; on writes `true`, off takes the key out. */
   | "switch"
   /** One of a few fixed words. */
@@ -205,7 +209,13 @@ const fieldOf = (
       const el = unwrap(d.element as z.ZodType);
       const list = el.meta["x-labels"];
       if (typeof list === "string")
-        return { ...base, type: "labels", labels: list, choices: choicesOf(site, list, kind.name) };
+        return {
+          ...base,
+          // A page's own tags can be many: they are found by typing rather than all shown.
+          type: key === "tags" ? "tags" : "labels",
+          labels: list,
+          choices: choicesOf(site, list, kind.name),
+        };
       if (typeof el.meta["x-names"] === "string")
         return { ...base, type: "names", names: el.meta["x-names"] };
       if (isAddress(el.meta)) {
@@ -232,9 +242,9 @@ const fieldOf = (
 };
 
 /**
- * A kind's facts form: its dates and tags, then its own keys, in the order its rules list them.
- * The keys other screens hold (title and summary in Details; pin, priority and order on a list) are
- * left out.
+ * A kind's facts form: its dates, priority and tags, then its own keys, in the order its rules list
+ * them. The keys other screens hold (title and summary in Details; pin and order on a list) are left
+ * out.
  *
  * @param kind The page's kind.
  * @param site The settings, for the label lists.
@@ -247,12 +257,16 @@ export const specsOf = (kind: Kind, site: Site, only?: readonly string[]): Field
   // A kind that dates its pages narrows date; one that doesn't still takes the shared one.
   const isEntry = kind.folder.endsWith("/<slug>");
   const keys = [
-    ...(isEntry ? ["date", "until"] : []),
+    ...(isEntry ? ["date", "until", "priority"] : []),
     ...(isEntry || "tags" in own ? ["tags"] : []),
     ...Object.keys(own).filter((k) => !shared.has(k)),
   ];
   for (const key of new Set(keys)) {
     if (only && !only.includes(key)) continue;
+    if (key === "priority") {
+      fields.push(priorityField(kind, own[key] as z.ZodType | undefined));
+      continue;
+    }
     const schema =
       own[key] ??
       (key === "tags"
@@ -265,6 +279,46 @@ export const specsOf = (kind: Kind, site: Site, only?: readonly string[]): Field
     if (field) fields.push(field);
   }
   return fields;
+};
+
+/** What each priority does to a card in its list. */
+const PRIORITY_DOES: Readonly<Record<number, string>> = {
+  1: "1 a third of a row",
+  2: "2 two thirds",
+  3: "3 the whole row",
+};
+
+/** What a priority field's hover says, for the numbers it takes. */
+const priorityHelp = (values: readonly number[]): string =>
+  `How large its card is in its list: ${values.map((v) => PRIORITY_DOES[v] ?? String(v)).join(", ")}. A higher one comes first on Home.`;
+
+/** The priorities every page may take, when its kind narrows none. */
+const PRIORITIES = [1, 2, 3] as const;
+
+/**
+ * A page's priority as a field: the numbers its kind's rule allows (Software takes 1 or 2), each a
+ * choice, 1 the default.
+ */
+const priorityField = (kind: Kind, own: z.ZodType | undefined): FieldSpec => {
+  const values = own
+    ? (defOf(unwrap(own).core).options ?? []).flatMap((o) =>
+        (defOf(o).values ?? []).filter((v): v is number => typeof v === "number"),
+      )
+    : [];
+  const hint = HINTS[kind.name]?.["priority"] ?? HINTS["*"]?.["priority"];
+  const taken = values.length ? values : PRIORITIES;
+  return {
+    id: "priority",
+    path: ["priority"],
+    label: hint?.label ?? "Priority",
+    help: hint?.help ?? priorityHelp(taken),
+    type: "priority",
+    required: false,
+    choices: taken.map((v) => ({
+      value: String(v),
+      words: String(v),
+    })),
+  };
 };
 
 /** The facts a form edits, as page.yaml holds them: the shared keys at the top, the rest under facts. */

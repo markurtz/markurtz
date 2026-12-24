@@ -46,6 +46,10 @@ export const FIELD_WORDS = {
   dropPicture: "Drop a picture here, or choose one",
   staging: "Staging the picture…",
   sitePicture: "Or a site picture by its key, such as home/01",
+  findTag: "Find a tag",
+  addTag: "Tag",
+  noTag: "No tag matches. Add one to the site's list in Settings first.",
+  notListed: "The site's list has no such tag, so the site can't build: take it off.",
   noAlt: "It has no words yet, so it waits off the page: add them under Pictures.",
 } as const;
 
@@ -73,6 +77,9 @@ export const noPictureWords = (key: string): string =>
 
 /** How many a finder shows, as it is searched. */
 export const foundWords = (n: number): string => (n === 1 ? "1 found" : `${n} found`);
+
+/** The button that opens a date's calendar. */
+export const pickDay = (label: string): string => `Pick ${label.toLowerCase()} on a calendar`;
 
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;
