@@ -147,7 +147,7 @@ const main = async (): Promise<void> => {
   const { staged } = keptBeside(localFile);
   process.env[STAGED_ENV] = staged;
   const routes = new Hono<{ Bindings: HttpBindings }>()
-    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host }))
+    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host, key }))
     .route(BASE, app)
     .route("/", workerOf(ctx));
   // The site's own dev server, from the site's folder (its content loaders read paths from there),
