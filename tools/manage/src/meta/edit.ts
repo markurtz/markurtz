@@ -43,7 +43,7 @@ import {
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
 import { ordered } from "./pairs.ts";
-import { Gazetteer, REGION_KM, TOWN_KM } from "./places.ts";
+import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { normalZone, parseStamp } from "./times.ts";
 
@@ -264,19 +264,17 @@ const movedOnly = (w: Checked): boolean =>
   !PLACE_NAMES.some((f) => w.set.has(f) || w.clear.has(f));
 
 /**
- * Names the place a moved picture is now at, as the fixer would: the nearest town within
- * {@link TOWN_KM}, its region and country within {@link REGION_KM}; past that, the old names go.
+ * Names the place a moved picture is now at, as the fixer would: the place service's name for the
+ * spot (a town within {@link TOWN_KM}, a harbour, a sea), offline a town within TOWN_KM, else the
+ * country its outline gives; the old names go.
  *
  * @returns The facts it names, set or taken out.
  */
 const namesAt = async (gazetteer: Gazetteer, facts: Facts): Promise<readonly Fact[]> => {
   if (facts.lat === undefined || facts.lon === undefined) return [];
-  const town = await gazetteer.nearest({ lat: facts.lat, lon: facts.lon });
-  const km = town?.km ?? 0;
+  const at = await gazetteer.nameAt({ lat: facts.lat, lon: facts.lon });
   for (const f of PLACE_NAMES) {
-    // A named place belongs to the old point: a moved picture's is set again or goes.
-    const value =
-      f !== "location" && town && km <= (f === "town" ? TOWN_KM : REGION_KM) ? town[f] : undefined;
+    const value = at?.[f];
     if (value) facts[f] = value;
     else delete facts[f];
   }

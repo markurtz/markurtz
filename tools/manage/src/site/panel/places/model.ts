@@ -25,7 +25,15 @@ import { PLACE_WORDS as W } from "../words.ts";
 import { degrees } from "./names.ts";
 
 /** The facts a place is, as one. */
-export const PLACE_FACTS = ["lat", "lon", "town", "state", "country", "countryCode"] as const;
+export const PLACE_FACTS = [
+  "lat",
+  "lon",
+  "location",
+  "town",
+  "state",
+  "country",
+  "countryCode",
+] as const;
 
 /** A town as the places routes find one. */
 export interface Town {

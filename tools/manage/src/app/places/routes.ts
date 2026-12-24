@@ -11,26 +11,27 @@
  */
 
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { instant, offsetAt, offsetIn } from "../../meta/times.ts";
 import { InputError } from "../../shared/job.ts";
 import { siteDir } from "../../shared/site.ts";
-import { readLocal } from "../albums/local.ts";
+import { regionAt, regionsOf, type Outline } from "../../meta/geo.ts";
+import { GEONAMES_CREDIT } from "../../meta/online.ts";
+import { TOWN_KM } from "../../meta/places.ts";
+import { readLocal, writeLocal } from "../albums/local.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type Path, pathOf } from "./history.ts";
 import { tracksBeside } from "./track.ts";
+import { PlaceSearch } from "./search.ts";
+
+/** The folder the places kept on this machine live in: beside the settings, never committed. */
+export const placesDir = (localFile: string): string => join(dirname(localFile), "places");
 
 /** A UTC offset as a picture's zone holds it. */
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
-
-/** A country as the site keeps its outline: its name and its polygons' outer rings. */
-interface Outline {
-  readonly n: string;
-  readonly p: readonly (readonly (readonly [number, number])[])[];
-}
 
 /** The site's country outlines as map data, each ring closed. */
 export const countriesOf = (outlines: readonly Outline[]) => ({
@@ -69,7 +70,93 @@ export const placesApiOf = (ctx: AppContext) => {
   /** The Timeline files the settings name. */
   const named = (): readonly string[] => readLocal(ctx.localFile).timeline;
   let countries: ReturnType<typeof countriesOf> | undefined;
+  let outlines: Outline[] | undefined;
+  /** The site's country outlines, read once. */
+  const outlinesNow = (): Outline[] => {
+    if (!outlines)
+      try {
+        outlines = JSON.parse(readFileSync(join(siteDir(), COUNTRIES), "utf8")) as Outline[];
+      } catch {
+        // A map with no outlines still places pictures; streets still show.
+        outlines = [];
+      }
+    return outlines;
+  };
+  const dir = placesDir(ctx.localFile);
+  const search = new PlaceSearch({
+    regions: () => regionsOf(outlinesNow()),
+    online: places.online,
+    rememberFile: join(dir, "yours.json"),
+  });
+  places.locate = (name) => search.locate(name);
+  places.outlines = outlinesNow;
+  /** Whether the place service is on, and when it can be asked again if it is resting. */
+  const onlineNow = () => {
+    const own = readLocal(ctx.localFile).places;
+    const state = places.online?.state() ?? "off";
+    const resumes = places.online?.resumes();
+    return {
+      state,
+      account: own?.account ?? null,
+      off: own?.off === true,
+      ...(resumes ? { resumes } : {}),
+      credit: GEONAMES_CREDIT,
+    };
+  };
   return new Hono()
+    .get(
+      "/places/search",
+      checked("query", z.object({ q: z.string().max(200), online: z.literal("1").optional() })),
+      async (c) => {
+        const { q, online } = c.req.valid("query");
+        return c.json(await search.search(q, online === "1"));
+      },
+    )
+    .get("/places/online", (c) => c.json(onlineNow()))
+    .put(
+      "/places/online",
+      checked(
+        "json",
+        z.strictObject({
+          account: z.string().trim().max(64).nullable().optional(),
+          off: z.boolean().optional(),
+        }),
+      ),
+      (c) => {
+        const { account, off } = c.req.valid("json");
+        const settings = readLocal(ctx.localFile);
+        const had = settings.places ?? {};
+        const next = {
+          ...(account === undefined
+            ? had.account
+              ? { account: had.account }
+              : {}
+            : account
+              ? { account }
+              : {}),
+          ...((off ?? had.off) ? { off: true } : {}),
+        };
+        writeLocal({ ...settings, places: next }, undefined, ctx.localFile);
+        return c.json(onlineNow());
+      },
+    )
+    .get("/places/yours", (c) => c.json({ places: search.yours().slice(0, 12) }))
+    .post(
+      "/places/remember",
+      checked(
+        "json",
+        z.strictObject({
+          name: z.string().trim().min(1).max(200),
+          lat: z.number().min(-90).max(90),
+          lon: z.number().min(-180).max(180),
+          country: z.string().max(200).optional(),
+        }),
+      ),
+      (c) => {
+        search.remember(c.req.valid("json"));
+        return c.json({ ok: true });
+      },
+    )
     .get("/places/town", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
       const town = await places.named(c.req.valid("query").q);
       return c.json(town?.at ? { town } : { town: null });
@@ -84,8 +171,15 @@ export const placesApiOf = (ctx: AppContext) => {
         }),
       ),
       async (c) => {
-        const town = await places.nearest(c.req.valid("query"));
-        return c.json({ town: town ?? null });
+        const p = c.req.valid("query");
+        // The point's name from the place service, else the outline it is in, marked to be
+        // asked again; and exiftool's town within 25 km, for its zone.
+        const [at, town] = await Promise.all([places.nameAt(p), places.nearest(p)]);
+        return c.json({
+          name: at ?? null,
+          town: town && (town.km ?? 0) <= TOWN_KM ? town : null,
+          region: regionAt(outlinesNow(), p) ?? null,
+        });
       },
     )
     .post(
@@ -190,16 +284,7 @@ export const placesApiOf = (ctx: AppContext) => {
       },
     )
     .get("/places/countries", (c) => {
-      if (!countries) {
-        let outlines: Outline[];
-        try {
-          outlines = JSON.parse(readFileSync(join(siteDir(), COUNTRIES), "utf8")) as Outline[];
-        } catch {
-          // A map with no outlines still places pictures; streets still show.
-          outlines = [];
-        }
-        countries = countriesOf(outlines);
-      }
+      countries ??= countriesOf(outlinesNow());
       c.header("Cache-Control", "max-age=86400");
       return c.json(countries);
     });

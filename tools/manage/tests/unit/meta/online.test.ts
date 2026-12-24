@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Place names from the GeoNames web service, with a stubbed service: nothing here calls the network.
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import {
+  bestOf,
+  DAY_LIMIT,
+  GeoNamesService,
+  HOUR_LIMIT,
+  IN_FLIGHT,
+  spotOf,
+} from "../../../src/meta/online.ts";
+
+const scratch = (): string => mkdtempSync(join(tmpdir(), "online-"));
+
+const NEKO = {
+  name: "Neko Harbor",
+  lat: "-64.8383",
+  lng: "-62.5327",
+  fcode: "HBR",
+  fcl: "H",
+  countryName: "Antarctica",
+  countryCode: "AQ",
+};
+
+/** A stub service: answers by path, and records each address asked. */
+const stub = (answer: (path: string, url: URL) => unknown) => {
+  const asked: URL[] = [];
+  const fetcher = (async (input: string) => {
+    const url = new URL(input);
+    asked.push(url);
+    return Response.json(answer(url.pathname.slice(1), url));
+  }) as typeof fetch;
+  return { asked, fetcher };
+};
+
+const service = (
+  fetcher: typeof fetch,
+  more: { account?: string | undefined; file?: string; now?: () => number } = {},
+) =>
+  new GeoNamesService({
+    account: () => ("account" in more ? more.account : "someone"),
+    file: more.file ?? join(scratch(), "names.json"),
+    fetch: fetcher,
+    ...(more.now ? { now: more.now } : {}),
+  });
+
+/** A nearby row of one kind, on the meridian of the point asked about. */
+const row = (fcode: string, fcl: string, lat: number, name = fcode) => ({
+  name,
+  lat: String(lat),
+  lng: "-68.3",
+  fcode,
+  fcl,
+});
+
+describe("online place names", { tags: ["sanity"] }, () => {
+  test("a spot's name is asked once, over https, with only the rounded point", async () => {
+    const { asked, fetcher } = stub(() => ({ geonames: [NEKO] }));
+    const file = join(scratch(), "names.json");
+    const s = service(fetcher, { file });
+    const [a, b] = await Promise.all([
+      s.nameAt({ lat: -64.84012, lon: -62.53071 }),
+      s.nameAt({ lat: -64.841, lon: -62.531 }),
+    ]);
+    expect(a).toMatchObject({ location: "Neko Harbor", country: "Antarctica", code: "HBR" });
+    expect(b).toEqual(a);
+    expect(asked).toHaveLength(1);
+    const url = asked[0] as URL;
+    expect(url.origin).toBe("https://secure.geonames.org");
+    expect(url.pathname).toBe("/findNearbyJSON");
+    expect(url.searchParams.get("lat")).toBe("-64.84");
+    expect(url.searchParams.get("lng")).toBe("-62.531");
+    expect(url.searchParams.getAll("featureClass")).toEqual(["P", "H", "T", "L", "S"]);
+    expect(url.searchParams.get("username")).toBe("someone");
+    expect([...new Set(url.searchParams.keys())].toSorted()).toEqual(
+      ["featureClass", "lang", "lat", "lng", "maxRows", "radius", "style", "username"].toSorted(),
+    );
+    // Kept on disk: the next launch asks nothing.
+    s.save();
+    expect(JSON.parse(readFileSync(file, "utf8")).spots).toHaveLength(1);
+    const again = stub(() => ({ geonames: [] }));
+    expect(await service(again.fetcher, { file }).nameAt({ lat: -64.84, lon: -62.53 })).toEqual(a);
+    expect(again.asked).toHaveLength(0);
+  });
+
+  test("only place-like kinds name a point, each within its distance", () => {
+    const at = { lat: -54.8, lon: -68.3 };
+    // A hotel next door never names it; a town 30 km off doesn't either; a bay 20 km off does.
+    expect(
+      bestOf([row("HTL", "S", -54.8001), row("PPL", "P", -55.07), row("BAY", "H", -54.98)], at),
+    ).toMatchObject({ location: "BAY", code: "BAY" });
+    // The nearest for its kind wins: a harbour 1 km off over a town 10 km off.
+    expect(
+      bestOf([row("PPLA", "P", -54.89, "Town"), row("HBR", "H", -54.809, "Harbour")], at),
+    ).toMatchObject({ location: "Harbour" });
+    // A town names a point as its town, with no named place.
+    expect(bestOf([row("PPLA", "P", -54.81, "Ushuaia")], at)).toMatchObject({ town: "Ushuaia" });
+    expect(bestOf([row("PPLA", "P", -54.81, "Ushuaia")], at)?.location).toBeUndefined();
+    expect(bestOf([], at)).toBeUndefined();
+  });
+
+  test("at sea, nothing near: the ocean or sea it is in, for one credit more", async () => {
+    const { asked, fetcher } = stub((path) =>
+      path === "oceanJSON" ? { ocean: { name: "Drake Passage" } } : { geonames: [] },
+    );
+    expect(await service(fetcher).nameAt({ lat: -58, lon: -65 })).toMatchObject({
+      location: "Drake Passage",
+      code: "OCN",
+    });
+    expect(asked.map((u) => u.pathname)).toEqual(["/findNearbyJSON", "/oceanJSON"]);
+    const none = stub(() => ({}));
+    expect(await service(none.fetcher).nameAt({ lat: 10, lon: 10 })).toBeNull();
+  });
+
+  test("off without an account; offline or refused, it says so and keeps nothing", async () => {
+    const { asked, fetcher } = stub(() => ({ geonames: [NEKO] }));
+    const off = service(fetcher, { account: undefined });
+    expect(off.state()).toBe("off");
+    expect(await off.nameAt({ lat: 1, lon: 1 })).toBe("off");
+    expect(await off.search("neko")).toBe("off");
+    expect(asked).toHaveLength(0);
+    const down = service((async () => {
+      throw new Error("offline");
+    }) as typeof fetch);
+    expect(await down.nameAt({ lat: 1, lon: 1 })).toBe("unreachable");
+    expect(down.kept({ lat: 1, lon: 1 })).toBeUndefined();
+    const bad = service((async () => new Response("no", { status: 503 })) as typeof fetch);
+    expect(await bad.nameAt({ lat: 1, lon: 1 })).toBe("unreachable");
+    const odd = service((async () => Response.json({ status: { value: 10 } })) as typeof fetch);
+    expect(await odd.nameAt({ lat: 1, lon: 1 })).toBe("unreachable");
+  });
+
+  test("it stops short of the hour's and the day's credits, and starts again after", async () => {
+    let now = Date.UTC(2026, 11, 24, 10, 5);
+    const { asked, fetcher } = stub(() => ({ geonames: [], ocean: null }));
+    const s = service(fetcher, { now: () => now });
+    // Each spot costs 4 for nearby and 1 for the ocean.
+    const spots = Math.ceil(HOUR_LIMIT / 5);
+    for (let i = 0; i < spots; i += 1)
+      // oxlint-disable-next-line no-await-in-loop -- one spot after another, as credits are counted
+      await s.nameAt({ lat: i / 10, lon: 0 });
+    expect(s.state()).toBe("limit");
+    expect(s.resumes()).toBe(Date.UTC(2026, 11, 24, 11));
+    const before = asked.length;
+    expect(await s.nameAt({ lat: 80, lon: 80 })).toBe("limit");
+    expect(asked).toHaveLength(before);
+    now = Date.UTC(2026, 11, 24, 11, 1);
+    expect(s.state()).toBe("on");
+    expect(DAY_LIMIT).toBeGreaterThan(HOUR_LIMIT);
+  });
+
+  test("when the service says its credits are used up, it rests until the hour turns", async () => {
+    const now = Date.UTC(2026, 11, 24, 10, 5);
+    const s = service(
+      (async () =>
+        Response.json({ status: { value: 19, message: "hourly limit" } })) as typeof fetch,
+      { now: () => now },
+    );
+    expect(await s.nameAt({ lat: 1, lon: 1 })).toBe("limit");
+    expect(s.resumes()).toBe(Date.UTC(2026, 11, 24, 11));
+    // A name not asked for is asked again once it can be: nothing was kept.
+    expect(s.kept({ lat: 1, lon: 1 })).toBeUndefined();
+    const day = service((async () => Response.json({ status: { value: 18 } })) as typeof fetch, {
+      now: () => now,
+    });
+    expect(await day.search("paris")).toBe("limit");
+    expect(day.resumes()).toBe(now + 86_400_000);
+  });
+
+  test("searches are asked once a session, and never kept on disk", async () => {
+    const { asked, fetcher } = stub(() => ({
+      geonames: [
+        { ...NEKO },
+        { name: "Paris", lat: "48.85", lng: "2.35", fcl: "P", fcode: "PPLC" },
+      ],
+    }));
+    const file = join(scratch(), "names.json");
+    const s = service(fetcher, { file });
+    const got = await s.search(" Neko ");
+    expect(got).toHaveLength(2);
+    expect(got[1]).toMatchObject({ town: "Paris" });
+    expect(await s.search("neko")).toBe(got);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.pathname).toBe("/searchJSON");
+    expect(asked[0]?.searchParams.get("q")).toBe("Neko");
+    s.save();
+    expect(JSON.parse(readFileSync(file, "utf8")).spots).toEqual([]);
+  });
+
+  test("at most a few calls at once; the rest wait their turn", async () => {
+    let flying = 0;
+    let most = 0;
+    const s = service((async () => {
+      flying += 1;
+      most = Math.max(most, flying);
+      await new Promise((r) => setTimeout(r, 5));
+      flying -= 1;
+      return Response.json({ geonames: [NEKO] });
+    }) as typeof fetch);
+    await Promise.all(Array.from({ length: 8 }, (_, i) => s.nameAt({ lat: i, lon: 0 })));
+    expect(most).toBe(IN_FLIGHT);
+  });
+
+  test("spots are a grid about 5 km across", () => {
+    expect(spotOf({ lat: -64.8401, lon: -62.5307 })).toBe("-64.85,-62.55");
+    expect(spotOf({ lat: 0.024, lon: 0.026 })).toBe("0.00,0.05");
+  });
+});

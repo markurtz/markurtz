@@ -8,19 +8,13 @@
  * @module
  */
 
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
 
-import { meters } from "./geo.ts";
+import { meters, type Outline, regionAt } from "./geo.ts";
+import type { GeoNamesService, Named } from "./online.ts";
 /** A point on the earth. */
 export interface Point {
   readonly lat: number;
@@ -255,6 +249,17 @@ const probe = (): string => {
   return probeFile;
 };
 
+/**
+ * A point's name: from the place service (a town within 25 km, a harbour, an island, a sea), or,
+ * offline or past its limits, the country or region the site's outlines put it in, marked to be
+ * looked up again.
+ */
+export interface PlaceAt extends Named {
+  readonly source: "online" | "town" | "outline";
+  /** A fallback: asked again once the service answers. */
+  readonly later?: true;
+}
+
 /** Finds a named place's center by its whole name: the places search, which the app sets. */
 export type Locate = (name: string) => Promise<Point | undefined>;
 
@@ -276,6 +281,10 @@ export class Gazetteer {
   private saving: ReturnType<typeof setTimeout> | undefined;
   /** Finds named places; none until the app gives it the places search. */
   locate: Locate | undefined;
+  /** The place service; none leaves names to the outlines. */
+  online: GeoNamesService | undefined;
+  /** The site's country outlines, for a name offline. */
+  outlines: (() => readonly Outline[]) | undefined;
 
   constructor(tool: ExifTool, file?: string) {
     this.tool = tool;
@@ -383,6 +392,67 @@ export class Gazetteer {
   async located(name: string): Promise<Town | undefined> {
     const at = await this.locate?.(name);
     return at ? { at } : undefined;
+  }
+
+  /**
+   * A point's name: the place service's, once per spot, else the outline it is in. Only the
+   * point, rounded, is sent.
+   */
+  async nameAt(p: Point): Promise<PlaceAt | undefined> {
+    const got = this.online ? await this.online.nameAt(p) : "off";
+    if (got && typeof got === "object") return { ...got, source: "online" };
+    // Asked and nothing named there keeps the fallback for good; else it is asked again.
+    const later = got === null ? {} : { later: true as const };
+    // Without the service, exiftool's own towns within 25 km, which it has offline.
+    const town = got === null ? undefined : await this.nearest(p);
+    if (town?.town && (town.km ?? 0) <= TOWN_KM)
+      return {
+        town: town.town,
+        ...(town.state ? { state: town.state } : {}),
+        ...(town.country ? { country: town.country } : {}),
+        ...(town.countryCode ? { countryCode: town.countryCode } : {}),
+        at: town.at ?? { lat: p.lat, lon: p.lon },
+        ...(town.km !== undefined ? { km: town.km } : {}),
+        source: "town",
+        ...later,
+      };
+    const region = this.outlines ? regionAt(this.outlines(), p) : undefined;
+    if (!region) return undefined;
+    return { country: region, at: { lat: p.lat, lon: p.lon }, source: "outline", ...later };
+  }
+
+  /**
+   * The point a picture's place is pinned at on the site: the named place's or the town's own
+   * center, never the picture's spot. A named place is found among the places set by hand, else as
+   * the place service named the picture's spot; a town by name in exiftool's towns, else the town
+   * nearest the picture's point.
+   */
+  async pinOf(facts: {
+    readonly location?: string | undefined;
+    readonly town?: string | undefined;
+    readonly country?: string | undefined;
+    readonly countryCode?: string | undefined;
+    readonly lat?: number | undefined;
+    readonly lon?: number | undefined;
+  }): Promise<Point | undefined> {
+    const spot =
+      facts.lat === undefined || facts.lon === undefined
+        ? undefined
+        : { lat: facts.lat, lon: facts.lon };
+    if (facts.location) {
+      const kept = spot ? this.online?.kept(spot) : undefined;
+      if (kept?.location === facts.location) return kept.at;
+      const own = (await this.located(facts.location))?.at;
+      if (own || !facts.town) return own;
+    }
+    if (!facts.town) return undefined;
+    const town = await this.named(
+      [facts.town, facts.countryCode ?? facts.country].filter(Boolean).join(","),
+    );
+    if (town?.at) return town.at;
+    const kept = spot ? this.online?.kept(spot) : undefined;
+    if (kept?.town === facts.town) return kept.at;
+    return spot ? (await this.nearest(spot))?.at : undefined;
   }
 
   /** A town by name, such as `Ushuaia` or `Paris,FR`. */

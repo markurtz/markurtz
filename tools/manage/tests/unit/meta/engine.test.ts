@@ -5,7 +5,10 @@
 // writing.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, describe, expect, onTestFinished, test } from "vitest";
+import type { Outline } from "../../../src/meta/geo.ts";
+import { GeoNamesService } from "../../../src/meta/online.ts";
+import { siteDir } from "../../../src/shared/site.ts";
 import {
   fileNumberOf,
   type FixOptions,
@@ -37,6 +40,10 @@ import {
 const tool = new ExifTool();
 afterAll(() => tool.close());
 const gazetteer = new Gazetteer(tool);
+/** The site's own country outlines. */
+const OUTLINES = JSON.parse(
+  readFileSync(join(siteDir(), "src/assets/map/countries.json"), "utf8"),
+) as Outline[];
 /** A Timeline's zone for a whole day of December 2024. */
 const day = (d0: number, minutes: number) => ({
   from: Date.UTC(2024, 11, d0),
@@ -245,22 +252,72 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(plan.gaps.find((g) => g.file.endsWith("c.jpg"))?.facts).toEqual(["place", "alt"]);
   });
 
-  test("towns: a far one lends only its region and country, and none past 250 km", async () => {
+  test("names: a town within 25 km, else the country its outline gives, offline", async () => {
     const d = scratch();
     const files = [
       await picture(d, "near.jpg", placedAt(-54.6, -68.3)),
-      await picture(d, "region.jpg", placedAt(-54.7, -64.2)),
-      await picture(d, "sea.jpg", placedAt(-64.8, -63.5)),
+      await picture(d, "region.jpg", placedAt(-48.6, -69.8)),
+      await picture(d, "ice.jpg", placedAt(-77.8, 166.7)),
+      await picture(d, "sea.jpg", placedAt(-58, -65)),
       await picture(d, "kept.jpg", { ...placedAt(-54.8, -68.3), "XMP-photoshop:City": "My town" }),
     ];
+    gazetteer.outlines = () => OUTLINES;
+    onTestFinished(() => {
+      gazetteer.outlines = undefined;
+    });
     const plan = await fix(files);
     expect(changesOf(plan, "near.jpg").town).toBe("Ushuaia");
-    expect(plan.guesses.map((g) => g.reason)).toEqual(["Ushuaia is the nearest town, 23 km away"]);
+    expect(plan.guesses.map((g) => g.reason)).toEqual([
+      "Ushuaia is the nearest named place, 23 km away",
+    ]);
     expect(changesOf(plan, "region.jpg").town).toBeUndefined();
     expect(changesOf(plan, "region.jpg").country).toBe("Argentina");
+    expect(changesOf(plan, "ice.jpg")).toEqual({ country: "Antarctica" });
     expect(changesOf(plan, "sea.jpg")).toEqual({});
     expect(plan.gaps.find((g) => g.file.endsWith("sea.jpg"))?.facts).toEqual(["town", "alt"]);
     expect(changesOf(plan, "kept.jpg").town).toBeUndefined();
+  });
+
+  test("names: the place service's named place, asked once a spot", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "neko.jpg", placedAt(-64.84, -62.53)),
+      await picture(d, "neko2.jpg", placedAt(-64.841, -62.531)),
+    ];
+    const asked: string[] = [];
+    gazetteer.online = new GeoNamesService({
+      account: () => "someone",
+      file: join(scratch(), "names.json"),
+      fetch: (async (url: string) => {
+        asked.push(url);
+        return Response.json({
+          geonames: [
+            {
+              name: "Neko Harbor",
+              lat: "-64.8383",
+              lng: "-62.5327",
+              fcode: "HBR",
+              fcl: "H",
+              countryName: "Antarctica",
+              countryCode: "AQ",
+            },
+          ],
+        });
+      }) as typeof fetch,
+    });
+    onTestFinished(() => {
+      gazetteer.online = undefined;
+    });
+    const plan = await fix(files);
+    expect(changesOf(plan, "neko.jpg")).toMatchObject({
+      location: "Neko Harbor",
+      country: "Antarctica",
+      countryCode: "AQ",
+    });
+    expect(changesOf(plan, "neko.jpg").town).toBeUndefined();
+    expect(changesOf(plan, "neko2.jpg").location).toBe("Neko Harbor");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("lat=-64.84&lng=-62.53");
   });
 
   test("a fill of places leaves times alone, and PDFs keep no time or place", async () => {

@@ -35,7 +35,6 @@ import {
   type Near,
   type Placed,
   REGION_KM,
-  TOWN_KM,
   type TrackPoint,
   trackAt,
 } from "./places.ts";
@@ -59,7 +58,7 @@ export type FixKind = "times" | "places";
 /** The facts each kind of fill may change. */
 export const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
   times: ["taken", "zone"],
-  places: ["lat", "lon", "town", "state", "country", "countryCode"],
+  places: ["lat", "lon", "location", "town", "state", "country", "countryCode"],
 };
 
 /** How a fill fills gaps. */
@@ -550,19 +549,24 @@ export const planFix = async (
       const day = p.facts.taken?.slice(0, 10);
       const moment = when !== undefined && day ? { when, day } : undefined;
       const lent =
-        n === undefined || !list || !moment ? undefined : fromNumbers(n, list, options.near, moment);
+        n === undefined || !list || !moment
+          ? undefined
+          : fromNumbers(n, list, options.near, moment);
       if (lent && set(p, { lat: lent.lat, lon: lent.lon }))
         guess(p, ["place"], `the same camera's ${lent.reason}`);
     }
     const placed: Placed[] = timed
       .filter((p) => known.has(p) && momentOf(p) !== undefined)
-      .map((p) => ({
-        lat: p.facts.lat as number,
-        lon: p.facts.lon as number,
-        at: momentOf(p) as number,
-        name: basename(lead(p)),
-        ...(p.facts.taken ? { day: p.facts.taken.slice(0, 10) } : {}),
-      }))
+      .map((p): Placed => {
+        const one: { -readonly [K in keyof Placed]: Placed[K] } = {
+          lat: p.facts.lat as number,
+          lon: p.facts.lon as number,
+          at: momentOf(p) as number,
+          name: basename(lead(p)),
+        };
+        if (p.facts.taken) one.day = p.facts.taken.slice(0, 10);
+        return one;
+      })
       .toSorted((a, b) => a.at - b.at);
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
@@ -624,30 +628,36 @@ export const planFix = async (
       timed
         .filter((u) => u.facts.lat !== undefined)
         .map(async (p) => {
-          const missing = (["town", "state", "country", "countryCode"] as const).filter(
-            (f) => !p.facts[f],
-          );
+          // A picture named already, by a town or a named place, keeps its name: only its region
+          // and country are filled.
+          const named = Boolean(p.facts.town || p.facts.location);
+          const missing = (
+            named
+              ? (["state", "country", "countryCode"] as const)
+              : (["location", "town", "state", "country", "countryCode"] as const)
+          ).filter((f) => !p.facts[f]);
           if (!missing.length) return;
-          const town = await gazetteer.nearest({
+          // The place service names it once per spot (a town within 25 km, a harbour, a sea);
+          // offline, exiftool's towns within 25 km, else the country its outline gives.
+          const at = await gazetteer.nameAt({
             lat: p.facts.lat as number,
             lon: p.facts.lon as number,
           });
-          const km = town?.km ?? 0;
-          if (!town || km > REGION_KM) return;
+          if (!at) return;
           const filled: string[] = [];
           for (const f of missing) {
-            if (f === "town" && km > TOWN_KM) continue;
-            const v = town[f];
+            const v = at[f];
             if (v) {
               p.facts[f] = v;
               filled.push(f);
             }
           }
-          if (filled.includes("town") && km > 10)
+          const name = at.location ?? at.town;
+          if (name && (filled.includes("town") || filled.includes("location")) && (at.km ?? 0) > 10)
             guess(
               p,
-              ["town"],
-              `${town.town as string} is the nearest town, ${Math.round(km)} km away`,
+              [at.town ? "town" : "location"],
+              `${name} is the nearest named place, ${Math.round(at.km ?? 0)} km away`,
             );
         }),
     );
