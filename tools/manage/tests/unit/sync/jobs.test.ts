@@ -988,6 +988,30 @@ describe("Lightroom keywords", { tags: ["regression"], timeout: 60_000 }, () => 
   });
 });
 
+describe("a page's cover", { tags: ["sanity"], timeout: 60_000 }, () => {
+  test("never changes by itself: the first picture is kept as the cover before an earlier one goes on", async () => {
+    const d = join(scratch(), "2024-12 Antarctica");
+    mkdirSync(d);
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#111111" });
+    await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#222222" });
+    putRecord(site, ANT, { kind: "album" });
+    await syncNow([d], { to: ANT });
+    // A later picture leaves the first one first: nothing is chosen for the page.
+    await photo(d, "d.jpg", good("2024:12:28 12:00:00"), { color: "#333333" });
+    await syncNow([d], { to: ANT });
+    expect(covers()).toBeUndefined();
+    // An earlier one would open the page instead: b.jpg, the picture it opened with, is kept.
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#444444" });
+    await syncNow([d], { to: ANT });
+    expect(record(ANT).files.find((f) => f.name === "b.jpg")?.n).toBe(1);
+    expect(covers()).toEqual([1]);
+    // Once a page has a cover, it is the person's.
+    await photo(d, "0.jpg", good("2024:12:28 08:00:00"), { color: "#555555" });
+    await syncNow([d], { to: ANT });
+    expect(covers()).toEqual([1]);
+  });
+});
+
 describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("takes named files out, by number or name, and never gives their numbers again", async () => {
     const d = await folder();
