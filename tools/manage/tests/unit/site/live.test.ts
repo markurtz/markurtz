@@ -218,3 +218,89 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     expect((await call("/history?address=/nowhere/")).body).toEqual([]);
   });
 });
+
+/** The new page's files as Changes shows them. */
+const shown = async () =>
+  (
+    (await call("/changes")).body["changes"] as {
+      folder: string;
+      files: { file: string; stamp?: string }[];
+    }[]
+  )
+    .find((p) => p.folder === "lab/new")
+    ?.files.map((f) => Object.assign({ file: f.file }, f.stamp ? { stamp: f.stamp } : {})) ?? [];
+/** The deleted lines Activity shows. */
+const deleted = async () =>
+  (
+    (await call("/activity")).body as unknown as { kind: string; trash?: string; what: string }[]
+  ).filter((h) => h.kind === "deleted");
+
+describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
+  const NEW = {
+    "lab/new/page.yaml": "title: New\n",
+    "lab/new/media.yaml": RECORD(0),
+    "lab/new/notes.md": "Notes.\n",
+  };
+  test("goes as a whole, kept in the trash, and Activity puts it back", async () => {
+    write(repo.content, NEW);
+    const files = await shown();
+    expect(files.map((f) => f.file)).toEqual(Object.keys(NEW).toSorted());
+    // Only the page as Changes showed it: a file left out, or one changed since, is a 409.
+    expect(
+      (await call("/changes/delete-page", { folder: "lab/new", files: files.slice(1) })).status,
+    ).toBe(409);
+    const after = await call("/changes/delete-page", { folder: "lab/new", files });
+    expect(after.status).toBe(200);
+    expect(await shown()).toEqual([]);
+    expect(() => readFileSync(join(repo.content, "lab/new/page.yaml"))).toThrow(/ENOENT/u);
+    const [line] = await deleted();
+    expect(line).toMatchObject({ what: "New", trash: expect.any(String) });
+    expect((await call("/changes/put-back", { trash: line?.trash })).status).toBe(200);
+    for (const [file, text] of Object.entries(NEW))
+      expect(readFileSync(join(repo.content, file), "utf8")).toBe(text);
+    // Put back once: the line no longer offers it, and a second try is refused.
+    expect((await deleted())[0]?.trash).toBeUndefined();
+    expect((await call("/changes/put-back", { trash: line?.trash })).status).toBe(400);
+  });
+
+  test("a page on the site, Home, or a name outside the trash is refused", async () => {
+    write(repo.content, { "about/extra.md": "x\n" });
+    const files = [{ file: "about/extra.md", stamp: stampOf("x\n") }];
+    expect((await call("/changes/delete-page", { folder: "about", files })).status).toBe(400);
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About\n");
+    expect(readFileSync(join(repo.content, "about/extra.md"), "utf8")).toBe("x\n");
+    expect((await call("/changes/put-back", { trash: "../saves.jsonl" })).status).toBe(400);
+  });
+
+  test("a put back over a file that is there again is refused, leaving both", async () => {
+    write(repo.content, NEW);
+    await call("/changes/delete-page", { folder: "lab/new", files: await shown() });
+    write(repo.content, { "lab/new/page.yaml": "title: Again\n" });
+    const [line] = await deleted();
+    const refused = await call("/changes/put-back", { trash: line?.trash });
+    expect(refused).toMatchObject({
+      status: 400,
+      body: { error: expect.stringContaining("lab/new/page.yaml") },
+    });
+    expect(readFileSync(join(repo.content, "lab/new/page.yaml"), "utf8")).toBe("title: Again\n");
+    expect((await deleted())[0]?.trash).toBe(line?.trash);
+  });
+
+  test("Undo and Undo all keep a new file in the trash too", async () => {
+    write(repo.content, {
+      "lab/one/page.yaml": "title: One\n",
+      "lab/two/page.yaml": "title: Two\n",
+    });
+    await call("/changes/undo", { file: "lab/one/page.yaml", stamp: stampOf("title: One\n") });
+    await call("/changes/undo-all", {
+      files: [{ file: "lab/two/page.yaml", stamp: stampOf("title: Two\n") }],
+    });
+    const lines = await deleted();
+    expect(lines.map((l) => l.what).toSorted()).toEqual(["Two", "page.yaml · One"]);
+    for (const l of lines)
+      // oxlint-disable-next-line no-await-in-loop -- one put back at a time
+      await call("/changes/put-back", { trash: l.trash });
+    expect(readFileSync(join(repo.content, "lab/one/page.yaml"), "utf8")).toBe("title: One\n");
+    expect(readFileSync(join(repo.content, "lab/two/page.yaml"), "utf8")).toBe("title: Two\n");
+  });
+});

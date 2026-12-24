@@ -127,7 +127,17 @@ export const LIVE_WORDS = {
   undo: "Undo",
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
-  undoAllAsk: "Put every page back as it is live? This can't be undone here.",
+  undoAllAsk:
+    "Put every page back as it is live? Changes to pages on the site can't be undone here. New pages and files go to the trash.",
+  deleteNew: "Delete this new page",
+  deleteNewOf: (title: string): string => `Delete ${title}, a new page`,
+  deleteAsk: (title: string): string =>
+    `Delete ${title}? Its files go to the trash, and Activity can put it back.`,
+  deleting: "Deleting…",
+  deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
+  putBack: "Put back",
+  putBackOf: (title: string): string => `Put back ${title}`,
+  putBackDone: (title: string): string => `${title} is back.`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",
@@ -180,6 +190,7 @@ export const LIVE_WORDS = {
     sync: "Synced",
     commit: "Committed",
     publish: "Published",
+    deleted: "Deleted",
     edit: "Edited pictures",
   },
 } as const;

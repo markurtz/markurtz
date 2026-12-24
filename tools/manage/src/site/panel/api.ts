@@ -238,6 +238,31 @@ export const undoAll = async (
   return (await res.json()) as PageChanges[];
 };
 
+/** Deletes a new page as a whole, into the trash; undefined when it changed since it was read. */
+export const deleteNewPage = async (
+  folder: string,
+  files: readonly { file: string; stamp?: string }[],
+): Promise<readonly PageChanges[] | undefined> => {
+  const res = await fetch(`${SITE_API}/changes/delete-page`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ folder, files }),
+  });
+  if (res.status === 409) return undefined;
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as PageChanges[];
+};
+
+/** Puts what an undo took away back from the trash. */
+export const putBack = async (trash: string): Promise<void> => {
+  const res = await fetch(`${SITE_API}/changes/put-back`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trash }),
+  });
+  if (!res.ok) throw new Error(await reasonOf(res));
+};
+
 /** Where Publish stands. */
 export const readPublishing = (): Promise<Publishing> => readJson<Publishing>("/publish");
 

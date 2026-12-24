@@ -27,7 +27,7 @@ The head's menu also holds Needs you, History and Activity (`src/site/panel/live
 
 - **Needs you** lists what waits on a person across the site: every page's failing checks, its held marks and the pictures that wait as drafts, each naming its page and the row it opens (`src/site/needs.ts`).
 - **History** is the page shown's, newest first and read only: the panel's saves (close saves of the same fields joined) and the publishes that took it, its media record's runs, and what git says about its files, so changes from before the Site manager show too. An album's picture edits (writes into its files and to the site) are listed too, each with its own Undo. **Activity** is the same across the site, each line opening its page (`src/site/history.ts`). The panel's saves and publishes are logged in `tools/manage/.local/history/saves.jsonl`, beside the local settings and never committed.
-- **Changes** lists what differs from live by page and field, each with Undo (and Undo all), and the checks in the way; **Publish** says what goes live, runs, and follows its pull request until it is live.
+- **Changes** lists what differs from live by page and field, each with Undo (and Undo all), and the checks in the way. A new page, one the site never had, is deleted as a whole after asking; it and any new file an Undo takes away wait in `tools/manage/.local/trash/`, and Activity puts them back; **Publish** says what goes live, runs, and follows its pull request until it is live.
 
 ## Pictures and the library
 

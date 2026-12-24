@@ -71,6 +71,12 @@ export const partsOf = (
   return PARTS.flatMap((part) => (by.has(part) ? [{ part, changes: by.get(part) ?? [] }] : []));
 };
 
+/** Whether a page is new here: live has never had its page.yaml. */
+export const isNewPage = (page: PageChanges): boolean =>
+  page.folder !== undefined &&
+  page.folder !== "" &&
+  page.files.some((f) => f.file === `${page.folder}/page.yaml` && f.how === "added");
+
 /** A page's card in Changes. */
 export const PageCard = ({
   page,
@@ -81,6 +87,8 @@ export const PageCard = ({
   busy,
   onOpen,
   onUndo,
+  onDelete,
+  children,
 }: {
   readonly page: PageChanges;
   /** Its name, and whether Publish brings it in or takes it away. */
@@ -93,8 +101,13 @@ export const PageCard = ({
   readonly busy: boolean;
   readonly onOpen: (() => void) | undefined;
   readonly onUndo: (from: HTMLButtonElement, file: FileChange, field?: FieldChange) => void;
+  /** A new page, one live never had, is taken away as a whole, never a file at a time. */
+  readonly onDelete?: (from: HTMLButtonElement) => void;
+  /** What follows the card's lines: a question about it. */
+  readonly children?: ReactNode;
 }) => {
   const parts = partsOf(page, fieldWords);
+  const fresh = onDelete !== undefined && isNewPage(page);
   const held = page.folder === undefined ? [] : heldFor(albumOf(page.folder));
   const count = parts.reduce((n, p) => n + p.changes.length, 0) + held.length;
   const blocked = checks.length ? checks.map((c) => c.message).join("; ") : undefined;
@@ -127,20 +140,22 @@ export const PageCard = ({
               {changes.map((c) => (
                 <li key={`${c.file.file} ${c.field?.path.join(".") ?? ""}`} className="ch-line">
                   <span className="ch-words">{c.words}</span>
-                  <button
-                    type="button"
-                    className="ch-undo"
-                    disabled={busy}
-                    data-undo=""
-                    title={L.undo}
-                    aria-label={L.undoOf(
-                      c.field?.name ?? (c.file.file.split("/").at(-1) as string),
-                      title,
-                    )}
-                    onClick={(e) => onUndo(e.currentTarget, c.file, c.field)}
-                  >
-                    <Icon name="undo" />
-                  </button>
+                  {fresh ? null : (
+                    <button
+                      type="button"
+                      className="ch-undo"
+                      disabled={busy}
+                      data-undo=""
+                      title={L.undo}
+                      aria-label={L.undoOf(
+                        c.field?.name ?? (c.file.file.split("/").at(-1) as string),
+                        title,
+                      )}
+                      onClick={(e) => onUndo(e.currentTarget, c.file, c.field)}
+                    >
+                      <Icon name="undo" />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -158,6 +173,23 @@ export const PageCard = ({
           </li>
         ) : null}
       </ul>
+      {fresh ? (
+        <div className="live-actions">
+          <button
+            type="button"
+            className="action"
+            data-danger=""
+            data-undo=""
+            data-delete={page.folder}
+            disabled={busy}
+            aria-label={L.deleteNewOf(title)}
+            onClick={(e) => onDelete?.(e.currentTarget)}
+          >
+            {L.deleteNew}
+          </button>
+        </div>
+      ) : null}
+      {children}
     </section>
   );
 };

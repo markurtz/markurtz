@@ -23,7 +23,7 @@ import { fieldName } from "./names.ts";
 export interface Happened {
   /** When, as an ISO time. */
   readonly at: string;
-  readonly kind: "save" | "sync" | "commit" | "publish";
+  readonly kind: "save" | "sync" | "commit" | "publish" | "deleted";
   /** What happened: the fields saved, a run's command, a commit's subject, a pull request's title. */
   readonly what: string;
   /** The page's folder, in Activity. */
@@ -34,6 +34,8 @@ export interface Happened {
   readonly who?: string;
   /** A commit's short id. */
   readonly commit?: string;
+  /** A deleted page's copy in the trash, while it can still be put back. */
+  readonly trash?: string;
 }
 
 /** The files of a page folder History follows: the folder's own, not its pages'. */
@@ -62,7 +64,16 @@ type Logged =
       readonly url: string;
       /** Each file's version as sent, by its path from the repository's root. */
       readonly blobs?: Readonly<Record<string, string>>;
-    };
+    }
+  | {
+      readonly at: string;
+      readonly kind: "deleted";
+      readonly folder: string;
+      readonly title: string;
+      /** Its copy in the trash, by the trash's folder for it. */
+      readonly trash: string;
+    }
+  | { readonly at: string; readonly kind: "put back"; readonly trash: string };
 
 /** The log's lines, oldest first; a line it can't read is left out. */
 const linesOf = (file: string): Logged[] =>
@@ -92,9 +103,20 @@ const wordsOf = (folder: string, field: string): string =>
 const happenedOf = (lines: readonly Logged[]): Happened[] => {
   const out: Happened[] = [];
   const last = new Map<string, { at: string; fields: string; n: number }>();
+  const back = new Set(
+    lines.flatMap((l) => ("kind" in l && l.kind === "put back" ? [l.trash] : [])),
+  );
   for (const l of lines) {
     if ("kind" in l) {
-      out.push({ at: l.at, kind: "publish", what: l.title, url: l.url });
+      if (l.kind === "publish") out.push({ at: l.at, kind: "publish", what: l.title, url: l.url });
+      else if (l.kind === "deleted")
+        out.push({
+          at: l.at,
+          kind: "deleted",
+          what: l.title,
+          folder: l.folder,
+          ...(back.has(l.trash) ? {} : { trash: l.trash }),
+        });
       continue;
     }
     const fields = [...new Set(l.fields.map((f) => wordsOf(l.folder, f)))].join(", ");
@@ -142,16 +164,27 @@ export const saveLog = (file: string, most = MOST_LINES) => {
       blobs: Readonly<Record<string, string>> = {},
       at: Date = new Date(),
     ) => append({ at: at.toISOString(), kind: "publish", folders, title, url, blobs }),
+    /** Notes a page deleted from this machine, its files kept in the trash. */
+    deleted: (folder: string, title: string, trash: string, at: Date = new Date()): void =>
+      append({ at: at.toISOString(), kind: "deleted", folder, title, trash }),
+    /** Notes a deleted page put back from the trash. */
+    putBack: (trash: string, at: Date = new Date()): void =>
+      append({ at: at.toISOString(), kind: "put back", trash }),
     /** The versions of a file, by its path from the repository's root, this machine published. */
     ours: (path: string): ReadonlySet<string> =>
       new Set(
-        linesOf(file).flatMap((l) => ("kind" in l && l.blobs?.[path] ? [l.blobs[path]] : [])),
+        linesOf(file).flatMap((l) =>
+          "kind" in l && l.kind === "publish" && l.blobs?.[path] ? [l.blobs[path]] : [],
+        ),
       ),
     /** A page's saves and the publishes that took it, newest first. */
     of: (folder: string): Happened[] =>
       happenedOf(
+        // A put back line stays: it says the page's deleted line can't be put back again.
         linesOf(file).filter((l) =>
-          "kind" in l ? l.folders.includes(folder) : l.folder === folder,
+          !("kind" in l) || l.kind === "deleted"
+            ? l.folder === folder
+            : l.kind === "put back" || l.folders.includes(folder),
         ),
       ).slice(0, KEEP),
     /** Every save and publish, newest first. */

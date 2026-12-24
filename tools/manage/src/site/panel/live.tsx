@@ -40,6 +40,8 @@ import {
   type Standing,
   startCatchUp,
   startPublish,
+  deleteNewPage,
+  putBack,
   undoAll,
   undoChange,
 } from "./api.ts";
@@ -398,8 +400,12 @@ const ChangesScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
   const [moved, setMoved] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** The new page whose Delete waits on its question. */
+  const [deleting, setAsking] = useState<PageChanges>();
+  const [told, setTold] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const deleteAsk = useRef<HTMLButtonElement>(null);
   const ask = useRef<HTMLFieldSetElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -429,6 +435,22 @@ const ChangesScreen = (props: ToolProps) => {
     ask.current?.scrollIntoView?.({ block: "nearest" });
     keep.current?.focus();
   }, [confirming]);
+  // A Delete's question: its Keep focused; left by Keep or Escape, back on Delete.
+  const askedFor = useRef<string>(undefined);
+  useEffect(() => {
+    if (deleting) {
+      askedFor.current = deleting.folder;
+      deleteAsk.current?.scrollIntoView?.({ block: "nearest" });
+      deleteAsk.current?.focus();
+      return;
+    }
+    const was = askedFor.current;
+    askedFor.current = undefined;
+    if (was === undefined || land.current !== undefined) return;
+    root.current
+      ?.querySelector<HTMLButtonElement>(`button[data-delete="${CSS.escape(was)}"]`)
+      ?.focus();
+  }, [deleting]);
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
   /** Leaves the question: back to Undo all. */
   const cancel = (): void => {
@@ -441,6 +463,34 @@ const ChangesScreen = (props: ToolProps) => {
     e.preventDefault();
     e.stopPropagation();
     cancel();
+  };
+  /** Escape answers a Delete's question with Keep. */
+  const keepPage = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    setAsking(undefined);
+  };
+  /** Deletes a new page, its files kept in the trash for Activity to put back. */
+  const remove = async (page: PageChanges): Promise<void> => {
+    setAsking(undefined);
+    setBusy(true);
+    try {
+      const after = await deleteNewPage(
+        page.folder ?? "",
+        page.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
+      );
+      setMoved(after === undefined);
+      setTold(after === undefined ? undefined : W.deleted(page.title));
+      setFailed(undefined);
+    } catch (e) {
+      setMoved(false);
+      setTold(undefined);
+      setFailed((e as Error).message);
+    }
+    await askChanges(-Date.now());
+    land.current = "said";
+    setBusy(false);
   };
   const undo = async (
     from: HTMLButtonElement,
@@ -483,7 +533,7 @@ const ChangesScreen = (props: ToolProps) => {
   return (
     <div ref={root}>
       <output className="live-said" aria-live="polite" tabIndex={-1} ref={said}>
-        {busy ? W.undoing : moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : ""}
+        {busy ? W.undoing : moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : (told ?? "")}
       </output>
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={view} />
@@ -500,7 +550,34 @@ const ChangesScreen = (props: ToolProps) => {
             p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
           }
           onUndo={(from, file, field) => void undo(from, file, field?.path)}
-        />
+          onDelete={() => setAsking(p)}
+        >
+          {deleting !== undefined && deleting.folder === p.folder ? (
+            <fieldset className="live-ask">
+              <legend>{W.deleteAsk(p.title)}</legend>
+              <div className="live-actions">
+                <button
+                  type="button"
+                  className="action"
+                  data-danger=""
+                  onKeyDown={keepPage}
+                  onClick={() => void remove(p)}
+                >
+                  {W.deleteNew}
+                </button>
+                <button
+                  type="button"
+                  className="action"
+                  ref={deleteAsk}
+                  onKeyDown={keepPage}
+                  onClick={() => setAsking(undefined)}
+                >
+                  {W.keep}
+                </button>
+              </div>
+            </fieldset>
+          ) : null}
+        </PageCard>
       ))}
       {view.changes.length ? (
         confirming ? (
@@ -779,7 +856,7 @@ const PublishPart = (props: ToolProps) => {
 };
 
 /** A list read from the tool at a path, again whenever the panel writes or hears a change. */
-const useRead = <T,>(path: string, changed: number) => {
+const useRead = <T,>(path: string, changed: number | string) => {
   const [got, setGot] = useState<{ value?: T; error?: string }>({});
   useEffect(() => {
     let live = true;
@@ -794,6 +871,44 @@ const useRead = <T,>(path: string, changed: number) => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as above
   }, [path, changed]);
   return got;
+};
+
+/** A deleted page's Put back: its files come back from the trash, then the list reads again. */
+const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  if (!h.trash) return null;
+  const trash = h.trash;
+  const back = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await putBack(trash);
+      setFailed(undefined);
+      await askChanges(-Date.now());
+      onDone();
+    } catch (e) {
+      setFailed((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <span className="live-actions">
+      <button
+        type="button"
+        className="action"
+        disabled={busy}
+        aria-label={W.putBackOf(h.what)}
+        onClick={() => void back()}
+      >
+        {W.putBack}
+      </button>
+      {failed ? (
+        <span className="live-detail" role="alert">
+          {failed}
+        </span>
+      ) : null}
+    </span>
+  );
 };
 
 /** Needs you: failing checks, held marks and draft pictures across the site, page by page. */
@@ -869,7 +984,11 @@ const Line = ({
  * Undo, newest first.
  */
 const HistoryScreen = (props: ToolProps) => {
-  const { value, error } = useRead<Happening[]>(historyPath(props.address), props.changed);
+  const [read, readAgain] = useState(0);
+  const { value, error } = useRead<Happening[]>(
+    historyPath(props.address),
+    `${props.changed} ${read}`,
+  );
   const album = props.page?.file ? albumOf(props.page.folder) : undefined;
   const { edits, again } = usePictureEdits(album, props.changed);
   if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
@@ -882,7 +1001,11 @@ const HistoryScreen = (props: ToolProps) => {
     <ul className="live-list" aria-label={W.history}>
       {lines.map((l) =>
         "h" in l ? (
-          <Line key={`${l.h.at} ${l.h.kind} ${l.h.what}`} h={l.h} />
+          <Line
+            key={`${l.h.at} ${l.h.kind} ${l.h.what}`}
+            h={l.h}
+            after={<PutBack h={l.h} onDone={() => readAgain((n) => n + 1)} />}
+          />
         ) : (
           <Line
             key={l.e.id}
@@ -897,13 +1020,18 @@ const HistoryScreen = (props: ToolProps) => {
 
 /** Activity: what happened across the site, newest first, each opening its page. */
 const ActivityScreen = (props: ToolProps) => {
-  const { value, error } = useRead<Happening[]>(ACTIVITY, props.changed);
+  const [read, readAgain] = useState(0);
+  const { value, error } = useRead<Happening[]>(ACTIVITY, `${props.changed} ${read}`);
   if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
   if (value.length === 0) return <p className="quiet">{W.noActivity}</p>;
   return (
     <ul className="live-list" aria-label={W.activity}>
       {value.map((h) => (
-        <Line key={`${h.at} ${h.kind} ${h.what} ${h.folder ?? ""}`} h={h}>
+        <Line
+          key={`${h.at} ${h.kind} ${h.what} ${h.folder ?? ""}`}
+          h={h}
+          after={<PutBack h={h} onDone={() => readAgain((n) => n + 1)} />}
+        >
           {h.address ? (
             <button
               type="button"

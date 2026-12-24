@@ -20,7 +20,16 @@
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
@@ -369,9 +378,36 @@ export const undoField = async (
   writePage(ctx.content, addressOf(folder), stamp, [{ path, value }]);
 };
 
+/** Takes away a folder's emptied folders, from `from` up to the content folder. */
+const dropEmptied = (content: string, from: string): void => {
+  for (let at = from; at !== "." && at !== ""; at = posix.dirname(at)) {
+    const dir = join(content, at);
+    if (!existsSync(dir) || readdirSync(dir).length > 0) break;
+    rmdirSync(dir);
+  }
+};
+
+/** How a copy in the trash is named: by when, and safe as a folder's name. */
+const TRASH_NAME = /^[\w.-]+$/u;
+
+let trashed = 0;
+
+/** A new folder's name in the trash, for one undo's files. */
+export const trashName = (at: Date = new Date()): string =>
+  `${at.toISOString().replaceAll(":", "-")}-${process.pid}-${++trashed}`;
+
+/** Every file under a folder, by its path from it. */
+const filesUnder = (dir: string, at = ""): string[] =>
+  existsSync(dir)
+    ? readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? filesUnder(dir, posix.join(at, e.name)) : [posix.join(at, e.name)],
+      )
+    : [];
+
 /**
- * Puts a whole file back as live has it, byte for byte, or takes away a file live doesn't have.
- * Only the file on this machine changes: never git's index or a branch.
+ * Puts a whole file back as live has it, byte for byte, or takes away a file live doesn't have,
+ * first copying it into `bin`, when given, so it can be put back. Only the file on this machine
+ * changes: never git's index or a branch.
  *
  * @throws StaleError when the file changed since `stamp` (none for a removed file).
  */
@@ -379,17 +415,18 @@ export const undoFile = async (
   ctx: ChangesContext,
   file: string,
   stamp: string | undefined,
+  bin?: string,
 ): Promise<void> => {
   checkInside(ctx.content, file, `${file} isn't in the content folder`);
   checkStamp(ctx, file, stamp);
   if ((await liveText(ctx, file)) === undefined) {
-    rmSync(join(ctx.content, file), { force: true });
-    // Its folders, emptied, go too: up to the content folder.
-    for (let at = posix.dirname(file); at !== "."; at = posix.dirname(at)) {
-      const dir = join(ctx.content, at);
-      if (!existsSync(dir) || readdirSync(dir).length > 0) break;
-      rmdirSync(dir);
+    const here = join(ctx.content, file);
+    if (bin && existsSync(here)) {
+      mkdirSync(dirname(join(bin, file)), { recursive: true });
+      cpSync(here, join(bin, file));
     }
+    rmSync(here, { force: true });
+    dropEmptied(ctx.content, posix.dirname(file));
     return;
   }
   await must(ctx.run, "git", [
@@ -399,4 +436,53 @@ export const undoFile = async (
     "--",
     posix.join(ctx.prefix, file),
   ]);
+};
+
+/**
+ * Deletes a new page, one live never had, as a whole: every file in its folder is copied into
+ * `bin` first, then the folder goes. A page live has is refused: its changes are undone one by
+ * one instead.
+ *
+ * @throws InputError when the folder holds no new page, or live has a file in it.
+ */
+export const deletePage = async (
+  ctx: ChangesContext,
+  folder: string,
+  bin: string,
+): Promise<void> => {
+  const yaml = posix.join(folder, "page.yaml");
+  if (folder === "") throw new InputError("Home can't be deleted");
+  checkInside(ctx.content, yaml, `${folder} isn't a page's folder`);
+  if (!existsSync(join(ctx.content, yaml))) throw new InputError(`${folder} has no page to delete`);
+  const live = await treeOf(ctx, LIVE);
+  const under = `${posix.join(ctx.prefix, folder)}/`;
+  if ([...live.keys()].some((p) => p.startsWith(under)))
+    throw new InputError(`${folder} is on the site: undo its changes one by one`);
+  const dir = join(ctx.content, folder);
+  mkdirSync(dirname(join(bin, folder)), { recursive: true });
+  cpSync(dir, join(bin, folder), { recursive: true });
+  rmSync(dir, { recursive: true, force: true });
+  dropEmptied(ctx.content, posix.dirname(folder));
+};
+
+/**
+ * Puts the files of an undo back from the trash, as they were, and empties its place there.
+ *
+ * @throws InputError when the trash has no such copy, or one of its files is back already.
+ */
+export const putBack = (content: string, trash: string, name: string): readonly string[] => {
+  const bin = join(trash, name);
+  if (!TRASH_NAME.test(name) || !existsSync(bin))
+    throw new InputError("That copy is no longer in the trash");
+  const files = filesUnder(bin);
+  for (const f of files) checkInside(content, f, `${f} isn't in the content folder`);
+  const there = files.filter((f) => existsSync(join(content, f)));
+  if (there.length)
+    throw new InputError(`${there[0] as string} is there again: move it away, then put back`);
+  for (const f of files) {
+    mkdirSync(dirname(join(content, f)), { recursive: true });
+    cpSync(join(bin, f), join(content, f), { force: false, errorOnExist: true });
+  }
+  rmSync(bin, { recursive: true, force: true });
+  return files;
 };
