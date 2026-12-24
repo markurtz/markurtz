@@ -209,7 +209,7 @@ export interface BodyPartProps {
 }
 
 /**
- * A part of the first screen's Body after its sections' cards, before "Add a row", such as the
+ * A part of the first screen's Body after its sections' cards, before "Add a section", such as the
  * closing card that takes every picture no section did. It draws nothing on a page it isn't for.
  */
 export type BodyPart = Placed<BodyPartProps>;

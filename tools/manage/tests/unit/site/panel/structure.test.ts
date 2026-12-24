@@ -270,16 +270,16 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     ).toBeTruthy();
   });
 
-  test("+ Add a row: a section of one kind's cards, the newest three", async () => {
+  test("+ Add a section: a section of one kind's cards, the newest three", async () => {
     open("/");
     await rows();
-    const add = screen.getByRole("button", { name: "Add a row" });
+    const add = screen.getByRole("button", { name: "Add a section" });
     fireEvent.click(add);
-    const form = screen.getByRole("form", { name: "Add a row" });
+    const form = screen.getByRole("form", { name: "Add a section" });
     // Escape closes the form, and Add opens it again.
     fireEvent.keyDown(form, { key: "x" });
     fireEvent.keyDown(form, { key: "Escape" });
-    expect(screen.queryByRole("form", { name: "Add a row" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Add a section" })).toBeNull();
     fireEvent.click(add);
     fireEvent.click(screen.getByRole("radio", { name: "Section of albums" }));
     const submit = screen.getByRole("button", { name: "Section of albums" });
@@ -291,7 +291,7 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     );
     // The new row's screen shows; back on the list, Cancel closes the form.
     fireEvent.click(await screen.findByRole("button", { name: "Back to Mark Kurtz" }));
-    const again = await screen.findByRole("button", { name: "Add a row" });
+    const again = await screen.findByRole("button", { name: "Add a section" });
     fireEvent.click(again);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(again);
@@ -586,14 +586,14 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body(folder)[0]).toEqual({ text: "Words." }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Note" }));
     fireEvent.change(screen.getByLabelText("Words"), { target: { value: "Mind the glue." } });
-    fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body(folder)[1]).toEqual({ note: "Mind the glue." }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Cards" }));
     // Found by its title as typed.
     fireEvent.change(await screen.findByRole("searchbox", { name: "Add a card" }), {
@@ -607,16 +607,16 @@ describe("sections and words", { tags: ["sanity"] }, () => {
 
     // A section and words, added at the end.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Build" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body(folder)[3]).toEqual({ section: "Build" }));
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Text" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Words" }), { target: { value: "Cut." } });
-    fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body(folder)[4]).toEqual({ text: "Cut." }));
   });
 });
@@ -760,7 +760,7 @@ describe("a facts page", { tags: ["sanity"] }, () => {
 describe("other pages' rows", { tags: ["sanity"] }, () => {
   test("a list page adds a section of words; a page of prose a section or words", async () => {
     open("/professional/software/");
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Also" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Words" }), {
       target: { value: "More." },
@@ -774,17 +774,17 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
     );
     cleanup();
     open("/colophon/");
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Last" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body("colophon").at(-1)).toEqual({ section: "Last" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Text" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Words" }), {
       target: { value: "The end." },
     });
-    fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body("colophon").at(-1)).toEqual({ text: "The end." }));
     fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
     fireEvent.click(await screen.findByRole("button", { name: /^Details/ }));
@@ -835,7 +835,7 @@ describe("pages with no structure to change", { tags: ["sanity"] }, () => {
   test("a page that draws its own parts takes no new rows", async () => {
     open("/toolkit/");
     await rows();
-    expect(screen.queryByRole("button", { name: "Add a row" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a section" })).toBeNull();
   });
 
   test("a folder no kind holds lists its rows, which neither move nor add", async () => {

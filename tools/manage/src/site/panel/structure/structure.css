@@ -3,7 +3,7 @@
 
 /*
  * The page's structure in the panel: rows under their section set in a step, a grip at each row
- * that moves, a teal line where a lifted row will land, "+ Add a row" at the list's end, the
+ * that moves, a teal line where a lifted row will land, "+ Add a section" at the list's end, the
  * entries of a list page under its row, and the Table. Chips that are radio buttons or checkboxes
  * fill while on, as the facts form's chips do.
  */

@@ -683,7 +683,7 @@ describe("its photos", { tags: ["smoke"] }, () => {
     // Back on the list, no gallery is open: Publish is the site's again.
     fireEvent.click(screen.getByRole("button", { name: "Back to Alex and Sam" }));
     // Once its page is read, so the Back pressed is the one drawn to stay.
-    await screen.findByRole("button", { name: "Add a row" });
+    await screen.findByRole("button", { name: "Add a section" });
     fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Foot: Send" })).toBeNull());
   });

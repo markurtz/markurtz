@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * "+ Add a row", at the end of the page's list: the rows this page takes, each written with the
+ * "+ Add a section", at the end of the page's list: the rows this page takes, each written with the
  * words typed for it, so no file ever holds words nobody wrote. Home adds a section of one kind's
  * cards, the newest three to start; a list page a section of words; a page of prose a section or
  * words; an entry's own page a section, words, a note or a run of cards picked by hand, starting

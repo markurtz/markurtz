@@ -3,7 +3,7 @@
 
 /**
  * A client gallery's Page screen: its gallery.yaml's page as rows, edited as a page of the site
- * is (the same rows, grips, Add a row and row screens), each change written into gallery.yaml at
+ * is (the same rows, grips, Add a section and row screens), each change written into gallery.yaml at
  * once over the version read.
  *
  * A page laid out the old way, or with edits from the old media window waiting for it, is shown

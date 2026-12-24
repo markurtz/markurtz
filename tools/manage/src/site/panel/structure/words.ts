@@ -34,7 +34,7 @@ export const STRUCTURE = {
   removeRow: "Takes out this row.",
   removeGo: (rows: number): string => (rows === 1 ? "Remove it" : `Remove ${rows} rows`),
   cancel: "Cancel",
-  add: "Add a row",
+  add: "Add a section",
   addSection: "Section",
   addWords: "Section of words",
   addText: "Text",
