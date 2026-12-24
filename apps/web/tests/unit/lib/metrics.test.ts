@@ -31,7 +31,7 @@ describe("metrics", { tags: ["smoke"] }, () => {
     expect(PAPERS).toBe(content.research.filter((p) => p.kind === "Paper").length);
     expect(PATENTS).toBe(content.research.filter((p) => p.kind === "Patent").length);
     expect(homeStats().map((s) => s.value)).toEqual([
-      compact(STARS),
+      roughly(STARS),
       String(PAPERS),
       String(PATENTS),
       String(content.talks.length),
@@ -57,6 +57,7 @@ describe("metrics", { tags: ["smoke"] }, () => {
     expect(roughly(836)).toBe("1K");
     expect(roughly(1_240)).toBe("1K");
     expect(roughly(1_250)).toBe("1.5K");
+    expect(roughly(12_495)).toBe("12.5K");
     expect(roughly(12_760)).toBe("13K");
     expect(homeStats()[1]?.n).toBe(roughly(CITATIONS));
   });
