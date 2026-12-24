@@ -51,7 +51,7 @@ describe("PostEntry", { tags: ["sanity"] }, () => {
 
   test("an archived post has no link and an Archived label", async () => {
     const c = await entry({ archived: true, url: undefined });
-    expect(c.querySelector("a")).toBeNull();
+    expect(c.querySelector("a.stretch")).toBeNull();
     expect(c.querySelector(".bc-go .badge")?.textContent).toBe(t("post.archived"));
   });
 

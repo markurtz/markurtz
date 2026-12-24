@@ -21,6 +21,7 @@ import DetailTop from "../../../components/DetailTop.astro";
 import DownloadButton from "../../../components/DownloadButton.astro";
 import Ext from "../../../components/Ext.astro";
 import Held from "../../../components/Held.astro";
+import HomeRow from "../../../components/HomeRow.astro";
 import Img from "../../../components/Img.astro";
 import CookItem from "../../../components/CookItem.astro";
 import CookScale from "../../../components/CookScale.astro";
@@ -29,10 +30,9 @@ import Icon from "@markurtz/icons/Icon.astro";
 import PageTimeline from "../../../components/PageTimeline.astro";
 import PageToolbar from "../../../components/PageToolbar.astro";
 import Section from "../../../components/Section.astro";
-import SmallCard from "../../../components/SmallCard.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { fill, projectField, projectSmall } from "../../../lib/cards";
+import { fill, projectField } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
 import { guideCook } from "../../../lib/cook-data";
 import {
@@ -316,13 +316,7 @@ const related = labProjects()
     cls="section--tint"
     more={[ctx.href("lab/projects/"), t("lab.seeAll")]}
   >
-    <ul class="view sc-grid" role="list">
-      {related.map((o) => (
-        <li>
-          <SmallCard card={projectSmall(ctx, o)} />
-        </li>
-      ))}
-    </ul>
+    <HomeRow kind="project" keys={related.map((o) => o.slug)} />
   </Section>
   {guide && <CookDock />}
 </Base>

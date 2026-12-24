@@ -267,3 +267,13 @@ a.chip--link:focus-visible {
 .icon-btn:hover {
   background: var(--color-surface-sunken);
 }
+/* Where a piece of work was done: a small chip on a card's facts line, above the card's own link. */
+.chip--role {
+  position: relative;
+  z-index: 2;
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

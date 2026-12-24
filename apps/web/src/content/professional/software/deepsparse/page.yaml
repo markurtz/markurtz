@@ -4,7 +4,7 @@ date: 2021
 tags:
   - sparsity
   - inference
-order: 8
+order: 9
 facts:
   repo: neuralmagic/deepsparse
   kind: library

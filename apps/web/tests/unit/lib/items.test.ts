@@ -28,16 +28,17 @@ import {
 } from "../../../src/lib/items";
 import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
 import { buildPost } from "../../helpers/builders";
-import { repoName } from "../../../src/lib/entries";
+import { repoName, yearOf } from "../../../src/lib/entries";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
-  test("one item per repo; a closed one is also not public, in its own time group at the end", () => {
+  test("one item per repo; a closed one is also not public, under its own year", () => {
     const items = softwareItems();
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
       expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
       expect(items[i]?.text).toContain(repoName(r).name);
-      expect(items[i]?.time?.group).toBe(r.closed ? 0 : undefined);
+      expect(items[i]?.time).toBeUndefined();
+      expect(items[i]?.year).toBe(yearOf(r.date));
       expect(items[i]?.own?.label).toMatch(/stars$/);
     });
   });

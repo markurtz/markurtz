@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Where a piece of work was done: a small chip with the role's or school's name, linking to its card
+// on Professional. It sits above the card's own link. Work on my own has none.
+import Held from "./Held.astro";
+import { roleChip } from "../lib/roles";
+
+interface Props {
+  /** The work's `org`: a role's or school's id. */
+  org: string | undefined;
+}
+
+const { ctx } = Astro.locals;
+const chip = roleChip(ctx, Astro.props.org);
+---
+
+{chip && (
+  <a class="chip chip--link chip--role" href={chip.href}>
+    <Held text={chip.label} />
+  </a>
+)}

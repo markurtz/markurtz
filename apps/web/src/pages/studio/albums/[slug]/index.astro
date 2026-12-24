@@ -11,13 +11,13 @@ import DetailChips from "../../../../components/DetailChips.astro";
 import DetailTabs from "../../../../components/DetailTabs.astro";
 import DetailTop from "../../../../components/DetailTop.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
+import HomeRow from "../../../../components/HomeRow.astro";
 import Held from "../../../../components/Held.astro";
 import LinkBtn from "../../../../components/LinkBtn.astro";
 import PageTimeline from "../../../../components/PageTimeline.astro";
 import PageToolbar from "../../../../components/PageToolbar.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
-import SmallCard from "../../../../components/SmallCard.astro";
 import StudioUp from "../../../../components/StudioUp.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
 import PlaceList from "../../../../components/PlaceList.astro";
@@ -25,7 +25,7 @@ import StudioMap from "../../../../components/StudioMap.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
 import { albumArt } from "../../../../lib/card-art";
-import { coverKey, fill, stLine } from "../../../../lib/cards";
+import { coverKey, fill } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
 import { content, pageLayout, type Work } from "../../../../lib/content";
 import { md } from "../../../../lib/md";
@@ -209,13 +209,7 @@ const more3 = content.studio
     cls="section--tint"
     more={[ctx.href("studio/"), t("studio.seeAll")]}
   >
-    <ul class="view sc-grid" role="list">
-      {more3.map((o) => (
-        <li>
-          <SmallCard card={{ href: ctx.href(workPath(o)), eye: stLine(o), title: o.title }} />
-        </li>
-      ))}
-    </ul>
+    <HomeRow kind="studio" keys={more3.map((o) => o.slug)} />
   </Section>
 </Base>
 

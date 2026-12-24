@@ -416,15 +416,20 @@
   position: relative;
   z-index: 2;
 }
+/* A talk's links: one row of small buttons (where I worked then, Watch, the slides, the event page),
+   under its venue and the people I gave it with. */
 .talk-event {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px;
+  margin-top: 10px;
   font-size: 0.92rem;
 }
-.talk-soon {
-  font-style: italic;
+.talk-with {
+  margin: 2px 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
 }
 
 /* Photo cards: framed by default (Lab, Blog); .gc--over puts the title on the photo (Studio) */
@@ -684,23 +689,7 @@
   grid-column: 1;
 }
 
-/* Small card: no image, eyebrow and a two-line title (pinned bands, In progress, related strips) */
-.sc-grid {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 640px) {
-  .sc-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.sc-grid > li {
-  display: flex;
-}
+/* Small card: no image, eyebrow and a two-line title (pinned bands, In progress) */
 .sc {
   position: relative;
   display: flex;

@@ -224,6 +224,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     slots: { default: "GuideLLM" },
   },
   "LogoInk.astro": { props: { logo: "speculators" } },
+  "RoleChip.astro": { props: { org: "neural-magic" } },
   "LogoTile.astro": { props: { logo: "speculators" } },
   "More.astro": { props: { href: "blog/", label: "All posts" } },
   "PageHeader.astro": {
