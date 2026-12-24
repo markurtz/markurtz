@@ -242,7 +242,19 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
           cookie: `${KEY_COOKIE}=${KEY}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ album: ANT, held, carried: [], over }),
+        // An edit of a picture only the site has is written to the site, never laid on a file.
+        body: JSON.stringify({
+          album: ANT,
+          held: [
+            ...held,
+            {
+              title: "Words of 7",
+              edit: { files: [], cloud: [{ album: ANT, entry: "7" }], set: { alt: "Ice" } },
+            },
+          ],
+          carried: [],
+          over,
+        }),
       });
     const res = await put("");
     expect(res.ok).toBe(true);
@@ -250,7 +262,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const late = await put("");
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({
-      held,
+      held: expect.arrayContaining(held),
       version: ((await res.json()) as { version: string }).version,
     });
     const plain = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });

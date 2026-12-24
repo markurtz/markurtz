@@ -137,7 +137,6 @@ export const LIVE_WORDS = {
   deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
   putBack: "Put back",
   putBackOf: (title: string): string => `Put back ${title}`,
-  putBackDone: (title: string): string => `${title} is back.`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",

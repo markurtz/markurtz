@@ -493,6 +493,25 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(sessionStorage.getItem(`manage.pending.${ALBUM}`)).toBeNull());
   });
 
+  test("a read as the tab comes back never undoes a change made while it was asked", async () => {
+    draw();
+    await grid();
+    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+    const before = reads();
+    // Hidden: nothing is read.
+    const shown = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(reads()).toBe(before);
+    shown.mockRestore();
+    // Back in front, and words typed before the machine answers: they stand.
+    tool.disk = { held: [], carried: [], version: "" };
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    expect(reads()).toBe(before + 1);
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
+  });
+
   test("a machine that refuses them says so", async () => {
     tool.fail.add("PUT /held");
     draw();

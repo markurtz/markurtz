@@ -179,6 +179,7 @@ beforeEach(() => {
           what: "content: update About",
           url: "https://github.com/x/y/pull/3",
         },
+        { at: "2026-12-21T01:00:00Z", kind: "deleted", what: "notes.md · About", trash: "t2" },
       ]);
     if (path === "/activity")
       return Response.json([
@@ -920,6 +921,12 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(document.body.textContent).toContain(" · Mark Kurtz");
     expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
       "https://github.com/x/y/pull/3",
+    );
+    // A file an Undo took away is put back from the page's History too.
+    const read = tool.calls.filter((c) => c.startsWith("GET /history")).length;
+    fireEvent.click(screen.getByRole("button", { name: "Put back notes.md · About" }));
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c.startsWith("GET /history")).length).toBeGreaterThan(read),
     );
     cleanup();
     const { go } = draw("activity");

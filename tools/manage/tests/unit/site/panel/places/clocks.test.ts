@@ -283,4 +283,54 @@ describe("a camera's clock read against the track", { tags: ["smoke"] }, () => {
     expect(lone.find((s) => s.key === "HERO")?.clock).toBe("unknown");
     expect(lone.find((s) => s.key === "R8")?.clock).toBe("ref");
   });
+
+  test("the only camera, keeping a zone, off by the track, is put right by its own GPS", () => {
+    // It keeps a zone, so the others would be read against it: its own GPS puts it right.
+    const zoned = located(["10:05", "11:40", "13:15", "14:50"]).map((p) =>
+      Object.assign({}, p, { facts: Object.assign({}, p.facts, { zone: "-03:00" }) }),
+    );
+    expect(streamsOf(zoned.map(spotOf), "?", TRACK)[0]).toMatchObject({
+      clock: "off",
+      fix: { by: "track" },
+    });
+  });
+
+  test("no fix from the track when its points are far, half meet it as they are, it has a gap, or in port", () => {
+    const hero = (
+      pictures: readonly Picture[],
+      track: readonly (readonly [number, number, number])[] = TRACK,
+    ) => streamsOf([...apart, ...pictures].map(spotOf), "?", track).find((s) => s.key === "HERO");
+    const times = ["10:05", "11:40", "13:15", "14:50"];
+    const off = located(times);
+    /** The pictures with these longitudes. */
+    const at = (lon: (i: number) => number | undefined) =>
+      off.map((p, i) => ({ ...p, facts: { ...p.facts, lon: lon(i) ?? p.facts.lon } }) as Picture);
+    // Nowhere near the track.
+    expect(
+      hero(off.map((p) => ({ ...p, facts: { ...p.facts, lat: 10 } }) as Picture))?.fix,
+    ).toBeUndefined();
+    // Half of them meet it as they are, read in the R8's zone: the clock isn't plainly off.
+    const asIs = (i: number) => {
+      const [h, m] = (times[i] as string).split(":").map(Number) as [number, number];
+      return i < 2 ? lonAt(Date.UTC(2024, 11, 24, h, m)) : undefined;
+    };
+    expect(hero(at(asIs))?.fix).toBeUndefined();
+    // The track has nothing for hours around the pictures' true times.
+    const gap = TRACK.filter(
+      ([t]) => t < Date.UTC(2024, 11, 24, 12) || t > Date.UTC(2024, 11, 24, 18),
+    );
+    expect(hero(off, gap)?.fix).toBeUndefined();
+    // In port all morning: any shift back into the morning meets it as well as another.
+    const port = Array.from({ length: 121 }, (_, i) => {
+      const t = Date.UTC(2024, 11, 24) + i * 600_000;
+      const out = t - Date.UTC(2024, 11, 24, 10);
+      return [t, -54.8, out < 0 ? -68.3 : -68.3 + (out / 600_000) * 0.05] as const;
+    });
+    expect(
+      hero(
+        at(() => -68.3),
+        port,
+      )?.fix,
+    ).toBeUndefined();
+  });
 });

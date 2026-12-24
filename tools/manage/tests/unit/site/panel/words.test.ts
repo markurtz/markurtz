@@ -3,7 +3,13 @@
 
 // How a row reads in the page's list.
 import { describe, expect, test } from "vitest";
-import { KIND_WORDS, PICTURE_WORDS, rowWords, WORDS } from "../../../../src/site/panel/words.ts";
+import {
+  KIND_WORDS,
+  PICTURE_WORDS,
+  TIME_WORDS,
+  rowWords,
+  WORDS,
+} from "../../../../src/site/panel/words.ts";
 
 describe("a row's words", { tags: ["smoke"] }, () => {
   test("its kind, then what it says or how many", () => {
@@ -44,6 +50,17 @@ describe("a gallery's Send", { tags: ["smoke"] }, () => {
     expect(PICTURE_WORDS.sendSays({ add: 0, change: 0, off: 0 })).toBe("Nothing new to send.");
     expect(PICTURE_WORDS.sendSays({ add: 2, change: 1, off: 3 })).toBe(
       "2 to add, 1 to change, 3 to take off.",
+    );
+  });
+});
+
+describe("a camera's clock read by its GPS", { tags: ["smoke"] }, () => {
+  test("says how many pictures meet the track once moved", () => {
+    expect(TIME_WORDS.clockWhyTrack(1)).toBe(
+      "Its GPS meets your track at 1 picture only once moved",
+    );
+    expect(TIME_WORDS.clockWhyTrack(4)).toBe(
+      "Its GPS meets your track at 4 pictures only once moved",
     );
   });
 });

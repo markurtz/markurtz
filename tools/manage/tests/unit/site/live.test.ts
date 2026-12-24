@@ -3,7 +3,7 @@
 
 // The panel's routes for Changes, Undo, Publish and History, on a scratch repository with a
 // stand-in gh: each answers as the panel reads it, and an Undo over a changed file is a 409.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -270,6 +270,12 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
     expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About\n");
     expect(readFileSync(join(repo.content, "about/extra.md"), "utf8")).toBe("x\n");
     expect((await call("/changes/put-back", { trash: "../saves.jsonl" })).status).toBe(400);
+    // A page taken away here has no page to delete: its Undo puts it back instead.
+    rmSync(join(repo.content, "about/page.yaml"));
+    const gone = [{ file: "about/extra.md", stamp: stampOf("x\n") }, { file: "about/page.yaml" }];
+    expect(
+      (await call("/changes/delete-page", { folder: "about", files: gone })).body["error"],
+    ).toBe("about has no page to delete");
   });
 
   test("a put back over a file that is there again is refused, leaving both", async () => {

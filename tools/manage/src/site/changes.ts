@@ -451,7 +451,6 @@ export const deletePage = async (
   bin: string,
 ): Promise<void> => {
   const yaml = posix.join(folder, "page.yaml");
-  if (folder === "") throw new InputError("Home can't be deleted");
   checkInside(ctx.content, yaml, `${folder} isn't a page's folder`);
   if (!existsSync(join(ctx.content, yaml))) throw new InputError(`${folder} has no page to delete`);
   const live = await treeOf(ctx, LIVE);
