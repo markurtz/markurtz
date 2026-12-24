@@ -89,12 +89,16 @@ const draftsOf = (content: string, folder: string): string[] => {
 };
 
 /** Everything that needs a person, page by page: Home first, then by address. */
-export const needsOf = (content: string, folders: readonly string[]): Need[] => {
+export const needsOf = (
+  content: string,
+  folders: readonly string[],
+  only?: ReadonlySet<string>,
+): Need[] => {
   const asked = new Map(folders.map((f) => [shownAt(f), f]));
   // Every page in the site's order: Home first, then by address.
   return pagesIn(content).flatMap(({ address, title, kind }) => {
     const folder = asked.get(address);
-    if (folder === undefined) return [];
+    if (folder === undefined || (only !== undefined && !only.has(folder))) return [];
     const page: Need[] = isDraft(content, folder)
       ? [{ address, title, row: "details", message: "A draft: not on the site yet", kind: "page" }]
       : [];
@@ -118,4 +122,43 @@ export const needsOf = (content: string, folders: readonly string[]): Need[] => 
     }));
     return page.concat(empty, checks, drafts);
   });
+};
+
+/** How an entry stands on its list: an album with nothing in it, one with something to see to, or ready. */
+export type ListState = "no pictures" | "to check" | "ready";
+
+/** An entry's pictures, when it keeps a record or is an album, and how it stands. */
+export interface Standing {
+  readonly pictures?: number;
+  readonly state: ListState;
+}
+
+/**
+ * How each of some entries stands on its list, as Needs you judges it: its checks, held marks,
+ * draft and draft pictures, and whether an album has any pictures.
+ *
+ * @param all Every page folder, which a page's links are checked against.
+ * @param folders The entries to judge.
+ */
+export const standingsOf = (
+  content: string,
+  all: readonly string[],
+  folders: readonly string[],
+): Map<string, Standing> => {
+  const needs = needsOf(content, all, new Set(folders));
+  const byAddress = new Map<string, Need[]>();
+  for (const n of needs) byAddress.set(n.address, [...(byAddress.get(n.address) ?? []), n]);
+  return new Map(
+    folders.map((folder) => {
+      const own = byAddress.get(shownAt(folder)) ?? [];
+      const kept = existsSync(join(content, folder, RECORD_NAME));
+      const pictures = kept ? picturesOf(content, folder) : undefined;
+      const state: ListState = own.some((n) => n.kind === "empty")
+        ? "no pictures"
+        : own.length
+          ? "to check"
+          : "ready";
+      return [folder, { ...(pictures === undefined ? {} : { pictures }), state }];
+    }),
+  );
 };

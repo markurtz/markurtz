@@ -32,9 +32,15 @@ export const ENTRY = {
   count: (n: number): string => (n === 1 ? "1 entry" : `${n} entries`),
   shown: (n: number, all: number): string => `${n} of ${all}`,
   draft: "Draft",
+  /** How an entry stands, as Needs you judges it. */
+  states: { "no pictures": "No pictures", "to check": "To check", ready: "Ready" },
+  stateFilter: "How it stands",
+  pictures: (n: number): string => (n === 1 ? "1 picture" : `${n} pictures`),
   // Its table.
   tableTitle: "Title",
   tableYears: "Year",
+  tablePictures: "Pictures",
+  tableState: "State",
   /** A column's name where its field's label reads as a sentence in the form. */
   columns: { eventKind: "Event" } as Readonly<Record<string, string>>,
 } as const;

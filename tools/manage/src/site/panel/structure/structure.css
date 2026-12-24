@@ -219,6 +219,17 @@ label.switch input {
   border-style: dashed;
 }
 
+/* How an entry stands: a word and its colour, ready quiet. */
+.tag.state-no-pictures {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.tag.state-to-check {
+  color: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
 .tag.missing {
   color: var(--color-danger);
   border-color: var(--color-danger);

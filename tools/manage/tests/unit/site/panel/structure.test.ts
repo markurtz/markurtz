@@ -630,6 +630,20 @@ describe("the table", { tags: ["sanity"] }, () => {
     const line = table.getByRole("button", { name: "guidellm" }).closest("tr") as HTMLElement;
     expect(line.textContent).toContain("2024");
     expect(within(line).getByText("Pinned")).toBeTruthy();
+    // How each stands, in a word: ready plain, else in its colour; the filter narrows to it.
+    expect(table.getByRole("columnheader", { name: "State" })).toBeTruthy();
+    const states = table
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => (r.querySelector(".entry-table-state") as HTMLElement).textContent);
+    expect(states.every((w) => ["Ready", "To check", "No pictures"].includes(w ?? ""))).toBe(true);
+    const shown = table.getAllByRole("row").length;
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), {
+      target: { value: "state:ready" },
+    });
+    expect(table.getAllByRole("row").length).toBe(1 + states.filter((w) => w === "Ready").length);
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), { target: { value: "" } });
+    expect(table.getAllByRole("row").length).toBe(shown);
     // A card-only entry opens its own screen, its card first.
     fireEvent.click(table.getByRole("button", { name: "guidellm" }));
     expect(await screen.findByRole("heading", { name: "guidellm" })).toBeTruthy();
