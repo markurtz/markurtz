@@ -14,6 +14,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { Fill } from "../kit/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
+import { shortTime } from "../places/time-text.ts";
 import type { FileEdit } from "./model.ts";
 import { gearOf, type Guess, placeOf, tagsOf, timeOf } from "./shape.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
@@ -212,6 +213,7 @@ const Filled = ({
   needed,
   from,
   onAccept,
+  guessText,
 }: {
   readonly label: string;
   readonly text: string;
@@ -222,13 +224,15 @@ const Filled = ({
   /** Where the file's own value came from, for its hover. */
   readonly from?: string;
   readonly onAccept?: (guess: Guess) => void;
+  /** A guess as this cell says it, where it says less than the guess's own words. */
+  readonly guessText?: (guess: Guess) => string;
 }) => {
   if (guess && (guess.how === "guess" || !text))
     return (
       <Fill
         label={label}
         how={guess.how}
-        value={guess.text}
+        value={guessText?.(guess) ?? guess.text}
         why={guess.reasons.join("; ")}
         {...(guess.how === "guess" && onAccept ? { onAccept: () => onAccept(guess) } : {})}
       />
@@ -294,9 +298,21 @@ export const TimeCell = ({
     guess={guess}
     needed={needed}
     from={W.fromFile}
+    guessText={(g) => (g.taken ? guessTime(g.taken, g.zone, how) : g.text)}
     {...(onAccept ? { onAccept } : {})}
   />
 );
+
+/** A guessed time as a cell says it: beside its day, the clock and zone alone. */
+const guessTime = (
+  taken: string,
+  zone: string | undefined,
+  how: "whole" | "zone" | "short",
+): string => {
+  const hm = /[ T](\d{2}:\d{2})/.exec(taken)?.[1];
+  if (!hm || how === "whole") return shortTime(taken, zone);
+  return how === "short" || !zone ? hm : `${hm} ${zone.replace("-", "\u2212")}`;
+};
 
 /** A picture's camera and lens, filled from its file and matched to Toolkit. */
 export const GearCell = ({ picture }: { readonly picture: Picture }) => {

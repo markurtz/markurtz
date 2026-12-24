@@ -523,6 +523,19 @@
   height: 44px;
 }
 
+/* A small thumbnail keeps most of itself for opening: its select circle is smaller. */
+.pw-thumb.sm .pw-select {
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+}
+
+.pw-thumb.sm .pw-select span {
+  width: 14px;
+  height: 14px;
+}
+
 .pw-thumb .pw-select {
   position: absolute;
   top: 3px;
@@ -819,17 +832,20 @@ textarea.pw-words {
   width: 17%;
 }
 
+/* The name and its state icons on one line, the camera under them. */
 .pw-table .pw-c-name .pw-name {
-  flex-wrap: wrap;
-  row-gap: 0;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) auto;
+  justify-content: start;
+  column-gap: 6px;
 }
 
 .pw-table .pw-c-name small {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .pw-table .pw-c-words {
-  width: 28%;
+  width: 25%;
 }
 
 .pw-table .pw-c-place {
@@ -837,7 +853,7 @@ textarea.pw-words {
 }
 
 .pw-table .pw-c-time {
-  width: 13%;
+  width: 16%;
 }
 
 .pw-table.full .pw-c-words {
