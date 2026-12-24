@@ -62,6 +62,8 @@ export interface PictureState {
   readonly offWhy?: string;
   /** Whether the tick can change here: a picture with no files here can't be left off. */
   readonly canTick: boolean;
+  /** Left out by the Include rule: ticked, it goes on its folder's take list. */
+  readonly ruled?: true;
   readonly lives: Lives;
   readonly sync?: Syncing;
   /** What it needs before it can go up, when it is blocked. */
@@ -128,7 +130,8 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
   return {
     on,
     ...(offWhy ? { offWhy } : {}),
-    canTick: p.stack !== undefined && !ruled && p.outOf !== "kind" && p.outOf !== "folder",
+    canTick: p.stack !== undefined && p.outOf !== "kind" && p.outOf !== "folder",
+    ...(ruled ? { ruled } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
     ...(blocked

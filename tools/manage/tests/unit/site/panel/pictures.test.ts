@@ -457,6 +457,7 @@ describe("the bar", { tags: ["smoke"] }, () => {
     expect((screen.getByRole("button", { name: "Group by" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
+    await idle();
   });
 
   test("grouped by place, then by none; sorted by name", async () => {
@@ -819,6 +820,35 @@ describe("one picture", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("the site shows the edits now", { tags: ["smoke"] }, () => {
+  test("the web copies carry the edits waiting for Publish; a Discard makes them again without", async () => {
+    draw();
+    await grid();
+    // Opening the page makes no copies: nothing changed.
+    await idle();
+    expect(heard("POST /album-sync/preview")).toHaveLength(0);
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
+      timeout: COPIES_WAIT * 8,
+    });
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
+      album: ALBUM,
+      held: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
+    });
+    // The site's own copy has no files here: its edit goes to the site at Publish instead.
+    wordsOf("c.jpg", "Sea ice");
+    publishStage();
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    expect(await screen.findByText("Edits discarded")).toBeTruthy();
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
+      timeout: COPIES_WAIT * 8,
+    });
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
+    // No file was written for any of it.
+    expect(heard("POST /edits")).toHaveLength(0);
+  });
+});
+
 describe("choosing", { tags: ["smoke"] }, () => {
   test("a tick off puts its file on its folder's skip list, on takes it off; web copies follow", async () => {
     draw();
@@ -854,7 +884,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
   });
 
-  test("a picture the Include rule leaves off can't be ticked here, and says why", async () => {
+  test("a picture the Include rule leaves off is ticked in by hand: its folder's take list", async () => {
     tool.media = {
       ...MEDIA,
       pictures: [
@@ -866,14 +896,33 @@ describe("choosing", { tags: ["smoke"] }, () => {
     };
     draw();
     await grid();
-    const box = screen.getByRole("checkbox", {
-      name: "b.jpg goes on the site",
-    }) as HTMLInputElement;
+    const box = tick("b.jpg");
     expect(box.checked).toBe(false);
-    expect(box.disabled).toBe(true);
     expect(box.closest("[title]")?.getAttribute("title")).toBe(
-      "Below the Include rule. Change the rule in Folders to take it",
+      "Left out by the Include rule. Tick to take it anyway",
     );
+    fireEvent.click(box);
+    expect(await screen.findByText("1 picture ticked")).toBeTruthy();
+    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
+      path: "/f",
+      skip: ["d.jpg"],
+      take: ["b.jpg"],
+    });
+    // Left off again, it comes off the take list and goes on the skip list.
+    tool.local = {
+      ...LOCAL,
+      albums: {
+        [ALBUM]: [
+          { path: "/f", skip: [], take: ["b.jpg"] },
+          { path: "/g", skip: [] },
+        ],
+      },
+    };
+    expect(skipped(tool.local, ALBUM, ["/f/b.jpg"], true).albums[ALBUM]?.[0]).toEqual({
+      path: "/f",
+      skip: ["b.jpg"],
+    });
+    await idle();
   });
 });
 

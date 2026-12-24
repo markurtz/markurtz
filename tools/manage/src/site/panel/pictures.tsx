@@ -158,7 +158,7 @@ export const PictureWorkspace = ({
   const root = useRef<HTMLDivElement>(null);
   /** Where the focus goes once the views show again: what was opened from them. */
   const backTo = useRef<string>(undefined);
-  const copies = useBackgroundCopies(album, !send);
+  const copies = useBackgroundCopies(album, !send, kept.held);
 
   const pictures = useMemo(
     () => (got?.pictures ?? []).filter((p) => !only || only(p)).map((p) => withHeld(p, held)),
@@ -305,11 +305,13 @@ export const PictureWorkspace = ({
     if (guess.accept?.length) onHold(guess.accept, W.heldEdit(guess.text));
   };
   const onTick = (ids: readonly string[], on: boolean): void => {
-    const files = filesOf(
-      ids.filter((id) => items.find((x) => x.picture.id === id)?.state.canTick),
-    );
+    const states = new Map(items.map((x) => [x.picture.id, x.state]));
+    const can = ids.filter((id) => states.get(id)?.canTick);
+    const files = filesOf(can);
     if (!files.length) return;
-    void changeLocal((local) => skipped(local, album, files, !on))
+    // A picture the Include rule leaves out goes on its folder's take list as it is ticked.
+    const take = filesOf(can.filter((id) => states.get(id)?.ruled));
+    void changeLocal((local) => skipped(local, album, files, !on, take))
       .then(() => {
         say(on ? W.ticked(ids.length) : W.unticked(ids.length));
         copies.again();

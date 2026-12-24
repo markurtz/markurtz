@@ -12,10 +12,13 @@
  *     - path: /Users/mark/Pictures/Antarctica
  *       select: 4+ stars
  *       skip: [IMG_0412.jpg]
+ *       take: [IMG_0398.jpg]
  *       skipFolders: [RAW]
  * timeline:
  *   - /Users/mark/Downloads/Timeline.json
  * ```
+ *
+ * `take` names files that go whatever the rule says, ticked in by hand; `skip` wins over it.
  *
  * A folder can feed more than one album. An attached folder covers the folders beneath it, up to
  * the nearest folder of its own: a folder beneath that is attached goes where it says, and

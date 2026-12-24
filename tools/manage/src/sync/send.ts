@@ -40,6 +40,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { folderTitle, type Made as MadeItem, newItem, slugOf } from "../catalog/new.ts";
 import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
+import { factsWith, type FileEdit } from "../meta/edit.ts";
 import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
@@ -94,7 +95,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { passes, ruleFor, ruleText } from "./select.ts";
-import { NO_ROUTES, type Routes, skips } from "./settings.ts";
+import { NO_ROUTES, type Route, type Routes, goesAnyway, skips } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -315,6 +316,11 @@ export interface SyncInput {
    * record's other files aren't counted missing.
    */
   readonly added?: boolean;
+  /**
+   * Edits of the files that wait to be written: each picture goes up with its facts as they will
+   * read once they are, and its files stay as they are.
+   */
+  readonly held?: readonly FileEdit[];
 }
 
 /** A file held back from a run, and why: as the Sync preview lists it, unticked. */
@@ -434,6 +440,8 @@ interface Target {
   readonly folderRule?: string;
   /** Each folder's own rule, when the folders that go to one item give different ones. */
   readonly rules?: Readonly<Record<string, string | undefined>>;
+  /** The files that go whatever the rule says: on their folder's take list. */
+  readonly taken?: readonly string[];
 }
 
 /**
@@ -453,10 +461,15 @@ export const targetsOf = (
     const going = routes(folder);
     const kept = (skip: { skip: readonly string[] } | undefined): string[] =>
       own.filter((f) => !skip || !skips(skip, basename(f)));
+    const taken = (r: Route | undefined): { taken?: string[] } => {
+      const t = r ? own.filter((f) => goesAnyway(r, basename(f))) : [];
+      return t.length ? { taken: t } : {};
+    };
     if (to !== undefined) {
       const path = itemOf(to).path;
-      const left = kept(going.find((r) => itemOf(r.item).path === path));
-      return left.length ? [{ files: left, to: path }] : [];
+      const route = going.find((r) => itemOf(r.item).path === path);
+      const left = kept(route);
+      return left.length ? [{ files: left, to: path, ...taken(route) }] : [];
     }
     if (!going.length) return [{ files: own }];
     return going.flatMap((r) => {
@@ -464,7 +477,7 @@ export const targetsOf = (
       return left.length
         ? [
             Object.assign(
-              { files: left, to: itemOf(r.item).path },
+              { files: left, to: itemOf(r.item).path, ...taken(r) },
               r.select === undefined ? {} : { folderRule: r.select },
             ),
           ]
@@ -480,9 +493,11 @@ export const targetsOf = (
     }
     const was = out[same] as Target;
     // Every folder keeps its own rule as it joins; the map goes when they all agree.
+    const both = [...(was.taken ?? []), ...(t.taken ?? [])];
     out[same] = {
       files: [...was.files, ...t.files],
       to: t.to as string,
+      ...(both.length ? { taken: both } : {}),
       rules: {
         ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }),
         [dirname(t.files[0] as string)]: t.folderRule,
@@ -493,10 +508,28 @@ export const targetsOf = (
     const all = Object.values(t.rules ?? {});
     if (!t.rules || !all.every((r) => r === all[0])) return t;
     // One rule after all: the target takes it whole.
-    const one: Target = { files: t.files, to: t.to as string };
+    const one: Target = Object.assign(
+      { files: t.files, to: t.to as string },
+      t.taken ? { taken: t.taken } : {},
+    );
     return all[0] === undefined ? one : Object.assign(one, { folderRule: all[0] });
   });
 };
+
+/** A folder as read, each picture's facts as the edits waiting for its files will leave them. */
+const withHeldEdits = <T extends { readonly uploads: readonly Upload[] }>(
+  read: T,
+  held: readonly FileEdit[] | undefined,
+): T =>
+  held?.length
+    ? Object.assign({}, read, {
+        uploads: read.uploads.map((u) =>
+          u.kind === "image" || u.kind === "video"
+            ? Object.assign({}, u, { facts: factsWith(u.facts, [u.file], held) })
+            : u,
+        ),
+      })
+    : read;
 
 /** Whether a target is a client gallery. */
 const isGallery = (t: Target): boolean => t.to !== undefined && itemOf(t.to).kind === "gallery";
@@ -511,7 +544,7 @@ const planItem = async (
 ): Promise<ItemPlan> => {
   const mode = input.tagsMode ?? "add";
   const folder = dirname(target.files[0] as string);
-  const read = await readFolder({ tool, places }, target.files);
+  const read = withHeldEdits(await readFolder({ tool, places }, target.files), input.held);
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
   // An item the site has a file for starts from an empty record at its first Sync.
@@ -557,12 +590,14 @@ const planItem = async (
           `${u.file}: ${/^[aeiou]/.test(item.kind) ? "an" : "a"} ${item.kind} takes no ${KIND_WORDS[u.kind]}, so it stays`,
       ),
   ].toSorted();
-  // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
+  // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go, and so
+  // does a picture ticked in by hand.
+  const taken = new Set(target.taken);
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
     .map((u) =>
       Object.assign(u, {
-        passes: u.kind !== "image" || passes(ruleOf(u.file), u.facts),
+        passes: u.kind !== "image" || taken.has(u.file) || passes(ruleOf(u.file), u.facts),
       }),
     );
   const hosted = new Set(await storage.list(`${path}/`));
@@ -726,6 +761,7 @@ export const planSync = async (
                 ...input,
                 select: input.select ?? t.folderRule,
                 force: input.force,
+                taken: t.taken,
               },
               job,
             )

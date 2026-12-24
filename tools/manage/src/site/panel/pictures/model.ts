@@ -272,12 +272,17 @@ export const coversWith = (
   return others;
 };
 
-/** The local settings with a picture's files on, or off, their folder's skip list. */
+/**
+ * The local settings with a picture's files on, or off, their folder's skip list. Ticked on, the
+ * files of `take` (pictures the Include rule leaves out) go on its take list too, so they go
+ * whatever the rule says; left off, they come off it.
+ */
 export const skipped = (
   local: Local,
   album: string,
   files: readonly string[],
   off: boolean,
+  take: readonly string[] = [],
 ): Local => {
   const folders = local.albums[album] ?? [];
   return {
@@ -290,11 +295,22 @@ export const skipped = (
           .map((file) => file.slice(f.path.length + 1));
         if (!names.length) return f;
         const skip = new Set(f.skip);
+        const taken = new Set(f.take);
         for (const name of names) {
-          if (off) skip.add(name);
-          else skip.delete(name);
+          if (off) {
+            skip.add(name);
+            taken.delete(name);
+          } else {
+            skip.delete(name);
+            if (take.includes(`${f.path}/${name}`)) taken.add(name);
+          }
         }
-        return Object.assign({}, f, { skip: [...skip].toSorted() });
+        const { take: _take, ...rest } = f;
+        return Object.assign(
+          rest,
+          { skip: [...skip].toSorted() },
+          taken.size ? { take: [...taken].toSorted() } : {},
+        );
       }),
     },
   };

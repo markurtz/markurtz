@@ -130,7 +130,7 @@ export const WORKSPACE_WORDS = {
 
   offWhy: {
     skip: "Left off by you. Tick to put it back",
-    rule: "Below the Include rule. Change the rule in Folders to take it",
+    rule: "Left out by the Include rule. Tick to take it anyway",
     folder: "Its folder is left out in Folders",
     kind: "A kind of file this page doesn't take",
     leaving: "Leaves the site at Publish",

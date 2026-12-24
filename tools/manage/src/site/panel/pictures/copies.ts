@@ -12,15 +12,40 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
-import { countsOf, media } from "./model.ts";
+import { countsOf, type Held, media } from "./model.ts";
+
+/** The edits of files that wait for Publish, as the copies lay them over the files' facts. */
+export const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
+  held.flatMap(({ edit }) => {
+    const { files, set, clear, add, remove } = edit;
+    return files.length
+      ? [
+          {
+            files,
+            ...(set ? { set } : {}),
+            ...(clear ? { clear } : {}),
+            ...(add ? { add } : {}),
+            ...(remove ? { remove } : {}),
+          },
+        ]
+      : [];
+  });
+
+/** An edit of files as the sync's preview takes it. */
+type FileEditAsked = Omit<Held["edit"], "cloud">;
+
+/** No edits waiting. */
+const NONE: readonly Held[] = [];
 
 /** How long a page's copies wait after the last change before they are made. */
 export const COPIES_WAIT = 800;
 
 /** Makes the copies once: looks at what a sync would do, and runs it when it does something. */
-export const makeCopies = async (album: string): Promise<number> => {
+export const makeCopies = async (album: string, held: readonly Held[] = []): Promise<number> => {
+  const edits = heldEdits(held);
   const { id, sync } = await media<{ id: string; sync: AlbumSync }>("/album-sync/preview", {
     album,
+    ...(edits.length ? { held: edits } : {}),
   });
   const c = countsOf(sync);
   const work = c.add + c.change + c.off;
@@ -30,17 +55,24 @@ export const makeCopies = async (album: string): Promise<number> => {
 
 /**
  * The page's background copies: `again` asks for them, and `making` says one is on its way. A
- * client gallery's photos go up at Send instead, so `on` is false there.
+ * client gallery's photos go up at Send instead, so `on` is false there. The copies carry the
+ * edits waiting for Publish, so the site shows them now, and are made again as those change: a
+ * Discard makes them again without.
  */
 export const useBackgroundCopies = (
   album: string,
   on: boolean,
+  held: readonly Held[] = NONE,
 ): { readonly making: boolean; readonly again: () => void; readonly failed?: string } => {
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState<string>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const running = useRef(false);
   const asked = useRef(false);
+  const edits = useRef(held);
+  useEffect(() => {
+    edits.current = held;
+  }, [held]);
   const run = useCallback(async (): Promise<void> => {
     if (running.current) {
       asked.current = true;
@@ -52,7 +84,7 @@ export const useBackgroundCopies = (
       do {
         asked.current = false;
         // oxlint-disable-next-line no-await-in-loop -- one run at a time, by design
-        await makeCopies(album);
+        await makeCopies(album, edits.current);
       } while (asked.current);
       setFailed(undefined);
     } catch (e) {
@@ -68,5 +100,14 @@ export const useBackgroundCopies = (
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void run(), COPIES_WAIT);
   }, [on, run]);
+  // The edits of files changed since the page opened: the copies follow them. An edit of a
+  // picture only the site has goes to the site at Publish, so it makes no copies.
+  const shown = useRef(JSON.stringify(heldEdits(held)));
+  useEffect(() => {
+    const now = JSON.stringify(heldEdits(held));
+    if (now === shown.current) return;
+    shown.current = now;
+    again();
+  }, [held, again]);
   return { making, again, ...(failed ? { failed } : {}) };
 };

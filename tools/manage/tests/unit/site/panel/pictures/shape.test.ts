@@ -74,7 +74,7 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       }),
       JUDGE,
     );
-    expect(ruled).toMatchObject({ on: false, canTick: false });
+    expect(ruled).toMatchObject({ on: false, canTick: true, ruled: true });
     expect(stateOf(picture("e.jpg", FULL, { mark: "leaving" }), JUDGE).offWhy).toBe(
       "Leaves the site at Publish",
     );
