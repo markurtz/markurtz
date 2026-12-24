@@ -16,6 +16,7 @@ import type { Picture } from "../../../app/albums/types.ts";
 import type { Lives, Syncing } from "../kit/parts.tsx";
 import { nameOf } from "./model.ts";
 import { degrees } from "../places/names.ts";
+import { fillKind, matches, type Staged } from "./stages.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** How the views group pictures. Section needs the page's sections. */
@@ -24,24 +25,17 @@ export type GroupBy = "day" | "section" | "place" | "camera" | "none";
 /** How the views sort pictures inside a group. */
 export type SortBy = "time" | "name" | "rating" | "state";
 
-/** The three views: List, Grid, and Time and place. */
-export type ViewName = "list" | "grid" | "time";
+/** Fill in's views: the List (the table past the Panel width), and Time and place. */
+export type ViewName = "list" | "time";
 
-/** A state the views can show alone. */
-export type StateShown = "ticked" | "off" | "new" | "changed" | "blocked" | "mac" | "site";
-
-/** What the views show: every picture, or those that pass each filter set. */
+/** What Fill in shows: the ticked pictures that pass its filter and the search. */
 export interface Shown {
-  readonly state?: StateShown;
-  /** Only pictures with something to check: a gap, or a best guess not yet accepted. */
-  readonly check?: boolean;
-  /** Only pictures with this tag, as stored: `what|Penguins`. */
-  readonly tag?: string;
-  readonly camera?: string;
+  /** By what they need: Needs you, Guesses, Done or All (none). */
+  readonly fill?: import("./stages.ts").FillShown;
   readonly search?: string;
 }
 
-/** What the bar holds: the view, its group and sort, and the filters. */
+/** What Fill in's bar holds: the view, its group and sort, and the filters. */
 export interface BarState {
   readonly view: ViewName;
   readonly group: GroupBy;
@@ -49,22 +43,73 @@ export interface BarState {
   readonly shown: Shown;
 }
 
-/** The bar as a page's pictures first show. */
+/** Fill in's bar as a page's pictures first show. */
 export const FIRST_BAR: BarState = { view: "list", group: "day", sort: "time", shown: {} };
+
+/** A bar kept by an older panel, made one this panel reads. */
+export const barOf = (kept: unknown): BarState | undefined => {
+  if (!kept || typeof kept !== "object") return undefined;
+  const k = kept as Partial<BarState>;
+  const fill = k.shown?.fill;
+  return {
+    view: k.view === "time" ? "time" : "list",
+    group: k.group ?? "day",
+    sort: k.sort ?? "time",
+    shown: {
+      ...(fill === "needs" || fill === "guesses" || fill === "done" ? { fill } : {}),
+      ...(k.shown?.search ? { search: k.shown.search } : {}),
+    },
+  };
+};
 
 /** What a picture lacks that the site needs, in the bar's words: time, zone, place, words. */
 export type Need = "time" | "zone" | "place" | "words";
 
+/**
+ * How the album API judges a picture against its page, on what it will be (its file's facts, then
+ * the held edits, then the accepted guesses). Older answers carry none: the panel's own sums stand
+ * in for it.
+ */
+export interface Standing {
+  /** on: on the site now, unchanged; up: goes up next; blocked: ticked but lacks something; off. */
+  readonly state: "on" | "up" | "blocked" | "off";
+  /** Ticked for the site: state is on, up or blocked. */
+  readonly ticked: boolean;
+  readonly needs?: readonly Need[];
+  /** Any other reason it is blocked, in the panel's words ("Needs a release for Ana"). */
+  readonly why?: readonly string[];
+  /** For off: not ticked, or ticked off since the last Sync and so leaving the site. */
+  readonly off?: "unticked" | "leaving";
+  /** Ticked, but its file is gone from the folder: it stays on the list, flagged. */
+  readonly missing?: true;
+  /** Smaller than the smallest web copy. */
+  readonly tooSmall?: true;
+  /** Its file can't be read: it can't be ticked. */
+  readonly unreadable?: true;
+}
+
+/** A picture's standing, when the album API gave one. */
+export const standingOf = (p: Picture): Standing | undefined =>
+  (p as Picture & { readonly standing?: Standing }).standing;
+
 /** A picture's state, as its row and tile show it. */
 export interface PictureState {
-  /** Whether it goes on the site. */
+  /** Whether it is ticked: it goes on the site (or stays there). */
   readonly on: boolean;
-  /** Why it is left off, when it is. */
+  /** Why it is off the site, when it is. */
   readonly offWhy?: string;
-  /** Whether the tick can change here: a picture with no files here can't be left off. */
+  /** Whether the tick can change here: a picture with no files here, or that can't be read, can't. */
   readonly canTick: boolean;
-  /** Left out by the Include rule: ticked, it goes on its folder's take list. */
-  readonly ruled?: true;
+  /** Ticked off since the last Sync: it leaves the site at Publish. */
+  readonly leaving?: true;
+  /** Ticked, but its file is gone from its folder. */
+  readonly missing?: true;
+  /** Too small for the site's smallest web copy. */
+  readonly tooSmall?: true;
+  /** Its file can't be read. */
+  readonly unreadable?: true;
+  /** The people its Who tags name, each of whom needs a release before a public page shows them. */
+  readonly people?: readonly string[];
   readonly lives: Lives;
   readonly sync?: Syncing;
   /** What it needs before it can go up, when it is blocked. */
@@ -82,13 +127,15 @@ export const needsPlace = (album: string): boolean => {
   return !at || !UNPLACED.has(at.kind);
 };
 
-/** What a picture lacks that the site needs, as the sync's checks name it. */
+/**
+ * What a picture lacks that the site needs, as the sync's checks name it. A place is never one:
+ * a picture goes up without it, and its place is filled in when there is one.
+ */
 export const needsOf = (p: Picture, placed: boolean, wantsAlt: boolean): Need[] => {
   const f = p.facts;
   return [
     ...(placed && !f.taken ? (["time"] as const) : []),
     ...(placed && f.taken && !f.zone ? (["zone"] as const) : []),
-    ...(placed && !f.town && !f.country ? (["place"] as const) : []),
     ...(wantsAlt && !f.alt ? (["words"] as const) : []),
   ];
 };
@@ -140,37 +187,62 @@ export const blockWords = (reasons: readonly string[]): string => {
  * held edits only at Publish, so those are worked out here from the facts shown instead.
  */
 export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): PictureState => {
-  const standing = p.stack?.standings.find((s) => s.to === album);
-  const ruled = standing?.status === "not selected";
-  const on = p.outOf === undefined && !ruled && p.mark !== "leaving";
-  // A picture left off needs nothing: it doesn't go up.
+  const given = standingOf(p);
+  const old = p.stack?.standings.find((s) => s.to === album);
+  const unreadable = given?.unreadable === true;
+  const leaving = given ? given.off === "leaving" : p.mark === "leaving";
+  const on = given
+    ? given.ticked && !leaving
+    : p.outOf === undefined && old?.status !== "not selected" && !leaving;
+  // A picture off the site needs nothing: it doesn't go up. Its gaps are worked out here from the
+  // facts as they will be, so a field filled shows at once, before the album is read again.
   const needs = on ? needsOf(p, placed, wantsAlt) : [];
-  const syncBlocks = standing?.status === "blocked";
-  const others = syncBlocks ? (standing.why ?? []).filter((w) => !(w in GAP_REASONS)) : [];
-  // Blocked by the sync for gaps alone: once filled, it goes as new, or as a change to the site's.
-  const mark = p.mark ?? (syncBlocks ? (p.where === "local" ? "new" : "changed") : undefined);
+  const blocks = given ? given.state === "blocked" : old?.status === "blocked";
+  const reasons = given ? (given.why ?? []) : (old?.why ?? []);
+  const others = blocks ? reasons.filter((w) => !(w in GAP_REASONS)) : [];
+  // Blocked for gaps alone: once filled, it goes as new, or as a change to the site's.
+  const mark = given
+    ? given.state === "up" || given.state === "blocked"
+      ? p.where === "local"
+        ? "new"
+        : "changed"
+      : undefined
+    : (p.mark ?? (blocks ? (p.where === "local" ? "new" : "changed") : undefined));
   const goes = on && (mark === "new" || mark === "changed");
   const blocked =
-    goes && (needs.length > 0 || others.length > 0 || (syncBlocks && !standing.why?.length));
+    goes && (needs.length > 0 || others.length > 0 || (blocks && !reasons.length && !given));
   const sync: Syncing | undefined = blocked
     ? "blocked"
-    : mark === "new"
-      ? "new"
-      : mark === "changed"
-        ? "changed"
-        : undefined;
+    : mark === "new" || mark === "changed"
+      ? mark
+      : undefined;
   const offWhy = on
     ? undefined
-    : W.offWhy[p.mark === "leaving" ? "leaving" : ruled ? "rule" : (p.outOf ?? "skip")];
+    : W.offWhy[
+        unreadable
+          ? "unread"
+          : leaving
+            ? "leaving"
+            : p.outOf === "kind"
+              ? "kind"
+              : p.stack
+                ? "unticked"
+                : "site"
+      ];
   const why = [
     ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
     ...others.map(reasonWords),
   ].join("; ");
+  const people = on ? p.facts.who.map((t) => t.split("|").at(-1) ?? t) : [];
   return {
     on,
     ...(offWhy ? { offWhy } : {}),
-    canTick: p.stack !== undefined && p.outOf !== "kind" && p.outOf !== "folder",
-    ...(ruled ? { ruled } : {}),
+    canTick: p.stack !== undefined && !unreadable && p.outOf !== "kind",
+    ...(leaving ? { leaving } : {}),
+    ...(given?.missing ? { missing: true as const } : {}),
+    ...(given?.tooSmall ? { tooSmall: true as const } : {}),
+    ...(unreadable ? { unreadable } : {}),
+    ...(people.length ? { people } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
     ...(blocked && why ? { syncWhy: why } : {}),
@@ -195,10 +267,14 @@ export const setByYou = (p: Picture, facts: readonly string[]): boolean => {
 /** A picture's words: its alt text, which is its caption too unless it has one of its own. */
 export const wordsOf = (p: Picture): string => p.facts.alt ?? "";
 
-/** A picture's place, in words: its town, else its state, then its country; short, the first alone. */
+/**
+ * A picture's place, in words: its named place, else its town, else its state, then its country;
+ * short, the first alone.
+ */
 export const placeOf = (p: Picture, short = false): string => {
   const { town, state, country, lat, lon } = p.facts;
-  const all = [town ?? state, country].filter(Boolean);
+  const { location } = p.facts as { readonly location?: string };
+  const all = [location ?? town ?? state, country].filter(Boolean);
   // A point no town is named for reads as its degrees.
   if (!all.length) return lat === undefined || lon === undefined ? "" : degrees({ lat, lon });
   return (short ? all.slice(0, 1) : all).join(", ");
@@ -244,42 +320,9 @@ export const timeOf = (p: Picture, how: "whole" | "zone" | "short" = "whole"): s
   return `${date}, ${hm}${zone}`;
 };
 
-/** Whether a picture passes the filters. */
-export const passes = (
-  p: Picture,
-  s: PictureState,
-  shown: Shown,
-  toCheck: (p: Picture) => boolean,
-): boolean => {
-  const st = shown.state;
-  if (st === "ticked" && !s.on) return false;
-  if (st === "off" && s.on) return false;
-  if ((st === "new" || st === "changed" || st === "blocked") && s.sync !== st) return false;
-  if ((st === "mac" || st === "site") && s.lives !== st) return false;
-  if (shown.check && !s.needs.length && !toCheck(p)) return false;
-  if (shown.tag) {
-    const [group = "", ...rest] = shown.tag.split("|");
-    const tags = (p.facts as unknown as Record<string, readonly string[] | undefined>)[group] ?? [];
-    if (!tags.includes(rest.join("|"))) return false;
-  }
-  if (shown.camera && cameraOf(p) !== shown.camera) return false;
-  const q = shown.search?.trim().toLowerCase();
-  if (q) {
-    const hay = [
-      nameOf(p),
-      wordsOf(p),
-      p.facts.caption,
-      placeOf(p),
-      ...tagsOf(p).map((t) => t.name),
-      cameraOf(p),
-    ]
-      .filter(Boolean)
-      .join("\n")
-      .toLowerCase();
-    if (!hay.includes(q)) return false;
-  }
-  return true;
-};
+/** Whether a ticked picture passes Fill in's filter and the search (a guessed place matches). */
+export const passes = (x: Staged, shown: Shown, guesses: Guesses): boolean =>
+  (!shown.fill || fillKind(x, guesses) === shown.fill) && matches(x.picture, shown.search, guesses);
 
 /** A state's weight in the State sort: what needs you first. */
 const STATE_RANK = (s: PictureState): number =>

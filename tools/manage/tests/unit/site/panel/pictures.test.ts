@@ -10,14 +10,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
-import { leftOut, skipWith } from "../../../../src/site/panel/folders.tsx";
-import { includeOf, ruleOf } from "../../../../src/site/panel/include.tsx";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
-import { dropsOf } from "../../../../src/site/panel/pictures/Add.tsx";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
@@ -28,7 +25,6 @@ import {
   keep,
   heldAfter,
   heldOfWaiting,
-  skipped,
   withHeld,
 } from "../../../../src/site/panel/pictures/model.ts";
 
@@ -101,15 +97,16 @@ const PICTURES: Picture[] = [
   { id: `${ALBUM}#gone`, where: "cloud", facts: facts({ alt: "Gone" }) },
 ];
 
-const MEDIA: AlbumMedia = {
+const MEDIA = {
   album: ALBUM,
+  ticked: { stamp: "t1" },
   pictures: PICTURES,
   absent: [],
   offline: [],
   problems: [],
   unsure: [],
   duplicates: [],
-};
+} as AlbumMedia;
 
 const LOCAL: Local = {
   albums: {
@@ -152,6 +149,8 @@ interface Tool {
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
+  /** How many tick writes the album's list refuses as changed elsewhere first. */
+  tickConflict: number;
   /** The edits held for Publish, as this machine keeps them. */
   disk: { held: unknown; carried: unknown; version?: string };
 }
@@ -174,6 +173,7 @@ beforeEach(() => {
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
+    tickConflict: 0,
     disk: { held: [], carried: [] },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -191,6 +191,13 @@ beforeEach(() => {
         return Response.json({ kept: true, version: tool.disk.version });
       }
       return Response.json(tool.disk);
+    }
+    if (path === "/albums/ticked") {
+      if (tool.tickConflict > 0) {
+        tool.tickConflict -= 1;
+        return Response.json({ stamp: "t2", ticked: [] }, { status: 409 });
+      }
+      return Response.json({ stamp: "t3" });
     }
     if (path === "/albums/media")
       return "error" in tool.media
@@ -280,8 +287,11 @@ const Framed = (props: Pick<EditorProps, "page" | "row" | "save" | "go">) => {
 /** What the tool heard at a route, last first. */
 const heard = (at: string) => tool.calls.filter((c) => c.at === at).toReversed();
 
-/** The settings as the last write of them has them. */
-const lastLocal = (): Local => (heard("PUT /local")[0] as { body: { local: Local } }).body.local;
+/** The names of the pictures shown, by their Open buttons. */
+const shown = () => screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title);
+
+/** The stage's views. */
+const views = () => screen.getByRole("radiogroup", { name: "View" });
 
 /** Waits for the workspace's views. */
 const grid = () => screen.findByRole("toolbar", { name: "View" });
@@ -320,18 +330,38 @@ const tick = (name: string) =>
 const heads = () =>
   [...document.querySelectorAll(".pw-group")].map((g) => g.getAttribute("aria-label"));
 
-/** Opens the Publish stage. */
-/** Opens the last stage: Publish, or Send for a client gallery. */
-const publishStage = (name = /^Publish: /) => fireEvent.click(screen.getByRole("button", { name }));
+/** A stage's button on the strip, by its name. */
+const stage = (name: "Choose" | "Fill in" | "Check") =>
+  within(screen.getByRole("navigation", { name: "Stages" })).getByRole("button", {
+    name: new RegExp(`^${name}: `),
+  });
 
-/** Opens the bar's Filter and picks a state. */
-const showState = (state: string) => {
-  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-  fireEvent.change(screen.getByLabelText("State"), { target: { value: state } });
+/** Opens a stage. */
+const toStage = (name: "Choose" | "Fill in" | "Check") => fireEvent.click(stage(name));
+
+/** Draws the row opened on a stage, as the panel keeps it. */
+const drawIn = (at: "choose" | "fill" | "check", ...args: Parameters<typeof draw>) => {
+  keep(ALBUM, (k) => ({ ...k, stage: at }));
+  return draw(...args);
 };
 
+/** Draws a client gallery, on the stage given. */
+const gallery = (at: "choose" | "fill" | "check" = "fill") => {
+  keep("studio/clients/lee", (k) => ({ ...k, stage: at }));
+  return render(
+    createElement(PictureGrid, { album: "studio/clients/lee", stamp: "s", covers: [], send: true }),
+  );
+};
+
+/** Selects a picture's row by a click on it: alone, ⌘ for one more, ⇧ for a run. */
+const select = (name: string, how: "alone" | "add" | "range" = "alone") =>
+  fireEvent.click(rowOf(name), { metaKey: how === "add", shiftKey: how === "range" });
+
+/** Picks one of Fill in's filters. */
+const showFill = (name: RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
+
 describe("the workspace", { tags: ["smoke"] }, () => {
-  test("three stages with their counts; each picture's row with where it stands", async () => {
+  test("three stages with their counts; Choose shows what a tick needs, Fill in the rest", async () => {
     draw();
     expect(screen.getByText("Reading the pictures…")).toBeTruthy();
     await grid();
@@ -340,13 +370,9 @@ describe("the workspace", { tags: ["smoke"] }, () => {
       within(stages)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Choose: 5 · 4 ticked", "Fill in: 4 to check", "Publish: Nothing new"]);
-    expect(
-      within(stages)
-        .getByRole("button", { name: /^Choose/ })
-        .getAttribute("aria-current"),
-    ).toBe("step");
-    // Ticked unless left off; where each lives; what each needs before it goes up.
+    ).toEqual(["Choose: 4 ticked", "Fill in: 4 need you", "Check: Nothing new"]);
+    expect(stage("Choose").getAttribute("aria-current")).toBe("step");
+    // Ticked as the album's list has them; where each lives.
     expect(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "gone"].map((n) => tick(n).checked)).toEqual([
       true,
       true,
@@ -359,31 +385,27 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
     expect(within(rowOf("b.jpg")).getByRole("button", { name: "On this Mac only" })).toBeTruthy();
     expect(within(rowOf("c.jpg")).getByRole("button", { name: "On the site only" })).toBeTruthy();
-    expect(
-      within(rowOf("b.jpg")).getByRole("button", {
-        name: "Blocked: Needs a time, a place and words",
-      }),
-    ).toBeTruthy();
+    // Choose changes ticks alone: no words, places or what a picture needs.
+    expect(screen.queryByLabelText("Words for a.jpg")).toBeNull();
+    expect(within(rowOf("b.jpg")).queryByText(/^Needs/)).toBeNull();
+    // Its own file's thumbnail, else the site's copy, over the blurred preview.
+    const imgs = [...document.querySelectorAll(".pw-thumb img")].map((i) => i.getAttribute("src"));
+    expect(imgs).toContain("/_manage/api/thumb?file=%2Ff%2Fa.jpg&size=thumb");
+    expect(imgs).toContain(`/_manage/api/albums/thumb?album=${encodeURIComponent(ALBUM)}&entry=2`);
+    fireEvent.error(document.querySelector(".pw-thumb img") as Element);
+    // A stage of its own: Fill in has no Folders, Choose has.
+    expect(screen.getByRole("button", { name: "Folders" })).toBeTruthy();
+    toStage("Fill in");
+    expect(screen.queryByRole("button", { name: "Folders" })).toBeNull();
+    expect(stage("Fill in").getAttribute("aria-current")).toBe("step");
+    // Fill in: the ticked pictures alone, each with what it needs.
+    expect(screen.queryByLabelText("Words for d.jpg")).toBeNull();
+    expect(within(rowOf("b.jpg")).getByText("Needs a time and words")).toBeTruthy();
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
     expect(screen.getByLabelText("Words for a.jpg").hasAttribute("data-need")).toBe(false);
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice");
     expect(within(rowOf("a.jpg")).getByText("Ushuaia")).toBeTruthy();
     expect(within(rowOf("a.jpg")).getByText("Ana")).toBeTruthy();
-    // Left off: nothing asked of it.
-    expect(within(rowOf("d.jpg")).queryByRole("button", { name: /needed$/ })).toBeNull();
-    // Its own file's thumbnail, else the site's copy, over the blurred preview.
-    const imgs = [...document.querySelectorAll(".pw-thumb img")].map((i) => i.getAttribute("src"));
-    expect(imgs[0]).toBe("/_manage/api/thumb?file=%2Ff%2Fa.jpg&size=thumb");
-    expect(imgs[2]).toBe(`/_manage/api/albums/thumb?album=${encodeURIComponent(ALBUM)}&entry=2`);
-    fireEvent.error(document.querySelector(".pw-thumb img") as Element);
-    expect(
-      (document.querySelector(".pw-thumb-open") as HTMLElement).style.backgroundImage,
-    ).toContain("data:image/webp");
-    // A stage of its own: Fill in has no Folders, Choose has.
-    expect(screen.getByRole("button", { name: "Folders" })).toBeTruthy();
-    fireEvent.click(within(stages).getByRole("button", { name: /^Fill in/ }));
-    expect(screen.queryByRole("button", { name: "Folders" })).toBeNull();
-    expect(await grid()).toBeTruthy();
   });
 
   test("none yet; a drive not plugged in; pictures that can't be read", async () => {
@@ -419,7 +441,7 @@ describe("the workspace", { tags: ["smoke"] }, () => {
       },
     });
     forgetKept();
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
@@ -431,14 +453,14 @@ const kept = () => (tool.disk.held as { title: string }[]).map((h) => h.title);
 
 describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   test("outlast a closed tab, show in another, and go once discarded", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
     // The tab is closed and another opened: nothing of the first tab's own is left.
     cleanup();
     forgetKept();
-    draw();
+    drawIn("fill");
     await grid();
     await waitFor(() =>
       expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice"),
@@ -456,14 +478,14 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
       held: [{ title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } }],
       carried: [],
     };
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
   });
 
   test("two windows on one album: neither writes over the other's edits", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
@@ -496,15 +518,15 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   });
 
   test("a read as the tab comes back never undoes a change made while it was asked", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
     const before = reads();
     // Hidden: nothing is read.
-    const shown = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(reads()).toBe(before);
-    shown.mockRestore();
+    hidden.mockRestore();
     // Back in front, and words typed before the machine answers: they stand.
     tool.disk = { held: [], carried: [], version: "" };
     act(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -516,7 +538,7 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
 
   test("a machine that refuses them says so", async () => {
     tool.fail.add("PUT /held");
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
@@ -524,70 +546,58 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
 });
 
 describe("the bar", { tags: ["smoke"] }, () => {
-  test("filters by state, by what's left to check and by tag; a search; cleared", async () => {
-    draw();
+  test("Fill in filters by what each needs; Choose by tick, tag, camera and folder; a search", async () => {
+    drawIn("fill");
     await grid();
-    showState("blocked");
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "b.jpg",
-    ]);
-    expect(
-      screen.getByRole("button", { name: "Filter" }).closest(".pw-pop, span, div"),
-    ).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("State"), { target: { value: "off" } });
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "d.jpg",
-    ]);
-    fireEvent.change(screen.getByLabelText("State"), { target: { value: "site" } });
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "c.jpg",
-      "gone",
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(5);
-    fireEvent.change(screen.getByLabelText("Tag"), { target: { value: "who|People|Ana" } });
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "a.jpg",
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "To check" }));
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(4);
-    fireEvent.click(screen.getByRole("checkbox", { name: "To check" }));
-    // Escape closes the filters, the focus back on their button.
-    fireEvent.keyDown(screen.getByLabelText("State"), { key: "Escape" });
-    await focused("button", "Filter");
+    expect(shown()).toEqual(["a.jpg", "b.jpg", "c.jpg", "gone"]);
+    showFill(/^Needs you/);
+    expect(shown()).toEqual(["a.jpg", "b.jpg", "c.jpg", "gone"]);
+    showFill(/^Done/);
+    expect(screen.getByText("None match. Clear filters to see every picture.")).toBeTruthy();
+    showFill(/^All/);
     // A search, by name or words; Escape clears it.
-    fireEvent.click(screen.getByRole("button", { name: "Search pictures" }));
     const search = screen.getByRole("searchbox", { name: "Search pictures" });
     fireEvent.change(search, { target: { value: "sea" } });
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "c.jpg",
-    ]);
-    fireEvent.change(search, { target: { value: "zzz" } });
-    expect(screen.getByText("None match. Clear filters to see every picture.")).toBeTruthy();
+    expect(shown()).toEqual(["c.jpg"]);
     fireEvent.keyDown(search, { key: "Escape" });
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(5);
+    expect(shown()).toHaveLength(4);
     // The bar is kept across the site's reload.
-    showState("off");
+    showFill(/^Needs you/);
     reload();
     await grid();
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
-      "d.jpg",
-    ]);
+    expect((screen.getByRole("radio", { name: /^Needs you/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    // Choose: by tick, by tag.
+    toStage("Choose");
+    fireEvent.click(screen.getByRole("radio", { name: /^Not ticked/ }));
+    expect(shown()).toEqual(["d.jpg"]);
+    fireEvent.click(screen.getByRole("radio", { name: /^All/ }));
+    fireEvent.change(screen.getByLabelText("People"), { target: { value: "who|People|Ana" } });
+    expect(shown()).toEqual(["a.jpg"]);
+    fireEvent.change(screen.getByLabelText("People"), { target: { value: "" } });
+    expect(shown()).toHaveLength(5);
   });
 
-  test("three views; Group by is off in Time and place, which has a column per camera", async () => {
+  test("each stage's views: Grid and List in Choose; List and Time and place in Fill in", async () => {
     draw();
     await grid();
-    const views = screen.getByRole("radiogroup", { name: "View" });
-    fireEvent.click(within(views).getByRole("radio", { name: "Grid" }));
     expect(document.querySelectorAll(".pw-tile")).toHaveLength(5);
-    expect(screen.getByRole("checkbox", { name: "a.jpg goes on the site" })).toBeTruthy();
-    fireEvent.click(within(views).getByRole("radio", { name: "Time and place" }));
+    fireEvent.click(within(views()).getByRole("radio", { name: "List" }));
+    expect(document.querySelectorAll(".pw-tile")).toHaveLength(0);
+    // Choose's List ticks a row as its Grid ticks a tile.
+    fireEvent.click(tick("d.jpg"));
+    await waitFor(() => expect(heard("POST /albums/ticked")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Open d.jpg" }));
+    expect(await screen.findByRole("region", { name: "d.jpg" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    toStage("Fill in");
+    expect(within(views()).queryByRole("radio", { name: "Grid" })).toBeNull();
+    fireEvent.click(within(views()).getByRole("radio", { name: "Time and place" }));
     const group = screen.getByRole("button", { name: "Group by" }) as HTMLButtonElement;
     expect(group.disabled).toBe(true);
     expect(group.title).toBe("Time and place has a column per camera, with time going down");
-    fireEvent.click(within(views).getByRole("radio", { name: "List" }));
+    fireEvent.click(within(views()).getByRole("radio", { name: "List" }));
     expect((screen.getByRole("button", { name: "Group by" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
@@ -595,7 +605,7 @@ describe("the bar", { tags: ["smoke"] }, () => {
   });
 
   test("grouped by place, then by none; sorted by name", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Group by" }));
     fireEvent.click(screen.getByRole("radio", { name: "Place" }));
@@ -604,7 +614,7 @@ describe("the bar", { tags: ["smoke"] }, () => {
     // A group is selected whole from its head.
     fireEvent.click(screen.getByRole("checkbox", { name: "Select No place" }));
     expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     fireEvent.click(screen.getByRole("button", { name: "Group by" }));
     fireEvent.click(screen.getByRole("radio", { name: "None" }));
     fireEvent.click(screen.getByRole("button", { name: "Sort" }));
@@ -613,7 +623,6 @@ describe("the bar", { tags: ["smoke"] }, () => {
       "a.jpg",
       "b.jpg",
       "c.jpg",
-      "d.jpg",
       "gone",
     ]);
   });
@@ -621,7 +630,7 @@ describe("the bar", { tags: ["smoke"] }, () => {
 
 describe("filling in", { tags: ["smoke"] }, () => {
   test("words and tags wait for Publish; nothing goes into a file before it", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     const box = screen.getByLabelText("Words for a.jpg") as HTMLInputElement;
     // The first Escape puts the words back as they were.
@@ -647,17 +656,19 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(within(rowOf("a.jpg")).getByText("Glacier")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
     expect(heard("POST /previews/e1/write")).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Publish: 3 changes" })).toBeTruthy();
+    expect(stage("Check").getAttribute("aria-label")).toBe("Check: Nothing new");
     // The site reloads: the edits still wait.
     reload();
     await grid();
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
-    publishStage();
+    toStage("Check");
     expect(screen.getByText("3 edits to write into 1 file")).toBeTruthy();
     // Save originals only: each file's change shown first, then one press writes them all.
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     await focused("heading", "Save edits");
-    expect(await screen.findByText("Alt text of a.jpg: Ice → Pack ice")).toBeTruthy();
+    // Grouped by what changes, each file's change under it.
+    expect(await screen.findByText("Alt text set on 1 file")).toBeTruthy();
+    expect(screen.getByText("a.jpg: Ice → Pack ice")).toBeTruthy();
     expect(heard("POST /edits")[0]?.body).toEqual({
       title: "3 edits to pictures",
       edits: [
@@ -676,26 +687,20 @@ describe("filling in", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("Publish writes the originals, then opens the panel's Publish; Discard drops them", async () => {
-    const { go } = draw();
+  test("Check has no Publish: Save originals only, or Discard edits, asked once more", async () => {
+    drawIn("fill");
     await grid();
-    publishStage();
-    // Nothing to write: Publish goes straight to the panel's.
+    toStage("Check");
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    // Nothing to write: Save originals only is off.
     expect(
       (screen.getByRole("button", { name: "Save originals only" }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    expect(go).toHaveBeenLastCalledWith({ name: "tool", tool: "publish" });
-    fireEvent.click(screen.getByRole("button", { name: /^Fill in/ }));
-    wordsOf("a.jpg", "Pack ice");
-    publishStage();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
-    await waitFor(() => expect(go).toHaveBeenCalledTimes(2));
-    // Discard: the files stay as they were.
-    fireEvent.click(screen.getByRole("button", { name: /^Fill in/ }));
+    expect(screen.getByText("No edits waiting")).toBeTruthy();
+    toStage("Fill in");
     wordsOf("a.jpg", "Berg");
-    publishStage();
+    toStage("Check");
+    expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     // Asked first: Keep leaves the edits, focus back on Discard edits.
     fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep" }));
@@ -706,7 +711,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(screen.getByText("No edits waiting")).toBeTruthy();
   });
 
-  test("the Publish stage counts what goes up and opens what is blocked", async () => {
+  test("Check says what goes up, what is blocked and what leaves; Fill in opens on the blocked", async () => {
     tool.media = {
       ...MEDIA,
       pictures: [
@@ -722,33 +727,47 @@ describe("filling in", { tags: ["smoke"] }, () => {
           id: "/f/n.jpg",
           where: "local",
           mark: "new",
-          facts: facts({ alt: "Seal", town: "Ushuaia", taken: "2024-01-02T10:00:00-03:00" }),
+          facts: facts({
+            alt: "Seal",
+            town: "Ushuaia",
+            taken: "2024-01-02T10:00:00-03:00",
+            zone: "-03:00",
+          }),
           stack: stackOf("/f/n.jpg"),
         },
+        { ...(PICTURES[1] as Picture), id: "/f/m.jpg", stack: stackOf("/f/m.jpg") },
       ],
-    };
-    draw();
-    await grid();
-    publishStage();
-    expect(screen.getByText(/1 taken off/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /blocked/ }));
-    expect(
-      (screen.getByRole("button", { name: /^Fill in/ }) as HTMLElement).getAttribute(
-        "aria-current",
-      ),
-    ).toBe("step");
-    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toContain(
-      "b.jpg",
+    } as AlbumMedia;
+    drawIn("check");
+    await screen.findByRole("region", { name: "Check" });
+    const goes = screen.getByRole("region", { name: "Goes up" });
+    expect(within(goes).getByText("1 picture")).toBeTruthy();
+    const leaves = screen.getByRole("region", { name: "Leaves the site" });
+    expect(within(leaves).getByText("e.jpg")).toBeTruthy();
+    const blocked = screen.getByRole("region", { name: "Blocked" });
+    expect(within(blocked).getByText("2 pictures, off the site until filled in")).toBeTruthy();
+    // Fill in all: Fill in opens on what needs you, and the filter clears as it is left.
+    fireEvent.click(within(blocked).getByRole("button", { name: "Fill in all 2" }));
+    expect(stage("Fill in").getAttribute("aria-current")).toBe("step");
+    expect((screen.getByRole("radio", { name: /^Needs you/ }) as HTMLInputElement).checked).toBe(
+      true,
     );
-    expect(screen.queryByRole("button", { name: "Open d.jpg" })).toBeNull();
+    toStage("Choose");
+    toStage("Fill in");
+    expect((screen.getByRole("radio", { name: /^All/ }) as HTMLInputElement).checked).toBe(true);
+    // One blocked picture: Fill in opens on it.
+    toStage("Check");
+    fireEvent.click(screen.getByRole("button", { name: "Fill in b.jpg" }));
+    // At Panel, its own screen.
+    expect(await screen.findByRole("heading", { name: "b.jpg" })).toBeTruthy();
   });
 
   test("a picture only the site has: its words are written on the site", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("c.jpg", "Ice floe");
     wordsOf("a.jpg", "Pack ice");
-    publishStage();
+    toStage("Check");
     expect(screen.getByText("2 edits to write into 2 files")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     expect(await screen.findByText("Alt text of c.jpg: nothing → Ice")).toBeTruthy();
@@ -772,7 +791,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
   });
 
   test("files exiftool couldn't write are named, and only their edits still wait", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Ice");
     wordsOf("b.jpg", "Seal");
@@ -781,7 +800,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
       { file: "/f/b.jpg", field: "alt", from: "", to: "Seal" },
     ];
     tool.wrote = { written: 1, failed: [{ file: "/f/b.xmp", error: "Can't write the sidecar" }] };
-    publishStage();
+    toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     fireEvent.click(await screen.findByRole("button", { name: "Write into 2 files" }));
     const alert = await screen.findByRole("alert");
@@ -789,19 +808,19 @@ describe("filling in", { tags: ["smoke"] }, () => {
       "1 file couldn't be written; the other 1 was. The edits to it still wait for Publish:",
     );
     expect(within(alert).getByText("b.xmp: Can't write the sidecar")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Publish" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Check" }));
     expect(await screen.findByText("1 edit to write into 1 file")).toBeTruthy();
   });
 
   test("edits that set a fact back and forth are named before the write", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Glacier");
     tool.conflicts = [
       { file: "/f/a.jpg", fact: "town", values: ["Ushuaia", "Puerto Williams"] },
       { file: "", fact: "rounds", values: ["still changing after 8 rounds"] },
     ];
-    publishStage();
+    toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     const list = await screen.findByRole("list", {
       name: "These stay as they are, since the edits set them back and forth:",
@@ -852,7 +871,7 @@ describe("best guesses", { tags: ["regression"] }, () => {
       reasons: ["from a.jpg, 2 min after"],
       notes: [{ reason: "from a.jpg, 2 min after", facts: ["place"] }],
     }));
-    draw();
+    drawIn("fill");
     await grid();
     const accept = await within(rowOf("b.jpg")).findByRole("button", { name: "Accept Place" });
     accept.focus();
@@ -865,8 +884,8 @@ describe("best guesses", { tags: ["regression"] }, () => {
       expect(within(rowOf("b.jpg")).queryByRole("button", { name: "Accept Place" })).toBeNull(),
     );
     expect(within(rowOf("b.jpg")).getByText("64.80°S 62.90°W")).toBeTruthy();
-    // A point with no town still needs one: the site names a place by it.
-    expect(within(rowOf("b.jpg")).getByRole("button", { name: /needs one$/ })).toBeTruthy();
+    // A point is a place: no town is asked for.
+    expect(within(rowOf("b.jpg")).queryByText(/town/)).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open b.jpg" })),
     );
@@ -875,7 +894,7 @@ describe("best guesses", { tags: ["regression"] }, () => {
 
 describe("one picture", { tags: ["smoke"] }, () => {
   test("at Panel, a screen of its own: words, a separate caption, its place; stepped and closed", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
     const one = await screen.findByRole("region", { name: "a.jpg" });
@@ -898,18 +917,18 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("region", { name: "a.jpg" })).toBeTruthy();
     // The panel's Back, or Escape, returns to the views, on the picture.
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
-    await focused("button", "Open a.jpg");
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("a.jpg")));
     fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
     const outer = vi.fn<(e: Event) => void>();
     document.addEventListener("keydown", outer);
     fireEvent.keyDown(await screen.findByRole("region", { name: "a.jpg" }), { key: "Escape" });
     document.removeEventListener("keydown", outer);
     expect(outer).not.toHaveBeenCalled();
-    await focused("button", "Open a.jpg");
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("a.jpg")));
   });
 
   test("a cover is set, added to the slideshow or taken off", async () => {
-    const { save } = draw([1]);
+    const { save } = drawIn("fill", [1]);
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open c.jpg" }));
     fireEvent.click(await screen.findByRole("button", { name: "Add to the covers" }));
@@ -930,7 +949,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
   });
 
   test("at Wide, it opens in place under its row; at Full, in the drawer beside the list", async () => {
-    draw([1], PAGE, "wide");
+    drawIn("fill", [1], PAGE, "wide");
     await grid();
     expect(document.querySelector("table.pw-table")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
@@ -940,11 +959,11 @@ describe("one picture", { tags: ["smoke"] }, () => {
         .closest("tr")
         ?.previousElementSibling?.contains(screen.getByRole("button", { name: "Open b.jpg" })),
     ).toBe(true);
-    fireEvent.click(within(inline).getByRole("button", { name: "Close" }));
-    await focused("button", "Open b.jpg");
+    fireEvent.click(within(inline).getByRole("button", { name: "Close b.jpg" }));
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("b.jpg")));
     cleanup();
     forgetKept();
-    draw([1], PAGE, "full");
+    drawIn("fill", [1], PAGE, "full");
     await grid();
     expect(screen.getByRole("columnheader", { name: "Gear" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
@@ -970,7 +989,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
         },
       ],
     };
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open m.mov" }));
     const film = (await screen.findByLabelText("m.mov, played from its file")) as HTMLVideoElement;
@@ -980,7 +999,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
   });
 
   test("a picture gone since it was opened goes back to the views", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     await screen.findByRole("region", { name: "b.jpg" });
@@ -993,7 +1012,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
 
 describe("the site shows the edits now", { tags: ["smoke"] }, () => {
   test("the web copies carry the edits waiting for Publish; a Discard makes them again without", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     // Opening the page makes no copies: nothing changed.
     await idle();
@@ -1008,7 +1027,7 @@ describe("the site shows the edits now", { tags: ["smoke"] }, () => {
     });
     // The site's own copy has no files here: its edit goes to the site at Publish instead.
     wordsOf("c.jpg", "Sea ice");
-    publishStage();
+    toStage("Check");
     discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
@@ -1026,7 +1045,7 @@ describe("the site shows the edits now", { tags: ["smoke"] }, () => {
 
 describe("the site shows the edits now, across a reload", { tags: ["regression"] }, () => {
   test("words the copies carried come off at a Discard after the page reloaded", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
@@ -1036,7 +1055,7 @@ describe("the site shows the edits now, across a reload", { tags: ["regression"]
     cleanup();
     draw();
     await grid();
-    publishStage();
+    toStage("Check");
     discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
@@ -1050,26 +1069,45 @@ describe("the site shows the edits now, across a reload", { tags: ["regression"]
 });
 
 describe("choosing", { tags: ["smoke"] }, () => {
-  test("a tick off puts its file on its folder's skip list, on takes it off; web copies follow", async () => {
+  test("a tick goes to the album's ticked list, by file and fingerprint; web copies follow", async () => {
     draw();
     await grid();
-    fireEvent.click(screen.getByRole("checkbox", { name: "a.jpg goes on the site" }));
-    expect(await screen.findByText("1 picture left off")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: ["a.jpg", "d.jpg"] });
-    fireEvent.click(screen.getByRole("checkbox", { name: "d.jpg goes on the site" }));
+    fireEvent.click(tick("a.jpg"));
+    expect(await screen.findByText("1 picture unticked")).toBeTruthy();
+    expect(heard("POST /albums/ticked")[0]?.body).toEqual({
+      album: ALBUM,
+      stamp: "t1",
+      on: [],
+      off: [{ name: "a.jpg", file: "/f/a.jpg" }],
+    });
+    fireEvent.click(tick("d.jpg"));
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      on: [{ name: "d.jpg", file: "/f/d.jpg" }],
+      off: [],
+    });
     // One run of the copies for both ticks, once they settle.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
       timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
     await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
-    // Settings that can't be written: said.
-    tool.fail.add("PUT /local");
-    fireEvent.click(screen.getByRole("checkbox", { name: "b.jpg goes on the site" }));
-    expect(await screen.findByText("PUT /local refused")).toBeTruthy();
-    expect(skipped(LOCAL, "elsewhere", ["/f/a.jpg"], true).albums["elsewhere"]).toEqual([]);
+    // A list that can't be written: said, and the tick goes back.
+    tool.fail.add("POST /albums/ticked");
+    fireEvent.click(tick("b.jpg"));
+    expect(await screen.findByText("POST /albums/ticked refused")).toBeTruthy();
+    expect(tick("b.jpg").checked).toBe(true);
+  });
+
+  test("a list another window changed is read again and the tick made over it", async () => {
+    tool.tickConflict = 1;
+    draw();
+    await grid();
+    fireEvent.click(tick("d.jpg"));
+    expect(await screen.findByText("1 picture ticked")).toBeTruthy();
+    const posts = heard("POST /albums/ticked");
+    expect(posts).toHaveLength(2);
+    expect(posts[0]?.body).toMatchObject({ stamp: "t2" });
   });
 
   test("web copies that can't be made say why", async () => {
@@ -1084,55 +1122,31 @@ describe("choosing", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
   });
 
-  test("a picture the Include rule leaves off is ticked in by hand: its folder's take list", async () => {
+  test("a picture that can't be read stays unticked, and says why", async () => {
     tool.media = {
       ...MEDIA,
       pictures: [
         {
           ...(PICTURES[1] as Picture),
-          stack: stackOf("/f/b.jpg", { standings: [{ to: ALBUM, status: "not selected" }] }),
-        },
+          standing: { state: "off", ticked: false, unreadable: true },
+        } as unknown as Picture,
       ],
     };
     draw();
     await grid();
-    const box = tick("b.jpg");
-    expect(box.checked).toBe(false);
-    expect(box.closest("[title]")?.getAttribute("title")).toBe(
-      "Left out by the Include rule. Tick to take it anyway",
-    );
-    fireEvent.click(box);
-    expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["d.jpg"],
-      take: ["b.jpg"],
-    });
-    // Left off again, it comes off the take list and goes on the skip list.
-    tool.local = {
-      ...LOCAL,
-      albums: {
-        [ALBUM]: [
-          { path: "/f", skip: [], take: ["b.jpg"] },
-          { path: "/g", skip: [] },
-        ],
-      },
-    };
-    expect(skipped(tool.local, ALBUM, ["/f/b.jpg"], true).albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["b.jpg"],
-    });
-    await idle();
+    expect(tick("b.jpg").checked).toBe(false);
+    expect(tick("b.jpg").disabled).toBe(true);
+    expect(screen.getByText("Can't be read")).toBeTruthy();
   });
 });
 
 describe("several selected", { tags: ["smoke"] }, () => {
-  test("words or a tag for all wait for Publish; ticked or left off together; cleared", async () => {
-    draw();
+  test("selected by row: words or a tag for all wait for Publish; unticked together; cleared", async () => {
+    drawIn("fill");
     await grid();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
-    // Shift picks the range up to it.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select c.jpg" }), { shiftKey: true });
+    select("a.jpg");
+    // ⇧ picks the run up to it.
+    select("c.jpg", "range");
     const bulk = screen.getByRole("region", { name: "3 selected" });
     fireEvent.click(within(bulk).getByRole("button", { name: "Words" }));
     fireEvent.change(within(bulk).getByLabelText("Words for 3 pictures"), {
@@ -1149,27 +1163,35 @@ describe("several selected", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Tag Bo added: saved for Publish")).toBeTruthy();
     expect(within(rowOf("b.jpg")).getByText("Bo")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
-    publishStage();
+    toStage("Check");
     expect(screen.getByText("2 edits to write into 3 files")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Fill in/ }));
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "3 selected" })).getByRole("button", {
-        name: "Leave off",
-      }),
-    );
-    expect(await screen.findByText("3 pictures left off")).toBeTruthy();
-    await idle();
-    // Only the pictures with files here go on the skip list.
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["a.jpg", "b.jpg", "d.jpg"],
+    // Choose: its own bar, Tick and Untick; a new stage starts with nothing selected.
+    toStage("Choose");
+    expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
+    select("a.jpg");
+    select("b.jpg", "add");
+    // ⌘ takes one back off, and puts it back.
+    select("b.jpg", "add");
+    expect(screen.getByRole("region", { name: "1 selected" })).toBeTruthy();
+    select("b.jpg", "add");
+    const chosen = screen.getByRole("region", { name: "2 selected" });
+    expect(within(chosen).queryByRole("button", { name: "Words" })).toBeNull();
+    fireEvent.click(within(chosen).getByRole("button", { name: "Untick" }));
+    expect(await screen.findByText("2 pictures unticked")).toBeTruthy();
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      on: [],
+      off: [
+        { name: "a.jpg", file: "/f/a.jpg" },
+        { name: "b.jpg", file: "/f/b.jpg" },
+      ],
     });
     // Escape clears the selection; so does its button.
-    fireEvent.keyDown(screen.getByRole("button", { name: "Open a.jpg" }), { key: "Escape" });
+    fireEvent.keyDown(rowOf("a.jpg"), { key: "Escape" });
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select d.jpg" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    select("d.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
+    await idle();
   });
 });
 
@@ -1184,43 +1206,38 @@ describe("a bulk tool", { tags: ["regression"] }, () => {
           : p,
       ),
     };
-    draw();
+    drawIn("fill");
     await grid();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    select("a.jpg");
     const bulk = screen.getByRole("region", { name: "1 selected" });
-    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    fireEvent.click(within(bulk).getByRole("button", { name: "Time" }));
     const form = await within(bulk).findByRole("form");
     const field = within(form).getAllByRole("textbox")[0] ?? form;
     field.focus();
     fireEvent.keyDown(field, { key: "Escape" });
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
     expect(screen.getByRole("region", { name: "1 selected" })).toBe(bulk);
-    expect(document.activeElement).toBe(within(bulk).getByRole("button", { name: "Shift time" }));
+    expect(document.activeElement).toBe(within(bulk).getByRole("button", { name: "Time" }));
     // The workspace is still on its views.
     expect(screen.getByRole("button", { name: "Open a.jpg" })).toBeTruthy();
   });
 
-  test("a picture left off says why to the keyboard too", async () => {
+  test("a tick that can't change says why to the keyboard too", async () => {
     draw();
     await grid();
-    const why = within(rowOf("d.jpg")).getByRole("button", {
-      name: "Left off by you. Tick to put it back",
-    });
-    expect(why).toBeTruthy();
-    expect(within(rowOf("a.jpg")).queryByRole("button", { name: /^Left / })).toBeNull();
+    expect(tick("c.jpg").disabled).toBe(true);
+    expect(
+      within(rowOf("c.jpg")).getByRole("button", {
+        name: "On the site only: attach its folder to untick it",
+      }),
+    ).toBeTruthy();
+    expect(within(rowOf("a.jpg")).queryByRole("button", { name: /^On the site only/ })).toBeNull();
   });
 });
 
 describe("a client gallery", { tags: ["smoke"] }, () => {
   test("asks for no words; its Publish is Send, straight to the client", async () => {
-    render(
-      createElement(PictureGrid, {
-        album: "studio/clients/lee",
-        stamp: "s",
-        covers: [],
-        send: true,
-      }),
-    );
+    gallery();
     await grid();
     expect(screen.queryByLabelText("Words for b.jpg")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /goes on the site$/ })).toBeNull();
@@ -1229,7 +1246,11 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
     expect(screen.queryByLabelText("Words for b.jpg")).toBeNull();
     expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
-    publishStage(/^Send: /);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Stages" })).getByRole("button", {
+        name: /^Send: /,
+      }),
+    );
     expect(await screen.findByRole("button", { name: /^Send/ })).toBeTruthy();
     // No web copies are made for a gallery.
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
@@ -1242,14 +1263,14 @@ describe("Folders", { tags: ["smoke"] }, () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    await focused("heading", "Add pictures");
+    await focused("heading", "Folders");
     const list = await screen.findByRole("list", { name: "Folders attached" });
     expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
     // Detach asks first, naming the settings that go with the folder; Keep it writes nothing.
     fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
     const ask = screen.getByRole("group", { name: /^Detach \/f\?/ });
     expect(ask.querySelector("legend")?.textContent).toBe(
-      "Detach /f? Its pictures leave the page; the files stay where they are. Its settings go too: 1 file left out.",
+      "Detach /f? Its pictures leave the page; the files stay where they are.",
     );
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
@@ -1259,7 +1280,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Tab" });
     expect(screen.getByRole("group", { name: /^Detach \/f\?/ })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Escape" });
-    expect(screen.getByRole("heading", { name: "Add pictures" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Folders" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
     expect(heard("PUT /local")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
@@ -1277,35 +1298,14 @@ describe("Folders", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
     // Attach it again: back where it was, with every setting it had.
     fireEvent.click(screen.getByRole("button", { name: "Attach /f again" }));
-    expect(await screen.findByText("/f attached again, with its settings.")).toBeTruthy();
+    expect(await screen.findByText("/f attached again.")).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
       local: { albums: { [ALBUM]: [{ path: "/f", skip: ["d.jpg"] }, { path: "/g" }] } },
     });
     expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
-    // Words for every setting a folder can drop.
-    expect(
-      dropsOf({
-        path: "/h",
-        skip: [],
-        take: ["a", "b"],
-        select: "4+ stars",
-        skipFolders: ["RAW"],
-        subfolders: false,
-      }),
-    ).toEqual([
-      "2 files ticked by hand",
-      "its own Include rule",
-      "1 folder left out",
-      "leaving out its subfolders",
-    ]);
-    expect(PICTURE_WORDS.detachAsk("/h", [])).toBe(
+    expect(PICTURE_WORDS.detachAsk("/h")).toBe(
       "Detach /h? Its pictures leave the page; the files stay where they are.",
     );
-    expect([
-      PICTURE_WORDS.drops.skip(2),
-      PICTURE_WORDS.drops.take(1),
-      PICTURE_WORDS.drops.skipFolders(2),
-    ]).toEqual(["2 files left out", "1 file ticked by hand", "2 folders left out"]);
     tool.paths = ["/new", "/f"];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
@@ -1343,120 +1343,6 @@ describe("Folders", { tags: ["smoke"] }, () => {
     tool.fail.add("GET /local");
     fireEvent.click(await screen.findByRole("button", { name: "Folders" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /local refused");
-  });
-});
-
-describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
-  test("a box each, with its files; turned off and on; one attached by itself goes its own way", async () => {
-    tool.local = {
-      ...LOCAL,
-      albums: {
-        [ALBUM]: [
-          { path: "/f", skip: [], skipFolders: ["Day 2"] },
-          { path: "/g", skip: [] },
-        ],
-      },
-    };
-    tool.tree = {
-      path: "/f",
-      files: 2,
-      subfolders: [
-        { path: "Day 2", files: 3 },
-        { path: "Day 2/Rejects", files: 1 },
-        { path: "Lee", files: 1, attached: ["studio/clients/lee"] },
-        { path: "RAW", files: 1200 },
-      ],
-    };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    const open = await screen.findByRole("button", { name: "Settings for /f" });
-    expect(open.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(open);
-    expect(open.getAttribute("aria-expanded")).toBe("true");
-    const list = await screen.findByRole("list", { name: "The folders inside /f" });
-    expect(heard("GET /albums/tree")).toHaveLength(1);
-    const box = (name: string) => within(list).getByRole("checkbox", { name }) as HTMLInputElement;
-    expect(box("Day 2 · 3 files").checked).toBe(false);
-    // Left out by the folder above it: only that folder's box changes it.
-    expect(box("Rejects · 1 file").disabled).toBe(true);
-    expect(box("RAW · 1,200 files").checked).toBe(true);
-    expect(within(list).getByText("Lee is attached by itself, to studio/clients/lee")).toBeTruthy();
-    fireEvent.click(box("Day 2 · 3 files"));
-    expect(await screen.findByText("Saved. The folders as ticked join the page.")).toBeTruthy();
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f", skip: [] }, { path: "/g" }] } },
-    });
-    expect(lastLocal().albums[ALBUM]?.[0]).not.toHaveProperty("skipFolders");
-    // A second press while the first is written is let go.
-    fireEvent.click(box("RAW · 1,200 files"));
-    fireEvent.click(box("RAW · 1,200 files"));
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(2));
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: {
-        albums: { [ALBUM]: [{ path: "/f", skipFolders: ["Day 2", "RAW"] }, { path: "/g" }] },
-      },
-    });
-    // The folders inside not taken at all.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Take the folders inside it too" }));
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(3));
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: {
-        albums: {
-          [ALBUM]: [{ path: "/f", subfolders: false, skipFolders: ["Day 2"] }, { path: "/g" }],
-        },
-      },
-    });
-    fireEvent.click(open);
-    expect(screen.queryByRole("list", { name: "The folders inside /f" })).toBeNull();
-  });
-
-  test("none inside, not taken, a drive unplugged, a tree that can't be read; while busy", async () => {
-    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [], subfolders: false }] } };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    const take = (await screen.findByRole("checkbox", {
-      name: "Take the folders inside it too",
-    })) as HTMLInputElement;
-    expect(take.checked).toBe(false);
-    expect(screen.queryByText("It has no folders inside.")).toBeNull();
-    fireEvent.click(take);
-    fireEvent.click(take);
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: [],
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    tool.tree = { path: "/f", files: 0, subfolders: [], offline: true };
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    expect(
-      await screen.findByText("Its drive isn't plugged in, so the folders inside can't be shown."),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    tool.fail.add("GET /albums/tree");
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/tree refused");
-    cleanup();
-    forgetKept();
-    tool.fail.clear();
-    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [] }] } };
-    tool.tree = { path: "/f", files: 0, subfolders: [] };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    expect(await screen.findByText("It has no folders inside.")).toBeTruthy();
-  });
-
-  test("which are left out, and the list once one is turned on or off", () => {
-    expect(leftOut("Day 2/Rejects", ["Day 2"])).toBe(true);
-    expect(leftOut("Day 2", ["Day 2"])).toBe(true);
-    expect(leftOut("Day 20", ["Day 2"])).toBe(false);
-    expect(skipWith(["Day 2", "Day 2/Rejects", "RAW"], "Day 2", true)).toEqual(["RAW"]);
-    expect(skipWith(["RAW"], "Day 2", false)).toEqual(["RAW", "Day 2"]);
   });
 });
 
@@ -1541,14 +1427,14 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
       waiting("w2", "2", { alt: "Away" }),
       { ...waiting("w3", "9", {}), targets: [] },
     ];
-    draw();
+    drawIn("fill");
     await grid();
-    expect(await screen.findByRole("button", { name: "Publish: 1 change" })).toBeTruthy();
-    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Berg");
+    expect(await screen.findByDisplayValue("Berg")).toBe(screen.getByLabelText("Words for a.jpg"));
     // Read again, the one already held isn't held twice.
-    fireEvent.click(screen.getByRole("checkbox", { name: "d.jpg goes on the site" }));
+    toStage("Choose");
+    fireEvent.click(tick("d.jpg"));
     await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(1));
-    publishStage();
+    toStage("Check");
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     expect(
       screen.getByText(
@@ -1569,10 +1455,10 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
 
   test("discarded, they wait no more; a drop or a list that can't be read", async () => {
     tool.waiting = [waiting("w1", "1", { alt: "Berg" })];
-    draw();
+    drawIn("fill");
     await grid();
-    await screen.findByRole("button", { name: "Publish: 1 change" });
-    publishStage();
+    await screen.findByDisplayValue("Berg");
+    toStage("Check");
     tool.fail.add("POST /cloud-edit/waiting/drop");
     discard();
     expect(await screen.findByText("POST /cloud-edit/waiting/drop refused")).toBeTruthy();
@@ -1588,184 +1474,38 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
     draw();
     await grid();
     await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(0));
-    expect(screen.getByRole("button", { name: "Publish: Nothing new" })).toBeTruthy();
-  });
-});
-
-/** The page's Include menu. */
-const pageField = () => screen.getByLabelText("Include, for the whole page") as HTMLSelectElement;
-
-describe("Include", { tags: ["smoke"] }, () => {
-  test("a rule read as a choice, and the rule each choice writes", () => {
-    expect(includeOf(undefined)).toEqual({ kind: "above", value: "" });
-    expect(includeOf(" ")).toEqual({ kind: "above", value: "" });
-    expect(includeOf("Every file")).toEqual({ kind: "every", value: "" });
-    expect(includeOf("4+ stars")).toEqual({ kind: "4", value: "" });
-    expect(includeOf("3+star")).toEqual({ kind: "3", value: "" });
-    expect(includeOf("label red")).toEqual({ kind: "label", value: "Red" });
-    expect(includeOf("label Pink")).toEqual({ kind: "custom", value: "label Pink" });
-    expect(includeOf("keyword birds ")).toEqual({ kind: "keyword", value: "birds" });
-    expect(includeOf("4+ stars, not private")).toEqual({
-      kind: "custom",
-      value: "4+ stars, not private",
-    });
-    expect(ruleOf({ kind: "above", value: "" })).toBeUndefined();
-    expect(ruleOf({ kind: "every", value: "" })).toBe("every file");
-    expect(ruleOf({ kind: "3", value: "" })).toBe("3+ stars");
-    expect(ruleOf({ kind: "label", value: "" })).toBeNull();
-    expect(ruleOf({ kind: "label", value: "Red" })).toBe("label Red");
-    expect(ruleOf({ kind: "keyword", value: " " })).toBeNull();
-    expect(ruleOf({ kind: "keyword", value: "birds" })).toBe("keyword birds");
-    expect(ruleOf({ kind: "custom", value: "" })).toBeNull();
-    expect(ruleOf({ kind: "custom", value: "4+ stars" })).toBe("4+ stars");
-  });
-
-  test("the page's rule goes into its record; a folder's into the settings, over the page's", async () => {
-    tool.rule = {
-      gallery: false,
-      recorded: true,
-      site: "3+ stars, not private",
-      select: "4+ stars",
-    };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    const page = (await screen.findByLabelText("Include, for the whole page")) as HTMLSelectElement;
-    expect(page.value).toBe("4");
-    expect(screen.getByText("Files you rated 4 or 5 stars in Lightroom.")).toBeTruthy();
-    fireEvent.change(pageField(), { target: { value: "above" } });
-    expect(
-      await screen.findByText("The page now takes the site's default. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(heard("POST /albums/details")[0]?.body).toEqual({
-      id: ALBUM,
-      set: { select: "default" },
-    });
-    expect(heard("POST /cloud/d1/run")).toHaveLength(1);
-    await waitFor(() =>
-      expect(screen.getByText("The site's default: 3+ stars, not private.")).toBeTruthy(),
-    );
-    // A color label waits for its label; a keyword and Custom for their words and Apply.
-    fireEvent.change(pageField(), { target: { value: "label" } });
-    expect(heard("POST /albums/details")).toHaveLength(1);
-    const labels = screen.getByRole("group", { name: "Color label" });
-    fireEvent.click(within(labels).getByRole("button", { name: "Green" }));
-    expect(
-      await screen.findByText("The page now takes label Green. Its pictures follow it."),
-    ).toBeTruthy();
-    fireEvent.change(pageField(), { target: { value: "keyword" } });
-    const keyword = screen.getByLabelText("Keyword");
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(heard("POST /albums/details")).toHaveLength(2);
-    fireEvent.change(keyword, { target: { value: "birds" } });
-    fireEvent.keyDown(keyword, { key: "a" });
-    fireEvent.keyDown(keyword, { key: "Enter", isComposing: true });
-    expect(heard("POST /albums/details")).toHaveLength(2);
-    fireEvent.keyDown(keyword, { key: "Enter" });
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(3));
-    expect(heard("POST /albums/details")[0]?.body).toEqual({
-      id: ALBUM,
-      set: { select: "keyword birds" },
-    });
-    fireEvent.change(pageField(), { target: { value: "custom" } });
-    expect(screen.getByText(/Parts joined by commas/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Rule"), { target: { value: "4+ stars, not private" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(4));
-    fireEvent.change(pageField(), { target: { value: "every" } });
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(5));
-    tool.fail.add("POST /albums/details");
-    fireEvent.change(pageField(), { target: { value: "3" } });
-    expect((await screen.findByRole("alert")).textContent).toBe("POST /albums/details refused");
-    // Refused, the menu goes back to the rule set.
-    await waitFor(() => expect(pageField().value).toBe("every"));
-    tool.fail.clear();
-
-    // A folder's own rule, over the page's.
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    const folder = (await screen.findByLabelText("Include, from this folder")) as HTMLSelectElement;
-    expect(folder.value).toBe("above");
-    expect(screen.getByText("The page's rule: every file.")).toBeTruthy();
-    fireEvent.change(folder, { target: { value: "every" } });
-    expect(
-      await screen.findByText("/f now gives every file. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["d.jpg"],
-      select: "every file",
-    });
-    tool.local = {
-      ...LOCAL,
-      albums: { [ALBUM]: [{ path: "/f", skip: [], select: "every file" }] },
-    };
-    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
-    await waitFor(() =>
-      expect((screen.getByLabelText("Include, from this folder") as HTMLSelectElement).value).toBe(
-        "every",
-      ),
-    );
-    fireEvent.change(screen.getByLabelText("Include, from this folder"), {
-      target: { value: "above" },
-    });
-    expect(
-      await screen.findByText("/f now follows the page's rule. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
-  });
-
-  test("a page with no record yet takes the site's default until its first web copies", async () => {
-    tool.rule = { gallery: false, recorded: false, site: "3+ stars, not private" };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    expect(
-      await screen.findByText(
-        "Include, for the whole page: the site's default (3+ stars, not private). Once its first web copies are made, the rule can be changed here.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
-  });
-
-  test("a client gallery takes every photo: only its folders have a rule", async () => {
-    tool.rule = { gallery: true };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    expect(await screen.findByLabelText("Include, from this folder")).toBeTruthy();
-    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
-    expect(screen.getByText("The page's rule: Every file.")).toBeTruthy();
-    cleanup();
-    forgetKept();
-    tool.fail.add("GET /albums/rule");
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/rule refused");
+    toStage("Check");
+    expect(screen.getByText("No edits waiting")).toBeTruthy();
   });
 });
 
 describe("every way through the views", { tags: ["sanity"] }, () => {
-  test("Grid: select, open and tick a tile", async () => {
-    draw();
+  test("Choose's Grid: select, open and tick a tile", async () => {
+    drawIn("choose");
     await grid();
     fireEvent.click(screen.getByRole("radio", { name: "Grid" }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select a.jpg" }));
+    select("a.jpg");
     expect(screen.getByRole("region", { name: "1 selected" })).toBeTruthy();
     fireEvent.click(tick("b.jpg"));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      off: [{ name: "b.jpg", file: "/f/b.jpg" }],
+    });
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
   });
 
-  test("at Wide: the table's tick and words; a group's tools; Escape in a box keeps the selection", async () => {
-    draw([1], PAGE, "wide");
+  test("at Wide: the table's menu and words; a group's tools; Escape in a box keeps the selection", async () => {
+    drawIn("fill", [1], PAGE, "wide");
     await grid();
-    fireEvent.click(tick("b.jpg"));
+    // Fill in has no tick: Untick is in the picture's menu.
+    expect(screen.queryByRole("checkbox", { name: /goes on the site$/ })).toBeNull();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "b.jpg: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Untick" }));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      off: [{ name: "b.jpg", file: "/f/b.jpg" }],
+    });
     wordsOf("a.jpg", "");
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Tag" })[0] as HTMLElement);
@@ -1775,13 +1515,12 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(within(bulk).queryByRole("textbox")).toBeNull();
     fireEvent.keyDown(screen.getByLabelText("Words for a.jpg"), { key: "Escape" });
     expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
-    fireEvent.click(within(bulk).getByRole("button", { name: "Tick" }));
+    expect(within(bulk).queryByRole("button", { name: "Tick" })).toBeNull();
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip ?? []).not.toContain("a.jpg");
   });
 
   test("at Panel: a group's tools are a menu", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(
       screen.getAllByRole("button", { name: "Shift times, set place, tag all" })[0] as HTMLElement,
@@ -1795,7 +1534,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
   });
 
   test("one picture: Next, its tick and its words", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
     let one = await screen.findByRole("region", { name: "a.jpg" });
@@ -1809,11 +1548,13 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
     fireEvent.click(within(one).getByRole("checkbox", { name: "b.jpg goes on the site" }));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      off: [{ name: "b.jpg", file: "/f/b.jpg" }],
+    });
   });
 
   test("a tag typed in a row: Enter adds it, Escape leaves it, leaving the box adds it", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     const row = rowOf("b.jpg");
     fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
@@ -1828,7 +1569,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Tag Ice added: saved for Publish")).toBeTruthy();
   });
 
-  test("the bar: a camera picked and back to any; the search box closes when left empty", async () => {
+  test("the bar: a camera picked and back to any; a search and back to all", async () => {
     tool.media = {
       ...MEDIA,
       pictures: MEDIA.pictures.map((p, i) =>
@@ -1841,16 +1582,18 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     };
     draw();
     await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "R8" } });
+    fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "GoPro" } });
+    expect(screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title)).toEqual([
+      "a.jpg",
+    ]);
     fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "" } });
-    // A press outside closes the filter.
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByLabelText("Camera")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Search pictures" }));
+    expect(screen.getByRole("button", { name: "Open d.jpg" })).toBeTruthy();
+    // The search box stays: what it finds, then every picture again.
     const search = screen.getByRole("searchbox");
-    fireEvent.blur(search);
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    fireEvent.change(search, { target: { value: "d.jpg" } });
+    expect(screen.queryByRole("button", { name: "Open a.jpg" })).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Open a.jpg" })).toBeTruthy();
   });
 });
 
@@ -1892,30 +1635,28 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
   });
 
   test("a gallery's Send steps back to Fill in", async () => {
-    render(
-      createElement(PictureGrid, {
-        album: "studio/clients/lee",
-        stamp: "s",
-        covers: [],
-        send: true,
+    gallery();
+    await grid();
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Stages" })).getByRole("button", {
+        name: /^Send: /,
       }),
     );
-    await grid();
-    publishStage(/^Send: /);
     expect(await screen.findByRole("button", { name: /^Send/ })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("heading", { name: "Send" }), { key: "Escape" });
     expect(await screen.findByRole("button", { name: /^Fill in/, current: "step" })).toBeTruthy();
   });
 
   test("Save originals has its own Back without the panel's; a preview or a write refused", async () => {
+    keep(ALBUM, (k) => ({ ...k, stage: "fill" }));
     render(createElement(PictureGrid, { album: ALBUM, stamp: "s", covers: [1] }));
     await grid();
     wordsOf("a.jpg", "Pack ice");
-    publishStage();
+    toStage("Check");
     tool.fail.add("POST /edits");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     expect((await screen.findByRole("alert")).textContent).toContain("POST /edits refused");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Publish" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Check" }));
     tool.fail.delete("POST /edits");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     tool.fail.add("POST /previews/e1/write");
@@ -1926,10 +1667,10 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
   });
 
   test("Escape on Discard's question keeps the edits", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
-    publishStage();
+    toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
     const ask = screen.getByRole("group", { name: "Discard 1 edit?" });
     fireEvent.keyDown(within(ask).getByRole("button", { name: "Discard edits" }), { key: "Tab" });
@@ -1967,7 +1708,7 @@ const timed = (): AlbumMedia => ({
 describe("every way through the tools", { tags: ["sanity"] }, () => {
   test("Time and place opens a picture; Shift time and Set place close once they hold", async () => {
     tool.media = timed();
-    draw();
+    drawIn("fill");
     await grid();
     fireEvent.click(screen.getByRole("radio", { name: "Time and place" }));
     const thumbs = await screen.findAllByRole("button", { name: /^a\.jpg, / });
@@ -1978,9 +1719,9 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await grid();
     fireEvent.click(screen.getByRole("radio", { name: "List" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    select("a.jpg");
     const bulk = screen.getByRole("region", { name: "1 selected" });
-    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    fireEvent.click(within(bulk).getByRole("button", { name: "Time" }));
     fireEvent.change(within(bulk).getByLabelText("Shift by"), { target: { value: "+1h" } });
     fireEvent.submit(within(bulk).getByRole("form"));
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
@@ -1999,7 +1740,7 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
 
   test("at Wide, a picture opened as a screen goes in place under its row", async () => {
     keep(ALBUM, (k) => ({ ...k, view: { name: "one", id: "/f/b.jpg" } }));
-    draw([1], PAGE, "wide");
+    drawIn("fill", [1], PAGE, "wide");
     expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open b.jpg" })).toBeTruthy();
   });
@@ -2014,7 +1755,7 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
         { reason: "near", facts: ["taken"] },
       ],
     }));
-    draw([1], PAGE, "wide");
+    drawIn("fill", [1], PAGE, "wide");
     await grid();
     await within(rowOf("b.jpg")).findByRole("button", { name: "Accept Time" });
     const words = screen.getByLabelText("Words for b.jpg");
@@ -2042,7 +1783,7 @@ describe("the room the list has", { tags: ["sanity"] }, () => {
         disconnect() {}
       },
     );
-    draw([1], PAGE, "full");
+    drawIn("fill", [1], PAGE, "full");
     await grid();
     act(() => seen?.([{ contentRect: { width: 700 } }]));
     expect(screen.queryByRole("table")).toBeNull();
@@ -2067,7 +1808,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
         await slow;
       return plain(url, init);
     });
-    draw();
+    drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
@@ -2084,29 +1825,23 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
 });
 
 describe("every way's other turn", { tags: ["sanity"] }, () => {
-  test("keys besides Escape leave each box be; a selection undone; grouped by camera; ticked", async () => {
-    draw();
+  test("keys besides Escape leave each box be; a selection undone; grouped by camera", async () => {
+    drawIn("fill");
     await grid();
-    const select = screen.getByRole("checkbox", { name: "Select a.jpg" });
-    fireEvent.click(select);
+    select("a.jpg");
     const bulk = screen.getByRole("region", { name: "1 selected" });
-    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    fireEvent.click(within(bulk).getByRole("button", { name: "Time" }));
     fireEvent.keyDown(within(bulk).getByRole("form"), { key: "a" });
     expect(within(bulk).getByRole("form")).toBeTruthy();
     fireEvent.click(within(bulk).getByRole("button", { name: "Tags" }));
     fireEvent.keyDown(within(bulk).getByRole("textbox"), { key: "a" });
     expect(within(bulk).getByRole("textbox")).toBeTruthy();
-    fireEvent.click(select);
+    // ⌘ on the one selected takes it off.
+    select("a.jpg", "add");
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
     fireEvent.click(whole());
     fireEvent.click(whole());
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    fireEvent.keyDown(screen.getByLabelText("State"), { key: "a" });
-    fireEvent.change(screen.getByLabelText("State"), { target: { value: "ticked" } });
-    expect(screen.queryByRole("button", { name: "Open d.jpg" })).toBeNull();
-    fireEvent.keyDown(screen.getByLabelText("State"), { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Search pictures" }));
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "a" });
     expect(screen.getByRole("searchbox")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Group by" }));
@@ -2115,18 +1850,12 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
   });
 
   test("an empty tag adds nothing; Next past the last stays; a cover set alone; ticks of the site's own", async () => {
-    draw();
+    drawIn("fill");
     await grid();
     const row = rowOf("b.jpg");
     fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
     fireEvent.keyDown(within(row).getByRole("textbox", { name: /tag/i }), { key: "Enter" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select c.jpg" }));
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "1 selected" })).getByRole("button", {
-        name: "Tick",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(heard("POST /edits")).toHaveLength(0);
     const names = screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title);
     fireEvent.click(screen.getByRole("button", { name: `Open ${names.at(-1)}` }));
     const one = await screen.findByRole("region", { name: names.at(-1) as string });
@@ -2136,10 +1865,10 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
   });
 
   test("at Wide, a picture opened in place closes; Write and Send pressed twice go once", async () => {
-    draw([1], PAGE, "wide");
+    drawIn("fill", [1], PAGE, "wide");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close b.jpg" }));
     expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull();
     // Its Open, pressed again, closes it as well.
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
@@ -2147,7 +1876,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull());
     wordsOf("a.jpg", "Pack ice");
-    publishStage();
+    toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     const write = await screen.findByRole("button", { name: "Write into 1 file" });
     fireEvent.click(write);
@@ -2170,14 +1899,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
   });
 
   test("a client gallery's tag makes no copies; a guess's time in full at Full", async () => {
-    render(
-      createElement(PictureGrid, {
-        album: "studio/clients/lee",
-        stamp: "s",
-        covers: [],
-        send: true,
-      }),
-    );
+    gallery();
     await grid();
     const row = rowOf("b.jpg");
     fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
@@ -2193,9 +1915,268 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
       reasons: ["near"],
       notes: [{ reason: "near", facts: ["taken"] }],
     }));
-    draw([1], PAGE, "full");
+    drawIn("fill", [1], PAGE, "full");
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     expect(await screen.findAllByRole("button", { name: "Accept Time" })).toBeTruthy();
+  });
+});
+
+/** The album's pictures with stars, tags and a second folder. */
+const rated = () => {
+  const more: Record<string, Record<string, unknown>> = {
+    "/f/a.jpg": { rating: 5, what: ["Penguins"] },
+    "/f/b.jpg": { scene: ["Ice"] },
+    "/f/d.jpg": { rating: 2 },
+  };
+  tool.media = {
+    ...MEDIA,
+    pictures: MEDIA.pictures.map((p) =>
+      Object.assign({}, p, {
+        facts: Object.assign({}, p.facts, more[p.id]),
+        ...(p.id === "/f/b.jpg" ? { stack: stackOf("/g/b.jpg") } : {}),
+      }),
+    ),
+  };
+};
+
+describe("every way's last turn", { tags: ["sanity"] }, () => {
+  test("Choose's bar: by rating, by stars, by a tag of either group, by folder; none match", async () => {
+    rated();
+    drawIn("choose");
+    await grid();
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "rating" } });
+    expect(shown()[0]).toBe("a.jpg");
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Stars"), { target: { value: "4" } });
+    expect(shown()).toEqual(["a.jpg"]);
+    // No stars at all is a choice of its own.
+    fireEvent.change(screen.getByLabelText("Stars"), { target: { value: "0" } });
+    expect(shown()).not.toContain("a.jpg");
+    fireEvent.change(screen.getByLabelText("Stars"), { target: { value: "" } });
+    const tag = screen.getByLabelText("Tag");
+    expect([...tag.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Scene", "What"]);
+    fireEvent.change(tag, { target: { value: "scene|Ice" } });
+    expect(shown()).toEqual(["b.jpg"]);
+    fireEvent.change(tag, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "/g" } });
+    expect(shown()).toEqual(["b.jpg"]);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
+    expect(screen.getByText("None match. Clear filters to see every picture.")).toBeTruthy();
+  });
+
+  test("Choose's tools: a tile's circle, a day ticked whole, Tick for those selected", async () => {
+    drawIn("choose");
+    await grid();
+    // Tick for pictures already ticked asks nothing.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "1 selected" })).getByRole("button", {
+        name: "Tick",
+      }),
+    );
+    expect(heard("POST /albums/ticked")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("radio", { name: /^Ticked/ }));
+    expect(shown()).not.toContain("d.jpg");
+    fireEvent.click(screen.getByRole("radio", { name: /^All/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select d.jpg" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select b.jpg" }), { shiftKey: true });
+    expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
+    const bulk = screen.getByRole("region", { name: /selected$/ });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Tick" }));
+    await waitFor(() => expect(heard("POST /albums/ticked")).toHaveLength(1));
+    // A ⇧ press on a tile selects no words on the way.
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true, shiftKey: true });
+    rowOf("d.jpg").dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    const day = screen.getAllByRole("checkbox", { name: /^Tick / })[0] as HTMLElement;
+    fireEvent.click(day);
+    await waitFor(() => expect(heard("POST /albums/ticked").length).toBeGreaterThan(1));
+    // Space on a tile selects it; Enter opens it.
+    fireEvent.keyDown(rowOf("d.jpg"), { key: " " });
+    expect(screen.getByRole("region", { name: "1 selected" })).toBeTruthy();
+    fireEvent.keyDown(rowOf("d.jpg"), { key: "Enter" });
+    expect(await screen.findByRole("region", { name: "d.jpg" })).toBeTruthy();
+  });
+
+  test("the arrows: ↓ and ↑ between rows, → and ← inside one; a text box keeps its own", async () => {
+    drawIn("fill");
+    await grid();
+    const a = rowOf("a.jpg");
+    a.focus();
+    fireEvent.keyDown(a, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rowOf("b.jpg"));
+    fireEvent.keyDown(rowOf("b.jpg"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(a);
+    fireEvent.keyDown(a, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(a);
+    fireEvent.keyDown(a, { key: "ArrowRight" });
+    const first = document.activeElement as HTMLElement;
+    expect(a.contains(first) && first !== a).toBe(true);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).not.toBe(first);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(a);
+    fireEvent.keyDown(a, { key: "End" });
+    expect(document.activeElement).toBe(rowOf("gone"));
+    fireEvent.keyDown(rowOf("gone"), { key: "Home" });
+    expect(document.activeElement).toBe(a);
+    const words = screen.getByLabelText("Words for a.jpg");
+    words.focus();
+    fireEvent.keyDown(words, { key: "ArrowDown" });
+    fireEvent.keyDown(words, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(words);
+  });
+
+  test("a cell's place and time open beside it: Escape back to it, a press outside, a time held", async () => {
+    const clock = { taken: "2024-12-24 10:00:00", zone: "-03:00" };
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p) =>
+        p.id === "/f/a.jpg"
+          ? Object.assign({}, p, { facts: Object.assign({}, p.facts, clock) })
+          : p,
+      ),
+    };
+    drawIn("fill", [1], PAGE, "wide");
+    await grid();
+    const place = within(rowOf("a.jpg")).getByRole("button", {
+      name: /^Change the place of a.jpg/,
+    });
+    fireEvent.click(place);
+    const box = await screen.findByRole("dialog", { name: "Place of a.jpg" });
+    expect(box.contains(document.activeElement)).toBe(true);
+    // Other keys, or an Escape something inside it took, leave it open.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "a" });
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    (document.activeElement as HTMLElement).dispatchEvent(taken);
+    expect(screen.getByRole("dialog", { name: "Place of a.jpg" })).toBe(box);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Place of a.jpg" })).toBeNull();
+    expect(document.activeElement).toBe(place);
+    fireEvent.click(place);
+    await screen.findByRole("dialog", { name: "Place of a.jpg" });
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Place of a.jpg" })).toBeNull();
+    fireEvent.click(
+      within(rowOf("a.jpg")).getByRole("button", { name: /^Change the time of a.jpg/ }),
+    );
+    const time = await screen.findByRole("dialog", { name: "Time of a.jpg" });
+    const form = within(time).getByRole("form");
+    fireEvent.change(within(form).getAllByRole("textbox")[0] as HTMLElement, {
+      target: { value: "+1h" },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Time of a.jpg" })).toBeNull());
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Change the time of a.jpg/);
+    // At Panel, a row's cells open them too; so does one picture's.
+    cleanup();
+    forgetKept();
+    drawIn("fill");
+    await grid();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a time to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "b.jpg: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    const one = await screen.findByRole("region", { name: "b.jpg" });
+    fireEvent.click(within(one).getByRole("button", { name: "Add a place to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
+    fireEvent.click(within(one).getByRole("button", { name: "Add a time to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
+    // At Full, the table's.
+    cleanup();
+    forgetKept();
+    drawIn("fill", [1], PAGE, "full");
+    await grid();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
+    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a time to b.jpg" }));
+    expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
+  });
+
+  test("a disclosure closes on Escape, its button focused, or on a press outside", async () => {
+    drawIn("fill");
+    await grid();
+    const group = screen.getByRole("button", { name: "Group by" });
+    fireEvent.click(group);
+    const camera = screen.getByRole("radio", { name: "Camera" });
+    fireEvent.keyDown(camera, { key: "a" });
+    fireEvent.keyDown(camera, { key: "Escape" });
+    expect(screen.queryByRole("radio", { name: "Camera" })).toBeNull();
+    expect(document.activeElement).toBe(group);
+    fireEvent.click(group);
+    fireEvent.pointerDown(group);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("radio", { name: "Camera" })).toBeNull();
+  });
+
+  test("pages far off the screen are stand-ins; the bars give their height", async () => {
+    let near: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(f: (e: { isIntersecting: boolean }[]) => void) {
+          near.push(f);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly f: (e: unknown[]) => void;
+        constructor(f: (e: unknown[]) => void) {
+          this.f = f;
+        }
+        observe() {
+          this.f([{ contentRect: { width: 400, height: 300 } }]);
+        }
+        disconnect() {}
+      },
+    );
+    drawIn("fill");
+    await grid();
+    expect(
+      document.querySelector<HTMLElement>(".pw-root")?.style.getPropertyValue("--pw-bars"),
+    ).toMatch(/px$/);
+    // Not yet seen near the screen: nothing is drawn but its stand-in.
+    expect(document.querySelector("[data-page=empty]")).toBeTruthy();
+    expect(document.querySelector("[data-row]")).toBeNull();
+    act(() => {
+      for (const f of near) f([{ isIntersecting: true }]);
+    });
+    // Drawn, each row is a stop of its own.
+    await waitFor(() => expect(rowOf("a.jpg").tabIndex).toBe(0));
+    rowOf("a.jpg").focus();
+    // Off the screen, a page that holds the focus stays drawn.
+    act(() => {
+      for (const f of near) f([{ isIntersecting: false }]);
+    });
+    expect(rowOf("a.jpg")).toBe(document.activeElement);
+    near = [];
+  });
+
+  test("what was said clears a while after; files that can't be listed are counted", async () => {
+    tool.media = { ...MEDIA, skipped: { count: 2 } } as AlbumMedia;
+    drawIn("choose");
+    await grid();
+    expect(screen.getByText("2 files not shown")).toBeTruthy();
+    toStage("Fill in");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      wordsOf("a.jpg", "Pack ice");
+      expect(screen.getByText("Words of a.jpg: saved for Publish")).toBeTruthy();
+      act(() => vi.advanceTimersByTime(8000));
+      expect(screen.queryByText("Words of a.jpg: saved for Publish")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

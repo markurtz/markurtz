@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * One picture: the picture with its 16:9 card crop marked, then its words, place, time, What and
- * Scene, Who, gear and where the page uses it. It opens by the panel's width: a screen of its own
- * with Previous and Next at the Panel width (and from the Grid at Wide), in place under its line in
- * the List at Wide, and in a drawer beside the views at Full.
+ * One picture: the whole picture with its 16:9 card crop marked, its stars, then its words, place,
+ * time, What and Scene, Who, gear and where the page uses it, each editable. It opens by the
+ * panel's width: a screen of its own with Previous and Next at the Panel width (and from Choose),
+ * in place under its line in the table at Wide, and in a drawer beside the table at Full. Opened
+ * from Choose it is a look only: the picture, its tick, stars, camera, day and where it lives.
  *
  * @module
  */
@@ -15,11 +16,11 @@ import { MEDIA_API } from "../api.ts";
 import { UsedIn } from "../life/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
 import { PictureState as States } from "../kit/parts.tsx";
+import type { Editors } from "./editors.tsx";
 import { type OnEdit, Field, GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
 import { coversWith, nameOf, numberOf, thumbOf } from "./model.ts";
-import { isCover, type Item, PictureTick } from "./parts.tsx";
-import type { Guess, Guesses } from "./shape.ts";
-import { wordsOf } from "./shape.ts";
+import { isCover, type Item, Marks, PictureTick, Stars } from "./parts.tsx";
+import { cameraOf, type Guess, type Guesses, timeOf, wordsOf } from "./shape.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** How one picture opens. */
@@ -29,6 +30,8 @@ export type OneMode = "screen" | "inline" | "drawer";
 export const One = ({
   item,
   mode,
+  look = false,
+  editors,
   guesses,
   covers,
   onCover,
@@ -44,6 +47,10 @@ export const One = ({
 }: {
   readonly item: Item;
   readonly mode: OneMode;
+  /** Opened from Choose: the picture and what helps pick it, nothing to fill in. */
+  readonly look?: boolean;
+  /** The place picker and the time fields, for this picture's place and time. */
+  readonly editors?: Editors;
   readonly guesses: Guesses;
   readonly covers: readonly number[];
   /** Sets the page's covers; none where the page keeps its cover elsewhere (a client gallery). */
@@ -69,10 +76,14 @@ export const One = ({
   const cover = isCover(p, covers);
   const film = p.stack?.files.find((f) => f.kind === "video")?.file;
   const root = useRef<HTMLElement>(null);
-  // Opened, the picture takes the focus at its name, and its arrows step through the view.
+  // Opened, the picture takes the focus at its name, and its arrows step through the view. On a
+  // screen of its own it opens at the top, its Back and name in view, however far down it was.
   useEffect(() => {
     root.current?.querySelector<HTMLElement>(".pw-one-name")?.focus({ preventScroll: true });
-    if (mode !== "inline") root.current?.scrollIntoView?.({ block: "nearest" });
+    if (mode === "screen") {
+      const screen = root.current?.closest(".screen");
+      if (screen) screen.scrollTop = 0;
+    } else if (mode === "drawer") root.current?.scrollIntoView?.({ block: "nearest" });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- again for each picture
   }, [p.id, mode]);
   // Escape closes it; the arrows step through the view, unless a box is being typed in.
@@ -108,7 +119,11 @@ export const One = ({
         <h3 className="pw-one-name" tabIndex={-1}>
           {name}
         </h3>
-        <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} />
+        <States
+          at={item.state.lives}
+          sync={item.state.sync === "blocked" ? undefined : item.state.sync}
+          word={false}
+        />
         <span className="pw-bar-gap" />
         {onStep ? (
           <>
@@ -136,7 +151,7 @@ export const One = ({
           <button
             type="button"
             className="pw-tool"
-            aria-label={W.close}
+            aria-label={W.closePicture(name)}
             title={`${W.close} (Esc)`}
             onClick={onClose}
           >
@@ -144,6 +159,16 @@ export const One = ({
           </button>
         )}
       </header>
+      <p className="pw-one-marks">
+        <Stars n={p.facts.rating} />
+        <Marks state={item.state} choose={look} />
+        {look ? (
+          <>
+            <span className="pw-bar-gap" />
+            <small>{[cameraOf(p), timeOf(p)].filter(Boolean).join(" · ")}</small>
+          </>
+        ) : null}
+      </p>
       <div className="pw-one-body">
         <figure
           className="pw-big"
@@ -163,10 +188,8 @@ export const One = ({
           ) : thumbOf(p) ? (
             <img src={thumbOf(p)} alt="" decoding="async" />
           ) : null}
-          <span className="pw-crop" title={W.crop}>
-            <span className="vh">{W.crop}</span>
-          </span>
-          {onCover && n !== undefined ? (
+          <span className="pw-crop" title={W.crop} aria-hidden="true" />
+          {!look && onCover && n !== undefined ? (
             <button
               type="button"
               className="pw-cover"
@@ -175,91 +198,96 @@ export const One = ({
               onClick={() => onCover(coversWith(covers, n, cover ? "off" : "add"))}
             >
               <Icon name="star" />
+              <span>{cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}</span>
             </button>
           ) : null}
         </figure>
-        <div className="pw-fields">
-          {wantsAlt ? (
-            <Field label={W.words} how={W.wordsHow} wide>
-              <WordsBox
-                name={name}
-                value={wordsOf(p)}
-                needed={needs.includes("words")}
-                multiline
-                onSave={(v) =>
-                  onEdit(
-                    W.wordsSet(name),
-                    v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] },
-                  )
-                }
+        {look ? null : (
+          <div className="pw-fields">
+            {wantsAlt ? (
+              <Field label={W.words} how={W.wordsHow} wide>
+                <WordsBox
+                  name={name}
+                  value={wordsOf(p)}
+                  needed={needs.includes("words")}
+                  multiline
+                  onSave={(v) =>
+                    onEdit(
+                      W.wordsSet(name),
+                      v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] },
+                    )
+                  }
+                />
+              </Field>
+            ) : null}
+            {wantsAlt && separate ? (
+              <Field label={W.caption} how={W.separateHow} wide>
+                <WordsBox
+                  name={name}
+                  label={W.captionSet(name)}
+                  value={caption ?? ""}
+                  needed={false}
+                  multiline
+                  onSave={(v) =>
+                    onEdit(
+                      W.captionSet(name),
+                      v.trim() ? { set: { caption: v.trim() } } : { clear: ["caption"] },
+                    )
+                  }
+                />
+              </Field>
+            ) : wantsAlt ? (
+              <button
+                type="button"
+                className="pw-link pw-separate"
+                title={W.separateHow}
+                onClick={() => setAsked(true)}
+              >
+                {W.separateCaption}
+              </button>
+            ) : null}
+            <Field label={W.place}>
+              <PlaceCell
+                picture={p}
+                guess={g?.place}
+                needed={needs.includes("place")}
+                onAccept={onAccept}
+                {...(editors ? { editor: (close: () => void) => editors.place(p.id, close) } : {})}
               />
             </Field>
-          ) : null}
-          {wantsAlt && separate ? (
-            <Field label={W.caption} how={W.separateHow} wide>
-              <WordsBox
-                name={name}
-                label={W.captionSet(name)}
-                value={caption ?? ""}
-                needed={false}
-                multiline
-                onSave={(v) =>
-                  onEdit(
-                    W.captionSet(name),
-                    v.trim() ? { set: { caption: v.trim() } } : { clear: ["caption"] },
-                  )
-                }
+            <Field label={W.time}>
+              <TimeCell
+                picture={p}
+                guess={g?.time}
+                needed={needs.includes("time") || needs.includes("zone")}
+                onAccept={onAccept}
+                {...(editors ? { editor: (close: () => void) => editors.time(p.id, close) } : {})}
               />
             </Field>
-          ) : wantsAlt ? (
-            <button
-              type="button"
-              className="pw-link pw-separate"
-              title={W.separateHow}
-              onClick={() => setAsked(true)}
-            >
-              {W.separateCaption}
-            </button>
-          ) : null}
-          <Field label={W.place}>
-            <PlaceCell
-              picture={p}
-              guess={g?.place}
-              needed={needs.includes("place")}
-              onAccept={onAccept}
-            />
-          </Field>
-          <Field label={W.time}>
-            <TimeCell
-              picture={p}
-              guess={g?.time}
-              needed={needs.includes("time") || needs.includes("zone")}
-              onAccept={onAccept}
-            />
-          </Field>
-          <Field label={`${W.what} · ${W.scene}`}>
-            <TagsBox
-              picture={p}
-              name={name}
-              groups={["what", "scene"]}
-              addTo="what"
-              onEdit={onEdit}
-            />
-          </Field>
-          <Field label={W.who}>
-            <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={onEdit} />
-          </Field>
-          <Field label={W.gear} how={W.gearHow}>
-            <GearCell picture={p} />
-          </Field>
-          {page && n !== undefined ? null : used.length ? (
-            <Field label={W.usedIn}>
-              <span className="pw-used">{used.join(" · ")}</span>
+            <Field label={`${W.what} · ${W.scene}`}>
+              <TagsBox
+                picture={p}
+                name={name}
+                groups={["what", "scene"]}
+                addTo="what"
+                onEdit={onEdit}
+              />
             </Field>
-          ) : null}
-        </div>
+            <Field label={W.who}>
+              <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={onEdit} />
+            </Field>
+            <Field label={W.gear} how={W.gearHow}>
+              <GearCell picture={p} />
+            </Field>
+            {page && n !== undefined ? null : used.length ? (
+              <Field label={W.usedIn}>
+                <span className="pw-used">{used.join(" · ")}</span>
+              </Field>
+            ) : null}
+          </div>
+        )}
         {/* Where the site shows it: the page's covers and cards, and every page's body. */}
-        {page && n !== undefined ? (
+        {!look && page && n !== undefined ? (
           <UsedIn address={page.address} stamp={page.stamp} n={n} />
         ) : null}
       </div>

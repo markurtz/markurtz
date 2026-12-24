@@ -10,12 +10,14 @@
  * @module
  */
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Picture } from "../../../app/albums/types.ts";
 import { Fill } from "../kit/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
 import { shortTime } from "../places/time-text.ts";
-import type { FileEdit } from "./model.ts";
+import { type FileEdit, nameOf as nameOfPicture } from "./model.ts";
+import { Popover } from "./Popover.tsx";
 import { PLACE_FACTS } from "../places/model.ts";
 import { gearOf, type Guess, placeOf, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
@@ -61,25 +63,15 @@ export const WordsBox = ({
     "data-need": needed && !text ? true : undefined,
     onBlur: leave,
   };
-  return multiline ? (
+  // A box that wraps: two lines in a row or a table's cell, more in the picture's own view.
+  return (
     <textarea
       {...common}
-      rows={2}
+      rows={multiline ? 3 : 2}
+      placeholder={W.wordsPlaceholder}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          leave();
-        }
-      }}
-    />
-  ) : (
-    <input
-      {...common}
-      type="text"
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           leave();
         }
@@ -202,6 +194,43 @@ export const TagsBox = ({
   );
 };
 
+/** How a cell's value opens its editor. */
+interface Edit {
+  readonly ref: RefObject<HTMLButtonElement | null>;
+  readonly open: boolean;
+  readonly onOpen: () => void;
+  /** The button's name, given the value it shows (empty for Add). */
+  readonly label: (value: string) => string;
+}
+
+/** A cell's editor, opened from its value: whether it is open, and the popover around it. */
+const useEditor = (
+  label: string,
+  editor: ((close: () => void) => ReactNode) | undefined,
+  name: (value: string) => string,
+): { readonly edit: Edit | undefined; readonly pop: ReactNode } => {
+  const ref = useRef<HTMLButtonElement>(null);
+  // Where it opens: the workspace, outside the row's words, which can't hold a form.
+  const [host, setHost] = useState<Element | null>(null);
+  if (!editor) return { edit: undefined, pop: null };
+  return {
+    edit: {
+      ref,
+      open: host !== null,
+      onOpen: () => setHost(host ? null : (ref.current?.closest(".pw-root") ?? document.body)),
+      label: name,
+    },
+    pop: host
+      ? createPortal(
+          <Popover anchor={ref} label={label} onClose={() => setHost(null)}>
+            {(done) => editor(done)}
+          </Popover>,
+          host,
+        )
+      : null,
+  };
+};
+
 /**
  * A value as it was filled: filled for you or a best guess (with why, and ✓ for a guess), else
  * from the file, else needed or left empty.
@@ -216,9 +245,12 @@ const Filled = ({
   onAccept,
   guessText,
   yours = false,
+  edit,
 }: {
   readonly label: string;
   readonly text: string;
+  /** Opens the value's editor: the value itself is its button, or an Add button where it is empty. */
+  readonly edit?: Edit | undefined;
   /** The whole value, for the hover, where the text is short. */
   readonly whole?: string;
   readonly guess: Guess | undefined;
@@ -241,7 +273,18 @@ const Filled = ({
     : undefined;
   return (
     <span className="pw-filled">
-      {filledOf({ label, text, whole, guess, needed, from, guessText, onAccept: accept, yours })}
+      {filledOf({
+        label,
+        text,
+        whole,
+        guess,
+        needed,
+        from,
+        guessText,
+        onAccept: accept,
+        yours,
+        edit,
+      })}
     </span>
   );
 };
@@ -265,9 +308,11 @@ const filledOf = ({
   onAccept,
   guessText,
   yours,
+  edit,
 }: {
   readonly label: string;
   readonly text: string;
+  readonly edit: Edit | undefined;
   readonly whole: string | undefined;
   readonly guess: Guess | undefined;
   readonly needed: boolean;
@@ -276,13 +321,42 @@ const filledOf = ({
   readonly guessText: ((guess: Guess) => string) | undefined;
   readonly yours: boolean;
 }): ReactNode => {
+  // The value is its editor's button; an empty one gets an Add button of its own.
+  const shown = (words: string): ReactNode =>
+    edit ? (
+      <button
+        type="button"
+        className="pw-cell-edit"
+        ref={edit.ref}
+        aria-label={edit.label(words)}
+        aria-expanded={edit.open}
+        onClick={edit.onOpen}
+      >
+        {words}
+      </button>
+    ) : (
+      words
+    );
+  const add = edit ? (
+    <button
+      type="button"
+      className="pw-cell-add"
+      ref={edit.ref}
+      aria-label={edit.label("")}
+      aria-expanded={edit.open}
+      onClick={edit.onOpen}
+    >
+      <Icon name="plus" />
+      <span>{label}</span>
+    </button>
+  ) : null;
   // What the person set is theirs: plain, never a fill's spark or guess over it.
   if (yours && text)
     return (
       <Fill
         label={label}
         how="typed"
-        value={text}
+        value={shown(text)}
         why={[whole && whole !== text ? whole : "", W.setByYou].filter(Boolean).join(" · ")}
       />
     );
@@ -291,61 +365,69 @@ const filledOf = ({
       <Fill
         label={label}
         how={guess.how}
-        value={guessText?.(guess) ?? guess.text}
+        value={shown(guessText?.(guess) ?? guess.text)}
         why={guess.reasons.join("; ")}
         {...(guess.how === "guess" && onAccept ? { onAccept: () => onAccept(guess) } : {})}
       />
     );
   if (guess && guess.how === "auto")
-    return <Fill label={label} how="auto" value={text} why={guess.reasons.join("; ")} />;
+    return <Fill label={label} how="auto" value={shown(text)} why={guess.reasons.join("; ")} />;
   if (text)
     return (
       <Fill
         label={label}
         how="file"
-        value={text}
+        value={shown(text)}
         why={[whole && whole !== text ? whole : "", from ?? ""].filter(Boolean).join(" · ")}
       />
     );
-  return needed ? <Fill label={label} how="need" why={W.needed(label)} /> : null;
+  return needed ? (
+    <>
+      <Fill label={label} how="need" why={W.needed(label)} />
+      {add}
+    </>
+  ) : (
+    add
+  );
 };
 
-/** A picture's place, as it was filled; a point with no town names its degrees, and needs one. */
+/** A picture's place, as it was filled; a point no place is named for reads as its degrees. */
 export const PlaceCell = ({
   picture,
   guess,
   needed,
   short = false,
   onAccept,
+  editor,
 }: {
   readonly picture: Picture;
-  /** The town alone, the country in the hover. */
+  /** The first name alone, the rest in the hover. */
   readonly short?: boolean;
   readonly guess?: Guess | undefined;
   readonly needed: boolean;
   readonly onAccept?: (guess: Guess) => void;
+  /** The place picker for this picture, opened from its place. */
+  readonly editor?: (close: () => void) => ReactNode;
 }) => {
-  const { town, state, country } = picture.facts;
-  const text = placeOf(picture, short);
-  const filled = (
-    <Filled
-      label={W.place}
-      text={text}
-      whole={placeOf(picture)}
-      guess={guess}
-      needed={needed}
-      from={W.fromGps}
-      yours={setByYou(picture, PLACE_FACTS)}
-      {...(onAccept ? { onAccept } : {})}
-    />
+  const name = nameOfPicture(picture);
+  const { edit, pop } = useEditor(W.placeOf(name), editor, (v) =>
+    v ? W.changePlace(name, v) : W.addPlace(name),
   );
-  // A point with no town says so beside its degrees, or beside a guess still to accept.
-  if (!needed || town || state || country || !text) return filled;
   return (
-    <span className="pw-filled">
-      {filled}
-      <Fill label={W.place} how="need" why={W.needTown} />
-    </span>
+    <>
+      <Filled
+        label={W.place}
+        text={placeOf(picture, short)}
+        whole={placeOf(picture)}
+        guess={guess}
+        needed={needed}
+        from={W.fromGps}
+        yours={setByYou(picture, PLACE_FACTS)}
+        edit={edit}
+        {...(onAccept ? { onAccept } : {})}
+      />
+      {pop}
+    </>
   );
 };
 
@@ -356,25 +438,38 @@ export const TimeCell = ({
   needed,
   how = "whole",
   onAccept,
+  editor,
 }: {
   readonly picture: Picture;
   readonly guess?: Guess | undefined;
   readonly needed: boolean;
   readonly how?: "whole" | "zone" | "short";
   readonly onAccept?: (guess: Guess) => void;
-}) => (
-  <Filled
-    label={W.time}
-    text={timeOf(picture, how)}
-    whole={timeOf(picture)}
-    guess={guess}
-    needed={needed}
-    from={W.fromFile}
-    yours={setByYou(picture, TIME_FACTS)}
-    guessText={(g) => (g.taken ? guessTime(g.taken, g.zone, how) : g.text)}
-    {...(onAccept ? { onAccept } : {})}
-  />
-);
+  /** The time fields for this picture, opened from its time. */
+  readonly editor?: (close: () => void) => ReactNode;
+}) => {
+  const name = nameOfPicture(picture);
+  const { edit, pop } = useEditor(W.timeOf(name), editor, (v) =>
+    v ? W.changeTime(name, v) : W.addTime(name),
+  );
+  return (
+    <>
+      <Filled
+        label={W.time}
+        text={timeOf(picture, how)}
+        whole={timeOf(picture)}
+        guess={guess}
+        needed={needed}
+        from={W.fromFile}
+        yours={setByYou(picture, TIME_FACTS)}
+        guessText={(g) => (g.taken ? guessTime(g.taken, g.zone, how) : g.text)}
+        edit={edit}
+        {...(onAccept ? { onAccept } : {})}
+      />
+      {pop}
+    </>
+  );
+};
 
 /** A guessed time as a cell says it: beside its day, the clock and zone alone. */
 const guessTime = (

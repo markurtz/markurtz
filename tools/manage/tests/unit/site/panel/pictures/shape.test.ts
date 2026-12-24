@@ -11,6 +11,7 @@ import {
   stateOf,
   timeOf,
 } from "../../../../../src/site/panel/pictures/shape.ts";
+import { fillKind } from "../../../../../src/site/panel/pictures/stages.ts";
 
 const ALBUM = "studio/albums/drake";
 const JUDGE = { album: ALBUM, placed: true, wantsAlt: true };
@@ -32,9 +33,6 @@ const picture = (
 /** The names of some pictures, in their order. */
 const names = (xs: readonly { picture: Picture }[]) => xs.map((x) => x.picture.id.slice(3));
 
-/** A filter's check that finds nothing left to check. */
-const none = () => false;
-
 const FULL = { alt: "Ice", taken: "2024:12:24 10:18:00", zone: "-03:00", town: "Ushuaia" };
 
 describe("what a page asks of its pictures", { tags: ["smoke"] }, () => {
@@ -46,7 +44,7 @@ describe("what a page asks of its pictures", { tags: ["smoke"] }, () => {
 });
 
 describe("a picture's state", { tags: ["smoke"] }, () => {
-  test("ticked unless left off, by you, by the rule, or leaving; what it needs only if it goes", () => {
+  test("ticked or not, leaving, or fixed; what it needs only if it goes", () => {
     expect(stateOf(picture("a.jpg", FULL, { mark: "new" }), JUDGE)).toEqual({
       on: true,
       canTick: true,
@@ -59,11 +57,12 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       JUDGE,
     );
     expect(bare.sync).toBe("blocked");
-    expect(bare.needs).toEqual(["zone", "place", "words"]);
-    expect(bare.syncWhy).toBe("Needs a zone, a place and words");
+    // A place is never a need: the site shows a picture without one.
+    expect(bare.needs).toEqual(["zone", "words"]);
+    expect(bare.syncWhy).toBe("Needs a zone and words");
     const skipped = stateOf(picture("c.jpg", {}, { outOf: "skip" }), JUDGE);
     expect(skipped).toMatchObject({ on: false, canTick: true, needs: [] });
-    expect(skipped.offWhy).toBe("Left off by you. Tick to put it back");
+    expect(skipped.offWhy).toBe("Not ticked");
     const ruled = stateOf(
       picture("d.jpg", FULL, {
         stack: {
@@ -74,9 +73,10 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       }),
       JUDGE,
     );
-    expect(ruled).toMatchObject({ on: false, canTick: true, ruled: true });
+    // No rule picks a picture: one the album doesn't list is unticked, like any other.
+    expect(ruled).toMatchObject({ on: false, canTick: true, offWhy: "Not ticked" });
     expect(stateOf(picture("e.jpg", FULL, { mark: "leaving" }), JUDGE).offWhy).toBe(
-      "Leaves the site at Publish",
+      "Unticked: leaves the site at Publish",
     );
     // On the site only, it can't be left off here; a standing the sync blocks says why.
     const site = picture("f.jpg", FULL, { where: "cloud", stack: undefined });
@@ -104,10 +104,8 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
     expect(stateOf(filled("j.jpg", FULL, "both"), JUDGE)).toMatchObject({ sync: "changed" });
     expect(stateOf(filled("k.jpg", FULL), JUDGE).syncWhy).toBeUndefined();
     const { town: _t, ...noTown } = FULL;
-    expect(stateOf(filled("l.jpg", noTown), JUDGE)).toMatchObject({
-      sync: "blocked",
-      syncWhy: "Needs a place",
-    });
+    // A picture with no place goes: a place is never asked for.
+    expect(stateOf(filled("l.jpg", noTown), JUDGE)).toMatchObject({ sync: "new", needs: [] });
     const unreleased = picture("m.jpg", FULL, {
       stack: {
         files: [{ file: "/f/m.jpg", name: "m.jpg" }],
@@ -171,15 +169,13 @@ describe("the views' order", { tags: ["smoke"] }, () => {
     ).toEqual(["Sea", "Land"]);
   });
 
-  test("filtered by state, a tag, what's left to check, or a search over names, words and places", () => {
+  test("filtered by what Fill in shows, or a search over names, words, places and tags", () => {
     const [x] = items as [(typeof items)[number]];
-    expect(passes(x.picture, x.state, { state: "ticked" }, none)).toBe(true);
-    expect(passes(x.picture, x.state, { state: "off" }, none)).toBe(false);
-    expect(passes(x.picture, x.state, { state: "mac" }, none)).toBe(true);
-    expect(passes(x.picture, x.state, { check: true }, none)).toBe(false);
-    expect(passes(x.picture, x.state, { check: true }, () => true)).toBe(true);
-    expect(passes(x.picture, x.state, { search: "lockroy" }, none)).toBe(true);
-    expect(passes(x.picture, x.state, { search: "ushuaia" }, none)).toBe(false);
-    expect(passes(x.picture, x.state, { tag: "who|Ana" }, none)).toBe(false);
+    const none = new Map();
+    expect(passes(x, {}, none)).toBe(true);
+    expect(passes(x, { fill: fillKind(x, none) }, none)).toBe(true);
+    expect(passes(x, { fill: fillKind(x, none) === "done" ? "needs" : "done" }, none)).toBe(false);
+    expect(passes(x, { search: "lockroy" }, none)).toBe(true);
+    expect(passes(x, { search: "ushuaia" }, none)).toBe(false);
   });
 });

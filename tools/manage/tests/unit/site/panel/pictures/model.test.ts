@@ -106,7 +106,7 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(P.offline(["/Volumes/A"])).toContain("/Volumes/A");
     expect(P.heldEdit("Words")).toBe("Words: waiting for Save edits.");
     const W = WORKSPACE_WORDS;
-    expect(W.shownOf(2, 5)).toContain("2");
+    expect(W.picturesN(2)).toContain("2");
     expect(W.newN(2)).toBe("2 new");
     expect(W.changedN(1)).toBe("1 changed");
     expect(W.written(2)).toBe("Written into 2 files");

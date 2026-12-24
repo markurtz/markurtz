@@ -2,30 +2,24 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Add pictures: the folders of this machine attached to a page, the folders inside each, which of
- * their files go on it, and one more folder picked.
+ * Folders: the folders of this machine attached to a page, and one more picked. Every file in an
+ * attached folder, and in the folders inside it, is listed in Choose; only what is ticked there
+ * goes up. Detach asks first, and the folder can be attached again.
  *
  * @module
  */
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Attached, Local } from "../../../app/albums/local.ts";
-import { Inside, type InsideChange, OldMove } from "../folders.tsx";
-import { IncludeField } from "../include.tsx";
-import { INCLUDE_WORDS as INCLUDE, PICTURE_WORDS as W } from "../words.ts";
+import { OldMove } from "../folders.tsx";
+import { PICTURE_WORDS as W } from "../words.ts";
 import { changeLocal, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
+import { WORKSPACE_WORDS } from "./words.ts";
 
-/** What detaching a folder drops besides its pictures: its settings, in words. */
-export const dropsOf = (f: Attached): string[] => [
-  ...(f.skip.length ? [W.drops.skip(f.skip.length)] : []),
-  ...(f.take?.length ? [W.drops.take(f.take.length)] : []),
-  ...(f.select === undefined ? [] : [W.drops.select]),
-  ...(f.skipFolders?.length ? [W.drops.skipFolders(f.skipFolders.length)] : []),
-  ...(f.subfolders === false ? [W.drops.subfolders] : []),
-];
+const FOLDERS = WORKSPACE_WORDS.foldersScreen;
 
-/** Add pictures: the folders of this machine's attached to the page, and one more picked. */
+/** Folders: the folders of this machine attached to the page, and one more picked. */
 export const Add = ({
   album,
   onBack,
@@ -39,15 +33,6 @@ export const Add = ({
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<readonly Attached[]>();
   const [waits, setWaits] = useState<readonly string[] | null>(null);
-  // The page's Include rule, and the site's default it takes when it sets none.
-  const [rule, setRule] = useState<{
-    gallery: boolean;
-    recorded?: boolean;
-    site?: string;
-    select?: string;
-  }>();
-  // The folder whose settings are open, by its path.
-  const [open, setOpen] = useState<string>();
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState(0);
@@ -80,12 +65,6 @@ export const Add = ({
         setWaits(old ?? null);
         return undefined;
       })
-      .catch((e: unknown) => live && setError((e as Error).message));
-    media<{ gallery: boolean; site?: string; select?: string }>(
-      `/albums/rule?${new URLSearchParams({ id: album })}`,
-      undefined,
-    )
-      .then((r) => live && setRule(r))
       .catch((e: unknown) => live && setError((e as Error).message));
     return () => {
       live = false;
@@ -157,73 +136,13 @@ export const Add = ({
       });
       return true;
     }, W.reattached(back.folder.path));
-  /** Sets the page's own rule in its record, or takes it off for the site's default. */
-  const setPageRule = (next: string | undefined) =>
-    changing(async () => {
-      const look = await media<{ id: string }>("/albums/details", {
-        id: album,
-        set: { select: next ?? "default" },
-      });
-      await media<unknown>(`/cloud/${look.id}/run`, {});
-      return true;
-    }, INCLUDE.savedPage(next));
-  /** Sets a folder's own rule over the page's, or takes it off. */
-  const setFolderRule = (path: string, next: string | undefined) =>
-    changing(
-      async () => {
-        await changeLocal((local) => ({
-          ...local,
-          albums: {
-            ...local.albums,
-            [album]: (local.albums[album] ?? []).map((f) => {
-              if (f.path !== path) return f;
-              const { select: _s, ...rest } = f;
-              return next === undefined ? rest : Object.assign(rest, { select: next });
-            }),
-          },
-        }));
-        return true;
-      },
-      INCLUDE.savedFolder(path, next),
-    );
-  const setInside = (path: string, change: InsideChange) =>
-    changing(async () => {
-      await changeLocal((local) => ({
-        ...local,
-        albums: {
-          ...local.albums,
-          [album]: (local.albums[album] ?? []).map((f) => {
-            if (f.path !== path) return f;
-            const { subfolders: _s, skipFolders: _k, ...rest } = f;
-            return Object.assign(
-              rest,
-              change.subfolders === false ? { subfolders: false } : {},
-              change.skipFolders?.length ? { skipFolders: [...change.skipFolders] } : {},
-            );
-          }),
-        },
-      }));
-      return true;
-    }, W.insideSaved);
   const hid = useId();
   return (
     <section className="pic-add" aria-labelledby={hid}>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
-        {W.addPictures}
+        {FOLDERS.head}
       </h3>
-      <p>{W.addHow}</p>
-      {rule && !rule.gallery && !rule.recorded ? (
-        <p className="quiet">{INCLUDE.unrecorded(rule.site as string)}</p>
-      ) : null}
-      {rule && !rule.gallery && rule.recorded ? (
-        <IncludeField
-          page
-          rule={rule.select}
-          above={rule.site}
-          busy={busy}
-          onChange={setPageRule}
-        />
-      ) : null}
+      <p className="quiet">{FOLDERS.how}</p>
       {waits?.length ? (
         <OldMove
           waits={waits}
@@ -235,18 +154,9 @@ export const Add = ({
       ) : null}
       {folders === undefined ? null : folders.length ? (
         <ul className="live-lines" aria-label={W.folders}>
-          {folders.map(({ path: f, ...settings }) => (
+          {folders.map(({ path: f }) => (
             <li key={f} className="live-line pic-folder">
               <span className="pic-path">{f}</span>
-              <button
-                type="button"
-                className="action"
-                aria-expanded={open === f}
-                aria-label={W.insideFor(f)}
-                onClick={() => setOpen(open === f ? undefined : f)}
-              >
-                {W.inside}
-              </button>
               <button
                 type="button"
                 className="action"
@@ -259,7 +169,7 @@ export const Add = ({
               </button>
               {asking === f ? (
                 <fieldset className="live-ask" ref={askRef}>
-                  <legend>{W.detachAsk(f, dropsOf({ path: f, ...settings }))}</legend>
+                  <legend>{W.detachAsk(f)}</legend>
                   <div className="live-actions">
                     <button
                       type="button"
@@ -281,21 +191,6 @@ export const Add = ({
                     </button>
                   </div>
                 </fieldset>
-              ) : null}
-              {open === f ? (
-                <IncludeField
-                  rule={settings.select}
-                  above={rule?.gallery ? INCLUDE.kinds.every : (rule?.select ?? rule?.site)}
-                  busy={busy}
-                  onChange={(next) => setFolderRule(f, next)}
-                />
-              ) : null}
-              {open === f ? (
-                <Inside
-                  folder={{ path: f, ...settings }}
-                  busy={busy}
-                  onChange={(change) => void setInside(f, change)}
-                />
               ) : null}
             </li>
           ))}

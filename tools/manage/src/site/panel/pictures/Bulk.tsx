@@ -2,24 +2,26 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The bulk bar: with several pictures selected, one edit for all of them: Words, Tags, Place,
- * Shift time, and Tick or Leave off. It sits at the foot of the views; a tool opens above it. At
- * the Panel width its tools are icons, their words on hover.
+ * The bulk bar: with pictures selected, one action for all of them, as the stage allows: Tick and
+ * Untick in Choose; Words, Tags, Place and Time in Fill in. It is pinned to the foot of the panel,
+ * just above Changes and Publish, while anything is selected; a tool opens above it. Its buttons
+ * say their words; how selecting works is its info hover.
  *
- * Place and Shift time are the Time and place view's own tools, handed in drawn.
+ * Place and Time are the places' own tools, handed in drawn.
  *
  * @module
  */
 
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
+import { Tip } from "../kit/parts.tsx";
 import { type OnEdit, parseTag, type TagGroup } from "./Cells.tsx";
 import type { BulkTool } from "./parts.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** The bulk bar. */
 export const Bulk = ({
+  stage,
   ids,
   tool,
   onTool,
@@ -31,6 +33,8 @@ export const Bulk = ({
   wantsAlt,
   ticks,
 }: {
+  /** Choose ticks and unticks; Fill in edits. */
+  readonly stage: "choose" | "fill";
   /** The pictures selected. */
   readonly ids: readonly string[];
   /** The tool open, if one is. */
@@ -46,15 +50,16 @@ export const Bulk = ({
   readonly wantsAlt: boolean;
   readonly ticks: boolean;
 }) => {
-  const dock = useDock();
-  const words = dock !== "panel";
   const close = (): void => onTool(undefined);
-  const tools: { tool: BulkTool; icon: IconName; label: string }[] = [
-    ...(wantsAlt ? [{ tool: "words" as const, icon: "text" as const, label: W.words }] : []),
-    { tool: "tags", icon: "tag", label: W.tags },
-    ...(place ? [{ tool: "place" as const, icon: "pin" as const, label: W.place }] : []),
-    ...(shift ? [{ tool: "shift" as const, icon: "clock" as const, label: W.shiftTime }] : []),
-  ];
+  const tools: { tool: BulkTool; icon: IconName; label: string }[] =
+    stage === "choose"
+      ? []
+      : [
+          ...(wantsAlt ? [{ tool: "words" as const, icon: "text" as const, label: W.words }] : []),
+          { tool: "tags", icon: "tag", label: W.tags },
+          ...(place ? [{ tool: "place" as const, icon: "pin" as const, label: W.place }] : []),
+          ...(shift ? [{ tool: "shift" as const, icon: "clock" as const, label: W.time }] : []),
+        ];
   return (
     <section className="pw-bulk" aria-label={W.selected(ids.length)}>
       {tool === "words" ? (
@@ -93,6 +98,7 @@ export const Bulk = ({
       ) : null}
       <div className="pw-bulk-bar">
         <b>{W.selected(ids.length)}</b>
+        <Tip text={W.selectHow} />
         <span className="pw-bar-gap" />
         {tools.map((t) => (
           <button
@@ -101,46 +107,32 @@ export const Bulk = ({
             className="pw-tool inv"
             aria-pressed={tool === t.tool}
             data-tool={t.tool}
-            aria-label={t.label}
-            title={t.label}
             onClick={() => onTool(tool === t.tool ? undefined : t.tool)}
           >
             <Icon name={t.icon} />
-            {words ? <span className="pw-tool-words">{t.label}</span> : null}
+            <span className="pw-tool-words">{t.label}</span>
           </button>
         ))}
-        {ticks ? (
+        {ticks && stage === "choose" ? (
           <>
-            <button
-              type="button"
-              className="pw-tool inv"
-              aria-label={W.tick}
-              title={W.tick}
-              onClick={() => onTick(true)}
-            >
+            <button type="button" className="pw-tool inv" onClick={() => onTick(true)}>
               <Icon name="check" />
-              {words ? <span className="pw-tool-words">{W.tick}</span> : null}
+              <span className="pw-tool-words">{W.tick}</span>
             </button>
-            <button
-              type="button"
-              className="pw-tool inv"
-              aria-label={W.untick}
-              title={W.untick}
-              onClick={() => onTick(false)}
-            >
+            <button type="button" className="pw-tool inv" onClick={() => onTick(false)}>
               <Icon name="off" />
-              {words ? <span className="pw-tool-words">{W.untick}</span> : null}
+              <span className="pw-tool-words">{W.untick}</span>
             </button>
           </>
         ) : null}
         <button
           type="button"
           className="pw-tool inv"
-          aria-label={W.clearSelection}
           title={`${W.clearSelection} (Esc)`}
           onClick={onClear}
         >
           <Icon name="close" />
+          <span className="pw-tool-words">{W.clear}</span>
         </button>
       </div>
     </section>
