@@ -442,6 +442,19 @@ describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
     expect(rest.textContent).toContain("0 pictures");
   });
 
+  test("a picture held back for a gap is still on the page; one skipped is not", () => {
+    const held = {
+      ...pic("v.jpg", {}),
+      stack: {
+        facts: {},
+        files: [],
+        standings: [{ to: FOLDER, status: "blocked", why: ["no alt text"] }],
+      },
+    } as unknown as Picture;
+    expect(onPage(held)).toBe(true);
+    expect(onPage({ ...held, outOf: "skip" } as Picture)).toBe(false);
+  });
+
   test("the sync's own view and standing win once it serves them", () => {
     const seen = {
       ...pic("w.jpg", {}),
@@ -552,7 +565,7 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("takes its pictures by a place or a tag straight away, from every ticked picture", async () => {
+  test("takes its pictures by a place or a tag straight away, of its pictures on the site", async () => {
     open();
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
@@ -563,18 +576,21 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     fireEvent.change(tag, { target: { value: "who:Crew|Ana" } });
     fireEvent.submit(tag.closest("form") as HTMLFormElement);
     await waitFor(() => expect(body().at(-1)).toEqual({ section: "Crew", who: ["Crew|Ana"] }));
-    // By place, from a picture ticked to go up but not on the site yet (Antarctica).
+    // By place: the site's build knows a place only from its pictures there, so one ticked to go
+    // up but not there yet (Antarctica) isn't offered.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     const again = within(screen.getByRole("form", { name: "Add a row" }));
-    fireEvent.change(again.getByLabelText("Title"), { target: { value: "Ice" } });
+    fireEvent.change(again.getByLabelText("Title"), { target: { value: "Huts" } });
     fireEvent.click(await again.findByRole("radio", { name: "Place" }));
     const place = (await again.findByLabelText("Its pictures from")) as HTMLSelectElement;
-    expect([...place.options].map((o) => o.value)).toContain("Antarctica");
-    fireEvent.change(place, { target: { value: "Antarctica" } });
+    expect([...place.options].map((o) => o.value)).not.toContain("Antarctica");
+    fireEvent.change(place, { target: { value: "Port Lockroy" } });
     fireEvent.submit(place.closest("form") as HTMLFormElement);
-    await waitFor(() => expect(body().at(-1)).toEqual({ section: "Ice", places: ["Antarctica"] }));
+    await waitFor(() =>
+      expect(body().at(-1)).toEqual({ section: "Huts", places: ["Port Lockroy"] }),
+    );
   });
 
   test("a rule row for each way a section takes pictures", () => {

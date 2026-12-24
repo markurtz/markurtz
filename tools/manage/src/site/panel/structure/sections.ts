@@ -91,13 +91,17 @@ export const hasPictures = (page: PageView): boolean =>
 
 /**
  * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next
- * Publish. Files in the attached folders that are neither don't count.
+ * Publish (held back or not). Files in the attached folders that are neither don't count.
  */
 export const onPage = (p: Picture): boolean => {
   const standing = (p as Seen).standing;
   if (standing) return standing.ticked;
+  // Ticked but held back for a gap (no words, say) it still goes on the page, with its red dot.
+  const held = p.stack?.standings.some((s) => s.status === "blocked") === true;
   return (
-    p.mark === "new" || (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving")
+    p.mark === "new" ||
+    (held && p.outOf === undefined && p.mark !== "leaving") ||
+    (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving")
   );
 };
 

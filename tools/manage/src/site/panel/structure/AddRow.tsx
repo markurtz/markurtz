@@ -22,7 +22,7 @@ import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
 import { daysOf, placesOf, tagsOf } from "./SectionScreen.tsx";
-import { hasPictures, sectionsOf } from "./sections.ts";
+import { hasPictures, refOf, sectionsOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
 /** One kind of row the page takes, as the form offers it. */
@@ -122,8 +122,8 @@ export const ruleRow = (rule: NewRule): Record<string, unknown> => {
 
 /**
  * What a new section on a page laid out by time takes its pictures by: a page by time needs each
- * section's rule, so the section is written with its first one, a day, a place or a tag of the
- * pictures going on the page. A day starts on the first no section starts on yet.
+ * section's rule, so the section is written with its first one: a day of the pictures going on the
+ * page, or a place or a tag of those on the site. A day starts on the first no section starts on.
  */
 const SectionRule = ({
   page,
@@ -137,14 +137,18 @@ const SectionRule = ({
   readonly onRule: (rule: NewRule | undefined) => void;
 }) => {
   const pictures = usePagePictures(page);
+  // The site's build refuses a place or tag no picture on the site has: those come from the
+  // pictures there, a day from every picture going on the page.
+  const onSite = pictures?.filter((p) => refOf(p) !== undefined);
   const [by, setBy] = useState<NewRule["by"]>("day");
-  const values = pictures
-    ? by === "day"
-      ? daysOf(pictures)
-      : by === "place"
-        ? placesOf(pictures)
-        : tagsOf(pictures)
-    : undefined;
+  const values =
+    pictures && onSite
+      ? by === "day"
+        ? daysOf(pictures)
+        : by === "place"
+          ? placesOf(onSite)
+          : tagsOf(onSite)
+      : undefined;
   const taken = new Set(sectionsOf(page).map((s) => String(s.rule?.from ?? "")));
   const start =
     (by === "day" ? values?.find((d) => !taken.has(d.value)) : undefined)?.value ??
