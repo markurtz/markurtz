@@ -74,9 +74,9 @@ export const EntryTable = ({
         <tr>
           <th scope="col">{ENTRY.tableTitle}</th>
           <th scope="col">{ENTRY.tableYears}</th>
-          {columns.map((c) => (
-            <th key={c.id} scope="col">
-              {c.label}
+          {columns.map((c, i) => (
+            <th key={c.id} scope="col" data-col={i}>
+              {ENTRY.columns[c.path.at(-1) ?? ""] ?? c.label}
             </th>
           ))}
           <th scope="col" className="entry-table-mark">
@@ -90,20 +90,27 @@ export const EntryTable = ({
           <tr key={e.folder} aria-current={e.folder === open || undefined}>
             <th scope="row">
               {linksOut && e.page ? (
-                <a className="entry-table-open" href={`${e.address}/`}>
+                <a className="entry-table-open" href={`${e.address}/`} data-entry={e.folder}>
                   <span>{e.title}</span>
                   <Icon name="external" />
                 </a>
               ) : (
-                <button type="button" className="entry-table-open" onClick={() => onOpen(e)}>
+                <button
+                  type="button"
+                  className="entry-table-open"
+                  data-entry={e.folder}
+                  onClick={() => onOpen(e)}
+                >
                   <span>{e.title}</span>
                 </button>
               )}
               {e.draft ? <span className="tag draft">{ENTRY.draft}</span> : null}
             </th>
             <td className="entry-table-years">{yearsOf(e.date, e.until) ?? ""}</td>
-            {columns.map((c) => (
-              <td key={c.id}>{labelWords(c, e.facts[c.path.at(-1) ?? ""])}</td>
+            {columns.map((c, i) => (
+              <td key={c.id} data-col={i}>
+                {labelWords(c, e.facts[c.path.at(-1) ?? ""])}
+              </td>
             ))}
             <td className="entry-table-mark">
               {e.pin ? (

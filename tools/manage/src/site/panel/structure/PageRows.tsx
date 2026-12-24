@@ -35,6 +35,7 @@ import {
 } from "@markurtz/content/rows";
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
 
+import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { Card, Group, Lock, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
@@ -316,6 +317,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
   // A card just moved takes the focus, not the row stepped back from before it moved.
   const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
   const saveNow = savingBy(page, save, saveBy);
+  const dock = useDock();
   const checks = useContext(ChecksContext);
   const fails = (id: string): boolean => checks.some((f) => f.row === id && !f.warn);
   const body = bodyOf(page);
@@ -383,6 +385,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </Card>
@@ -411,6 +414,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </PageRow>
@@ -532,7 +536,8 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
                     {sectionPartsOf().map(({ id, Part }) => (
                       <Part key={id} page={page} n={n} go={go} />
                     ))}
-                    {rows.length > 1 ? (
+                    {rows.length > 1 &&
+                    !(dock !== "panel" && sectionPartsOf().some((p) => p.takes?.(page, n))) ? (
                       <ul className="rows" aria-label={name}>
                         {rows.slice(1).map((i) => row(i, true))}
                       </ul>

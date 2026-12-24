@@ -82,6 +82,12 @@ const live = (row: unknown = ROW) => {
 /** A group's fieldset, by its name. */
 const group = (name: string): HTMLElement => screen.getByRole("group", { name });
 
+/** Picks an action from a group's or thing's menu. */
+const pick = (name: string, action: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: `${name}: more` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: action }));
+};
+
 /** Types into a box and waits out the pause. */
 const type = (box: HTMLElement, words: string): void => {
   fireEvent.change(box, { target: { value: words } });
@@ -157,14 +163,14 @@ describe("a gear row", { tags: ["smoke"] }, () => {
 
   test("moves, takes out and adds things, a thing added unwritten until it has a name", () => {
     const p = live();
-    fireEvent.click(screen.getByRole("button", { name: "Move down: EOS R5" }));
+    pick("EOS R5", "Move down");
     expect(p.save).toHaveBeenLastCalledWith([
       {
         path: ["body", 1, "groups"],
         value: expect.objectContaining({ "Canon bodies": [{ "EOS R8": "Light." }, "EOS R5"] }),
       },
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Remove: EOS 5D" }));
+    pick("EOS 5D", "Remove");
     expect(p.save.mock.lastCall?.[0]).toContainEqual({
       path: ["body", 1, "past"],
       value: undefined,
@@ -187,7 +193,7 @@ describe("a gear row", { tags: ["smoke"] }, () => {
 
   test("moves, renames, takes out and adds groups", () => {
     const p = live();
-    fireEvent.click(screen.getByRole("button", { name: "Move up: Editing" }));
+    pick("Editing", "Move up");
     expect(Object.keys(p.save.mock.lastCall?.[0][0]?.value as object)).toEqual([
       "Editing",
       "Canon bodies",
@@ -197,7 +203,7 @@ describe("a gear row", { tags: ["smoke"] }, () => {
       "Software",
       "Canon bodies",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Remove: Software" }));
+    pick("Software", "Remove");
     expect(p.save).toHaveBeenLastCalledWith([
       {
         path: ["body", 1, "groups"],
@@ -217,17 +223,17 @@ describe("a gear row", { tags: ["smoke"] }, () => {
   test("keeps each group and thing in its own place when one before it is moved or taken out", () => {
     live({ ...ROW, groups: { ...ROW.groups, Prints: ["Canon PRO-1000"] } });
     const prints = group("Prints");
-    fireEvent.click(screen.getByRole("button", { name: "Remove: Canon bodies" }));
+    pick("Canon bodies", "Remove");
     // The file now holds the row without that group, and the panel draws the file's row.
     expect(group("Prints")).toBe(prints);
-    fireEvent.click(screen.getByRole("button", { name: "Move up: Prints" }));
+    pick("Prints", "Move up");
     expect(group("Prints")).toBe(prints);
     expect(prints.isConnected).toBe(true);
     cleanup();
 
     live();
     const kept = screen.getByDisplayValue("EOS R8").closest("li");
-    fireEvent.click(screen.getByRole("button", { name: "Remove: EOS R5" }));
+    pick("EOS R5", "Remove");
     expect(screen.getByDisplayValue("EOS R8").closest("li")).toBe(kept);
   });
 

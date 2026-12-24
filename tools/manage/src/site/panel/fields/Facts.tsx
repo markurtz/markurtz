@@ -12,7 +12,8 @@
 
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
-import { readSite, type Site } from "@markurtz/content/site";
+import type { Site } from "@markurtz/content/site";
+import { siteWithOrgs } from "./orgs.ts";
 import { type PageLink, readNames, readPages, readSettings, stagePicture } from "../api.ts";
 import { Group } from "../kit/parts.tsx";
 import type { EditorProps } from "../registry.ts";
@@ -37,7 +38,8 @@ const useFormData = (): FormData => {
     void (async () => {
       try {
         const [file, pages, names] = await Promise.all([readSettings(), readPages(), readNames()]);
-        if (live) setData({ site: readSite(file.raw), pages, names });
+        const site = await siteWithOrgs(file.raw);
+        if (live) setData({ site, pages, names });
       } catch (e) {
         if (live) setData({ error: e instanceof Error ? e.message : String(e) });
       }

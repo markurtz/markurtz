@@ -190,6 +190,8 @@ export interface SectionMetaProps extends SectionPartProps {
  */
 export type SectionPart = Placed<SectionPartProps> & {
   readonly Meta?: ComponentType<SectionMetaProps>;
+  /** Whether the part draws the section's rows itself at Wide and Full, in place of its list. */
+  readonly takes?: (page: PageView, n: number) => boolean;
 };
 const sectionParts = partsOf<SectionPartProps>() as {
   add: (part: SectionPart) => void;
