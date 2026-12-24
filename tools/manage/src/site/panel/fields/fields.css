@@ -386,37 +386,84 @@ table.weights td:last-child {
   text-align: end;
 }
 
-/* A Toolkit thing: its name over why, with its tools beside both. */
+/* A Toolkit thing: its name and why on one line where there's room, its menu beside them. */
 .item.thing {
   grid-template-areas:
     "name tools"
     "why tools"
     "note note";
   grid-template-columns: minmax(0, 1fr) auto;
-  padding-bottom: var(--space-2);
+  gap: 4px var(--space-1);
+  padding: 4px 0;
   border-bottom: 1px solid var(--color-line);
 }
 
-.item.thing > input:first-child {
+.items.things {
+  gap: 0;
+}
+
+.item.thing > .thing-name {
   grid-area: name;
 }
 
-.item.thing > input:nth-child(2) {
+.item.thing > .thing-why {
   grid-area: why;
 }
 
-.item.thing > .item-tools {
+.item.thing > .k-menu {
   grid-area: tools;
   align-self: start;
 }
 
 .item.thing > .item-note {
   grid-area: note;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+@container screen (min-width: 560px) {
+  .item.thing {
+    grid-template-areas:
+      "name why tools"
+      "note note note";
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  }
 }
 
 .gear-groups {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+.gear-form .item input {
+  min-height: 32px;
+  padding: 4px var(--space-2);
+  font-size: 0.875rem;
+}
+
+.gear-form .thing-why:placeholder-shown {
+  border-style: dashed;
+}
+
+.gear-form fieldset.field.group {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.gear-form .group-head {
+  align-items: end;
+}
+
+.gear-form .group-head .field {
+  gap: 2px;
+}
+
+.gear-form .field-head .sub-title {
+  margin: 0;
+}
+
+.field-switch .k-tip {
+  margin-inline-start: var(--space-1);
 }
 
 /* One picture: its number in the page's own media, and the place a picture is dropped. */
@@ -1058,4 +1105,61 @@ fieldset.field > legend .k-tip,
   margin: 0;
   color: var(--k-muted);
   font-size: var(--text-sm);
+}
+
+/* A Toolkit group: its name is its heading, typed in place; its legend and label are for readers. */
+.gear-form fieldset.field.group > legend,
+.gear-form .group-head label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gear-form .group-head input {
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.gear-form .group-head input:hover,
+.gear-form .group-head input:focus {
+  border-color: var(--color-line-strong);
+}
+
+.gear-form .add {
+  justify-self: start;
+  min-height: 28px;
+  padding: 2px var(--space-2);
+  font-size: 0.8125rem;
+  border-style: none;
+}
+
+/* A section of Toolkit gear past Panel: one table, its counts to the right. */
+.gear-table-box {
+  margin-top: var(--space-1);
+}
+
+.gear-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.gear-table .gear-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gear-table {
+  table-layout: fixed;
+}
+
+.gear-table thead th:first-child {
+  width: 12rem;
+}
+
+.gear-table thead th.num {
+  width: 7.5rem;
 }
