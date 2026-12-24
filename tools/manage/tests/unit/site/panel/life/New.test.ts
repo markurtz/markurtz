@@ -156,6 +156,8 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
     expect(await screen.findByText("a page needs a title")).toBeTruthy();
     expect(title.getAttribute("aria-invalid")).toBe("true");
+    // The focus goes to the first problem, so a refusal is never silent.
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(screen.getByLabelText(keyWords("course")).getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("group", { name: keyWords("tags") }).getAttribute("aria-invalid")).toBe(
       "true",
@@ -171,6 +173,8 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: disk full`),
     );
+    // With no field to blame, the words at the foot take the focus.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
     expect(went).toEqual([]);
   });
 });

@@ -28,6 +28,7 @@ import type { EditorProps } from "../registry.ts";
 import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
+import { useUnsaved } from "../unsaved.ts";
 import { FIELD_WORDS, neededWords, noFileWords, noPictureWords } from "./words.ts";
 
 /** What a form reads once: the settings, every page, and the names other pages keep. */
@@ -232,6 +233,8 @@ export const FactsForm = ({
     () => [...held.values()].reduce((d, h) => withValue(d, h.path, h.written), doc),
     [doc, held],
   );
+  // A value the site would refuse isn't written: the foot says so too.
+  useUnsaved([...held.values()].filter((h) => h.refused).length);
   const errors = useMemo(() => {
     const found = checkFacts(kindNamed(kind), site, checked);
     for (const spec of fields) {
@@ -316,11 +319,9 @@ export const FactsForm = ({
   };
 
   return (
-    <form
-      className={groups ? "fields facts-form" : "fields"}
-      onSubmit={(e) => e.preventDefault()}
-      noValidate
-    >
+    // Not a form element: each field writes as it changes, and a group's own parts (such as an
+    // entry's Duplicate) are forms of their own, which a form can't hold.
+    <div className={groups ? "fields facts-form" : "fields"}>
       {/* A rule broken in the file is said at the top; one a change would break, at that field. */}
       {errors.get("") && ![...held.values()].some((h) => h.whole) ? (
         <p className="field-error" role="alert">
@@ -340,7 +341,7 @@ export const FactsForm = ({
             );
           })
         : fields.map(field)}
-    </form>
+    </div>
   );
 };
 

@@ -25,6 +25,7 @@ export const WORDS = {
   loading: "Reading the page…",
   saving: "Saving…",
   saved: "Saved",
+  unsaved: (n: number): string => (n === 1 ? "1 field not saved" : `${n} fields not saved`),
   failed: "Couldn't save",
   clash:
     "The file changed outside the Site manager. Your words are kept here; type again to save them over it.",
