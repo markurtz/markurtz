@@ -311,9 +311,22 @@ export interface PageRowsProps {
   readonly saveBy?: (make: MakeEdits) => void;
   /** The row open beside this list, at Full: marked as the one shown. */
   readonly open?: string;
+  /** What Top shows above its rows, on a page whose details live elsewhere: a client gallery's. */
+  readonly topFirst?: ReactNode;
+  /** What sits between Top and Body: a client gallery's Links. */
+  readonly between?: ReactNode;
 }
 
-export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: PageRowsProps) => {
+export const PageRows = ({
+  page,
+  cameFrom: stepped,
+  go,
+  save,
+  saveBy,
+  open,
+  topFirst,
+  between,
+}: PageRowsProps) => {
   // A card just moved takes the focus, not the row stepped back from before it moved.
   const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
   const saveNow = savingBy(page, save, saveBy);
@@ -420,8 +433,9 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
 
   return (
     <section className="page-rows" aria-label={WORDS.rows}>
-      {top.length ? (
+      {top.length || topFirst ? (
         <Group label={STRUCTURE.top}>
+          {topFirst}
           <ul className="rows" aria-label={STRUCTURE.top}>
             {top.map((r) => (
               <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
@@ -441,6 +455,7 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
           </ul>
         </Group>
       ) : null}
+      {between}
       {byBody.size || cooks.length || kind ? (
         <Group label={STRUCTURE.body}>
           <div

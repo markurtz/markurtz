@@ -463,6 +463,8 @@ export const CLIENT_WORDS = {
   revoked: "Revoked.",
   onDev: "(On the dev bucket.)",
   newLink: "New link",
+  addLink: "Add a link",
+  cancel: "Cancel",
   allowDownloads: "Let the client download the originals",
   days: "Days it works",
   noEnd: "No end",

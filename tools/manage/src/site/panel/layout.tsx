@@ -13,7 +13,15 @@
  * @module
  */
 
-import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { allLevels } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../app/albums/types.ts";
 import type { GalleryLayout, Need } from "../clients/layout.ts";
@@ -192,18 +200,33 @@ const RowScreen = (props: EditorProps) => {
   return editor ? createElement(editor, props) : <p className="quiet">{WORDS.noFields}</p>;
 };
 
+/** What a gallery's own screen draws around its page. */
+export interface Around {
+  readonly head: ReactNode;
+  readonly topFirst?: ReactNode;
+  readonly between?: ReactNode;
+  readonly after?: ReactNode;
+}
+
 /** A gallery's Page screen. */
 export const GalleryPage = ({
   path,
   title,
   first,
   onBack,
+  around,
 }: {
   readonly path: string;
   readonly title: string;
   /** The page as read, to start from. */
   readonly first: GalleryLayout;
   readonly onBack: () => void;
+  /**
+   * The gallery's own screen around the page: its head in place of Back and the heading, its
+   * details in Top, its Links between Top and Body, and what follows. Without it, the page is a
+   * screen of its own.
+   */
+  readonly around?: Around;
 }) => {
   const [layout, setLayout] = useState(first);
   const [at, setAt] = useState<At>({ name: "rows" });
@@ -251,11 +274,11 @@ export const GalleryPage = ({
   const ready = page !== undefined && !layout.converting;
 
   return (
-    <section className="cl-one" aria-label={W.layoutOf(title)}>
+    <section className="cl-one" aria-label={around ? W.galleryOf(title) : W.layoutOf(title)}>
       {row && page ? (
         <>
           <button type="button" className="action" onClick={() => go({ name: "page" })}>
-            {W.backToPage}
+            {around ? W.backTo(title) : W.backToPage}
           </button>
           <Head key={row.id} text={rowWords(row).name} />
           <RowScreen
@@ -277,16 +300,22 @@ export const GalleryPage = ({
         </>
       ) : (
         <>
-          <button type="button" className="action" onClick={onBack}>
-            {W.backTo(title)}
-          </button>
-          {at.name === "rows" && at.from !== undefined ? (
-            <h3 className="live-head">{W.layoutOf(title)}</h3>
+          {around ? (
+            around.head
           ) : (
-            // Once Convert or Discard takes its question away, the focus goes back to the heading.
-            <Head key={layout.converting ? "converting" : "ready"} text={W.layoutOf(title)} />
+            <>
+              <button type="button" className="action" onClick={onBack}>
+                {W.backTo(title)}
+              </button>
+              {at.name === "rows" && at.from !== undefined ? (
+                <h3 className="live-head">{W.layoutOf(title)}</h3>
+              ) : (
+                // Once Convert or Discard takes its question away, the focus goes back to the heading.
+                <Head key={layout.converting ? "converting" : "ready"} text={W.layoutOf(title)} />
+              )}
+              <p className="quiet">{W.layoutHelp}</p>
+            </>
           )}
-          <p className="quiet">{W.layoutHelp}</p>
           {layout.problems ? <p role="alert">{W.unreadable(layout.problems.join("; "))}</p> : null}
           {layout.folder === undefined ? <p className="quiet">{W.attachLayout}</p> : null}
           {layout.folder !== undefined && !layout.here ? (
@@ -315,11 +344,20 @@ export const GalleryPage = ({
                 cameFrom={at.name === "rows" ? at.from : undefined}
                 go={go}
                 save={save}
+                topFirst={around?.topFirst}
+                between={around?.between}
               />
               <Unmatched path={path} needs={layout.needs ?? []} stamp={layout.stamp} />
             </>
-          ) : null}
+          ) : (
+            // Until its page can be laid out, the gallery still shows its details and Links.
+            <>
+              {around?.topFirst}
+              {around?.between}
+            </>
+          )}
           {layout.kept?.length ? <p className="field-help">{W.kept(layout.kept)}</p> : null}
+          {around?.after}
         </>
       )}
       {said ? (
