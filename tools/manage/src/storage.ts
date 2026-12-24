@@ -451,7 +451,7 @@ export const r2Storage = (o: R2Options): Storage => {
       await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
       return true;
     },
-    list: async (prefix = "") => (await listed(prefix)).map((o) => o.key),
+    list: async (prefix = "") => (await listed(prefix)).map((object) => object.key),
     listAged: listed,
     async delete(key) {
       // S3 answers 204 whether or not the file was there.
