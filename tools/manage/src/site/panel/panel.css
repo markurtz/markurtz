@@ -691,12 +691,16 @@ label.chip:has(input:checked) {
 }
 
 label.chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
 }
 
+/* The chip's own box holds its hidden input, so it never reaches past the chip. */
 label.chip input {
   position: absolute;
+  inset: 0;
+  margin: 0;
   opacity: 0;
   pointer-events: none;
 }
