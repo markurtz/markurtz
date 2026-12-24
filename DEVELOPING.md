@@ -269,17 +269,17 @@ Tags are never required: a gallery with none is one part, and a filter with noth
 
 Every photo in the folder goes unless the run or the folder's settings give a rule, as for an album. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up for download and the zip with its pixels as they are and its other metadata cleared, so no GPS, serial number or owner goes; a photo also gets its Share and Screen JPEGs, and its print file when it has one (the Site manager's README has the details).
 
-| In the panel         | What it does                                                                                                                                                                                         |
-| :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Photos, then Send    | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| Links, then New link | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
-| Links                | Every client link, live or not, and the shares each has made                                                                                                                                         |
-| Revoke               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
-| Delete               | Deletes its files and revokes its links, once its address is typed out                                                                                                                               |
+| In the panel         | What it does                                                                                                                                                                                                        |
+| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Photos, then Send    | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, makes the Share and Screen zips for "Download all" and writes `gallery.json` |
+| Links, then New link | A new client link: it can download originals and the zips or not, end after some days, and carry a note saying what it is for                                                                                       |
+| Links                | Every client link, live or not, and the shares each has made                                                                                                                                                        |
+| Revoke               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                                              |
+| Delete               | Deletes its files and revokes its links, once its address is typed out                                                                                                                                              |
 
 A gallery is named by its page path, `studio/clients/<name>`. With Writes go to set to Dev in Settings, each of them works on the dev bucket and secret instead, for sample galleries only.
 
-A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo. So does a gallery whose folder no longer has every photo.
+A zip over 4.9 GB is too big for one upload, so a gallery that large has no such zip, and "Download all" downloads photo by photo, as Share or Screen. So does a gallery whose folder no longer has every photo.
 
 ### Check the whole flow on dev
 

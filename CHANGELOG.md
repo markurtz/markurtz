@@ -18,8 +18,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - client galleries built from Lightroom Who, What and Scene keywords (#120)
 - markurtz.com sends no mail and says so (null SPF, DMARC reject)
 - `content:` pull requests, for changes to content alone: they run CI at smoke, report whether they go live on merge, never bump the version, and each release's notes list them under Content; `CONTENT_DEPLOYS=off` pauses content
-- HDR photos: Lightroom's gain-map JPEG exports get HDR copies, shown in HDR on HDR screens in the photo viewer, on a photo's own page, at the top of posts and Lab projects, and in client galleries; cards, grids and link previews stay SDR.
-- export formats for each use: site copies in sRGB or Display P3 (wider profiles become Display P3), sRGB link previews, and a 16-bit TIFF beside an export as its print file. Client gallery photos download as Share, Screen or Print
+- HDR photos: Lightroom's gain-map JPEG exports get HDR copies, shown in HDR on HDR screens in the photo viewer and on a photo's own page (with the screen's full headroom, in either theme), in album grids and at the top of posts and Lab projects (kept near the page's white), and in client galleries; cards, rows, lists and link previews stay SDR.
+- export formats for each use: site copies in sRGB or Display P3 (wider profiles become Display P3), sRGB link previews, and a 16-bit TIFF beside an export as its print file. Client gallery photos download as Share, Screen or Print, one at a time or as a selection, and a whole gallery as its Share or Screen zip; an HDR photo's Share and Screen JPEGs keep its gain map
 - personal-use terms for client photos, on a page beside the client portal that each gallery links to; every file a client gets carries the terms and its copyright mark
 - the footer's license line names what each page holds: code and writing everywhere, and photos, films or YouTube thumbnails only where a page shows them
 - schools list what was made there, and a closed project with no link shows Not public
