@@ -25,8 +25,8 @@ import { TypingContext, useTyped } from "../fields/typed.tsx";
 import { importRecipe, tokens, unweighed } from "./cooklang.ts";
 import { COOK_WORDS } from "./words.ts";
 
-/** The text, colored by part, behind the textarea that holds it. */
-const Colors = ({ text }: { readonly text: string }) => (
+/** The text, colored by part, behind the textarea that holds it (and on the recipe's card). */
+export const Colors = ({ text }: { readonly text: string }) => (
   <pre className="cook-colors" aria-hidden="true">
     {tokens(text).map((t, n) =>
       t.part === "plain" ? (

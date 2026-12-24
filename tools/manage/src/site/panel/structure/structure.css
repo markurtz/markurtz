@@ -230,44 +230,6 @@ label.switch input {
   justify-self: end;
 }
 
-.entries {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0 0 var(--space-2) var(--space-6);
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--color-line);
-}
-
-.entries-head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.entries-head .quiet {
-  font-size: var(--text-sm);
-}
-
-.entry-rows .row {
-  color: inherit;
-  text-decoration: none;
-}
-
-.pick-rows .row-line {
-  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
-}
-
-.pick-name {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 0;
-  padding: var(--space-2) 0;
-  overflow-wrap: anywhere;
-}
-
 .door-words {
   margin: 0 0 var(--space-2) var(--space-6);
 }
@@ -287,58 +249,4 @@ label.switch input {
 .row-summary {
   margin: 0;
   font-weight: 600;
-}
-
-.table-box {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.table-scroll {
-  max-height: 60vh;
-  overflow: auto;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-}
-
-.entries-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.entries-table th,
-.entries-table td {
-  padding: var(--space-1) var(--space-2);
-  text-align: start;
-  vertical-align: middle;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.entries-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  font-family: var(--font-mono);
-  font-weight: 600;
-  background: var(--color-surface-raised);
-}
-
-.entries-table tbody th {
-  font-weight: 400;
-}
-
-.entries-table input[type="text"],
-.entries-table select {
-  width: 100%;
-  min-width: 6em;
-  min-height: 28px;
-  font: inherit;
-}
-
-.cell-title {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 14em;
 }

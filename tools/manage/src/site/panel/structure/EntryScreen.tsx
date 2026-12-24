@@ -2,78 +2,260 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A card-only entry's screen, from its row on a list page: its title as the screen's heading, its
- * title and summary (the card's words), then its facts, read and written by its own address.
+ * An entry's screen, from its row or its line of the table on a list page, in the order its card
+ * reads: a preview of its card as the site draws it, then Card (title, year, summary, pinned),
+ * Details (the kind's own facts, a short choice as a segmented control), Files (PDFs, slides and
+ * links) and Page settings (tags, draft, where it is used, rename, duplicate, delete). Every edit is
+ * written to the entry's own page.yaml at once, one after another.
  *
  * @module
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Edit, type PageView, readPage, writePage } from "../api.ts";
-import { Details } from "../Details.tsx";
-import { EntryFacts } from "../fields/EntryFacts.tsx";
-import type { Typing } from "../state.ts";
-import { STRUCTURE } from "./words.ts";
+import { type ReactNode, useContext, useId, useLayoutEffect, useRef } from "react";
+import type { PageView } from "../api.ts";
+import { EntryFacts, EntrySave } from "../fields/EntryFacts.tsx";
+import { type FieldSpec, valueAt } from "../fields/spec.ts";
+import { Typed } from "../fields/typed.tsx";
+import { Tip } from "../kit/parts.tsx";
+import { detailsPartsOf } from "../registry.ts";
+import type { Screen, Typing } from "../state.ts";
+import { ENTRY } from "./entry-words.ts";
+import { isShort, yearsOf } from "./Table.tsx";
 
+/** The words of a fact on the card: a label's own words, else the value as written. */
+const wordsOf = (spec: FieldSpec, value: unknown): string | undefined => {
+  if (value === undefined || value === "" || value === false) return undefined;
+  if (spec.type === "switch") return value === true ? spec.label : undefined;
+  const text = String(value);
+  return spec.choices?.find((c) => c.value === text)?.words ?? text;
+};
+
+/**
+ * The line over an entry's title on its card: its short facts (one of a few labels, or a
+ * switch that is on), in the kind's order, then its years.
+ */
+export const metaOf = (
+  doc: Readonly<Record<string, unknown>>,
+  fields: readonly FieldSpec[],
+): string[] => [
+  ...fields
+    .filter((f) => isShort(f) || f.type === "switch")
+    .flatMap((f) => wordsOf(f, valueAt(doc, f.path)) ?? []),
+  ...[yearsOf(doc["date"], doc["until"])].filter((y) => y !== undefined),
+];
+
+/** The entry's card, as the site's list draws it: its short facts, title and summary. */
+export const CardPreview = ({
+  page,
+  fields,
+  heading,
+}: {
+  readonly page: PageView;
+  readonly fields: readonly FieldSpec[];
+  /** Its title is the screen's heading, which takes the focus as it is drawn. */
+  readonly heading?: boolean | undefined;
+}) => {
+  const meta = metaOf(page.doc, fields);
+  const ref = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (heading) ref.current?.focus({ preventScroll: true });
+  }, [heading]);
+  return (
+    <figure className="entry-card" aria-label={ENTRY.preview}>
+      {meta.length > 0 ? (
+        <p className="entry-card-meta">
+          {meta.map((m, i) => (
+            // A fact's words may repeat (two labels saying Python): its place keeps it apart.
+            // oxlint-disable-next-line react/no-array-index-key -- read only, never reordered
+            <span key={`${i}-${m}`}>{m}</span>
+          ))}
+        </p>
+      ) : null}
+      {heading ? (
+        <h2 className="entry-card-title screen-title" tabIndex={-1} ref={ref}>
+          {page.title}
+        </h2>
+      ) : (
+        <b className="entry-card-title">{page.title}</b>
+      )}
+      {page.summary ? <span className="entry-card-summary">{page.summary}</span> : null}
+      {page.doc["pin"] === true ? (
+        <span className="entry-card-pin" title={ENTRY.pinned}>
+          <Tip icon="star" text={ENTRY.pinned} />
+        </span>
+      ) : null}
+    </figure>
+  );
+};
+
+/** A word field of the card (its title or summary), written as typing pauses. */
+const CardWords = ({
+  name,
+  label,
+  value,
+  rows,
+  tip,
+}: {
+  readonly name: "title" | "summary";
+  readonly label: string;
+  readonly value: string;
+  readonly rows?: number;
+  readonly tip?: string;
+}) => {
+  const id = useId();
+  const save = useContext(EntrySave);
+  return (
+    <div className="field k-span">
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {tip ? <Tip text={tip} /> : null}
+      </div>
+      <Typed
+        id={id}
+        field={name}
+        value={value}
+        rows={rows}
+        {...(tip && { "aria-description": tip })}
+        commit={(words) => {
+          // A title can't be empty; a summary left empty is taken out.
+          if (name === "title" && !words.trim()) return;
+          save([{ path: [name], value: words.trim() || undefined }]);
+        }}
+      />
+    </div>
+  );
+};
+
+/** The entry's pin, as a switch: a pinned entry lists first. */
+const Pinned = ({ on }: { readonly on: boolean }) => {
+  const id = useId();
+  const save = useContext(EntrySave);
+  return (
+    <div className="field field-switch">
+      <label htmlFor={id}>
+        <input
+          id={id}
+          type="checkbox"
+          role="switch"
+          checked={on}
+          aria-checked={on}
+          onChange={(e) => save([{ path: ["pin"], value: e.target.checked || undefined }])}
+        />
+        {ENTRY.pinned}
+      </label>
+      <Tip text={ENTRY.pinnedTip} />
+    </div>
+  );
+};
+
+/** An entry's page settings past its tags: Draft, where it is used, rename, duplicate, delete. */
+const Settings = ({
+  page,
+  typing,
+  onTyping,
+  go,
+}: {
+  readonly page: PageView;
+  readonly typing: Typing | undefined;
+  readonly onTyping: (typing: Typing | undefined) => void;
+  readonly go?: ((screen: Screen) => void) | undefined;
+}) => {
+  const save = useContext(EntrySave);
+  const props = {
+    page,
+    row: { id: "details", kind: "details" as const, text: page.title },
+    save,
+    typing,
+    onTyping,
+    go: go ?? (() => undefined),
+  };
+  return (
+    <div className="entry-settings">
+      {detailsPartsOf().map(({ id, Part }) => (
+        <Part key={id} {...props} />
+      ))}
+    </div>
+  );
+};
+
+/**
+ * An entry's form, laid out as its card reads, for any entry by its folder's address: the screen
+ * of a card-only entry, and the open entry beside the table at the Full width.
+ */
+export const EntryForm = ({
+  address,
+  typing,
+  onTyping,
+  go,
+  heading,
+  fallback,
+}: {
+  readonly address: string;
+  readonly typing: Typing | undefined;
+  readonly onTyping: (typing: Typing | undefined) => void;
+  readonly go?: ((screen: Screen) => void) | undefined;
+  /** The entry's title is the screen's heading. */
+  readonly heading?: boolean;
+  /** What shows until the entry is read, or when it can't be. */
+  readonly fallback?: ReactNode;
+}) => (
+  <EntryFacts
+    address={address}
+    fallback={fallback}
+    typing={typing}
+    onTyping={onTyping}
+    layout={(page, fields) => {
+      return {
+        before: <CardPreview page={page} fields={fields} heading={heading} />,
+        groups: [
+          {
+            id: "card",
+            label: ENTRY.card,
+            before: (
+              <div className="k-cols">
+                <CardWords name="title" label={ENTRY.title} value={page.title} />
+                <CardWords
+                  name="summary"
+                  label={ENTRY.summary}
+                  value={page.summary}
+                  rows={2}
+                  tip={ENTRY.summaryTip}
+                />
+              </div>
+            ),
+            after: <Pinned on={page.doc["pin"] === true} />,
+          },
+          { id: "details", label: ENTRY.details },
+          { id: "files", label: ENTRY.files },
+          {
+            id: "settings",
+            label: ENTRY.settings,
+            after: <Settings page={page} typing={typing} onTyping={onTyping} go={go} />,
+          },
+        ],
+      };
+    }}
+  />
+);
+
+/** A card-only entry's screen, by its folder: its card's preview, then its form. */
 export const EntryScreen = ({
   folder,
   typing,
   onTyping,
+  go,
 }: {
   readonly folder: string;
   readonly typing: Typing | undefined;
   readonly onTyping: (typing: Typing | undefined) => void;
-}) => {
-  const address = `/${folder}/`;
-  const [page, setPage] = useState<PageView>();
-  const [title, setTitle] = useState<string>();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    let live = true;
-    void readPage(address)
-      .then((p) => {
-        if (live) setTitle(p.file ? p.title : folder);
-        if (live && p.file) setPage(p);
-        return undefined;
-      })
-      .catch(() => live && setTitle(folder));
-    return () => {
-      live = false;
-    };
-  }, [address, folder]);
-  /**
-   * Writes the title or summary. Its facts are written beside it, by the same file: a write that
-   * finds the file changed reads it again and goes once more, since a title or summary is a whole
-   * value, not a change to one.
-   */
-  const save = (edits: readonly Edit[]): void => {
-    const send = async (stamp: string, again: boolean): Promise<void> => {
-      const wrote = await writePage(address, stamp, edits);
-      if (wrote.ok) setPage(wrote.page);
-      else if (wrote.clash && again && wrote.page.file) await send(wrote.page.stamp, false);
-    };
-    // The form shows once the page is read.
-    void send((page as PageView).stamp, true).catch(() => undefined);
-  };
-  // The screen's heading takes the focus as it is drawn, as every screen's does.
-  useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, []);
-  return (
-    <>
-      <h2 className="screen-title" tabIndex={-1} ref={heading}>
-        {title ?? STRUCTURE.entryFacts}
-      </h2>
-      {page ? (
-        <Details
-          page={page}
-          row={{ id: "details", kind: "details", text: page.title }}
-          save={save}
-          typing={typing}
-          onTyping={onTyping}
-        />
-      ) : null}
-      <EntryFacts address={address} typing={typing} onTyping={onTyping} />
-    </>
-  );
-};
+  readonly go?: ((screen: Screen) => void) | undefined;
+}) => (
+  <EntryForm
+    address={`/${folder}/`}
+    typing={typing}
+    onTyping={onTyping}
+    go={go}
+    heading
+    fallback={<h2 className="screen-title">{folder}</h2>}
+  />
+);

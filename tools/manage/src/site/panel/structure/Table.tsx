@@ -2,193 +2,120 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A list page's entries as a table, for edits across many at once: each entry a row with its
- * title, date, draft and pin, and the kind's labels as menus. Each edit writes that entry's own
- * page.yaml at once, one after another, and the table reads the entries again. It opens the panel
- * to its wide size, and gives it back as it goes.
+ * A list page's entries as a table, at the Wide and Full widths: each entry a line with its title,
+ * its years, the kind's labels as columns and its pin. A line opens its entry: its own screen, or
+ * at Full its form beside the table. The table reads; the entry's form writes.
  *
  * @module
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { kindNamed } from "@markurtz/content/kinds";
-import { readSite, type Site } from "@markurtz/content/site";
-import { type Edit, readSettings, writePage } from "../api.ts";
-import { type FieldSpec, specsOf, valueAt } from "../fields/spec.ts";
-import { Typed } from "../fields/typed.tsx";
-import type { Screen } from "../state.ts";
+import type { Kind } from "@markurtz/content/kinds";
+import type { Site } from "@markurtz/content/site";
+import { type FieldSpec, specsOf } from "../fields/spec.ts";
+import { Icon } from "../kit/icons.tsx";
 import type { Entry } from "./api.ts";
-import { entryRow, Marks, useEntries } from "./EntryList.tsx";
-import { STRUCTURE } from "./words.ts";
+import { ENTRY } from "./entry-words.ts";
 
-/** The kind's facts a table shows as columns: its labels, at most four. */
-export const columnsOf = (kind: string, site: Site): FieldSpec[] =>
-  specsOf(kindNamed(kind), site)
-    .filter((s) => s.type === "label" && s.choices && s.choices.length > 0)
+/**
+ * Whether a fact reads well as a few words on a line: a label or a choice with words of its own.
+ * Organizations are left out: their names are kept with my roles, not in site.yaml.
+ */
+export const isShort = (s: FieldSpec): boolean =>
+  (s.type === "label" || s.type === "choice") &&
+  (s.choices?.length ?? 0) > 0 &&
+  s.labels !== "orgs";
+
+/** The kind's facts a table shows as columns: its labels, at most four, the needed ones first. */
+export const columnsOf = (kind: Kind, site: Site): FieldSpec[] =>
+  specsOf(kind, site)
+    .filter(isShort)
+    .toSorted((a, b) => Number(b.required) - Number(a.required))
     .slice(0, 4);
 
-/** An entry's document, as the column specs read it: its shared keys and its facts. */
-const shortOf = (e: Entry): Record<string, unknown> => ({
-  title: e.title,
-  ...(e.date !== undefined && { date: e.date }),
-  facts: e.facts,
-});
+/** A date's year, as written: its first four figures. */
+const year = (v: unknown): string | undefined =>
+  v === undefined || v === "" ? undefined : String(v).slice(0, 4);
 
-export const Table = ({
-  kinds,
-  where,
-  go,
-}: {
-  readonly kinds: readonly string[];
-  readonly where?: Readonly<Record<string, unknown>> | undefined;
-  readonly go?: ((screen: Screen) => void) | undefined;
-}) => {
-  const { entries, failed, read } = useEntries(kinds, where);
-  const [site, setSite] = useState<Site>();
-  const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    let live = true;
-    void readSettings()
-      .then((s) => live && setSite(readSite(s.raw)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  const columns = useMemo(() => (site && kinds[0] ? columnsOf(kinds[0], site) : []), [site, kinds]);
-  // Writes go one after another, each over the version the last read gave.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const write = (entry: Entry, edits: readonly Edit[]): void => {
-    queue.current = queue.current.then(async () => {
-      const wrote = await writePage(`${entry.address}/`, entry.stamp, edits).catch(
-        (e: unknown) => ({ ok: false as const, clash: false as const, message: String(e) }),
-      );
-      if (!wrote.ok) setProblem(wrote.clash ? STRUCTURE.tableClash : wrote.message);
-      else setProblem(undefined);
-      return read();
-    });
-  };
-  if (failed) return <p className="quiet">{`${STRUCTURE.unreadEntries}: ${failed}`}</p>;
-  if (!entries) return <p className="quiet">{STRUCTURE.loadingEntries}</p>;
-  return (
-    <div className="table-box">
-      <p className="field-help">{STRUCTURE.tableHelp}</p>
-      {problem ? (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      ) : null}
-      <div className="table-scroll">
-        <table className="entries-table">
-          <thead>
-            <tr>
-              <th scope="col">{STRUCTURE.tableTitle}</th>
-              <th scope="col">{STRUCTURE.tableDate}</th>
-              {columns.map((c) => (
-                <th key={c.id} scope="col">
-                  {c.label}
-                </th>
-              ))}
-              <th scope="col">{STRUCTURE.tablePin}</th>
-              <th scope="col">{STRUCTURE.tableDraft}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.entries.map((e) => (
-              <tr key={e.folder}>
-                <th scope="row">
-                  <span className="cell-title">
-                    <Typed
-                      field={`title-${e.folder}`}
-                      aria-label={`${STRUCTURE.tableTitle}: ${e.title}`}
-                      value={e.title}
-                      commit={(w) => w.trim() && write(e, [{ path: ["title"], value: w.trim() }])}
-                    />
-                    {e.page ? (
-                      <a
-                        href={`${e.address}/`}
-                        className="tool small"
-                        aria-label={STRUCTURE.openPage(e.title)}
-                      >
-                        ↗
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        className="tool small"
-                        aria-label={`${STRUCTURE.entryFacts}: ${e.title}`}
-                        onClick={() => go?.({ name: "row", row: entryRow(e.folder) })}
-                      >
-                        ›
-                      </button>
-                    )}
-                    <Marks entry={e} />
-                  </span>
-                </th>
-                <td>
-                  <Typed
-                    field={`date-${e.folder}`}
-                    aria-label={`${STRUCTURE.tableDate}: ${e.title}`}
-                    size={10}
-                    value={e.date ?? ""}
-                    commit={(w) =>
-                      write(e, [
-                        {
-                          path: ["date"],
-                          value: /^\d{4}$/.test(w.trim())
-                            ? Number(w.trim())
-                            : w.trim() || undefined,
-                        },
-                      ])
-                    }
-                  />
-                </td>
-                {columns.map((c) => {
-                  const now = valueAt(shortOf(e), c.path);
-                  return (
-                    <td key={c.id}>
-                      <select
-                        aria-label={`${c.label}: ${e.title}`}
-                        value={typeof now === "string" ? now : ""}
-                        onChange={(ev) =>
-                          write(e, [{ path: c.path, value: ev.target.value || undefined }])
-                        }
-                      >
-                        {c.required ? null : <option value="">—</option>}
-                        {(c.choices ?? []).map((ch) => (
-                          <option key={ch.value} value={ch.value}>
-                            {ch.words}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  );
-                })}
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`${STRUCTURE.tablePin}: ${e.title}`}
-                    checked={e.pin === true}
-                    onChange={(ev) =>
-                      write(e, [{ path: ["pin"], value: ev.target.checked || undefined }])
-                    }
-                  />
-                </td>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`${STRUCTURE.tableDraft}: ${e.title}`}
-                    checked={e.draft === true}
-                    onChange={(ev) =>
-                      write(e, [{ path: ["draft"], value: ev.target.checked || undefined }])
-                    }
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
+/** The years an entry's card shows: one year, or a span's "2019 to 2022". */
+export const yearsOf = (date: unknown, until: unknown): string | undefined => {
+  const from = year(date);
+  const to = year(until);
+  if (!from) return undefined;
+  return to && to !== from ? ENTRY.span(from, to) : from;
 };
+
+/** A label's words for a value: its words in site.yaml, else the value as written. */
+export const labelWords = (spec: FieldSpec, value: unknown): string =>
+  value === undefined || value === ""
+    ? ""
+    : (spec.choices?.find((c) => c.value === String(value))?.words ?? String(value));
+
+export const EntryTable = ({
+  entries,
+  columns,
+  open,
+  onOpen,
+  label,
+  linksOut,
+}: {
+  readonly entries: readonly Entry[];
+  readonly columns: readonly FieldSpec[];
+  /** The entry open beside the table, marked. */
+  readonly open?: string | undefined;
+  readonly onOpen: (entry: Entry) => void;
+  /** What the table lists, for a screen reader. */
+  readonly label: string;
+  /** An entry with a page of its own is a link the site goes to, not a line that opens. */
+  readonly linksOut?: boolean;
+}) => (
+  <div className="entry-table-box">
+    <table className="entry-table" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">{ENTRY.tableTitle}</th>
+          <th scope="col">{ENTRY.tableYears}</th>
+          {columns.map((c) => (
+            <th key={c.id} scope="col">
+              {c.label}
+            </th>
+          ))}
+          <th scope="col" className="entry-table-mark">
+            <Icon name="star" />
+            <span className="vh">{ENTRY.pinned}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((e) => (
+          <tr key={e.folder} aria-current={e.folder === open || undefined}>
+            <th scope="row">
+              {linksOut && e.page ? (
+                <a className="entry-table-open" href={`${e.address}/`}>
+                  <span>{e.title}</span>
+                  <Icon name="external" />
+                </a>
+              ) : (
+                <button type="button" className="entry-table-open" onClick={() => onOpen(e)}>
+                  <span>{e.title}</span>
+                </button>
+              )}
+              {e.draft ? <span className="tag draft">{ENTRY.draft}</span> : null}
+            </th>
+            <td className="entry-table-years">{yearsOf(e.date, e.until) ?? ""}</td>
+            {columns.map((c) => (
+              <td key={c.id}>{labelWords(c, e.facts[c.path.at(-1) ?? ""])}</td>
+            ))}
+            <td className="entry-table-mark">
+              {e.pin ? (
+                <span className="entry-pin" title={ENTRY.pinned}>
+                  <Icon name="star" />
+                  <span className="vh">{ENTRY.pinned}</span>
+                </span>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);

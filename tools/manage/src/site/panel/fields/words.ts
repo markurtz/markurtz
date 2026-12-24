@@ -9,6 +9,10 @@
 
 export const FIELD_WORDS = {
   facts: "Facts",
+  dates: "Card",
+  details: "Details",
+  files: "Files",
+  settings: "Page settings",
   none: "None",
   needed: "Needed",
   optional: "Optional",

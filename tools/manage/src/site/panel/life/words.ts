@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Use } from "./api.ts";
+import type { PictureUse, Use } from "./api.ts";
 
 export const LIFE = {
   draft: "Draft",
@@ -16,6 +16,8 @@ export const LIFE = {
   draftMark: "Draft: not on the built site",
   usedBy: "Used by",
   usedByNone: "No other page points here.",
+  usedIn: "Used in",
+  notUsed: "Not used on the site yet.",
   page: "This page",
   duplicate: "Duplicate",
   duplicateHelp: "A draft copy of this page, with its words and without its pictures.",
@@ -111,5 +113,17 @@ export const usedWords = (use: Use): string => {
       return "Used in its recipe";
     default:
       return `Link in ${use.where}`;
+  }
+};
+
+/** Where a picture shows, in a line: Home's cover is the portrait Home and About show. */
+export const pictureUseWords = (use: PictureUse): string => {
+  switch (use.as) {
+    case "cover":
+      return use.address === "/" ? "Portrait on Home and About" : `Cover of ${use.title}`;
+    case "card":
+      return `Card picture for ${use.title}`;
+    default:
+      return use.where ? `In ${use.where} on ${use.title}` : `In the body of ${use.title}`;
   }
 };
