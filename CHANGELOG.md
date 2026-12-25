@@ -12,6 +12,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 
 - the Site manager (`manage`), a local app in place of the `media` command. It began as a media app in a window of its own (#119, #122 to #127), and its work, from Who, What and Scene tags, places and times with a preview and undo, to sending albums and galleries, client links, storage checks, gear and faces, is now in the panel below
@@ -337,7 +339,8 @@ The first release of [markurtz.com](https://markurtz.com/): my professional work
 - The code is open source under the Apache License 2.0. My public photos and films are CC BY-NC 4.0, and my writing, art and brand are all rights reserved. Every file is marked, and `reuse` checks it.
 - A "Request permission" type on the issue form, for anyone who wants to use something that isn't open.
 
-[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/markurtz/markurtz/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/markurtz/markurtz/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/markurtz/markurtz/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/markurtz/markurtz/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/markurtz/markurtz/compare/v0.2.0...v0.2.1
