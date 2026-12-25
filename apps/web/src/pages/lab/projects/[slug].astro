@@ -122,7 +122,11 @@ const cook =
       const { src, srcset, width, height } = imgAttrs(ctx, key);
       return { src, srcset, width, height, alt: unmark(imageByKey(key).alt ?? "") };
     },
-    toolHref,
+    // From the site's root, not from this page: the dock keeps it and shows it on any page.
+    (name) => {
+      const g = gearNamed(name);
+      return g && toolkitHref({ href: (to) => to }, path, g.id);
+    },
   );
 /** Its page document: how its top opens, and how its story lays out. */
 const layout = pageLayout(record);

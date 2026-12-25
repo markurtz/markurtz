@@ -102,7 +102,14 @@ const marks =
   view === "priority"
     ? sortMarks(fitted.map((g) => ({ group: 0, label: g.label, id: g.id, items: [] })))
     : sortMarks(plain);
-const attrs = (i: ListItem): Record<string, string> => itemAttrs(i, keys[items.indexOf(i)] ?? {});
+// Each item's sort keys, found once; an item a group helper copied is a build error, not a card
+// that silently sorts last.
+const keysOf = new Map(items.map((item, i) => [item, keys[i] as (typeof keys)[number]]));
+const attrs = (i: ListItem): Record<string, string> => {
+  const found = keysOf.get(i);
+  if (!found) throw new Error("ListTemplate: an item lost its sort keys");
+  return itemAttrs(i, found);
+};
 const count = fill("list.count", {
   n: items.length,
   noun: items.length === 1 ? one : noun,

@@ -54,6 +54,11 @@ const on = paths
   .filter((p) => p.visited)
   .map((p) => p.d)
   .join("");
+// A page can hold more than one map, so each one's shapes get ids of their own.
+const n = (Astro.locals.maps ?? 0) + 1;
+Astro.locals.maps = n;
+const onId = `smap-on-${n}`;
+const clipId = `smap-clip-${n}`;
 const shift = (at: number): string =>
   `translate(${(at * 0.7 * k).toFixed(3)} ${(-at * 0.7 * k).toFixed(3)})`;
 ---
@@ -70,17 +75,23 @@ const shift = (at: number): string =>
     aria-label={label}
     preserveAspectRatio="xMidYMid meet"
   >
+    {on && (
+      <defs>
+        {/* The visited parts' outline, drawn by the marker and used to hold the shades in. */}
+        <path id={onId} d={on} vector-effect="non-scaling-stroke" />
+        <clipPath id={clipId}>
+          <use href={`#${onId}`} />
+        </clipPath>
+      </defs>
+    )}
     <g class="smap-land" aria-hidden="true">
       {paths.map((p) => (
         <path class={p.visited ? "smap-c smap-c--on" : "smap-c"} d={p.d} />
       ))}
     </g>
     {on && regions.length > 0 && (
-      <g class="smap-regions" aria-hidden="true" clip-path="url(#smap-clip)">
+      <g class="smap-regions" aria-hidden="true" clip-path={`url(#${clipId})`}>
         {/* Shades stay inside the visited parts' own coastline, which is finer than theirs. */}
-        <clipPath id="smap-clip">
-          <use href="#smap-on" />
-        </clipPath>
         {regions.map((r) => (
           <path class={`smap-r smap-r--${r.level}`} d={r.d} />
         ))}
@@ -88,11 +99,8 @@ const shift = (at: number): string =>
     )}
     {on && (
       <g class="smap-mk" aria-hidden="true" data-map-marker>
-        <defs>
-          <path id="smap-on" d={on} vector-effect="non-scaling-stroke" />
-        </defs>
         {nib.map((at) => (
-          <use href="#smap-on" data-t={at.toFixed(2)} {...{ transform: shift(at) }} />
+          <use href={`#${onId}`} data-t={at.toFixed(2)} {...{ transform: shift(at) }} />
         ))}
       </g>
     )}

@@ -13,7 +13,7 @@ import { shownFiles, tagLeaf, TAG_GROUPS, type TagGroup } from "@markurtz/media-
 import { sectionOf } from "@markurtz/content/compose";
 import type { PageLayout } from "@markurtz/content/schema";
 import { content } from "./content";
-import { pageItems } from "./page-items";
+import { pageItems, type PageItem } from "./page-items";
 import { photoDetails } from "./studio";
 
 /** One file's About. */
@@ -40,13 +40,20 @@ export interface About {
  * @param path Its page path, such as `studio/albums/antarctica`.
  * @param n Its file number.
  * @param layout Its page's layout, for its section.
+ * @param items The page's items when the caller has them already (every file, none left out), so
+ *   a page asking about each of its tiles reads its record once.
  * @returns Nothing for a file its record doesn't show, or one it says nothing about.
  */
-export const aboutOf = (path: string, n: number, layout?: PageLayout): About | undefined => {
+export const aboutOf = (
+  path: string,
+  n: number,
+  layout?: PageLayout,
+  items?: readonly PageItem[],
+): About | undefined => {
   const record = content.records.get(path);
   const file = record && shownFiles(record).find((f) => f.n === n);
   if (!record || !file) return undefined;
-  const item = pageItems(path, record).find((i) => i.id === n);
+  const item = (items ?? pageItems(path, record)).find((i) => i.id === n);
   const tags = TAG_GROUPS.flatMap((group) => {
     const paths = item?.[group] ?? [];
     return paths.length ? [{ group, names: paths.map(tagLeaf) }] : [];

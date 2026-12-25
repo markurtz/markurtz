@@ -107,6 +107,25 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".dv--behind .tile-acts, .dv--behind a")?.className).toBe("ph-up");
   });
 
+  test("an album with no photos yet says so on its Timeline, with no count on the tab", async () => {
+    const { doc } = await render(
+      await antarctica({ photos: ["site/coming-soon"], film: undefined }),
+    );
+    const panel = doc.querySelector("#timeline") as HTMLElement;
+    expect(panel.querySelector(".empty-state-h")?.textContent).toBe("No photos posted yet");
+    expect(doc.querySelector('[href="#timeline"] .dv-tab-n')).toBeNull();
+    expect(doc.querySelector(".toolbar")).toBeNull();
+    // An album with photos shows them there.
+    const album = await renderRoute(FILE, { slug: "antarctica" });
+    expect(album.doc.querySelector("#timeline .empty-state")).toBeNull();
+  });
+
+  test("a video album's Timeline tab has no count", async () => {
+    const { doc } = await render(await antarctica({ yt: "dQw4w9WgXcQ" }));
+    expect(doc.querySelector('[href="#timeline"] .dv-tab-n')).toBeNull();
+    expect(doc.querySelector("#timeline .detail-video")).not.toBeNull();
+  });
+
   test("held marks in an album's moment and story show as markers", async () => {
     const { doc } = await render(await antarctica({ moment: "A ⟦guess⟧.", story: "Day ⟦two⟧." }));
     expect(doc.querySelector(".lede .tbd")?.textContent).toBe("guess");
@@ -123,7 +142,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(
       tabs.map((a) => [a.getAttribute("href"), a.textContent?.replace(/\s+/g, " ").trim()]),
     ).toEqual([
-      ["#timeline", expect.stringMatching(/^Timeline ?\d+$/)],
+      // No photos posted yet, so the tab counts none.
+      ["#timeline", "Timeline"],
       ["#map", "Map"],
     ]);
     // The map panel pins its places and lists them.

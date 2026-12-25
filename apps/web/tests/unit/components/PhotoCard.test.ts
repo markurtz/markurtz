@@ -29,7 +29,8 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".gc-mos")).toBeNull();
     expect(c.querySelector(".shot-count")?.textContent).toBe("3 photos");
     expect(c.querySelector(".tile-desc")?.textContent?.trim()).toBe("Desc");
-    expect((c.querySelector(".gc-body") as HTMLElement).hidden).toBe(false);
+    expect(c.querySelector(".gc-body")).not.toBeNull();
+    expect(c.querySelector(".gc-over")).toBeNull();
   });
 
   test("three or more photos make a mosaic with a +n, and drop the count", async () => {
@@ -72,9 +73,28 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     const c = await card({ over: true, badge: "New", desc: "" });
     expect(c.className).toBe("card gc gc--over");
     expect(c.querySelector(".gc-over a")?.getAttribute("href")).toBe("x/");
-    expect((c.querySelector(".gc-body") as HTMLElement).hidden).toBe(true);
+    // The words are on the photo alone: one title, one link.
+    expect(c.querySelector(".gc-body")).toBeNull();
+    expect(c.querySelectorAll("h3")).toHaveLength(1);
+    expect(c.querySelectorAll("a.stretch")).toHaveLength(1);
     expect(c.querySelector(".tile-badge")?.textContent).toBe("New");
     expect(c.querySelector(".tile-desc")).toBeNull();
+  });
+
+  test("the link on the photo keeps what the framed one has: leaving the site, playing in place", async () => {
+    const out = await card({ over: true, external: true, plays: true });
+    const a = out.querySelector(".gc-over a") as HTMLAnchorElement;
+    expect(a.getAttribute("rel")).toBe("noopener");
+    expect(a.hasAttribute("data-plays")).toBe(true);
+    const framed = (await card({ external: true, plays: true })).querySelector(
+      ".gc-body a",
+    ) as HTMLAnchorElement;
+    expect(framed.getAttribute("rel")).toBe("noopener");
+    expect(framed.hasAttribute("data-plays")).toBe(true);
+    // With nowhere to go, the title on the photo is plain words.
+    const still = await card({ over: true, href: "" });
+    expect(still.querySelector(".gc-over a")).toBeNull();
+    expect(still.querySelector(".gc-over h3")?.textContent?.trim()).not.toBe("");
   });
 
   test("a drawing stands in for a photo; no photos and no count shows nothing", async () => {

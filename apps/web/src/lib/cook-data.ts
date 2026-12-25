@@ -38,6 +38,7 @@ export type CookPart =
 /** A tool a guide's step names, with its place on Toolkit's page. */
 export interface CookTool {
   readonly name: string;
+  /** From the site's root (`toolkit/?for=…#id`): the dock shows it on pages at any depth. */
   readonly href?: string | undefined;
 }
 

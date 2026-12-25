@@ -96,8 +96,10 @@ const marks = written
       n: r.cells.length,
     }));
 const f = film ? ctx.film(film.key) : null;
+// Every file of the page, the ones its timeline leaves out too (a film its top plays has an About).
+const every = leave.length > 0 ? pageItems(path, record) : items;
 /** Whether a file with its own page has an About there, so the viewer shows its info button. */
-const hasAbout = (n: number): boolean => aboutOf(path, n, layout) !== undefined;
+const hasAbout = (n: number): boolean => aboutOf(path, n, layout, every) !== undefined;
 const filmN = film?.key.startsWith(`${path}/`) ? Number(film.key.slice(path.length + 1)) : NaN;
 const filmData = {
   ...filmAttrs(f, filmLink),

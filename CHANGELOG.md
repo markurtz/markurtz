@@ -31,6 +31,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
 - the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and no longer passes a class because its name is a word in page text; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
 - the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme
+- a Studio card carries its title and link once, and the link on the photo keeps what the framed one has; an album with no photos yet says so on its Timeline, and the tab counts only photos the timeline shows; a guide's tool links in the Build dock work from any page; a page with two maps no longer shares their shape ids; a new drawing with no group draws on the plain field instead of failing
+- a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
 
 ## [0.5.0] - 2026-12-25

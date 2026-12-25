@@ -22,6 +22,24 @@ describe("StudioMap", { tags: ["sanity"] }, () => {
     expect(pins[0]?.getAttribute("data-albums")).toBe("a b");
   });
 
+  test("its shapes are defined before they are used, under ids no other map shares", async () => {
+    const fig = (await mountSample("StudioMap.astro")).querySelector("figure") as HTMLElement;
+    const svg = fig.querySelector("svg") as SVGSVGElement;
+    expect(svg.firstElementChild?.tagName.toLowerCase()).toBe("defs");
+    const outline = svg.querySelector("defs > path") as SVGPathElement;
+    const clip = svg.querySelector("defs > clipPath") as SVGClipPathElement;
+    expect(outline.id).toMatch(/^smap-on-\d+$/);
+    expect(clip.id).toMatch(/^smap-clip-\d+$/);
+    expect(clip.querySelector("use")?.getAttribute("href")).toBe(`#${outline.id}`);
+    const uses = [...fig.querySelectorAll("[data-map-marker] use")];
+    expect(uses.every((use) => use.getAttribute("href") === `#${outline.id}`)).toBe(true);
+    // Shades, when the sample has any, are held in by that clip.
+    const clips = [...fig.querySelectorAll(".smap-regions")].map((g) =>
+      g.getAttribute("clip-path"),
+    );
+    expect(clips.every((value) => value === `url(#${clip.id})`)).toBe(true);
+  });
+
   test("with nothing visited, it has no marker", async () => {
     const fig = (await mountSample("StudioMap.astro", { visited: new Map() })) as HTMLElement;
     expect(fig.querySelector("[data-map-marker]")).toBeNull();
