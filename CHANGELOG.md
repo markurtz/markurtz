@@ -20,6 +20,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- on Home, a run of cards by rule with no limit is said and picked as the three the site shows ("Up to 3 of the …", "Left empty, Home shows the newest 3."), a single page card reads "1 page", and a new section says it needs pictures when none on the site has a place or tag
 - in the Site manager, quick changes to a page one after another are each made from the page as the change before left it: two covers ticked, two pictures ticked into a section, a rule added then one taken off, words added inside a section, a split of Everything else and a new part of the page no longer drop or misplace the one before
 - a section's From and To are checked as typed (a real day, month, year or time, the end not before the start) and said beside the boxes, instead of written and refused later; a count of cards that is no whole number above zero is said and left unwritten, as are a "more" link's words or address the link can't hold
 - a section renamed in the Site manager takes the rows placed by its id along, in the same write

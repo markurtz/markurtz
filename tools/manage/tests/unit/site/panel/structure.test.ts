@@ -192,7 +192,11 @@ describe("helpers", { tags: ["smoke"] }, () => {
       "2 projects",
     );
     expect(cardsWords({ cards: ["/professional/speaking/a"] })).toBe("1 talk");
-    expect(cardsWords({ cards: ["/nowhere/a/b"] })).toBe("1 pages");
+    expect(cardsWords({ cards: ["/nowhere/a/b"] })).toBe("1 page");
+    expect(cardsWords({ cards: ["/studio"] })).toBe("1 page");
+    // Home shows three of a rule with no limit, and its row says so.
+    expect(cardsWords({ cards: "talk" }, true)).toBe("Up to 3 of the talks");
+    expect(cardsWords({ cards: "talk", limit: 5 }, true)).toBe("Up to 5 of the talks");
     expect(cardsWords({ cards: "experience", where: { school: false } })).toBe(
       "Every one of the roles",
     );
@@ -404,7 +408,7 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     const home = readFileSync(join(content, "page.yaml"), "utf8");
     put("", `${home}  - section: Talks\n  - cards: talk\n    where: { org: neural-magic }\n`);
     open("/");
-    fireEvent.click((await rows()).getByRole("button", { name: /Every one of the talks/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: /Up to 3 of the talks/ }));
     expect(await screen.findByText(/Narrowed to org: neural-magic/)).toBeTruthy();
     const limit = screen.getByLabelText("How many");
     fireEvent.change(limit, { target: { value: "2" } });
@@ -417,9 +421,14 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     expect(body().at(-1)?.["limit"]).toBe(2);
     fireEvent.change(limit, { target: { value: "" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
+    // Home shows three where no limit is set, and the help says so.
+    fireEvent.click(screen.getByRole("button", { name: "Left empty, Home shows the newest 3." }));
     // By hand shows the cards the rule shows now, and writes nothing until they are chosen.
     fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
     const would = await screen.findByRole("list", { name: "What it would show" });
+    await waitFor(() => expect(within(would).getAllByRole("listitem").length).toBeGreaterThan(0));
+    // On Home that is at most three, as the site shows, however many the rule could take.
+    expect(within(would).getAllByRole("listitem").length).toBeLessThanOrEqual(3);
     expect(body().at(-1)?.["cards"]).toBe("talk");
     // Looking back at the rule leaves it as it was.
     fireEvent.click(screen.getByRole("radio", { name: "By rule" }));

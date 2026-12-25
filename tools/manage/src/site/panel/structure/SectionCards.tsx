@@ -60,7 +60,6 @@ let laidLast:
  * made once for the pictures and the edits as they are, so the page's cards share the one list.
  */
 const laidOf = (pictures: readonly Picture[], held: readonly Held[]): readonly Picture[] => {
-  if (held.length === 0) return pictures;
   if (laidLast?.pictures !== pictures || laidLast.held !== held)
     laidLast = {
       pictures,
@@ -127,7 +126,7 @@ export const usePageRead = (page: PageView): PageRead => {
   const album = albumOfPage(page);
   const stamp = page.stamp;
   const [got, setGot] = useState<{ album: string; pictures: readonly Picture[] }>();
-  const [failed, setFailed] = useState<{ album: string; message: string }>();
+  const [failed, setFailed] = useState<{ album: string; message: string; turn: number }>();
   const turn = useSyncExternalStore(hearForgotten, () => forgotten);
   // The edits held on this machine count before they are saved: a section by day, place or tag
   // takes a picture as it will be.
@@ -168,7 +167,7 @@ export const usePageRead = (page: PageView): PageRead => {
       .catch((e: unknown) => {
         // A failed read is asked again by the next card, or by Try again.
         if (read.get(album)?.asked === asked) read.delete(album);
-        if (live) setFailed({ album, message: e instanceof Error ? e.message : String(e) });
+        if (live) setFailed({ album, message: e instanceof Error ? e.message : String(e), turn });
       });
     return () => {
       live = false;
@@ -180,7 +179,8 @@ export const usePageRead = (page: PageView): PageRead => {
   const pictures = wanted && got?.album === album ? got.pictures : undefined;
   return {
     pictures: pictures && laidOf(pictures, held),
-    error: wanted && failed?.album === album ? failed.message : undefined,
+    // A failure is this read's: while it is tried again, the screen says it is reading.
+    error: wanted && failed?.album === album && failed.turn === turn ? failed.message : undefined,
     again: () => forgetRead(album),
   };
 };

@@ -246,8 +246,11 @@ const ROW_ICONS: Readonly<Record<Row["kind"], IconName>> = {
 const useFails = (row: string): boolean =>
   useContext(ChecksContext).some((f) => f.row === row && !f.warn);
 
+/** How many cards Home shows for a rule with no limit, as the site's Home page does. */
+export const HOME_SHOWS = 3;
+
 /** What a run of cards holds, in words: "3 talks, picked", "Every one of the projects". */
-export const cardsWords = (data: unknown): string | undefined => {
+export const cardsWords = (data: unknown, home = false): string | undefined => {
   const value = isRecord(data) ? data["cards"] : undefined;
   if (typeof value === "string") {
     // Professional's lists are each of roles or of schools, which the kind has no nouns for.
@@ -265,17 +268,21 @@ export const cardsWords = (data: unknown): string | undefined => {
     }
     // A rule that shows only so many says so: "Up to 3 of the talks".
     const limit = isRecord(data) ? data["limit"] : undefined;
-    return typeof limit === "number" ? STRUCTURE.upTo(limit, noun) : STRUCTURE.every(noun);
+    // Home shows three of a rule with no limit; every other page shows every one.
+    return typeof limit === "number"
+      ? STRUCTURE.upTo(limit, noun)
+      : home
+        ? STRUCTURE.upTo(HOME_SHOWS, noun)
+        : STRUCTURE.every(noun);
   }
   const picks = picksOf(data) ?? [];
   if (picks.length === 0) return undefined;
-  if (picks.every((p) => isDoor(p))) return STRUCTURE.picks(picks.length, STRUCTURE.pages);
+  const pages = picks.length === 1 ? STRUCTURE.page : STRUCTURE.pages;
+  if (picks.every((p) => isDoor(p))) return STRUCTURE.picks(picks.length, pages);
   const group = pickedOf(picks[0] as string);
   const nouns = group ? kindNamed(group.kinds[0] as string).nouns : undefined;
   const noun =
-    (picks.length === 1 ? (nouns?.one ?? nouns?.noun) : nouns?.noun) ??
-    group?.words ??
-    STRUCTURE.pages;
+    (picks.length === 1 ? (nouns?.one ?? nouns?.noun) : nouns?.noun) ?? group?.words ?? pages;
   return STRUCTURE.picks(picks.length, noun);
 };
 
@@ -286,6 +293,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const PageRow = ({
   row,
   data,
+  home,
   focus,
   go,
   sub,
@@ -299,6 +307,8 @@ const PageRow = ({
   readonly here?: boolean;
   readonly row: Row;
   readonly data?: unknown;
+  /** Whether the page is Home, which shows three cards where a rule sets no limit. */
+  readonly home?: boolean;
   readonly focus: boolean;
   readonly go: (screen: Screen) => void;
   readonly sub?: boolean;
@@ -306,7 +316,7 @@ const PageRow = ({
   readonly children?: ReactNode;
 }) => {
   const words = rowWords(row);
-  if (row.kind === "cards") words.detail = cardsWords(data) ?? words.detail;
+  if (row.kind === "cards") words.detail = cardsWords(data, home) ?? words.detail;
   const failed = useFails(row.id);
   return (
     <li
@@ -420,7 +430,11 @@ export const PageRows = ({
   const lockedCard = (r: Row, data?: Record<string, unknown>) => (
     <div key={r.id} className="card-box" {...(r.id === open && { "data-open": "" })}>
       <Card
-        title={r.kind === "cards" ? (cardsWords(data) ?? rowWords(r).name) : rowWords(r).name}
+        title={
+          r.kind === "cards"
+            ? (cardsWords(data, page.address === "/") ?? rowWords(r).name)
+            : rowWords(r).name
+        }
         icon={ROW_ICONS[r.kind]}
         locked={STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page)}
         onOpen={() => go({ name: "row", row: r.id })}
@@ -451,6 +465,7 @@ export const PageRows = ({
     const data = body[n] as Record<string, unknown> | undefined;
     return (
       <PageRow
+        home={page.address === "/"}
         key={r.id}
         row={r}
         data={data}
@@ -645,6 +660,7 @@ export const PageRows = ({
           <ul className="rows" aria-label={STRUCTURE.media}>
             {after.map((r) => (
               <PageRow
+                home={page.address === "/"}
                 key={r.id}
                 row={r}
                 focus={r.id === cameFrom}

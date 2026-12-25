@@ -93,6 +93,7 @@ export const STRUCTURE = {
   ruleOf: (noun: string): string => `Every one of the ${noun}`,
   limit: "How many",
   limitHelp: "Left empty, every one shows.",
+  limitHelpHome: "Left empty, Home shows the newest 3.",
   limitBad: "Give a whole number above zero, or leave it empty.",
   byHand: "Pick by hand",
   narrowed: "Narrowed to",

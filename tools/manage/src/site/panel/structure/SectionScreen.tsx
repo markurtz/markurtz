@@ -390,11 +390,14 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
   const [typed, setTyped] = useState("");
   const id = useId();
   const under = page.rows.filter((r) => r.under === row.id);
-  const end = n + spanOf(bodyOf(page), n);
   const insert = (value: Record<string, unknown>): void => {
     // After the section's last row as the writes before left it, not as the screen last drew it.
-    saveNow((now) => [{ path: ["body", n + spanOf(bodyOf(now), n)], insert: [value] }]);
-    go?.({ name: "row", row: `body.${end}` });
+    // The panel steps to where it lands.
+    saveNow((now) => {
+      const at = n + spanOf(bodyOf(now), n);
+      go?.({ name: "row", row: `body.${at}` });
+      return [{ path: ["body", at], insert: [value] }];
+    });
   };
   return (
     <Group

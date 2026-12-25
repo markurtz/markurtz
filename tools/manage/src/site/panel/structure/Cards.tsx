@@ -23,7 +23,7 @@ import type { EditorProps, MakeEdits } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import type { Entry } from "./api.ts";
 import { useEntries, useSite } from "./EntryList.tsx";
-import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, HOME_SHOWS, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
 import { useKept } from "./kept.ts";
 import { STRUCTURE } from "./words.ts";
@@ -539,10 +539,13 @@ const Rule = ({
   n,
   data,
   save,
+  home,
 }: {
   readonly n: number;
   readonly data: Record<string, unknown>;
   readonly save: EditorProps["save"];
+  /** Whether the page is Home, which shows three where no limit is set. */
+  readonly home: boolean;
 }) => {
   const kindName = String(data["cards"]);
   const where = isRecord(data["where"]) ? data["where"] : undefined;
@@ -568,7 +571,7 @@ const Rule = ({
       <div className="field">
         <div className="field-head">
           <label htmlFor={id}>{STRUCTURE.limit}</label>
-          <Tip text={STRUCTURE.limitHelp} />
+          <Tip text={home ? STRUCTURE.limitHelpHome : STRUCTURE.limitHelp} />
         </div>
         <Typed
           id={id}
@@ -621,8 +624,13 @@ const Which = (
   // The way shown, kept across the site's reload; the row's own until the other is looked at.
   const [looked, setLooked] = useKept<"hand" | "rule" | "">(`${page.address}#cards:${n}`, "");
   const way = looked || written;
-  // A rule with no limit shows every entry, so the hand picks start from every one.
-  const limit = typeof data["limit"] === "number" ? data["limit"] : Number.POSITIVE_INFINITY;
+  // The hand picks start from what the rule shows: with no limit, every entry, or Home's three.
+  const limit =
+    typeof data["limit"] === "number"
+      ? data["limit"]
+      : page.address === "/"
+        ? HOME_SHOWS
+        : Number.POSITIVE_INFINITY;
   const shown = shownByRule(entries?.entries ?? [], limit);
   const choose = (): void => {
     setLooked("");
@@ -665,7 +673,7 @@ const Which = (
       ) : hand ? (
         <Picks {...props} n={n} data={data} />
       ) : (
-        <Rule n={n} data={data} save={save} />
+        <Rule n={n} data={data} save={save} home={page.address === "/"} />
       )}
     </>
   );

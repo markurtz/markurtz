@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * "+ Add a section", at the end of the page's list: the rows this page takes, each written with the
- * words typed for it, so no file ever holds words nobody wrote. Home adds a section of one kind's
- * cards, the newest three to start; a list page a section of words; a page of prose a section or
- * words; an entry's own page a section, words, a note or a run of cards picked by hand, starting
- * from its first pick. The new row goes at the end of the page, and the panel steps to it.
+ * The page's Add button, at the end of its list ("Add a section" where sections are all it adds,
+ * else "Add to the page"): the rows this page takes, each written with the words typed for it, so
+ * no file ever holds words nobody wrote. Home adds a section of one kind's cards, the newest three
+ * to start; a list page a section of words; a page of prose a section or words; an entry's own
+ * page a section, words, a note, a map or a run of cards picked by hand, starting from its first
+ * pick. On a page laid out by time a new section takes its pictures by a day, place or tag of
+ * theirs. The new row goes at the end of the page (a map before its first section, or at its
+ * time), and the panel steps to it.
  *
  * @module
  */
@@ -164,7 +167,9 @@ const SectionRule = ({
     if ((rule === undefined || rule.by !== by) && start !== undefined) onRule({ by, value: start });
   }, [rule, by, start, onRule]);
   if (!pictures) return <Reading read={reading} words={SECTION_SCREEN.reading} />;
-  if (!daysOf(pictures).length && !placesOf(pictures).length && !tagsOf(pictures).length)
+  // A place or tag is offered only from pictures on the site: with none of those and no day,
+  // there is nothing to go by yet.
+  if (!daysOf(pictures).length && !placesOf(onSite ?? []).length && !tagsOf(onSite ?? []).length)
     return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
   return (
     <>
@@ -362,7 +367,8 @@ export const AddRow = ({
                     <input
                       type="radio"
                       name={`${id}-kind`}
-                      checked={i === picked}
+                      // The choice in use: the one picked, or the last when the page offers fewer.
+                      checked={c === choice}
                       onChange={() => setPicked(i)}
                     />
                     <span>{c.name}</span>

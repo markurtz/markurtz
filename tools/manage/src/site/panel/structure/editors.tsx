@@ -293,10 +293,12 @@ export const WordsEditor = (props: EditorProps) => {
                   const to = e.target.checked ? "note" : "text";
                   // From the row as the writes before left it: words typed a moment ago, written
                   // as the box lost the focus to this switch, are the words it keeps.
+                  // The kind it is now, too: a second quick press turns it back.
+                  const from = to === "note" ? "text" : "note";
                   saveNow((now) => {
                     const was = bodyOf(now)[n];
-                    return isRecord(was) && typeof was[word] === "string"
-                      ? [{ path: ["body", n], value: { [to]: was[word], ...rest(was, word) } }]
+                    return isRecord(was) && typeof was[from] === "string"
+                      ? [{ path: ["body", n], value: { [to]: was[from], ...rest(was, from) } }]
                       : undefined;
                   });
                 }}
