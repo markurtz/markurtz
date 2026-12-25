@@ -211,8 +211,9 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       "for i in $(seq 50); do [ -s server.tty ] && break; sleep 0.1; done",
       'echo "tty: $(cat server.tty 2>/dev/null || echo never)"',
       "kill -TERM $v 2>/dev/null; wait $v",
-      "sleep 0.3",
-      'pid=$(cat server.pid 2>/dev/null); state=$(ps -o stat= -p "${pid:-0}" | tr -d " ")',
+      // Up to five seconds for the server to go, so a loaded machine doesn't see it mid-stop.
+      "pid=$(cat server.pid 2>/dev/null)",
+      'for i in $(seq 50); do state=$(ps -o stat= -p "${pid:-0}" | tr -d " "); case "${state:-gone}" in gone | Z*) break ;; esac; sleep 0.1; done',
       'echo "server: ${state:-gone}"',
       'kill -KILL "${pid:-0}" 2>/dev/null; true',
     ].join("\n");
@@ -234,6 +235,8 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       timeout: 20_000,
       env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
     });
+    // The pseudo-terminal comes from the `script` command: say so when it isn't installed.
+    expect({ script: run.error?.message ?? "installed" }).toEqual({ script: "installed" });
     // Both streams go in, so a failure shows what script said on stderr.
     expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
       stdout: expect.stringContaining("tty: set"),

@@ -9,11 +9,11 @@ import { describe, expect, test } from "vitest";
 import { type Job, readWorkflow, type Workflow, workflows } from "../helpers/workflows";
 
 const ALLS_GREEN = /^re-actors\/alls-green@/;
-const REPORTER = /^(\.|\$)\/\.github\/actions\/ci-failure$/;
+const REPORTER = /^(\.|\$)\/\.github\/workflows\/ci-failure\.yml$/;
 const GATE = / gate$/;
 
 const isAllGreen = (j: Job): boolean => j.steps.some((s) => ALLS_GREEN.test(s.uses ?? ""));
-const isReporter = (j: Job): boolean => j.steps.some((s) => REPORTER.test(s.uses ?? ""));
+const isReporter = (j: Job): boolean => REPORTER.test(j.uses ?? "");
 const isGate = (j: Job): boolean => GATE.test(j.name ?? "");
 
 /**
@@ -73,6 +73,22 @@ const gateProblems = (w: Workflow): string[] => {
 };
 
 describe("gates and reporters cover their jobs", { tags: ["smoke"] }, () => {
+  test("the workflows that report their failures are the ones that run unwatched", () => {
+    expect(
+      workflows()
+        .filter((w) => w.jobs.some(isReporter))
+        .map((w) => w.file.split("/").pop()),
+    ).toEqual(["main.yml", "maintenance.yml", "periodic.yml", "release.yml", "security.yml"]);
+  });
+
+  test("a reporter passes on what became of its jobs, whatever that was", () => {
+    const reporters = workflows().flatMap((w) => w.jobs.filter(isReporter));
+    const status =
+      "${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}";
+    expect(reporters.filter((r) => r.with["status"] !== status).map((r) => r.id)).toEqual([]);
+    expect(reporters.filter((r) => !/\balways\(\)/.test(r.if ?? "")).map((r) => r.id)).toEqual([]);
+  });
+
   test.each(workflows().map((w) => [w.file, w] as const))("%s", (_, w) => {
     expect(gateProblems(w)).toEqual([]);
   });
@@ -83,7 +99,7 @@ const sample = (jobs: string): Workflow => readWorkflow("s.yml", `on: push\njobs
 
 /** A ci-failure job that needs these jobs. */
 const report = (needs: string): string =>
-  `    needs: [${needs}]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+  `    needs: [${needs}]\n    uses: ./.github/workflows/ci-failure.yml\n`;
 
 describe("gateProblems", { tags: ["sanity"] }, () => {
   const green = `    steps:\n      - uses: re-actors/alls-green@x\n`;
@@ -117,8 +133,46 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
   test("a job that only runs on an event the reporters skip needn't be reported", () => {
     const jobs =
       `  a: {}\n  pr:\n    if: github.event_name == 'pull_request'\n` +
-      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    uses: ./.github/workflows/ci-failure.yml\n`;
     expect(gateProblems(sample(jobs))).toEqual([]);
+  });
+});
+
+/** The branches a workflow's pushes run on. */
+const pushBranches = (w: Workflow): string[] =>
+  ((w.on["push"] as { branches?: string[] } | undefined)?.branches ?? []).map(String);
+
+/**
+ * A workflow whose pushes run on more than one branch reports each branch's failures apart: with
+ * one issue for all, a passing run on main would close a release branch's failure.
+ */
+const sharedIssueProblems = (w: Workflow): string[] =>
+  pushBranches(w).length > 1
+    ? w.jobs
+        .filter((j) => isReporter(j) && !/\bgithub\.ref_name\b/.test(String(j.with["key"] ?? "")))
+        .map((j) => `${w.file}: ${j.id} must key its issue by branch (github.ref_name)`)
+    : [];
+
+/** A sample workflow whose pushes run on these branches, with a ci-failure job. */
+const pushedOn = (branches: string, key: string): Workflow =>
+  readWorkflow(
+    "s.yml",
+    `on:\n  push:\n    branches: ${branches}\njobs:\n  a: {}\n  r:\n${report("a")}${key}`,
+  );
+
+describe("a failure issue belongs to one branch", { tags: ["smoke"] }, () => {
+  test("a workflow that runs on several branches keys its issue by branch", () => {
+    expect(workflows().flatMap(sharedIssueProblems)).toEqual([]);
+    expect(workflows().filter((w) => pushBranches(w).length > 1).length).toBeGreaterThan(0);
+  });
+
+  test("one branch needs no key; several need one that names the branch", () => {
+    expect(sharedIssueProblems(pushedOn("[main]", ""))).toEqual([]);
+    expect(sharedIssueProblems(pushedOn('[main, "release/*"]', ""))).toEqual([
+      "s.yml: r must key its issue by branch (github.ref_name)",
+    ]);
+    const keyed = "    with:\n      key: ${{ github.ref_name }}\n";
+    expect(sharedIssueProblems(pushedOn('[main, "release/*"]', keyed))).toEqual([]);
   });
 });
 

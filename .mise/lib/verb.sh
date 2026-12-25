@@ -10,8 +10,8 @@
 # own //:lint, which is this. Only this runs a verb everywhere: mise's //...:<verb> would include
 # the root's verb, which would run every project again, without end.
 #
-# --block names a project by its folder's name (web, tokens, infra), the repo's own checks
-# (repo), or a group: packages is every project in packages/. Each task gets the verb's own
+# --block names a project by its folder's name, the repo's own checks (repo), or a group:
+# packages is every project in packages/. A wrong name prints the real ones. Each task gets the verb's own
 # flags, rebuilt from mise's usage_* variables, and its paths after `--`, made full, since each
 # runs in its own folder. Every task of a verb declares the same flags and ignores the ones that
 # do not apply to it. A failing project does not stop the next, so one run reports every

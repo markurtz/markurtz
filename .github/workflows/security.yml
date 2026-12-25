@@ -48,26 +48,14 @@ jobs:
       matrix:
         language: ["actions", "javascript-typescript"]
     steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT && (runner.os == 'Linux') }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: audit
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
+        with:
+          egress: audit
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: ${{ !env.ACT }}
         with:
@@ -114,103 +102,25 @@ jobs:
     name: CI failure (weekly)
     if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '31 5 * * 1')
     needs: ["codeql"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}-weekly
-      queue: max
-      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       issues: write
-    steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT && (runner.os == 'Linux') }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          key: weekly
-          allow-close: ${{ !contains(needs.*.result, 'skipped') }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    uses: ./.github/workflows/ci-failure.yml
+    with:
+      key: weekly
+      allow-close: ${{ !contains(needs.*.result, 'skipped') }}
+      status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
 
   ci-failure-scans:
     name: CI failure (scans)
     if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *'))
     needs: ["scans"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}-scans
-      queue: max
-      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       issues: write
-    steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT && (runner.os == 'Linux') }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          key: scans
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    uses: ./.github/workflows/ci-failure.yml
+    with:
+      key: scans
+      status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

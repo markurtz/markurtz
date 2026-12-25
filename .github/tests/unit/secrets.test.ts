@@ -3,7 +3,8 @@
 
 // Every `vars.*` and `secrets.*` a workflow or action reads is listed in
 // .github/SECRETS.md, so setting up the repo never misses one. The built-in GITHUB_TOKEN needs
-// no entry.
+// no entry. Each row's "Used by" names exactly the workflows that read it, so a row never goes
+// stale and a workflow that starts reading a name is said.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { actions, workflows } from "../helpers/workflows";
@@ -28,6 +29,40 @@ describe("every variable and secret is documented", { tags: ["smoke"] }, () => {
         .map((name) => `${f.file}: ${name} is not in ${SECRETS}`),
     );
     expect(missing).toEqual([]);
+  });
+});
+
+/** Each row's name with the workflow files its "Used by" cell names. */
+const usedBy = (text: string): Map<string, string[]> =>
+  new Map(
+    [...text.matchAll(/^\| `([A-Z0-9_]+)` \|(?:[^|]*\|){3}([^|]*)\|/gm)].map((m) => [
+      m[1] ?? "",
+      [...(m[2] ?? "").matchAll(/\b([\w-]+\.yml)\b/g)].map((w) => w[1] ?? "").toSorted(),
+    ]),
+  );
+
+describe("each row says which workflows read it", { tags: ["smoke"] }, () => {
+  test("Used by names the workflows that read the name, all of them and no other", () => {
+    const readers = new Map<string, Set<string>>();
+    for (const f of workflows())
+      for (const name of readsOf(f.text))
+        readers.set(name, (readers.get(name) ?? new Set()).add(f.file.split("/").pop() ?? ""));
+    const wrong = [...usedBy(readFileSync(SECRETS, "utf8"))].flatMap(([name, said]) => {
+      const read = [...(readers.get(name) ?? [])].toSorted();
+      if (!read.length) return [`${name}: no workflow reads it; remove its row`];
+      return said.join(" ") === read.join(" ")
+        ? []
+        : [`${name}: Used by says ${said.join(", ") || "none"}; read by ${read.join(", ")}`];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  test("usedBy reads the fifth column's workflow files", () => {
+    const row = "| `A_B` | variable | repository | no | workers.yml, main.yml: what for | how |\n";
+    expect(usedBy(row)).toEqual(new Map([["A_B", ["main.yml", "workers.yml"]]]));
+    expect(usedBy("| `C` | secret | environment `x` | no | nothing named | how |\n")).toEqual(
+      new Map([["C", []]]),
+    );
   });
 });
 

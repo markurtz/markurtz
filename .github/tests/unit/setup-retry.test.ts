@@ -75,12 +75,16 @@ describe("the setup action's mise install", { tags: ["smoke"] }, () => {
     expect(all.indexOf(show as RawStep)).toBeGreaterThan(lastInstall);
   });
 
-  test("comes after the shorter DNS wait, which every later step gets", () => {
+  test("comes after the firewall action, whose shorter DNS wait every later step gets", () => {
     const all = steps();
-    const wait = all.findIndex((step) => step.run?.includes("RES_OPTIONS=timeout:1"));
-    expect(wait).toBeGreaterThanOrEqual(0);
-    expect(all[wait]?.run).toContain('>> "$GITHUB_ENV"');
-    expect(wait).toBeLessThan(all.findIndex((step) => step.uses?.startsWith(MISE)));
+    const firewall = all.findIndex((step) => step.uses === "./.github/actions/firewall");
+    expect(firewall).toBe(0);
+    expect(firewall).toBeLessThan(all.findIndex((step) => step.uses?.startsWith(MISE)));
+    const started = parse(readFileSync(".github/actions/firewall/action.yml", "utf8")) as {
+      runs: { steps: RawStep[] };
+    };
+    const wait = started.runs.steps.find((step) => step.run?.includes("RES_OPTIONS=timeout:1"));
+    expect(wait?.run).toContain('>> "$GITHUB_ENV"');
   });
 
   test("saves the tool cache on main, and in a read run only where `save-tools` asks", () => {

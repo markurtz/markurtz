@@ -45,7 +45,7 @@ describe("openPolicyReview", { tags: ["sanity"] }, () => {
     const fake = fakeScript({ lists: { "issues.listForRepo": [{ title, state: "closed" }] } });
     expect(await openPolicyReview(fake.api, { now: NOW })).toBe(false);
     expect(fake.writes).toEqual([]);
-    expect(fake.summary()).toBe("- Policy review issue already open for `2027`\n");
+    expect(fake.summary()).toBe("- Policy review issue already exists for `2027`\n");
   });
 
   test("uses today by default", async () => {

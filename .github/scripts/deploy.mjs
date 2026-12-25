@@ -51,7 +51,19 @@ export const SITE_CONFIG = "apps/web/wrangler.jsonc";
 export const CLIENT_PAGE = "/studio/clients/";
 
 /**
- * The newest release tag, skipping prereleases (a `-` in the version), or undefined.
+ * A count with its word, as a summary says it: "1 file", "2 files".
+ *
+ * @param {number} n
+ * @param {string} word
+ */
+const counted = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** A release's tag: v and three numbers, so neither a pre-release nor a tag such as vnext. */
+const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
+
+/**
+ * The newest release tag, or undefined: a prerelease and any other tag that starts with v are
+ * skipped, so neither is ever built for production.
  *
  * @param {string} tags `git tag --list 'v*' --sort=-v:refname`, newest first.
  */
@@ -59,7 +71,7 @@ export const newestRelease = (tags) =>
   tags
     .split("\n")
     .map((tag) => tag.trim())
-    .find((tag) => tag && !tag.includes("-"));
+    .find((tag) => RELEASE_TAG.test(tag));
 
 /**
  * Runs a command, streaming its output, or returns its output when `capture` is set.
@@ -135,23 +147,6 @@ const needMain = (run, cwd) => {
  */
 const isAncestor = (run, cwd, a, b) =>
   tryGit(run, cwd, ["merge-base", "--is-ancestor", a, b]) !== undefined;
-
-/**
- * The content live on markurtz.com, from the content commits production's deploys put live: the
- * newest of them on main. Every deploy builds the newest release's code with content no older
- * than what is live, so the newest is the one live now. Undefined when there is none.
- *
- * @param {readonly string[]} shas The content commits deploys put live, newest first.
- * @param {{ run?: typeof sh, cwd?: string, main?: string }} [options] How commands run, the
- *   checkout, and main's ref there.
- * @returns {string | undefined}
- */
-export const liveContent = (shas, { run = sh, cwd = process.cwd(), main = MAIN } = {}) => {
-  const onMain = [...new Set(shas)].filter((sha) => isAncestor(run, cwd, sha, main));
-  const count = (/** @type {string} */ sha) =>
-    Number(tryGit(run, cwd, ["rev-list", "--count", sha]) ?? 0);
-  return onMain.toSorted((a, b) => count(b) - count(a))[0];
-};
 
 /** How many times a check or a note tries GitHub or a page, and how long it waits between tries, in ms. */
 const TRIES = 5;
@@ -434,7 +429,6 @@ export const changedPages = (dist, files, exists = () => true) => {
  *   deployed, the one that waits.
  * @property {Waiting} [waiting] Why the run's content waits, when it does; the site may still
  *   deploy, with the live content.
- * @property {"older"} [skipped] Why nothing was built.
  * @property {{ path: string, title: string }[]} pages The pages whose content changed.
  */
 
@@ -479,13 +473,18 @@ export const buildRoot = ({
   needMain(run, cwd);
   const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
   const behind = live !== undefined && live !== own && isAncestor(run, cwd, own, live);
-  if (contentOnly && (paused || live === own || behind)) {
+  // A code-only merge queued behind a content merge's deploy finds its content already live.
+  const same =
+    live !== undefined && (live === own || changedContent(run, cwd, live, own).length === 0);
+  if (contentOnly && (paused || same || behind)) {
     const why = paused
       ? "content deploys are paused (CONTENT_DEPLOYS)"
-      : `${live?.slice(0, 7)} is live, newer than or the same as ${own.slice(0, 7)}`;
+      : behind || live === own
+        ? `${live?.slice(0, 7)} is live, newer than or the same as ${own.slice(0, 7)}`
+        : `${own.slice(0, 7)} changes no content since the live ${live?.slice(0, 7)}`;
     console.log(`::notice::Nothing to deploy: ${why}`);
     addSummary([`- root: skipped, ${why}`]);
-    return { root: tag, site: false, fresh: false, skipped: "older", pages: [] };
+    return { root: tag, site: false, fresh: false, pages: [] };
   }
   const offMain = !isAncestor(run, cwd, own, MAIN);
   // A paused deploy and one off main keep what is live, so with nothing known to be live there is
@@ -497,105 +496,121 @@ export const buildRoot = ({
   const content = live !== undefined && (paused || behind || offMain) ? live : own;
   console.log(`The root holds ${tag}'s code with ${content.slice(0, 7)}'s content.`);
   const release = join(tmp, "release");
+  // An earlier run's worktree in the same scratch folder would stop this one.
+  const drop = () => {
+    tryGit(run, cwd, ["worktree", "remove", "--force", release]);
+    rmSync(release, { recursive: true, force: true });
+    tryGit(run, cwd, ["worktree", "prune"]);
+  };
+  if (existsSync(release)) drop();
   run("git", ["worktree", "add", "--detach", release, tag], { cwd });
-  for (const args of [
-    ["trust", "--yes"],
-    ["run", "setup", "--block", "repo", "--block", "web"],
-  ])
-    run("mise", args, { cwd: release });
-  let tries = 0;
-  /**
-   * Builds the release's code with a commit's content: why it waits, or undefined once built. A
-   * second try starts from no build and no cache, so nothing the first left behind reaches it.
-   *
-   * @param {string} commit The content's commit.
-   * @returns {{ reason: "held", marks: string[] } | { reason: "build", error: unknown } | undefined}
-   */
-  const attempt = (commit) => {
-    if (tries++)
-      for (const dir of BUILD_LEFTOVERS)
-        rmSync(join(release, dir), { recursive: true, force: true });
-    overlayContent(run, cwd, release, commit);
-    const marks = heldIn(contentFiles(release), release);
-    if (marks.length) return { reason: "held", marks };
-    try {
-      run("mise", ["run", "build", "--block", "web"], { cwd: release });
-      return undefined;
-    } catch (error) {
-      return { reason: "build", error };
+  /** @returns {Root} */
+  const build = () => {
+    for (const args of [
+      ["trust", "--yes"],
+      ["run", "setup", "--block", "repo", "--block", "web"],
+    ])
+      run("mise", args, { cwd: release });
+    let tries = 0;
+    /**
+     * Builds the release's code with a commit's content: why it waits, or undefined once built. A
+     * second try starts from no build and no cache, so nothing the first left behind reaches it.
+     *
+     * @param {string} commit The content's commit.
+     * @returns {{ reason: "held", marks: string[] } | { reason: "build", error: unknown } | undefined}
+     */
+    const attempt = (commit) => {
+      if (tries++)
+        for (const dir of BUILD_LEFTOVERS)
+          rmSync(join(release, dir), { recursive: true, force: true });
+      overlayContent(run, cwd, release, commit);
+      const marks = heldIn(contentFiles(release), release);
+      if (marks.length) return { reason: "held", marks };
+      try {
+        run("mise", ["run", "build", "--block", "web"], { cwd: release });
+        return undefined;
+      } catch (error) {
+        return { reason: "build", error };
+      }
+    };
+    const files = changedContent(run, cwd, live, content);
+    const summary = [`- root: ${tag}'s code, ${content.slice(0, 7)}'s content`];
+    const failed = attempt(content);
+    /** @type {Waiting | undefined} */
+    const waiting =
+      failed?.reason === "held"
+        ? { reason: "held", tag, commit: content, marks: failed.marks, files }
+        : failed && { reason: "build", tag, commit: content, files };
+    // The content live now, built again with this code: it tells a build that fails for the
+    // content from one that fails for the code or the tools, and, outside a content merge's deploy,
+    // it puts the new code live while the newer content waits.
+    const fallback = live !== undefined && live !== content && place ? live : undefined;
+    let built = waiting ? undefined : content;
+    if (waiting) {
+      const why =
+        waiting.reason === "held"
+          ? `${counted(waiting.marks.length, "held fact")} in content`
+          : `the content doesn't build with ${tag}'s code`;
+      const tryLive = fallback && (waiting.reason === "build" || !contentOnly);
+      const again = tryLive ? attempt(fallback) : undefined;
+      if (failed?.reason === "build" && place && (!tryLive || again)) {
+        const cause = tryLive
+          ? `neither ${content.slice(0, 7)}'s content nor the live ${fallback?.slice(0, 7)}'s builds with ${tag}'s code`
+          : `${content.slice(0, 7)}'s content doesn't build with ${tag}'s code, and there is no other live content to tell why`;
+        throw new Error(`The build fails, most likely in the code or the tools: ${cause}`, {
+          cause: failed.error,
+        });
+      }
+      // A release or a redeploy whose code can't go live with the live content either has put
+      // nothing live: that is a failure to see, never content that only waits.
+      if (failed?.reason === "held" && place && tryLive && again) {
+        const cause =
+          again.reason === "build"
+            ? `the live ${fallback?.slice(0, 7)}'s content doesn't build with ${tag}'s code`
+            : `the live ${fallback?.slice(0, 7)}'s content has ${counted(again.marks.length, "held fact")} by ${tag}'s check`;
+        throw new Error(
+          `${tag}'s code can't go live: ${content.slice(0, 7)}'s content waits (${why}), and ${cause}`,
+          again.reason === "build" ? { cause: again.error } : undefined,
+        );
+      }
+      console.log(`::notice::The content waits, and markurtz.com keeps its content: ${why}`);
+      summary.push(`- waiting: ${why}`);
+      if (tryLive && !again && !contentOnly) {
+        console.log(`The live ${fallback?.slice(0, 7)}'s content goes live with ${tag}'s code.`);
+        summary.push(`- root: ${tag}'s code, the live ${fallback?.slice(0, 7)}'s content`);
+        built = fallback;
+      }
     }
+    if (!built) {
+      addSummary(summary);
+      return { root: tag, site: false, fresh: false, content, waiting, pages: [] };
+    }
+    if (!place) return { root: tag, site: true, fresh: built === own, content, pages: [] };
+    move(join(release, WEB_DIST), join(cwd, WEB_DIST));
+    // The site's Worker config is the release's too, so an unreleased change to it on main never
+    // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
+    const config = join(release, SITE_CONFIG);
+    if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
+    const pages =
+      built === content
+        ? changedPages(join(cwd, WEB_DIST), files, (file) => existsSync(join(release, file)))
+        : [];
+    addSummary([...summary, ...pages.map((p) => `- changed page: ${p.path}`)]);
+    return {
+      root: tag,
+      site: true,
+      fresh: built === own,
+      content: built,
+      ...(waiting && { waiting }),
+      pages,
+    };
   };
-  const files = changedContent(run, cwd, live, content);
-  const summary = [`- root: ${tag}'s code, ${content.slice(0, 7)}'s content`];
-  const failed = attempt(content);
-  /** @type {Waiting | undefined} */
-  const waiting =
-    failed?.reason === "held"
-      ? { reason: "held", tag, commit: content, marks: failed.marks, files }
-      : failed && { reason: "build", tag, commit: content, files };
-  // The content live now, built again with this code: it tells a build that fails for the
-  // content from one that fails for the code or the tools, and, outside a content merge's deploy,
-  // it puts the new code live while the newer content waits.
-  const fallback = live !== undefined && live !== content && place ? live : undefined;
-  let built = waiting ? undefined : content;
-  if (waiting) {
-    const why =
-      waiting.reason === "held"
-        ? `${waiting.marks.length} held facts in content`
-        : `the content doesn't build with ${tag}'s code`;
-    const tryLive = fallback && (waiting.reason === "build" || !contentOnly);
-    const again = tryLive ? attempt(fallback) : undefined;
-    if (failed?.reason === "build" && place && (!tryLive || again)) {
-      const cause = tryLive
-        ? `neither ${content.slice(0, 7)}'s content nor the live ${fallback?.slice(0, 7)}'s builds with ${tag}'s code`
-        : `${content.slice(0, 7)}'s content doesn't build with ${tag}'s code, and there is no other live content to tell why`;
-      throw new Error(`The build fails, most likely in the code or the tools: ${cause}`, {
-        cause: failed.error,
-      });
-    }
-    // A release or a redeploy whose code can't go live with the live content either has put
-    // nothing live: that is a failure to see, never content that only waits.
-    if (failed?.reason === "held" && place && tryLive && again) {
-      const cause =
-        again.reason === "build"
-          ? `the live ${fallback?.slice(0, 7)}'s content doesn't build with ${tag}'s code`
-          : `the live ${fallback?.slice(0, 7)}'s content has ${again.marks.length} held facts by ${tag}'s check`;
-      throw new Error(
-        `${tag}'s code can't go live: ${content.slice(0, 7)}'s content waits (${why}), and ${cause}`,
-        again.reason === "build" ? { cause: again.error } : undefined,
-      );
-    }
-    console.log(`::notice::The content waits, and markurtz.com keeps its content: ${why}`);
-    summary.push(`- waiting: ${why}`);
-    if (tryLive && !again && !contentOnly) {
-      console.log(`The live ${fallback?.slice(0, 7)}'s content goes live with ${tag}'s code.`);
-      summary.push(`- root: ${tag}'s code, the live ${fallback?.slice(0, 7)}'s content`);
-      built = fallback;
-    }
+  try {
+    return build();
+  } finally {
+    // A build that is not placed is only a try: nothing of it is kept.
+    if (!place) drop();
   }
-  if (!built) {
-    addSummary(summary);
-    return { root: tag, site: false, fresh: false, content, waiting, pages: [] };
-  }
-  if (!place) return { root: tag, site: true, fresh: true, content, pages: [] };
-  move(join(release, WEB_DIST), join(cwd, WEB_DIST));
-  // The site's Worker config is the release's too, so an unreleased change to it on main never
-  // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
-  const config = join(release, SITE_CONFIG);
-  if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
-  const pages =
-    built === content
-      ? changedPages(join(cwd, WEB_DIST), files, (file) => existsSync(join(release, file)))
-      : [];
-  addSummary([...summary, ...pages.map((p) => `- changed page: ${p.path}`)]);
-  return {
-    root: tag,
-    site: true,
-    fresh: built === own,
-    content: built,
-    ...(waiting && { waiting }),
-    pages,
-  };
 };
 
 /**
@@ -632,7 +647,7 @@ export const tryContent = ({
   const why = !root.waiting
     ? `goes live on merge with ${root.root}'s code`
     : root.waiting.reason === "held"
-      ? `waits: ${root.waiting.marks.length} held facts in content`
+      ? `waits: ${counted(root.waiting.marks.length, "held fact")} in content`
       : `waits for a release, or the build itself is broken: it doesn't build with ${root.root}'s code (the run's log has the error)`;
   return { live: !root.waiting, why };
 };
@@ -830,13 +845,14 @@ const lookUpLive = async (options) => {
   needMain(run, cwd);
   const keep = (/** @type {string} */ sha) => isAncestor(run, cwd, sha, MAIN);
   const shas = await (options.deploys ?? deployedShas)({ keep });
-  const noted = liveContent(shas, { run, cwd });
-  if (noted) return noted;
+  // The history stops at the first note on main, so that one is the last it gives.
+  const noted = shas.at(-1);
+  if (noted && keep(noted)) return noted;
   const tag = newestRelease(
     run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
   );
   const commit = tag && tryGit(run, cwd, ["rev-list", "-n", "1", tag])?.trim();
-  return commit ? liveContent([commit], { run, cwd }) : undefined;
+  return commit && keep(commit) ? commit : undefined;
 };
 
 /**
@@ -910,7 +926,9 @@ export const main = async (argv, options = {}) => {
         ? `Content changed since what is live:\n${change.files.join("\n")}`
         : "No content to put live.",
     );
-    addSummary([`- content deploy: ${change.deploy ? `${change.files.length} files` : "none"}`]);
+    addSummary([
+      `- content deploy: ${change.deploy ? counted(change.files.length, "file") : "none"}`,
+    ]);
     output({ deploy: String(change.deploy) });
     return 0;
   }

@@ -13,23 +13,10 @@ set -euo pipefail
 # shellcheck source=.mise/lib/task.sh
 source .mise/lib/task.sh
 
-select_files '\.md$'
-markdown=(${FILES[@]+"${FILES[@]}"})
-if [ -n "${markdown[*]:-}" ]; then
-	step markdown rumdl check --config .config/rumdl.toml "${markdown[@]}"
-fi
-select_files '\.ya?ml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step yaml yamllint --strict --config-file .config/yamllint.yaml "${FILES[@]}"
-fi
-select_files '\.toml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step toml tombi lint --offline -qq "${FILES[@]}"
-fi
-select_shell
-if [ -n "${FILES[*]:-}" ]; then
-	step shell shellcheck --external-sources "${FILES[@]}"
-fi
+step_files markdown '\.md$' rumdl check --config .config/rumdl.toml
+step_files yaml '\.ya?ml$' yamllint --strict --config-file .config/yamllint.yaml
+step_files toml '\.toml$' tombi lint --offline -qq
+step_files shell shell shellcheck --external-sources
 step spelling typos --config .config/typos.toml
 step workflows jactionlint --config-file .config/jactionlint.yaml
 # Offline: every tool and platform has a locked entry, so mise.lock must exist. The workflows
@@ -47,11 +34,8 @@ step "no client galleries" bash -c '! git ls-files --cached --others --exclude-s
 step changelog node .mise/tasks/repo/lib/changelog.ts
 step "README tables" node .mise/tasks/repo/lib/readmes.ts --todo
 # Hosted posts are MDX: rumdl doesn't read it, but lychee checks their links.
-select_files '\.mdx?$'
-if [ -n "${FILES[*]:-}" ]; then
-	step links lychee --config .config/lychee.toml --offline --no-progress "${FILES[@]}"
-fi
-select_files '^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s$'
+step_files links '\.mdx?$' lychee --config .config/lychee.toml --offline --no-progress
+select_files "$HELPER_SOURCES"
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi

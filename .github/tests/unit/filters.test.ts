@@ -4,14 +4,16 @@
 // Every path pattern in .github/filters.yml matches at least one tracked
 // file. A pattern that matches nothing never marks its block changed, so that block's jobs
 // silently stop running on pull requests. The site's block also covers every workspace package and
-// every config file its tasks read, and the PR labels use the same paths as the filters, one label
-// per block, each made by the repo's settings.
+// every config file its tasks read, and the PR labels come from the same list, one label per
+// block, each made by the repo's settings.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, matchesGlob } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseToml } from "smol-toml";
 import { parse } from "yaml";
+import { blockLabels, readFilters } from "../../scripts/pr-report.mjs";
+import { workflows } from "../helpers/workflows";
 
 const FILTERS = ".github/filters.yml";
 
@@ -42,16 +44,6 @@ describe("unmatched", { tags: ["sanity"] }, () => {
     expect(unmatched(patterns, ["src/a.ts"])).toEqual(["web: apps/** matches no file"]);
   });
 });
-
-/** The labeler's globs for one block. */
-const labelGlobs = (text: string, block: string): string[] => {
-  const rules = ((parse(text) ?? {}) as Record<string, unknown>)[`block:${block}`];
-  return (Array.isArray(rules) ? rules : []).flatMap((rule: Record<string, unknown>) =>
-    ((rule["changed-files"] ?? []) as Record<string, unknown>[]).flatMap((c) =>
-      ((c["any-glob-to-any-file"] ?? []) as unknown[]).map(String),
-    ),
-  );
-};
 
 describe("the site block's paths", { tags: ["smoke"] }, () => {
   const filters = patternsOf(readFileSync(FILTERS, "utf8"));
@@ -99,31 +91,48 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     });
     expect(uncovered).toEqual([]);
   });
-
-  test.each(["node", "web", "api", "tests", "manage", "packages", "infra"])(
-    "the %s label uses the filter's paths",
-    (block) => {
-      expect(labelGlobs(readFileSync(".github/labeler.yml", "utf8"), block)).toEqual(
-        filters.filter(([b]) => b === block).map(([, p]) => p),
-      );
-    },
-  );
 });
 
 describe("the block labels", { tags: ["smoke"] }, () => {
-  test("every block filter has a label, and the settings create each one", () => {
-    const blocks = Object.keys((parse(readFileSync(FILTERS, "utf8")) ?? {}) as object).filter(
-      (block) => block !== "all" && block !== "repo",
-    );
-    const labeled = Object.keys(
-      (parse(readFileSync(".github/labeler.yml", "utf8")) ?? {}) as object,
-    );
+  const text = readFileSync(FILTERS, "utf8");
+  const blocks = Object.keys((parse(text) ?? {}) as object).filter(
+    (block) => block !== "all" && block !== "repo",
+  );
+
+  test("every block filter has a label the settings create, and no block label is left over", () => {
     const settings = parseToml(readFileSync(".github/settings.toml", "utf8")) as {
       labels: { name: string }[];
     };
-    const made = new Set(settings.labels.map((label) => label.name));
-    expect(labeled.toSorted()).toEqual(blocks.map((b) => `block:${b}`).toSorted());
-    expect(labeled.filter((label) => !made.has(label))).toEqual([]);
+    const made = settings.labels.map((label) => label.name).filter((n) => n.startsWith("block:"));
+    expect(made.toSorted()).toEqual(blocks.map((b) => `block:${b}`).toSorted());
+  });
+
+  test("the report script reads the list as YAML does, and labels each block from its own paths", () => {
+    const read = readFilters(text);
+    expect(Object.fromEntries(read)).toEqual(parse(text));
+    const files = execFileSync("git", ["ls-files"], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    // Every tracked file gets the labels Node's own glob gives it; dot folders, which Node's
+    // glob leaves out of `**`, are checked apart.
+    const node = (file: string): string[] =>
+      blocks
+        .filter((b) => (read.get(b) ?? []).some((p) => matchesGlob(file, p)))
+        .map((b) => `block:${b}`);
+    const plain = files.filter((file) => !/(^|\/)\./.test(file));
+    expect(plain.length).toBeGreaterThan(500);
+    expect(plain.filter((f) => blockLabels(read, [f]).join() !== node(f).join())).toEqual([]);
+    expect(blockLabels(read, ["apps/web/.mise/config.toml"])).toContain("block:web");
+    expect(blockLabels(read, ["README.md"])).toEqual([]);
+  });
+
+  test("no workflow labels by another list", () => {
+    expect(existsSync(".github/labeler.yml")).toBe(false);
+    expect(
+      workflows()
+        .flatMap((w) => w.jobs.flatMap((j) => j.steps))
+        .filter((s) => s.uses?.startsWith("actions/labeler@")),
+    ).toEqual([]);
   });
 });
 

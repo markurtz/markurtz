@@ -5,7 +5,7 @@
 // placed in the checkout's own build folder. What is live, from production's deploys;
 // content that waits (held facts, or a build the released code can't make); the changed pages and
 // the check of what workers.yml deployed; the waiting issue.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -17,7 +17,6 @@ import {
   CLIENT_PAGE,
   contentChange,
   deployedShas,
-  liveContent,
   liveNote,
   main,
   MAX_DEPLOYS,
@@ -47,6 +46,11 @@ describe("newestRelease", { tags: ["sanity"] }, () => {
     expect(newestRelease("v2.0.0-rc.1\nv1.2.0\nv1.1.0\n")).toBe("v1.2.0");
     expect(newestRelease("v1.0.0-beta\n")).toBeUndefined();
     expect(newestRelease("")).toBeUndefined();
+  });
+
+  test("only a version is a release: a tag such as vnext sorts first and is never built", () => {
+    expect(newestRelease("vnext\nv10\nv1.2\nv1.2.0.1\nv1.2.0\n")).toBe("v1.2.0");
+    expect(newestRelease("vnext\nvalidated\n")).toBeUndefined();
   });
 });
 
@@ -147,6 +151,54 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a code-only merge queued as a content deploy builds nothing when its content is live", () => {
+    const printed = captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built, head } = site();
+    writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 3;\n");
+    const code = commitAll(cwd, "feat: code only");
+    git(cwd, "update-ref", "refs/remotes/origin/main", code);
+    expect(buildRoot({ run, cwd, tmp, live: head, contentOnly: true }).site).toBe(false);
+    expect(built).toEqual([]);
+    expect(existsSync(join(tmp, "release"))).toBe(false);
+    expect(printed.log).toEqual([
+      `::notice::Nothing to deploy: ${code.slice(0, 7)} changes no content since the live ${head.slice(0, 7)}`,
+    ]);
+    // A release's deploy of the same commit still builds: its code goes live.
+    expect(buildRoot({ run, cwd, tmp, live: head }).site).toBe(true);
+  });
+
+  test("a release folder left in the scratch folder doesn't stop the next build", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built, release } = site();
+    expect(buildRoot({ run, cwd, tmp, live: release }).site).toBe(true);
+    writeIn(tmp, "release/left-behind.txt", "from the first run");
+    expect(buildRoot({ run, cwd, tmp, live: release }).site).toBe(true);
+    expect(built).toHaveLength(2);
+    expect(existsSync(join(tmp, "release/left-behind.txt"))).toBe(false);
+    // A folder that was never a worktree is cleared too.
+    const plain = tempDir();
+    writeIn(plain, "release/note.txt", "not a worktree");
+    expect(buildRoot({ run, cwd, tmp: plain, live: release }).site).toBe(true);
+  });
+
+  test("a build that is not placed leaves no worktree behind, also when it fails", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run } = site();
+    expect(buildRoot({ run, cwd, tmp, place: false }).site).toBe(true);
+    expect(existsSync(join(tmp, "release"))).toBe(false);
+    expect(git(cwd, "worktree", "list").split("\n")).toHaveLength(1);
+    const noSetup: typeof sh = (cmd, args, opts) => {
+      if (cmd === "mise" && args[1] === "setup") throw new Error("setup failed");
+      return run(cmd, args, opts);
+    };
+    expect(() => buildRoot({ run: noSetup, cwd, tmp, place: false })).toThrow("setup failed");
+    expect(existsSync(join(tmp, "release"))).toBe(false);
+    expect(git(cwd, "worktree", "list").split("\n")).toHaveLength(1);
+  });
+
   test("the release's own Worker config replaces main's", () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
@@ -198,6 +250,16 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
     // A pull request's try places nothing, so it may build its own content.
     expect(buildRoot({ run, cwd, tmp, place: false }).site).toBe(true);
   });
+
+  test("a build that is not placed is fresh only when it holds the run's own content", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, release } = site();
+    expect(buildRoot({ run, cwd, tmp, place: false })).toMatchObject({ site: true, fresh: true });
+    expect(
+      buildRoot({ run, cwd, tmp: tempDir(), live: release, paused: true, place: false }),
+    ).toMatchObject({ site: true, fresh: false, content: release });
+  });
 });
 
 describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
@@ -223,9 +285,11 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built, release, head } = site();
     git(cwd, "checkout", "-q", release);
-    expect(buildRoot({ run, cwd, tmp, live: head, contentOnly: true })).toMatchObject({
+    expect(buildRoot({ run, cwd, tmp, live: head, contentOnly: true })).toEqual({
+      root: "v1.0.0",
       site: false,
-      skipped: "older",
+      fresh: false,
+      pages: [],
     });
     git(cwd, "checkout", "-q", head);
     expect(buildRoot({ run, cwd, tmp, live: head, contentOnly: true }).site).toBe(false);
@@ -321,7 +385,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     }
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe(
-      `v1.0.0's code can't go live: ${head.slice(0, 7)}'s content waits (1 held facts in content), and the live ${live.slice(0, 7)}'s content doesn't build with v1.0.0's code`,
+      `v1.0.0's code can't go live: ${head.slice(0, 7)}'s content waits (1 held fact in content), and the live ${live.slice(0, 7)}'s content doesn't build with v1.0.0's code`,
     );
     expect((thrown as Error).cause).toBeInstanceOf(Error);
     expect(built).toEqual([]);
@@ -347,7 +411,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     const head = commitAll(cwd, "content: held");
     git(cwd, "update-ref", "refs/remotes/origin/main", head);
     expect(() => buildRoot({ run, cwd, tmp, live })).toThrow(
-      `and the live ${live.slice(0, 7)}'s content has 1 held facts by v1.0.0's check`,
+      `and the live ${live.slice(0, 7)}'s content has 1 held fact by v1.0.0's check`,
     );
     expect(built).toEqual([]);
   });
@@ -434,20 +498,12 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     commitAll(cwd, "content: y");
     expect(tryContent({ run, cwd, tmp: tempDir() })).toEqual({
       live: false,
-      why: "waits: 1 held facts in content",
+      why: "waits: 1 held fact in content",
     });
   });
 });
 
 describe("what is live, and what changed", { tags: ["sanity"] }, () => {
-  test("the live content is the newest successful deploy on main", () => {
-    const { cwd, release, head } = site();
-    expect(liveContent([release, head], { cwd })).toBe(head);
-    expect(liveContent([release], { cwd })).toBe(release);
-    expect(liveContent(["0".repeat(40)], { cwd })).toBeUndefined();
-    expect(liveContent([], { cwd })).toBeUndefined();
-  });
-
   test("a content merge deploys when its content differs from what is live and isn't older", () => {
     const { cwd, release, head } = site();
     expect(contentChange({ cwd, live: release })).toEqual({ deploy: true, files: [TALK] });
@@ -710,10 +766,13 @@ describe("noteLive", { tags: ["sanity"] }, () => {
  * Production's deploys in a row, as workers.yml runs them: each reads what is live from the notes,
  * builds, and notes its content when the site deployed.
  */
+const onMain = (cwd: string, commit: string) =>
+  spawnSync("git", ["merge-base", "--is-ancestor", commit, "origin/main"], { cwd }).status === 0;
+
 const inARow =
   (cwd: string, run: typeof sh, notes: string[]) =>
   (options: Parameters<typeof buildRoot>[0] = {}) => {
-    const live = liveContent(notes, { cwd });
+    const live = notes.find((commit) => onMain(cwd, commit));
     const root = buildRoot({ run, cwd, tmp: tempDir(), ...(live && { live }), ...options });
     if (root.site && root.content) notes.unshift(root.content);
     return root;
@@ -932,8 +991,9 @@ describe("checkLive", { tags: ["sanity"] }, () => {
   });
 
   test("a changed page built with no title only has to answer", async () => {
+    // No title element at all: a check that looked for an empty one would fail it.
     const get = (async (url: string) =>
-      new Response("<title></title>", {
+      new Response("<html><body>A page</body></html>", {
         status: String(url).endsWith("/gone/") ? 404 : 200,
       })) as typeof fetch;
     const pages = [
@@ -1098,12 +1158,31 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(out).toContain(`content=${head}\n`);
     expect(out).toContain('pages=[{"path":"/speaking/genai/","title":"Second"}]\n');
     expect(out).toContain("live=true\nwhy=goes live on merge with v1.0.0's code\n");
-    expect(readIn(tmp, "s.md")).toContain("- content deploy: 1 files");
+    expect(readIn(tmp, "s.md")).toContain("- content deploy: 1 file");
     withEnv({ CONTENT_DEPLOYS: "off" });
     expect(await main(["root"], { run, cwd, tmp, deploys })).toBe(0);
     expect(readIn(tmp, "out.txt")).toContain("site=false\nfresh=false\ncontent=\n");
     expect(await main(["changed"], { cwd, deploys: async () => [head] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toMatch(/deploy=false\n$/);
+  });
+
+  test("what is live is the last note the history gives, when that one is on main", async () => {
+    captureConsole();
+    const { cwd, tmp, head } = site();
+    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), GITHUB_STEP_SUMMARY: undefined });
+    // The history stops at the first note on main: the notes before it are off main.
+    const asked: boolean[] = [];
+    const deploys: typeof deployedShas = async ({ keep = () => true } = {}) => {
+      asked.push(keep("0".repeat(40)), keep(head));
+      return ["0".repeat(40), head];
+    };
+    expect(await main(["changed"], { cwd, deploys })).toBe(0);
+    expect(asked).toEqual([false, true]);
+    expect(readIn(tmp, "out.txt")).toBe("deploy=false\n");
+    // With no note on main, the newest release's commit is what is live.
+    git(cwd, "tag", "vnext");
+    expect(await main(["changed"], { cwd, deploys: async () => ["0".repeat(40)] })).toBe(0);
+    expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\n");
   });
 
   test("before any deploy noted its content, the newest release's commit is live", async () => {

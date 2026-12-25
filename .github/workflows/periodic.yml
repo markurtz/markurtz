@@ -325,52 +325,12 @@ jobs:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
     needs: [plan, ci, settings, deploy, dev, dev-link, dev-check, drift, startup-failures]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues; each waits
-    # its turn, so none is dropped.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}
-      queue: max
-      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       issues: write
-    steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          # A skipped nightly proves nothing, so it never closes the issue.
-          allow-close: ${{ needs.plan.outputs.run == 'true' }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    uses: ./.github/workflows/ci-failure.yml
+    with:
+      # A skipped nightly proves nothing, so it never closes the issue.
+      allow-close: ${{ needs.plan.outputs.run == 'true' }}
+      status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

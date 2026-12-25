@@ -38,9 +38,16 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    env:
+      # A bot's or a fork's change is never planned: the plan holds the plan token.
+      TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot') }}
     outputs:
       full: ${{ steps.labels.outputs.full }}
       level: ${{ steps.labels.outputs.level }}
+      # Whether the Infra plan and Released code jobs have anything to do: decided here, once, so
+      # neither starts a runner, or enters its environment, for a change that isn't theirs.
+      plan: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
+      content: ${{ steps.filter.outputs.content }}
     steps:
       # ubuntu-slim gate job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +66,18 @@ jobs:
           script: |-
             const { readLabels } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels.mjs`);
             await readLabels({ github, context, core }, { event: context.eventName, number: Number(process.env.PR_NUMBER) });
+      - name: Detect a change to infra/ or to content
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            infra:
+              - "infra/**"
+            content:
+              - "apps/web/src/content/**"
+      - name: Skip the plan for a bot's or a fork's change
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED != 'true' }}
+        run: echo "::notice::infra/ changed in a bot's or a fork's pull request; plan it by hand with mise run test --int --block infra"
 
   ci:
     name: CI
@@ -140,6 +159,8 @@ jobs:
   # notice, and the owner plans one by hand (`mise run test --int --block infra`).
   infra-plan:
     name: Infra plan
+    needs: [labels]
+    if: ${{ needs.labels.outputs.plan == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -151,23 +172,11 @@ jobs:
     cache-mode: none
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect a change to infra/
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            infra:
-              - "infra/**"
-      - name: Skip the plan for a bot's or a fork's change
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED != 'true' }}
-        run: echo "::notice::infra/ changed in a bot's or a fork's pull request; plan it by hand with mise run test --int --block infra"
       - uses: ./.github/actions/setup
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
         with:
           block: infra
           cache: none
@@ -177,7 +186,6 @@ jobs:
       # Saves and prints the plan, and fails on a change or destroy that
       # infra/tests/fixtures/expected-changes.json doesn't name.
       - name: Plan
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
         env:
           INFRA_REQUIRED: "1"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PLAN_TOKEN }}
@@ -186,7 +194,7 @@ jobs:
         run: mise run test --int --block infra
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
-        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
+        if: ${{ always() }}
         with:
           job: infra-plan
           status: ${{ job.status }}
@@ -198,7 +206,8 @@ jobs:
   # .github/scripts/deploy.mjs (try), with its tests.
   released:
     name: Released code
-    if: github.event_name == 'pull_request'
+    needs: [labels]
+    if: ${{ github.event_name == 'pull_request' && needs.labels.outputs.content == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -210,21 +219,12 @@ jobs:
           persist-credentials: false
           # The tags, to find the newest release.
           fetch-depth: 0
-      - name: Detect a change to content
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            content:
-              - "apps/web/src/content/**"
       - uses: ./.github/actions/setup
-        if: ${{ steps.filter.outputs.content == 'true' }}
         with:
           cache: read
           egress: audit
       - name: Build the content with the released code
         id: try
-        if: ${{ steps.filter.outputs.content == 'true' }}
         run: node .github/scripts/deploy.mjs try
       - name: Content goes live on merge
         if: ${{ steps.try.outputs.live == 'true' }}
@@ -236,7 +236,7 @@ jobs:
         run: echo "::notice::The content $WHY"
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
-        if: ${{ always() && steps.filter.outputs.content == 'true' }}
+        if: ${{ always() }}
         with:
           job: released
           status: ${{ job.status }}
@@ -256,4 +256,5 @@ jobs:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'dependency-review' || '' }}
+          # The plan skips when infra/ didn't change, INFRA is off, or the change is a bot's or a fork's.
+          allowed-skips: ${{ (github.event_name != 'pull_request' || (github.event.repository.visibility != 'public' && vars.DEPENDENCY_REVIEW_ENABLED != 'true')) && 'infra-plan, dependency-review' || 'infra-plan' }}
