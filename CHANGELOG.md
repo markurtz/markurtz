@@ -25,6 +25,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - after a tab switch (Studio, Lab, Professional, Blog) the header's border follows the scroll again, and the photo viewer, a page's Share menu, Download list, part tabs, Toolkit view and search box work on the page brought in
 - album, recipe, post and client gallery titles print dark on white instead of faint, without their cover, buttons or related strip, and the status colours print in their light shades from the dark theme
 - the site search box shows keyboard focus; the Filter count, a made link's download status, tag headings and map pins on hover, year headings and unavailable jump links meet contrast; focus rings and colour dots survive a forced-colours theme; a jump link shows a held label's mark instead of its raw brackets; and the client download menu hands the keyboard back to its button when dismissed
+- site search says when it can't load instead of staying on Loading, and tries again on the next search; an emptied box no longer names a removed result as active; and a drag that selects words in search or an About panel and ends beside it no longer closes it (Safari)
+- the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
 
 ## [0.5.0] - 2026-12-25
 

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { withTaggedPhotos } from "../../helpers/tags";
 
 const pf = vi.hoisted(() => ({
   createIndex: vi.fn<(o: unknown) => Promise<{ index: unknown }>>(),
@@ -16,7 +17,7 @@ const pf = vi.hoisted(() => ({
 }));
 vi.mock("pagefind", () => pf);
 
-const { searchIndex, unescapeAttr } = await import("../../../src/integrations/search");
+const { searchIndex, studioTags, unescapeAttr } = await import("../../../src/integrations/search");
 
 /** What the stand-in index was asked to do. */
 const fakeIndex = (errors: string[] = []) => {
@@ -24,15 +25,20 @@ const fakeIndex = (errors: string[] = []) => {
     addDirectory: vi.fn<(o: unknown) => Promise<{ page_count: number; errors: string[] }>>(
       async () => ({ page_count: 42, errors }),
     ),
-    addCustomRecord: vi.fn<(r: unknown) => Promise<void>>(async () => undefined),
-    writeFiles: vi.fn<(o: { outputPath: string }) => Promise<void>>(async ({ outputPath }) => {
-      await mkdir(outputPath, { recursive: true });
-      await Promise.all(
-        ["pagefind.js", "pagefind-ui.js", "pagefind-ui.css", "pagefind-highlight.js"].map((f) =>
-          writeFile(join(outputPath, f), ""),
-        ),
-      );
-    }),
+    addCustomRecord: vi.fn<(r: unknown) => Promise<{ errors: string[] }>>(async () => ({
+      errors: [],
+    })),
+    writeFiles: vi.fn<(o: { outputPath: string }) => Promise<{ errors: string[] }>>(
+      async ({ outputPath }) => {
+        await mkdir(outputPath, { recursive: true });
+        await Promise.all(
+          ["pagefind.js", "pagefind-ui.js", "pagefind-ui.css", "pagefind-highlight.js"].map((f) =>
+            writeFile(join(outputPath, f), ""),
+          ),
+        );
+        return { errors: [] };
+      },
+    ),
   };
   pf.createIndex.mockResolvedValue({ index });
   return index;
@@ -100,9 +106,77 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     ["&lt;b&gt; &apos;", "<b> '"],
     ["&#65;&#x42;", "AB"],
     ["&nbsp; &#0; &#x110000;", "&nbsp; &#0; &#x110000;"],
+    // Half of a surrogate pair is no character on its own.
+    ["&#xD800; &#57343;", "&#xD800; &#57343;"],
     ["plain", "plain"],
   ])("unescapeAttr(%j) is %j", (text, want) => {
     expect(unescapeAttr(text)).toBe(want);
+  });
+
+  test("reads the tags from the page Studio really writes, whatever sits between its attributes", async () => {
+    const index = fakeIndex();
+    const pages = await withTaggedPhotos(3, () => import("../../helpers/pages"));
+    const { doc } = await pages.renderRoute("studio/index.astro");
+    const html = doc.documentElement.outerHTML;
+    expect(html).toContain("data-tag-results");
+    await studio(html);
+    await build();
+    expect(index.addCustomRecord.mock.calls.map(([r]) => r)).toEqual([
+      {
+        url: "/studio/?tag=penguin",
+        content: "Photos tagged penguin. penguin",
+        language: "en",
+        meta: { title: "Photos tagged penguin", section: "studio" },
+      },
+    ]);
+  });
+
+  test("a tag's attributes are read in any order, with others between them", () => {
+    expect(
+      studioTags(
+        `<div data-tag-results><section data-name="Ice &amp; snow" class="tag-set" id="tag-ice" data-tag="ice"></section><section data-tag="sea" hidden data-name="Sea"></section></div>`,
+      ),
+    ).toEqual([
+      { value: "ice", name: "Ice & snow" },
+      { value: "sea", name: "Sea" },
+    ]);
+  });
+
+  test("a page with tag results none of which can be read stops the build", async () => {
+    fakeIndex();
+    await studio(
+      `<div data-tag-results data-tag-heading="Photos tagged {tag}"><section data-photo-tag="ice"></section></div>`,
+    );
+    await expect(build()).rejects.toThrow("none could be read");
+  });
+
+  test("a tag's value is escaped for its address, and a dollar sign in its name is kept as written", async () => {
+    const index = fakeIndex();
+    await studio(
+      `<div data-tag-heading="Photos tagged {tag}"><section data-tag="a&amp;b c" data-name="Cost $&amp; $1"></section>`,
+    );
+    await build();
+    expect(index.addCustomRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "/studio/?tag=a%26b%20c",
+        meta: { title: "Photos tagged Cost $& $1", section: "studio" },
+      }),
+    );
+  });
+
+  test("a build with no Studio page stops, and Pagefind's process is stopped with it", async () => {
+    fakeIndex();
+    await expect(build()).rejects.toThrow(/ENOENT.*studio/);
+    expect(pf.close).toHaveBeenCalledOnce();
+  });
+
+  test("stops the build when Pagefind can't add a tag or write the index", async () => {
+    const index = fakeIndex();
+    await studio(`<option data-tag="ice" data-name="ice">`);
+    index.addCustomRecord.mockResolvedValueOnce({ errors: ["no room"] });
+    await expect(build()).rejects.toThrow("Pagefind: no room");
+    index.writeFiles.mockResolvedValueOnce({ errors: ["disk full"] });
+    await expect(build()).rejects.toThrow("Pagefind: disk full");
   });
 
   test("with no tags on Studio, it adds no tag results", async () => {
