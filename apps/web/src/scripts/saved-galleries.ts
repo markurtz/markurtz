@@ -48,7 +48,8 @@ const FIRST = 3;
 /** One saved gallery's card. */
 const card = (tpl: HTMLTemplateElement, box: HTMLElement, s: Saved): HTMLElement => {
   const li = (tpl.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-  li.dataset["gallery"] = s.gallery;
+  // Not data-gallery: the photo viewer takes that for a set of photos to page through.
+  li.dataset["savedGallery"] = s.gallery;
   const cover = document.createElement("img");
   cover.src = `${API}t/${s.link}/photo/${s.cover}/web`;
   cover.alt = "";
@@ -107,10 +108,10 @@ export const initSavedGalleries = async (
   };
   list.addEventListener("click", (e) => {
     const button = (e.target as Element).closest("[data-forget]");
-    const li = button?.closest<HTMLElement>("[data-gallery]");
+    const li = button?.closest<HTMLElement>("[data-saved-gallery]");
     if (!li) return;
-    const at = $$("[data-gallery]", list).indexOf(li);
-    forget(li.dataset["gallery"] as string);
+    const at = $$("[data-saved-gallery]", list).indexOf(li);
+    forget(li.dataset["savedGallery"] as string);
     draw();
     refocus(at);
   });

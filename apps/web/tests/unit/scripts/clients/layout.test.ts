@@ -52,6 +52,20 @@ const motion = (reduce: boolean): void => {
 };
 
 describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
+  test("an untitled section that runs into a part with no name is named by the part that has one", async () => {
+    const photos = GALLERY.photos.map((x) => (x.id === "p4" ? { ...x, part: "unlisted" } : x));
+    await openPortal(
+      fakeWorker({
+        gallery: withPage(
+          { sections: [{ id: "vows", rule: { scene: ["Ceremony"] } }] },
+          { photos },
+        ),
+      }),
+    );
+    expect(rows()).toContain("row-vows: p3 p4");
+    expect(q("#row-vows h2").firstChild?.textContent).toBe("Ceremony");
+  });
+
   test("sections take their photos out of their parts, and blocks sit by theirs at their widths", async () => {
     await openPortal(fakeWorker({ gallery: withPage(SECTIONED) }));
     expect(rows()).toEqual([

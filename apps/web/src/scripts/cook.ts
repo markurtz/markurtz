@@ -961,11 +961,22 @@ export const initDock = (): Dock | undefined => {
           return r.ingredients.map((_, i) => ({ ...ingredientAs(r, i, c), recipe: r.title }));
         }),
       );
+      // A dock of project guides alone speaks of projects and materials, and adds another from
+      // Projects; with a recipe in it, it speaks of recipes and shopping.
+      const building = list.length > 0 && list.every((r) => r.kind === "guide");
+      const add = $<HTMLAnchorElement>("[data-dock-add]", root);
+      const to = add?.dataset[building ? "projects" : "recipes"];
+      if (add && to !== undefined) add.setAttribute("href", to);
       const shopH = $<HTMLElement>("[data-dock-shop-h]", root);
-      if (shopH) shopH.textContent = uiText("recipe.shopCount", { n: lines.length });
+      if (shopH)
+        shopH.textContent = uiText(building ? "build.shopCount" : "recipe.shopCount", {
+          n: lines.length,
+        });
       const note = $<HTMLElement>("[data-dock-shop-note]", root);
       if (note) {
-        note.textContent = uiText("recipe.shopAll", { n: list.length });
+        note.textContent = uiText(building ? "build.shopAll" : "recipe.shopAll", {
+          n: list.length,
+        });
         note.hidden = list.length < 2;
       }
       $<HTMLElement>("[data-dock-shop]", root)?.replaceChildren(

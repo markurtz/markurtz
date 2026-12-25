@@ -10,7 +10,7 @@
  * @module
  */
 
-import { $, $$, hashTarget } from "./dom";
+import { $, $$, focusLost, hashTarget } from "./dom";
 
 /** The pieces of gear a page used, by the key Toolkit's link names it with. */
 const usedBy = (key: string): HTMLElement[] =>
@@ -59,6 +59,12 @@ const clearFor = (): void => {
   for (const li of $$<HTMLElement>("[data-used].is-used")) mark(li, false);
   for (const line of $$<HTMLElement>("[data-tk-for]")) line.hidden = true;
   history.replaceState(history.state, "", location.pathname);
+  // The button pressed went with its line: the keyboard goes on from the page's heading.
+  const heading = $<HTMLElement>("h1");
+  if (heading && focusLost()) {
+    heading.tabIndex = -1;
+    heading.focus();
+  }
 };
 
 /** Wires Toolkit's "From my toolkit" view, on the Toolkit page only. */

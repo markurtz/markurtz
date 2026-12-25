@@ -34,6 +34,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 - A table in a post stays a table for screen readers and scrolls in a box of its own, and the privacy page's table style no longer reaches post tables.
 - The previous and next arrows under a photo sit on the title's line, and the two links stack on a narrow phone.
 - The page behind a dialog or the cooking sheet stays put while it is scrolled, with no sideways shift.
+- A client page's timeline is measured again when it shows after a town was picked on the map, a hidden timeline is not read on each scroll, and a section that runs into an unnamed part is named by the part that has a name.
+- One broken saved gallery in the browser's storage no longer stops Your client galleries from showing, and a saved gallery's card is no longer taken for a set of photos by the photo viewer.
+- Back while a search waits shows the list the address names, a filter value with an equals sign can be removed, a tab opened with Ctrl or a middle click opens in a new tab, a link into a hidden part shows it, a pin with no album no longer adds to a count, and `_word?_` is emphasized in a gallery's words.
+- A finished page drawing is no longer measured on every frame it holds still.
+- An album named for a place that has a page links there from its first chip, and the Plans filter counts only projects whose plans can be opened.
+- The dock on a project guide adds another from Projects and lists materials, and the Projects list keeps the dock.
+- One photo left by a client page's filters reads "Share this photo", copy buttons say the result to screen readers, picking out a recipe step's words no longer crosses it off, Toolkit's Clear keeps the keyboard, and a film preview that can't play shows its still again.
+- A recipe's tools link to Toolkit where Toolkit shows them, and a film card with no length no longer reads a comma to screen readers.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.

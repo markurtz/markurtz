@@ -27,7 +27,7 @@ import {
   talkArt,
 } from "../../../src/lib/items";
 import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
-import { buildPost } from "../../helpers/builders";
+import { buildPost, buildProject } from "../../helpers/builders";
 import { repoName, yearOf } from "../../../src/lib/entries";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
@@ -123,6 +123,28 @@ describe("researchItems", { tags: ["sanity"] }, () => {
     );
     const item = items.researchItems().find((i) => i.text.startsWith("Extra"));
     expect(item?.facets["kind"]).toEqual([kind]);
+  });
+});
+
+/** The Plans filter's value for a project with a design part. */
+const plansOf = (design: Partial<Parameters<typeof buildProject>[0]>): unknown =>
+  projectItems([buildProject({ sub: "designs", views: ["designs"], ...design })])[0]?.facets[
+    "plans"
+  ];
+
+describe("the Plans filter", { tags: ["sanity"] }, () => {
+  test.each([
+    ["a link to its plans", { plans: "https://plans.example/bench" }],
+    ["files elsewhere", { files: "https://files.example/bench" }],
+  ])("a project with %s is With plans", (_name, design) => {
+    expect(plansOf(design)).toEqual(["with-plans"]);
+  });
+
+  test.each([
+    ["plans still to come", { plans: "soon" }],
+    ["a design and no plans", {}],
+  ])("a project with %s is not", (_name, design) => {
+    expect(plansOf(design)).toBeUndefined();
   });
 });
 

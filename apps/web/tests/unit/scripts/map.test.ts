@@ -48,6 +48,14 @@ describe("the map", { tags: ["sanity"] }, () => {
     expect(out().hidden).toBe(true);
   });
 
+  test("a pin with no album adds none to the count its close neighbor shows", () => {
+    document.body.innerHTML = `<figure data-map data-view="0 0 1000 500">
+  <svg viewBox="0 0 1000 500"><g class="smap-pins">${pin(100, 100, "a b")}${pin(115, 100, "")}</g></svg>
+  <button type="button" data-map-out hidden>Zoom back out</button></figure>`;
+    initMaps();
+    expect(group()?.textContent).toBe("2");
+  });
+
   test("tapping a shared pin zooms in until they part, and Zoom back out returns", () => {
     group()?.dispatchEvent(new MouseEvent("click"));
     expect(svg().getAttribute("viewBox")).not.toBe("0 0 1000 500");

@@ -4,6 +4,7 @@
 
 // Lab's Projects: Lab's tabs, the projects in a timeline fitted to each one's priority (those
 // still being made first, as In the works), sorted by time, name or type.
+import CookDock from "../../../components/CookDock.astro";
 import ListPage from "../../../components/ListPage.astro";
 import PostStrip from "../../../components/PostStrip.astro";
 import SectionTabs from "../../../components/SectionTabs.astro";
@@ -32,5 +33,13 @@ const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
   >
     <SectionTabs slot="before" section="lab" />
     <PostStrip section="lab" sub="projects" />
+    <CookDock />
   </ListPage>
 </Base>
+
+<script>
+  import { initCookDock } from "../../../scripts/cook";
+  import { everyPage } from "../../../scripts/dom";
+  // A build in progress stays within reach on the list, as a recipe does on Recipes.
+  everyPage(initCookDock);
+</script>

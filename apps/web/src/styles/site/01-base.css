@@ -26,7 +26,6 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font: 400 1rem/1.6 var(--font-display);
-  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

@@ -128,14 +128,15 @@ describe("film previews on a page a tab band brings in", { tags: ["sanity"] }, (
 });
 
 describe("film previews outside a card", { tags: ["sanity"] }, () => {
-  test("a lead with no card listens itself, a lead with no video is skipped, and a refused play is quiet", async () => {
+  test("a lead with no card listens itself, a lead with no video is skipped, and a refused play shows the still again", async () => {
     document.body.innerHTML = `<div data-hoverplay id="alone"><video muted src="/media/x.mp4"></video></div><div data-hoverplay></div>`;
     initMedia();
     const alone = document.getElementById("alone") as HTMLElement;
     play.mockReset().mockRejectedValue(new Error("not allowed"));
     alone.dispatchEvent(new MouseEvent("pointerenter"));
-    expect(alone.classList.contains("is-playing")).toBe(true);
     expect(alone.querySelector("video")?.getAttribute("src")).toBe("/media/x.mp4");
     await expect(play.mock.results[0]?.value).rejects.toThrow("not allowed");
+    await Promise.resolve();
+    expect(alone.classList.contains("is-playing")).toBe(false);
   });
 });

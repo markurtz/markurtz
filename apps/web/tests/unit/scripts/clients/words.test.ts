@@ -27,6 +27,17 @@ describe("a gallery's words", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("emphasis may end in punctuation, and a name with underscores is not emphasis", () => {
+    expect(html("_Really?_ Yes, _really!_")).toEqual([
+      "<p><em>Really?</em> Yes, <em>really!</em></p>",
+    ]);
+    expect(html("the file my_photo_01 is yours")).toEqual(["<p>the file my_photo_01 is yours</p>"]);
+  });
+
+  test.each(["", "   ", "\n\n  \n"])("nothing but spaces (%j) makes no paragraph", (text) => {
+    expect(html(text)).toEqual([]);
+  });
+
   test("read anything else as written: no HTML, no other links", () => {
     expect(
       html('<img src=x onerror="alert(1)"> [x](javascript:void) [y](http://a.example)'),

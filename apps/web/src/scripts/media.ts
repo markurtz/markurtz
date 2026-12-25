@@ -54,7 +54,8 @@ export const initHoverplay = (): void => {
       if (e.pointerType === "touch" || reducedMotion()) return;
       if (!video.getAttribute("src") && video.dataset["src"]) video.src = video.dataset["src"];
       lead.classList.add("is-playing");
-      video.play().catch(() => undefined);
+      // A film that can't play shows its still again, not the look of one playing.
+      video.play().catch(() => lead.classList.remove("is-playing"));
     });
     card.addEventListener("pointerleave", () => {
       lead.classList.remove("is-playing");

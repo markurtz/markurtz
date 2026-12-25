@@ -131,13 +131,15 @@ function icon(st,a,e){
   for(const c of st.segs.content){if(c.p.wrap.style.visibility==="hidden"){clearSeg(c);continue;}if(e>0&&e<1)setSeg(c,1,e);else clearSeg(c);}
 }
 function extras(st,on){for(const x of st.r.extras||[]){if(x&&x.style)x.style.visibility=on?"":"hidden";}}
+/* the measuring path set to a line, and that line's length: written and measured only when the line changes */
+function midLen(st,d){if(st.midD!==d){st.mid.setAttribute("d",d);st.midD=d;st.midL=st.mid.getTotalLength();}return st.midL;}
 /* where the marker tip is right now, in picture coordinates */
 function pen(st,t){const T=st.T;
   try{
-    if(t<T.in[1]){st.mid.setAttribute("d",st.d1);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.in));return [q.x,q.y];}
+    if(t<T.in[1]){const L=midLen(st,st.d1),q=st.mid.getPointAtLength(L*cl(t,T.in));return [q.x,q.y];}
     if(t<T.ic[1]&&st.segs.length){const a=cl(t,T.ic),o=st.segs.find(s=>a<s.a1)||st.segs[st.segs.length-1],pa=cl(a,[o.a0,o.a1]),s=o.split?(o.s0+pa*o.L/2)%o.L:o.closed?(o.s0+pa*o.L)%o.L:(o.rev?o.L*(1-pa):pa*o.L),q=o.p.path.getPointAtLength(s);
       const A=st.svg.getScreenCTM(),B=o.p.og.getScreenCTM();if(A&&B){const m=A.inverse().multiply(B);return [m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f];}/* v8 ignore next -- a picture on the page always has a screen matrix */ return [q.x,q.y];}
-    if(t<T.out[1]){st.mid.setAttribute("d",st.d2);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
+    if(t<T.out[1]){const L=midLen(st,st.d2),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
   }catch(e){}return null;
 }
 function draw(st,t){
@@ -150,7 +152,10 @@ function draw(st,t){
   /* teal while the marker draws and while the icon works, then it sets to ink */
   const live=still?0:(t<T.set[0]?1:1-cl(t,T.set)),key=Math.round(live*20);
   if(st.live!==key){st.live=key;st.svg.style.color=key?`color-mix(in srgb, var(--mk) ${key*5}%, var(--plate-ink))`:"";}
-  const ji=jpos(st,st.jin,M[st.k].jin),jo=jpos(st,st.jout,M[st.k].jout),d1=leadD(st.k,st.vb,ji),d2=exitD(st.k,st.vb,jo);
+  /* the finished picture holds still, so its joints are read from the page once and kept: reading them each
+     frame, between the writes above and below, made the browser lay the page out again every time */
+  if(ph!=="post")st.rest=null;else if(!st.rest)st.rest=[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)];
+  const [ji,jo]=st.rest||[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)],d1=leadD(st.k,st.vb,ji),d2=exitD(st.k,st.vb,jo);
   if(st.d1!==d1){st.d1=d1;st.inP.forEach(p=>p.setAttribute("d",d1));}if(st.d2!==d2){st.d2=d2;st.outP.forEach(p=>p.setAttribute("d",d2));}
   if(still){dash(st.inP,1,0);dash(st.outP,1,0);}else{dash(st.inP,cl(t,T.in),cl(t,T.eIn));dash(st.outP,cl(t,T.out),cl(t,T.eOut));}
   const pq=still?null:pen(st,t);

@@ -63,7 +63,7 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
     // A nested keyword shows by its own name.
     expect(chip("scene", "Ceremony|Vows").textContent).toBe("Vows 1");
     expect(q("[data-tb-count]").textContent).toContain("1 of 4 photos");
-    expect(q("[data-share-view]").textContent).toBe("Share these 1");
+    expect(q("[data-share-view]").textContent).toBe("Share this photo");
     expect(q("[data-download-label]").textContent).toBe("Download 1 photo");
     expect(q("[data-tb-badge]").textContent).toBe("2");
     expect(chip("scene", "Ceremony").getAttribute("aria-pressed")).toBe("true");

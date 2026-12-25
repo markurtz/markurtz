@@ -214,7 +214,15 @@ export const projectItems = (
 ): ListItem[] =>
   list.map((w, i) => {
     const parts = [w, ...projectParts(w)];
-    const plans = parts.some((p) => p.sub === "designs");
+    // With plans means plans to open now: a link, a file of its own or files to download. Plans
+    // still to come ("soon") don't count, or the filter would show only projects with none.
+    const plans = parts.some(
+      (p) =>
+        p.sub === "designs" &&
+        ((p.plans !== undefined && p.plans !== "soon") ||
+          Boolean(p.files) ||
+          (p.downloads?.length ?? 0) > 0),
+    );
     const badge = w.badge ?? "Finished";
     return {
       card: { kind: "project", project: w },

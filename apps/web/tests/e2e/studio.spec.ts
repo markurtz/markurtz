@@ -32,7 +32,7 @@ const shift = (): Promise<number> =>
 test.describe("Studio", { tag: "@sanity" }, () => {
   test("with nothing saved, shows only the one line for clients", async ({ page }) => {
     await page.goto("./studio/");
-    await expect(page.locator("[data-saved-list] [data-gallery]")).toHaveCount(0);
+    await expect(page.locator("[data-saved-list] [data-saved-gallery]")).toHaveCount(0);
     await expect(page.locator("[data-saved-gals]")).toBeHidden();
     await expect(page.locator("[data-saved-none]")).toBeVisible();
   });
@@ -44,7 +44,7 @@ test.describe("Studio", { tag: "@sanity" }, () => {
       localStorage.setItem("clients.galleries", saved);
     }, JSON.stringify(SAVED));
     await page.goto("./studio/");
-    await expect(page.locator("[data-saved-list] [data-gallery]")).toHaveCount(1);
+    await expect(page.locator("[data-saved-list] [data-saved-gallery]")).toHaveCount(1);
     expect(await page.evaluate(shift)).toBeLessThan(0.01);
   });
 
@@ -55,7 +55,7 @@ test.describe("Studio", { tag: "@sanity" }, () => {
       localStorage.setItem("clients.galleries", saved);
     }, JSON.stringify(SAVED));
     await page.goto("./studio/");
-    const card = page.locator("[data-saved-list] [data-gallery]");
+    const card = page.locator("[data-saved-list] [data-saved-gallery]");
     await expect(card).toHaveCount(1);
     await expect(page.locator("#saved-h")).toHaveText("Your client galleries");
     await expect(card.locator(".saved-lock")).toHaveText("Client gallery");

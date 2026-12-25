@@ -277,6 +277,27 @@ describe("the clock", { tags: ["regression"] }, () => {
     }
   });
 
+  test("a finished picture is not measured again on each frame it holds still", () => {
+    const { host, st } = mount("software");
+    const read = vi.spyOn(SVGGraphicsElement.prototype, "getScreenCTM");
+    const rest = ((st.T["set"] as number[])[1] as number) + 50;
+    try {
+      pageArt()["_test"](rest);
+      read.mockClear();
+      pageArt()["_test"](rest + 16);
+      pageArt()["_test"](rest + 32);
+      expect(read).not.toHaveBeenCalled();
+      // While it works, its joints move with it and are read.
+      const fn = st.T["fn"] as number[];
+      pageArt()["_test"](((fn[0] as number) + (fn[1] as number)) / 2);
+      expect(read).toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      pageArt()["_test"](null);
+      host.remove();
+    }
+  });
+
   test("a picture whose host has left the page is let go, and its host can be set up again", () => {
     const gone = mount("blog", { "data-page-art-mode": "hover" });
     const kept = mount("studio");

@@ -818,6 +818,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.uses(0).hidden).toBe(true);
     expect($("[data-dock-shop-note]").hidden).toBe(false);
     expect(text($("[data-dock-shop-note]"))).toBe(fill("recipe.shopAll", { n: 2 }));
+    expect($<HTMLAnchorElement>("[data-dock-add]").getAttribute("href")).toMatch(/lab\/recipes\/$/);
     const shop = $$("[data-dock-shop] li").map(text);
     expect(shop).toContain("½ tsp + a pinch salt");
     expect(shop).toContain("water");
@@ -1046,6 +1047,18 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     const kept = $<HTMLAnchorElement>("[data-dock-tools] a", page.panels()[0] as HTMLElement);
     expect(new URL(kept.href).pathname).toBe("/base/toolkit/");
     expect(new URL(kept.href).hash).toBe("#saw");
+  });
+
+  test("a dock of guides alone speaks of projects and materials, and adds another from Projects", async () => {
+    addToDock(GUIDE);
+    addToDock({ ...GUIDE, slug: "lab/projects/shelf", title: "Shelf" });
+    const page = await openRecipe();
+    page.openBtn.click();
+    const add = $<HTMLAnchorElement>("[data-dock-add]");
+    expect(add.getAttribute("href")).toBe(add.dataset["projects"]);
+    expect(add.getAttribute("href")).toMatch(/lab\/projects\/$/);
+    expect(text($("[data-dock-shop-h]"))).toBe(fill("build.shopCount", { n: 2 }));
+    expect(text($("[data-dock-shop-note]"))).toBe(fill("build.shopAll", { n: 2 }));
   });
 
   test("shows one step at a time with its photo, its tools and a checklist it keeps", async () => {
