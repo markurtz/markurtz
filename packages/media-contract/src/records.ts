@@ -138,7 +138,14 @@ export const recordFile = (folder: string): string => inFolder(folder, RECORD_NA
 export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
 
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
-export const PAGE_KINDS: readonly ItemKind[] = ["home", "album", "project", "recipe", "post"];
+export const PAGE_KINDS: readonly ItemKind[] = [
+  "home",
+  "album",
+  "project",
+  "recipe",
+  "experiment",
+  "post",
+];
 
 /** Whether an item's page has covers to set: its page path names a kind with a page document. */
 export const hasCovers = (path: string): boolean => {
