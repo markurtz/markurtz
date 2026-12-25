@@ -16,6 +16,7 @@ const HSTS = "max-age=31536000; includeSubDomains";
 const SITES = ["markurtz.com", "dev.markurtz.com"];
 /** The domains that only send visitors on to markurtz.com. */
 const REDIRECTS = [
+  "www.markurtz.com",
   "markjkurtz.com",
   "www.markjkurtz.com",
   "markkurtzjr.com",
@@ -55,18 +56,6 @@ for (const host of REDIRECTS) {
     );
   });
 }
-
-test(
-  "www.markurtz.com sends a path to the same path on markurtz.com",
-  LIVE,
-  async ({ request }) => {
-    const res = await request.get("https://www.markurtz.com/studio/?from=test", {
-      maxRedirects: 0,
-    });
-    expect(res.status()).toBe(MOVED);
-    expect(res.headers()["location"]).toBe("https://markurtz.com/studio/?from=test");
-  },
-);
 
 for (const path of ["/dev", "/dev/studio/?from=test"])
   test(

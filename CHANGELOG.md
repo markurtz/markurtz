@@ -18,6 +18,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 - the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
+- infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
 
 ### Fixed
 
@@ -127,6 +128,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
 - a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
+- infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
 
 ## [0.5.0] - 2026-12-25
 
