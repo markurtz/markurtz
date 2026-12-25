@@ -66,18 +66,20 @@ Plain functions that run in a browser, a Worker and Node alike, with zod for the
 
 ## Files
 
-| File              | What it holds                                                                                 |
-| :---------------- | :-------------------------------------------------------------------------------------------- |
-| `src/schema.ts`   | The page document's schemas: the shared keys, the layout, a client gallery's page             |
-| `src/compose.ts`  | `compose()`: rows, sections, blocks, widths, sorts, filters and search                        |
-| `src/checks.ts`   | The checks beyond the schema: items the media record has, tags the pictures carry, site links |
-| `src/links.ts`    | The one reader of links in a page's words, for the checks and the pointer map (not exported)  |
-| `src/gallery.ts`  | A client gallery's photos for compose(), and its page as a share sees it                      |
-| `src/dates.ts`    | A page's dates and local times, each held to the calendar and the clock                       |
-| `src/kinds.ts`    | Every kind of page: its folder, layout, own keys and nouns; a folder's kind and address       |
-| `src/short.ts`    | The short form of page.yaml: read into the model, and the model written back as a short form  |
-| `src/rows.ts`     | What each kind's body takes, row by row: the rows that can be added, moved or taken out       |
-| `src/pointers.ts` | Every place one page names another, for Rename, Delete and Used by, and the moves they make   |
-| `src/site.ts`     | `site.yaml`: labels, filter groups and recipe weights                                         |
-| `src/guards.ts`   | `isRecord`: the one check that a value read from YAML or JSON is a plain record               |
-| `tests/`          | Each file's tests                                                                             |
+| File                    | What it holds                                                                                   |
+| :---------------------- | :---------------------------------------------------------------------------------------------- |
+| `src/schema.ts`         | A site page's document: the shared keys, the site's own blocks, and the layout with them        |
+| `src/gallery-schema.ts` | The part every page shares with a client gallery's: ids, rules, sections, blocks, layout checks |
+| `src/constants.ts`      | The lists of words that need no schema to read (how a page opens, the Cooklang files)           |
+| `src/compose.ts`        | `compose()`: rows, sections, blocks, widths, sorts, filters and search                          |
+| `src/checks.ts`         | The checks beyond the schema: items the media record has, tags the pictures carry, site links   |
+| `src/links.ts`          | The one reader of links in a page's words, for the checks and the pointer map (not exported)    |
+| `src/gallery.ts`        | A client gallery's photos for compose(), and its page as a share sees it                        |
+| `src/dates.ts`          | A page's dates and local times, each held to the calendar and the clock                         |
+| `src/kinds.ts`          | Every kind of page: its folder, layout, own keys and nouns; a folder's kind and address         |
+| `src/short.ts`          | The short form of page.yaml: read into the model, and the model written back as a short form    |
+| `src/rows.ts`           | What each kind's body takes, row by row: the rows that can be added, moved or taken out         |
+| `src/pointers.ts`       | Every place one page names another, for Rename, Delete and Used by, and the moves they make     |
+| `src/site.ts`           | `site.yaml`: labels, filter groups and recipe weights                                           |
+| `src/guards.ts`         | `isRecord`: the one check that a value read from YAML or JSON is a plain record                 |
+| `tests/`                | Each file's tests                                                                               |

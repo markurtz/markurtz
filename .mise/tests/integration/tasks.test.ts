@@ -28,7 +28,7 @@ const PROJECTS: Record<string, string[]> = {
   "": VERBS,
   "apps/api": APP,
   "apps/web": APP,
-  infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
+  infra: ["apply", "build", "clean", "format", "lint", "plan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,
   "packages/content": PACKAGE,

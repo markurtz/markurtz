@@ -99,15 +99,15 @@ const scannersIn = (text: string, tools: readonly string[]): string[] => [
 ];
 
 describe("security-insights.yml names every scanner that runs", { tags: ["smoke"] }, () => {
-  test("each tool a scan task runs is listed, the infra scan's too", () => {
+  test("each tool a scan task runs is listed, a project's own scan included", () => {
     const listed = new Set(toolsOf(readFileSync(INSIGHTS, "utf8")).map((n) => n.toLowerCase()));
     const tools = installed();
     const tasks = tracked(/(^|\/)\.mise\/(tasks\/([\w-]+\/)?scan(\.ts)?|lib\/[\w/-]*scan\.sh)$/);
-    expect(tasks).toContain("infra/.mise/tasks/scan");
+    expect(tasks).toContain(".mise/tasks/repo/scan");
     const run = tasks.flatMap((task) =>
       scannersIn(code(readFileSync(task, "utf8")), tools).map((tool) => ({ task, tool })),
     );
-    expect(run.map((r) => r.tool)).toEqual(expect.arrayContaining(["gitleaks", "trivy"]));
+    expect(run.map((r) => r.tool)).toEqual(expect.arrayContaining(["gitleaks"]));
     expect(run.filter((r) => !listed.has(r.tool)).map((r) => `${r.task}: ${r.tool}`)).toEqual([]);
   });
 

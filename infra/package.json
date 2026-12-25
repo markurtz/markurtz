@@ -7,7 +7,6 @@
   "type": "module",
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
-    "@playwright/test": "catalog:",
     "vitest": "catalog:"
   }
 }
