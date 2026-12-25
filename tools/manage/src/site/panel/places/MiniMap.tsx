@@ -86,22 +86,40 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
     }
     map.current = m;
     let gone = false;
+    // The country outlines, when they come before the style has them a source to go in.
+    let outlines: unknown;
     for (const [id, image] of pinImages(c)) m.addImage(id, image, { pixelRatio: PIXEL_RATIO });
-    m.on("load", () => setLoaded(true));
+    m.on("load", () => {
+      if (outlines !== undefined)
+        (m.getSource("countries") as GeoJSONSource | undefined)?.setData(outlines as never);
+      setLoaded(true);
+    });
     // A click puts the pin there.
     m.on("click", (e: MapMouseEvent) => {
       move.current?.({ lat: round6(e.lngLat.lat), lon: round6(e.lngLat.lng) });
     });
     // The pin drags: the map holds still while it does.
     let dragging = false;
+    // Where the pin was last dragged to: where it stays if the button is let go off the map.
+    let last: { lat: number; lon: number } | undefined;
+    // Let go anywhere, on the map or off it, ends the drag: the map never stays held.
+    const drop = (): void => {
+      window.removeEventListener("mouseup", drop);
+      dragging = false;
+      m.dragPan.enable();
+      if (last) move.current?.({ lat: round6(last.lat), lon: round6(last.lon) });
+      last = undefined;
+    };
     m.on("mousedown", "chosen", (e: MapLayerMouseEvent) => {
       if (!move.current) return;
       e.preventDefault();
       dragging = true;
       m.dragPan.disable();
+      window.addEventListener("mouseup", drop);
     });
     m.on("mousemove", (e: MapMouseEvent) => {
       if (!dragging) return;
+      last = { lat: e.lngLat.lat, lon: e.lngLat.lng };
       (m.getSource("chosen") as GeoJSONSource | undefined)?.setData(
         pinData(
           [{ id: "here", lat: e.lngLat.lat, lon: e.lngLat.lng, kind: "moved" }],
@@ -111,20 +129,22 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
     });
     m.on("mouseup", (e: MapMouseEvent) => {
       if (!dragging) return;
-      dragging = false;
-      m.dragPan.enable();
-      move.current?.({ lat: round6(e.lngLat.lat), lon: round6(e.lngLat.lng) });
+      last = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+      drop();
     });
     const sized = new ResizeObserver(() => m.resize());
     sized.observe(box.current as HTMLElement);
     void readJson<unknown>("/places/countries", undefined, MEDIA_API)
       .then((read) => {
+        // Whichever is first, the style or the outlines: set now, or once the style has loaded.
+        outlines = read;
         if (!gone) (m.getSource("countries") as GeoJSONSource | undefined)?.setData(read as never);
         return read;
       })
       .catch(() => undefined);
     return () => {
       gone = true;
+      window.removeEventListener("mouseup", drop);
       sized.disconnect();
       m.remove();
       map.current = undefined;

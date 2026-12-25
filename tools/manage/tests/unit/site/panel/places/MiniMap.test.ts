@@ -76,6 +76,47 @@ describe("the mini map", { tags: ["smoke"] }, () => {
     expect(map?.removed).toBe(true);
   });
 
+  test("a pin let go off the map stays where it was last dragged, and the map is let go", async () => {
+    const onPoint = vi.fn<(p: { lat: number; lon: number }) => void>();
+    render(createElement(MiniMap, { point: { lat: -54.8, lon: -68.3 }, onPoint }));
+    const map = seen.maps[0];
+    await act(async () => map?.fire("load"));
+    act(() => map?.fire("mousedown chosen", at(-54.8, -68.3)));
+    act(() => map?.fire("mousemove", at(-54.9, -68.4)));
+    // The button comes up outside the map: the window hears it, the map doesn't.
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+    expect(map?.dragPan.enable).toHaveBeenCalledTimes(1);
+    expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.9, lon: -68.4 });
+    // The pin no longer follows the mouse.
+    const data = JSON.stringify(map?.sources["chosen"]?.data);
+    act(() => map?.fire("mousemove", at(1, 1)));
+    expect(JSON.stringify(map?.sources["chosen"]?.data)).toBe(data);
+    // A press and a let go with no move between changes nothing.
+    act(() => map?.fire("mousedown chosen", at(-54.9, -68.4)));
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseup"));
+    });
+    expect(onPoint).toHaveBeenCalledTimes(1);
+  });
+
+  test("the country outlines are set whether they or the map's style come first", async () => {
+    const outlines = { type: "FeatureCollection", features: [{ id: "AR" }] };
+    vi.stubGlobal("fetch", async () => Response.json(outlines));
+    render(createElement(MiniMap, { point: { lat: -54.8, lon: -68.3 } }));
+    const map = seen.maps[0];
+    // The outlines answer before the style has loaded: nowhere to put them yet.
+    await act(async () => {
+      await new Promise((r) => {
+        setTimeout(r, 10);
+      });
+    });
+    expect(map?.sources["countries"]?.setData).not.toHaveBeenCalled();
+    await act(async () => map?.fire("load"));
+    expect(map?.sources["countries"]?.setData).toHaveBeenCalledWith(outlines);
+  });
+
   test("with no point, the world; only showing, no pin moves", async () => {
     render(createElement(MiniMap, {}));
     const map = seen.maps[0];

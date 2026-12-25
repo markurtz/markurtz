@@ -125,15 +125,23 @@ export const timeText = (s: Spot): string =>
 const isPoint = (lat: number, lon: number): boolean =>
   Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
 
+/** A point as the tool itself shows one: `54.79°S 68.29°W`, the degree signs and comma optional. */
+const SHOWN_POINT = /^\s*(\d+(?:\.\d+)?)\s*°?\s*([NS])\s*[, ]\s*(\d+(?:\.\d+)?)\s*°?\s*([EW])\s*$/i;
+
 /**
- * A point typed as `lat, lon`; "off" for one no place on Earth has (past 90 or 180 degrees) or
+ * A point typed as `lat, lon`, or pasted back as the tool shows it (`54.79°S 68.29°W`); "off" for one no place on Earth has (past 90 or 180 degrees) or
  * 0, 0, which is what a camera writes with no GPS fix; nothing for other words.
  */
 export const parsePoint = (text: string): { lat: number; lon: number } | "off" | undefined => {
   const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(text);
-  if (!m) return undefined;
-  const lat = Number(m[1]);
-  const lon = Number(m[2]);
+  const shown = m ? null : SHOWN_POINT.exec(text);
+  if (!m && !shown) return undefined;
+  const lat = shown
+    ? Number(shown[1]) * ((shown[2] as string).toUpperCase() === "S" ? -1 : 1)
+    : Number(m?.[1]);
+  const lon = shown
+    ? Number(shown[3]) * ((shown[4] as string).toUpperCase() === "W" ? -1 : 1)
+    : Number(m?.[2]);
   return isPoint(lat, lon) ? { lat, lon } : "off";
 };
 

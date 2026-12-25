@@ -76,6 +76,10 @@ describe("a place", { tags: ["smoke"] }, () => {
   test("typed as a point, or not", () => {
     expect(parsePoint(" -54.8, -68.3 ")).toEqual({ lat: -54.8, lon: -68.3 });
     expect(parsePoint("10 20")).toEqual({ lat: 10, lon: 20 });
+    // As the tool itself shows a point, pasted back.
+    expect(parsePoint("54.79°S 68.29°W")).toEqual({ lat: -54.79, lon: -68.29 });
+    expect(parsePoint(" 48.85 n, 2.35 e ")).toEqual({ lat: 48.85, lon: 2.35 });
+    expect(parsePoint("95°N 10°E")).toBe("off");
     expect(parsePoint("Ushuaia")).toBeUndefined();
     // Past the poles or the date line, or 0, 0 (a camera with no GPS fix): no place on Earth.
     expect(parsePoint("95, 0")).toBe("off");
