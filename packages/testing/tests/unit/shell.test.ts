@@ -30,6 +30,24 @@ describe("runTask", { tags: ["sanity"] }, () => {
     expect(readIn(run.dir, "extra.txt")).toBe("x");
   });
 
+  test("a fake exits by its first argument where told, and as usual otherwise", () => {
+    // The task runs pnpm once: `pnpm exec vitest ...`.
+    const failing = runTask(
+      ".mise/lib/ts/test.sh",
+      { pnpm: { out: "ran", codeFor: { exec: 4 } } },
+      { env: { usage_unit: "true" } },
+    );
+    expect(failing.code).toBe(1);
+    expect(failing.stdout).toContain("ran");
+    expect(readIn(failing.dir, "pnpm.log")).toContain("exec vitest run");
+    const passing = runTask(
+      ".mise/lib/ts/test.sh",
+      { pnpm: { codeFor: { install: 4 } } },
+      { env: { usage_unit: "true" } },
+    );
+    expect(passing.code).toBe(0);
+  });
+
   test("a fake prints and writes its text exactly, however it reads to bash", () => {
     const text = "FAKE\n$HOME `id` \"quoted\" 'single'\nno newline";
     const path = "it's $HOME `x`.txt";

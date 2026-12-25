@@ -320,6 +320,9 @@ export const rulesetBody = (name: string, r: Ruleset): Table => {
   };
 };
 
+/** The [security] settings whose read answers { enabled } on or off, never a 404 for off. */
+const ALWAYS_ANSWERS = new Set(["private_vulnerability_reporting"]);
+
 /** Everything settings.toml manages, as GitHub reports it, for `drift` to compare. */
 export interface Section {
   name: string;
@@ -363,8 +366,10 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       write: () => api("PUT", `${r}/topics`, { names }),
     });
   }
-  // vulnerability-alerts answers 204 or 404; the others answer { enabled }, so a 404 from one
-  // of them is a setting this token may not see, not one that is off.
+  // A 404 is how GitHub says off for vulnerability-alerts (204 when on), for
+  // automated-security-fixes (Dependabot not enabled) and for immutable-releases (not enabled).
+  // Only private-vulnerability-reporting always answers { enabled }, so a 404 from it is a
+  // setting this token may not see, never one that is off.
   for (const [key, on] of Object.entries(s.security ?? {})) {
     const path = `${r}/${key.replace(/_/g, "-")}`;
     list.push({
@@ -373,8 +378,8 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       read: async () => {
         const live = await api("GET", path);
         if (key === "vulnerability_alerts") return live !== undefined;
-        if (live === undefined) throw new Forbidden(`GET ${path}`);
-        return (live as Table)["enabled"] ?? false;
+        if (live === undefined && ALWAYS_ANSWERS.has(key)) throw new Forbidden(`GET ${path}`);
+        return (live as Table | undefined)?.["enabled"] ?? false;
       },
       write: () => api(on ? "PUT" : "DELETE", path),
     });

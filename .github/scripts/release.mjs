@@ -5,7 +5,8 @@
  * The release steps release.yml runs, with no dependencies beyond Node.
  *
  * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins,
- *   and must come after the last release here and not be tagged already; otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
+ *   and must come after the last release here and not be tagged already; otherwise the
+ *   Conventional Commits since the last v* tag decide: a breaking change bumps
  *   major (minor before 1.0), feat bumps minor, anything else patch. `--patch-only` (release/*
  *   branches) never goes past a patch. Prints nothing when there is nothing to release. A
  *   `content:` commit never counts: content goes live without a release (deploy.mjs).

@@ -90,13 +90,9 @@ export const fakeGitHub = (): FakeGitHub => {
         if (path.endsWith("/deployment-branch-policies"))
           return json({ branch_policies: (gh.store.get(path) as Table[] | undefined) ?? [] });
         const found = gh.store.get(path);
-        // These answer whether they are on, never a 404, to a token that may see them.
-        if (
-          found === undefined &&
-          /\/(automated-security-fixes|private-vulnerability-reporting|immutable-releases)$/.test(
-            path,
-          )
-        )
+        // This one answers whether it is on, never a 404, to a token that may see it; the
+        // other security settings answer 404 when off.
+        if (found === undefined && path.endsWith("/private-vulnerability-reporting"))
           return json({ enabled: false });
         if (found === undefined) return new HttpResponse(null, { status: 404 });
         return found === null ? new HttpResponse(null, { status: 204 }) : json(found);

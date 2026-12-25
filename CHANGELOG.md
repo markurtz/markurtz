@@ -12,6 +12,17 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Fixed
+
+- `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
+- a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
+- `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
+- a release whose code can't go live with either its own or the live content fails, instead of deploying nothing and passing
+- a forced release version must come after the last release and not be tagged already
+- a patch release's changelog section is carried back to `main` once, in version order, and the changelog check allows a patch on an older line to be dated after a newer release
+- a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and a re-run of a pull request's checks is not cancelled by a new push's run
+- the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

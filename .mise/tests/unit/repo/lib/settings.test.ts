@@ -471,6 +471,40 @@ describe("main", { tags: ["regression"] }, () => {
     expect(printed.error.join("\n")).not.toContain("private_vulnerability_reporting");
   });
 
+  test.each([
+    ["vulnerability_alerts", "vulnerability-alerts"],
+    ["immutable_releases", "immutable-releases"],
+  ])(
+    "%s switched off on GitHub answers 404, which is drift from the file's true",
+    async (key, path) => {
+      const printed = captureConsole();
+      withEnv({ GH_TOKEN: "t" });
+      const gh = fakeGitHub();
+      gh.issues.push("Dependency Dashboard");
+      expect(await main("apply")).toBe(0);
+      expect(await main("drift")).toBe(0);
+      gh.store.delete(`/repos/markurtz/markurtz/${path}`);
+      expect(await main("drift")).toBe(1);
+      expect(printed.error).toContain(`drift: security.${key}: false → true`);
+      expect(printed.log.join("\n")).not.toContain(`skipped security.${key}`);
+    },
+  );
+
+  test("automated_security_fixes off answers 404, which matches the file's false", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    expect(gh.store.has("/repos/markurtz/markurtz/automated-security-fixes")).toBe(false);
+    expect(await main("drift")).toBe(0);
+    expect(printed.log.join("\n")).not.toContain("skipped security.automated_security_fixes");
+    // Switched on by hand, it is drift.
+    gh.store.set("/repos/markurtz/markurtz/automated-security-fixes", { enabled: true });
+    expect(await main("drift")).toBe(1);
+    expect(printed.error).toContain("drift: security.automated_security_fixes: true → false");
+  });
+
   test("every branch and no branch are told apart, and so are protected branches", async () => {
     const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });

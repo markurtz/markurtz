@@ -103,10 +103,11 @@ const workspaceDirs = (root: string): string[] => {
 /**
  * Gives a copy a node_modules of its own that reaches a project's installed packages: a real
  * folder holding a link to each package, to each package inside a scope and to each command in
- * .bin (a command finds its package from where it really is). The real folder itself is never linked, and pnpm's own records and store
- * (.modules.yaml, .pnpm) and the tools' caches are left out. So a command in the copy that
- * installs, removes or caches there changes only the copy's links, never the checkout's
- * node_modules, which would otherwise be left pointing into a temp folder that is then removed.
+ * .bin (a command finds its package from where it really is). The real folder itself is never
+ * linked, and pnpm's own records and store (.modules.yaml, .pnpm) and the tools' caches are left
+ * out. So a command in the copy that installs, removes or caches there changes only the copy's
+ * links, never the checkout's node_modules, which would otherwise be left pointing into a temp
+ * folder that is then removed.
  */
 const linkPackages = (from: string, to: string): void => {
   mkdirSync(to);
