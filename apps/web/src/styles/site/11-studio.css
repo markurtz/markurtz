@@ -1341,7 +1341,7 @@
 }
 .smap-pin:hover circle,
 .smap-pin:focus-visible circle {
-  fill: var(--map-teal);
+  fill: var(--color-accent-fill);
 }
 .smap-pin:focus-visible {
   outline: none;
@@ -1498,7 +1498,7 @@ a.tag-chip:hover {
   text-decoration: none;
 }
 .tag-results .group-h a:hover {
-  color: var(--color-mark);
+  color: var(--color-link);
 }
 .tag-photos {
   display: grid;

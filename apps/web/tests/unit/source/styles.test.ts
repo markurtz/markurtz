@@ -22,6 +22,21 @@ describe("the stylesheets", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The color roles a block of CSS sets, by name. */
+const rolesIn = (css: string): string[] =>
+  [...css.matchAll(/(--color-[\w-]+)\s*:/g)].map((m) => m[1] as string);
+
+describe("print", { tags: ["sanity"] }, () => {
+  test("paper gets a light value for every color role the tokens have, so none prints in its dark shade", () => {
+    const tokens = repoFile("packages/tokens/src/tokens.css");
+    const roles = [...new Set(rolesIn(tokens))];
+    expect(roles).toContain("--color-warning");
+    const print = readFileSync("src/styles/site/18-print.css", "utf8");
+    const reset = print.slice(print.indexOf("@media print"), print.indexOf("color-scheme: light"));
+    expect(rolesIn(reset).toSorted()).toEqual(roles.toSorted());
+  });
+});
+
 /** Each `clamp(min, preferred, max)` in a stylesheet whose bounds are both in rem. */
 const remClamps = (css: string): { name: string; min: number; max: number }[] =>
   [...css.matchAll(/(--[\w-]+):\s*clamp\(([\d.]+)rem,[^,]+,\s*([\d.]+)rem\)/g)].map((m) => ({

@@ -69,6 +69,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery whose `gallery.json` is cut off or not a gallery is refused like a missing one, instead of answering "Something went wrong"; photo requests that arrive together share one read of it, and opening a gallery no longer waits on the note of the day it was opened
 - a share's chat preview shows the picture its page opens on, says its size and what it shows, and calls films films; a share whose photos have all left the gallery is no longer listed, and a client link that may share nothing costs no listing
 - `mise run serve --block api` no longer puts the dev signing secret on a command line
+- after a tab switch (Studio, Lab, Professional, Blog) the header's border follows the scroll again, and the photo viewer, a page's Share menu, Download list, part tabs, Toolkit view and search box work on the page brought in
+- album, recipe, post and client gallery titles print dark on white instead of faint, without their cover, buttons or related strip, and the status colors print in their light shades from the dark theme
+- the site search box shows keyboard focus; the Filter count, a made link's download status, tag headings and map pins on hover, year headings and unavailable jump links meet contrast; focus rings and color dots survive a forced-colors theme; a jump link shows a held label's mark instead of its raw brackets; and the client download menu hands the keyboard back to its button when dismissed
+- site search says when it can't load instead of staying on Loading, and tries again on the next search; an emptied box no longer names a removed result as active; and a drag that selects words in search or an About panel and ends beside it no longer closes it (Safari)
+- the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
+- the client page: a second link pasted while the first loads is the one shown, and Retry opens the last link once; a tick no longer lays the whole gallery and map out again, the search waits for a pause in typing, and the scroll is followed once a frame; the covers play once and wait while the pointer or keyboard is on them, as an album's do; the tabs agree with the panels after a gallery with no map, and Sort is off on a page loaded at the map; Back to the gallery returns to where it was scrolled; Delete's question goes after a few seconds or when the button loses focus, and a second press sends no second delete
+- an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
 
 ## [0.5.0] - 2026-12-25
 

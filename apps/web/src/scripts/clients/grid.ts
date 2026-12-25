@@ -29,7 +29,8 @@ import {
 import { galleryItem } from "@markurtz/content/gallery";
 import type { Block, GalleryPage } from "@markurtz/content/schema";
 import { gridClass, ratioClass } from "../../lib/ratio";
-import { $, $$, reducedMotion } from "../dom";
+import { $, $$ } from "../dom";
+import { playSlides } from "../slides";
 import { sizeBlocks } from "../page-grid";
 import { anyOn, drawMenu, shown } from "./filter";
 import type { Jump, Toolbar } from "../toolbar";
@@ -42,8 +43,6 @@ import { paragraphs } from "./words";
 const IN_VIEW_PX = 60;
 /** The gap, in px, left under the sticky line after a jump. */
 const JUMP_GAP_PX = 12;
-/** How long each cover shows when there are several, in ms. */
-const COVER_MS = 6000;
 /** A page document with nothing in it: the gallery by its parts of the day. */
 const NO_PAGE: GalleryPage = { flow: "time", sections: [], blocks: [] };
 
@@ -53,6 +52,8 @@ export interface Grid {
   layOut(s: Session): void;
   /** Brings every row, count, tile, tag and button in step with the sort, filters and selection. */
   render(): void;
+  /** Brings the ticks, the selection's bar and its counts in step with the selection alone. */
+  paint(): void;
   /** Scrolls to a row of the timeline, by its id. */
   jump(row: string): void;
 }
@@ -307,7 +308,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const stick = p.el("[data-stick]");
   const timeline = p.el("[data-ptl]");
   let context: Context | undefined;
-  let slides: ReturnType<typeof setInterval> | undefined;
+  let stopSlides: (() => void) | undefined;
 
   /**
    * Tells the styles how tall the sticky lines are, so each sticks below the one above it, and
@@ -316,14 +317,11 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const measure = (): void => {
     root.style.setProperty("--cg-stick", `${headHeight()}px`);
     root.style.setProperty("--cg-line", `${stick.offsetHeight}px`);
-    // The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css).
-    const pickBar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
-    document.documentElement.style.setProperty("--dock-room", `${pickBar.offsetHeight}px`);
     // Each block takes the grid rows its words need (scripts/page-grid.ts, shared with albums).
     sizeBlocks(timeline, ".cg-blk");
   };
 
-  const onScroll = (): void => {
+  const follow = (): void => {
     if (!state.session || p.el("[data-view='gallery']").hidden) return;
     const top = headHeight();
     stick.classList.toggle("is-stuck", stick.getBoundingClientRect().top <= top + 1);
@@ -338,6 +336,17 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       if (a.dataset["jump"] === current) a.setAttribute("aria-current", "true");
       else a.removeAttribute("aria-current");
     }
+  };
+
+  /** A scroll is followed once a frame, however many scroll events the frame brings. */
+  let waiting = false;
+  const onScroll = (): void => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => {
+      waiting = false;
+      follow();
+    });
   };
 
   /** The words saying how many photos show. */
@@ -376,10 +385,6 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const n = visible.size;
     const on = anyOn(p);
     const jumps = drawRows(context, visible);
-    for (const [id, li] of context.tiles) {
-      li.classList.toggle("is-sel", selected.has(id));
-      $(".pick", li)?.setAttribute("aria-pressed", String(selected.has(id)));
-    }
     bar.show(countText(n, g.photos.length), n, jumps);
     // Download all is the one ready-made zip only for the whole gallery, unfiltered.
     p.el("[data-download-label]").textContent =
@@ -392,7 +397,20 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
     // A view-only share link has no ticks to show, so no Select either.
     p.el("[data-select]").hidden = p.isShare && !p.canDownload();
+    paint();
+    measure();
+    follow();
+  };
 
+  /** The selection alone: each tile's tick, and the bar at the foot of the window with its counts. */
+  const paint = (): void => {
+    /* v8 ignore if -- a guard; a tick is pressed only with a gallery open */
+    if (!context) return;
+    const { selected } = state;
+    for (const [id, li] of context.tiles) {
+      li.classList.toggle("is-sel", selected.has(id));
+      $(".pick", li)?.setAttribute("aria-pressed", String(selected.has(id)));
+    }
     root.classList.toggle("has-sel", selected.size > 0);
     // The selection lives in the dock at the foot of the window.
     p.el("[data-dock='pick']").hidden = selected.size === 0;
@@ -403,8 +421,13 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const selShare = $("[data-sel-share]");
     if (selShare) selShare.hidden = !canShare(state.session, selected.size);
     p.el("[data-sel-download-label]").textContent = downloadLabel(selected.size);
-    measure();
-    onScroll();
+    keepRoom();
+  };
+
+  /** The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css). */
+  const keepRoom = (): void => {
+    const pickBar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
+    document.documentElement.style.setProperty("--dock-room", `${pickBar.offsetHeight}px`);
   };
 
   /** The top: its covers in its layout, the title and the line under it, and the welcome note. */
@@ -418,7 +441,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     // The page's images are made here: an image with no address yet isn't valid HTML.
     // The Play button sits among the top's buttons, so it is found anywhere in the top.
     for (const old of [...$$(":scope > .cg-hero", box), ...$$(".cg-hero-play", box)]) old.remove();
-    clearInterval(slides);
+    stopSlides?.();
     const covers = layout === "plain" ? [] : (page.top?.covers ?? [g.cover]).map(String);
     const heroes = covers.map((id, i) => {
       const hero = image(photoUrl(s, id, "web"), "", "cg-hero");
@@ -429,15 +452,9 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       return hero;
     });
     box.prepend(...heroes);
-    // Several covers cross-fade, one at a time, unless motion is turned down.
-    if (heroes.length > 1 && !reducedMotion()) {
-      let at = 0;
-      slides = setInterval(() => {
-        heroes[at]?.classList.remove("is-on");
-        at = (at + 1) % heroes.length;
-        heroes[at]?.classList.add("is-on");
-      }, COVER_MS);
-    }
+    // Several covers play once over the first, as an album's do (scripts/slides.ts): each takes
+    // a turn, waiting while the pointer or the keyboard is on the top or the gallery is put away.
+    stopSlides = playSlides(box, heroes.slice(1));
     // A film's top plays its film in the viewer.
     const film = g.photos.find((x) => x.id === covers[0])?.film;
     if (layout === "film" && film) {
@@ -467,7 +484,11 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   };
 
   addEventListener("scroll", onScroll, { passive: true });
-  addEventListener("resize", measure);
+  addEventListener("resize", () => {
+    measure();
+    // A turned phone wraps the bar differently.
+    keepRoom();
+  });
 
   return {
     layOut(s) {
@@ -487,6 +508,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       render();
     },
     render,
+    paint,
     jump(id) {
       const section = document.getElementById(id);
       if (!section) return;

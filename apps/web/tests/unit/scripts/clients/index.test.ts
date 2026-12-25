@@ -6,8 +6,17 @@
 import { describe, expect, test, vi } from "vitest";
 import { initClients } from "../../../../src/scripts/clients";
 import { loadSaved, save } from "../../../../src/scripts/clients/store";
-import { fakeWorker, flush, openPortal, q, savedGallery, toast } from "../../../helpers/portal";
+import {
+  GALLERY,
+  fakeWorker,
+  flush,
+  openPortal,
+  q,
+  savedGallery,
+  toast,
+} from "../../../helpers/portal";
 
+const nothing = (): void => undefined;
 const view = (name: string): boolean => !q(`[data-view='${name}']`).hidden;
 
 describe("a client link", { tags: ["smoke"] }, () => {
@@ -80,6 +89,71 @@ describe("opening the portal", { tags: ["regression"] }, () => {
     await flush();
     expect(view("gallery")).toBe(true);
     expect(history.replaceState).toHaveBeenCalledWith(null, "", "/studio/clients/");
+  });
+
+  test("a second link pasted while the first loads is the one shown, whichever answers last", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    const answer = worker.fetch.getMockImplementation() as NonNullable<
+      ReturnType<typeof worker.fetch.getMockImplementation>
+    >;
+    // The first link's answer is held back until the second's has come.
+    let release = nothing;
+    const held = new Promise<void>((done) => (release = done));
+    const slow = { ...GALLERY, id: "slow", title: "The slow one" };
+    worker.fetch.mockImplementationOnce(async (url, init) => {
+      await held;
+      const res = await answer(url, init);
+      const body = (await res.json()) as { gallery: unknown };
+      return Response.json({ ...body, gallery: slow });
+    });
+    location.hash = "#first.token";
+    dispatchEvent(new Event("hashchange"));
+    location.hash = "#second.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(view("gallery")).toBe(true);
+    expect(q("[data-title]").textContent).toBe("Alex and Sam");
+    release();
+    await flush();
+    expect(q("[data-title]").textContent).toBe("Alex and Sam");
+    expect(loadSaved().map((s) => s.gallery)).toEqual(["alex-sam"]);
+  });
+
+  test("a first link that fails after a second has opened leaves the second showing", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    let fail = nothing;
+    const held = new Promise<Response>((_, refuse) => (fail = () => refuse(new Error("offline"))));
+    worker.fetch.mockImplementationOnce(() => held);
+    location.hash = "#first.token";
+    dispatchEvent(new Event("hashchange"));
+    location.hash = "#second.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    fail();
+    await flush();
+    expect(view("gallery")).toBe(true);
+  });
+
+  test("two failed openings leave one Retry, which opens the last link once", async () => {
+    const worker = fakeWorker();
+    await openPortal(worker, { hash: "" });
+    const answer = worker.fetch.getMockImplementation();
+    worker.fail(500);
+    for (const token of ["#first.token", "#second.token"]) {
+      location.hash = token;
+      dispatchEvent(new Event("hashchange"));
+      // oxlint-disable-next-line no-await-in-loop -- one opening after the other
+      await flush();
+      expect(view("retry")).toBe(true);
+    }
+    if (answer) worker.fetch.mockImplementation(answer);
+    worker.seen.length = 0;
+    q("[data-retry]").click();
+    await flush();
+    expect(view("gallery")).toBe(true);
+    expect(worker.seen.filter((line) => line.includes("/clients/api/session"))).toHaveLength(1);
   });
 
   test("a place on the page, such as the skip link's, is no link", async () => {

@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$, esc } from "./dom";
+import { $, $$, closeOnBackdrop, esc } from "./dom";
 import type { ClientKey } from "../i18n/ui";
 import { SEARCH_GROUPS, type SearchGroup } from "../lib/search";
 import { uiText } from "./strings";
@@ -200,18 +200,27 @@ export const initDialog = (
     select(hits.length ? 0 : -1);
   };
 
+  /** Says the search couldn't load, in place of "Loading"; the next search or opening tries again. */
+  const failed = (): void => {
+    status.textContent = uiText("search.failed");
+  };
+
   let latest = "";
   const run = async (): Promise<void> => {
     const q = input.value.trim();
     latest = q;
     if (!q) {
       list.replaceChildren();
+      select(-1);
       none.hidden = true;
       input.setAttribute("aria-expanded", "false");
       status.textContent = hint;
       return;
     }
-    const pf = await load();
+    const pf = await load().catch((error: unknown) => {
+      failed();
+      throw error;
+    });
     const found = await pf.debouncedSearch(q, {}, 120);
     // A newer search replaced this one while it ran.
     if (!found || q !== latest) return;
@@ -241,7 +250,7 @@ export const initDialog = (
           if (!input.value.trim()) status.textContent = hint;
           return undefined;
         })
-        .catch(ignore);
+        .catch(failed);
     }
     if (typed !== undefined) run().catch(ignore);
   };
@@ -250,10 +259,7 @@ export const initDialog = (
   // themselves where the browser has them; elsewhere they are done here.
   if (!("command" in HTMLButtonElement.prototype))
     $("[data-search-close]", dialog)?.addEventListener("click", () => dialog.close());
-  if (!("closedBy" in HTMLDialogElement.prototype))
-    dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) dialog.close();
-    });
+  closeOnBackdrop(dialog);
   dialog.addEventListener("close", () => {
     // Back to what opened it: the button, or whatever had focus when Ctrl K was pressed.
     (opener && opener !== document.body && opener.isConnected ? opener : button).focus();

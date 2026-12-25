@@ -33,6 +33,44 @@ test.describe("print", { tag: "@sanity" }, () => {
     await expect(page.locator(".jump").first()).toBeHidden();
   });
 
+  for (const [name, path, title, gone] of [
+    ["a recipe", "./lab/recipes/biscuits/", ".ph-title", ".dv-acts"],
+    ["an album", "./studio/albums/antarctica/", "h1", ".dv-acts"],
+  ] as const)
+    test(`${name}'s title, on a dark plate on screen, prints dark on white from the dark theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.goto(path);
+      const h1 = page.locator(title).first();
+      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeGreaterThan(0.9);
+      await page.emulateMedia({ colorScheme: "dark", media: "print" });
+      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+      const top = page.locator(".dv--behind, .media-hero, .cin").first();
+      const plate = await top.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(plate).toBe("rgba(0, 0, 0, 0)");
+      for (const line of await page.locator(".dv-line, .media-hero-meta, .ph-up").all())
+        if (await line.isVisible())
+          expect(lightness(await line.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(
+            0.6,
+          );
+      await expect(page.locator(gone).first()).toBeHidden();
+      await expect(page.locator(".dv-cover, .dv-art").first()).toBeHidden();
+      await expect(page.locator("#more-h")).toBeHidden();
+    });
+
+  test("a held fact's amber prints in its light shade from the dark theme", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark", media: "print" });
+    await page.goto("./");
+    const warning = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-warning)";
+      document.body.append(probe);
+      return getComputedStyle(probe).color;
+    });
+    expect(lightness(warning)).toBeLessThan(0.6);
+  });
+
   test("a tinted band prints, but the blog strip and the page's controls don't", async ({
     page,
   }) => {
@@ -44,6 +82,37 @@ test.describe("print", { tag: "@sanity" }, () => {
     await page.goto("./studio/albums/antarctica/01/");
     await expect(page.locator(".share").first()).toBeHidden();
   });
+});
+
+/** A color's relative luminance, as WCAG defines it. */
+const luminance = (color: string): number => {
+  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map((c) => {
+    const v = Number(c) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** The WCAG contrast of two colors, from 1 to 21. */
+const contrast = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test.describe("small text on a fill", { tag: "@sanity" }, () => {
+  for (const theme of THEMES)
+    test(`in ${theme}, an album's Filter count reads at 4.5 to 1 or better`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("./studio/albums/antarctica/");
+      const [ink, fill] = await page
+        .locator(".cg-badge")
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [style.color, style.backgroundColor];
+        });
+      expect(contrast(ink as string, fill as string)).toBeGreaterThanOrEqual(4.5);
+    });
 });
 
 test.describe("the More menu", { tag: "@sanity" }, () => {
