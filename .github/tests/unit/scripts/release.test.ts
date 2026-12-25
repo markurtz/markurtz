@@ -99,6 +99,15 @@ describe("lastTag and commits", { tags: ["sanity"] }, () => {
     expect(lastTag()).toBe("v0.3.0");
   });
 
+  test("only a version is a release: a tag such as vnext sorts first and is not one", () => {
+    repo();
+    git("tag", "vnext");
+    git("tag", "v1.2");
+    expect(lastTag()).toBe("");
+    git("tag", "v0.3.0-rc.1");
+    expect(lastTag()).toBe("v0.3.0-rc.1");
+  });
+
   test("only a BREAKING CHANGE footer breaks: not the words in a description or a code block", () => {
     expect(breakingFooter("Body.\n\nBREAKING CHANGE: drops x")).toBe(true);
     expect(breakingFooter("BREAKING-CHANGE: drops x\n\nCo-authored-by: A <a@b.c>")).toBe(true);

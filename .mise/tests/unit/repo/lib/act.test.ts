@@ -63,6 +63,9 @@ const repo = (): string => {
     [`${EVENTS}/pull_request.src.json`]: event({ touch: ["src/a.ts"], blocks: BLOCKS }),
     [`${EVENTS}/workflow_dispatch.json`]: event(),
     [`${EVENTS}/README.txt`]: "not a fixture",
+    // A file of the other folder's kind is neither: no event to parse, no workflow to plan.
+    [`${EVENTS}/notes.yml`]: "on: push\n",
+    [`${WORKFLOWS}/data.json`]: "{}\n",
     "src/a.ts": "export {};\n",
     ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n",
   });
@@ -96,6 +99,10 @@ const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: st
   return Object.assign(run, { calls });
 };
 
+/** A git that cannot list the repo's files. */
+const unlisted: Run = (cmd, args, opts) =>
+  args[0] === "ls-files" ? { status: 128, stdout: "fatal: no" } : shell(cmd, args, opts);
+
 describe("shell", { tags: ["sanity"] }, () => {
   test("returns the status and output, or writes the output to a log", () => {
     expect(shell("sh", ["-c", "echo hi; exit 3"])).toEqual({ status: 3, stdout: "hi\n" });
@@ -114,6 +121,8 @@ describe("shell", { tags: ["sanity"] }, () => {
       status: 3,
       stdout: "hi\n",
     });
+    // A command that ends with the stop's own status by itself was not stopped.
+    expect(shell("sh", ["-c", "exit 124"], { limitMs: 5000 })).toEqual({ status: 124, stdout: "" });
   });
 
   test("a command that can't start fails", () => {
@@ -257,6 +266,10 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
     expect(() =>
       prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/gone.ts"] })), shell),
     ).toThrow("pull_request.src: touches src/gone.ts, which the repo no longer has");
+    // Listing the files is a git step too: with no list there is nothing to stage.
+    expect(() => stage(repo(), join(tempDir(), "repo"), unlisted)).toThrow(
+      /^git ls-files -co --exclude-standard -z failed in .* \(exit 128\) fatal: no$/,
+    );
     const other = join(tempDir(), "repo");
     expect(() => stage(repo(), other, refuse)).toThrow(
       `git tag act-base failed in ${other} (exit 128) fatal: nope`,
@@ -359,6 +372,8 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(envs.map((e) => [e["GITHUB_TOKEN"], e["GH_TOKEN"], e["KEEP"]])).toEqual(
       Array.from({ length: 3 }, () => [undefined, undefined, "1"]),
     );
+    // With no Docker host named anywhere, none is passed: an empty one is no default.
+    expect(envs.filter((e) => "DOCKER_HOST" in e)).toEqual([]);
     expect(limits).toEqual([PLAN_LIMIT_MS, PLAN_LIMIT_MS, RUN_LIMIT_MS]);
     expect(printed.log.filter((line) => line.startsWith("… "))).toHaveLength(3);
     expect(printed.log[0]).toMatch(/^… plan pr\.yml on pull_request\.src \(log: \S+\.log\)$/);

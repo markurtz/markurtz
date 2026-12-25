@@ -30,13 +30,16 @@ trap 'rm -rf "$work"' EXIT
 # which history does not have yet. A copy leaves out ignored build output.
 # shellcheck disable=SC2329 # called through step
 secrets_uncommitted() {
+	# A folder of the copy's own: the other steps' reports sit beside it, not in it.
+	mkdir -p "$work/files"
 	{
 		git ls-files -z --modified --others --exclude-standard
 		git diff --cached -z --name-only --diff-filter=d
 	} | while IFS= read -r -d '' path; do
-		if [ -f "$path" ]; then printf '%s\0' "$path"; fi
-	done | sort -zu | tar --null -T - -cf - | tar -xf - -C "$work"
-	gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$work"
+		# With ./ in front, so a name that starts with a dash is a file to tar, never a flag.
+		if [ -f "$path" ]; then printf './%s\0' "$path"; fi
+	done | sort -zu | tar --null -T - -cf - | tar -xf - -C "$work/files"
+	gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$work/files"
 	# What is staged, as the next commit will hold it, even where the file has changed since.
 	if git rev-parse --verify --quiet HEAD >/dev/null; then
 		gitleaks git --pre-commit --staged --config .config/gitleaks.toml --redact --no-banner .

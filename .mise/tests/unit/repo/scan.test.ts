@@ -174,8 +174,10 @@ describe("the security scan's uncommitted files", { tags: ["sanity"] }, () => {
     chmodSync(join(dir, "bin/gitleaks"), 0o755);
     writeIn(dir, "edited.txt", "new\n");
     writeIn(dir, "fresh.txt", "new\n");
+    // A name that starts with a dash is a file to copy, not a flag to tar.
+    writeIn(dir, "-C.txt", "new\n");
     writeIn(dir, "build.log", "ignored\n");
     expect(run({ SECURITY_OFFLINE: "1" }).code).toBe(0);
-    expect(readIn(dir, "scanned.txt")).toBe("./edited.txt\n./fresh.txt\n");
+    expect(readIn(dir, "scanned.txt")).toBe("./-C.txt\n./edited.txt\n./fresh.txt\n");
   });
 });

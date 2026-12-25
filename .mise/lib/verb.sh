@@ -147,9 +147,12 @@ fi
 # Every TypeScript project's setup installs the one shared workspace (//:node:setup): the first
 # does it, and the rest see its mark and skip it, so one setup runs pnpm once.
 if [ "$verb" = setup ]; then
-	NODE_SETUP_ONCE="${TMPDIR:-/tmp}/markurtz-node-setup.$$"
+	# In a folder of this run's own: a name anyone could guess in a shared /tmp could be put
+	# there first, and every project's setup would skip the install.
+	once=$(mktemp -d "${TMPDIR:-/tmp}/markurtz-setup.XXXXXX")
+	NODE_SETUP_ONCE="$once/node"
 	export NODE_SETUP_ONCE
-	trap 'rm -f "$NODE_SETUP_ONCE"' EXIT
+	trap 'rm -rf "$once"' EXIT
 fi
 
 status=0
@@ -177,7 +180,15 @@ if [ "$verb" = serve ]; then
 		if [ -n "${all// /}" ]; then
 			kill -TERM $all 2>/dev/null
 			kill -CONT $all 2>/dev/null
+			# Three seconds to go by themselves, then whatever is left is killed.
+			local tries=0
+			while [ "$tries" -lt 30 ] && kill -0 $all 2>/dev/null; do
+				sleep 0.1
+				tries=$((tries + 1))
+			done
+			kill -KILL $all 2>/dev/null
 		fi
+		return 0
 	}
 	trap 'stop; exit 130' INT
 	trap 'stop; exit 143' TERM
@@ -186,7 +197,17 @@ if [ "$verb" = serve ]; then
 		mise run --quiet "$task" ${args[@]+"${args[@]}"} </dev/null &
 		pids+=($!)
 	done
-	for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || status=1; done
+	# The first server to end ends them all (the exit trap stops the rest): one that fails at
+	# once must not leave the others running with nobody watching. Bash 3.2 has no `wait -n`.
+	while [ "${#pids[@]}" -gt 0 ]; do
+		for pid in "${pids[@]}"; do
+			if ! kill -0 "$pid" 2>/dev/null; then
+				wait "$pid" || status=1
+				break 2
+			fi
+		done
+		sleep 0.2
+	done
 	exit "$status"
 fi
 for task in ${tasks[@]+"${tasks[@]}"}; do

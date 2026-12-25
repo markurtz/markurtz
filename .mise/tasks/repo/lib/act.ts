@@ -55,7 +55,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
 import { unneededHosts } from "./egress-proxy.ts";
-import { TIMED_OUT } from "./time-limit.ts";
+import { MARK } from "./time-limit.ts";
 
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
@@ -127,15 +127,19 @@ export const shell: Run = (cmd, args, opts = {}) => {
     opts.limitMs === undefined
       ? [cmd, args]
       : [process.execPath, [TIME_LIMIT, String(opts.limitMs), String(GRACE_MS), cmd, ...args]];
+  // Written by time-limit.ts when it stops the command: the status alone can't say, since a
+  // command may end with the same number by itself.
+  const mark = join(tmpdir(), `time-limit-${randomUUID()}`);
   const result = spawnSync(file, argv, {
     cwd: opts.cwd,
-    env: opts.env,
+    env: opts.limitMs === undefined ? opts.env : { ...(opts.env ?? process.env), [MARK]: mark },
     encoding: "utf8",
     maxBuffer: 2 ** 28,
     stdio: ["ignore", out, out],
   });
   if (fd !== undefined) closeSync(fd);
-  const timedOut = opts.limitMs !== undefined && result.status === TIMED_OUT;
+  const timedOut = existsSync(mark);
+  rmSync(mark, { force: true });
   return {
     status: result.status ?? 1,
     stdout: result.stdout ?? "",
@@ -417,8 +421,9 @@ const git = (run: Run, dir: string, args: readonly string[]): string => {
 
 /** Copies the work tree's files (tracked, and untracked but not ignored) to `dir` as a new repo. */
 export const stage = (root: string, dir: string, run: Run): void => {
-  const files = run("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: root })
-    .stdout.split("\0")
+  // A failure here stops the run: an empty list would stage an empty repo and plan nothing.
+  const files = git(run, root, ["ls-files", "-co", "--exclude-standard", "-z"])
+    .split("\0")
     .filter((file) => file && existsSync(join(root, file)));
   for (const file of files) cpSync(join(root, file), join(dir, file), { verbatimSymlinks: true });
   const workflows = join(dir, WORKFLOWS);
@@ -494,16 +499,17 @@ export const main = async (
       return 1;
     }
   }
-  const read = (dir: string): { file: string; text: string }[] =>
+  const read = (dir: string, kind: RegExp): { file: string; text: string }[] =>
     readdirSync(join(root, dir))
-      .filter((file) => /\.(ya?ml|json)$/.test(file))
+      .filter((file) => kind.test(file))
       .toSorted()
       .map((file) => ({
         file: `${dir}/${file}`,
         text: readFileSync(join(root, dir, file), "utf8"),
       }));
-  const fixtures = read(EVENTS).map(({ file, text }) => readFixture(file, text));
-  const jobs = plan(read(WORKFLOWS), fixtures, args.includes("--full"));
+  // Each folder's own kind: a stray file of the other kind is neither an event nor a workflow.
+  const fixtures = read(EVENTS, /\.json$/).map(({ file, text }) => readFixture(file, text));
+  const jobs = plan(read(WORKFLOWS, /\.ya?ml$/), fixtures, args.includes("--full"));
 
   const hostsFile = resolve(root, HOSTS_FILE);
   const unneeded = unneededHosts(readHosts(hostsFile));
@@ -512,10 +518,8 @@ export const main = async (
   const refusedLog = join(logs, REFUSED);
   writeFileSync(refusedLog, "");
   const address = bindAddress(run, env);
-  const cachePort = await freePort(address);
   const proxy = await start(hostsFile, refusedLog, address);
   const label = `${RUN_LABEL}=${randomUUID()}`;
-  const network = networkFlags(proxy.port, cachePort, label, address);
   const temp = mkdtempSync(join(tmpdir(), "act-"));
   const dir = join(temp, "repo");
   // A token GitHub refuses fails every action fetch, where none fetches public actions fine.
@@ -523,7 +527,8 @@ export const main = async (
     ...Object.fromEntries(
       Object.entries(env).filter(([name]) => name !== "GITHUB_TOKEN" && name !== "GH_TOKEN"),
     ),
-    DOCKER_HOST: host,
+    // Left out when there is none to name: an empty one is no default to docker's clients.
+    ...(host ? { DOCKER_HOST: host } : {}),
   };
   const refused: string[] = [];
   let logged = 0;
@@ -536,6 +541,11 @@ export const main = async (
       const log = join(logs, `${job.name.replaceAll(/[^\w.-]+/g, "-")}.log`);
       // Said as it starts, so a long one (a first fetch of an action) shows where it is.
       console.log(`… ${job.name} (log: ${log})`);
+      // A cache port of its own for each job that runs: the one before may not have let go.
+      const network = job.args.includes("-n")
+        ? []
+        : // oxlint-disable-next-line no-await-in-loop -- one job at a time, each on a port free now
+          networkFlags(proxy.port, await freePort(address), label, address);
       const result = run(
         "act",
         [
@@ -545,7 +555,7 @@ export const main = async (
           ...flags,
           "--cache-server-path",
           resolve(root, CACHES),
-          ...(job.args.includes("-n") ? [] : network),
+          ...network,
         ],
         {
           cwd: dir,

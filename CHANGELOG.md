@@ -62,6 +62,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 - act's stand-in addresses keep the trailing slash the real variables have, and its secrets file says why it lists none
 - the root no longer lists the tokens package it never imports
 - a GitHub write that answers with no body reads as none in the settings task
+- an act job stopped at its time limit takes everything it started with it, as does Ctrl+C, and a job whose own exit status is 124 is no longer reported as timed out; each act job gets a free cache port of its own, a `git` that can't list the files fails the run, and only `.json` samples and `.yml`/`.yaml` workflows are read
+- `mise run test --int --changed` runs act when only its time-limit helper changed, and `mise run clean` removes the repo's own caches (`.cache/act`, with `--all` the action caches too) and no longer names a folder nothing writes
+- the changelog check refuses a date the calendar doesn't have (`2026-02-31`) and a version SemVer doesn't allow (`01.0.0`, `1.0.0-rc..1`), and no longer reads a `##` line inside a code block as a release
+- `mise run serve` stops the other servers when one of them ends, and kills a server that ignores being asked to stop; `mise run setup` keeps its once-only mark in a folder of its own, not under a name anyone could guess in a shared temp folder
+- `mise run lint` fails when `git` can't list the files for the client gallery check, instead of passing it, and `mise run scan` copies a changed file whose name starts with a dash
+- the next version is counted from the newest version tag: a tag such as `vnext` is not a release
 
 ## [0.5.0] - 2026-12-25
 
