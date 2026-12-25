@@ -869,3 +869,89 @@ export const cloudChanges = (held: readonly Held[]) =>
         ]
       : [],
   );
+
+/** What edits waiting would write, looked at first: into files, and on the site's own copies. */
+export interface HeldPreview {
+  readonly files?: Previewed;
+  readonly cloud?: CloudPreviewed;
+}
+
+/**
+ * Previews the edits waiting for an album: those to files, and those to pictures only the site
+ * has. Nothing is written.
+ */
+export const previewHeld = async (album: string, held: readonly Held[]): Promise<HeldPreview> => {
+  const title = held.length === 1 ? (held[0] as Held).title : W.editsOf(held.length);
+  // Each edit's files alone: the site's copies go to the cloud-edit routes.
+  const edits = held.flatMap(({ edit }) => {
+    const { files, set, clear, add, remove } = edit;
+    return files.length
+      ? [
+          {
+            files,
+            ...(set ? { set } : {}),
+            ...(clear ? { clear } : {}),
+            ...(add ? { add } : {}),
+            ...(remove ? { remove } : {}),
+          },
+        ]
+      : [];
+  });
+  const changes = cloudChanges(held);
+  const [files, cloud] = await Promise.all([
+    edits.length ? media<Previewed>("/edits", { title, edits }) : undefined,
+    changes.length ? media<CloudPreviewed>("/cloud-edit/preview", { album, changes }) : undefined,
+  ]);
+  return { ...(files ? { files } : {}), ...(cloud ? { cloud } : {}) };
+};
+
+/**
+ * Writes the edits a preview showed: into the files, then on the site's own copies. Only the
+ * edits looked at are written, so only those come off the waiting list: one that joined it since
+ * (from another window, or made on the site) stays, and is written another time.
+ *
+ * @param held The edits the preview was made from.
+ * @param onHeld Changes the waiting list from what it is now, as each step lands.
+ * @returns What the file write said, and the web copies the site couldn't stamp.
+ * @throws What a step threw; what was written before it has come off the list already.
+ */
+export const writeHeld = async (
+  album: string,
+  shown: HeldPreview,
+  held: readonly Held[],
+  onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void,
+): Promise<{ answer: WriteAnswer; site: readonly string[] }> => {
+  let mine = held;
+  const took = (left: readonly Held[]): void => {
+    const written = mine;
+    onHeld((now) => heldWithout(now, written, left));
+    mine = left;
+  };
+  let answer: WriteAnswer = {
+    written: shown.files ? new Set(shown.files.changes.map((c) => c.file)).size : 0,
+    failed: [],
+  };
+  let site: readonly string[] = [];
+  if (shown.files) {
+    answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
+    // What went into the files waits no more, whatever happens on the site next: it comes off
+    // here and off the site's waiting list at once, so a later failure can't bring it back.
+    const before = mine;
+    took(heldAfter(mine, new Set(answer.failed.map((f) => f.file)), false));
+    const still = new Set(mine.flatMap((h) => (h.waiting ? [h.waiting] : [])));
+    await dropWaiting(
+      album,
+      before.filter((h) => h.waiting && !still.has(h.waiting)),
+    );
+  }
+  if (shown.cloud) {
+    const ran = await media<{ failed?: readonly string[] }>(
+      `/cloud-edit/${shown.cloud.id}/run`,
+      {},
+    );
+    site = ran.failed ?? [];
+    // Each edit left waits for its files alone: those are all that failed.
+    took(heldAfter(mine, new Set(mine.flatMap((h) => h.edit.files)), true));
+  }
+  return { answer, site };
+};

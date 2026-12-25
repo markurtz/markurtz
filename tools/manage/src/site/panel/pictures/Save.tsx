@@ -11,17 +11,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { factWords, PICTURE_WORDS as W } from "../words.ts";
 import {
-  cloudChanges,
-  type CloudPreviewed,
-  dropWaiting,
   GALLERIES,
   type Held,
-  heldAfter,
+  type HeldPreview,
   heldWithout,
-  media,
-  type Previewed,
+  previewHeld,
   shownValue,
   type WriteAnswer,
+  writeHeld,
 } from "./model.ts";
 import { useScreen } from "./screen.ts";
 import { WORKSPACE_WORDS as SAVE } from "./words.ts";
@@ -53,9 +50,7 @@ export const Save = ({
   /** Changes the edits waiting, from what they are now: a write takes off what it wrote. */
   readonly onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void;
 }) => {
-  const [look, setLook] = useState<
-    { files?: Previewed; cloud?: CloudPreviewed } | { error: string }
-  >();
+  const [look, setLook] = useState<HeldPreview | { error: string }>();
   // The files a write couldn't write, how many it did, and the web copies the site couldn't stamp.
   const [failures, setFailures] = useState<{
     failed: WriteAnswer["failed"];
@@ -66,37 +61,11 @@ export const Save = ({
   const heading = useScreen(onBack);
   const hid = useId();
   // The edits as the screen opened: Save writes what it previewed.
-  const asked = useRef({
-    held,
-    title: held.length === 1 ? (held[0] as Held).title : W.editsOf(held.length),
-    // Each edit's files alone: the site's copies go to the cloud-edit routes.
-    edits: held.flatMap(({ edit }) => {
-      const { files, set, clear, add, remove } = edit;
-      return files.length
-        ? [
-            {
-              files,
-              ...(set ? { set } : {}),
-              ...(clear ? { clear } : {}),
-              ...(add ? { add } : {}),
-              ...(remove ? { remove } : {}),
-            },
-          ]
-        : [];
-    }),
-    changes: cloudChanges(held),
-  });
+  const asked = useRef(held);
   useEffect(() => {
     let live = true;
-    const { title, edits, changes } = asked.current;
-    Promise.all([
-      edits.length ? media<Previewed>("/edits", { title, edits }) : undefined,
-      changes.length ? media<CloudPreviewed>("/cloud-edit/preview", { album, changes }) : undefined,
-    ])
-      .then(
-        ([files, cloud]) =>
-          live && setLook({ ...(files ? { files } : {}), ...(cloud ? { cloud } : {}) }),
-      )
+    previewHeld(album, asked.current)
+      .then((seen) => live && setLook(seen))
       .catch((e: unknown) => live && setLook({ error: (e as Error).message }));
     return () => {
       live = false;
@@ -108,38 +77,8 @@ export const Save = ({
   const write = async (): Promise<void> => {
     if (busy || !shown) return;
     setBusy(true);
-    // Only the edits looked at are written, so only those come off: one that joined the list
-    // since (from another window, or made on the site) stays, and is written another time.
-    let mine: readonly Held[] = asked.current.held;
-    const took = (left: readonly Held[]): void => {
-      const written = mine;
-      onHeld((now) => heldWithout(now, written, left));
-      mine = left;
-    };
-    let answer: WriteAnswer = { written: files, failed: [] };
-    let site: readonly string[] = [];
     try {
-      if (shown.files) {
-        answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
-        // What went into the files waits no more, whatever happens on the site next: it comes
-        // off here and off the site's waiting list at once, so a later failure can't bring it back.
-        const before = mine;
-        took(heldAfter(mine, new Set(answer.failed.map((f) => f.file)), false));
-        const still = new Set(mine.flatMap((h) => (h.waiting ? [h.waiting] : [])));
-        await dropWaiting(
-          album,
-          before.filter((h) => h.waiting && !still.has(h.waiting)),
-        );
-      }
-      if (shown.cloud) {
-        const ran = await media<{ failed?: readonly string[] }>(
-          `/cloud-edit/${shown.cloud.id}/run`,
-          {},
-        );
-        site = ran.failed ?? [];
-        // Each edit left waits for its files alone: those are all that failed.
-        took(heldAfter(mine, new Set(mine.flatMap((h) => h.edit.files)), true));
-      }
+      const { answer, site } = await writeHeld(album, shown, asked.current, onHeld);
       if (answer.failed.length || site.length) {
         setFailures({ failed: answer.failed, written: answer.written, site });
         setBusy(false);
@@ -190,7 +129,7 @@ export const Save = ({
             type="button"
             className="action"
             onClick={() => {
-              const written = asked.current.held;
+              const written = asked.current;
               onHeld((now) => heldWithout(now, written, []));
               onDone(W.saveCleared);
             }}
