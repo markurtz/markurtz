@@ -333,10 +333,14 @@ const Links = ({ id }: { readonly id: string }) => {
     });
   };
   const copy = (url: string): void => {
-    void navigator.clipboard.writeText(url).then(
+    // The browser gives no clipboard to a page opened by a plain http address on the network.
+    const board = navigator.clipboard as Clipboard | undefined;
+    if (!board) return setSaid(W.copyFailed);
+    void board.writeText(url).then(
       () => setSaid(W.copied),
       () => setSaid(W.copyFailed),
     );
+    return undefined;
   };
   return (
     <div className="cl-links" tabIndex={-1} ref={head}>

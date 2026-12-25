@@ -33,6 +33,10 @@ export const FIELD_WORDS = {
   addLink: "Add a link",
   linkLabel: "Label",
   linkTo: "Web address or file number",
+  linkShared: (label: string): string =>
+    label
+      ? `two links can't share the label ${label}. Give each its own.`
+      : "each link needs a label of its own.",
   addTitle: "Add a title",
   titleWords: "Title",
   titleWhen: "When, if more than one",

@@ -3,6 +3,7 @@
 
 // Thumbnails and previews: made once from each kind of file, kept in the folder's cache.
 import { existsSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -65,6 +66,17 @@ describe("thumbnails", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(await thumbOf(tool, a, "thumb")).toBe(one);
     // A preview is never larger than the picture.
     expect(await size(await thumbOf(tool, a, "preview"))).toEqual([960, 640]);
+  });
+
+  test("of a picture in a folder that can't be written: kept in the scratch folder", async () => {
+    const d = scratch();
+    // As a read-only card is: the cache's folder can't be made.
+    writeFileSync(join(d, CACHE_DIR), "");
+    const a = await photo(d, "a.jpg", {}, { width: 960, height: 640 });
+    const one = await thumbOf(tool, a, "thumb");
+    expect(one.startsWith(join(tmpdir(), "media-thumbs"))).toBe(true);
+    expect(await size(one)).toEqual([SIZES.thumb, 320]);
+    expect(await thumbOf(tool, a, "thumb")).toBe(one);
   });
 
   test("of a HEIC or RAW: its embedded picture, turned as the file says", async () => {

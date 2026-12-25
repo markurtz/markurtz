@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { KINDS } from "@markurtz/content/kinds";
 import { Details, PAUSE_MS, summaryHelpOf } from "../../../../src/site/panel/Details.tsx";
+import { UnsavedContext } from "../../../../src/site/panel/unsaved.ts";
 import { SUMMARY_SHOWN, WORDS } from "../../../../src/site/panel/words.ts";
 import type { PageView } from "../../../../src/site/panel/api.ts";
 import type { EditorProps } from "../../../../src/site/panel/registry.ts";
@@ -89,6 +90,30 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     fireEvent.change(title, { target: { value: "Mine" } });
     view.rerender(createElement(Details, { ...p, page: { ...PAGE, title: "Theirs" } }));
     expect(title.value).toBe("Mine");
+  });
+
+  test("words the file doesn't hold once their write is over are told as not saved", () => {
+    const p = props();
+    const told = vi.fn<(form: string, n: number) => void>();
+    const draw = (page: PageView) =>
+      createElement(
+        UnsavedContext.Provider,
+        { value: told },
+        createElement(Details, { ...p, page }),
+      );
+    const view = render(draw(PAGE));
+    const count = (): number => [...new Map(told.mock.calls).values()].reduce((a, b) => a + b, 0);
+    const title = screen.getByLabelText<HTMLInputElement>("Title");
+    // Still typing: the write is yet to come, so nothing is called unsaved.
+    fireEvent.change(title, { target: { value: "Mine" } });
+    expect(count()).toBe(0);
+    // The write went and failed: the file still holds the old title, the field the new.
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenCalledOnce();
+    expect(count()).toBe(1);
+    // Written at last: the file holds the field's words.
+    view.rerender(draw({ ...PAGE, title: "Mine" }));
+    expect(count()).toBe(0);
   });
 
   test("come back after the reload with words not written yet, and write them", () => {

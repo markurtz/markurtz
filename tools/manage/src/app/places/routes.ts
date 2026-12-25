@@ -252,13 +252,15 @@ export const placesApiOf = (ctx: AppContext) => {
             const files = named();
             if (files.some((f) => !tracks.ready(f)))
               job.progress?.(0, 1, "Loading location history");
-            const track = await tracks.all(files);
-            return fill(
+            // One file that doesn't read leaves the others' history to fill from, and is named.
+            const { track, unread } = await tracks.readable(files);
+            const found = await fill(
               tool,
               places,
               { kind, targets: asked, context: around, track, known: hand },
               job,
             );
+            return { ...found, unread: unread.map((u) => u.problem) };
           },
           c.req.raw.signal,
         );

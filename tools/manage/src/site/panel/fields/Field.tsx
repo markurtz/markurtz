@@ -24,6 +24,7 @@ import { Icon } from "../icon.tsx";
 import { Chip, Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
+import { useUnsaved } from "../unsaved.ts";
 import { Typed } from "./typed.tsx";
 import {
   addOne,
@@ -619,14 +620,42 @@ const Names = ({ spec, value, onChange }: FieldProps) => {
   );
 };
 
-/** Links by label: each a web address, or a file of the page's own by its number. */
+/** The first `Link N` no row has yet, for a link added. */
+const freeLabel = (pairs: readonly (readonly [string, string])[]): string => {
+  const taken = new Set(pairs.map(([k]) => k.trim()));
+  for (let n = pairs.length + 1; ; n += 1) if (!taken.has(`Link ${n}`)) return `Link ${n}`;
+};
+
+/** The first label two rows share, spaces at either end aside; none when each is its own. */
+const sharedLabel = (pairs: readonly (readonly [string, string])[]): string | undefined => {
+  const labels = pairs.map(([k]) => k.trim());
+  return labels.find((k, i) => labels.indexOf(k) !== i);
+};
+
+/**
+ * Links by label: each a web address, or a file of the page's own by its number. The file keeps
+ * them by label, so two rows can't share one: rows that do are held as typed, with the reason,
+ * and nothing is written until each label is its own. One row never takes another's place.
+ */
 const Links = ({ spec, value, onChange }: FieldProps) => {
-  const pairs = Object.entries(isRecord(value) ? value : {}).map(([k, v]): [string, string] => [
+  const written = Object.entries(isRecord(value) ? value : {}).map(([k, v]): [string, string] => [
     k,
     asText(v),
   ]);
-  const write = (next: (readonly [string, string])[]): void =>
+  // The rows as typed, while two share a label.
+  const [typed, setTyped] = useState<readonly (readonly [string, string])[]>();
+  const pairs = typed ?? written;
+  const shared = sharedLabel(pairs);
+  useUnsaved(shared === undefined ? 0 : 1);
+  const note = useId();
+  const write = (next: readonly (readonly [string, string])[]): void => {
+    if (sharedLabel(next) !== undefined) {
+      setTyped(next);
+      return;
+    }
+    setTyped(undefined);
     onChange(Object.fromEntries(next.map(([k, v]) => [k, numberOr(v)])));
+  };
   return (
     <>
       <ol className="items">
@@ -636,6 +665,7 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
             <Typed
               field={`${spec.id}.${n}.label`}
               aria-label={`${FIELD_WORDS.linkLabel}, ${itemName(spec.label, n)}`}
+              aria-describedby={shared !== undefined && label.trim() === shared ? note : undefined}
               placeholder={FIELD_WORDS.linkLabel}
               value={label}
               commit={(words) => write(pairs.map((p, i) => (i === n ? ([words, to] as const) : p)))}
@@ -659,7 +689,12 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
           </li>
         ))}
       </ol>
-      <AddButton onAdd={() => write([...pairs, [`Link ${pairs.length + 1}`, ""]])}>
+      {shared === undefined ? null : (
+        <p className="field-error" role="alert" id={note}>
+          {`${FIELD_WORDS.refused} ${FIELD_WORDS.linkShared(shared)}`}
+        </p>
+      )}
+      <AddButton onAdd={() => write([...pairs, [freeLabel(pairs), ""]])}>
         <Icon name="plus" /> {FIELD_WORDS.addLink}
       </AddButton>
     </>

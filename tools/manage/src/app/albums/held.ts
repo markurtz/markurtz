@@ -92,6 +92,16 @@ export const writeHeld = (
   return { kept: true, version };
 };
 
+/** Moves a page's held edits with the page, when its address changes. */
+export const moveHeld = (localFile: string, from: AlbumId, to: AlbumId): void => {
+  const was = heldFile(localFile, from);
+  if (existsSync(was)) renameSync(was, heldFile(localFile, to));
+};
+
+/** Forgets a page's held edits, when the page is deleted. */
+export const dropHeld = (localFile: string, album: AlbumId): void =>
+  rmSync(heldFile(localFile, album), { force: true });
+
 /** The edits of files among some held for Publish, as a sync or a read lays them over the files' facts. */
 export const heldEditsOf = (kept: readonly unknown[]): FileEdit[] =>
   kept.flatMap((h) => {

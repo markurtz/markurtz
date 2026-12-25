@@ -776,3 +776,32 @@
   color: var(--k-faint);
   opacity: 1;
 }
+
+/* High contrast: what is on, picked or missing is told by the system's own colours and a line,
+   since backgrounds and soft tints are taken away. */
+@media (forced-colors: active) {
+  .k-tick span {
+    border-color: ButtonText;
+  }
+
+  .k-tick input:checked + span,
+  .k-seg label.on,
+  .k-chip.on {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .k-chip.on .ic {
+    color: HighlightText;
+  }
+
+  .k-tick input:disabled + span {
+    border-color: GrayText;
+  }
+
+  .k-fill.need {
+    border: 1px dashed Mark;
+  }
+}

@@ -12,6 +12,7 @@ import {
   addJobs,
   howFar,
   JobsPart,
+  READ_AGAIN_MS,
   SHOW_AFTER,
   showing,
 } from "../../../../src/site/panel/jobs.tsx";
@@ -151,6 +152,104 @@ describe("the foot's jobs", { tags: ["sanity"] }, () => {
     expect(screen.queryByRole("alert")).toBeNull();
     cleanup();
     expect(Stream.last?.closed).toBe(true);
+  });
+
+  test("news that came while the list was read isn't written over by the list", async () => {
+    let answer: ((res: Response) => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      () =>
+        new Promise<Response>((yes) => {
+          answer = yes;
+        }),
+    );
+    render(createElement(JobsPart));
+    act(() => Stream.last?.send("open"));
+    // While the list is on its way: one job ends, another moves on, a third starts.
+    act(() => {
+      Stream.last?.send("job", { job: job(1, { state: "done", started: 1_000 }) });
+      Stream.last?.send("job", { job: job(2, { started: 1_000, done: 5, total: 9 }) });
+      Stream.last?.send("job", { job: job(3, { started: 1_000 }) });
+    });
+    await act(async () =>
+      answer?.(
+        Response.json([
+          job(1, { started: 1_000 }),
+          job(2, { started: 1_000, done: 2, total: 9 }),
+          job(4, { started: 1_000 }),
+        ]),
+      ),
+    );
+    await settle();
+    expect(screen.queryByText("Job 1")).toBeNull();
+    expect(screen.getByText("5 of 9")).toBeTruthy();
+    expect(screen.getByText("Job 3")).toBeTruthy();
+    // A job already a second in shows as the list comes, with no wait for the clock.
+    expect(screen.getByText("Job 4")).toBeTruthy();
+  });
+
+  test("a list refused is asked for again; Stop pressed twice asks once", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    vi.setSystemTime(10_000);
+    listed = [job(7, { started: 1_000 })];
+    let refuse = true;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url === "/_manage/api/jobs" && refuse
+        ? Response.json({ error: "too many" }, { status: 429 })
+        : real(url, init),
+    );
+    render(createElement(JobsPart));
+    act(() => Stream.last?.send("open"));
+    await settle();
+    expect(screen.queryByText("Job 7")).toBeNull();
+    refuse = false;
+    await act(async () => vi.advanceTimersByTime(READ_AGAIN_MS));
+    await settle();
+    expect(screen.getByText("Job 7")).toBeTruthy();
+    const stop = screen.getByRole("button", { name: "Stop Job 7" });
+    fireEvent.click(stop);
+    fireEvent.click(stop);
+    await settle();
+    expect(calls.filter((c) => c === "POST /_manage/api/jobs/7/stop")).toHaveLength(1);
+    // Answered, it can be asked again.
+    fireEvent.click(stop);
+    await settle();
+    expect(calls.filter((c) => c === "POST /_manage/api/jobs/7/stop")).toHaveLength(2);
+    // A refusal that comes after the part has gone says nothing.
+    stopFails = true;
+    fireEvent.click(stop);
+    cleanup();
+    await settle();
+  });
+
+  test("a list that answers after the part has gone, or after a newer ask, is let go", async () => {
+    const answers: { yes: (res: Response) => void; no: (e: Error) => void }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      () =>
+        new Promise<Response>((yes, no) => {
+          answers.push({ yes, no });
+        }),
+    );
+    render(createElement(JobsPart));
+    // Two connects in a row: the first ask is dropped for the second.
+    act(() => Stream.last?.send("open"));
+    act(() => Stream.last?.send("open"));
+    await act(async () => answers[0]?.yes(Response.json([job(1, { started: 1_000 })])));
+    await settle();
+    expect(screen.queryByText("Job 1")).toBeNull();
+    await act(async () => answers[1]?.yes(Response.json([job(2, { started: 1_000 })])));
+    await settle();
+    expect(screen.getByText("Job 2")).toBeTruthy();
+    // One refused after the part has gone asks nothing more.
+    act(() => Stream.last?.send("open"));
+    cleanup();
+    await act(async () => answers[2]?.no(new Error("gone")));
+    await settle();
+    expect(answers).toHaveLength(3);
   });
 
   test("a list that can't be read leaves what was heard; no stream, no jobs", async () => {

@@ -280,6 +280,13 @@ describe("fill marks and ticks", { tags: ["smoke"] }, () => {
         h(Tick, { on: true, label: "IMG_2" }),
       ),
     );
+    // The check is drawn only in a ticked box, so high contrast can't show one in an unticked.
+    expect(
+      ["IMG_1", "IMG_2"].map(
+        (name) =>
+          screen.getByRole("checkbox", { name }).parentElement?.querySelectorAll("svg").length,
+      ),
+    ).toEqual([0, 1]);
     fireEvent.click(screen.getByRole("checkbox", { name: "IMG_1" }));
     expect(onChange).toHaveBeenCalledWith(true);
     expect((screen.getByRole("checkbox", { name: "IMG_2" }) as HTMLInputElement).disabled).toBe(

@@ -13,7 +13,16 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
@@ -110,6 +119,27 @@ const sourceOf = async (
   return { input: file };
 };
 
+/**
+ * Where a folder's thumbnails are kept: in its cache, or in the system's scratch folder when the
+ * folder can't be written (a read-only card, a locked folder), so its pictures still show.
+ */
+const thumbsDir = (folder: string): string => {
+  const own = join(folder, CACHE_DIR, "thumbs");
+  try {
+    mkdirSync(own, { recursive: true });
+    accessSync(own, constants.W_OK);
+    return own;
+  } catch {
+    const aside = join(
+      tmpdir(),
+      "media-thumbs",
+      createHash("sha256").update(folder).digest("hex").slice(0, 16),
+    );
+    mkdirSync(aside, { recursive: true });
+    return aside;
+  }
+};
+
 /** Pictures being made, so two asks for one share the work. */
 const making = new Map<string, Promise<string>>();
 
@@ -121,12 +151,11 @@ const making = new Map<string, Promise<string>>();
 export const thumbOf = (tool: ExifTool, file: string, size: Size): Promise<string> => {
   const stamp = stampOf(file);
   if (!stamp) return Promise.reject(new Error(`${file} is gone`));
-  const out = join(file, "..", CACHE_DIR, "thumbs", thumbName(file, stamp, size));
+  const out = join(thumbsDir(dirname(file)), thumbName(file, stamp, size));
   if (existsSync(out)) return Promise.resolve(out);
   let made = making.get(out);
   if (!made) {
     made = withScratch("media-thumb", async (dir) => {
-      mkdirSync(dirname(out), { recursive: true });
       if (size === "hdr") {
         await hdrPreview(file, `${out}.tmp`);
         renameSync(`${out}.tmp`, out);
