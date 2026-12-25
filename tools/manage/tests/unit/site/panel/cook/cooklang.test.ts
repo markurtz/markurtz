@@ -183,7 +183,7 @@ describe("an import in place of a recipe", { tags: ["smoke"] }, () => {
           "1 egg",
           "1/4 cup olive oil",
           "Steps",
-          "Bring water to a boil with unsalted butter and the veggies.",
+          "Bring water to a boil with unsalted butter, eggshells and the veggies.",
           "Stir in the olive oil, then the oil; add salt.",
         ].join("\n"),
       ),
@@ -191,7 +191,7 @@ describe("an import in place of a recipe", { tags: ["smoke"] }, () => {
       [
         "Gather @egg{1}.",
         "",
-        "Bring water to a boil with unsalted butter and the veggies.",
+        "Bring water to a boil with unsalted butter, eggshells and the veggies.",
         "",
         "Stir in the @olive oil{1/4%cups}, then the @oil{2%tbsp}; add @salt{1%tsp}.",
         "",

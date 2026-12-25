@@ -1694,7 +1694,14 @@ export const removePhotos = async (
     // Refused as it was written: the photos are still in the gallery, so the note goes.
     if (error instanceof InputError)
       await updateJson<GalleryRun[]>(storage, runsKey(id), (now) =>
-        (now ?? []).filter((r) => !(r.at === run.at && r.command === run.command)),
+        (now ?? []).filter(
+          (r) =>
+            !(
+              r.at === run.at &&
+              r.command === run.command &&
+              isDeepStrictEqual(r.retired, run.retired)
+            ),
+        ),
       );
     throw error;
   }
