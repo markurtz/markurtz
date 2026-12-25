@@ -310,6 +310,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
 - the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a few words that stay inside its own tile or row ("Needs a place +1", "Needs an export +2"), with every reason on the hover and on the picture's own screen; a best guess reads "Guess"
+- a client gallery's Send says only what a gallery can do, in Send's own words (it spoke of Stage and drafts), and warns when leaving a photo out costs the gallery its "Download all"
 - one picture shows whole in its own shape (a portrait was cut to a 3:2 frame), a film carries no card crop lines, Previous and Next switch off at the first and last picture, and an empty caption no longer opens an empty Separate caption box
 - a tag's or a time's small editor follows its row when the panel scrolls, and the focus goes to the cell's add button when a tag's chip is removed or renamed, not out of the panel
 - a picture filter that no picture has any more (a tag since removed, a folder since detached) still shows in its menu so it can be put back to any, and the "None match" words carry a Clear filters button

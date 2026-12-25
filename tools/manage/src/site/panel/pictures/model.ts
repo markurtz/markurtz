@@ -18,7 +18,7 @@ import { MEDIA_API, readJson, reasonOf } from "../api.ts";
 import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { ChooseBar, Stage } from "./stages.ts";
-import { blockWords, type BarState } from "./shape.ts";
+import type { BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
@@ -734,38 +734,6 @@ export const countsOf = (sync: AlbumSync) => ({
   change: sync.update.filter(going).length,
   off: sync.remove.length,
 });
-
-/** The pictures a Stage leaves out, and why, by their names. */
-export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
-  [...sync.send, ...sync.update].flatMap((l) =>
-    l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
-  );
-
-/** The site's words a Stage replaces with the files' own, each in words. */
-export const replacedOf = (sync: AlbumSync): string[] =>
-  [...sync.send, ...sync.update].flatMap((l) =>
-    (l.replaces ?? []).map((r) =>
-      W.replaced(l.name, W.wordField[r.field] ?? r.field, r.site, r.file),
-    ),
-  );
-
-/** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
-const tagWords = (tag: string): string => {
-  const [g = "", ...rest] = tag.split("|");
-  const group = (W.group as Readonly<Record<string, string>>)[g] ?? g;
-  return rest.length ? `${group}: ${rest.join("|")}` : tag;
-};
-
-/** What a Stage changes beyond the pictures: new labels and the page's empty facts. */
-export const besidesOf = (sync: AlbumSync): string[] =>
-  sync.parts.flatMap((part) => {
-    if (!("newTags" in part)) return [];
-    const facts = Object.entries(part.albumFacts ?? {});
-    return [
-      ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
-      ...(facts.length ? [W.pageFacts(facts.map(([k, v]) => `${k}: ${v}`))] : []),
-    ];
-  });
 
 /** What Save edits would write into the photo files, as the media routes preview it. */
 export interface Previewed {

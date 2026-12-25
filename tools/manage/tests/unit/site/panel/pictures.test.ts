@@ -19,7 +19,7 @@ import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Add } from "../../../../src/site/panel/pictures/Add.tsx";
-import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
+import { Send } from "../../../../src/site/panel/pictures/Send.tsx";
 import {
   albumOf,
   carriedFor,
@@ -2213,49 +2213,30 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
 });
 
 describe("every way through the stages", { tags: ["sanity"] }, () => {
-  test("a client gallery's Send: what it holds back, as drafts, what else it changes; refusals", async () => {
+  test("a client gallery's Send: Send's own words, no album parts, the lost Download all; refusals", async () => {
+    // Even if a plan named an album's parts, a gallery's Send says none of them.
     tool.sync = SYNC({
       send: [{ name: "b.jpg", held: ["no alt text"] }],
-      update: [
-        {
-          name: "a.jpg",
-          file: "/f/a.jpg",
-          outcome: "details changed",
-          replaces: [
-            { field: "alt", site: "Typed", file: "Ice" },
-            { field: "caption", site: "Dawn", file: "" },
-            { field: "odd", site: "x", file: "y" },
-          ],
-        },
-      ],
       parts: [
-        {
-          kind: "item",
-          path: ALBUM,
-          newTags: ["scene|Harbor"],
-          newGear: [],
-        },
+        { kind: "item", path: ALBUM, leftOut: 4, newTags: ["scene|Harbor"], blocked: "no" },
+        { kind: "gallery", path: "g", ticked: { ticked: 2, of: 3 }, noZip: true },
       ],
     });
     const back = vi.fn<() => void>();
     render(
       createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
     );
-    expect(await screen.findByText("b.jpg: Needs words")).toBeTruthy();
-    expect(screen.getByText("New tags join the site's labels: Scene: Harbor")).toBeTruthy();
-    // The site's words a file's own replace are each named before anything goes.
-    const replaced = screen.getByRole("list", {
-      name: "These files' own words replace what the site has:",
-    });
-    expect([...replaced.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
-      'a.jpg: its alt text "Typed" becomes "Ice"',
-      'a.jpg: its caption "Dawn" is taken off',
-      'a.jpg: its odd "x" becomes "y"',
-    ]);
-    fireEvent.click(screen.getByRole("checkbox"));
-    await waitFor(() =>
-      expect(heard("POST /album-sync/preview")[0]?.body).toMatchObject({ allowGaps: true }),
-    );
+    expect(screen.getByText("Looking at what Send would do…")).toBeTruthy();
+    expect(await screen.findByText("2 of its 3 photos are ticked to go.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        'A photo is left out, so this gallery has no "Download all" until every photo is sent.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Stage|draft/i);
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: "studio/clients/lee" });
     tool.fail.add("POST /cloud/c1/run");
     fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud/c1/run refused");

@@ -90,7 +90,7 @@ import {
   stageOf,
 } from "./pictures/stages.ts";
 import { dropRow, keepRow, keptRow } from "./pictures/screen.ts";
-import { Send } from "./pictures/Stage.tsx";
+import { Send } from "./pictures/Send.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
 import { coversOf, coversKept } from "./structure/TopScreen.tsx";

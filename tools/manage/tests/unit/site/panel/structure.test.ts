@@ -421,7 +421,8 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     expect(body().at(-1)?.["limit"]).toBe(2);
     fireEvent.change(limit, { target: { value: "" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
-    // Home shows three where no limit is set, and the help says so.
+    // Home shows three where no limit is set: the rule's own line and the help both say so.
+    expect(screen.getByText(/^Up to 3 of the /)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Left empty, Home shows the newest 3." }));
     // By hand shows the cards the rule shows now, and writes nothing until they are chosen.
     fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
@@ -906,7 +907,7 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
     });
     open("/");
     fireEvent.click((await rows()).getByRole("button", { name: /gadgets/ }));
-    expect(await screen.findByText("Every one of the gadgets")).toBeTruthy();
+    expect(await screen.findByText("Up to 3 of the gadgets")).toBeTruthy();
     // A hand-picked row still opens, with nothing to offer.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(

@@ -200,18 +200,6 @@ export const blockedShort = (needs: readonly Need[], others: readonly string[]):
 };
 
 /**
- * The sync's reasons for holding a picture back, in the panel's one wording: "Needs a place and
- * words", "Needs a release for Ana".
- */
-export const blockWords = (reasons: readonly string[]): string => {
-  const needs = reasons.flatMap((r) => (r in GAP_REASONS ? [GAP_REASONS[r] as Need] : []));
-  return [
-    ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
-    ...reasons.filter((r) => !(r in GAP_REASONS)).map(reasonWords),
-  ].join("; ");
-};
-
-/**
  * A picture's state: its tick, where it lives, how it stands against the site, and what it needs.
  * A picture that would go up but lacks what the site needs is blocked, and says what it needs.
  * It is judged on what it will be: the sync's own gaps are read from the files, which get the
