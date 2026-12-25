@@ -23,7 +23,7 @@ import {
   useChangeCount,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
-import { keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
+import { heldFor, keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
 import { setPublishAs } from "../../../../src/site/panel/publishAs.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
 
@@ -1267,7 +1267,8 @@ describe("Publish", { tags: ["smoke"] }, () => {
           url: "https://x/pull/9",
           title: "t",
           folders: [],
-          opened: true,
+          opened: false,
+          unnamed: "GitHub is away",
           uploaded: { sent: [], dropped: [], lost: [] },
           files: [],
           blobs: {},
@@ -1278,6 +1279,12 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(
       await screen.findByText(
         "History couldn't note this Publish: EISDIR: illegal operation on a directory",
+      ),
+    ).toBeTruthy();
+    // So is a pull request whose title and list couldn't be written again.
+    expect(
+      screen.getByText(
+        "Its title and list of pages on GitHub couldn't be brought up to date: GitHub is away. It holds every page all the same.",
       ),
     ).toBeTruthy();
   });
@@ -1418,6 +1425,68 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
       "Publish stopped: nothing was published, as the edits for this photo couldn't be written: IMG_1.jpg. Its edits are still waiting",
     );
     expect(tool.calls).not.toContain("POST /publish");
+  });
+
+  test("only the edits looked at leave the list; what the site couldn't take is said", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 2 }] };
+    const album = "studio/albums/ice";
+    const onSite = {
+      title: "Caption on a picture only the site has",
+      edit: { files: [], cloud: [{ album, entry: "e9" }], set: { caption: "Ice" } },
+    };
+    withOriginals({ [album]: [{ ...HELD("/photos/ice/IMG_1.jpg"), waiting: "w1" }, onSite] });
+    const inner = globalThis.fetch;
+    let siteFails: string[] = ["IMG_9.jpg: the site is away"];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/_manage/api", "");
+      if (path === "/cloud-edit/preview")
+        return Response.json({ id: "c1", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
+      if (path.startsWith("/cloud-edit/")) {
+        tool.calls.push(`POST ${path} ${String(init?.body)}`);
+        return Response.json(path.endsWith("/run") ? { failed: siteFails } : {});
+      }
+      return inner(url, init);
+    });
+    draw("publish");
+    await screen.findByText(
+      "Publish first writes 2 edits for 1 photo and 1 picture only the site has. History can undo each write.",
+    );
+    // An edit joins the list after the look, from another window: it isn't written, and stays.
+    const late = HELD("/photos/ice/IMG_2.jpg");
+    act(() => keep(album, (k) => ({ ...k, held: [...k.held, late] })));
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Publish stopped: nothing was published, as the site couldn't take an edit: IMG_9.jpg: the site is away",
+    );
+    // The file's edit left the site's waiting list as soon as the file held it.
+    const order = tool.calls.filter((c) => c.startsWith("POST /previews/") || c.includes("cloud"));
+    expect(order).toEqual([
+      "POST /previews/p-/photos/ice/IMG_1.jpg/write",
+      `POST /cloud-edit/waiting/drop ${JSON.stringify({ album, ids: ["w1"] })}`,
+      "POST /cloud-edit/c1/run {}",
+    ]);
+    expect(heldFor(album)).toEqual([late]);
+    // With both failing, both are said.
+    cleanup();
+    siteFails = ["IMG_9.jpg: no"];
+    withOriginals({ [album]: [HELD("/photos/ice/IMG_1.jpg"), onSite] }, [
+      { file: "/photos/ice/IMG_1.jpg", error: "read-only" },
+    ]);
+    const again = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/_manage/api", "");
+      if (path === "/cloud-edit/preview")
+        return Response.json({ id: "c2", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
+      if (path.startsWith("/cloud-edit/")) return Response.json({});
+      return again(url, init);
+    });
+    act(() => keep(album, (k) => ({ ...k, held: [HELD("/photos/ice/IMG_1.jpg"), onSite] })));
+    draw("publish");
+    await screen.findByText(/Publish first writes 2 edits/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "the edits for this photo couldn't be written: IMG_1.jpg. Its edits are still waiting",
+    );
   });
 
   test("edits that can't be read hold Publish, and say why", async () => {

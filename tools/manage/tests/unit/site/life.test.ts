@@ -34,6 +34,8 @@ vi.mock("node:fs", async (load) => {
   const real = await load<typeof import("node:fs")>();
   return { ...real, renameSync: vi.fn<typeof real.renameSync>(real.renameSync) };
 });
+/** The move itself, for a test that lets some through. */
+const { renameSync: move } = await vi.importActual<typeof import("node:fs")>("node:fs");
 
 const SITE = `labels:
   orgs: [red-hat, neural-magic]
@@ -291,17 +293,30 @@ describe("rename", { tags: ["sanity"] }, () => {
     const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
     const before = readdirSync(dir, { recursive: true }).toSorted();
     // The folder moves, one file takes its place, and the next can't.
-    vi.mocked(renameSync)
-      .mockImplementationOnce(renameSync)
-      .mockImplementationOnce(renameSync)
-      .mockImplementationOnce(() => {
-        throw new Error("the disk is full");
-      });
+    let calls = 0;
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      calls += 1;
+      if (calls === 3) throw new Error("the disk is full");
+      move(from, to);
+    });
     expect(() =>
       renameEntry(dir, "/professional/software/guidellm/", "guide-llm", plan.stamp),
     ).toThrow("the disk is full");
+    vi.mocked(renameSync).mockImplementation(move);
     expect(readdirSync(dir, { recursive: true }).toSorted()).toEqual(before);
     for (const [file, text] of Object.entries(FILES)) expect(readIn(dir, file)).toBe(text);
+    // A copy that can't place its second file takes the first away again.
+    calls = 1;
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      calls += 1;
+      if (calls === 3) throw new Error("the disk is full");
+      move(from, to);
+    });
+    expect(() => duplicateEntry(dir, "/lab/projects/table/", "Table, again")).toThrow(
+      "the disk is full",
+    );
+    vi.mocked(renameSync).mockImplementation(move);
+    expect(readdirSync(join(dir, "lab/projects/table-again"))).toEqual([]);
   });
 
   test("tells where the folder went once it has, and reads past a folder or a hidden file in it", () => {
@@ -399,10 +414,10 @@ body:
   test("copies the folder into the trash first, and says what went once it has", () => {
     const dir = content();
     const bin = join(scratch(), "bin");
-    const gone = vi.fn<(folder: string) => void>();
+    const gone = vi.fn<(folder: string, title: string) => void>();
     const plan = deletePlan(dir, "/lab/projects/table/");
     deleteEntry(dir, "/lab/projects/table/", plan.stamp, bin, gone);
-    expect(gone.mock.calls).toEqual([["lab/projects/table"]]);
+    expect(gone.mock.calls).toEqual([["lab/projects/table", "Table"]]);
     expect(existsSync(join(dir, "lab/projects/table"))).toBe(false);
     for (const file of ["page.yaml", "media.yaml", "guide.cook"])
       expect(readIn(bin, `lab/projects/table/${file}`)).toBe(FILES[`lab/projects/table/${file}`]);

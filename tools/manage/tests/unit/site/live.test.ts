@@ -234,6 +234,33 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
   });
 
+  test("Undo all that git can't do says git's reason, not a clash", async () => {
+    write(repo.content, { "page.yaml": "title: Home\n" });
+    const broken = new Hono()
+      .route(
+        "/api/site",
+        siteApiOf({
+          content: repo.content,
+          run: (program, args, options) =>
+            args[0] === "restore"
+              ? Promise.resolve({ code: 1, out: "", err: "fatal: the index is locked" })
+              : repo.run(program, args, options),
+          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          staged,
+          saves,
+        }),
+      )
+      .onError((error, c) => c.json({ error: error.message }, 500));
+    const res = await broken.request("/api/site/changes/undo-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ files: [{ file: "page.yaml", stamp: stampOf("title: Home\n") }] }),
+    });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toContain("the index is locked");
+    expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe("title: Home\n");
+  });
+
   test("where this copy stands against main, and the button that brings it up to date", async () => {
     expect((await call("/catch-up")).body).toEqual({ state: "current" });
     expect((await call("/catch-up", {})).body).toEqual({ state: "current" });

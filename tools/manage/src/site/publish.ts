@@ -308,6 +308,8 @@ export interface Published {
   readonly opened: boolean;
   /** Why auto-merge wasn't turned on, when it wasn't: the pull request waits to be merged by hand. */
   readonly unmerged?: string;
+  /** Why the open pull request's title and list of pages weren't written again, when they weren't. */
+  readonly unnamed?: string;
   /** Each file's version as sent, by its path from the root, so main's copy reads as this one's. */
   readonly blobs: Readonly<Record<string, string>>;
   readonly uploaded: Uploaded;
@@ -575,14 +577,20 @@ const carriedOn = async (
   sent: readonly Sent[],
   differs: ReadonlySet<string>,
 ): Promise<Sent[]> => {
-  const met = await ctx.run("git", ["merge-base", head, base]);
-  if (met.code !== 0) return [];
+  // Without where the pull request left main, what it holds can't be told: nothing is sent,
+  // since a commit made without it would take the earlier pages out.
+  const met = await must(ctx.run, "git", ["merge-base", head, base]).catch((e: unknown) => {
+    throw new RunError(
+      `couldn't tell what today's pull request holds already: ${(e as Error).message}`,
+    );
+  });
+  const from = met.trim();
   const out = await must(ctx.run, "git", [
     "diff",
     "--name-status",
     "--no-renames",
     "-z",
-    met.out.trim(),
+    from,
     head,
     "--",
     ctx.prefix,
@@ -602,6 +610,26 @@ const carriedOn = async (
         blob: (await must(ctx.run, "git", ["rev-parse", `${head}:${path}`])).trim(),
       });
   }
+  if (!carried.length) return carried;
+  // A file main changed since the pull request left it would go back to the pull request's older
+  // words, with no clash shown: it goes only as it is here, with its page chosen.
+  const since = await must(ctx.run, "git", [
+    "diff",
+    "--name-only",
+    "-z",
+    from,
+    base,
+    "--",
+    ...carried.map((f) => f.path),
+  ]);
+  const [first, ...more] = since
+    .split("\0")
+    .filter(Boolean)
+    .map((f) => f.slice(ctx.prefix.length + 1));
+  if (first !== undefined)
+    throw new InputError(
+      `${first}${more.length ? ` and ${more.length} more` : ""} went into today's pull request earlier, and main changed ${more.length ? "them" : "it"} since: publish ${more.length ? "their pages" : "its page"} too, so ${more.length ? "they go" : "it goes"} as ${more.length ? "they are" : "it is"} here`,
+    );
   return carried;
 };
 
@@ -621,14 +649,7 @@ const pagesWith = (
     const files = p.files.filter((f) => kept.has(f.file));
     return files.length && !sent.has(partOf(p)) ? [{ ...p, files }] : [];
   });
-  // A page sent now whose other files went earlier lists those too.
-  const joined = now.map((p) => {
-    const more = (whole.find((w) => partOf(w) === partOf(p))?.files ?? []).filter(
-      (f) => kept.has(f.file) && !p.files.some((g) => g.file === f.file),
-    );
-    return more.length ? { ...p, files: [...p.files, ...more] } : p;
-  });
-  return [...joined, ...earlier];
+  return [...now, ...earlier];
 };
 
 /** The open pull request's title and description, written again for every page it holds now. */
@@ -810,6 +831,7 @@ const commitAndOpen = async (
   step("Pushing");
   await must(ctx.run, "git", ["push", "--quiet", "origin", `${commit}:refs/heads/${branch}`]);
   let opened = pr;
+  let unnamed: string | undefined;
   if (!opened) {
     const out = await must(
       ctx.run,
@@ -822,8 +844,12 @@ const commitAndOpen = async (
     if (!number) throw new RunError(`gh pr create named no pull request: ${url}`);
     opened = { url, number: Number(number) };
   } else
-    // The pull request names every page it holds now. One that can't be renamed still carries them.
-    await retitle(ctx, opened.number, pages).catch(() => undefined);
+    // The pull request names every page it holds now. One that can't be renamed still carries
+    // them, and that is said with the result.
+    unnamed = await retitle(ctx, opened.number, pages).then(
+      () => undefined,
+      (e: Error) => e.message,
+    );
   // Refused auto-merge (switched off, or nothing to wait for) leaves the pull request open.
   const unmerged = await must(ctx.run, "gh", [
     "pr",
@@ -843,6 +869,7 @@ const commitAndOpen = async (
     folders: plan.changes.flatMap((p) => (p.folder === undefined ? [] : [p.folder])),
     opened: pr === undefined,
     ...(unmerged ? { unmerged } : {}),
+    ...(unnamed ? { unnamed } : {}),
     blobs,
     uploaded,
     files: files.map((f) => f.path),

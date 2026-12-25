@@ -872,7 +872,6 @@ const PublishScreen = (props: ToolProps) => {
   const [unread, setUnread] = useState<string>();
   // From the press until the tool says the run started: a second press does nothing.
   const [starting, setStarting] = useState<"originals" | "publish">();
-  const pressed = useRef(false);
   const [looked, setLooked] = useState<Looked>();
   // The photo files written when nothing else was left to publish.
   const [wrote, setWrote] = useState<number>();
@@ -934,21 +933,23 @@ const PublishScreen = (props: ToolProps) => {
   const looks = holding !== "" && looked?.key === holding ? looked : undefined;
 
   const go = async (): Promise<void> => {
-    if (pressed.current) return;
-    pressed.current = true;
     try {
       // The edits waiting go into the photo files first; one that can't be written stops here.
       const waiting = looks && "waiting" in looks ? looks.waiting : [];
       if (waiting.length) {
         setStarting("originals");
         const failed: string[] = [];
-        for (const w of waiting)
+        const site: string[] = [];
+        for (const w of waiting) {
           // oxlint-disable-next-line no-await-in-loop -- a page's files at a time
-          failed.push(...(await writeLooked(w)).map((f) => f.file.split("/").at(-1) as string));
+          const left = await writeLooked(w);
+          failed.push(...left.files);
+          site.push(...left.site);
+        }
         // The writes may have moved a record: what goes is what Changes lists now.
         await askChanges(-Date.now());
-        if (failed.length) {
-          setRun({ state: "failed", message: W.originalsFailed(failed) });
+        if (failed.length || site.length) {
+          setRun({ state: "failed", message: W.originalsFailed(failed, site) });
           return;
         }
       }
@@ -968,7 +969,6 @@ const PublishScreen = (props: ToolProps) => {
     } catch (e) {
       setRun({ state: "failed", message: (e as Error).message });
     } finally {
-      pressed.current = false;
       setStarting(undefined);
     }
   };
@@ -1014,6 +1014,7 @@ const PublishScreen = (props: ToolProps) => {
         </p>
         {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}
         {p.unmerged ? <p className="quiet">{W.unmerged(p.unmerged)}</p> : null}
+        {p.unnamed ? <p className="quiet">{W.unnamed(p.unnamed)}</p> : null}
         {run.unlogged ? <p className="quiet">{W.unlogged(run.unlogged)}</p> : null}
         <output
           className="live-said"

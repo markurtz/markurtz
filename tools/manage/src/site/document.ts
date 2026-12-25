@@ -558,8 +558,11 @@ export const writePage = (
 };
 
 /** The kind's problems with a page document's facts, by field; none for a page of no kind. */
-const factProblems = (content: string, folder: string, doc: unknown): Map<string, string> => {
-  if (!isRecord(doc)) return new Map();
+const factProblems = (
+  content: string,
+  folder: string,
+  doc: Readonly<Record<string, unknown>>,
+): Map<string, string> => {
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   return kind ? checkFacts(kind, siteIn(content), doc as Short) : new Map();
 };
@@ -573,8 +576,8 @@ const factProblems = (content: string, folder: string, doc: unknown): Map<string
 const factsRefusal = (
   content: string,
   folder: string,
-  before: unknown,
-  after: unknown,
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
   edits: readonly Edit[],
 ): string | undefined => {
   if (edits.every((e) => e.path[0] === "body")) return undefined;
@@ -611,9 +614,16 @@ export const pageWrite = (
   if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
-  const before = doc.toJS() as unknown;
+  // A page document is a map (checked above), so what it reads as is a record.
+  const before = doc.toJS() as Record<string, unknown>;
   editDocument(doc, edits, PAGE_KEYS, "a page document");
-  const refused = factsRefusal(content, folder as string, before, doc.toJS(), edits);
+  const refused = factsRefusal(
+    content,
+    folder as string,
+    before,
+    doc.toJS() as Record<string, unknown>,
+    edits,
+  );
   if (refused) throw new InputError(`${file} would be refused: ${refused}`);
   const now = formatYaml(
     path,

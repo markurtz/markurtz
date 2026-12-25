@@ -416,13 +416,8 @@ const writeChange = (
     for (const { at, was } of put.toReversed())
       if (was === undefined) rmSync(at, { force: true });
       else writeFileSync(at, was);
-    if (move?.to !== undefined) {
-      // Files new to the moved folder were taken away above; the rest go back with it.
-      for (const { next } of beside)
-        if (under !== undefined && next.startsWith(under))
-          rmSync(join(content, move.to, next.slice(under.length)), { force: true });
-      renameSync(join(content, move.to), join(content, move.from));
-    }
+    // The folder goes back with what was written beside its files, which is then taken away.
+    if (move?.to !== undefined) renameSync(join(content, move.to), join(content, move.from));
     for (const next of written) rmSync(next, { force: true });
     throw error;
   }
@@ -696,7 +691,7 @@ const dropItem = (doc: Document, path: readonly (string | number)[]): void => {
  *
  * @param bin Where its folder is copied first, so it can be put back: the trash's place for this
  *   delete. Left out, the folder goes for good.
- * @param gone Told the folder that went, once it has.
+ * @param gone Told the folder that went and its page's title, once it has.
  * @throws PlanChangedError when a file changed since the plan's stamp.
  */
 export const deleteEntry = (
@@ -704,7 +699,7 @@ export const deleteEntry = (
   address: string,
   stamp: string,
   bin?: string,
-  gone?: (folder: string) => void,
+  gone?: (folder: string, title: string) => void,
 ): DeletePlan => {
   const pages = readPages(content);
   const { plan, folder, pointers } = planDelete(pages, address);
@@ -727,7 +722,7 @@ export const deleteEntry = (
     if (bin !== undefined) rmSync(bin, { recursive: true, force: true });
     throw error;
   }
-  gone?.(folder);
+  gone?.(folder, plan.title);
   return plan;
 };
 

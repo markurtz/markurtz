@@ -13,21 +13,13 @@
  * @module
  */
 
-import {
-  createWriteStream,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Context, Hono } from "hono";
-import { parse } from "yaml";
 import { z } from "zod";
 import { dropHeld, moveHeld } from "../app/albums/held.ts";
 import { checked } from "../app/server.ts";
@@ -184,16 +176,6 @@ const tickAsLive = (file: string): void => {
 /** The local settings' place, which the held edits are kept beside. */
 const localFile = (): string => join(localDir(), "settings.yaml");
 
-/** A page's title as a folder's page.yaml has it, if it reads. */
-const titleIn = (dir: string): string | undefined => {
-  try {
-    const doc = parse(readFileSync(join(dir, "page.yaml"), "utf8")) as { title?: unknown } | null;
-    return typeof doc?.title === "string" ? doc.title : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Forgets what this machine keeps for a page that is gone: its ticked pictures, its held edits. */
 const forget = (folder: string): void => {
   dropHeld(localFile(), pathOfFolder(folder));
@@ -327,8 +309,8 @@ export const siteApiOf = (ctx: SiteContext) => {
           // a new page deleted from Changes does. The lists kept for it on this machine go too.
           const name = trashName();
           return carriedOut(c, () =>
-            deleteEntry(ctx.content, at, stamp, join(trash, name), (folder) => {
-              saves.deleted(folder, titleIn(join(trash, name, folder)) ?? folder, name);
+            deleteEntry(ctx.content, at, stamp, join(trash, name), (folder, title) => {
+              saves.deleted(folder, title, name);
               forget(folder);
             }),
           );

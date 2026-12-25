@@ -284,9 +284,83 @@ describe("publish", { tags: ["smoke"] }, () => {
     write(repo.content, { "about/page.yaml": "title: About, once more\n" });
     const fourth = await publish(ctxOf(), all, {}, await listed("about/page.yaml"));
     expect(fourth.number).toBe(7);
+    // The title and list GitHub wouldn't take are said with the result.
+    expect(fourth.unnamed).toMatch(/no/);
+    expect(second.unnamed).toBeUndefined();
     expect(repo.gh.findLast((g) => g.args[1] === "edit")?.args).not.toContain("--body-file");
     git(repo.root, "fetch", "--quiet", "origin");
     expect(changedOn("content/2026-12-23")).toHaveLength(3);
+  });
+
+  test("a page taken away earlier in the day stays taken away; one main changed since isn't put back as it went", async () => {
+    const listed = async (...files: string[]) =>
+      (await planPublish(ctxOf(), all)).changes
+        .flatMap((p) => p.files)
+        .filter((f) => files.includes(f.file))
+        .map((f) => (f.stamp ? { file: f.file, stamp: f.stamp } : { file: f.file }));
+    const seven = { number: 7, url: "https://github.com/markurtz/markurtz/pull/7", state: "OPEN" };
+    // About is taken away and published; then the talk goes, on the same pull request.
+    rmSync(join(repo.content, "about/page.yaml"));
+    write(repo.content, { [`${TALK}/page.yaml`]: "title: A talk, given\ndate: 2026-10\n" });
+    await publish(ctxOf(), all, {}, await listed("about/page.yaml"));
+    ghAnswers([seven]);
+    await publish(ctxOf(), all, {}, await listed(`${TALK}/page.yaml`));
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(changedOn("content/2026-12-23").toSorted()).toEqual([
+      rooted("about/page.yaml"),
+      rooted(`${TALK}/page.yaml`),
+    ]);
+    expect(() =>
+      git(repo.root, "show", `origin/content/2026-12-23:${rooted("about/page.yaml")}`),
+    ).toThrow(/does not exist/);
+    // Another pull request changes the talk on main. Home's Publish would carry the talk as it
+    // went, over main's words, so it is refused, with what to do.
+    const other = join(repo.root, "..", "other");
+    git(join(repo.root, ".."), "clone", "--quiet", repo.origin, other);
+    write(join(other, PREFIX), {
+      [`${TALK}/page.yaml`]: "title: A talk, from main\ndate: 2026-10\n",
+    });
+    git(
+      other,
+      "-c",
+      "user.name=A",
+      "-c",
+      "user.email=a@b",
+      "commit",
+      "--quiet",
+      "-am",
+      "content: talk",
+    );
+    git(other, "push", "--quiet", "origin", "HEAD:main");
+    write(repo.content, { "page.yaml": "title: Mark Kurtz\nsummary: Hello.\n" });
+    const pushes = repo.calls.filter((c) => c.startsWith("git push")).length;
+    await expect(publish(ctxOf(), all, {}, await listed("page.yaml"))).rejects.toThrow(
+      /a-talk\/page\.yaml went into today's pull request earlier, and main changed it since: publish its page too/,
+    );
+    expect(repo.calls.filter((c) => c.startsWith("git push"))).toHaveLength(pushes);
+  });
+
+  test("when what today's pull request holds can't be told, nothing is sent", async () => {
+    write(repo.content, { "about/page.yaml": "title: About me\n", "page.yaml": "title: Home\n" });
+    const listed = async (file: string) =>
+      (await planPublish(ctxOf(), all)).changes
+        .flatMap((p) => p.files)
+        .filter((f) => f.file === file)
+        .map((f) => ({ file: f.file, stamp: f.stamp }));
+    await publish(ctxOf(), all, {}, await listed("about/page.yaml"));
+    ghAnswers([{ number: 7, url: "https://github.com/markurtz/markurtz/pull/7", state: "OPEN" }]);
+    const pushes = repo.calls.filter((c) => c.startsWith("git push")).length;
+    const ctx: PublishContext = {
+      ...ctxOf(),
+      run: (program, args, options) =>
+        args[0] === "merge-base"
+          ? Promise.resolve({ code: 1, out: "", err: "fatal: no merge base" })
+          : repo.run(program, args, options),
+    };
+    await expect(publish(ctx, all, {}, await listed("page.yaml"))).rejects.toThrow(
+      /couldn't tell what today's pull request holds already/,
+    );
+    expect(repo.calls.filter((c) => c.startsWith("git push"))).toHaveLength(pushes);
   });
 
   test("a file edited while the pictures upload waits for the next Publish", async () => {
