@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * A small map of one place: its pin, and other pins faintly around it. Given `onPoint`, it is a
+ * working map: a click puts the pin there, the pin drags, and two buttons zoom. Without it, it
+ * only shows the place. The point typed in the picker does all the map does, by keyboard too.
+ *
+ * @module
+ */
+
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  type GeoJSONSource,
+  Map as MapLibre,
+  type MapLayerMouseEvent,
+  type MapMouseEvent,
+  setWorkerUrl,
+} from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { Icon } from "../kit/icons.tsx";
+import { PIXEL_RATIO, pinImages } from "../map/images.ts";
+import { type Pin, pinData } from "../map/pins.ts";
+import { colorsNow, mapStyle } from "../map/style.ts";
+import { MEDIA_API, readJson } from "../api.ts";
+import { PICK_WORDS as W } from "./words.ts";
+
+setWorkerUrl(workerUrl);
+
+/** How near the map opens on a point, and with none, on the whole world. */
+export const NEAR_ZOOM = 9;
+const WORLD_ZOOM = 0.6;
+
+/** A point. */
+export interface LatLon {
+  readonly lat: number;
+  readonly lon: number;
+}
+
+/** What the mini map shows. */
+export interface MiniMapProps {
+  /** The place's point; none shows the world, waiting for a click. */
+  readonly point?: LatLon | undefined;
+  /** Other pins around it, drawn faintly. */
+  readonly pins?: readonly Pin[];
+  /** Moves the point: on a click, or once the pin is dragged. */
+  readonly onPoint?: (p: LatLon) => void;
+}
+
+/** A point to six places, as a click gives it. */
+const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/** No other pins. */
+const NO_PINS: readonly Pin[] = [];
+
+/** The mini map. */
+export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre>(undefined);
+  const move = useRef(onPoint);
+  useEffect(() => {
+    move.current = onPoint;
+  }, [onPoint]);
+  const [loaded, setLoaded] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const help = useId();
+  const editable = onPoint !== undefined;
+
+  useEffect(() => {
+    const c = colorsNow();
+    let m: MapLibre;
+    try {
+      m = new MapLibre({
+        container: box.current as HTMLElement,
+        style: mapStyle(c),
+        center: point ? [point.lon, point.lat] : [0, 0],
+        zoom: point ? NEAR_ZOOM : WORLD_ZOOM,
+        boxZoom: false,
+        attributionControl: { compact: true },
+      });
+    } catch {
+      // No WebGL: MapLibre says so only by failing here.
+      // oxlint-disable-next-line react/set-state-in-effect -- a map that can't be made, once
+      setBroken(true);
+      return undefined;
+    }
+    map.current = m;
+    let gone = false;
+    for (const [id, image] of pinImages(c)) m.addImage(id, image, { pixelRatio: PIXEL_RATIO });
+    m.on("load", () => setLoaded(true));
+    // A click puts the pin there.
+    m.on("click", (e: MapMouseEvent) => {
+      move.current?.({ lat: round6(e.lngLat.lat), lon: round6(e.lngLat.lng) });
+    });
+    // The pin drags: the map holds still while it does.
+    let dragging = false;
+    m.on("mousedown", "chosen", (e: MapLayerMouseEvent) => {
+      if (!move.current) return;
+      e.preventDefault();
+      dragging = true;
+      m.dragPan.disable();
+    });
+    m.on("mousemove", (e: MapMouseEvent) => {
+      if (!dragging) return;
+      (m.getSource("chosen") as GeoJSONSource | undefined)?.setData(
+        pinData(
+          [{ id: "here", lat: e.lngLat.lat, lon: e.lngLat.lng, kind: "moved" }],
+          new Set(["here"]),
+        ) as never,
+      );
+    });
+    m.on("mouseup", (e: MapMouseEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      m.dragPan.enable();
+      move.current?.({ lat: round6(e.lngLat.lat), lon: round6(e.lngLat.lng) });
+    });
+    const sized = new ResizeObserver(() => m.resize());
+    sized.observe(box.current as HTMLElement);
+    void readJson<unknown>("/places/countries", undefined, MEDIA_API)
+      .then((read) => {
+        if (!gone) (m.getSource("countries") as GeoJSONSource | undefined)?.setData(read as never);
+        return read;
+      })
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+      sized.disconnect();
+      m.remove();
+      map.current = undefined;
+      setLoaded(false);
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- the map is made once; the point moves it below
+  }, []);
+
+  // The pin, and the map on it when it moves far.
+  const lat = point?.lat;
+  const lon = point?.lon;
+  useEffect(() => {
+    const m = map.current;
+    if (!loaded || !m) return;
+    (m.getSource("chosen") as GeoJSONSource).setData(
+      pinData(
+        lat === undefined || lon === undefined ? [] : [{ id: "here", lat, lon, kind: "moved" }],
+        new Set(["here"]),
+      ) as never,
+    );
+    if (lat !== undefined && lon !== undefined)
+      m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 4), duration: 0 });
+  }, [loaded, lat, lon]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!loaded || !m) return;
+    (m.getSource("pins") as GeoJSONSource).setData(pinData(pins, new Set()) as never);
+  }, [loaded, pins]);
+
+  const zoom = (by: number): void => {
+    const m = map.current;
+    if (m) m.easeTo({ zoom: m.getZoom() + by });
+  };
+
+  if (broken) return <p className="quiet">{W.noMap}</p>;
+  return (
+    <section
+      className={editable ? "pl-mini editable" : "pl-mini"}
+      aria-label={W.mapLabel}
+      aria-describedby={editable ? help : undefined}
+    >
+      <div ref={box} className="pl-mini-box" />
+      <span className="pl-mini-zoom">
+        <button
+          type="button"
+          className="k-icon-button"
+          aria-label={W.zoomIn}
+          title={W.zoomIn}
+          onClick={() => zoom(1)}
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          className="k-icon-button"
+          aria-label={W.zoomOut}
+          title={W.zoomOut}
+          onClick={() => zoom(-1)}
+        >
+          <Icon name="minus" />
+        </button>
+      </span>
+      {editable ? (
+        <p id={help} className="vh">
+          {W.mapHelp}
+        </p>
+      ) : null}
+    </section>
+  );
+};

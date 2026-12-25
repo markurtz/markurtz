@@ -195,7 +195,7 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       const inside = (): Promise<string[]> => page.evaluate<string[]>(PAST_EDGE);
       expect(await inside()).toEqual([]);
       await panel.getByRole("button", { name: "Close" }).waitFor();
-      await rows.getByRole("button", { name: /^Details/ }).click();
+      // A post's own page opens on its entry screen, its title first.
       await panel.getByRole("textbox", { name: "Title" }).waitFor();
       expect(await inside()).toEqual([]);
       await page.keyboard.press("Control+KeyK");

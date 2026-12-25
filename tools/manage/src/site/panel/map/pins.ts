@@ -8,6 +8,7 @@
  * @module
  */
 
+import { meters } from "../../../meta/geo.ts";
 import { imageName, type PinKind } from "./images.ts";
 
 /** A pin: a picture's place, and how it is known. */
@@ -63,4 +64,27 @@ export const lineData = (points: readonly (readonly [number, number, number])[])
       geometry: { type: "LineString" as const, coordinates },
     })),
   };
+};
+
+/** How far from the middle of the pins a pin is still in the main group, in km. */
+export const MAIN_KM = 500;
+
+/** The middle of some numbers: the one halfway when sorted. */
+const middle = (ns: readonly number[]): number => {
+  const sorted = ns.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] as number;
+};
+
+/**
+ * The main group of pins, which the map fits, and those far from it, listed apart: a stray
+ * picture in Paris doesn't shrink a trip to Antarctica to a dot. With no group holding most of
+ * the pins, they are all the main group.
+ */
+export const mainOf = (pins: readonly Pin[]): { main: Pin[]; far: Pin[] } => {
+  if (pins.length < 3) return { main: [...pins], far: [] };
+  const lat = middle(pins.map((p) => p.lat));
+  const lon = middle(pins.map((p) => p.lon));
+  const main = pins.filter((p) => meters(p, { lat, lon }) <= MAIN_KM * 1000);
+  if (main.length * 2 < pins.length) return { main: [...pins], far: [] };
+  return { main, far: pins.filter((p) => !main.includes(p)) };
 };

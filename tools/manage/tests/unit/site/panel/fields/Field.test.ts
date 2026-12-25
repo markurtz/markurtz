@@ -173,6 +173,107 @@ describe("chips", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("a date", { tags: ["smoke"] }, () => {
+  test("is typed, or picked from the calendar beside it, which opens on the day typed", () => {
+    const { onChange, view } = draw(
+      { id: "date", path: ["date"], label: "Date", type: "date" },
+      "2024-12-23",
+    );
+    const box = screen.getByRole<HTMLInputElement>("textbox");
+    type(box, "2024-12");
+    expect(onChange).toHaveBeenLastCalledWith("2024-12");
+    const calendar = view.container.querySelector<HTMLInputElement>('input[type="date"]');
+    if (!calendar) throw new Error("no calendar");
+    const shown = vi.fn<() => void>();
+    calendar.showPicker = shown;
+    fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
+    expect(shown).toHaveBeenCalledOnce();
+    expect(calendar.value).toBe("2024-12-23");
+    fireEvent.change(calendar, { target: { value: "2025-01-03" } });
+    expect(onChange).toHaveBeenLastCalledWith("2025-01-03");
+  });
+
+  test("opens empty on a month or a year, and takes the focus where no picker can show", () => {
+    const { view } = draw({ id: "date", path: ["date"], label: "Date", type: "date" }, 2019);
+    const calendar = view.container.querySelector<HTMLInputElement>('input[type="date"]');
+    if (!calendar) throw new Error("no calendar");
+    calendar.showPicker = () => {
+      throw new Error("not here");
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
+    expect(calendar.value).toBe("");
+    expect(document.activeElement).toBe(calendar);
+  });
+});
+
+describe("a priority", { tags: ["smoke"] }, () => {
+  test("is one of its numbers, 1 when none is written, and 1 takes the key out", () => {
+    const spec = {
+      id: "priority",
+      path: ["priority"],
+      label: "Priority",
+      type: "priority" as const,
+      help: "How large its card is.",
+      choices: ["1", "2", "3"].map((v) => ({ value: v, words: v })),
+    };
+    const { onChange } = draw(spec, undefined);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "1" }).checked).toBe(true);
+    // Never Optional: a page always has one.
+    expect(screen.queryByText("Optional")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "3" }));
+    expect(onChange).toHaveBeenLastCalledWith(3);
+    cleanup();
+    const again = draw(spec, 2);
+    fireEvent.click(screen.getByRole("radio", { name: "1" }));
+    expect(again.onChange).toHaveBeenLastCalledWith(undefined);
+  });
+});
+
+describe("a page's tags", { tags: ["smoke"] }, () => {
+  const spec = {
+    id: "tags",
+    path: ["tags"],
+    label: "Tags",
+    type: "tags" as const,
+    labels: "albums.tag",
+    choices: [
+      { value: "photo", words: "Photos" },
+      { value: "travel", words: "Travel" },
+      { value: "video", words: "Videos" },
+    ],
+  };
+
+  test("show as chips, each taken off by its cross, one the list lacks saying so", () => {
+    const { onChange } = draw(spec, ["photo", "odd"]);
+    expect(screen.getByText("Photos")).toBeTruthy();
+    expect(screen.getByText("odd").closest(".k-chip")?.getAttribute("title")).toContain(
+      "Not in the site's tag list",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Take off Photos" }));
+    expect(onChange).toHaveBeenLastCalledWith(["odd"]);
+  });
+
+  test("are found by typing, picked by a press or Enter, and the finder shuts on Escape", () => {
+    render(createElement(Held, { spec: { ...spec, required: false }, start: ["photo"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
+    const find = screen.getByRole("searchbox", { name: "Find a tag" });
+    // What it has already isn't offered again.
+    expect(screen.queryByRole("button", { name: "Photos" })).toBeNull();
+    fireEvent.change(find, { target: { value: "vid" } });
+    expect(screen.getByText("1 found")).toBeTruthy();
+    fireEvent.keyDown(find, { key: "Enter" });
+    expect(screen.getByText("Videos")).toBeTruthy();
+    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(screen.getByText(/No tag matches/)).toBeTruthy();
+    fireEvent.change(find, { target: { value: "tra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Travel" }));
+    expect(screen.getByRole("button", { name: "Take off Travel" })).toBeTruthy();
+    fireEvent.keyDown(find, { key: "Enter" });
+    fireEvent.keyDown(find, { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+});
+
 describe("a switch", { tags: ["smoke"] }, () => {
   test("writes true when on and takes the key out when off", () => {
     const { onChange } = draw({ type: "switch", help: "A school." }, true, "No.");

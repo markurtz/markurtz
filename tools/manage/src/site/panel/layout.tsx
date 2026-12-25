@@ -3,7 +3,7 @@
 
 /**
  * A client gallery's Page screen: its gallery.yaml's page as rows, edited as a page of the site
- * is (the same rows, grips, Add a row and row screens), each change written into gallery.yaml at
+ * is (the same rows, grips, Add a section and row screens), each change written into gallery.yaml at
  * once over the version read.
  *
  * A page laid out the old way, or with edits from the old media window waiting for it, is shown
@@ -426,9 +426,11 @@ const Unmatched = ({
   useEffect(() => {
     if (!needs.length) return undefined;
     let live = true;
+    // A read the page no longer wants stops, so the app stops reading for it.
+    const gone = new AbortController();
     readJson<{ pictures: Picture[] }>(
       `/albums/media?${new URLSearchParams({ id: path })}`,
-      undefined,
+      { signal: gone.signal },
       MEDIA_API,
     )
       .then((got) => {
@@ -442,6 +444,7 @@ const Unmatched = ({
       .catch((e: unknown) => live && setUnread((e as Error).message));
     return () => {
       live = false;
+      gone.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after each write
   }, [path, stamp, needs.length]);

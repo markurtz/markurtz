@@ -3,8 +3,8 @@
 
 /**
  * Registers an entry's life with the panel: Draft, Used by, Duplicate, Rename and Delete under
- * Details, the Draft mark and + New above the page's list, a new page from Search, + New's screen
- * for each kind, and Duplicate under each body row.
+ * Details, the Draft mark and + New above the page's list, New in the head's menu and in Search,
+ * + New's screen for each kind, and Duplicate under each body row.
  *
  * @module
  */
@@ -12,7 +12,15 @@
 import { addDetailsPart, addListPart, addRowTool, addScreen, addSearchPart } from "../registry.ts";
 import { goOn } from "./api.ts";
 import { newScreenFor } from "./New.tsx";
-import { CopyRow, DetailsLife, newScreen, PageLife, SearchNew } from "./parts.tsx";
+import {
+  CopyRow,
+  DetailsLife,
+  NEW_MENU,
+  NewMenu,
+  newScreen,
+  PageLife,
+  SearchNew,
+} from "./parts.tsx";
 import { LIFE, ONE } from "./words.ts";
 
 export const registerLife = (): void => {
@@ -27,6 +35,8 @@ export const registerLife = (): void => {
     kinds: ["section", "text", "note", "media", "place", "cards", "gear"],
     Part: CopyRow,
   });
+  // New, first in the head's menu, from any page.
+  addScreen({ id: NEW_MENU, name: LIFE.newAny, order: 0, Screen: NewMenu });
   for (const [kind, one] of Object.entries(ONE))
     addScreen({
       id: newScreen(kind),

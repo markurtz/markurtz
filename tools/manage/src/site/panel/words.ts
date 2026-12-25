@@ -20,6 +20,8 @@ export const WORDS = {
   outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,
   close: "Close",
+  seeSite: "See the site",
+  backToPanel: "Back to the panel",
   rows: "What can change on this page",
   nothing: "Nothing on this page can be edited here.",
   loading: "Reading the page…",
@@ -33,6 +35,8 @@ export const WORDS = {
   broke: (why: string): string => `The panel stopped on a problem: ${why}`,
   restart: "Start the panel again",
   title: "Title",
+  /** A title past what a card's two lines hold. */
+  longTitle: (n: number): string => `Long: ${n} characters, cards cut it short`,
   summary: "Summary",
   summaryHelp: "One line: under the title, in search results and link previews.",
   summaryNowhere: "The site doesn't show a summary on this kind of page.",
@@ -72,9 +76,12 @@ export const LAYOUT_WORDS: Readonly<Record<string, string>> = {
 export const rowHeading = (row: Row): string =>
   row.kind === "section" && row.text.trim() ? row.text : rowWords(row).name;
 
+/** A place row drawn as a map, as the list and its screen name it. */
+const MAP_ROW = "Map";
+
 /** How a row reads in the page's list: its kind, then what it says or how many. */
 export const rowWords = (row: Row): { name: string; detail: string } => {
-  const name = KIND_WORDS[row.kind];
+  const name = row.map ? MAP_ROW : KIND_WORDS[row.kind];
   if (row.kind === "cook") return { name: row.text === "guide" ? "Guide" : name, detail: "" };
   if (row.kind === "top") {
     const covers = row.covers?.length ?? 0;
@@ -124,10 +131,17 @@ export const LIVE_WORDS = {
     "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
-  settings: "Settings",
+  settings: "Site settings",
   undo: "Undo",
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
+  chooseOf: (title: string): string => `Publish ${title}`,
+  neededBy: (title: string): string => `${title} needs it. Unticking it keeps both here.`,
+  goesWith: (title: string): string => `Goes with ${title}`,
+  fillFirst: "Fill in first: a draft with facts to confirm isn't published",
+  fillIn: "Fill in first",
+  staying: "These stay here for a later Publish:",
+  chooseAgain: "Choose in Changes",
   undoAllAsk:
     "Put every page back as it is live? Changes to pages on the site can't be undone here. New pages and files go to the trash.",
   deleteNew: "Delete this new page",
@@ -138,6 +152,15 @@ export const LIVE_WORDS = {
   deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
   putBack: "Put back",
   putBackOf: (title: string): string => `Put back ${title}`,
+  takeBack: "Take back",
+  takeBackOf: (title: string): string => `Take back ${title}`,
+  takeBackAsk: (n: number, title: string): string =>
+    `Take back #${n}, ${title}? A pull request puts these back as they were, for you to merge:`,
+  takeBackFile: (file: string, added: boolean): string =>
+    added ? `${file}: taken out` : `${file}: put back`,
+  takeBackGo: "Open the pull request",
+  keepLive: "Keep it live",
+  takenBack: (n: number): string => `Pull request #${n}`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",
@@ -151,16 +174,13 @@ export const LIVE_WORDS = {
   added: "added",
   changed: "changed",
   removed: "removed",
-  rowsMoved: (r: { added: number; changed: number; removed: number }): string =>
-    [
-      r.added ? `${r.added} added` : "",
-      r.changed ? `${r.changed} changed` : "",
-      r.removed ? `${r.removed} removed` : "",
-    ]
-      .filter(Boolean)
-      .join(", "),
-  goLive: (n: number): string => (n === 1 ? "Publish 1 page" : `Publish ${n} pages`),
-  goLiveSettings: "Publish",
+  /** What Publish sends, said on its button: its pages, and the settings when they go. */
+  goLive: (n: number, settings = false): string =>
+    n === 0
+      ? settings
+        ? "Publish the site settings"
+        : "Publish"
+      : `Publish ${n === 1 ? "1 page" : `${n} pages`}${settings ? " and the site settings" : ""}`,
   pagesGo: "These go live:",
   staged: (n: number): string =>
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
@@ -182,7 +202,16 @@ export const LIVE_WORDS = {
   closed: "The pull request was closed without merging.",
   done: "Done",
   noNeeds: "Nothing needs you.",
-  needKinds: { failed: "Check fails", held: "Held mark", draft: "Draft picture" },
+  needKinds: {
+    failed: "Check fails",
+    held: "Held mark",
+    draft: "Draft picture",
+    page: "Draft",
+    empty: "Empty",
+    blocked: "Blocked",
+    guess: "To check",
+  },
+  readingPictures: "Reading the pictures…",
   noHistory: "Nothing has happened to this page yet.",
   noActivity: "Nothing has happened yet.",
   happened: {
@@ -190,25 +219,136 @@ export const LIVE_WORDS = {
     sync: "Synced",
     commit: "Committed",
     publish: "Published",
+    "took back": "Taken back",
+    sent: "Sent",
+    made: "New page",
+    linked: "Link made",
     deleted: "Deleted",
     edit: "Edited pictures",
   },
 } as const;
 
-/** Changes' words, by page and part. */
+/** How many pictures, in words. */
+const pics = (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"}`;
+
+/** A key's path in the settings, in words: `labels.media.what` is Labels › Media › What. */
+const pathWords = (path: readonly string[]): string =>
+  path.map((k) => k.charAt(0).toUpperCase() + k.slice(1).replaceAll("-", " ")).join(" › ");
+
+/** A tag as the site list keeps it, in words: `Animals|Penguins` is Animals › Penguins. */
+const tagWords = (tag: string): string => tag.split("|").join(" › ");
+
+/** Changes' words, by page and group. */
 export const CHANGED_WORDS = {
-  part: {
-    top: "Top",
-    body: "Body",
+  group: {
     pictures: "Pictures",
-    settings: "Page settings",
-    files: "Files",
+    page: "Page",
+    files: "Photo files",
+    settings: "Site settings",
   },
   count: (n: number): string => `${n} ${n === 1 ? "change" : "changes"}`,
   blocked: (why: string): string => `Held back: ${why}`,
   originals: (n: number): string =>
     `${n} ${n === 1 ? "edit" : "edits"} to write into the originals`,
   originalsHow: "Publish writes them into the photo files first",
+  openPictures: "Open",
+  openPicturesOf: (title: string): string => `Open the pictures of ${title}`,
+  /** Some names, the first few and how many more. */
+  names: (names: readonly string[]): string =>
+    names.length <= 3
+      ? names.join(", ")
+      : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`,
+  pictures: {
+    added: (n: number): string => `${pics(n)} added`,
+    removed: (n: number): string => `${pics(n)} taken off the page`,
+  },
+  aspect: {
+    words: (n: number): string => `Words on ${pics(n)}`,
+    place: (n: number): string => `Place set on ${pics(n)}`,
+    time: (n: number): string => `Time changed on ${pics(n)}`,
+    tags: (n: number): string => `Tags on ${pics(n)}`,
+    gear: (n: number): string => `Camera or lens on ${pics(n)}`,
+    credit: (n: number): string => `Credit on ${pics(n)}`,
+    draft: (n: number): string => `Draft changed on ${pics(n)}`,
+    copy: (n: number): string => `New web copies of ${pics(n)}`,
+  },
+  drafted: (n: number): string => `${pics(n)} kept as drafts`,
+  undrafted: (n: number): string => `${pics(n)} out of drafts`,
+  record: "Picture order or history",
+  /** A list in the settings that gained or lost values: the site's tags by name. */
+  list: (path: readonly string[], added: number, removed: number): string => {
+    const tags = path[0] === "labels" && path[1] === "media";
+    const thing = tags ? "tag" : "label";
+    const where = tags ? "the site list" : pathWords(path.slice(1));
+    if (added && !removed)
+      return added === 1 ? `New ${thing} in ${where}` : `${added} new ${thing}s in ${where}`;
+    if (removed && !added)
+      return removed === 1
+        ? `A ${thing} taken out of ${where}`
+        : `${removed} ${thing}s taken out of ${where}`;
+    return `${tags ? "Tags" : "Labels"} changed in ${where}`;
+  },
+  listValues: (path: readonly string[], added: readonly string[], removed: readonly string[]) => {
+    const one = (v: string): string =>
+      path[0] === "labels" && path[1] === "media"
+        ? `${pathWords([path[2] ?? ""])} › ${tagWords(v)}`
+        : v;
+    return [...added.map(one), ...removed.map((v) => `${one(v)} (taken out)`)].join(", ");
+  },
+  setting: (path: readonly string[]): string => `${pathWords(path)} changed`,
+  /** A page's field: its name and its values as live has them and as they are here. */
+  field: (name: string, how: "added" | "changed" | "removed"): string =>
+    how === "added" ? `${name} set` : how === "removed" ? `${name} cleared` : `${name} changed`,
+  cover: { added: "Cover chosen", changed: "Cover changed", removed: "Cover cleared" },
+  /** Gear a page's groups gained or lost: `Gear added: RF100-500mm`. */
+  gear: (added: readonly string[], removed: readonly string[]): string =>
+    [
+      ...(added.length ? [`Gear added: ${added.join(", ")}`] : []),
+      ...(removed.length ? [`Gear taken out: ${removed.join(", ")}`] : []),
+    ].join(" · "),
+  layout: "Layout changed",
+  sections: (r: { added: number; changed: number; removed: number }): string =>
+    [
+      r.added ? `${r.added} added` : "",
+      r.changed ? `${r.changed} changed` : "",
+      r.removed ? `${r.removed} removed` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  /** A value as it was and as it is now. */
+  moved: (was: string | undefined, now: string | undefined): string =>
+    was !== undefined && now !== undefined
+      ? `${was} → ${now}`
+      : now !== undefined
+        ? now
+        : was !== undefined
+          ? `was ${was}`
+          : "",
+  /** A file of a page that isn't its page.yaml or record, by what it holds. */
+  file: (name: string, how: "added" | "changed" | "removed"): string => {
+    const what =
+      name === "recipe.cook"
+        ? "Recipe steps"
+        : name === "guide.cook"
+          ? "Build steps"
+          : name.endsWith(".md")
+            ? "Page words"
+            : `The file ${name}`;
+    return how === "added"
+      ? `${what} added`
+      : how === "removed"
+        ? `${what} taken out`
+        : `${what} changed`;
+  },
+  newPage: "A new page",
+  gonePage: "The page taken off the site",
+} as const;
+
+/** Needs you's words for what the pictures need. */
+export const NEEDED_WORDS = {
+  blocked: (n: number, why: string): string => `${n} ${n === 1 ? "picture" : "pictures"} · ${why}`,
+  blockedWhy: "Blocked",
+  guesses: (n: number): string => `${n} best ${n === 1 ? "guess" : "guesses"} to check`,
 } as const;
 
 /** The Pictures row's words. */
@@ -236,29 +376,17 @@ export const PICTURE_WORDS = {
   picked: (n: number): string => `${n} picked`,
   tagAll: "Add a tag to all",
   apply: "Apply",
-  addPictures: "Add pictures",
-  addHow:
-    "The folders on this machine whose pictures join this page. Their web copies are made as you go; Detach leaves the files where they are.",
   folders: "Folders attached",
   noFolders: "No folder is attached yet.",
   detach: "Detach",
   detachOf: (path: string): string => `Detach ${path}`,
   attached: "Folder attached. Its pictures join the page.",
   detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
-  detachAsk: (path: string, drops: readonly string[]): string =>
-    `Detach ${path}? Its pictures leave the page; the files stay where they are.${
-      drops.length ? ` Its settings go too: ${drops.join(", ")}.` : ""
-    }`,
+  detachAsk: (path: string): string =>
+    `Detach ${path}? Its pictures leave the page; the files stay where they are.`,
   keepFolder: "Keep it",
   undoDetach: (path: string): string => `Attach ${path} again`,
-  reattached: (path: string): string => `${path} attached again, with its settings.`,
-  drops: {
-    skip: (n: number): string => `${n} ${n === 1 ? "file" : "files"} left out`,
-    take: (n: number): string => `${n} ${n === 1 ? "file" : "files"} ticked by hand`,
-    select: "its own Include rule",
-    skipFolders: (n: number): string => `${n} ${n === 1 ? "folder" : "folders"} left out`,
-    subfolders: "leaving out its subfolders",
-  },
+  reattached: (path: string): string => `${path} attached again.`,
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -271,22 +399,10 @@ export const PICTURE_WORDS = {
   keepWaiting: "Keep waiting",
   movedOld: (dropped: number, report: string): string =>
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
-  inside: "Settings",
-  insideFor: (path: string): string => `Settings for ${path}`,
-  insideOf: (path: string): string => `The folders inside ${path}`,
-  readingInside: "Reading the folders inside…",
-  unplugged: "Its drive isn't plugged in, so the folders inside can't be shown.",
-  takeInside: "Take the folders inside it too",
-  noInside: "It has no folders inside.",
-  insideLine: (name: string, files: number): string =>
-    `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
-  goesBy: (name: string, albums: readonly string[]): string =>
-    `${name} is attached by itself, to ${albums.join(", ")}`,
-  insideSaved: "Saved. The folders as ticked join the page.",
   stage: "Stage",
   looking: "Looking at what Stage would do…",
-  leftOut: (n: number, rule: string): string =>
-    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
+  leftOut: (n: number): string =>
+    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: ${n === 1 ? "it isn't" : "they aren't"} ticked.`,
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
   sendSays: (c: { add: number; change: number; off: number }): string =>
@@ -299,6 +415,13 @@ export const PICTURE_WORDS = {
         ]
           .filter(Boolean)
           .join(", ") + ".",
+  /** A gallery's photos ticked to go, said when some or all stay off. */
+  sendTicked: (t: { readonly ticked: number; readonly of: number }): string =>
+    t.ticked === 0
+      ? t.of === 1
+        ? "Its photo isn't ticked. Tick it in Choose to send it."
+        : `None of its ${t.of} photos is ticked. Tick the ones to send in Choose.`
+      : `${t.ticked} of its ${t.of} photos ${t.ticked === 1 ? "is" : "are"} ticked to go.`,
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
@@ -308,6 +431,17 @@ export const PICTURE_WORDS = {
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
   asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
   besides: "Stage also changes:",
+  replacing: "These files' own words replace what the site has:",
+  replaced: (name: string, field: string, site: string, file: string): string =>
+    file
+      ? `${name}: its ${field} "${site}" becomes "${file}"`
+      : `${name}: its ${field} "${site}" is taken off`,
+  wordField: {
+    title: "title",
+    headline: "short title",
+    caption: "caption",
+    alt: "alt text",
+  } as Readonly<Record<string, string>>,
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
@@ -337,7 +471,7 @@ export const PICTURE_WORDS = {
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
-      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
+      : "The preview shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
@@ -406,6 +540,9 @@ export const CLIENT_WORDS = {
         ? `${section}: a client gallery's photos name no camera, so “${value}” matches none. Take it out of gallery.yaml.`
         : `${section}: no photo has the ${group} tag “${value}” yet. Tag the photos for it in Photos (a picture's Tags).`,
   galleries: "Client galleries",
+  opening: "Opening the client galleries…",
+  pageNote: "Client galleries are made and sent in the Site manager.",
+  pageOpen: "Open client galleries",
   reading: "Reading…",
   unread: (why: string): string => `The client galleries can't be read: ${why}`,
   none: "No client galleries yet. New gallery makes one from a folder of photos.",
@@ -423,7 +560,8 @@ export const CLIENT_WORDS = {
   show: "Show on the site",
   showHelp:
     "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
-  sendFirst: "Send its photos first (Photos, then Send): then it can be shown and linked to.",
+  showDraft:
+    "Shows it on the preview as its first Send would, made from its folder. Nothing reaches a client until you Send.",
   photos: "Photos",
   details: "Details",
   title: "Title",
@@ -444,9 +582,20 @@ export const CLIENT_WORDS = {
   endless: "no end",
   downloads: "downloads",
   viewOnly: "view only",
+  sharing: (one: boolean, sets: boolean): string =>
+    one && sets
+      ? "shares photos and collections"
+      : one
+        ? "shares single photos"
+        : sets
+          ? "shares collections"
+          : "no sharing",
+  opened: (day: string | undefined): string => (day ? `last opened ${day}` : "never opened"),
   shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
   copy: "Copy",
   copyOf: (name: string): string => `Copy the link “${name}”`,
+  showAs: "Show as this link's client sees it",
+  showAsOf: (name: string): string => `Show as the link “${name}” sees it`,
   copied: "Copied.",
   copyFailed: "Couldn't copy: the browser refused.",
   revoke: "Revoke",
@@ -455,18 +604,32 @@ export const CLIENT_WORDS = {
     `Revoke the link “${name}”? It and every share it made stop working within a minute, for good.`,
   revokeIt: "Revoke it",
   revoked: "Revoked.",
-  onDev: "(On the dev bucket.)",
+  onDev: "(On the preview.)",
   newLink: "New link",
   addLink: "Add a link",
   cancel: "Cancel",
   allowDownloads: "Let the client download the originals",
+  allowShareOne: "Let the client share single photos",
+  allowShareSets: "Let the client make collections to share",
   days: "Days it works",
   noEnd: "No end",
   note: "Note",
   noteHelp: "Who it's for",
   lookFirst: "Look first",
-  newSays: (download: boolean, days: number | undefined): string =>
-    `A link that ${download ? "lets the client download the originals" : "shows the photos only"}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`,
+  newSays: (
+    may: { readonly download: boolean; readonly shareOne: boolean; readonly shareSets: boolean },
+    days: number | undefined,
+  ): string => {
+    const lets = [
+      may.download ? "download the originals" : "",
+      may.shareOne ? "share single photos" : "",
+      may.shareSets ? "make collections to share" : "",
+    ].filter(Boolean);
+    const said = lets.length
+      ? `lets the client ${lets.length > 1 ? `${lets.slice(0, -1).join(", ")} and ${lets.at(-1)}` : lets[0]}`
+      : "shows the photos only";
+    return `A link that ${said}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`;
+  },
   makeLink: "Make the link",
   linkMade: "Link made.",
   newLinkIs: "The new link:",
@@ -481,8 +644,8 @@ export const CLIENT_WORDS = {
   }): string =>
     [
       d.hosted
-        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client bucket at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
-        : "Forgets it here: nothing of it is in the client bucket.",
+        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client site at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
+        : "Forgets it here: none of it is on the client site.",
       d.folders.length ? "Its folders and their photos stay on this machine." : "",
       "This can't be undone.",
     ]
@@ -492,18 +655,26 @@ export const CLIENT_WORDS = {
   shortName: "Short name",
   fromTitle: "From the title",
   shortNameHelp:
-    "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
-  noFolder: "No folder picked yet.",
+    "Its address on the client site. It can't change once made: a new name is a new gallery.",
   pickFolder: "Pick a folder",
-  newGallerySays: (path: string, folders: readonly string[], titled?: string): string =>
-    `Makes ${path} from ${folders.join(", ")}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
+  newGallerySays: (
+    path: string,
+    folders: readonly string[],
+    titled?: string,
+    found?: number,
+  ): string =>
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} No photo is ticked yet: tick the ones to send in Photos. Nothing reaches the client site until Send.`,
+  folder: "Folder",
+  folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
 } as const;
 
 /** Places and times, a page's pictures on a map and in a table, and the location history. */
 export const PLACE_WORDS = {
   map: "Map of the pictures with a place",
-  mapHelp: "Click a pin to select its picture; a cluster says how many it holds.",
+  mapHelp: "Click a pin to select its picture, or a cluster for its pictures.",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
   noMap: "The map can't be drawn here (this browser has no WebGL).",
   noPlace: "No place",
   noTime: "No time",
@@ -535,7 +706,7 @@ export const TIME_WORDS = {
   keepClockTip: "The clock reading stays; the moment moves.",
   zoneFromPlace: "Zone from each picture's place",
   noTimes: "None of these have a time to shift.",
-  badShift: "Write a shift such as +1h or -30m.",
+  badShift: "Write it like +2h59m",
   badZone: "Write an offset such as -03:00 or a zone such as Europe/Paris.",
   nothing: "Nothing changes.",
   more: (n: number): string => `+${n} more`,
@@ -544,15 +715,22 @@ export const TIME_WORDS = {
   shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
   // Set place
   setPlace: "Set place",
-  find: "Find",
-  findHint: "Town, or lat, lon",
-  notFound: (q: string): string => `No town called ${q}.`,
-  notOnEarth: "That is not a place on Earth.",
-  putHere: (n: number): string => (n === 1 ? "Put it here" : `Put ${n} here`),
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
-  acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,
-  placed: (n: number): string => `Place set for ${n} ${n === 1 ? "picture" : "pictures"}`,
-  accepted: (n: number): string => `${n} ${n === 1 ? "guess" : "guesses"} accepted`,
+  // Clocks far off
+  oddCount: (n: number): string => `${n} odd ${n === 1 ? "time" : "times"}`,
+  oddTip: "Before 1990, in the future, or over a year from the rest. Select them to fix the clock.",
+  // A day's actions
+  dayActions: (day: string): string => `${day}: shift or place`,
+  shiftDay: (n: number): string => `Shift the day (${n})`,
+  shiftCamera: (camera: string, n: number): string => `Shift ${camera} (${n})`,
+  placeDay: (n: number): string => `Set place for the day (${n})`,
+  // The map's groups
+  here: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"} here`,
+  selectThese: "Select these",
+  setPlaceHere: "Set place here",
+  setPlaceHereTip: "Puts the selected pictures here.",
+  closeGroup: "Close",
+  far: "Far from the rest:",
   // The view
   location: "Location",
   locationTip: "Where your location history puts you each hour.",
@@ -628,7 +806,10 @@ export const UPKEEP_WORDS = {
   writesName: "Writes go to",
   production: "Production",
   dev: "Dev",
-  writesHelp: "Dev sends Sync and site edits to the dev site, to try them out.",
+  writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
+  rawName: "RAW files",
+  rawWrite: "Write edits into RAW files too",
+  rawHelp: "Off: a RAW is never changed. Its edits go in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
@@ -685,7 +866,8 @@ export const LIBRARY_WORDS = {
   loadingTags: "Loading tags…",
   noneYet: "None yet.",
   count: (n: number): string => many(n, "picture"),
-  keywords: (list: string): string => `Plain keywords: ${list}`,
+  keywords: "Plain keywords",
+  fileUnder: (keyword: string, group: string): string => `File ${keyword} under ${group}`,
   change: (n: number): string => `Change ${many(n, "tag")}`,
   newName: "New name",
   mergeInto: "Merge into",
@@ -760,44 +942,6 @@ export const UNDO_WORDS = {
 } as const;
 
 /** Include: which files of a page's folders go on it. */
-export const INCLUDE_WORDS = {
-  pageLabel: "Include, for the whole page",
-  folderLabel: "Include, from this folder",
-  kinds: {
-    every: "Every file",
-    "3": "Rated 3 stars or more",
-    "4": "Rated 4 stars or more",
-    label: "With a color label",
-    keyword: "With a keyword",
-    custom: "Custom",
-  },
-  help: {
-    every: "Every picture and film in the folders.",
-    "3": "Files you rated 3, 4 or 5 stars in Lightroom.",
-    "4": "Files you rated 4 or 5 stars in Lightroom.",
-    label: "Files with the color label you pick below.",
-    keyword: "Files with the keyword you type below.",
-  },
-  unrecorded: (site: string): string =>
-    `Include, for the whole page: the site's default (${site}). Once its first web copies are made, the rule can be changed here.`,
-  siteDefault: "The site's default",
-  pageRule: "The page's rule",
-  aboveNow: (above: string, now: string | undefined): string =>
-    now ? `${above}: ${now}.` : `${above}.`,
-  customHelp: 'Parts joined by commas: "3+ stars", "label Red", "keyword birds", "not private".',
-  label: "Color label",
-  keyword: "Keyword",
-  custom: "Rule",
-  apply: "Apply",
-  savedPage: (rule: string | undefined): string =>
-    rule
-      ? `The page now takes ${rule}. Its pictures follow it.`
-      : "The page now takes the site's default. Its pictures follow it.",
-  savedFolder: (path: string, rule: string | undefined): string =>
-    rule
-      ? `${path} now gives ${rule}. Its pictures follow it.`
-      : `${path} now follows the page's rule. Its pictures follow it.`,
-} as const;
 
 /** A picture's facts as Save edits and Undo name them. */
 export const FACT_WORDS: Readonly<Record<string, string>> = {

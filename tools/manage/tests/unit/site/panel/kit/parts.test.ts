@@ -15,6 +15,7 @@ import {
   Fill,
   Group,
   Hint,
+  hintAt,
   Lock,
   Menu,
   PictureState,
@@ -79,7 +80,10 @@ describe("rows, groups and cards", { tags: ["smoke"] }, () => {
     expect(onOpen).toHaveBeenCalled();
     rerender(h(Card, { title: "Everything else", locked: "Always last", rest: true }));
     expect(screen.getByRole("article").className).toBe("k-card rest");
-    expect(screen.getByRole("button", { name: "Always last" })).toBeTruthy();
+    // A part always there opens and edits: a tack marks it, not the lock of what can't change.
+    const mark = screen.getByRole("button", { name: "Always last" }).querySelector("svg");
+    const { container } = render(h(Icon, { name: "tack" }));
+    expect(mark?.innerHTML).toBe(container.querySelector("svg")?.innerHTML);
   });
 });
 
@@ -169,6 +173,50 @@ describe("hints", { tags: ["smoke"] }, () => {
     fireEvent.blur(button);
     expect(shown()).toBeUndefined();
     document.removeEventListener("keydown", outside);
+  });
+
+  test("draw in the top layer where the browser has one, placed by their icon", () => {
+    const opened: HTMLElement[] = [];
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    proto["showPopover"] = function (this: HTMLElement) {
+      opened.push(this);
+      this.dataset["open"] = "";
+    };
+    try {
+      render(h(Hint, { text: "Every album has this part", children: "?" }));
+      const button = screen.getByRole("button", { name: "Every album has this part" });
+      fireEvent.mouseEnter(button);
+      const words = document.querySelector(".k-tooltip") as HTMLElement;
+      expect(words.getAttribute("popover")).toBe("manual");
+      expect(opened).toEqual([words]);
+      expect(words.style.top).toMatch(/px$/);
+      // A scroll anywhere moves it with its icon.
+      fireEvent.scroll(window);
+      expect(words.style.left).toMatch(/px$/);
+      fireEvent.mouseLeave(button);
+      expect(document.querySelector(".k-tooltip")).toBeNull();
+    } finally {
+      delete proto["showPopover"];
+    }
+  });
+
+  test("go under their icon, over it near the window's foot, never past its edges", () => {
+    const view = { width: 800, height: 600 };
+    const words = { width: 200, height: 40 };
+    // Under, right edges in line.
+    expect(hintAt({ top: 100, bottom: 124, left: 400, right: 424 }, words, view)).toEqual({
+      top: 128,
+      left: 224,
+    });
+    // Over, where the window has no room below.
+    expect(hintAt({ top: 570, bottom: 594, left: 400, right: 424 }, words, view).top).toBe(526);
+    // Kept in from the left and right edges.
+    expect(hintAt({ top: 100, bottom: 124, left: 0, right: 24 }, words, view).left).toBe(8);
+    expect(hintAt({ top: 100, bottom: 124, left: 790, right: 900 }, words, view).left).toBe(592);
+    // No room either way: under it.
+    expect(
+      hintAt({ top: 20, bottom: 44, left: 400, right: 424 }, words, { ...view, height: 60 }).top,
+    ).toBe(48);
   });
 
   test("a lock, a tip and a picture's states say their words", () => {

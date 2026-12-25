@@ -12,16 +12,19 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
+import { readTicked } from "../sync/ticked.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
+import { type Look, MAP_LOOKS } from "@markurtz/content/schema";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
 import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
+import { clearGuess, type ToFill, toFillIn } from "./fill.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -50,8 +53,10 @@ export interface Row {
   readonly kind: "details" | "top" | "facts" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
-  /** How many: pictures on the page, or a media row's or a cards row's entries. */
+  /** How many: a page's ticked pictures (the site's, until any are ticked), or a media row's or a cards row's entries. */
   readonly count?: number | undefined;
+  /** A place row drawn as a map. */
+  readonly map?: true;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
   /** The row of the section it sits under (`body.<n>`), for a row of the body after a section. */
@@ -80,6 +85,8 @@ export interface PageView {
   readonly failed?: readonly Failed[];
   /** The numbers of its own files the site shows, which a fact may name; none with no media.yaml. */
   readonly files?: readonly number[];
+  /** Facts a new draft was made without, still to fill in or guessed; none once all are. */
+  readonly toFill?: readonly ToFill[];
 }
 
 export type { Failed } from "./checks.ts";
@@ -156,6 +163,7 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
         kind,
         text: typeof value === "string" ? lineOf(value) : "",
         ...(own ? { anchor: own } : {}),
+        ...(kind === "place" && MAP_LOOKS.has(row["look"] as Look) ? { map: true } : {}),
       };
   }
 };
@@ -175,28 +183,35 @@ export const underOf = (rows: readonly Row[]): Row[] => {
   });
 };
 
-/** How many files a page's media record lists; undefined for a page with none. */
-export const picturesIn = (folder: string): number | undefined => {
+/** A media record's files as parsed, while its file is unchanged: a big album's is slow to parse. */
+const recordFiles = new Map<string, { size: number; mtime: number; files: unknown[] }>();
+
+/** A page folder's media.yaml's files, parsed once while the file is unchanged; none without one. */
+const filesOfRecord = (folder: string): unknown[] | undefined => {
   const file = join(folder, "media.yaml");
-  if (!existsSync(file)) return undefined;
-  const files: unknown = parseDocument(readFileSync(file, "utf8")).get("files");
-  return isSeq(files) ? files.items.length : 0;
+  const at = statSync(file, { throwIfNoEntry: false });
+  if (!at) return undefined;
+  const hit = recordFiles.get(file);
+  if (hit && hit.size === at.size && hit.mtime === at.mtimeMs) return hit.files;
+  const got: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
+  const files = Array.isArray(got) ? got : [];
+  recordFiles.set(file, { size: at.size, mtime: at.mtimeMs, files });
+  return files;
 };
+
+/** How many files a page's media record lists; undefined for a page with none. */
+export const picturesIn = (folder: string): number | undefined => filesOfRecord(folder)?.length;
 
 /**
  * The numbers of the files a page folder's media.yaml shows on the site: those not drafts. None
  * when it has no media.yaml.
  */
-export const shownFilesIn = (folder: string, kind?: string): number[] | undefined => {
-  const file = join(folder, "media.yaml");
-  if (!existsSync(file)) return undefined;
-  const files: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
-  return (Array.isArray(files) ? files : [])
-    .filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
+export const shownFilesIn = (folder: string, kind?: string): number[] | undefined =>
+  filesOfRecord(folder)
+    ?.filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
     .filter((f) => kind === undefined || f["kind"] === kind)
     .map((f) => f["n"])
     .filter((n): n is number => Number.isInteger(n));
-};
 
 /**
  * Every picture the site shows, by its key (`home/01`, `studio/albums/antarctica/03`): what a page
@@ -303,8 +318,18 @@ export const siteFileIn = (content: string): { raw: unknown; stamp: string } => 
   return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
 };
 
-/** The settings of a content folder, read. */
-export const siteIn = (content: string): Site => readSite(siteFileIn(content).raw);
+/** The settings last read, by their file's words: every page's check reads them. */
+let siteRead: { readonly file: string; readonly text: string; readonly site: Site } | undefined;
+
+/** The settings of a content folder, read; read again only once their file's words change. */
+export const siteIn = (content: string): Site => {
+  const file = join(content, SITE_NAME);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  if (siteRead && siteRead.file === file && siteRead.text === text) return siteRead.site;
+  const site = readSite(siteFileIn(content).raw);
+  if (text !== undefined) siteRead = { file, text, site };
+  return site;
+};
 
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";
@@ -387,9 +412,13 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
       : [];
   // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
   const item = parseItemPath(pathOfFolder(folder))?.kind;
-  const pictures =
+  const sent =
     picturesIn(join(content, folder)) ??
     (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
+  // Its count is the pictures ticked to go on the page, once any were ticked or unticked here;
+  // until then, those the site has. The list is only looked at: none is started by this read.
+  const list = item && sent !== undefined ? readTicked(pathOfFolder(folder), () => []) : undefined;
+  const pictures = list?.stamp ? list.ticked.length : sent;
   const covers = Array.isArray(doc["covers"])
     ? doc["covers"].filter((n): n is number => Number.isInteger(n))
     : [];
@@ -450,8 +479,10 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   if (folder === undefined || file === undefined || !existsSync(join(content, file)))
     return { address, file: undefined };
   const text = readFileSync(join(content, file), "utf8");
-  const data: unknown = parsed(text, file).toJS();
+  const read = parsed(text, file);
+  const data: unknown = read.toJS();
   const doc = isRecord(data) ? data : {};
+  const toFill = toFillIn(read);
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const rows = rowsIn(content, folder, doc);
@@ -469,6 +500,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     doc,
     ...(failed.length ? { failed } : {}),
     ...(files === undefined ? {} : { files }),
+    ...(toFill.length ? { toFill } : {}),
   };
 };
 
@@ -491,6 +523,8 @@ export const editDocument = (
     if (at.length === 0) throw new InputError("a change names no key");
     if (typeof at[0] !== "string" || !keys.has(at[0]))
       throw new InputError(`${what} has no ${String(at[0])}`);
+    // A fact written is a fact looked at: a guess New made for it is a guess no more.
+    clearGuess(doc, at);
     if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
       listEdit(doc, edit);
     else if (

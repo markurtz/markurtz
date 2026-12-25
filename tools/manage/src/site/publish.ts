@@ -5,13 +5,21 @@
  * Publish: puts what Changes lists live. In order, stopping at the first step that fails:
  *
  * 1. fetches the site's main branch, so Changes compares with what's live now;
- * 2. refuses while a check fails on a changed page (held marks only warn);
- * 3. uploads the staged pictures to the host, so nothing goes live naming a file the host lacks;
- * 4. commits the changed content files, and only those, over main, to a `content/<day>` branch,
+ * 2. refuses while a check fails on a page it takes (held marks only warn);
+ * 3. uploads the staged pictures of the pages it takes to the host, so nothing goes live naming a
+ *    file the host lacks;
+ * 4. commits the changed content files of the pages it takes, and only those, over main, to a
+ *    `content/<day>` branch,
  *    and pushes it. The commit is made with a scratch index of its own: the branch checked out,
  *    git's own index and every other file on this machine are never touched;
  * 5. opens a `content:` pull request from it (or adds to the day's one still open) with
  *    auto-merge, which goes live once its checks pass and it merges.
+ *
+ * Publish takes every page Changes lists, or the pages chosen: a page goes whole (its page file,
+ * its record and its pictures together), and with what it needs that is only here: the settings
+ * when it uses a tag or label new in them, a new page when it points at it. A draft with facts
+ * still to confirm waits until they are filled in. Every other page stays as it is here, for a
+ * later Publish.
  *
  * Its pull request's checks, its merge and the deploy that puts it live are read back for the
  * panel's foot.
@@ -20,16 +28,25 @@
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { parse } from "yaml";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
-import { changesOf, type ChangesContext, LIVE, type PageChanges } from "./changes.ts";
-import type { Failed } from "./checks.ts";
-import { pagesIn, shownAt } from "./document.ts";
+import {
+  changesOf,
+  type ChangesContext,
+  type FileChange,
+  LIVE,
+  liveText,
+  type PageChanges,
+} from "./changes.ts";
+import { type Failed, HELD } from "./checks.ts";
+import { pageFileOf, pagesIn, shownAt } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
+import { pathOfFolder } from "@markurtz/media-contract/records";
 
 /** The branch the site goes live from. */
 export const MAIN = "main";
@@ -75,7 +92,189 @@ export interface PublishPlan {
   readonly code: readonly string[];
   /** Whether Dev is on: Publish goes to main and the public host, so it waits for Dev off. */
   readonly dev: boolean;
+  /** What each page needs to go with it, when it is chosen alone. */
+  readonly ties: readonly Tie[];
+  /** New drafts with facts still to confirm: Publish leaves them here until they are filled in. */
+  readonly unfilled: readonly string[];
+  /** How many parts differ from live in all, chosen or not. */
+  readonly every: number;
 }
+
+/**
+ * One page that needs another part to go with it: its folder (none for the settings), what it
+ * needs, and why.
+ */
+export interface Tie {
+  /** The part that needs another, by folder, or none for the settings. */
+  readonly page: string | null;
+  /** The part it needs, by folder, or none for the settings. */
+  readonly needs: string | null;
+  /**
+   * Why: it uses a value the settings newly list; it names a new page; it is one half of a page
+   * moved; a page goes that it stops naming; the settings drop a value it stops using.
+   */
+  readonly why: "settings" | "page" | "moved" | "stops" | "drops";
+}
+
+/** A part's key in a choice: its folder, or `null` for the settings. */
+export const partOf = (p: PageChanges): string | null => p.folder ?? null;
+
+/** Every text a value holds, nested lists and maps read through. */
+const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
+  if (typeof v === "string") out.add(v);
+  else if (Array.isArray(v)) for (const x of v) textsIn(x, out);
+  else if (typeof v === "object" && v !== null) for (const x of Object.values(v)) textsIn(x, out);
+  return out;
+};
+
+/** The texts of each changed page file as live has it, by file: what a page stops naming. */
+export type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** Reads, from live, the texts of each page file that changed or went. */
+export const liveTextsOf = async (
+  ctx: ChangesContext,
+  changes: readonly PageChanges[],
+): Promise<LiveTexts> => {
+  const files = changes.flatMap((p) =>
+    p.folder === undefined
+      ? []
+      : p.files.filter((f) => f.how !== "added" && posix.basename(f.file) === "page.yaml"),
+  );
+  const read = await Promise.all(
+    files.map(async (f): Promise<[string, Set<string>]> => {
+      const text = await liveText(ctx, f.file);
+      try {
+        return [f.file, textsIn(text === undefined ? undefined : parse(text))];
+      } catch {
+        return [f.file, new Set()];
+      }
+    }),
+  );
+  return new Map(read);
+};
+
+/** Whether a text holds an address whole: not as the start of a longer one (`/x/bed-frame`). */
+const holds = (text: string, address: string): boolean => {
+  for (let i = text.indexOf(address); i !== -1; i = text.indexOf(address, i + 1)) {
+    const next = text[i + address.length];
+    if (next === undefined || !/[\w.-]/u.test(next)) return true;
+  }
+  return false;
+};
+
+/** Whether texts name a page: by its folder, or its address with or without the closing slash. */
+export const namesPage = (texts: Iterable<string>, folder: string): boolean => {
+  if (folder === "") return false;
+  const address = shownAt(folder).replace(/\/$/u, "");
+  for (const t of texts) if (t === folder || holds(t, address)) return true;
+  return false;
+};
+
+/** Whether a part's page file came or went as `how` says. */
+const pageFile = (p: PageChanges, how: FileChange["how"]): boolean =>
+  p.folder !== undefined &&
+  p.files.some((f) => f.file === pageFileOf(p.folder as string) && f.how === how);
+
+/** The texts of a page's changed files as they are here. */
+const pageTexts = (content: string, p: PageChanges): Set<string> => {
+  const out = new Set<string>();
+  for (const f of p.files) {
+    const file = join(content, f.file);
+    if (f.how === "removed" || !existsSync(file)) continue;
+    try {
+      textsIn(parse(readFileSync(file, "utf8")), out);
+    } catch {
+      // A file that doesn't read is a failing check already.
+    }
+  }
+  return out;
+};
+
+/**
+ * What each changed part needs to go with it, so no part goes live half made: a page using a value
+ * the settings newly list needs them, and a page naming a new page needs it. A page taken away
+ * needs every changed page that stops naming it, and the settings dropping a value need every
+ * page that stops using it. A page moved (taken away, and a new one named where it was) goes as
+ * one: each half needs the other.
+ */
+export const tiesOf = (
+  content: string,
+  changes: readonly PageChanges[],
+  live: LiveTexts = new Map(),
+): Tie[] => {
+  const settings = changes.find((p) => p.folder === undefined);
+  const lists = (settings?.files ?? []).flatMap((f) =>
+    (f.said ?? []).flatMap((s) => (s.kind === "list" ? [s] : [])),
+  );
+  const added = new Set(lists.flatMap((s) => s.added));
+  const dropped = new Set(lists.flatMap((s) => s.removed));
+  const fresh = changes.filter((p) => pageFile(p, "added"));
+  const gone = changes.filter((p) => pageFile(p, "removed"));
+  const here = new Map(
+    changes.flatMap((p) =>
+      p.folder === undefined ? [] : [[p.folder, [...pageTexts(content, p)]]],
+    ),
+  );
+  const was = (p: PageChanges): readonly string[] =>
+    p.folder === undefined ? [] : [...(live.get(pageFileOf(p.folder)) ?? [])];
+  const ties: Tie[] = [];
+  for (const p of changes) {
+    if (p.folder === undefined) continue;
+    const texts = here.get(p.folder) ?? [];
+    if (settings && texts.some((t) => added.has(t)))
+      ties.push({ page: p.folder, needs: null, why: "settings" });
+    if (settings && was(p).some((t) => dropped.has(t)) && !texts.some((t) => dropped.has(t)))
+      ties.push({ page: null, needs: p.folder, why: "drops" });
+    for (const q of fresh)
+      if (q.folder !== p.folder && namesPage(texts, q.folder as string))
+        ties.push({ page: p.folder, needs: q.folder as string, why: "page" });
+  }
+  for (const o of gone) {
+    const folder = o.folder as string;
+    const stoppers = changes.filter(
+      (p) =>
+        p.folder !== undefined &&
+        p.folder !== folder &&
+        namesPage(was(p), folder) &&
+        !namesPage(here.get(p.folder) ?? [], folder),
+    );
+    for (const p of stoppers) ties.push({ page: folder, needs: p.folder as string, why: "stops" });
+    // A page that stops naming the old one and names a new one in its place: the page moved.
+    for (const n of fresh)
+      if (stoppers.some((p) => namesPage(here.get(p.folder as string) ?? [], n.folder as string)))
+        ties.push(
+          { page: folder, needs: n.folder as string, why: "moved" },
+          { page: n.folder as string, needs: folder, why: "moved" },
+        );
+  }
+  return ties;
+};
+
+/** Whether a page is a draft with facts still to confirm, held marks in its page file. */
+const unfilledDraft = (content: string, p: PageChanges): boolean => {
+  if (!p.folder) return false;
+  const file = join(content, p.folder, "page.yaml");
+  if (!existsSync(file)) return false;
+  const text = readFileSync(file, "utf8");
+  return /^draft:\s*true\b/m.test(text) && new RegExp(HELD.source, "m").test(text);
+};
+
+/** Each chosen part and every part it needs, followed through. */
+export const withTies = (
+  chosen: Iterable<string | null>,
+  ties: readonly Tie[],
+): Set<string | null> => {
+  const out = new Set(chosen);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of ties)
+      if (out.has(t.page) && !out.has(t.needs)) {
+        out.add(t.needs);
+        grew = true;
+      }
+  }
+  return out;
+};
 
 /** The files outside the content folder that this checkout's commit holds otherwise than live. */
 const codeDiffers = async (ctx: ChangesContext): Promise<string[]> => {
@@ -120,8 +319,17 @@ export interface Published {
  * The checks of every changed page, failing and warning apart. Every page is checked when the
  * settings changed, or a page came or went (another may point at it).
  */
-export const planPublish = async (ctx: PublishContext, all: () => readonly string[]) => {
-  const changes = await changesOf(ctx);
+export const planPublish = async (
+  ctx: PublishContext,
+  all: () => readonly string[],
+  chosen?: ReadonlySet<string | null>,
+) => {
+  const whole = await changesOf(ctx);
+  const ties = tiesOf(ctx.content, whole, await liveTextsOf(ctx, whole));
+  const unfilled = whole.flatMap((p) =>
+    p.folder !== undefined && unfilledDraft(ctx.content, p) ? [p.folder] : [],
+  );
+  const changes = chosen ? whole.filter((p) => chosen.has(partOf(p))) : whole;
   const code = await codeDiffers(ctx);
   const every = changes.some(
     (p) =>
@@ -144,10 +352,14 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
   return {
     changes,
     failed: found.filter((f) => !f.warn),
-    warnings: found.filter((f) => f.warn),
+    // A draft that stays here until it is filled in says so under Fill in first, not as held.
+    warnings: found.filter((f) => f.warn && !unfilled.includes(f.page)),
     clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
     code,
     dev: isDev(),
+    ties,
+    unfilled,
+    every: whole.length,
   } satisfies PublishPlan;
 };
 
@@ -188,18 +400,20 @@ const linesOf = (changes: readonly PageChanges[]): string[] =>
   );
 
 /**
- * The pull request's body: the repository's template, its Description filled in with the pages,
- * Content ticked under Type of Change and No AI tools under Use of AI, its other boxes as they are.
+ * The pull request's body: the repository's template, its Description filled in with the pages and
+ * Content ticked under Type of Change. Every other box stays as the template has it, the Use of
+ * AI ones too: those are Mark's to tick on the pull request.
  */
-export const bodyOf = (root: string, changes: readonly PageChanges[]): string => {
+export const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
+  templated(root, `Published from the Site manager.\n\n${linesOf(changes).join("\n")}`);
+
+/** The repository's pull request template with its description written and Content ticked. */
+const templated = (root: string, said: string): string => {
   const file = join(root, ".github", "PULL_REQUEST_TEMPLATE.md");
-  const lines = linesOf(changes).join("\n");
-  const said = `Published from the Site manager.\n\n${lines}`;
   if (!existsSync(file)) return `## Description\n\n${said}\n`;
   return readFileSync(file, "utf8")
     .replace(/(## Description\s*\n\s*\n)-[ \t]*\n/, `$1${said}\n`)
-    .replace(/- \[ \] (Content\b)/, "- [x] $1")
-    .replace(/- \[ \] (No AI tools were used)/, "- [x] $1");
+    .replace(/- \[ \] (Content\b)/, "- [x] $1");
 };
 
 /** A remote branch's commit, or undefined when it has none. */
@@ -265,7 +479,7 @@ const branchFor = async (ctx: PublishContext) => {
 const commitOf = async (
   ctx: PublishContext,
   base: string,
-  files: readonly { readonly path: string; readonly gone: boolean }[],
+  files: readonly { readonly path: string; readonly gone: boolean; readonly blob?: string }[],
   message: string,
   parents: readonly string[],
 ): Promise<{ commit?: string; tree: string; blobs: Record<string, string> }> => {
@@ -279,8 +493,11 @@ const commitOf = async (
         // oxlint-disable-next-line no-await-in-loop -- one file at a time into the scratch index
         await must(ctx.run, "git", ["update-index", "--force-remove", "--", f.path], { env });
       else {
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        const blob = (await must(ctx.run, "git", ["hash-object", "-w", "--", f.path])).trim();
+        // A version git has already, or the file as it is here.
+        const blob =
+          f.blob ??
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          (await must(ctx.run, "git", ["hash-object", "-w", "--", f.path])).trim();
         blobs[f.path] = blob;
         // Content files are never executable: each goes in as a plain file.
         // oxlint-disable-next-line no-await-in-loop -- as above
@@ -302,7 +519,30 @@ const commitOf = async (
 };
 
 /**
- * Publishes what Changes lists.
+ * The parts a Publish takes: those with a file listed, or, with none listed, every part but the
+ * drafts still to fill in (and what needs them).
+ */
+const choiceOf = async (
+  ctx: PublishContext,
+  listed: readonly Listed[] | undefined,
+): Promise<Set<string | null>> => {
+  const whole = await changesOf(ctx);
+  if (listed) {
+    const named = new Set(listed.map((f) => f.file));
+    const known = new Set(whole.flatMap((p) => p.files.map((f) => f.file)));
+    if (named.size === 0 || [...named].some((f) => !known.has(f)))
+      throw new InputError("Changes moved since you looked: look at them again, then Publish");
+    return new Set(whole.filter((p) => p.files.some((f) => named.has(f.file))).map(partOf));
+  }
+  const unfilled = new Set(whole.filter((p) => unfilledDraft(ctx.content, p)).map(partOf));
+  const ties = tiesOf(ctx.content, whole, await liveTextsOf(ctx, whole));
+  return new Set(
+    whole.map(partOf).filter((part) => ![...withTies([part], ties)].some((x) => unfilled.has(x))),
+  );
+};
+
+/**
+ * Publishes what Changes lists, or the pages of it chosen.
  *
  * @throws InputError when nothing differs from live or a check fails; RunError when git or gh
  *   can't do a step (no network, not signed in, a push refused), naming it. Nothing after the
@@ -320,7 +560,8 @@ export const publish = async (
   await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
     throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
   });
-  const plan = await planPublish(ctx, all);
+  const chosen = await choiceOf(ctx, listed);
+  const plan = await planPublish(ctx, all, chosen);
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
   if (plan.code.length)
     throw new InputError(
@@ -330,7 +571,7 @@ export const publish = async (
     throw new InputError(
       `main changed ${plan.clashes.join(", ")} too since this checkout last took it: bring main into this checkout (git pull), then Publish again`,
     );
-  // Exactly what Changes showed, at the versions it showed, or nothing.
+  // Exactly what Changes showed of the pages chosen, at the versions it showed, or nothing.
   const now = plan.changes.flatMap((p) => p.files.map((f) => `${f.file} ${f.stamp ?? ""}`));
   if (
     listed &&
@@ -340,6 +581,19 @@ export const publish = async (
       .join("\n") !== now.toSorted().join("\n")
   )
     throw new InputError("Changes moved since you looked: look at them again, then Publish");
+  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titled = (folder: string | null): string =>
+    folder === null ? "the site's settings" : (titles.get(shownAt(folder)) ?? shownAt(folder));
+  const short = [...withTies(chosen, plan.ties)].filter((part) => !chosen.has(part));
+  if (short.length)
+    throw new InputError(
+      `${short.map(titled).join(" and ")} must go too: a page you chose needs ${short.length === 1 ? "it" : "them"}`,
+    );
+  const unfilled = plan.unfilled.filter((f) => chosen.has(f));
+  if (unfilled.length)
+    throw new InputError(
+      `fill in ${unfilled.map(titled).join(" and ")} first: ${unfilled.length === 1 ? "it is a draft" : "they are drafts"} with facts still to confirm`,
+    );
   if (plan.failed.length)
     throw new InputError(
       `fix ${plan.failed.length === 1 ? "this check" : `these ${plan.failed.length} checks`} first: ${plan.failed.map((f) => `${f.title}: ${f.message}`).join("; ")}`,
@@ -348,7 +602,18 @@ export const publish = async (
   await must(ctx.run, "gh", ["auth", "status"]).catch(() => {
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
   });
-  const uploaded = await uploadStaged(ctx.staged, ctx.host, undefined, job);
+  const whole = plan.changes.length === plan.every;
+  const uploaded = await uploadStaged(
+    ctx.staged,
+    ctx.host,
+    undefined,
+    job,
+    whole
+      ? undefined
+      : new Set(
+          plan.changes.flatMap((p) => (p.folder === undefined ? [] : [pathOfFolder(p.folder)])),
+        ),
+  );
   // From here a step that fails leaves what it did: the pictures on the host, a pushed branch. A
   // second Publish picks up from it (the branch is found and given its pull request), so it says so.
   try {
@@ -427,6 +692,167 @@ const commitAndOpen = async (
     uploaded,
     files: files.map((f) => f.path),
   };
+};
+
+/** A Publish taken back: the pull request that puts its files back as they were before it. */
+export interface TookBack {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  /** The page folders it puts back. */
+  readonly folders: readonly string[];
+}
+
+/**
+ * The branch a take back goes on: the first `content/take-back-<n>` with no branch yet. One whose
+ * pull request is open says it is on its way; one taken back and closed before is left as it is.
+ */
+const takeBackBranch = async (ctx: PublishContext, number: number): Promise<string> => {
+  for (let n = 1; ; n++) {
+    const branch = `${BRANCH_PREFIX}take-back-${number}${n === 1 ? "" : `-${n}`}`;
+    // oxlint-disable-next-line no-await-in-loop -- the branches in turn, until a free one
+    if (!(await remoteHead(ctx, branch))) return branch;
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const pr = await prFrom(ctx, branch);
+    if (pr?.state === "OPEN")
+      throw new InputError(`this is on its way already, in pull request #${pr.number}`);
+  }
+};
+
+/** What a take back would do, before anything is sent: each file put back, or taken out. */
+export interface TakeBackPlan {
+  readonly number: number;
+  readonly title: string;
+  /** Each file's path in the content folder, and whether the pull request added it. */
+  readonly files: readonly { readonly file: string; readonly added: boolean }[];
+}
+
+/**
+ * Reads what taking back pull request `number` would put back, sending nothing: refused, as the
+ * take back itself is, unless it went live and main changed none of its files since.
+ */
+export const takeBackPlan = async (ctx: PublishContext, number: number): Promise<TakeBackPlan> => {
+  const { title, changed } = await takeBackRead(ctx, number);
+  return {
+    number,
+    title,
+    files: changed.map((f) => ({ file: posix.relative(ctx.prefix, f.path), added: f.added })),
+  };
+};
+
+/** What a take back reads first: the pull request's title, its merge, and the files it changed. */
+interface TakeBackRead {
+  readonly title: string;
+  readonly merged: string;
+  readonly changed: readonly { readonly added: boolean; readonly path: string }[];
+}
+
+/** Reads a take back's pull request and files, refusing what can't be taken back. */
+const takeBackRead = async (ctx: PublishContext, number: number): Promise<TakeBackRead> => {
+  refuseInDev("taking back a Publish");
+  await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
+    throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
+  });
+  const pr = JSON.parse(
+    await must(ctx.run, "gh", ["pr", "view", String(number), "--json", "state,title,mergeCommit"]),
+  ) as { state: string; title: string; mergeCommit?: { oid: string } | null };
+  const merged = pr.mergeCommit?.oid;
+  if (pr.state !== "MERGED" || !merged)
+    throw new InputError(`pull request #${number} isn't live: close it on GitHub instead`);
+  const changed = (
+    await must(ctx.run, "git", [
+      "diff",
+      "--name-status",
+      "--no-renames",
+      `${merged}^`,
+      merged,
+      "--",
+      ctx.prefix,
+    ])
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const [how = "", path = ""] = l.split("\t");
+      return { added: how === "A", path };
+    });
+  if (changed.length === 0) throw new InputError(`pull request #${number} changed no page`);
+  const since = (
+    await must(ctx.run, "git", [
+      "diff",
+      "--name-only",
+      merged,
+      LIVE,
+      "--",
+      ...changed.map((f) => f.path),
+    ])
+  )
+    .split("\n")
+    .filter(Boolean);
+  if (since.length)
+    throw new InputError(
+      `${since.map((f) => posix.relative(ctx.prefix, f)).join(", ")} changed on main since: take ${since.length === 1 ? "it" : "them"} back by hand`,
+    );
+  return { title: pr.title, merged, changed };
+};
+
+/**
+ * Takes back a Publish that went live: a pull request over main that puts each content file it
+ * changed back as it was before it, made with a scratch index (this copy's files stay as they
+ * are). It is left for Mark to merge.
+ *
+ * @throws InputError when the pull request isn't live, changed no content, or main changed one of
+ *   its files since (taking it back would undo that too); RunError when git or gh can't.
+ */
+export const takeBack = async (ctx: PublishContext, number: number): Promise<TookBack> => {
+  const { title: prTitle, merged, changed } = await takeBackRead(ctx, number);
+  const files = await Promise.all(
+    changed.map(async (f) =>
+      f.added
+        ? { path: f.path, gone: true }
+        : {
+            path: f.path,
+            gone: false,
+            blob: (await must(ctx.run, "git", ["rev-parse", `${merged}^:${f.path}`])).trim(),
+          },
+    ),
+  );
+  const whole = `Take back: ${prTitle}`;
+  const title = whole.length <= TITLE_MAX ? whole : `${whole.slice(0, TITLE_MAX - 1).trimEnd()}…`;
+  const branch = await takeBackBranch(ctx, number);
+  const base = (await must(ctx.run, "git", ["rev-parse", `${LIVE}^{commit}`])).trim();
+  const named = changed.map((f) => `- ${posix.relative(ctx.prefix, f.path)}`).join("\n");
+  // Main has each file as the pull request left it, so putting them back always changes it.
+  const { commit } = await commitOf(ctx, base, files, `${title}\n\n${named}\n`, [base]);
+  await must(ctx.run, "git", [
+    "push",
+    "--quiet",
+    "origin",
+    `${commit as string}:refs/heads/${branch}`,
+  ]);
+  const out = await must(
+    ctx.run,
+    "gh",
+    ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", "-"],
+    {
+      input: templated(
+        ctx.root,
+        `Takes back #${number} from the Site manager: these files go back as they were before it.\n\n${named}`,
+      ),
+    },
+  );
+  const url = out.trim().split("\n").at(-1) as string;
+  const opened = /\/pull\/(\d+)$/.exec(url)?.[1];
+  if (!opened) throw new RunError(`gh pr create named no pull request: ${url}`);
+  const folders = [
+    ...new Set(
+      changed.flatMap((f) => {
+        const dir = posix.dirname(posix.relative(ctx.prefix, f.path));
+        return dir === "." ? [] : [dir];
+      }),
+    ),
+  ];
+  return { number: Number(opened), url, title, folders };
 };
 
 /** Where a published pull request stands, for the panel's foot. */

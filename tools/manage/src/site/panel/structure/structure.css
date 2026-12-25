@@ -3,7 +3,7 @@
 
 /*
  * The page's structure in the panel: rows under their section set in a step, a grip at each row
- * that moves, a teal line where a lifted row will land, "+ Add a row" at the list's end, the
+ * that moves, a teal line where a lifted row will land, "+ Add a section" at the list's end, the
  * entries of a list page under its row, and the Table. Chips that are radio buttons or checkboxes
  * fill while on, as the facts form's chips do.
  */
@@ -219,6 +219,17 @@ label.switch input {
   border-style: dashed;
 }
 
+/* How an entry stands: a word and its colour, ready quiet. */
+.tag.state-no-pictures {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.tag.state-to-check {
+  color: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
 .tag.missing {
   color: var(--color-danger);
   border-color: var(--color-danger);
@@ -249,4 +260,40 @@ label.switch input {
 .row-summary {
   margin: 0;
   font-weight: 600;
+}
+
+/* Suggestions: one line each, its words then its one-press Add. */
+.k-suggests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.k-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.k-suggest-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.k-suggest .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What the last Add did: nothing, and no room, until one is done. */
+.k-said {
+  display: block;
+}
+
+.k-said:empty {
+  margin: 0;
 }

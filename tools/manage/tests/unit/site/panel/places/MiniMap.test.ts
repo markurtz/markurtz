@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The mini map over a stand-in MapLibre: its pin, a click and a drag moving it, zoom, and the
+// words it shows with no WebGL.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MiniMap, NEAR_ZOOM } from "../../../../../src/site/panel/places/MiniMap.tsx";
+import { forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
+
+beforeEach(() => {
+  forgetMaps();
+  vi.stubGlobal("fetch", async () => Response.json({ type: "FeatureCollection", features: [] }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly run: () => void;
+      constructor(run: () => void) {
+        this.run = run;
+      }
+      observe(): void {
+        this.run();
+      }
+      disconnect(): void {}
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const at = (lat: number, lng: number) => ({
+  lngLat: { lat, lng },
+  preventDefault: vi.fn<() => void>(),
+});
+
+describe("the mini map", { tags: ["smoke"] }, () => {
+  test("opens near its point and moves the pin on a click or a drag", async () => {
+    const onPoint = vi.fn<(p: { lat: number; lon: number }) => void>();
+    const drawn = render(createElement(MiniMap, { point: { lat: -54.8, lon: -68.3 }, onPoint }));
+    const map = seen.maps[0];
+    expect(map?.options).toMatchObject({ center: [-68.3, -54.8], zoom: NEAR_ZOOM });
+    await act(async () => map?.fire("load"));
+    expect(JSON.stringify(map?.sources["chosen"]?.data)).toContain("-68.3");
+    act(() => map?.fire("click", at(-54.1234567, -68.7654321)));
+    expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.123457, lon: -68.765432 });
+    // A drag: the map holds still, the pin follows, and where it is let go is the point.
+    act(() => map?.fire("mouseup", at(1, 1)));
+    expect(onPoint).toHaveBeenCalledTimes(1);
+    act(() => map?.fire("mousemove", at(1, 1)));
+    act(() => map?.fire("mousedown chosen", at(-54.8, -68.3)));
+    expect(map?.dragPan.disable).toHaveBeenCalled();
+    act(() => map?.fire("mousemove", at(-54.9, -68.4)));
+    act(() => map?.fire("mouseup", at(-54.9, -68.4)));
+    expect(map?.dragPan.enable).toHaveBeenCalled();
+    expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.9, lon: -68.4 });
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(map?.easeTo).toHaveBeenCalledWith({ zoom: 4 });
+    drawn.rerender(
+      createElement(MiniMap, {
+        point: { lat: 10, lon: 20 },
+        onPoint,
+        pins: [{ id: "b", lat: 1, lon: 2, kind: "known" }],
+      }),
+    );
+    expect(map?.easeTo).toHaveBeenLastCalledWith({ center: [20, 10], zoom: 4, duration: 0 });
+    expect(JSON.stringify(map?.sources["pins"]?.data)).toContain('"b"');
+    drawn.unmount();
+    expect(map?.removed).toBe(true);
+  });
+
+  test("with no point, the world; only showing, no pin moves", async () => {
+    render(createElement(MiniMap, {}));
+    const map = seen.maps[0];
+    expect(map?.options).toMatchObject({ center: [0, 0] });
+    await act(async () => map?.fire("load"));
+    act(() => map?.fire("mousedown chosen", at(0, 0)));
+    expect(map?.dragPan.disable).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Map of the place" }).className).toBe("pl-mini");
+  });
+
+  test("with no outlines to read, it draws on", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("offline");
+    });
+    render(createElement(MiniMap, {}));
+    const map = seen.maps[0];
+    await act(async () => map?.fire("load"));
+    expect(screen.getByRole("region", { name: "Map of the place" })).toBeTruthy();
+  });
+
+  test("says so when it can't be drawn", () => {
+    seen.noWebGl = true;
+    render(createElement(MiniMap, { onPoint: vi.fn<(p: { lat: number; lon: number }) => void>() }));
+    expect(screen.getByText("The map can't be drawn here.")).toBeTruthy();
+  });
+});

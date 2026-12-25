@@ -52,11 +52,22 @@ export const makeCopies = async (
   dropped: readonly FileEditAsked[] = [],
 ): Promise<number> => {
   const edits = heldEdits(held);
-  const { id, sync } = await media<{ id: string; sync: AlbumSync }>("/album-sync/preview", {
-    album,
-    ...(edits.length ? { held: edits } : {}),
-    ...(dropped.length ? { dropped } : {}),
-  });
+  const look = (leave: readonly string[] = []) =>
+    media<{ id: string; sync: AlbumSync }>("/album-sync/preview", {
+      album,
+      ...(edits.length ? { held: edits } : {}),
+      ...(dropped.length ? { dropped } : {}),
+      ...(leave.length ? { leave } : {}),
+    });
+  let { id, sync } = await look();
+  // A file whose own words would replace other words on the site waits for Send, which names
+  // them: copies made in the background never change what was typed. A discarded edit's words
+  // do come from the file again.
+  const undone = new Set(dropped.flatMap((d) => d.files));
+  const wait = [...sync.send, ...sync.update].flatMap((l) =>
+    l.replaces?.length && l.file !== undefined && !undone.has(l.file) ? [l.file] : [],
+  );
+  if (wait.length) ({ id, sync } = await look(wait));
   const c = countsOf(sync);
   const work = c.add + c.change + c.off;
   if (work) await media<unknown>(`/cloud/${id}/run`, {});
