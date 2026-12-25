@@ -61,7 +61,7 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 
 ## Dry runs
 
-`main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
+`main.yml`, `release.yml`, `deploy.yml`, `workers.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
 
 Dry runs happen locally, in act: `mise run test --int` plans every workflow and runs `ci.yml`'s changes job at the sanity level, and runs every `ci.yml` stage at regression and above ([tests/README.md](../tests/README.md#testing-workflows)); it never runs act at smoke or in CI. Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `.github/tests/unit/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
 
@@ -69,7 +69,7 @@ Dry runs happen locally, in act: `mise run test --int` plans every workflow and 
 
 Every job on a runner of its own starts the egress firewall (bullfrogsec/bullfrog) first after checkout, through one action, `actions/firewall`: the setup action runs it, and a job with no setup runs it itself with GitHub's hosts alone. A job that only calls GitHub's API runs on the small runner, holds no secret, and starts none. The hosts jobs may reach live in one file, `egress-hosts.txt`, in groups, each host with the reason a job needs it.
 
-- **Pull requests only log.** Their jobs hold no secrets and a read-only token, so the firewall records connections instead of blocking them. The `Network` job in `ci.yml` then lists every host any job reached outside its list, with the line to add, and fails, since `main` would block those hosts. Every other job blocks: `main`, the deploys, the releases, the periodic runs and the `Infra plan` job, which holds the plan token.
+- **Pull requests only log.** Their jobs hold no secrets and a read-only token, so the firewall records connections instead of blocking them. The `Network` job in `ci.yml` then lists every host any job reached outside its list, with the line to add, and fails, since `main` would block those hosts. Every other job blocks: `main`, the deploys, the releases, the periodic runs and the `Infra plan` job, which holds the plan token. Two more only log, wherever they run: a run at the weekly level, whose link check may reach any host, and CodeQL, whose job ends with the same network report.
 - **Each job ends with a network report** (`actions/network`). When a job fails, it says which kind of failure it was: a `Network failure` names the blocked host, or a download host that failed every retry, and a `Code failure` notice says the firewall blocked nothing.
 - **Adding a host:** paste the line the `Network` check or the failure gives into the right group of `egress-hosts.txt`, with a real reason. A host only some jobs need goes in its own group and in those jobs' setup `allow` input, or in `[site]` for the jobs with `site: true`. A host jobs touch but don't need goes in `[unneeded]`, which keeps the check quiet and the firewall shut. GitHub's own runner services, which turn up under new `github.com` names, fall under `[runner]`: the firewall stays shut to them too, and the check warns about one instead of failing; add one elsewhere only if a job on main fails for it. The firewall steps that run before a checkout list their hosts inline; `.github/tests/unit/firewall.test.ts` fails any host there, or in an `allow` input, that the file doesn't hold.
 - **Locally:** `mise run test --int` runs the workflows in act behind a proxy that lets through the same hosts, so a missing one fails before you push, and prints the line to add. Tools that ignore `HTTPS_PROXY` go around it, so the `Network` check on the pull request stays the final word.
@@ -84,7 +84,8 @@ Tools download once per run. The setup action installs them with a pinned mise, 
 | `filters.yml` | The paths that mark each block changed, for `ci.yml` |
 | `renovate.json5` | Dependency updates by Mend's hosted Renovate app |
 | `CODEOWNERS` | Owners, and the release manager for `CHANGELOG.md` and `package.json` |
-| `SECRETS.md` | The variables the workflows read |
+| `SECRETS.md` | The variables and secrets the workflows read |
+| `egress-hosts.txt` | The hosts jobs may reach through the firewall, in groups, each with its reason |
 | `SECURITY.md`, `security-insights.yml` | The security policy (reports go through the Security tab's private reporting) and its metadata |
-| `ACCESSIBILITY.md` | The accessibility statement |
+| `ACCESSIBILITY.md` | Where the site's accessibility statement is, and how to report a barrier |
 | `PULL_REQUEST_TEMPLATE.md`, `ISSUE_TEMPLATE/` | The PR and issue forms |

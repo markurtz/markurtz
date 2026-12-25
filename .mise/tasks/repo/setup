@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Install the root's pinned tools and the workspace's packages, and set git's blame ignore list (--hooks: the commit hook; --lock: lockfiles; --settings: apply GitHub settings)"
-#USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
+#MISE description="Install the root's pinned tools and the workspace's packages, and set git's blame ignore list (--hooks: the commit hook; --lock: mise.lock; --settings: apply GitHub settings)"
+#USAGE flag "--lock" help="Only rewrite mise.lock, the tools' lockfile (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
 #USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
 #

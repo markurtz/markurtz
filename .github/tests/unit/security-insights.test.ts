@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseToml } from "smol-toml";
 import { parse } from "yaml";
-import { actions, workflows } from "../helpers/workflows";
+import { allSteps } from "../helpers/workflows";
 
 const INSIGHTS = ".github/security-insights.yml";
 const TASKS = ".mise/tasks";
@@ -41,20 +41,36 @@ const tracked = (pattern: RegExp): string[] =>
     .split("\n")
     .filter((file) => pattern.test(file));
 
+/** Whether a tool is named as a word of some text that runs, whatever its case. */
+const runs = (tool: string, sources: readonly string[]): boolean => {
+  const word = new RegExp(
+    String.raw`(^|[^\w-])${tool.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}($|[^\w-])`,
+    "im",
+  );
+  return sources.some((text) => word.test(text));
+};
+
 describe("security-insights.yml names only tools that run", { tags: ["smoke"] }, () => {
-  test("each listed tool appears in a workflow, an action or a task", () => {
+  test("each listed tool is a word of something a workflow, an action or a task runs", () => {
+    // What a step runs or uses, not what it is called: a step's name claims nothing. An
+    // action is named for its tool, as codeql-action is.
     const sources = [
-      ...[...workflows(), ...actions()].map((f) => code(f.text)),
+      ...allSteps().map((s) => `${(s.uses ?? "").replace("-action/", "/")}\n${code(s.run ?? "")}`),
       ...filesUnder(TASKS).map((f) => code(readFileSync(f, "utf8"))),
       // Each project's own tasks, infra's among them.
       ...tracked(/^[\w/-]+\/\.mise\/tasks\//).map((f) => code(readFileSync(f, "utf8"))),
-    ]
-      .join("\n")
-      .toLowerCase();
-    const missing = toolsOf(readFileSync(INSIGHTS, "utf8")).filter(
-      (name) => !sources.includes(name.toLowerCase()),
-    );
-    expect(missing).toEqual([]);
+    ];
+    const tools = toolsOf(readFileSync(INSIGHTS, "utf8"));
+    expect(tools.length).toBeGreaterThan(0);
+    expect(tools.filter((name) => !runs(name, sources))).toEqual([]);
+  });
+
+  test("a name inside another word is not the tool", () => {
+    expect(runs("osv", ["run osv-scanner --lockfile x"])).toBe(false);
+    expect(runs("osv-scanner", ["run osv-scanner --lockfile x"])).toBe(true);
+    expect(runs("CodeQL", ["github/codeql-action/analyze@abc"])).toBe(false);
+    expect(runs("CodeQL", ["github/codeql/analyze@abc"])).toBe(true);
+    expect(runs("mise audit", ["mise audit --json"])).toBe(true);
   });
 });
 

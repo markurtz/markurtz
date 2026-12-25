@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  draftExperiments,
   readExperiments,
   withPictures,
   type Experiment,
@@ -108,6 +109,19 @@ describe("withPictures", { tags: ["sanity"] }, () => {
       expect(run).toThrow(ContentError);
       expect(run).toThrow('lab/experiments/nowhere/media.yaml: no experiment "nowhere"');
     }
+  });
+
+  test("a draft experiment a build leaves out is no stray, though its record is among the drafts", () => {
+    const root = withExperiments({ "draft-one": `draft: true\n${DONE}`, live: DONE });
+    // A build names the draft it left out; the dev site, which shows drafts, names none.
+    expect([...draftExperiments(root, false)]).toEqual(["draft-one"]);
+    expect([...draftExperiments(root, true)]).toEqual([]);
+    const content = { records: new Map(), drafts: new Set(["lab/experiments/draft-one"]) };
+    const built = readExperiments(root).filter((e) => e.slug !== "draft-one");
+    expect(withPictures(built, content, draftExperiments(root, false)).map((e) => e.slug)).toEqual(
+      built.map((e) => e.slug),
+    );
+    expect(() => withPictures(built, content)).toThrow('no experiment "draft-one"');
   });
 
   test("a page's cover must be a picture its record has", () => {

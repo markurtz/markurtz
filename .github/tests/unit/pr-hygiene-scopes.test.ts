@@ -6,7 +6,8 @@
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { repoFile } from "@markurtz/testing/fs";
-import { workflows } from "../helpers/workflows";
+import { SECTIONS } from "../../scripts/release.mjs";
+import { jobSteps } from "../helpers/workflows";
 
 const CROSS = ["deps", "ci", "docs", "release"];
 // content: content goes live without a release, so release.mjs lists it under its own Content
@@ -14,9 +15,7 @@ const CROSS = ["deps", "ci", "docs", "release"];
 const UNLISTED = ["docs", "test", "build", "ci", "chore", "release", "content"];
 
 const semantic = () => {
-  const step = workflows()
-    .flatMap((w) => w.jobs.flatMap((j) => j.steps))
-    .find((s) => s.uses?.startsWith("amannn/action-semantic-pull-request@"));
+  const step = jobSteps().find((s) => s.uses?.startsWith("amannn/action-semantic-pull-request@"));
   const list = (key: string): string[] =>
     String(step?.with[key] ?? "")
       .trim()
@@ -33,8 +32,6 @@ describe("the pull request title rules", { tags: ["smoke"] }, () => {
   });
 
   test("allow only types the release notes file or skip on purpose", () => {
-    const sections = /const SECTIONS = \{([^}]+)\}/.exec(repoFile(".github/scripts/release.mjs"));
-    const filed = [...(sections?.[1] ?? "").matchAll(/(\w+):/g)].map((m) => m[1]);
-    expect(semantic().types.toSorted()).toEqual([...filed, ...UNLISTED].toSorted());
+    expect(semantic().types.toSorted()).toEqual([...Object.keys(SECTIONS), ...UNLISTED].toSorted());
   });
 });

@@ -17,6 +17,7 @@ import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { yearOf } from "@markurtz/content/dates";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
+import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
 import { layoutIssues } from "./pages.ts";
 import { readFolders, readSiteFile } from "./short.ts";
@@ -100,20 +101,40 @@ export const readExperiments = (root: string): Experiment[] =>
         );
 
 /**
+ * The slugs of the draft experiments a build leaves out: none on the dev site, which shows them.
+ *
+ * @param root The content folder.
+ * @param showDrafts Whether drafts are shown.
+ */
+export const draftExperiments = (
+  root: string,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): ReadonlySet<string> =>
+  new Set(
+    showDrafts
+      ? []
+      : [...draftFolders(root)]
+          .filter((f) => f.startsWith(`${EXPERIMENTS_DIR}/`))
+          .map((f) => f.slice(EXPERIMENTS_DIR.length + 1)),
+  );
+
+/**
  * The experiments with their photos, checked against the media records.
  *
  * @param list The experiments.
  * @param content The live records, and the page paths of the draft ones.
+ * @param left The slugs of the draft experiments the build left out, which are no strays.
  * @throws When a record names no experiment, or a page names a picture its record doesn't have.
  */
 export const withPictures = (
   list: readonly Experiment[],
   content: Pick<Content, "records" | "drafts">,
+  left: ReadonlySet<string> = new Set(),
 ): Experiment[] => {
   const slugs = new Set(list.map((e) => e.slug));
   const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
     const at = parseItemPath(path);
-    return at?.kind === "experiment" && !slugs.has(at.slug);
+    return at?.kind === "experiment" && !slugs.has(at.slug) && !left.has(at.slug);
   });
   if (stray.length)
     throw new ContentError(

@@ -18,7 +18,7 @@ project:
   repositories:
     - name: "markurtz"
       url: "https://github.com/markurtz/markurtz"
-      comment: "The source of markurtz.com, a static site on Cloudflare Workers, with a Worker for private client galleries, and the media tools that run only on the owner's machine and are never deployed."
+      comment: "The source of markurtz.com, a static site on Cloudflare Workers, with a Worker for private client galleries, and the Site manager, which runs only on the owner's machine and is never deployed."
   vulnerability-reporting:
     reports-accepted: true
     bug-bounty-available: false

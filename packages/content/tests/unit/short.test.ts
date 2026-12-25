@@ -4,7 +4,7 @@
 // The short form: page.yaml as written, read into the model, and the model written back.
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { anyPageSchema, pageSchema, type Block, type Section } from "../../src/schema";
+import { pageSchema, type Block, type Section } from "../../src/schema";
 import {
   headingId,
   problemsOf,
@@ -130,7 +130,7 @@ describe("readPage", { tags: ["smoke"] }, () => {
       },
     ]);
     // The page has no date, and the schema says so where it is.
-    const refused = anyPageSchema.safeParse(page);
+    const refused = pageSchema({}).safeParse(page);
     expect(refused.error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([
       expect.stringMatching(/^date: /),
     ]);
@@ -243,7 +243,7 @@ describe("readPage", { tags: ["smoke"] }, () => {
       },
       { id: "words-b4", type: "cook", file: "recipe" },
     ]);
-    expect(anyPageSchema.safeParse({ ...page, date: "2024" }).success).toBe(true);
+    expect(pageSchema({}).safeParse({ ...page, date: "2024" }).success).toBe(true);
   });
 
   test("a section with no title keeps its own id, or takes one", () => {

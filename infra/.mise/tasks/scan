@@ -5,18 +5,19 @@
 #USAGE flag "--sarif-dir <dir>" help="Also write SARIF reports into <dir>"
 #USAGE flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml"
 #
-# Settings are repo's. The checks are the ones built into trivy, so nothing is downloaded.
+# Settings are repo's. The checks are the ones built into trivy, so nothing is downloaded. They
+# cover AWS, Azure and Google Cloud and have none for Cloudflare: what this account must hold
+# (HTTPS only, no public bucket) is asserted in tests/unit/account.tftest.hcl.
 set -euo pipefail
 # shellcheck source=.mise/lib/task.sh
 source "$MISE_MONOREPO_ROOT/.mise/lib/task.sh"
-# shellcheck source=infra/.mise/lib/tofu.sh
-source .mise/lib/tofu.sh
 
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+# One run: with --sarif-dir its findings go in the report, and still fail the scan.
 trivy=(trivy config --quiet --disable-telemetry --skip-version-check --skip-check-update --exit-code 1 --skip-files "**/tfplan")
-step "trivy" "${trivy[@]}" "$INFRA_DIR"
 if [ -n "${usage_sarif_dir:-}" ]; then
 	mkdir -p "$usage_sarif_dir"
-	step "trivy SARIF" "${trivy[@]}" --exit-code 0 --format sarif --output "$usage_sarif_dir/trivy.sarif" "$INFRA_DIR"
+	trivy+=(--format sarif --output "$usage_sarif_dir/trivy.sarif")
 fi
+step "trivy" "${trivy[@]}" .
 exit "$STATUS"

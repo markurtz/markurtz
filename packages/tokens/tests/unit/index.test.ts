@@ -52,6 +52,23 @@ const ON: [Role, Role][] = [
   ["on-warning", "warning"],
 ];
 
+/** Roles checked by a rule of their own below: borders and the focus ring, and marks. */
+const SHOWN: Role[] = ["line-strong", "link", "mark"];
+/** Roles that carry no text and need no contrast of their own: a hairline between surfaces. */
+const UNCHECKED: Role[] = ["line"];
+
+describe("the roles", { tags: ["sanity"] }, () => {
+  test("are the same in both themes, in one order", () => {
+    expect(Object.keys(dark)).toEqual(Object.keys(light));
+  });
+
+  test("each has a contrast rule below, or is named as needing none, so a new one can't slip by", () => {
+    const ruled = new Set<string>([...SURFACES, ...TEXT, ...ON.flat(), ...SHOWN, ...UNCHECKED]);
+    expect(Object.keys(light).filter((role) => !ruled.has(role))).toEqual([]);
+    expect([...ruled].filter((role) => !(role in light))).toEqual([]);
+  });
+});
+
 describe("contrast", { tags: ["sanity"] }, () => {
   test("the formula gives WCAG's own end points", () => {
     expect(contrast("#000000", "#FFFFFF")).toBeCloseTo(21);

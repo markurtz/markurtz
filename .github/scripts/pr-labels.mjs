@@ -12,7 +12,7 @@
 /** The label that runs every block at the weekly level. */
 export const FULL_LABEL = "ci:full";
 /** Events that always run in full: a merge queue entry, or a run started by hand. */
-export const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
+const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
 
 /**
  * The gate's outputs, each a string.
@@ -33,16 +33,15 @@ export const decide = ({ event, labels = [] }) => {
  * @returns {Promise<Record<string, string>>} The outputs it set.
  */
 export const readLabels = async ({ github, context, core }, { event, number }) => {
-  let outputs = decide({ event });
-  if (!FULL_EVENTS.has(event)) {
-    const { owner, repo } = context.repo;
-    const at = { owner, repo, per_page: 100 };
-    const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
-      ...at,
-      issue_number: number,
-    });
-    outputs = decide({ event, labels: labels.map((l) => l.name) });
-  }
+  // The labels matter only to a pull request's own events.
+  const labels = FULL_EVENTS.has(event)
+    ? []
+    : await github.paginate(github.rest.issues.listLabelsOnIssue, {
+        ...context.repo,
+        per_page: 100,
+        issue_number: number,
+      });
+  const outputs = decide({ event, labels: labels.map((l) => l.name) });
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
 };

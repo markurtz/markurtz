@@ -13,7 +13,7 @@ import { eventsOf, EVENTS, readFixture } from "../../../.mise/tasks/repo/lib/act
 import { allSteps, readWorkflow, type Step, where, workflows } from "../helpers/workflows";
 
 /** The kinds of step act skips, each with why it can't run there. */
-export const SKIPPED = [
+const SKIPPED = [
   {
     why: "the egress firewall: bullfrog drives the GitHub runner's own network",
     uses: /^bullfrogsec\/bullfrog@/,
@@ -45,7 +45,7 @@ const skippable = (step: Step): boolean =>
 const guarded = (step: Step): boolean => /!\s*env\.ACT\b/.test(step.if ?? "");
 
 /** What's wrong with a step's act guard, if anything. */
-export const guardProblem = (step: Step): string | undefined => {
+const guardProblem = (step: Step): string | undefined => {
   if (skippable(step) && !guarded(step))
     return `${where(step)}: act can't run this; add !env.ACT to its if`;
   if (!skippable(step) && guarded(step))

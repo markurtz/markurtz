@@ -221,7 +221,7 @@ export const unmatched = (layout: PageLayout, items: readonly ComposeItem[]): st
 };
 
 /** An item's width: its priority, at most two columns when portrait. */
-export const itemWidth = (item: ComposeItem): Width => capped(item, item.priority ?? 1);
+const itemWidth = (item: ComposeItem): Width => capped(item, item.priority ?? 1);
 
 /** A width for an item, at most two columns when it is portrait. */
 const capped = (item: ComposeItem, width: Width): Width =>
@@ -235,7 +235,7 @@ const widthIn = (item: ComposeItem, section: Section | undefined): Width =>
  * The map a section with the `map` look shows first: a route map of its pictures' places. Its id
  * is the section's with `-map` after it.
  */
-export const mapBlockOf = (section: Section): Block => ({
+const mapBlockOf = (section: Section): Block => ({
   id: `${section.id}-map`,
   type: "place",
   places: { section: section.id },
@@ -244,7 +244,7 @@ export const mapBlockOf = (section: Section): Block => ({
 });
 
 /** A block's width: its own, else the whole row. */
-export const blockWidth = (block: Block): Width => block.width ?? 3;
+const blockWidth = (block: Block): Width => block.width ?? 3;
 
 /** What an order by time reads of an item. */
 type Timed = Pick<ComposeItem, "id" | "taken">;

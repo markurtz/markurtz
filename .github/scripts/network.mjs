@@ -9,7 +9,7 @@
  * and `*.` patterns the job may reach, one per line), `mode` (`block`, or `audit` in PR jobs,
  * which only log), and an empty `install-failed` when the tool install failed after its retries.
  * A host is unlisted when no allowed pattern covers it and .github/egress-hosts.txt doesn't list
- * it under [unneeded]. The firewall's own allowed/blocked decision is kept for information only.
+ * it under [unneeded].
  *
  * Usage:
  *   node .github/scripts/network.mjs report --dir <egress dir> --log <connections.log>
@@ -53,8 +53,8 @@ export const NO_LOG =
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
 
 /**
- * @typedef {{ domain: string, decision: string, process: string }} Connection
- * @typedef {{ host: string, processes: string[], count: number, decisions: string[], known: string | null }} Host
+ * @typedef {{ domain: string, process: string }} Connection
+ * @typedef {{ host: string, processes: string[], known: string | null }} Host
  * @typedef {{ job: string, mode: string, status: string, installFailed: boolean, hosts: Host[] }} Report
  * @typedef {{ mode: string, allowed: string[], installFailed: boolean, found: boolean }} Egress
  */
@@ -92,7 +92,7 @@ export const parseLog = (text) =>
     if (!record || typeof record !== "object") return [];
     const process =
       record.processName || basename(String(record.executablePath ?? "")) || "unknown process";
-    return [{ domain: hostName(record.domain), decision: String(record.decision ?? ""), process }];
+    return [{ domain: hostName(record.domain), process }];
   });
 
 /** Reads a file, or returns undefined when it can't. */
@@ -134,25 +134,16 @@ export const findUnlisted = (connections, allowed, entries) => {
   const unneeded = entries.filter((e) => e.group === UNNEEDED);
   const listed = entries.filter((e) => e.group !== UNNEEDED);
   const hosts = new Map();
-  for (const { domain, decision, process } of connections) {
+  for (const { domain, process } of connections) {
     if (!domain || allowed.some((p) => matches(domain, p)) || lookup(domain, unneeded)) continue;
-    const host = hosts.get(domain) ?? {
-      host: domain,
-      processes: new Set(),
-      count: 0,
-      decisions: new Set(),
-    };
+    const host = hosts.get(domain) ?? { host: domain, processes: new Set() };
     host.processes.add(process);
-    if (decision) host.decisions.add(decision);
-    host.count += 1;
     hosts.set(domain, host);
   }
   return [...hosts.values()]
     .map((h) => ({
       host: h.host,
       processes: [...h.processes].toSorted().slice(0, MAX_PROCESSES),
-      count: h.count,
-      decisions: [...h.decisions].toSorted(),
       known: lookup(h.host, listed)?.group ?? null,
     }))
     .toSorted((a, b) => a.host.localeCompare(b.host));
@@ -265,7 +256,11 @@ const summarize = (env, lines) => {
 const readEntries = () => {
   try {
     return readHosts();
-  } catch {
+  } catch (error) {
+    // Without the list every host reads as new, so say that the advice below can't be trusted.
+    console.log(
+      `::warning title=Network::Can't read ${HOSTS_FILE}, so a host it already lists is reported as new: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return [];
   }
 };
@@ -278,8 +273,15 @@ const report = ({ dir, log, job, status, out }, env) => {
     text === undefined ? [] : findUnlisted(parseLog(text), egress.allowed, readEntries());
   /** @type {Report} */
   const result = { job, mode: egress.mode, status, installFailed: egress.installFailed, hosts };
-  mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, "network.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
+  // The report runs after a job's own steps, pass or fail: it must never fail the job itself.
+  try {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "network.json"), `${JSON.stringify(result, null, 2)}\n`, "utf8");
+  } catch (error) {
+    console.log(
+      `::warning title=Network::Can't write the network report to ${out}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
   if (text === undefined) {
     summarize(env, ["### Network", "", NO_LOG]);
     console.log(NO_LOG);
@@ -396,7 +398,10 @@ const findReports = (dir) => {
     .toSorted()
     .flatMap((name) => {
       try {
-        return [JSON.parse(readFileSync(join(dir, name), "utf8"))];
+        const read = JSON.parse(readFileSync(join(dir, name), "utf8"));
+        // JSON that is no object, such as null, is no report either.
+        if (!read || typeof read !== "object") throw new Error("not an object");
+        return [read];
       } catch {
         console.error(`Skipping ${join(dir, name)}: not a network report.`);
         return [];
@@ -421,9 +426,9 @@ const check = ({ dir }, env) => {
   const lines = checkSummary(hosts);
   summarize(env, lines);
   console.log(lines.join("\n"));
-  const annotations = checkAnnotations(hosts);
-  for (const line of annotations) console.log(line);
-  return annotations.some((line) => line.startsWith("::error")) ? 1 : 0;
+  for (const line of checkAnnotations(hosts)) console.log(line);
+  // A host main's firewall would block fails the check; the runner's own services only warn.
+  return hosts.some((h) => h.modes.includes("audit") && h.known !== RUNNER) ? 1 : 0;
 };
 
 /** The flags each subcommand needs. */

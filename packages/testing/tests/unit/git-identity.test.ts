@@ -7,9 +7,15 @@ import { withEnv } from "../../src/env";
 
 describe("useGitIdentity", { tags: ["sanity"] }, () => {
   test("sets the author and committer for this process", () => {
-    withEnv({ GIT_AUTHOR_NAME: undefined, GIT_COMMITTER_EMAIL: undefined });
+    const names = [
+      "GIT_AUTHOR_NAME",
+      "GIT_AUTHOR_EMAIL",
+      "GIT_COMMITTER_NAME",
+      "GIT_COMMITTER_EMAIL",
+    ] as const;
+    expect(Object.keys(GIT_IDENTITY).toSorted()).toEqual(names.toSorted());
+    withEnv(Object.fromEntries(names.map((name) => [name, undefined])));
     useGitIdentity();
-    expect(process.env["GIT_AUTHOR_NAME"]).toBe(GIT_IDENTITY.GIT_AUTHOR_NAME);
-    expect(process.env["GIT_COMMITTER_EMAIL"]).toBe(GIT_IDENTITY.GIT_COMMITTER_EMAIL);
+    for (const name of names) expect(process.env[name]).toBe(GIT_IDENTITY[name]);
   });
 });

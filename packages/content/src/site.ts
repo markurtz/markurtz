@@ -61,7 +61,7 @@ export interface Filter {
 }
 
 /** The file as written. */
-export const siteSchema = z.strictObject({
+const siteSchema = z.strictObject({
   /** Each kind's lists, by kind, then by list. */
   labels: z.record(text, z.union([labelList, z.record(text, labelList)])),
   /** Each list page's filter groups, by kind, then by the group's name in the address. */

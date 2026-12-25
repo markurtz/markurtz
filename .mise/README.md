@@ -17,7 +17,7 @@ The root's `.mise/` holds what the whole repo shares and the repo's own tasks. E
 | `conf.d/<block>.toml` | The root's tool pins (`repo.toml`, `node.toml`); a project pins its own tools in its `.mise/config.toml` |
 | `tasks/<block>/<verb>` | The repo's own tasks and the hidden node tasks, one file each, such as `tasks/repo/lint` |
 | `tasks/<block>/lib/` | Helpers only that block's tasks use |
-| `lib/` | Helpers every project's tasks use: `task.sh` (`step`, `select_files`), `verb.sh` (the root verbs), `coverage.ts`, and `ts/`, the scripts behind the TypeScript task templates |
+| `lib/` | Helpers every project's tasks use: `task.sh` (`step`, `select_files`), `verb.sh` (the root verbs), and `ts/`, the scripts behind the TypeScript task templates; and `coverage.ts`, which no task runs: the Vitest configs read each project's coverage bar through it |
 | `locks/` | The lockfiles of tools mise installs through another package manager |
 | `tests/` | The tests of all of the above, and the rules over the whole repo |
 | `<project>/.mise/config.toml` | A project's tools and tasks: a task that is the shared one says `extends = "ts:<verb>"`, a one-line task says its `run` |
@@ -37,9 +37,9 @@ The root's `.mise/` holds what the whole repo shares and the repo's own tasks. E
 
 The rule: no new verbs or tasks. A project gets one task per verb it needs; everything else is a helper. The few named for what only one project does (`//infra:plan`, `//infra:apply`) are agreed one by one, and `tests/integration/tasks.test.ts`, in this folder, holds the whole list.
 
-**Adding a tool.** Pin it in the `.mise/config.toml` of the project that runs it (or `conf.d/` for the repo's own), put its configuration in `.config/`, then call it with `step <label> <command>` in that project's verb task. `mise run format` adds the file's row to [.config/README.md](../.config/README.md) with a `TODO` for what the tool is, which `mise run lint` fails on until it is filled in.
+**Adding a tool.** Pin it in the `.mise/config.toml` of the project that runs it (or `conf.d/` for the repo's own), put its configuration in `.config/`, then call it with `step <label> <command>` in that project's verb task. Run `mise run setup --lock` so `mise.lock` holds it, and add each host it downloads from to `.github/egress-hosts.txt`, or CI's firewall blocks its install. `mise run format` adds the file's row to [.config/README.md](../.config/README.md) with a `TODO` for what the tool is, which `mise run lint` fails on until it is filled in.
 
-**Adding a project.** Give it a `.mise/config.toml`. A TypeScript project's tasks are the shared ones: `[tasks.<verb>]` with `extends = "ts:<verb>"` for each of `setup`, `format`, `lint`, `test`, `scan` and `clean`. Add its folder to `.github/filters.yml` and `.github/labeler.yml`, and its label to `.github/settings.toml`.
+**Adding a project.** Give it a `.mise/config.toml`. A TypeScript project's tasks are the shared ones: `[tasks.<verb>]` with `extends = "ts:<verb>"` for each of `setup`, `format`, `lint`, `test`, `scan` and `clean`. Add its folder to `.github/filters.yml`, which CI and the pull request labels both read, its tasks to `PROJECTS` in `tests/integration/tasks.test.ts`, and, unless it is a package (the packages share `block:packages`), its `block:<name>` label to `.github/settings.toml`.
 
 **Adding a task to a project.** When the shared one won't do, a script at `<project>/.mise/tasks/<verb>`, executable, with the SPDX header, `#MISE description`, and the verb's `#USAGE` flags copied from the root's `config.toml`. Source `"$MISE_MONOREPO_ROOT/.mise/lib/task.sh"`, run each check with `step`, and end with `exit "$STATUS"`. It runs in the project's folder.
 

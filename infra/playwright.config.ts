@@ -9,5 +9,6 @@ export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: !!process.env["CI"],
   retries: 2,
-  reporter: process.env["CI"] ? "github" : "list",
+  // In CI: annotations on the run, the lines in its log, and the report its workflow uploads.
+  reporter: process.env["CI"] ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
 });

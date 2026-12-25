@@ -20,6 +20,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
 - `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
@@ -67,6 +68,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a page's links are found, checked, renamed and removed wherever Markdown puts them (reference links, `href`s with or without quotes, autolinks, and the text of cards and Toolkit items), and never inside code; removing a page keeps the pictures its links wrapped, and renaming one no longer rewrites links to pages whose address only starts the same
 - `page.yaml` refuses a fact the page makes itself (`intro`, `sections`), more than one of `after`, `before`, `time` and `end` on a row, and a section id a map already uses; a page saved after a section is removed no longer keeps places for it
 - a shared set of a client gallery keeps a timed note or place only when the part of the day it sits in is shared, and blocks with no time sort last instead of first
+- a hand-picked card to an address that is no page of the site (a typo, a post's public address) fails the build, instead of showing as a page named by a missing word
 - `site.yaml` refuses a label listed twice, and a renamed label is rewritten in one-line `swaps` and `weights` too
 - a client link is refused at signing when it could never open (a share with no parent, an expiry that is no whole number), and a signature is read in its one spelling only
 - a camera's first model is named without a Mark (`Canon EOS R5m1` is `Canon EOS R5`), a Toolkit address keeps accented letters as plain ones, and a download's name never ends in a dot
@@ -94,6 +96,16 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
 - the client page: a second link pasted while the first loads is the one shown, and Retry opens the last link once; a tick no longer lays the whole gallery and map out again, the search waits for a pause in typing, and the scroll is followed once a frame; the covers play once and wait while the pointer or keyboard is on them, as an album's do; the tabs agree with the panels after a gallery with no map, and Sort is off on a page loaded at the map; Back to the gallery returns to where it was scrolled; Delete's question goes after a few seconds or when the button loses focus, and a second press sends no second delete
 - an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
+- a test's copy of the repo reads `pnpm-workspace.yaml` with Windows line ends, comments and `!` exclusions, and fails by name on a `packages` list it can't read; a fake command is made in a folder that isn't there yet, and tests of the shell helpers no longer need the caller's git identity
+- the design tokens' generator refuses a color that is no six-digit hex and a space that isn't in pixels, checks that the palette colors its shadows and focus rings name exist, and `--check` formats with the repo's own settings in process, on any machine
+- `mise run build` never plans the Cloudflare account: infra's build only checks its files, offline, whatever credentials the shell holds; `mise run //infra:plan` and `apply` name every missing variable at once, refuse an account id that is no id, pass no other AWS setting of the shell to the state bucket, and never rewrite the provider lock; an applied plan is deleted
+- the plan check reads `expected-changes.json` from any folder and refuses one that is not `change` and `destroy`, each a list of addresses, where a string in place of a list let any destroy through; a plan it can't read fails in one line, and a resource moved in the state counts as something to apply
+- the site's domains and the client Worker's routes can't be removed by a plan, like every other live address; each zone says it takes no mail (a null MX); a project download that isn't there is no longer answered as a file to save
+- the Workers' config and the account's OpenTofu files are compared: the Workers' names, the client buckets, the KV namespace ids and the paths the client Worker answers
+- the client Worker says whether a link still works without opening it (no gallery sent, no cookie, "last opened" untouched), for pages that only list the galleries a browser keeps
+- the nightly check of the live domains covers dev's client paths, plain http on every domain, the whole HSTS value and `nosniff`, and the media host's download rule, and follows no redirect to pass
+- an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
+- the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
 - adding or removing a tag on several selected pictures at once keeps each picture's other tags: Save originals and Publish no longer replace that whole tag group on every one of them with the first picture's
 - a photo rejected in Lightroom (a rating of -1) no longer crashes the Pictures screen
 - a picture's time can be typed, to the hundredth of a second, so a picture with no time can be given one; Enter or "Set time" sets it, and a shift keeps a file's hundredths
@@ -128,6 +140,35 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
 - a request that has already gone no longer leaves its job or its album read running, a request that ends late no longer stops a newer read of the same album, one listener that breaks keeps the news from no one else, and the news stream always gives its place back
 - held picture edits are checked when they are kept (an edit a sync couldn't read is refused), and one that is already bad in the file is passed over instead of stopping the album from opening
+- a pull request that changes content alone no longer runs the Site manager's browser tests, or the joined tests unless the client pages' content changed, and its `Released code` job installs packages once, in the release's worktree
+- the release script reads `BREAKING CHANGE:` only from a commit's footers, so the words in a pull request's description or a code sample no longer bump the version; it keeps an annotated tag on a rerun, takes the highest version `HEAD` holds as the last release, restores a missing `[Unreleased]` link, and reads a heading on the file's last line whole
+- the weekly list of runs that failed to start is one issue: another run in the same week adds only the runs it doesn't list yet
+- a bot's pull request titled `content:` is held to content alone, as anyone's is; the yearly policy review counts only the workflow's own issue
+- the network report warns when it can't read the host list or write its file instead of misreporting or failing the job, and no longer records counts nothing read; CodeQL's job, whose firewall only logs, ends with that report
+- CI ties a block to a toolchain only where a task calls it (`//:node:`), not where a script imports a `node:` builtin; a change to `.github/filters.yml` or `.github/egress-hosts.txt` runs every block
+- the nightly dev check runs only when dev's site deploys too; the pull request report's firewall lets GitHub's hosts through alone, and finds the pull request by its branch
+- the CodeQL failure issue is `ci-failure: Security (codeql)`, not `(weekly)`; the pull request template asks for `mise run check` once; `waiting-on-author` no longer promises a stale rule
+- `mise run test --int`'s local proxy and act's cache listen on one address the job containers reach (the loopback on macOS, Docker's bridge on Linux, or `ACT_BIND_ADDRESS`), no longer on every network interface, and a proxy that dies under a run is named
+- the README tables list every project's task that extends a shared template beside a helper, read each mise file once, read an action's description as YAML, and refuse an unknown argument instead of writing; `--todo` reads the managed tables only
+- `mise run test` with two level flags stops instead of taking the first, and `--changed` works before the first commit
+- the scan task reads its reports with a typed Node helper, so it needs no Python; the license scan fails with one line when pnpm prints no JSON, and says when a filter had nothing to check
+- the tooling README's recipes name the lock run, the host list and the task list test, and the task comments no longer describe MDX posts
+- Renovate reads the Cloudflare provider's pin in `infra/versions.tf` and the mise version the setup action installs, and its config no longer carries auto-merge keys that nothing turned on
+- an environment's `prevent_self_review` without a reviewer is refused by the settings check: GitHub keeps it only inside the reviewers rule, so it read as drift after every apply
+- a network report that is JSON but no object is skipped with its name instead of stopping the check
+- act's stand-in addresses keep the trailing slash the real variables have, and its secrets file says why it lists none
+- the root no longer lists the tokens package it never imports
+- a GitHub write that answers with no body reads as none in the settings task
+- an act job stopped at its time limit takes everything it started with it, as does Ctrl+C, and a job whose own exit status is 124 is no longer reported as timed out; each act job gets a free cache port of its own, a `git` that can't list the files fails the run, and only `.json` samples and `.yml`/`.yaml` workflows are read
+- `mise run test --int --changed` runs act when only its time-limit helper changed, and `mise run clean` removes the repo's own caches (`.cache/act`, with `--all` the action caches too) and no longer names a folder nothing writes
+- the changelog check refuses a date the calendar doesn't have (`2026-02-31`) and a version SemVer doesn't allow (`01.0.0`, `1.0.0-rc..1`), and no longer reads a `##` line inside a code block as a release
+- `mise run serve` stops the other servers when one of them ends, and kills a server that ignores being asked to stop; `mise run setup` keeps its once-only mark in a folder of its own, not under a name anyone could guess in a shared temp folder
+- `mise run lint` fails when `git` can't list the files for the client gallery check, instead of passing it, and `mise run scan` copies a changed file whose name starts with a dash
+- the next version is counted from the newest version tag: a tag such as `vnext` is not a release
+- the client Worker deploys only to an environment the site's Worker deploys to, pull requests into a release branch get the security scans, and the pull request check fetches only the scripts it runs
+- the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
+- a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
+- GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
 
 ## [0.5.0] - 2026-12-25
 

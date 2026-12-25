@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # One owner for every path. The release manager (later a release-managers team)
 # owns the files a release PR changes, and release.yml lets only this owner cut
-# a branch or force a version. No ruleset requires code-owner review while there
+# a branch or force a version: it reads logins here, not a team's members, so a
+# team added to /CHANGELOG.md needs its people listed beside it. No ruleset requires code-owner review while there
 # is one maintainer (.github/settings.toml). The workflows, actions and the scripts they run with write
 # tokens are protected paths: listed on their own, so they keep a named owner
 # when `*` changes.

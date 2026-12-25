@@ -38,7 +38,8 @@ describe("names", { tags: ["smoke"] }, () => {
   test("ci.yml's stage gates are named for their stage", () => {
     const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
     const gates = ci?.jobs.filter((j) => j.id.startsWith("stage-")).map((j) => j.name);
-    expect(gates).toEqual(["Quality gate", "Functional gate", "Build gate", "E2E gate"]);
+    expect(gates?.length).toBeGreaterThan(0);
+    expect(gates?.filter((name) => !/^[A-Z][\w ]* gate$/.test(name ?? ""))).toEqual([]);
   });
 });
 

@@ -4,9 +4,7 @@
 // compose(): every sort, filter, section, anchor and width rule of the page layout.
 import { describe, expect, test } from "vitest";
 import {
-  blockWidth,
   compose,
-  itemWidth,
   passes,
   ruleMatches,
   sectionOf,
@@ -163,14 +161,19 @@ describe("filters and search", { tags: ["smoke"] }, () => {
 
 describe("widths", { tags: ["smoke"] }, () => {
   test("pictures take their priority, portraits at most two; blocks the whole row", () => {
-    expect(ITEMS.map(itemWidth)).toEqual([1, 1, 1, 1, 2, 2, 1]);
+    const alone = compose(layout(), ITEMS).rows.flatMap((row) => row.cells);
+    const widths = new Map(
+      alone.flatMap((cell) => (cell.kind === "item" ? [[cell.item.id, cell.width] as const] : [])),
+    );
+    expect(ITEMS.map((item) => widths.get(item.id))).toEqual([1, 1, 1, 1, 2, 2, 1]);
     const c = compose(
-      layout({ blocks: [text("a", { after: 1 }), text("b", { after: 1 }, 1)] }),
+      layout({
+        blocks: [text("a", { after: 1 }), text("b", { after: 1 }, 1), text("c", { after: 1 }, 2)],
+      }),
       ITEMS,
     );
     const day1 = c.rows[0]?.cells ?? [];
-    expect(day1.map((x) => x.width)).toEqual([1, 3, 1, 1]);
-    expect(blockWidth({ id: "x", type: "note", text: "x", width: 2 })).toBe(2);
+    expect(day1.map((x) => x.width)).toEqual([1, 3, 1, 2, 1]);
   });
 });
 

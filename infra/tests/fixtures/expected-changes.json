@@ -1,4 +1,4 @@
 {
-  "change": [],
+  "change": ["cloudflare_ruleset.media_downloads"],
   "destroy": []
 }

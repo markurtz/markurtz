@@ -23,8 +23,9 @@
  * (egress-proxy.ts, a child process for the whole run): it lets through every host in
  * .github/egress-hosts.txt but the unneeded group, and refuses the rest. A run that reached a
  * host the list lacks fails, and the end of the output names each such host with the line to
- * add. act's cache server listens on every interface, and the containers reach it and the
- * proxy as host.docker.internal, which NO_PROXY keeps off the proxy. Tools that ignore
+ * add. act's cache server and the proxy listen on one address (bindAddress), never on every
+ * interface, and the containers reach both as host.docker.internal, which NO_PROXY keeps off
+ * the proxy. Tools that ignore
  * HTTPS_PROXY get past the proxy.
  *
  * Usage: `node .mise/tasks/repo/lib/act.ts [--full]`
@@ -54,7 +55,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
 import { unneededHosts } from "./egress-proxy.ts";
-import { TIMED_OUT } from "./time-limit.ts";
+import { MARK } from "./time-limit.ts";
 
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
@@ -126,15 +127,19 @@ export const shell: Run = (cmd, args, opts = {}) => {
     opts.limitMs === undefined
       ? [cmd, args]
       : [process.execPath, [TIME_LIMIT, String(opts.limitMs), String(GRACE_MS), cmd, ...args]];
+  // Written by time-limit.ts when it stops the command: the status alone can't say, since a
+  // command may end with the same number by itself.
+  const mark = join(tmpdir(), `time-limit-${randomUUID()}`);
   const result = spawnSync(file, argv, {
     cwd: opts.cwd,
-    env: opts.env,
+    env: opts.limitMs === undefined ? opts.env : { ...(opts.env ?? process.env), [MARK]: mark },
     encoding: "utf8",
     maxBuffer: 2 ** 28,
     stdio: ["ignore", out, out],
   });
   if (fd !== undefined) closeSync(fd);
-  const timedOut = opts.limitMs !== undefined && result.status === TIMED_OUT;
+  const timedOut = existsSync(mark);
+  rmSync(mark, { force: true });
   return {
     status: result.status ?? 1,
     stdout: result.stdout ?? "",
@@ -165,13 +170,47 @@ export const imagesOf = (flags: readonly string[]): string[] => [
 
 /** The proxy act's containers go through: its port, and how to stop it. */
 export type Proxy = { readonly port: number; readonly stop: () => void };
-/** Starts the proxy with the host list `hosts`, logging refused hosts to `log`. */
-export type StartProxy = (hosts: string, log: string) => Promise<Proxy>;
+/** Starts the proxy on `address` with the host list `hosts`, logging refused hosts to `log`. */
+export type StartProxy = (hosts: string, log: string, address: string) => Promise<Proxy>;
+
+/** The variable that names the address by hand, where the one found doesn't suit a machine. */
+export const BIND_VAR = "ACT_BIND_ADDRESS";
+const LOOPBACK = "127.0.0.1";
+const EVERY_INTERFACE = "0.0.0.0";
+
+/**
+ * The address the proxy and act's cache server listen on: one the job containers reach as
+ * host.docker.internal, and no machine on the network does. On macOS that is the loopback,
+ * which Docker Desktop and OrbStack route the name to. On Linux it is the default bridge's
+ * gateway, the host's own address on Docker's network. Where that can't be read it listens on
+ * every interface, as it always did, and says so.
+ */
+export const bindAddress = (
+  run: Run,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: string = process.platform,
+): string => {
+  if (env[BIND_VAR]) return env[BIND_VAR];
+  if (platform === "darwin") return LOOPBACK;
+  const gateway = run("docker", [
+    "network",
+    "inspect",
+    "bridge",
+    "--format",
+    "{{(index .IPAM.Config 0).Gateway}}",
+  ]);
+  const address = gateway.status === 0 ? gateway.stdout.trim() : "";
+  if (/^[\d.]+$/.test(address)) return address;
+  console.log(
+    `Docker's bridge address can't be read, so the proxy listens on every interface; set ${BIND_VAR} to name one.`,
+  );
+  return EVERY_INTERFACE;
+};
 
 /** Starts egress-proxy.ts as a child process; it exits when its stdin closes, so with act.ts. */
-export const startProxy: StartProxy = (hosts, log) =>
+export const startProxy: StartProxy = (hosts, log, address) =>
   new Promise((done, fail) => {
-    const child = spawn(process.execPath, [PROXY, hosts, log], {
+    const child = spawn(process.execPath, [PROXY, hosts, log, address], {
       stdio: ["pipe", "pipe", "inherit"],
     });
     let out = "";
@@ -183,16 +222,30 @@ export const startProxy: StartProxy = (hosts, log) =>
       if (port) {
         child.removeAllListeners("exit");
         child.stdout.destroy();
-        done({ port: Number(port), stop: () => child.kill() });
+        // A proxy that dies under a run leaves every job failing to connect: name the cause.
+        let stopped = false;
+        child.once("exit", (code) => {
+          if (!stopped)
+            console.error(
+              `The egress proxy stopped (exit ${code}) while act was running: jobs after this fail to connect.`,
+            );
+        });
+        done({
+          port: Number(port),
+          stop: () => {
+            stopped = true;
+            child.kill();
+          },
+        });
       }
     });
   });
 
-/** A port free on every interface now, for act's cache server. */
-export const freePort = (): Promise<number> =>
+/** A port free on `address` now, for act's cache server. */
+export const freePort = (address: string): Promise<number> =>
   new Promise((done, fail) => {
     const server = createServer().once("error", fail);
-    server.listen(0, "0.0.0.0", () => {
+    server.listen(0, address, () => {
       const { port } = server.address() as AddressInfo;
       server.close(() => done(port));
     });
@@ -200,10 +253,15 @@ export const freePort = (): Promise<number> =>
 
 /**
  * act's flags that send a job container's traffic through the proxy on `port`, and serve act's
- * cache on `cachePort` at an address the containers reach without it. Plans start no
+ * cache on `cachePort` at `address`, which the containers reach without it. Plans start no
  * container, so they get none.
  */
-export const networkFlags = (port: number, cachePort: number, label: string): string[] => {
+export const networkFlags = (
+  port: number,
+  cachePort: number,
+  label: string,
+  address: string,
+): string[] => {
   const proxy = `http://${HOST_ALIAS}:${port}`;
   // .test names are reserved for tests and never resolve; the tests' mock servers answer them.
   const direct = ["localhost", "127.0.0.1", "::1", HOST_ALIAS, ".test"].join(",");
@@ -223,7 +281,7 @@ export const networkFlags = (port: number, cachePort: number, label: string): st
     // The label marks this run's containers, so a clean-up takes down only these.
     `--add-host=${HOST_ALIAS}:host-gateway --label ${label}`,
     "--cache-server-addr",
-    "0.0.0.0",
+    address,
     "--cache-server-port",
     String(cachePort),
     "--cache-server-external-url",
@@ -269,13 +327,20 @@ export const readFixture = (file: string, text: string): Fixture => {
   };
 };
 
-/** The events a workflow runs on, less workflow_call. */
-export const eventsOf = (text: string): string[] => {
+/**
+ * A workflow's events with each one's settings, from its `on:` key: one event, a list of them,
+ * or a map of each to its settings (null where it has none).
+ */
+export const eventSettings = (text: string): Record<string, unknown> => {
   const on = (parse(text) as { on?: unknown } | null)?.on;
-  const names =
-    typeof on === "string" ? [on] : Array.isArray(on) ? on.map(String) : Object.keys(on ?? {});
-  return names.filter((name) => name !== CALLED);
+  if (typeof on === "string") return { [on]: null };
+  if (Array.isArray(on)) return Object.fromEntries(on.map((event) => [String(event), null]));
+  return on && typeof on === "object" ? (on as Record<string, unknown>) : {};
 };
+
+/** The events a workflow runs on, less workflow_call. */
+export const eventsOf = (text: string): string[] =>
+  Object.keys(eventSettings(text)).filter((name) => name !== CALLED);
 
 /** One act run: its label, the fixture it starts from, and act's arguments before the shared flags. */
 export type Job = {
@@ -356,8 +421,9 @@ const git = (run: Run, dir: string, args: readonly string[]): string => {
 
 /** Copies the work tree's files (tracked, and untracked but not ignored) to `dir` as a new repo. */
 export const stage = (root: string, dir: string, run: Run): void => {
-  const files = run("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: root })
-    .stdout.split("\0")
+  // A failure here stops the run: an empty list would stage an empty repo and plan nothing.
+  const files = git(run, root, ["ls-files", "-co", "--exclude-standard", "-z"])
+    .split("\0")
     .filter((file) => file && existsSync(join(root, file)));
   for (const file of files) cpSync(join(root, file), join(dir, file), { verbatimSymlinks: true });
   const workflows = join(dir, WORKFLOWS);
@@ -433,16 +499,17 @@ export const main = async (
       return 1;
     }
   }
-  const read = (dir: string): { file: string; text: string }[] =>
+  const read = (dir: string, kind: RegExp): { file: string; text: string }[] =>
     readdirSync(join(root, dir))
-      .filter((file) => /\.(ya?ml|json)$/.test(file))
+      .filter((file) => kind.test(file))
       .toSorted()
       .map((file) => ({
         file: `${dir}/${file}`,
         text: readFileSync(join(root, dir, file), "utf8"),
       }));
-  const fixtures = read(EVENTS).map(({ file, text }) => readFixture(file, text));
-  const jobs = plan(read(WORKFLOWS), fixtures, args.includes("--full"));
+  // Each folder's own kind: a stray file of the other kind is neither an event nor a workflow.
+  const fixtures = read(EVENTS, /\.json$/).map(({ file, text }) => readFixture(file, text));
+  const jobs = plan(read(WORKFLOWS, /\.ya?ml$/), fixtures, args.includes("--full"));
 
   const hostsFile = resolve(root, HOSTS_FILE);
   const unneeded = unneededHosts(readHosts(hostsFile));
@@ -450,10 +517,9 @@ export const main = async (
   mkdirSync(logs, { recursive: true });
   const refusedLog = join(logs, REFUSED);
   writeFileSync(refusedLog, "");
-  const cachePort = await freePort();
-  const proxy = await start(hostsFile, refusedLog);
+  const address = bindAddress(run, env);
+  const proxy = await start(hostsFile, refusedLog, address);
   const label = `${RUN_LABEL}=${randomUUID()}`;
-  const network = networkFlags(proxy.port, cachePort, label);
   const temp = mkdtempSync(join(tmpdir(), "act-"));
   const dir = join(temp, "repo");
   // A token GitHub refuses fails every action fetch, where none fetches public actions fine.
@@ -461,7 +527,8 @@ export const main = async (
     ...Object.fromEntries(
       Object.entries(env).filter(([name]) => name !== "GITHUB_TOKEN" && name !== "GH_TOKEN"),
     ),
-    DOCKER_HOST: host,
+    // Left out when there is none to name: an empty one is no default to docker's clients.
+    ...(host ? { DOCKER_HOST: host } : {}),
   };
   const refused: string[] = [];
   let logged = 0;
@@ -474,6 +541,11 @@ export const main = async (
       const log = join(logs, `${job.name.replaceAll(/[^\w.-]+/g, "-")}.log`);
       // Said as it starts, so a long one (a first fetch of an action) shows where it is.
       console.log(`… ${job.name} (log: ${log})`);
+      // A cache port of its own for each job that runs: the one before may not have let go.
+      const network = job.args.includes("-n")
+        ? []
+        : // oxlint-disable-next-line no-await-in-loop -- one job at a time, each on a port free now
+          networkFlags(proxy.port, await freePort(address), label, address);
       const result = run(
         "act",
         [
@@ -483,7 +555,7 @@ export const main = async (
           ...flags,
           "--cache-server-path",
           resolve(root, CACHES),
-          ...(job.args.includes("-n") ? [] : network),
+          ...network,
         ],
         {
           cwd: dir,

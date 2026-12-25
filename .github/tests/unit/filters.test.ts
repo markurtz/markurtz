@@ -8,12 +8,12 @@
 // block, each made by the repo's settings.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, matchesGlob } from "node:path";
+import { matchesGlob } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseToml } from "smol-toml";
 import { parse } from "yaml";
 import { blockLabels, readFilters } from "../../scripts/pr-report.mjs";
-import { workflows } from "../helpers/workflows";
+import { jobSteps } from "../helpers/workflows";
 
 const FILTERS = ".github/filters.yml";
 
@@ -65,31 +65,48 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     ).toEqual([]);
   });
 
-  test.each([
-    ["web", "apps/web"],
-    ["api", "apps/api"],
-    ["tests", "tests"],
-    ["manage", "tools/manage"],
-    ["infra", "infra"],
-  ])("the %s block's paths cover each workspace package it depends on", (block, folder) => {
-    const own = filters.filter(([b]) => b === block).map(([, p]) => p);
-    const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Record<
-      string,
-      Record<string, string> | undefined
-    >;
-    const local = Object.entries({ ...manifest["dependencies"], ...manifest["devDependencies"] })
-      .filter(([, version]) => version.startsWith("workspace:"))
-      .map(([name]) => name);
-    expect(local.length).toBeGreaterThan(0);
-    const folders = execFileSync("git", ["ls-files", "*/package.json"], { encoding: "utf8" })
+  test("a block that covers a package covers each workspace package it depends on", () => {
+    const manifests = execFileSync("git", ["ls-files", "package.json", "*/package.json"], {
+      encoding: "utf8",
+    })
       .split("\n")
       .filter(Boolean)
-      .map((f) => [JSON.parse(readFileSync(f, "utf8")).name as string, dirname(f)] as const);
-    const uncovered = local.filter((name) => {
-      const dir = folders.find(([n]) => n === name)?.[1] ?? name;
-      return !own.some((p) => matchesGlob(`${dir}/package.json`, p));
+      .map((file) => {
+        const manifest = JSON.parse(readFileSync(file, "utf8")) as {
+          name: string;
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+        };
+        const local = Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })
+          .filter(([, version]) => version.startsWith("workspace:"))
+          .map(([name]) => name);
+        return { file, name: manifest.name, local };
+      });
+    const blocks = [...new Set(filters.map(([block]) => block))].filter((b) => b !== "all");
+    // Each block's patterns once; a package a block covers brings its own dependencies under
+    // the rule too, so one a dependency needs is covered however far down it sits.
+    const checked = blocks.flatMap((block) => {
+      const own = filters.filter(([b]) => b === block).map(([, p]) => p);
+      const covers = (file: string): boolean => own.some((p) => matchesGlob(file, p));
+      // The root's manifest is the workspace's own, which the node toolchain watches.
+      return manifests
+        .filter((m) => m.file !== "package.json" && covers(m.file))
+        .flatMap((m) =>
+          m.local.map((name) => ({
+            block,
+            from: m.name,
+            name,
+            covered: covers(manifests.find((other) => other.name === name)?.file ?? name),
+          })),
+        );
     });
-    expect(uncovered).toEqual([]);
+    for (const block of ["web", "api", "tests", "manage"])
+      expect(checked.some((c) => c.block === block)).toBe(true);
+    expect(
+      checked
+        .filter((c) => !c.covered)
+        .map((c) => `${c.block}: ${c.from} depends on ${c.name}, which no path covers`),
+    ).toEqual([]);
   });
 });
 
@@ -128,11 +145,7 @@ describe("the block labels", { tags: ["smoke"] }, () => {
 
   test("no workflow labels by another list", () => {
     expect(existsSync(".github/labeler.yml")).toBe(false);
-    expect(
-      workflows()
-        .flatMap((w) => w.jobs.flatMap((j) => j.steps))
-        .filter((s) => s.uses?.startsWith("actions/labeler@")),
-    ).toEqual([]);
+    expect(jobSteps().filter((s) => s.uses?.startsWith("actions/labeler@"))).toEqual([]);
   });
 });
 
@@ -141,14 +154,20 @@ describe("the content filters", { tags: ["smoke"] }, () => {
     const { CONTENT_PATHS, isContent } = await import("../../scripts/content.mjs");
     const names = CONTENT_PATHS.map((p: string) => p.slice("apps/web/src/".length));
     const pattern = `apps/web/src/${names.length === 1 ? names[0] : `{${names.join(",")}}`}/**`;
-    for (const file of [".github/workflows/ci.yml", ".github/workflows/pr.yml"]) {
-      const found = [
-        ...readFileSync(file, "utf8").matchAll(
-          /"!?(apps\/web\/src\/(?:\{[^"]+\}|content)\/\*\*)"/g,
-        ),
-      ];
-      expect(found.length).toBeGreaterThan(0);
-      for (const [, p] of found) expect(p).toBe(pattern);
+    // The lists a paths-filter step holds itself, as YAML; the block list is a file of its own.
+    const inline = jobSteps()
+      .filter((s) => s.uses?.startsWith("dorny/paths-filter@"))
+      .filter((s) => String(s.with["filters"]).includes("\n"));
+    expect(inline.map((s) => s.file).toSorted()).toEqual([
+      ".github/workflows/ci.yml",
+      ".github/workflows/pr.yml",
+    ]);
+    for (const step of inline) {
+      const found = patternsOf(String(step.with["filters"]))
+        .map(([, p]) => p.replace(/^!/, ""))
+        .filter((p) => p.startsWith("apps/web/src/") && !isContent(p.replace(/\*\*$/, "x")));
+      expect(found).toEqual([]);
+      expect(patternsOf(String(step.with["filters"])).map(([, p]) => p)).toContain(pattern);
     }
     const files = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n");
     for (const dir of CONTENT_PATHS)

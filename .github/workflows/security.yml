@@ -5,15 +5,15 @@
 # even when main has not changed, since new advisories arrive every day; a merge
 # to main scans every block in its own CI run, so it doesn't run them here too. A daily
 # finding fails the run and opens an issue; the code scanning alerts come from
-# ci.yml's scan jobs, which also run on pull requests, so a pull request's check
-# compares with main's the same configuration.
+# ci.yml's scan jobs, which run on pull requests and on main with the same
+# configuration, so a pull request's alerts are compared with main's.
 name: Security
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, "release/*"]
     paths-ignore:
       - "**.md"
       - "LICENSE"
@@ -67,6 +67,12 @@ jobs:
           category: "/language:${{ matrix.language }}"
           # Fork PR tokens cannot upload SARIF; keep analysis failing cleanly without upload errors.
           upload: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
+      # The firewall only logs here, so this is where its log is read: the hosts CodeQL reached.
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: CodeQL (${{ matrix.language }})
+          status: ${{ job.status }}
 
   scans:
     name: Scans (full history)
@@ -81,6 +87,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # infra's own tools too (OpenTofu, tflint, trivy): `mise run scan` runs every project's
+      # scan, and infra's is the one whose tools the root doesn't install.
       - uses: ./.github/actions/setup
         with:
           block: infra
@@ -98,8 +106,8 @@ jobs:
           job: scans
           status: ${{ job.status }}
 
-  ci-failure-weekly:
-    name: CI failure (weekly)
+  ci-failure-codeql:
+    name: CI failure (CodeQL)
     if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '31 5 * * 1')
     needs: ["codeql"]
     permissions:
@@ -108,7 +116,7 @@ jobs:
       issues: write
     uses: ./.github/workflows/ci-failure.yml
     with:
-      key: weekly
+      key: codeql
       allow-close: ${{ !contains(needs.*.result, 'skipped') }}
       status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
 

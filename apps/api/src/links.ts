@@ -25,7 +25,7 @@
 import type { Claims } from "@markurtz/media-contract/token";
 
 /** How long, in seconds, a location may serve a cached KV read. KV's minimum. */
-export const READ_TTL = 60;
+const READ_TTL = 60;
 /** How many photo ids a share's listing carries, for the thumbnails in "Links you've made". */
 export const LISTED_PHOTOS = 3;
 
@@ -137,9 +137,6 @@ export const liveRecord = async (
     return { live: false, record: null };
   return { live: true, record: share };
 };
-
-/** Puts a link on the revoked list, for good. */
-export const revoke = (kv: KVNamespace, id: string): Promise<void> => kv.put(revokedKey(id), "1");
 
 /** Stores a new share's record, with the summary its listing shows. */
 export const putShare = (

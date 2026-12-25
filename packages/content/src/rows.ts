@@ -104,7 +104,7 @@ export const listedKinds = (kind: string): readonly string[] =>
   PICKED.find((p) => p.kinds[0] === kind)?.kinds ?? [kind];
 
 /** The kinds Home shows, in words: "software, talks, … or posts". */
-export const PICKED_WORDS = `${PICKED.slice(0, -1)
+const PICKED_WORDS = `${PICKED.slice(0, -1)
   .map((p) => p.words)
   .join(", ")} or ${PICKED.at(-1)?.words ?? ""}`;
 
@@ -113,10 +113,11 @@ export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =
   PICKED.find((p) => address.startsWith(p.folder));
 
 /**
- * Whether an address names a page of its own (a door), not an entry of a kind. Any address that
- * is no entry counts: the site names a door outside its menus by its key.
+ * Whether an address names a page of its own (a door), not an entry of a kind. An address that
+ * names no page is neither.
  */
-export const isDoor = (address: string): boolean => !kindAt(address)?.folder.includes("<slug>");
+export const isDoor = (address: string): boolean =>
+  kindAt(address)?.folder.includes("<slug>") === false;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -142,7 +143,7 @@ export const picksOf = (row: unknown): string[] | undefined => {
 };
 
 /** Whether a text row is a lone link: a section's "see all". */
-export const isLink = (text: unknown): boolean =>
+const isLink = (text: unknown): boolean =>
   typeof text === "string" && /^\[[^\]]+\]\([^)\s]+\)$/.test(text.trim());
 
 /**

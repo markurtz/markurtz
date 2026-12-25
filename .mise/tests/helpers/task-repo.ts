@@ -39,7 +39,7 @@ export const taskRepo = (
   // The fakes and their logs are the test's, not the repo's files.
   writeIn(dir, ".git/info/exclude", "bin/\n*.log\n");
   git("add", "-A");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("commit", "-qm", "start");
   /** Runs the task with mise's usage values and any other environment. */
   const run = (env: Readonly<Record<string, string>> = {}) => {
     const done = spawnSync("bash", [task], {

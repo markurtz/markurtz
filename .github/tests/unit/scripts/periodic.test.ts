@@ -9,8 +9,10 @@ import {
   plan,
   reportStartupFailures,
   runLine,
+  STARTUP_TITLE,
   WEEKLY_CRON,
 } from "../../../scripts/periodic.mjs";
+import { captureConsole } from "@markurtz/testing/console";
 import { repoFile } from "@markurtz/testing/fs";
 import { fakeScript } from "../../helpers/github-script";
 
@@ -115,7 +117,7 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
     const [method, args] = fake.writes[0] ?? [];
     expect([method, args?.["title"], args?.["labels"]]).toEqual([
       "issues.create",
-      "startup-failure: week from 2026-12-06",
+      STARTUP_TITLE,
       ["ci-failure"],
     ]);
     expect(args?.["body"]).toContain("2 run(s) since 2026-12-06 failed to start");
@@ -123,23 +125,61 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
     expect(fake.summary()).toContain("Opened [#9](https://example.test/9) for 2 run(s)");
   });
 
-  test("opens nothing when every run started, or this week's issue is already open", async () => {
+  test("opens nothing when every run started, and adds only new runs to the open issue", async () => {
     const quiet = fakeScript({ lists: { "actions.listWorkflowRunsForRepo": [run("success")] } });
     expect(await reportStartupFailures(quiet.api, { now: NOW })).toBe(0);
     expect(quiet.summary()).toBe("- No run failed to start since 2026-12-06.\n");
-    const title = "startup-failure: week from 2026-12-06";
+    const title = STARTUP_TITLE;
+    const listed = run("startup_failure");
     const again = fakeScript({
       lists: {
-        "actions.listWorkflowRunsForRepo": [run("startup_failure")],
+        "actions.listWorkflowRunsForRepo": [listed],
         "issues.listForRepo": [
           { number: 2, title, html_url: "u", pull_request: {} },
-          { number: 3, title, html_url: "https://example.test/3" },
+          { number: 3, title, html_url: "https://example.test/3", body: runLine(listed) },
         ],
       },
     });
     expect(await reportStartupFailures(again.api, { now: NOW })).toBe(1);
     expect(again.writes).toEqual([]);
     expect(again.summary()).toContain("[#3](https://example.test/3) already lists");
+    // A run on another day finds the same issue: it adds the runs not listed yet, in a comment.
+    const later = run("startup_failure", {
+      run_number: 40,
+      html_url: "https://example.test/runs/40",
+    });
+    const more = fakeScript({
+      lists: {
+        "actions.listWorkflowRunsForRepo": [listed, later],
+        "issues.listForRepo": [
+          { number: 3, title, html_url: "https://example.test/3", body: runLine(listed) },
+        ],
+        "issues.listComments": [{ body: "a note" }],
+      },
+    });
+    expect(await reportStartupFailures(more.api, { now: NOW + 3 * 86_400_000 })).toBe(2);
+    expect(more.writes).toEqual([
+      [
+        "issues.createComment",
+        {
+          owner: "o",
+          repo: "r",
+          issue_number: 3,
+          body: `More runs failed to start:\n\n${runLine(later)}`,
+        },
+      ],
+    ]);
+    expect(more.summary()).toContain("Added 1 run(s) that failed to start to [#3]");
+  });
+
+  test("a week with more runs than GitHub lists warns that the oldest were not read", async () => {
+    const printed = captureConsole();
+    const many = Array.from({ length: 1000 }, () => run("success"));
+    const busy = fakeScript({ lists: { "actions.listWorkflowRunsForRepo": many } });
+    expect(await reportStartupFailures(busy.api, { now: NOW })).toBe(0);
+    expect(printed.log).toEqual([
+      "::warning::More than 1000 runs since 2026-12-06: the oldest were not read",
+    ]);
   });
 
   test("counts the week back from now by default", async () => {

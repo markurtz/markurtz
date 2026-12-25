@@ -5,8 +5,7 @@
 // It keeps what is written and answers reads the way GitHub does for the endpoints the script
 // uses: a 404 for what doesn't exist (and for every call to a repository the token may not see),
 // topics as `{ names }`, environments with their rules and branch policies, the lists of labels,
-// rulesets and environments, Renovate's own issues, and a new Pages site that ignores all but how
-// it builds.
+// rulesets and environments, and Renovate's own issues.
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { server } from "@markurtz/testing/setup-node";
 
@@ -124,8 +123,6 @@ export const fakeGitHub = (): FakeGitHub => {
             ...((gh.store.get(path) as Table[] | undefined) ?? []),
             { id: nextId++, name: b["name"] },
           ]);
-        // Like GitHub, creating a Pages site takes only how it builds.
-        else if (path === `${repo}/pages`) gh.store.set(path, { build_type: b["build_type"] });
         else gh.store.set(path, b);
         return json(b);
       }
@@ -143,7 +140,16 @@ export const fakeGitHub = (): FakeGitHub => {
           reviewer: { login: logins[Number(r["id"])] },
         }));
         gh.store.set(path, {
-          protection_rules: reviewers.length ? [{ reviewers }] : [],
+          // The self-review rule is part of the reviewers rule, so with no reviewer there is none.
+          protection_rules: reviewers.length
+            ? [
+                {
+                  type: "required_reviewers",
+                  prevent_self_review: b["prevent_self_review"] === true,
+                  reviewers,
+                },
+              ]
+            : [],
           deployment_branch_policy: b["deployment_branch_policy"] ?? null,
         });
       } else if (path.includes("/labels/"))

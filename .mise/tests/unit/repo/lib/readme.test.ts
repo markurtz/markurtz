@@ -9,7 +9,7 @@ import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { GUIDE } from "../../../../tasks/repo/lib/content-guide";
-import { and, blocks, fill, main, md, README, readOr } from "../../../../tasks/repo/lib/readme";
+import { and, blocks, fill, main, md, README } from "../../../../tasks/repo/lib/readme";
 import { buildContent, buildRepo } from "../../../../../apps/web/tests/helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir, writeIn } from "@markurtz/testing/fs";
@@ -21,14 +21,6 @@ describe("md", { tags: ["sanity"] }, () => {
     ["**bold** a | b", "bold a \\| b"],
   ])("%j becomes %j", (text, want) => {
     expect(md(text)).toBe(want);
-  });
-});
-
-describe("readOr", { tags: ["sanity"] }, () => {
-  test("is the file's text, or nothing when it doesn't exist", () => {
-    const dir = tempDir({ "a.md": "hi" });
-    expect(readOr(join(dir, "a.md"))).toBe("hi");
-    expect(readOr(join(dir, "none.md"))).toBe("");
   });
 });
 
@@ -106,7 +98,6 @@ describe("main", { tags: ["regression"] }, () => {
   test("--check names each stale file; a write fixes them", () => {
     const printed = captureConsole();
     const dir = tempDir({
-      "apps/web/src/lib/content/schema.ts": repoFile("apps/web/src/lib/content/schema.ts"),
       "packages/content/src/kinds.ts": repoFile("packages/content/src/kinds.ts"),
     });
     cpSync("apps/web/src/content", join(dir, "apps/web/src/content"), { recursive: true });
