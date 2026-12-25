@@ -490,6 +490,11 @@ export const PICTURE_WORDS = {
   failedHead: (failed: number, written: number): string =>
     `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
+  siteFailedHead: (n: number): string =>
+    `The site has the edits, but ${n} web ${n === 1 ? "copy keeps" : "copies keep"} the old facts until the next Publish:`,
+  saveNothing: "These edits change nothing: the files already say the same.",
+  saveClear: "Clear these edits",
+  saveCleared: "Edits that changed nothing cleared.",
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
   saveOnSiteThen: (gallery: boolean): string =>
@@ -836,9 +841,6 @@ export const UPKEEP_WORDS = {
   production: "Production",
   dev: "Dev",
   writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
-  rawName: "RAW files",
-  rawWrite: "Write edits into RAW files too",
-  rawHelp: "Off: a RAW is never changed. Its edits go in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",

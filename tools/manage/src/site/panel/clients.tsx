@@ -34,7 +34,7 @@ import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
 import { Add, Group } from "./kit/parts.tsx";
-import { GalleryPage, readLayout } from "./layout.tsx";
+import { GalleryPage, readLayout, type YamlTurn, yamlTurn } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
 import { setPublishAs } from "./publishAs.ts";
@@ -600,34 +600,44 @@ const One = ({
       setBusy(false);
     }
   };
-  // Details are written one after another, each over the version the last one left, so a write
+  // Details are written one after another, each over the version the last write left, so a write
   // made while another is on its way isn't lost; what they say doesn't take the focus from the
-  // next field.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const latest = useRef<string>(undefined);
+  // next field. The page's layout is in the same gallery.yaml, so the two share one turn: a
+  // detail written after a layout edit, or the other way round, goes over the version that left.
+  const turnRef = useRef<YamlTurn>(yamlTurn());
   const [wrote, setWrote] = useState<{ text: string; alert: boolean }>();
+  const readAgain = () => {
+    details.again();
+    layout.again();
+  };
   const write = (key: "title" | "place" | "date", value: string): void => {
     const step = async (): Promise<void> => {
-      const res = await fetch(`${MEDIA_API}/clients/details`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        // Until a write answers, the version read is the one to write over.
-        body: JSON.stringify({
-          path,
-          stamp: latest.current ?? details.value?.stamp,
-          set: { [key]: value },
-        }),
-      });
-      const got = (await res.json().catch(() => ({}))) as Partial<GalleryDetails> & {
-        error?: string;
-      };
-      if (got.stamp !== undefined) latest.current = got.stamp;
-      if (res.status === 409) setWrote({ text: W.detailsMoved, alert: true });
-      else if (!res.ok) setWrote({ text: got.error ?? res.statusText, alert: true });
-      else setWrote({ text: W.detailsWritten, alert: false });
-      details.again();
+      try {
+        const res = await fetch(`${MEDIA_API}/clients/details`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          // Until a write answers, the version read is the one to write over.
+          body: JSON.stringify({
+            path,
+            stamp: turnRef.current.stamp ?? details.value?.stamp,
+            set: { [key]: value },
+          }),
+        });
+        const got = (await res.json().catch(() => ({}))) as Partial<GalleryDetails> & {
+          error?: string;
+        };
+        if (got.stamp !== undefined) turnRef.current.stamp = got.stamp;
+        if (res.status === 409) setWrote({ text: W.detailsMoved, alert: true });
+        else if (!res.ok) setWrote({ text: got.error ?? res.statusText, alert: true });
+        else setWrote({ text: W.detailsWritten, alert: false });
+        // The page shows the same file: it is read again with the details.
+        readAgain();
+      } catch (e) {
+        // The tool didn't answer: said where a write's news goes, and the next write still runs.
+        setWrote({ text: (e as Error).message, alert: true });
+      }
     };
-    queue.current = queue.current.then(step, step);
+    turnRef.current.queue = turnRef.current.queue.then(step);
   };
   // Its name for the panel's Back from a row of its page.
   const named = details.value?.title ?? row?.title ?? "";
@@ -763,7 +773,14 @@ const One = ({
   // The gallery's page: Top (its details, Layout and cover), Links, then Body, as the site shows it.
   if (layout.value)
     return (
-      <GalleryPage path={path} title={title} first={layout.value} onBack={onBack} around={around} />
+      <GalleryPage
+        path={path}
+        title={title}
+        first={layout.value}
+        onBack={onBack}
+        around={around}
+        turn={turnRef}
+      />
     );
   return (
     <section className="cl-one" aria-label={W.galleryOf(title)}>

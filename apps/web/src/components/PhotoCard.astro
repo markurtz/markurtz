@@ -58,7 +58,11 @@ const {
   plays = false,
 } = Astro.props;
 const media = Astro.slots.has("media");
-const rel = external ? "noopener" : undefined;
+// The words go on the photo, or in the panel under it: never both. A `media` slot has no photo of
+// the card's own to write on.
+const onPhoto = over && !media;
+// The card's one link, the same wherever its title sits.
+const link = { href, rel: external ? "noopener" : undefined, "data-plays": plays ? "" : undefined };
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const f = film ? ctx.film(film.key) : null;
@@ -84,7 +88,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
           <ArtPic kind="covers" name={drawing ?? ""} width={640} height={384} lazy />
         ) : (
           <>
-            {film && f ? (
+            {f ? (
               <span class="vlead" data-hoverplay={play ? "" : undefined}>
                 <img
                   src={f.poster}
@@ -108,7 +112,7 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
                 <span class="vm-hover">
                   <span class="vh">{t("film.hover")}</span>
                   <Icon name="play" />
-                  {f?.src && film.dur}
+                  {f.src && film?.dur}
                 </span>
               </span>
             ) : (
@@ -129,15 +133,20 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
             )}
           </>
         )}
-        {over && (
+        {onPhoto && (
           <div class="gc-over">
             <p class="gc-eye">
               <Held text={eye} />
             </p>
             <h3 class="gc-title">
-              <a class="stretch" href={href}>
+              {href ? (
+                <a class="stretch" {...link}>
+                  <Held text={title} />
+                  {external && <Ext quiet />}
+                </a>
+              ) : (
                 <Held text={title} />
-              </a>
+              )}
             </h3>
           </div>
         )}
@@ -147,25 +156,27 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
     {badge && <span class="tile-badge">{badge}</span>}
     <slot name="action" />
   </div>
-  <div class="gc-body" hidden={over}>
-    <p class="eyebrow">
-      <Held text={eye} />
-    </p>
-    <h3 class="tile-title">
-      {href ? (
-        <a class="stretch" href={href} rel={rel} data-plays={plays ? "" : undefined}>
-          <Held text={title} />
-          {external && <Ext quiet />}
-        </a>
-      ) : (
-        <Held text={title} />
-      )}
-    </h3>
-    {desc && (
-      <p class="tile-desc">
-        <Held text={desc} />
+  {!onPhoto && (
+    <div class="gc-body">
+      <p class="eyebrow">
+        <Held text={eye} />
       </p>
-    )}
-    <slot />
-  </div>
+      <h3 class="tile-title">
+        {href ? (
+          <a class="stretch" {...link}>
+            <Held text={title} />
+            {external && <Ext quiet />}
+          </a>
+        ) : (
+          <Held text={title} />
+        )}
+      </h3>
+      {desc && (
+        <p class="tile-desc">
+          <Held text={desc} />
+        </p>
+      )}
+      <slot />
+    </div>
+  )}
 </article>

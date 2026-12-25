@@ -6,7 +6,8 @@
  * a count), what is blocked (each naming what it needs, and opening Fill in on that picture), what
  * leaves the site, and the page and files: the edits waiting for the originals. Nothing is edited
  * here; its two actions are Save originals only, which writes the edits into the files without
- * publishing, and Discard edits. Publish itself is the panel's, in its foot.
+ * publishing, and Discard edits. Publish itself is the panel's, in its foot. A client gallery has
+ * the same two actions over its Send.
  *
  * @module
  */
@@ -136,6 +137,7 @@ export const Check = ({
   onDiscard,
   onFill,
   onScreen,
+  send,
 }: {
   readonly album: string;
   /** Every picture of the page, with its state. */
@@ -143,8 +145,8 @@ export const Check = ({
   readonly held: readonly Held[];
   /** Edits made on the site that wait for their pictures' folders. */
   readonly away: number;
-  /** The edits still waiting, once a write has taken some off. */
-  readonly onHeld: (left: readonly Held[]) => void;
+  /** Changes the edits waiting, from what they are now: a write takes off what it wrote. */
+  readonly onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void;
   readonly onSaid: (words: string) => void;
   readonly onDiscard: () => void;
   /** Opens Fill in on the blocked pictures, or on one of them. */
@@ -154,6 +156,11 @@ export const Check = ({
    * back to the stage. With none, the screen draws its own Back.
    */
   readonly onScreen: ((back: { to: string; back: () => void } | undefined) => void) | undefined;
+  /**
+   * A client gallery's Send, which says itself what goes up: it stands in for the boxes about
+   * Publish, under the edits waiting for the originals and their two actions.
+   */
+  readonly send?: ReactNode;
 }) => {
   const dock = useDock();
   const [saving, setSaving] = useState(false);
@@ -175,7 +182,7 @@ export const Check = ({
           onBack={() => setSaving(false)}
           onHeld={onHeld}
           onDone={(words) => {
-            onHeld([]);
+            // Save took off what it wrote: an edit that joined meanwhile still waits.
             onSaid(words);
             setSaving(false);
           }}
@@ -252,6 +259,33 @@ export const Check = ({
       {away ? <p className="pw-quiet">{PICTURE.waitAway(away)}</p> : null}
     </Box>
   );
+  const actions = (
+    <div className="pw-go">
+      {edits ? <Discard edits={edits} onDiscard={onDiscard} /> : null}
+      <span className="pw-bar-gap" />
+      <button
+        type="button"
+        className="pw-button"
+        disabled={!edits}
+        title={W.saveOriginalsHow}
+        onClick={() => setSaving(true)}
+      >
+        {W.saveOriginals}
+      </button>
+    </div>
+  );
+  if (send)
+    return (
+      <section className="pw-check" aria-label={W.checkHead}>
+        {edits || away ? (
+          <>
+            {page}
+            {actions}
+          </>
+        ) : null}
+        {send}
+      </section>
+    );
   return (
     <section className="pw-check" aria-label={W.checkHead}>
       <p className="pw-check-head">
@@ -275,19 +309,7 @@ export const Check = ({
           <div>{blocks}</div>
         </div>
       )}
-      <div className="pw-go">
-        {edits ? <Discard edits={edits} onDiscard={onDiscard} /> : null}
-        <span className="pw-bar-gap" />
-        <button
-          type="button"
-          className="pw-button"
-          disabled={!edits}
-          title={W.saveOriginalsHow}
-          onClick={() => setSaving(true)}
-        >
-          {W.saveOriginals}
-        </button>
-      </div>
+      {actions}
     </section>
   );
 };

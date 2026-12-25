@@ -18,10 +18,13 @@ export interface Stamp {
 const DATE =
   /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?\s*(Z|[+-]\d{2}:?\d{2})?$/;
 
-/** A zone as `±HH:MM`, from `Z`, `+0300` or `+03:00`; nothing if it isn't one. */
+/**
+ * A zone as `±HH:MM`, from `Z`, `+0300` or `+03:00`; nothing if it isn't one. A true minus sign,
+ * as the panel shows a zone, reads as a hyphen, so a zone copied from it can be pasted back.
+ */
 export const normalZone = (zone: string): string | undefined => {
   if (zone === "Z") return "+00:00";
-  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(zone);
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(zone.replace("\u2212", "-"));
   if (!m) return undefined;
   const [, sign, h, min] = m as unknown as [string, string, string, string];
   if (Number(h) > 14 || Number(min) > 59) return undefined;

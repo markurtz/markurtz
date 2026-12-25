@@ -235,16 +235,6 @@
     max-width: none;
   }
 }
-.sample {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-mark) 10%, transparent);
-}
-.sample code {
-  white-space: nowrap;
-  background: none;
-  padding: 0;
-}
 
 /* Client tables and sets */
 .table-wrap {

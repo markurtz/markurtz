@@ -5,7 +5,17 @@
 // merged shopping list, what the dock keeps in this browser, and the dock itself on a recipe's page
 // (Cook, each recipe's step, timers that ring wherever you are, the shopping list, the screen kept
 // on while it's open), and Build mode for a project's guide (a step's photo, its tools, a checklist).
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+  type Mock,
+  onTestFinished,
+} from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
@@ -989,7 +999,7 @@ const GUIDE: CookRecipe = {
         alt: "The cut boards.",
       },
       tools: [
-        { name: "Ryobi table saw", href: "../../../toolkit/?for=lab/projects/bench#saw" },
+        { name: "Ryobi table saw", href: "toolkit/?for=lab/projects/bench#saw" },
         { name: "Clamps" },
       ],
     },
@@ -1018,6 +1028,26 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     expect(dockTitle([RECIPE, BEANS])).toBe(fill("recipe.dockMany", { n: 2 }));
   });
 
+  test("a tool link the dock kept from before, written from its guide's page, lands under the site's root", async () => {
+    const [first] = GUIDE.steps;
+    addToDock({
+      ...GUIDE,
+      steps: [
+        {
+          ...first,
+          tools: [{ name: "Saw", href: "../../../toolkit/?for=lab/projects/bench#saw" }],
+        },
+      ],
+    } as typeof GUIDE);
+    document.body.dataset["root"] = "/base/";
+    onTestFinished(() => void document.body.removeAttribute("data-root"));
+    const page = await openRecipe();
+    page.openBtn.click();
+    const kept = $<HTMLAnchorElement>("[data-dock-tools] a", page.panels()[0] as HTMLElement);
+    expect(new URL(kept.href).pathname).toBe("/base/toolkit/");
+    expect(new URL(kept.href).hash).toBe("#saw");
+  });
+
   test("shows one step at a time with its photo, its tools and a checklist it keeps", async () => {
     addToDock(GUIDE);
     const page = await openRecipe();
@@ -1037,8 +1067,10 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     ]);
     const tools = $("[data-dock-tools]", card);
     expect(text(tools)).toBe(`${t("build.tools")} Ryobi table saw, Clamps`);
-    expect($$("a", tools).map((a) => a.getAttribute("href"))).toEqual([
-      "../../../toolkit/?for=lab/projects/bench#saw",
+    // The link is kept from the site's root, and the dock writes it for the page it is on.
+    const root = new URL(document.body.dataset["root"] ?? "/", location.href);
+    expect($$<HTMLAnchorElement>("a", tools).map((a) => a.href)).toEqual([
+      new URL("toolkit/?for=lab/projects/bench#saw", root).href,
     ]);
     // What it uses is in the checklist, not on its own line.
     expect(page.uses().hidden).toBe(true);

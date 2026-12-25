@@ -48,6 +48,32 @@ test.describe("Studio", { tag: "@sanity" }, () => {
     expect(await page.evaluate(shift)).toBeLessThan(0.01);
   });
 
+  test("a saved gallery is marked a client gallery, and one whose link was revoked drops out", async ({
+    page,
+  }) => {
+    await page.addInitScript((saved) => {
+      localStorage.setItem("clients.galleries", saved);
+    }, JSON.stringify(SAVED));
+    await page.goto("./studio/");
+    const card = page.locator("[data-saved-list] [data-gallery]");
+    await expect(card).toHaveCount(1);
+    await expect(page.locator("#saved-h")).toHaveText("Your client galleries");
+    await expect(card.locator(".saved-lock")).toHaveText("Client gallery");
+    // The client server now refuses the link: the next load drops the gallery, and asking
+    // opened no session.
+    let opened = 0;
+    await page.route("**/clients/api/session", (route) => {
+      opened++;
+      return route.fulfill({ status: 403 });
+    });
+    await page.route("**/clients/api/alive", (route) => route.fulfill({ status: 403 }));
+    await page.reload();
+    await expect(card).toHaveCount(0);
+    await expect(page.locator("[data-saved-gals]")).toBeHidden();
+    await expect(page.locator("[data-saved-none]")).toBeVisible();
+    expect(opened).toBe(0);
+  });
+
   test("a photo opened over its album has its own address; Back closes it where it was", async ({
     page,
   }) => {

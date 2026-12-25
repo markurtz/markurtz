@@ -45,12 +45,12 @@ const problems = (name: string, raw: unknown): string[] => {
 };
 
 describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
-  test("a kind has media where the media records let its items take files; experiments don't yet", () => {
+  test("a kind has media where the media records let its items take files; experiments do", () => {
     const items = KINDS.filter((k) => k.name in ITEMS);
     expect(items.map((k) => k.name)).toContain("experiment");
     for (const k of items)
       expect([k.name, k.media]).toEqual([k.name, ITEMS[k.name as ItemKind].takes.length > 0]);
-    expect(kindNamed("experiment").media).toBe(false);
+    expect(kindNamed("experiment").media).toBe(true);
   });
 });
 

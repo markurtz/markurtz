@@ -274,14 +274,11 @@ export const PictureWorkspace = ({
   );
   const items = useItems(pictures, judge);
   const tagsFrom = useTagsFrom(pictures, onTagsScreen);
-  // A client gallery takes every photo: Fill in has them all.
-  const fillItems = useMemo(() => (send ? items : items.filter((x) => x.state.on)), [items, send]);
+  // Fill in has the ticked pictures, a client gallery's too: only those are sent.
+  const fillItems = useMemo(() => items.filter((x) => x.state.on), [items]);
   const fillPictures = useMemo(() => fillItems.map((x) => x.picture), [fillItems]);
   const guesses = useGuesses(fillPictures);
-  const counts = useMemo(
-    () => countsOf(send ? fillItems : items, guesses),
-    [items, fillItems, guesses, send],
-  );
+  const counts = useMemo(() => countsOf(items, guesses), [items, guesses]);
 
   const shownItems =
     stage === "choose"
@@ -570,7 +567,7 @@ export const PictureWorkspace = ({
         usedIn={sectionOf?.(item.picture)}
         page={address === undefined ? undefined : { address, stamp }}
         wantsAlt={wantsAlt}
-        ticks={!send && stage === "choose"}
+        ticks={stage === "choose"}
         editors={EDITORS}
       />
     );
@@ -657,7 +654,7 @@ export const PictureWorkspace = ({
     calls,
     one: (id) => oneOf(id, "inline"),
     wantsAlt,
-    ticks: !send,
+    ticks: true,
     dated: stage === "fill" && bar.group !== "day",
     drawer: false,
   };
@@ -763,7 +760,7 @@ export const PictureWorkspace = ({
           />
         }
         wantsAlt={wantsAlt}
-        ticks={!send}
+        ticks
       />
     ) : null;
 
@@ -788,38 +785,43 @@ export const PictureWorkspace = ({
             </div>
           )}
           {stage === "check" ? (
-            send ? (
-              <Send
-                album={album}
-                onBack={() => setStage("fill")}
-                onDone={(words) => {
-                  setStage("choose");
-                  say(words);
-                  again();
-                }}
-              />
-            ) : (
-              <Check
-                album={album}
-                items={items}
-                held={held}
-                away={away}
-                onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
-                onSaid={(words) => {
-                  say(words);
-                  copies.again();
-                  again();
-                }}
-                onDiscard={() => {
-                  // The files' values stand: the site's edits waiting for them are dropped too.
-                  void dropWaiting(album, held)
-                    .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
-                    .catch((e: unknown) => say((e as Error).message));
-                }}
-                onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
-                onScreen={inner ? setSub : undefined}
-              />
-            )
+            <Check
+              album={album}
+              items={items}
+              held={held}
+              away={away}
+              onHeld={(change) => keep(album, (k) => ({ ...k, held: change(k.held) }))}
+              onSaid={(words) => {
+                say(words);
+                copies.again();
+                again();
+              }}
+              onDiscard={() => {
+                // The files' values stand: the site's edits waiting for them are dropped too.
+                void dropWaiting(album, held)
+                  .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
+                  .catch((e: unknown) => say((e as Error).message));
+              }}
+              onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
+              onScreen={inner ? setSub : undefined}
+              // A client gallery's last stage is its Send, read again as its edits are written.
+              {...(send
+                ? {
+                    send: (
+                      <Send
+                        key={held.length}
+                        album={album}
+                        onBack={() => setStage("fill")}
+                        onDone={(words) => {
+                          setStage("choose");
+                          say(words);
+                          again();
+                        }}
+                      />
+                    ),
+                  }
+                : {})}
+            />
           ) : (
             views
           )}

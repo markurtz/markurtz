@@ -52,6 +52,9 @@ describe("where new gear goes", { tags: ["sanity"] }, () => {
     expect(homeOf("camera", "EOS R6 Mark II")?.group).toBe("Canon bodies");
     expect(homeOf("lens", "EF-S10-18mm f/4.5-5.6 IS STM")?.group).toBe("APS-C");
     expect(homeOf("lens", "Pixel 9 Pro back camera 6.9mm f/1.68")).toBeUndefined();
+    // The smaller mount's lenses are APS-C whatever their length; an extender is no lens to file.
+    expect(homeOf("lens", "EF-M22mm f/2 STM")?.group).toBe("APS-C");
+    expect(homeOf("lens", "RF Extender 1.4x")).toBeUndefined();
   });
 });
 

@@ -182,3 +182,38 @@ test.describe("articles", { tag: "@sanity" }, () => {
     expect(hr).not.toBe("inset");
   });
 });
+
+test.describe("the Sort menu", { tag: "@sanity" }, () => {
+  test("its label sits beside the value at any text size, and its arrow follows the theme", async ({
+    page,
+  }) => {
+    await page.goto("./studio/albums/antarctica/");
+    const box = page.locator(".tb-sort").first();
+    await expect(box).toBeVisible();
+    const [label, menu] = await box.evaluate((el) => {
+      const word = el.querySelector(".tb-sort-l") as HTMLElement;
+      word.style.fontSize = "2rem";
+      return [
+        word.getBoundingClientRect().right,
+        (el.querySelector("select") as HTMLElement).getBoundingClientRect().left,
+      ];
+    });
+    expect(label as number).toBeLessThanOrEqual(menu as number);
+    const arrow = await box.evaluate((el) => {
+      const style = getComputedStyle(el, "::after");
+      const ink = getComputedStyle(document.documentElement).getPropertyValue("--color-ink-muted");
+      const probe = document.createElement("i");
+      probe.style.color = ink;
+      el.append(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return [
+        style.backgroundColor,
+        want,
+        getComputedStyle(el.querySelector("select")!).backgroundImage,
+      ];
+    });
+    expect(arrow[0]).toBe(arrow[1]);
+    expect(arrow[2]).toBe("none");
+  });
+});

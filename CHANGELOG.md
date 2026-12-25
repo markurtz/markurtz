@@ -12,6 +12,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Changed
+
+- the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
+- a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
+
 ### Fixed
 
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
@@ -99,6 +105,27 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the nightly check of the live domains covers dev's client paths, plain http on every domain, the whole HSTS value and `nosniff`, and the media host's download rule, and follows no redirect to pass
 - an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
 - the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
+- adding or removing a tag on several selected pictures at once keeps each picture's other tags: Save originals and Publish no longer replace that whole tag group on every one of them with the first picture's
+- a photo rejected in Lightroom (a rating of -1) no longer crashes the Pictures screen
+- a picture's time can be typed, to the hundredth of a second, so a picture with no time can be given one; Enter or "Set time" sets it, and a shift keeps a file's hundredths
+- picture edits waiting for Publish are no longer lost when a save fails, the page is reloaded before they were read, or another window changed them
+- a new client gallery's photos can be ticked, so it can be sent
+- Save originals takes off only the edits it wrote: one made in another window while it was open stays, a failure on the site no longer brings written edits back, the pictures the site couldn't stamp are named, and edits that change nothing can be cleared
+- a time typed to the second lands on a file that has hundredths, a place is read back after it is written, and two edits of one picture are one write and one undo
+- renaming or merging a tag that is on pictures but in none of the site's lists keeps it on them
+- a change that is refused (Dev is on, a bad name, a folder already there) is refused before anything is written, for tags, an item's facts and name, New, and a staged picture's delete
+- a client gallery's send is taken up where it stopped, Stop cuts off a film's encode and a zip, and the panel no longer freezes while a zip is made; "Download all"'s zips are filled from the downloads just made
+- a delivery, a new entry and New's date use this machine's day, not the UTC day
+- a gallery photo gone from its folder whose hosted files were deleted no longer says it has a print file or an HDR Share download
+- a client gallery's details and layout no longer refuse each other's edits as changed outside
+- a lens for the smaller EF-M mount files under APS-C, and an extender under no focal length; a Timeline's long stay is found after shorter ones; a branch and a tag of one name are compared apart
+- the Pictures screens draw the cover star, group headings, long cell values, Discard and the folders list as designed
+- the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and counts a class as used only where code names one (a class value, a `classList` call, a selector), not because its name is a word in page text or in some other string; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
+- the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme
+- a Studio card carries its title and link once, and the link on the photo keeps what the framed one has; an album with no photos yet says so on its Timeline, and the tab counts only photos the timeline shows; a guide's tool links in the Build dock work from any page; a page with two maps no longer shares their shape ids; a new drawing with no group draws on the plain field instead of failing
+- a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
+- a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
+- an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
 
 ## [0.5.0] - 2026-12-25
 

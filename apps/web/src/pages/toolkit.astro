@@ -31,12 +31,18 @@ const kinds = groups.reduce((n, g) => n + g.cards.length, 0);
 const marks = groups.map(({ id, name }, i) => ({ id, label: name, at: i }));
 /** The page each "From my toolkit" link names: its path without the last slash. */
 const keyOf = (path: string): string => path.replace(/\/$/, "");
+/** The pages that used each piece of gear, by its card and name, read once. */
+const uses = new Map<string, string[]>();
+for (const u of gearUses)
+  for (const g of u.gear) {
+    const key = `${g.card}\n${g.name}`;
+    const pages = uses.get(key) ?? [];
+    if (!pages.includes(keyOf(u.path))) pages.push(keyOf(u.path));
+    uses.set(key, pages);
+  }
 /** The pages that used one piece of gear, as a toolkit link names them. */
 const usedBy = (card: string, name: string): string =>
-  gearUses
-    .filter((u) => u.gear.some((g) => g.card === card && g.name === name))
-    .map((u) => keyOf(u.path))
-    .join(" ");
+  (uses.get(`${card}\n${name}`) ?? []).join(" ");
 ---
 
 <Base>

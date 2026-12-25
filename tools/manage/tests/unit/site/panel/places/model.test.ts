@@ -45,7 +45,8 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
       files: ["/p/a.jpg", "/p/a.jpg.xmp"],
       lat: -54.8,
       lon: -68.3,
-      taken: "2024-12-24 10:00:00",
+      // With its hundredths, so a shift writes them back and the file's own are kept.
+      taken: "2024-12-24 10:00:00.50",
       zone: "-03:00",
     });
     expect(spotOf(pic("b.jpg", { lat: "", lon: 1 }))).not.toHaveProperty("lat");
@@ -64,7 +65,7 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
       "2024-12-24 10:00:00 -03:00",
     );
-    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00" })))).toBe(
+    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00.25" })))).toBe(
       "2024-12-24 10:00:00",
     );
     expect(timeText(spotOf(pic("a")))).toBe("No time");
@@ -146,6 +147,29 @@ describe("a time", { tags: ["smoke"] }, () => {
     ]);
     expect(timeSetEdits(at, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
     expect(timeSetEdits({ ...at, files: [] }, "2024-12-24 11:00:00")).toEqual([]);
+  });
+
+  test("a time of its own keeps hundredths it didn't change, and takes a zone off", () => {
+    const fine = spotOf(pic("a", { taken: "2024-12-24 10:00:00.25", zone: "-03:00" }));
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00.25")).toEqual([]);
+    expect(timeSetEdits(fine, "2024-12-24 10:00:01")[0]?.edit.set).toEqual({
+      taken: "2024-12-24 10:00:01",
+    });
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00", "")[0]?.edit).toEqual({
+      files: ["/p/a", "/p/a.xmp"],
+      clear: ["zone"],
+    });
+    // No zone to take off, and none given: nothing.
+    expect(timeSetEdits(bare, "2024-12-24 10:00:00", "")).toEqual([]);
+    // A shift and a zone that keeps the moment move the hundredths with the time.
+    expect(movedOf(fine, { kind: "shift", ms: 60_000 })).toEqual({
+      taken: "2024-12-24 10:01:00.25",
+    });
+    expect(movedOf(fine, { kind: "zone", zone: "+01:00", keep: "moment" })).toEqual({
+      taken: "2024-12-24 14:00:00.25",
+      zone: "+01:00",
+    });
   });
 
   test("shifted, or given a zone keeping the moment or the clock reading", () => {

@@ -100,7 +100,7 @@ export const spotOf = (picture: Picture): Spot => {
     ...(camera ? { camera } : {}),
     ...(cameraName ? { cameraName } : {}),
     ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}),
-    ...(stamp ? { taken: stamp.local.slice(0, 19) } : {}),
+    ...(stamp ? { taken: stamp.local } : {}),
     ...(zone ? { zone } : {}),
     ...(f.location ? { location: f.location } : {}),
     ...(f.town ? { town: f.town } : {}),
@@ -119,7 +119,7 @@ export const placeText = (s: Spot): string => {
 
 /** A picture's time in words: its clock reading and zone, or none. */
 export const timeText = (s: Spot): string =>
-  s.taken ? `${s.taken}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
+  s.taken ? `${s.taken.slice(0, 19)}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
 
 /** Whether a latitude and longitude are a place on Earth a camera could have been: not 0, 0. */
 const isPoint = (lat: number, lon: number): boolean =>
@@ -262,7 +262,9 @@ export const movedOf = (
       : zoneFor(op.zone, s.taken);
   if (!zone || zone === s.zone) return undefined;
   const taken =
-    op.keep === "moment" && s.zone ? localAt(instant(s.taken, s.zone), zone, false) : s.taken;
+    op.keep === "moment" && s.zone
+      ? localAt(instant(s.taken, s.zone), zone, s.taken.includes("."))
+      : s.taken;
   return { taken, zone };
 };
 
@@ -327,14 +329,29 @@ export const fillEdits = (spots: readonly Spot[], found: readonly Suggestion[]):
     ];
   });
 
-/** The edit that gives one picture a time and zone of its own, or none when they are as they are. */
+/**
+ * The edit that gives one picture a time and zone of its own, or none when they are as they are.
+ * A time typed to the second leaves the file's hundredths alone where the second is the same, and
+ * a zone of "" takes the picture's zone off.
+ */
 export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
   if (!reachable([s]).length) return [];
   const set: Record<string, string> = {};
-  if (taken !== s.taken) set["taken"] = taken;
+  const same = taken === s.taken || (!taken.includes(".") && taken === s.taken?.slice(0, 19));
+  if (!same) set["taken"] = taken;
   if (zone && zone !== s.zone) set["zone"] = zone;
-  return Object.keys(set).length
-    ? [{ title: TIME_FIELD_WORDS.set(s.name), edit: { ...targetOf(s), set } }]
+  const clear = zone === "" && s.zone ? (["zone"] as const) : [];
+  return Object.keys(set).length || clear.length
+    ? [
+        {
+          title: TIME_FIELD_WORDS.set(s.name),
+          edit: {
+            ...targetOf(s),
+            ...(Object.keys(set).length ? { set } : {}),
+            ...(clear.length ? { clear } : {}),
+          },
+        },
+      ]
     : [];
 };
 

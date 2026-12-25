@@ -15,9 +15,8 @@ import { albumMedia } from "../../src/app/albums/media.ts";
 import { readableRecords, readRecord } from "../../src/catalog/records.ts";
 import { Gazetteer } from "../../src/meta/places.ts";
 import { fileHash } from "../../src/sync/make/file.ts";
-import { hasGainMap } from "../../src/sync/make/image.ts";
 import { probe } from "../../src/sync/make/video.ts";
-import { isWide } from "../../src/sync/read.ts";
+import { headerReaders } from "../../src/sync/read.ts";
 import { planSync, sendSync } from "../../src/sync/send.ts";
 import { scratch } from "../helpers/media.ts";
 import { siteCopy } from "../helpers/site.ts";
@@ -79,14 +78,15 @@ describe("a big album", { tags: ["regression", "on_nightly"], timeout: 20 * 60_0
     tickAll(ANT, folder);
     // The readers as the app makes them, answering from the folder's cache.
     const caches = new Caches();
+    const header = headerReaders();
     const tool = new CachedExifTool(caches, "exiftool", 2);
     const scanner = {
       tool,
       places: new Gazetteer(tool),
       probe: (f: string) => caches.answer(f, "ffprobe", () => probe(f)),
       hash: (f: string) => caches.answer(f, "sha256", () => fileHash(f)),
-      hdr: (f: string) => caches.answer(f, "hdr", () => hasGainMap(f)),
-      wide: (f: string) => caches.answer(f, "wide", () => isWide(f)),
+      hdr: (f: string) => caches.answer(f, "hdr", () => header.hdr(f)),
+      wide: (f: string) => caches.answer(f, "wide", () => header.wide(f)),
       gallery: async () => undefined,
     };
     const open = async (): Promise<number> => {

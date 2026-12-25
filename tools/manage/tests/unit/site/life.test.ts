@@ -464,6 +464,12 @@ describe("new", { tags: ["sanity"] }, () => {
       date: "day",
     });
     expect(newForm(dir, "external", NOW)).toMatchObject({ asks: ["url"], date: "day" });
+    // The day is this machine's: an evening in Chicago is still that day, though UTC is on the next.
+    vi.stubEnv("TZ", "America/Chicago");
+    expect(newForm(dir, "software", new Date("2026-12-24T01:30:00Z")).starts).toEqual({
+      date: "2026-12-23",
+    });
+    vi.unstubAllEnvs();
     // A recipe is asked how many it serves, for its Cooklang, four to start; any day dates it.
     expect(newForm(dir, "recipe", NOW)).toMatchObject({
       kind: "recipe",

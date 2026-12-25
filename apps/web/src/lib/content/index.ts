@@ -19,7 +19,7 @@ import { reportByPage } from "./dev-issues";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecords } from "./pages";
 import { readGuides, type Guide } from "./guides";
 import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
-import { readExperiments } from "./experiments";
+import { readExperiments, withPictures } from "./experiments";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -143,7 +143,7 @@ export const recipes = withPhotos(
 );
 
 /** Every experiment, newest first (src/content/lab/experiments/). */
-export const experiments = readExperiments(CONTENT_DIR);
+export const experiments = withPictures(readExperiments(CONTENT_DIR), content);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = readGuides(

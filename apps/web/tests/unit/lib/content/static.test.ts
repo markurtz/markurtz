@@ -424,8 +424,8 @@ describe("draft picks", { tags: ["sanity"] }, () => {
   test("a row whose every pick is a draft keeps its kind and shows none", () => {
     const root = withDrafts(
       "studio/albums/eclipse-cruise-2026",
+      "studio/albums/antarctica",
       "studio/albums/egypt-2026",
-      "studio/albums/iceland-2025",
     );
     expect(new Map(picksOf(root)).get("studio")).toEqual([]);
   });

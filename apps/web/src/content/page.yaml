@@ -40,8 +40,8 @@ body:
   - text: A few of my favorite trips.
   - cards:
       - /studio/albums/eclipse-cruise-2026
+      - /studio/albums/antarctica
       - /studio/albums/egypt-2026
-      - /studio/albums/iceland-2025
     more: "[More albums](/studio)"
   - section: Written between projects
   - text: Posts on AI, building, cooking and travel.

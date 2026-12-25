@@ -98,7 +98,7 @@ const sourceOf = async (
     ]);
     return { input: frame };
   }
-  if (kind === "pdf") return { input: drawCover(file, dir) };
+  if (kind === "pdf") return { input: await drawCover(file, dir) };
   if (kind === "raw" || /\.hei[cf]$/i.test(file)) {
     const [row = {}] = await tool.json<Record<string, unknown>>(["-n", "-IFD0:Orientation", file]);
     const turn = TURN[Number(row["Orientation"])];

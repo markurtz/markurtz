@@ -246,6 +246,8 @@ export const sendFile = async (
   entry: RecordFile,
   /** The version its copies have now, when sent again by force: they get another. */
   over?: string,
+  /** Stops an encode or a conversion in flight when the run is stopped. */
+  signal?: AbortSignal,
 ): Promise<Made> => {
   const made = versionOf(u, entry);
   const version = over !== undefined && forcedFrom(over, made) ? againOf(over) : made;
@@ -253,7 +255,9 @@ export const sendFile = async (
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
   }
-  return withScratch("media-sync", (dir) => sendMade(tool, storage, key, u, entry, version, dir));
+  return withScratch("media-sync", (dir) =>
+    sendMade(tool, storage, key, u, entry, version, dir, signal),
+  );
 };
 
 /** Makes a film's, picture's or PDF's copies in a scratch folder and puts them on the host. */
@@ -265,9 +269,10 @@ const sendMade = async (
   entry: RecordFile,
   version: string,
   dir: string,
+  signal: AbortSignal | undefined,
 ): Promise<Made> => {
   if (u.kind === "video") {
-    const film = await makeFilm(u.file, u.probe as Probe, dir);
+    const film = await makeFilm(u.file, u.probe as Probe, dir, signal);
     await writeCopies(
       tool,
       u.file,
@@ -294,13 +299,13 @@ const sendMade = async (
       recordedFacts(u, entry),
       dir,
       publishedMore(entry),
-      { hdr: u.hdr === true, wide: u.wide === true },
+      { hdr: u.hdr === true, wide: u.wide === true, signal },
     );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
   await storage.put(downloadFile(key, version, u.name), { path: u.file }, "application/pdf");
-  const cover = await makeCover(u.file, dir);
+  const cover = await makeCover(u.file, dir, signal);
   await putWidths(storage, key, version, cover);
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
@@ -908,9 +913,16 @@ const sendItem = async (
         listedOnly(entryFor(u, s.n, made, s.before, mode, item.kind), lists, s.before);
       // Forced over the same pixels, its copies take another version, so caches fetch them anew.
       const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
-      await save(
-        entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)),
+      const made = await sendFile(
+        tool,
+        storage,
+        fileKey(path, s.n),
+        u,
+        entry({ version: "" }),
+        over,
+        job.signal,
       );
+      await save(entry(made));
       went += 1;
       step(u.name);
     });
@@ -984,7 +996,7 @@ export const sendSync = async (
     );
   job.begin?.();
   return withExifTool(async (tool) => {
-    // Stop cuts off an upload in flight, not only the next.
+    // Stop cuts off an upload, an encode or a zip in flight, not only the next.
     const storage = stoppable(storageFromEnv(), job.signal);
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {

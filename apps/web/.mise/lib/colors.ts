@@ -5,10 +5,12 @@
  * The color check: every color in the site comes from
  * `packages/tokens/tokens.json`. The site's lint runs it: `node .mise/lib/colors.ts`, from apps/web/.
  *
- * - In CSS (stylesheets, and `<style>` blocks in Astro and SVG files) there is no color literal at
- *   all outside the generated token files: every color is a `var()`, or a `color-mix()` of one.
- * - Everywhere else (scripts, markup, SVG attributes, the webmanifest, YAML) a hex or `rgb()`
- *   color must equal a palette token. A color with transparency is mixed from a token instead.
+ * - In CSS (stylesheets, and `<style>` blocks in Astro files) there is no color literal at all
+ *   outside the generated token files: every color is a `var()`, or a `color-mix()` of one. A
+ *   color inside a data URI (`%23…`) counts, and so does one in a custom property.
+ * - Everywhere else (scripts, markup, SVG files with their `<style>` blocks, the webmanifest,
+ *   YAML) a hex or `rgb()` color must equal a palette token: a picture file can't read the page's
+ *   variables. A color with transparency is mixed from a token instead.
  * - Named colors are flagged in CSS and SVG, except `transparent` and `currentColor`.
  *
  * It prints `file:line: value: reason` for each problem and exits 1 when there is one.
@@ -39,16 +41,19 @@ const KINDS = /\.(css|astro|[cm]?[jt]s|svg|webmanifest|ya?ml)$/;
 const HEX_LONG = /(?<![\w&])#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![\w-])/gi;
 const HEX_ANY = /(?<![\w&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi;
 /** Functional colors with literal channels (`rgb(${…})` or `rgb(mix(…))` is computed, so it's skipped). */
-const FUNCTIONAL = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\((?=\s*[\d.])[^)]*\)/gi;
+const FUNCTIONAL =
+  /\b(?:(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\((?=\s*[\d.])|color\((?=\s*[a-z][\w-]*\s+[\d.]))[^)]*\)/gi;
+/** Hex colors inside a data URI, where the `#` is written `%23`. */
+const HEX_ENCODED = /%23(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/gi;
 /** CSS named colors that are a color (`transparent` and `currentColor` aren't). */
 const NAMED = new Set(
   "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split(
     " ",
   ),
 );
-/** Properties whose value is (or holds) a color, for the named-color rule. */
+/** Properties whose value is (or holds) a color, for the named-color rule: custom ones too. */
 const COLOR_PROPERTY =
-  /(?:^|[\s;{])(?:color|background(?:-color)?|border(?:-[a-z]+)*-color|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline(?:-color)?|fill|stroke|stop-color|flood-color|lighting-color|caret-color|accent-color|column-rule(?:-color)?|text-decoration(?:-color)?|text-emphasis-color|box-shadow|text-shadow|scrollbar-color|-webkit-text-fill-color)\s*:\s*([^;}]*)/gi;
+  /(?:^|[\s;{])(?:--[\w-]+|color|background(?:-color|-image)?|border(?:-[a-z]+)*-color|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline(?:-color)?|fill|stroke|stop-color|flood-color|lighting-color|caret-color|accent-color|column-rule(?:-color)?|text-decoration(?:-color)?|text-emphasis-color|box-shadow|text-shadow|scrollbar-color|-webkit-text-fill-color)\s*:\s*([^;}]*)/gi;
 /** SVG presentation attributes that take a color. */
 const COLOR_ATTRIBUTE = /\b(?:fill|stroke|stop-color|flood-color|lighting-color|color)="([^"]*)"/gi;
 
@@ -103,9 +108,10 @@ const MARKUP_COMMENT = /<!--[\s\S]*?-->/g;
 /** The parts of a file that are CSS, with everything else blanked. */
 const cssParts = (file: string, text: string): string => {
   if (file.endsWith(".css")) return text;
-  if (!file.endsWith(".astro")) return "";
+  if (!/\.(astro|svg)$/.test(file)) return "";
   let css = text.replace(/[^\n]/g, " ");
-  for (const m of text.matchAll(/(<style[^>]*>)([\s\S]*?)<\/style>/g)) {
+  // A `<style>` inside a comment isn't one.
+  for (const m of blank(text, MARKUP_COMMENT).matchAll(/(<style[^>]*>)([\s\S]*?)<\/style>/g)) {
     const start = m.index + (m[1] as string).length;
     const body = m[2] as string;
     css = css.slice(0, start) + body + css.slice(start + body.length);
@@ -137,11 +143,13 @@ export const checkFile = (file: string, text: string, tokens: Set<string>): Prob
     ),
     /\.(css|svg|webmanifest|ya?ml)$/.test(file) ? /$^/ : LINE_COMMENT,
   );
-  const inCss = (index: number): boolean => css[index] !== undefined && css[index] !== " ";
+  // An SVG file's styles keep token literals, so only the named-color rule reads them as CSS.
+  const strict = file.endsWith(".svg") ? "" : css;
+  const inCss = (index: number): boolean => strict[index] !== undefined && strict[index] !== " ";
 
   // CSS: no literals at all.
-  for (const pattern of [HEX_ANY, FUNCTIONAL])
-    for (const m of css.matchAll(pattern))
+  for (const pattern of [HEX_ANY, HEX_ENCODED, FUNCTIONAL])
+    for (const m of strict.matchAll(pattern))
       add(m.index, m[0], "a color literal in CSS: use var(--palette-…), or color-mix() of one");
   for (const m of css.matchAll(COLOR_PROPERTY)) {
     const value = m[1] as string;
@@ -160,6 +168,11 @@ export const checkFile = (file: string, text: string, tokens: Set<string>): Prob
       add(m.index, m[0], "not a token color: add it to packages/tokens/tokens.json or use one");
     else if (alpha < 1)
       add(m.index, m[0], "a token with transparency: mix it from the token instead");
+  }
+  for (const m of rest.matchAll(HEX_ENCODED)) {
+    if (inCss(m.index)) continue;
+    if (!tokens.has(parseHex(`#${m[0].slice(3)}`).hex))
+      add(m.index, m[0], "not a token color: add it to packages/tokens/tokens.json or use one");
   }
   for (const m of rest.matchAll(FUNCTIONAL)) {
     if (inCss(m.index)) continue;

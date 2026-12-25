@@ -505,9 +505,10 @@ export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
     for (const o of [...there, ...here]) at.set(o.key, Math.max(at.get(o.key) ?? o.at, o.at));
     return [...at.keys()].toSorted().map((key) => ({ key, at: at.get(key) as number }));
   },
+  // The host first: where it refuses, the staged copy stays too.
   delete: async (key) => {
-    await staged.delete(key);
     await host.delete(key);
+    await staged.delete(key);
   },
   url: (key) => host.url(key),
 });

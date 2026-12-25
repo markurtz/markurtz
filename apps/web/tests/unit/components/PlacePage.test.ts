@@ -42,4 +42,14 @@ describe("PlacePage", { tags: ["sanity"] }, () => {
       new RegExp(`${yt.slug}/$`),
     );
   });
+
+  test("a photo the album no longer lists links to the album, not to its first photo", async () => {
+    const album = italy.places.flatMap((p) => p.albums)[0] as Work;
+    const stray = content.media.images.find((i) => !album.photos.includes(i.key))?.key as string;
+    const place = { ...rome, photos: { [album.slug]: [stray] } };
+    const root = await mountSample("PlacePage.astro", { place });
+    const a = root.querySelector(".place-photos a") as HTMLAnchorElement;
+    expect(a.getAttribute("href")).toMatch(new RegExp(`studio/albums/${album.slug}/$`));
+    expect(a.getAttribute("aria-label")).toBe(album.title);
+  });
 });

@@ -2,18 +2,45 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Your galleries, on Studio: a card for each client gallery saved on this browser, newest three
- * first with Show all for the rest, each with Forget. The page holds nothing private; the cards are
- * drawn here from local storage, and their covers come from the client server, as on the gallery
- * itself. The theme script has already held their space (`data-galleries` on the root).
+ * Your client galleries, first on Studio: a card for each client gallery saved on this browser,
+ * newest three first with Show all for the rest, each marked as a client gallery and each with
+ * Forget; the line under the heading forgets them all. The page holds nothing private; the cards
+ * are drawn here from local storage, and their covers come from the client server, as on the
+ * gallery itself. The theme script has already held their space (`data-galleries` on the root).
+ * A gallery whose link has expired or was revoked leaves the block: each link is asked about each
+ * time the page loads, in a way that opens nothing (no visit is noted for it).
  *
  * @module
  */
 
 import { $, $$ } from "./dom";
 import { shortDay } from "../lib/dates";
-import { API } from "./clients/session";
+import { API, linkAlive } from "./clients/session";
 import { forget, loadSaved, type Saved } from "./clients/store";
+
+/** Whether a saved link still opens its gallery. An answer that isn't a plain no counts as yes. */
+const stillOpens = async (s: Saved): Promise<boolean> => {
+  try {
+    return await linkAlive(s.token);
+  } catch {
+    // No answer, too many tries, or a server that can't say: nothing is known, so the gallery stays.
+    return true;
+  }
+};
+
+/**
+ * Forgets the galleries whose links no longer open.
+ *
+ * @param opens Asks about one link.
+ * @returns Whether any was forgotten.
+ */
+const dropExpired = async (opens: (s: Saved) => Promise<boolean>): Promise<boolean> => {
+  const gone = (
+    await Promise.all(loadSaved().map(async (s) => ((await opens(s)) ? undefined : s.gallery)))
+  ).filter((gallery) => gallery !== undefined);
+  for (const gallery of gone) forget(gallery);
+  return gone.length > 0;
+};
 
 /** How many cards show before Show all. */
 const FIRST = 3;
@@ -42,8 +69,16 @@ const card = (tpl: HTMLTemplateElement, box: HTMLElement, s: Saved): HTMLElement
   return li;
 };
 
-/** Draws Your galleries, or the one line for clients when nothing is saved. */
-export const initSavedGalleries = (): void => {
+/**
+ * Draws Your client galleries, or the one line for clients when nothing is saved.
+ *
+ * @param opens Asks whether a saved link still opens its gallery (the client server, or a
+ *   stand-in in tests).
+ * @returns Done once the expired galleries have been dropped.
+ */
+export const initSavedGalleries = async (
+  opens: (s: Saved) => Promise<boolean> = stillOpens,
+): Promise<void> => {
   const box = $("[data-saved-gals]");
   const list = $("[data-saved-list]");
   const tpl = $<HTMLTemplateElement>("[data-saved-card]");
@@ -65,12 +100,25 @@ export const initSavedGalleries = (): void => {
     draw();
     $$<HTMLElement>("li", list)[FIRST]?.querySelector("a")?.focus();
   });
+  /** After a Forget took its own button away, the keyboard goes on from what is left. */
+  const refocus = (at: number): void => {
+    const links = $$<HTMLElement>(".gc-title a", list);
+    (links[Math.min(at, links.length - 1)] ?? $("[data-saved-none]"))?.focus();
+  };
   list.addEventListener("click", (e) => {
     const button = (e.target as Element).closest("[data-forget]");
     const li = button?.closest<HTMLElement>("[data-gallery]");
     if (!li) return;
+    const at = $$("[data-gallery]", list).indexOf(li);
     forget(li.dataset["gallery"] as string);
     draw();
+    refocus(at);
+  });
+  $("[data-forget-all]", box)?.addEventListener("click", () => {
+    for (const s of loadSaved()) forget(s.gallery);
+    draw();
+    refocus(0);
   });
   draw();
+  if (await dropExpired(opens)) draw();
 };

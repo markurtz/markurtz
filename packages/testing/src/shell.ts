@@ -20,6 +20,8 @@ export interface Fake {
   readonly codeFor?: Readonly<Record<string, number>>;
   readonly write?: readonly [string, string];
   readonly kill?: "TERM" | "KILL";
+  /** Variables it logs after its arguments, as ` NAME=value`, when they are set. */
+  readonly logs?: readonly string[];
 }
 
 /** What a run of the task printed, and how it exited. */
@@ -48,7 +50,10 @@ const writeFake = (dir: string, name: string, fake: Fake): void => {
     `bin/${name}`,
     [
       "#!/bin/bash",
-      `printf '%s\\n' "$*" >> ${quoted(join(dir, `${name}.log`))}`,
+      `printf '%s\\n' "$*${(fake.logs ?? [])
+        .filter((variable) => /^\w+$/.test(variable))
+        .map((variable) => `\${${variable}:+ ${variable}=$${variable}}`)
+        .join("")}" >> ${quoted(join(dir, `${name}.log`))}`,
       ...(fake.write
         ? [
             `mkdir -p "$(dirname ${quoted(fake.write[0])})"`,

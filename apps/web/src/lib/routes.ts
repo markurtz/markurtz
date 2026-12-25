@@ -129,6 +129,7 @@ export const routes: readonly PageMeta[] = [
     title: e.title,
     description: e.summary ?? e.question,
     current: "lab/projects/",
+    image: e.image ?? "",
   })),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),

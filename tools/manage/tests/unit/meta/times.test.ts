@@ -40,6 +40,8 @@ describe("times", { tags: ["sanity"] }, () => {
   test("zones", () => {
     expect(normalZone("+03:61")).toBeUndefined();
     expect(normalZone("3")).toBeUndefined();
+    // A true minus, as the panel shows a zone, pastes back as one.
+    expect(normalZone("\u221203:00")).toBe("-03:00");
     expect(zoneMinutes("-03:30")).toBe(-210);
     expect(zoneMinutes("+05:45")).toBe(345);
     expect(zoneOf(-210)).toBe("-03:30");

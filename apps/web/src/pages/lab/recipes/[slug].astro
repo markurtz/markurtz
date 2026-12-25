@@ -23,6 +23,7 @@ import ToolkitCard from "../../../components/ToolkitCard.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
+import { relatedTo } from "../../../lib/related";
 import { fill } from "../../../lib/cards";
 import {
   labels,
@@ -52,7 +53,8 @@ const t = useTranslations();
 const copy = pageCopy("recipes");
 const s = copy.strings ?? {};
 const photo = hasRecipePhoto(r) ? r.image : undefined;
-const related = recipes.filter((o) => o.slug !== r.slug).slice(0, 3);
+// The recipes that go with this one: a shared tag first, then its course.
+const related = relatedTo(r, recipes, [(o) => o.tags, (o) => [o.course]]);
 /** The drawing each related recipe without a photo shows, as the recipes list picks them. */
 const relatedArt = recipeArt(recipes, labels.recipes.course, labels.recipes.group);
 /** The recipe as Cook carries it; its grams in a cup cover each swap's ingredient too. */

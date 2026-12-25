@@ -298,7 +298,8 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
       ]);
       expect(cook.steps[0]?.tools?.[0]).toMatchObject({
         name: "Ryobi table saw",
-        href: expect.stringContaining("toolkit/"),
+        // From the site's root: the dock shows it on pages at any depth.
+        href: expect.stringMatching(/^toolkit\/\?for=lab\/projects\/[\w-]+#/),
       });
       expect(doc.querySelector("[data-dock='cook']")).not.toBeNull();
     });

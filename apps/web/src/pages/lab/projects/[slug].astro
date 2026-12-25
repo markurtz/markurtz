@@ -32,6 +32,7 @@ import PageToolbar from "../../../components/PageToolbar.astro";
 import Section from "../../../components/Section.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
+import { relatedTo } from "../../../lib/related";
 import { fill, projectField } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
 import { guideCook } from "../../../lib/cook-data";
@@ -122,7 +123,11 @@ const cook =
       const { src, srcset, width, height } = imgAttrs(ctx, key);
       return { src, srcset, width, height, alt: unmark(imageByKey(key).alt ?? "") };
     },
-    toolHref,
+    // From the site's root, not from this page: the dock keeps it and shows it on any page.
+    (name) => {
+      const g = gearNamed(name);
+      return g && toolkitHref({ href: (to) => to }, path, g.id);
+    },
   );
 /** Its page document: how its top opens, and how its story lays out. */
 const layout = pageLayout(record);
@@ -136,9 +141,8 @@ const tabs = [
   ...(story ? [{ id: "story", label: t("lab.tab.story"), icon: "image" as const }] : []),
   ...(guide ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" as const }] : []),
 ];
-const related = labProjects()
-  .filter((o) => o.slug !== w.slug)
-  .slice(0, 3);
+// The projects that go with this one: a shared tag first, then its type.
+const related = relatedTo(w, labProjects(), [(o) => o.tags, (o) => [o.type]]);
 ---
 
 <Base>

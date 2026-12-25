@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   ask,
   isToken,
+  linkAlive,
   openSession,
   photoUrl,
   type Session,
@@ -39,6 +40,23 @@ describe("a session", { tags: ["sanity"] }, () => {
     await expect(openSession("a.b")).rejects.toThrow("session: 429");
     answer(new Response(null, { status: 500 }));
     await expect(openSession("a.b")).rejects.toThrow("session: 500");
+  });
+
+  test("a link is alive on a yes, gone on a plain no, and unknown on anything else", async () => {
+    const fetch = answer(new Response(null, { status: 204 }));
+    expect(await linkAlive("a.b")).toBe(true);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/clients\/api\/alive$/);
+    // Asking opens nothing: a GET that sends no cookie.
+    expect(init.method).toBeUndefined();
+    expect(init.credentials).toBe("omit");
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer a.b");
+    answer(new Response(null, { status: 403 }));
+    expect(await linkAlive("a.b")).toBe(false);
+    answer(new Response(null, { status: 404 }));
+    await expect(linkAlive("a.b")).rejects.toThrow("alive: 404");
+    answer(new Response(null, { status: 429 }));
+    await expect(linkAlive("a.b")).rejects.toThrow("alive: 429");
   });
 
   test("a request with no answer gives nothing instead of throwing", async () => {
