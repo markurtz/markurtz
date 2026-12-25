@@ -503,6 +503,11 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       what: ["penguin", "seal"],
       scene: ["Wildlife"],
     });
+    // A tag the list has in another case is no second entry, and is written as the list has it.
+    expect(acceptTag("what|Seal")).toBe(false);
+    expect(
+      listedTags({ what: ["SEAL", "seal", "whale"] }, { who: [], what: ["seal"], scene: [] }),
+    ).toEqual({ what: ["seal"] });
     expect(() => acceptTag("seal")).toThrow("is not a tag");
     expect(() => acceptTag("what|a||b")).toThrow("is not a tag");
     // Over a file that can't be read there is nothing a file had: only listed tags are written.

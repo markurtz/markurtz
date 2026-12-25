@@ -534,7 +534,7 @@ export const fillFile = async (
   kind: MediaRecord["kind"],
   f: RecordFile,
   storage: Storage,
-  places: Pick<Gazetteer, "named">,
+  places: Pick<Gazetteer, "pinOf">,
 ): Promise<{ file: RecordFile; added: string[] }> => {
   const added: string[] = [];
   let file = f;
@@ -552,10 +552,16 @@ export const fillFile = async (
     }
   }
   const place = f.place;
-  if (place?.town !== undefined && place.pin === undefined) {
-    const town = await places.named(place.code ? `${place.town},${place.code}` : place.town);
-    if (town?.at) {
-      file = { ...file, place: { ...place, pin: [town.at.lat, town.at.lon] } };
+  // The pin a sync would give it: its named place's, else its town's.
+  if (place && (place.town ?? place.name) !== undefined && place.pin === undefined) {
+    const at = await places.pinOf({
+      location: place.name,
+      town: place.town,
+      country: place.country,
+      countryCode: place.code,
+    });
+    if (at) {
+      file = { ...file, place: { ...place, pin: [at.lat, at.lon] } };
       added.push("pin");
     }
   }

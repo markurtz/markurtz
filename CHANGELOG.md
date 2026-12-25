@@ -217,6 +217,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a new album or gallery and an album delete look again at what is on the site when they run, so one made in another window since the preview is not written over; a write is filed under the nearest folder by where each folder really is, a short link to a deep folder included
 - place names looked up in the last second before the Site manager stops are written as it stops, with the credits they cost; a search for nothing asks nothing, a search with another limit is its own question, only the newest searches are kept, and a lookup that waits its turn is handed the place of the one that ends
 - a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
+- a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
 
 ## [0.5.0] - 2026-12-25
 

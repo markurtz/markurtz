@@ -626,7 +626,7 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
   test("one file's details", async () => {
     const storage = localStorage(scratch());
-    const nowhere = { named: async () => undefined };
+    const nowhere = { pinOf: async () => undefined };
     const film = {
       n: 1,
       kind: "video",
@@ -652,5 +652,24 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       nowhere,
     );
     expect(pinned.added).toEqual([]);
+    // A named place with no town is pinned as a sync pins it.
+    const asked: unknown[] = [];
+    const harbor = await fillFile(
+      "p",
+      "album",
+      { ...film, place: { name: "Neko Harbor", code: "AQ" }, license: "x" },
+      storage,
+      {
+        pinOf: async (facts) => {
+          asked.push(facts);
+          return { lat: -64.84, lon: -62.53 };
+        },
+      },
+    );
+    expect(harbor.added).toEqual(["pin"]);
+    expect(harbor.file.place).toEqual({ name: "Neko Harbor", code: "AQ", pin: [-64.84, -62.53] });
+    expect(asked).toEqual([
+      { location: "Neko Harbor", town: undefined, country: undefined, countryCode: "AQ" },
+    ]);
   });
 });
