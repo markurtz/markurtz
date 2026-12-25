@@ -328,3 +328,18 @@ export const makeShare = async (
   const made = (await res.json()) as { id: string; url: string; download: boolean };
   return { id: made.id, token: made.url.slice("/s/".length), download: made.download };
 };
+
+/** The one refusal every bad request gets. */
+export const REFUSAL = { status: 403, body: { error: "This link no longer works." } };
+
+/** An answer as its status and JSON body, to hold against the one refusal. */
+export const refusal = async (
+  res: Response | Promise<Response>,
+): Promise<{ status: number; body: unknown }> => {
+  const r = await res;
+  return { status: r.status, body: await r.json() };
+};
+
+/** The arguments of a call for one size of a photo, with a token when one is given. */
+export const photo = (id: string, p: string, size: string, token?: string) =>
+  [`/clients/api/t/${id}/photo/${p}/${size}`, token === undefined ? {} : { token }] as const;

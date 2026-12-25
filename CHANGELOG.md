@@ -24,6 +24,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - three design tokens nothing used are gone: the `h4` text size, the largest space (`--space-9`) and the in-out easing
 - the nightly check of the live domains runs in Vitest with plain requests; infra no longer needs Playwright
 - infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
+- the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 
 ### Fixed
 
