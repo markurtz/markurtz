@@ -4,6 +4,7 @@
 // The stylesheets in a real browser: printing in dark mode prints dark text on white and leaves out
 // the timeline rows and jump bar; the More menu shows keyboard focus and a hover in both themes;
 // and an article's code blocks and tables stay inside the text column.
+import type { Page } from "@playwright/test";
 import { THEMES, expect, test } from "../helpers/e2e";
 
 /** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
@@ -108,6 +109,34 @@ const contrast = (a: string, b: string): number => {
   const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
 };
+
+/** The filter the first element a selector finds is drawn through. */
+const filterOf = (page: Page, selector: string): Promise<string> =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((img) => getComputedStyle(img).filter);
+
+test.describe("still drawings, for a visitor who asks for less motion", { tag: "@sanity" }, () => {
+  const TURNED = "invert(1) hue-rotate(180deg)";
+
+  for (const [scheme, top, card] of [
+    ["dark", TURNED, "none"],
+    ["light", "none", TURNED],
+  ] as const)
+    test(`in the ${scheme} theme the ink of a page top's, an edge's and a card's still shows`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await page.goto("./lab/projects/");
+      // Drawn in black, a page top's still turns over on the dark page; a card's, drawn near
+      // white for its navy plate, turns over on the light theme's white card.
+      expect(await filterOf(page, ".ph-art.page-art > img")).toBe(top);
+      expect(await filterOf(page, "[data-list] .art.page-art[data-page-art] > img")).toBe(card);
+      await page.goto("./404.html");
+      expect(await filterOf(page, ".edge-art.page-art > img")).toBe(top);
+    });
+});
 
 test.describe("small text on a fill", { tag: "@sanity" }, () => {
   for (const theme of THEMES)
