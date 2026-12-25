@@ -36,6 +36,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `PUBLIC_MEDIA_BASE` in a local `.env` file moves download links (PDFs, slides, plans) to that host as it does photos: the site reads the media host in one place
 - the client portal and shared links allow no YouTube frames or thumbnails in their security policy, the embed pages' policy has no stray spaces, and the private pages are listed once for the search, the policies and the sitemap
 - the footer's license line finds a page's photos and films by the media contract's own file names, so a change to the names can't quietly drop "photos" from it
+- the list of what the site's content is made of is written once, for the build and for the tools that read the files, with a test that both give the same content; a photo's page no longer works out every album's tags again
 - the site's unit tests stop on a content problem as a build does, where they held it for a page as the dev server does; the dev server is told apart in one place
 - the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and counts a class as used only where code names one (a class value, a `classList` call, a selector), not because its name is a word in page text or in some other string; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
 - the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme

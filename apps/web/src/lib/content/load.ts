@@ -14,6 +14,7 @@ import { siteConfig, type Profile } from "../../site.config.ts";
 import { useTranslations } from "../../i18n/utils.ts";
 import type {
   Accessibility,
+  AlbumPage,
   DocumentCollection,
   Download,
   Film,
@@ -23,10 +24,12 @@ import type {
   MediaRecord,
   Paper,
   ExternalPost,
+  HostedPage,
   HostedPost,
   Post,
   PostIn,
   Project,
+  ProjectPage,
   ProjectRecord,
   RecordCollection,
   Repo,
@@ -41,11 +44,19 @@ import type {
 } from "./schema.ts";
 import { unreleased } from "@markurtz/media-contract/tags";
 import { siteOrder } from "@markurtz/content/dates";
-import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
+import { DOCUMENTS, RECORDS, TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
 import { builtOf } from "../entries.ts";
-import { layoutIssues, type PageOf } from "./pages.ts";
+import {
+  albumRecords,
+  hostedPost,
+  layoutIssues,
+  PAGE_DIRS,
+  pagesOf,
+  projectRecords,
+  type PageOf,
+} from "./pages.ts";
 import {
   fileKey,
   coverFile,
@@ -56,7 +67,7 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { downloadFile } from "@markurtz/media-contract/files";
-import { DRAFTS_SHOWN } from "./drafts.ts";
+import { DRAFTS_SHOWN, draftPaths } from "./drafts.ts";
 import { MEDIA_BASE } from "../env.ts";
 
 /** One record and the id its file gives it. */
@@ -180,6 +191,67 @@ export const POSTS_DIR = "posts";
 
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
+
+/** The record collections that are one record a file: all but the two built from pages. */
+export type PlainCollection = Exclude<RecordCollection, "projects" | "studio">;
+export const PLAIN: readonly PlainCollection[] = RECORDS.filter(
+  (name): name is PlainCollection => name !== "projects" && name !== "studio",
+);
+
+/**
+ * What a reader of the content hands over, before it is put together: Astro's collections in a
+ * build, the files themselves outside one (the README's blocks, the Site manager, the tests).
+ */
+export interface Sources {
+  /** One record collection's entries, as its files hold them. */
+  readonly records: (name: PlainCollection) => readonly Entry<unknown>[];
+  /** One single-document collection's document. */
+  readonly document: (name: DocumentCollection) => unknown;
+  /** The album, project and hosted post pages, each by its folder. */
+  readonly albums: readonly Entry<AlbumPage>[];
+  readonly projects: readonly Entry<ProjectPage>[];
+  readonly hosted: readonly Entry<HostedPage>[];
+  /** Each item's media record, by its page path. */
+  readonly media: readonly Entry<MediaRecord>[];
+  /** The content folder, for the drafts a build leaves out. */
+  readonly root: string;
+}
+
+/**
+ * Every collection, from whichever reader read it. This is the one list of what the site's
+ * content is made of: a build and the tools outside it differ only in the reader they pass.
+ *
+ * @param from The reader's entries.
+ */
+export const collectionsOf = (from: Sources): Collections => {
+  const records = Object.fromEntries(
+    RECORDS.map((name) => [
+      name,
+      name === "projects"
+        ? projectRecords(from.projects)
+        : name === "studio"
+          ? albumRecords(from.albums)
+          : name === "posts"
+            ? mergePosts(
+                from.records(name) as Entry<ExternalPost>[],
+                from.hosted.map(({ id, data }) => ({ id, data: hostedPost(data) })),
+              )
+            : from.records(name),
+    ]),
+  );
+  const documents = Object.fromEntries(DOCUMENTS.map((name) => [name, from.document(name)]));
+  return {
+    ...(records as unknown as Pick<Collections, RecordCollection>),
+    ...(documents as Pick<Collections, DocumentCollection>),
+    media: from.media,
+    pages: [
+      ...pagesOf(PAGE_DIRS.albums, from.albums),
+      ...pagesOf(PAGE_DIRS.projects, from.projects),
+      ...pagesOf(PAGE_DIRS.posts, from.hosted),
+    ],
+    drafts: draftPaths(from.root),
+  };
+};
 
 /**
  * The external and hosted posts as one list, newest first (by file name within a date), each with
