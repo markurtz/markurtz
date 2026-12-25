@@ -20,6 +20,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
 - `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
