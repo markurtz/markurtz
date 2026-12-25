@@ -4,7 +4,7 @@
 // A page's timeline with its toolbar: each change lays the page out again with compose(), moving
 // the build's own cells into their rows; filters thin the rows, the count and the map's places,
 // A to Z is one flat grid, and Sort leaves while the map shows.
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { componentOf, SAMPLES } from "../../helpers/components";
 import { renderComponent } from "../../helpers/render";
 import { buildRecord } from "../../helpers/builders";
@@ -16,11 +16,16 @@ import {
   withSampleMedia,
 } from "../../helpers/page-sample";
 import { initPageTimeline, initPageTimelines } from "../../../src/scripts/page-timeline";
+import { MAP_REDRAW } from "../../../src/scripts/map";
 import type { ToolbarState } from "../../../src/scripts/toolbar";
 
 const PLACES = { "Ushuaia, Argentina": [1, 2], "Port Lockroy, Antarctica": [3, 4, 5] };
 
-const mountPanel = async (map = true, record = SAMPLE_RECORD): Promise<HTMLElement> => {
+const mountPanel = async (
+  map = true,
+  record = SAMPLE_RECORD,
+  layout = SAMPLE_LAYOUT,
+): Promise<HTMLElement> => {
   withSampleMedia();
   const toolbar = await renderComponent(await componentOf("PageToolbar.astro"), {
     ...SAMPLES["PageToolbar.astro"]?.props,
@@ -38,12 +43,12 @@ const mountPanel = async (map = true, record = SAMPLE_RECORD): Promise<HTMLEleme
   const timeline = await renderComponent(await componentOf("PageTimeline.astro"), {
     path: SAMPLE_PATH,
     record,
-    layout: SAMPLE_LAYOUT,
+    layout,
     caption: "Sample trip",
     toolbar: { places: PLACES },
   });
   const mapPanel = map
-    ? `<section data-panel="map" hidden><svg><g class="smap-pin" data-label="Ushuaia, Argentina"></g><g class="smap-pin" data-label="Port Lockroy, Antarctica"></g></svg><ul><li data-label="Ushuaia, Argentina">Ushuaia</li><li data-label="Port Lockroy, Antarctica">Port Lockroy</li></ul></section>`
+    ? `<section data-panel="map" hidden><figure data-map><svg><g class="smap-pin" data-label="Ushuaia, Argentina"></g><g class="smap-pin" data-label="Port Lockroy, Antarctica"></g></svg></figure><ul><li data-label="Ushuaia, Argentina">Ushuaia</li><li data-label="Port Lockroy, Antarctica">Port Lockroy</li></ul></section>`
     : "";
   document.body.innerHTML = `<div data-page-panels>${toolbar}<section>${timeline}</section>${mapPanel}</div>`;
   return document.body;
@@ -119,6 +124,47 @@ describe("page timeline", { tags: ["sanity"] }, () => {
     expect(
       [...document.querySelectorAll<HTMLElement>("li[data-label]")].map((l) => l.hidden),
     ).toEqual([false, true]);
+  });
+
+  test("a filter asks the page's map to group its pins again", () => {
+    const asked = vi.fn<() => void>();
+    q("[data-map]").addEventListener(MAP_REDRAW, asked);
+    q<HTMLButtonElement>('.chip[data-v="Ushuaia"]').click();
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
+  test("a cell takes the width its row gives it, whatever it was drawn at", () => {
+    const cell = q('[data-cell="i:3"]');
+    const built = cell.className;
+    const other = built.includes("pg-3") ? "pg-1" : "pg-3";
+    cell.className = built.replace(/pg-[1-3]/, other);
+    // The build's own order gives the build's own widths, and leaves the cell's other classes.
+    layOut(state());
+    expect(cell.className).toBe(built);
+  });
+
+  test("each new jump line is watched for the part on screen", () => {
+    const watched: string[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe(el: Element): void {
+          watched.push(el.id);
+        }
+        disconnect(): void {}
+      },
+    );
+    layOut(state({ sort: "newest" }));
+    expect(watched).toEqual(["kayaking", "day-1"]);
+    vi.unstubAllGlobals();
+  });
+
+  test("a written page, whose rows have no rail label, lays out without one", async () => {
+    await mountPanel(false, SAMPLE_RECORD, { ...SAMPLE_LAYOUT, flow: "written" });
+    expect(document.querySelector(".ptl h2.rail-y")).toBeNull();
+    const again = initPageTimeline(q("[data-page-timeline]"));
+    expect(() => again(state({ sort: "newest" }))).not.toThrow();
+    expect(rows().flat()).toContain("i:1");
   });
 
   test("a search with no match shows the no-match line; clearing brings every photo back", () => {

@@ -189,10 +189,9 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     // No Downloads tab: one Download button in its top, beside Share.
     expect(doc.querySelector("[data-tab]")).toBeNull();
     const box = doc.querySelector(".dv-text [data-download]") as HTMLElement;
-    expect(
-      box.nextElementSibling?.matches("[data-share]") ??
-        box.parentElement?.querySelector("[data-share]"),
-    ).toBeTruthy();
+    // What Download all reads out comes after its menu, then Share.
+    expect(box.nextElementSibling?.matches("[data-dl-live]")).toBe(true);
+    expect(box.nextElementSibling?.nextElementSibling?.matches("[data-share]")).toBe(true);
     expect(box.querySelector("summary")?.textContent?.trim()).toBe(t("lab.download"));
     expect(box.querySelector("[data-dl-all]")?.textContent?.trim()).toBe(t("lab.downloadAll"));
     const rows = [...box.querySelectorAll(".dl-list li")].map((li) => [

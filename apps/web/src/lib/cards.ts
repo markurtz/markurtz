@@ -30,7 +30,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { logoOf } from "./assets";
 import { builtOf, paperLinks, repoName, yearOf } from "./entries";
@@ -343,9 +343,6 @@ export const homePicks = (
  */
 export const postCover = (p: Pick<Post, "list">, i = 0): string =>
   placeholder(p.list === "explainers" ? "explainer" : p.list === "notes" ? "note" : "post", i);
-
-/** Every drawing a post card can show, as postCover picks them. */
-export const POST_ART = [...CARD_ART.post, ...CARD_ART.explainer, ...CARD_ART.note] as const;
 
 /**
  * The home card for one record.

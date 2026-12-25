@@ -21,7 +21,10 @@ import { getViteConfig } from "astro/config";
 import { readPolicy } from "../../.mise/lib/coverage.ts";
 import { TAGS } from "@markurtz/testing/tags";
 
-const policy = readPolicy(fileURLToPath(new URL("../../.config/coverage.toml", import.meta.url)));
+const policy = readPolicy(
+  "apps/web",
+  fileURLToPath(new URL("../../.config/coverage.toml", import.meta.url)),
+);
 
 const BROWSER_TESTS = "tests/unit/**/*.browser.test.ts";
 /**

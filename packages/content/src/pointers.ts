@@ -38,6 +38,7 @@ import {
   type LinkIn,
 } from "./links.ts";
 import { ADDRESS_LISTS, addressOf, folderOf } from "./kinds.ts";
+import { isRecord } from "./guards.ts";
 
 /** How a page names another. */
 export type PointerForm = "card" | "list" | "link" | "cook";
@@ -71,9 +72,6 @@ export interface Pointer {
   /** Its place on the page, in words: the section it sits under, or the key it is in. */
   readonly where: string;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * A recipe named in Cooklang: `@./slug` with any of Cooklang's marks between them (`@?./slug` is

@@ -7,31 +7,33 @@
 // is a fake on MSW.
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "smol-toml";
+import { parse, stringify } from "smol-toml";
 import { describe, expect, test } from "vitest";
-import {
-  api,
-  check,
-  cli,
-  differences,
-  FILE,
-  Forbidden,
-  hidden,
-  main,
-  RENOVATE_BOT,
-  RENOVATE_HINT,
-  renovateActive,
-  rulesetBody,
-  type Ruleset,
-  type Settings,
-  token,
-} from "../../../../tasks/repo/lib/settings";
+import { cli, differences, hidden, main, type Settings } from "../../../../tasks/repo/lib/settings";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { repoFile, tempDir } from "@markurtz/testing/fs";
 import { http, HttpResponse } from "msw";
 import { server } from "@markurtz/testing/setup-node";
 import { fakeGitHub } from "../../../helpers/github";
+
+const FILE = ".github/settings.toml";
+const RENOVATE_HINT =
+  "Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
+
+/** A settings file with this text, in a temp folder. */
+const fileOf = (toml: string): string => join(tempDir({ "s.toml": toml }), "s.toml");
+
+/** A settings file with one setting on GitHub: the repository o/r's description. */
+const one = (): string => fileOf('repo = "o/r"\n\n[repository]\ndescription = "x"\n');
+
+/** What `check` says of these settings, written as a file: each problem, without the file's name. */
+const check = async (s: Settings): Promise<string[]> => {
+  const file = fileOf(stringify(s));
+  const printed = captureConsole();
+  await main("check", file);
+  return printed.error.map((line) => line.slice(`${file}: `.length));
+};
 
 const settings = (): Settings => parse(repoFile(FILE)) as unknown as Settings;
 
@@ -57,11 +59,11 @@ const reviewed = (): string =>
   );
 
 describe("check", { tags: ["smoke"] }, () => {
-  test("accepts the real settings.toml", () => {
-    expect(check(settings())).toEqual([]);
+  test("accepts the real settings.toml", async () => {
+    expect(await check(settings())).toEqual([]);
   });
 
-  test("names each shape error", () => {
+  test("names each shape error", async () => {
     const s = settings() as unknown as Record<string, unknown> & Settings;
     s["extra"] = {};
     s.repo = "nope";
@@ -101,7 +103,7 @@ describe("check", { tags: ["smoke"] }, () => {
       { name: "A", color: "ffffff" } as never,
       { color: "ffffff", description: "x" } as never,
     ];
-    expect(check(s)).toEqual([
+    expect(await check(s)).toEqual([
       "unknown section [extra]",
       'repo must be "owner/name"',
       'repository.security_and_analysis.secret_scanning must be "enabled" or "disabled"',
@@ -132,13 +134,13 @@ describe("check", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("a topic that is not text is refused, though it would read as a word", () => {
+  test("a topic that is not text is refused, though it would read as a word", async () => {
     const s = settings();
     s.repository = { topics: [2026 as never] };
-    expect(check(s)).toEqual(["repository.topics must be lowercase words joined by hyphens"]);
+    expect(await check(s)).toEqual(["repository.topics must be lowercase words joined by hyphens"]);
   });
 
-  test("a section of the wrong kind is named, and nothing inside it is read", () => {
+  test("a section of the wrong kind is named, and nothing inside it is read", async () => {
     const s = {
       repo: "o/r",
       repository: "mine",
@@ -148,7 +150,7 @@ describe("check", { tags: ["smoke"] }, () => {
       rulesets: "none",
       labels: { name: "a" },
     } as unknown as Settings;
-    expect(check(s)).toEqual([
+    expect(await check(s)).toEqual([
       "[repository] must be a table",
       "[security] must be a table",
       "[actions] must be a table",
@@ -157,7 +159,7 @@ describe("check", { tags: ["smoke"] }, () => {
       "labels must be a list of [[labels]] tables",
     ]);
     expect(
-      check({
+      await check({
         repo: "o/r",
         environments: { dev: 1 },
         rulesets: { main: [] },
@@ -165,14 +167,29 @@ describe("check", { tags: ["smoke"] }, () => {
     ).toEqual(["[environments.dev] must be a table", "[rulesets.main] must be a table"]);
   });
 
-  test("an empty file has only the missing repo to name", () => {
-    expect(check({} as Settings)).toEqual(['repo must be "owner/name"']);
+  test("an empty file has only the missing repo to name", async () => {
+    expect(await check({} as Settings)).toEqual(['repo must be "owner/name"']);
   });
 });
 
-describe("rulesetBody", { tags: ["sanity"] }, () => {
-  test("adds the required checks and pull-request rule, and lets admins bypass by PR", () => {
-    const body = rulesetBody("main", settings().rulesets?.["main"] as Ruleset);
+/** The ruleset bodies an apply of a settings file sends, by name. */
+const rulesetBodies = async (file?: string): Promise<Record<string, Record<string, unknown>>> => {
+  captureConsole();
+  withEnv({ GH_TOKEN: "t" });
+  const gh = fakeGitHub();
+  gh.issues.push("Dependency Dashboard");
+  expect(await main("apply", file)).toBe(0);
+  return Object.fromEntries(
+    gh.calls
+      .filter((c) => c.method === "POST" && c.path.endsWith("/rulesets"))
+      .map((c) => c.body as Record<string, unknown>)
+      .map((body) => [String(body["name"]), body]),
+  );
+};
+
+describe("a ruleset, as it is sent", { tags: ["sanity"] }, () => {
+  test("adds the required checks and pull-request rule, and lets admins bypass by PR", async () => {
+    const body = (await rulesetBodies())["main"] ?? {};
     expect(body["bypass_actors"]).toEqual([
       { actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
     ]);
@@ -180,22 +197,18 @@ describe("rulesetBody", { tags: ["sanity"] }, () => {
     expect(JSON.stringify(body["rules"])).toContain('"require_code_owner_review":false');
   });
 
-  test("a tag ruleset's admins always bypass, with no checks or exclusions", () => {
-    const body = rulesetBody("tags", {
-      target: "tag",
-      include: ["v*"],
-      bypass: ["admin"],
-      rules: ["update"],
-    });
-    expect(body["rules"]).toEqual([{ type: "update" }]);
-    expect(body["conditions"]).toEqual({ ref_name: { include: ["v*"], exclude: [] } });
-    expect((body["bypass_actors"] as { bypass_mode: string }[])[0]?.bypass_mode).toBe("always");
-  });
-
-  test("a ruleset with no rules or bypass list has none, rather than stopping the run", () => {
-    const body = rulesetBody("bare", { target: "tag", include: ["v*"] });
-    expect(body["rules"]).toEqual([]);
-    expect(body["bypass_actors"]).toEqual([]);
+  test("a tag ruleset's admins always bypass, with no checks or exclusions; one with no rules or bypass list has none", async () => {
+    const { tags = {}, bare = {} } = await rulesetBodies(
+      fileOf(
+        'repo = "o/r"\n\n[rulesets.tags]\ntarget = "tag"\ninclude = ["v*"]\nbypass = ["admin"]\nrules = ["update"]\n\n' +
+          '[rulesets.bare]\ntarget = "tag"\ninclude = ["v*"]\n',
+      ),
+    );
+    expect(tags["rules"]).toEqual([{ type: "update" }]);
+    expect(tags["conditions"]).toEqual({ ref_name: { include: ["v*"], exclude: [] } });
+    expect((tags["bypass_actors"] as { bypass_mode: string }[])[0]?.bypass_mode).toBe("always");
+    expect(bare["rules"]).toEqual([]);
+    expect(bare["bypass_actors"]).toEqual([]);
   });
 });
 
@@ -248,20 +261,41 @@ describe("hidden", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("token", { tags: ["sanity"] }, () => {
-  test("takes GH_TOKEN, then GITHUB_TOKEN", () => {
+/** Answers the read of o/r's own settings, and keeps the token each request came with. */
+const tokensSeen = (): (string | null)[] => {
+  const seen: (string | null)[] = [];
+  server.use(
+    http.get("https://api.github.com/repos/o/r", ({ request }) => {
+      seen.push(request.headers.get("authorization"));
+      return HttpResponse.json({ description: "x" });
+    }),
+  );
+  return seen;
+};
+
+describe("the token", { tags: ["sanity"] }, () => {
+  test("takes GH_TOKEN, then GITHUB_TOKEN", async () => {
+    captureConsole();
+    fakeGitHub();
+    const seen = tokensSeen();
     withEnv({ GH_TOKEN: "a", GITHUB_TOKEN: "b" });
-    expect(token()).toBe("a");
+    await main("drift", one());
     withEnv({ GH_TOKEN: undefined });
-    expect(token()).toBe("b");
+    await main("drift", one());
+    expect(seen).toEqual(["Bearer a", "Bearer b"]);
   });
 
-  test("with neither, asks gh, and says what to do when gh isn't there", () => {
+  test("with neither, asks gh, and says what to do when gh isn't there", async () => {
     withEnv({ GH_TOKEN: undefined, GITHUB_TOKEN: undefined, PATH: tempDir() });
-    expect(() => token()).toThrow("No GitHub token: set GH_TOKEN, or install gh");
+    await expect(main("drift", one())).rejects.toThrow(
+      "No GitHub token: set GH_TOKEN, or install gh",
+    );
   });
 
-  test("with neither, uses gh's token, asking gh once", () => {
+  test("with neither, uses gh's token, asking gh once", async () => {
+    captureConsole();
+    fakeGitHub();
+    const seen = tokensSeen();
     const bin = tempDir({ gh: '#!/bin/sh\necho asked >> "$(dirname "$0")/asked"\necho from-gh\n' });
     // A script needs its execute bit.
     chmodSync(join(bin, "gh"), 0o755);
@@ -270,78 +304,73 @@ describe("token", { tags: ["sanity"] }, () => {
       GITHUB_TOKEN: undefined,
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     });
-    expect(token()).toBe("from-gh");
-    expect(token()).toBe("from-gh");
+    await main("drift", one());
+    await main("drift", one());
+    expect(new Set(seen)).toEqual(new Set(["Bearer from-gh"]));
     expect(readFileSync(join(bin, "asked"), "utf8")).toBe("asked\n");
   });
 });
 
-describe("api", { tags: ["sanity"] }, () => {
+describe("GitHub's answers", { tags: ["sanity"] }, () => {
   test("a write that gets a 404 fails, saying nothing was written", async () => {
+    const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
-    gh.missing.add("/repos/o/gone");
-    expect(await api("GET", "/repos/o/gone/labels/a")).toBeUndefined();
-    await Promise.all(
-      ["PUT", "PATCH", "POST", "DELETE"].map((method) =>
-        expect(api(method, "/repos/o/gone/labels", {})).rejects.toThrow(
-          `${method} /repos/o/gone/labels: 404: nothing was written`,
-        ),
-      ),
+    gh.missing.add("/repos/o/r");
+    // A read reads it as not there yet.
+    expect(await main("drift", one())).toBe(1);
+    expect(printed.error).toContain("drift: repository: missing on GitHub");
+    await expect(main("apply", one())).rejects.toThrow(
+      "PATCH /repos/o/r: 404: nothing was written",
     );
   });
 
   test("a rate limit is a failure, never a setting the token may not touch", async () => {
+    const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    limited("/primary", 403, { "x-ratelimit-remaining": "0" });
-    limited("/secondary", 403, { "retry-after": "60" });
-    limited("/worded", 403, {}, "You have exceeded a secondary rate limit.");
-    limited("/too-many", 429, {});
-    limited("/refused", 403, { "x-ratelimit-remaining": "4999" }, "Resource not accessible");
-    const failures = await Promise.all(
-      ["/primary", "/worded", "/too-many"].map((path) =>
-        api("GET", path).catch((error: unknown) => error),
-      ),
+    const later = /^GET \/repos\/o\/r: 403: GitHub's rate limit was reached; try again later$/;
+    limited("/repos/o/r", 403, { "x-ratelimit-remaining": "0" });
+    await expect(main("drift", one())).rejects.toThrow(later);
+    limited("/repos/o/r", 403, {}, "You have exceeded a secondary rate limit.");
+    await expect(main("drift", one())).rejects.toThrow(later);
+    limited("/repos/o/r", 429, {});
+    await expect(main("drift", one())).rejects.toThrow(
+      "GET /repos/o/r: 429: GitHub's rate limit was reached; try again later",
     );
-    for (const failed of failures) {
-      expect(failed).not.toBeInstanceOf(Forbidden);
-      expect((failed as Error).message).toMatch(
-        /^GET \/[a-z-]+: 4\d\d: GitHub's rate limit was reached; try again later$/,
-      );
-    }
-    await expect(api("GET", "/secondary")).rejects.toThrow(
-      "GET /secondary: 403: GitHub's rate limit was reached; try again in 60 s",
+    limited("/repos/o/r", 403, { "retry-after": "60" });
+    await expect(main("drift", one())).rejects.toThrow(
+      "GET /repos/o/r: 403: GitHub's rate limit was reached; try again in 60 s",
     );
-    await expect(api("GET", "/refused")).rejects.toBeInstanceOf(Forbidden);
+    limited("/repos/o/r", 403, { "x-ratelimit-remaining": "4999" }, "Resource not accessible");
+    expect(await main("drift", one())).toBe(1);
+    expect(printed.log).toContain("skipped repository: the token may not read it");
   });
 
-  test("is undefined for a 404, null for a 204, and the JSON otherwise", async () => {
+  test("a 204 reads as nothing there, and a write answered with nothing as written", async () => {
+    const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
-    gh.store.set("/repos/o/r/a", { x: 1 });
-    gh.store.set("/repos/o/r/b", null);
-    expect(await api("GET", "/repos/o/r/none")).toBeUndefined();
-    expect(await api("GET", "/repos/o/r/b")).toBeNull();
-    expect(await api("GET", "/repos/o/r/a")).toEqual({ x: 1 });
+    gh.issues.push("Dependency Dashboard");
+    gh.store.set("/repos/o/r", null);
+    expect(await main("drift", one())).toBe(1);
+    expect(printed.error).toEqual(["drift: repository: it is missing"]);
     // A write that answers 200 with nothing in it reads as none, not as broken JSON.
-    server.use(http.put("https://api.github.com/empty", () => new HttpResponse("")));
-    expect(await api("PUT", "/empty", {})).toBeNull();
+    server.use(http.patch("https://api.github.com/repos/o/r", () => new HttpResponse("")));
+    expect(await main("apply", one())).toBe(0);
+    expect(printed.log).toContain("applied repository");
   });
 
-  test("throws Forbidden for a 403, and an error naming the call for any other failure", async () => {
+  test("any other failure names the call, and a refused token says so", async () => {
+    captureConsole();
     withEnv({ GH_TOKEN: "t" });
-    const gh = fakeGitHub();
-    gh.forbidden.add("/repos/o/r/secret");
-    await expect(api("GET", "/repos/o/r/secret")).rejects.toBeInstanceOf(Forbidden);
-    server.use(
-      http.get("https://api.github.com/boom", () => new HttpResponse("down", { status: 500 })),
+    fakeGitHub();
+    limited("/repos/o/r", 500, {}, "down");
+    await expect(main("drift", one())).rejects.toThrow("GET /repos/o/r: 500 down");
+    limited("/repos/o/r", 401, {}, "bad");
+    await expect(main("drift", one())).rejects.toThrow(
+      "GET /repos/o/r: 401: GitHub refused the token",
     );
-    await expect(api("GET", "/boom")).rejects.toThrow("GET /boom: 500 down");
-    server.use(
-      http.get("https://api.github.com/old", () => new HttpResponse("bad", { status: 401 })),
-    );
-    await expect(api("GET", "/old")).rejects.toThrow("GET /old: 401: GitHub refused the token");
   });
 });
 
@@ -576,9 +605,13 @@ describe("main", { tags: ["regression"] }, () => {
         return HttpResponse.json([]);
       }),
     );
-    expect(await renovateActive("o/r")).toBe(false);
-    expect(asked).toEqual([RENOVATE_BOT]);
-    expect(await renovateActive("markurtz/markurtz")).toBe(true);
+    const printed = captureConsole();
+    expect(await main("drift", one())).toBe(1);
+    expect(asked).toEqual(["renovate[bot]"]);
+    expect(printed.error).toContain(`drift: ${RENOVATE_HINT}`);
+    printed.error.length = 0;
+    await main("drift");
+    expect(printed.error).not.toContain(`drift: ${RENOVATE_HINT}`);
   });
 
   test("any other failure on one setting stops the run", async () => {

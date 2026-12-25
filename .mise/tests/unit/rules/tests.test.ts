@@ -72,6 +72,8 @@ describe("layoutProblem", { tags: ["sanity"] }, () => {
     ["tests/e2e/a.test.ts", "is not a .spec.ts file (Playwright)"],
     ["tools/manage/tests/e2e/site.test.ts", undefined],
     ["tools/manage/tests/e2e/site.spec.ts", "is not a .test.ts file (Vitest)"],
+    ["infra/tests/e2e/domains.test.ts", undefined],
+    ["infra/tests/e2e/domains.spec.ts", "is not a .test.ts file (Vitest)"],
     ["apps/web/src/lib/html.test.ts", "sits outside every tests/ folder"],
     ["apps/web/tests/unit/a.spec.ts", "is not a .test.ts file"],
     ["apps/web/tests/unit/lib/a.browser.test.ts", "is a browser test outside tests/unit/scripts/"],
@@ -247,10 +249,7 @@ describe("every test file", { tags: ["smoke"] }, () => {
 });
 
 /** The site's client scripts with no unit test yet; each leaves this list when it gets one. */
-const UNTESTED_YET: ReadonlySet<string> = new Set([
-  "apps/web/src/scripts/art/art-subjects.ts",
-  "apps/web/src/scripts/clients/map.ts",
-]);
+const UNTESTED_YET: ReadonlySet<string> = new Set(["apps/web/src/scripts/art/art-subjects.ts"]);
 
 /** Whether a client script has a unit test file, run in Node or in the browser. */
 const tested = (script: string): boolean => {

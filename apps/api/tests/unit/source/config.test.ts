@@ -108,8 +108,7 @@ const envsOf = (text: string, local: string): Record<string, Record<string, stri
 };
 
 const ENVS = ["production", "dev"] as const;
-const clients = envsOf(infra("clients.tf"), "client_envs");
-const sites = envsOf(infra("site.tf"), "site_envs");
+const envs = envsOf(infra("site.tf"), "envs");
 /** The site Worker's own config, which the client Worker binds by name. */
 const site = {
   production: unstable_readConfig({ config: resolve(FILE, "../../web/wrangler.jsonc") }),
@@ -118,25 +117,28 @@ const site = {
 
 describe("the Workers' config and the account's files", { tags: ["smoke"] }, () => {
   test("the account's files name both environments, each in full", () => {
-    expect(Object.keys(clients).toSorted()).toEqual(ENVS.toSorted());
-    expect(Object.keys(sites).toSorted()).toEqual(ENVS.toSorted());
-    for (const env of ENVS) {
-      expect(Object.keys(clients[env] ?? {}).toSorted()).toEqual(["bucket", "host", "worker"]);
-      expect(Object.keys(sites[env] ?? {}).toSorted()).toEqual(["host", "worker"]);
-    }
+    expect(Object.keys(envs).toSorted()).toEqual(ENVS.toSorted());
+    for (const env of ENVS)
+      expect(Object.keys(envs[env] ?? {}).toSorted()).toEqual([
+        "bucket",
+        "client_worker",
+        "host",
+        "site_worker",
+      ]);
   });
 
   test.each(ENVS)("%s: the client Worker is the one the account gives its routes", (env) => {
-    expect(deployed[env].name).toBe(clients[env]?.["worker"]);
+    expect(deployed[env].name).toBe(envs[env]?.["client_worker"]);
   });
 
   test.each(ENVS)("%s: its bucket is the one the account keeps private", (env) => {
     expect(deployed[env].r2_buckets).toEqual([
-      expect.objectContaining({ binding: "PHOTOS", bucket_name: clients[env]?.["bucket"] }),
+      expect.objectContaining({ binding: "PHOTOS", bucket_name: envs[env]?.["bucket"] }),
     ]);
-    // The same bucket is the one imported, so the state and the Worker hold one bucket.
+    // The same bucket is the one imported, by the name the environments hold, so the state and
+    // the Worker hold one bucket.
     expect(infra("imports.tf")).toContain(
-      `to = cloudflare_r2_bucket.clients["${env}"]\n  id = "\${var.account_id}/${clients[env]?.["bucket"]}/default"`,
+      'for_each = local.envs\n  to       = cloudflare_r2_bucket.clients[each.key]\n  id       = "${var.account_id}/${each.value.bucket}/default"',
     );
   });
 
@@ -151,11 +153,11 @@ describe("the Workers' config and the account's files", { tags: ["smoke"] }, () 
   });
 
   test.each(ENVS)("%s: the site it hands pages to is the site on its own host", (env) => {
-    expect(site[env].name).toBe(sites[env]?.["worker"]);
+    expect(site[env].name).toBe(envs[env]?.["site_worker"]);
     expect(deployed[env].services).toEqual([
-      expect.objectContaining({ binding: "SITE", service: sites[env]?.["worker"] }),
+      expect.objectContaining({ binding: "SITE", service: envs[env]?.["site_worker"] }),
     ]);
-    expect(clients[env]?.["host"]).toBe(sites[env]?.["host"]);
+    expect(envs[env]?.["host"]).toBe(envs[env]?.["host"]);
   });
 
   test("the paths the account routes to the client Worker are the ones it answers", async () => {

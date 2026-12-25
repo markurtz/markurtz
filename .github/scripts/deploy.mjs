@@ -39,16 +39,16 @@ import { heldIn } from "./release.mjs";
 import { addSummary } from "./summary.mjs";
 
 /** The site's build folder, in every checkout. */
-export const WEB_DIST = "apps/web/dist";
+const WEB_DIST = "apps/web/dist";
 
 /** What a site build leaves: its output and Astro's caches. */
 const BUILD_LEFTOVERS = [WEB_DIST, "apps/web/.astro", "apps/web/node_modules/.astro"];
 
 /** The site's Worker config, which workers.yml deploys the site with. */
-export const SITE_CONFIG = "apps/web/wrangler.jsonc";
+const SITE_CONFIG = "apps/web/wrangler.jsonc";
 
 /** The client page, in every build. */
-export const CLIENT_PAGE = "/studio/clients/";
+const CLIENT_PAGE = "/studio/clients/";
 
 /**
  * A count with its word, as a summary says it: "1 file", "2 files".
@@ -67,7 +67,7 @@ const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
  *
  * @param {string} tags `git tag --list 'v*' --sort=-v:refname`, newest first.
  */
-export const newestRelease = (tags) =>
+const newestRelease = (tags) =>
   tags
     .split("\n")
     .map((tag) => tag.trim())
@@ -81,7 +81,7 @@ export const newestRelease = (tags) =>
  * @param {{ cwd: string, capture?: boolean }} options Where it runs, and whether to return stdout.
  * @returns {string} Its output when captured, else "".
  */
-export const sh = (cmd, args, { cwd, capture = false }) =>
+const sh = (cmd, args, { cwd, capture = false }) =>
   capture
     ? execFileSync(cmd, args, { cwd, encoding: "utf8" })
     : (execFileSync(cmd, args, { cwd, stdio: "inherit" }), "");
@@ -91,13 +91,12 @@ export const sh = (cmd, args, { cwd, capture = false }) =>
  *
  * @param {string} from The folder.
  * @param {string} to Where it goes.
- * @param {typeof renameSync} [rename] The rename to use (a test passes one that fails).
  */
-export const moveFolder = (from, to, rename = renameSync) => {
+const moveFolder = (from, to) => {
   rmSync(to, { recursive: true, force: true });
   mkdirSync(dirname(to), { recursive: true });
   try {
-    rename(from, to);
+    renameSync(from, to);
   } catch (error) {
     if (/** @type {NodeJS.ErrnoException} */ (error).code !== "EXDEV") throw error;
     cpSync(from, to, { recursive: true, verbatimSymlinks: true });
@@ -179,7 +178,7 @@ const retry = async (attempt, { wait = WAIT_MS, done = () => true, final } = {})
 };
 
 /** Production's GitHub environment, whose deploys say what is live. */
-export const PRODUCTION = "cloudflare-production";
+const PRODUCTION = "cloudflare-production";
 
 /**
  * The note a deploy that put content live leaves on its GitHub deployment, as a status's
@@ -197,11 +196,11 @@ export const liveNote = (content) => `Live content ${content}`;
  * @param {unknown} description A deployment status's description.
  * @returns {string | undefined}
  */
-export const notedContent = (description) =>
+const notedContent = (description) =>
   /^Live content ([0-9a-f]{40})$/.exec(typeof description === "string" ? description : "")?.[1];
 
 /** How many of production's deploys are read, newest first, to find the one live now: one page. */
-export const MAX_DEPLOYS = 100;
+const MAX_DEPLOYS = 100;
 
 /**
  * Whether GitHub refused a request for good: a token it doesn't take or a thing that isn't there
@@ -246,18 +245,17 @@ const githubApi =
  * told without it.
  *
  * @param {{ get?: typeof fetch, token?: string, repo?: string, wait?: number,
- *   keep?: (sha: string) => boolean }} [options] The fetch to use, the token (deployments read),
- *   the repository, the wait between tries, and which noted commit ends the search (any, unless
- *   given).
+ *   keep: (sha: string) => boolean }} options The fetch to use, the token (deployments read),
+ *   the repository, the wait between tries, and which noted commit ends the search.
  * @returns {Promise<string[]>}
  */
-export const deployedShas = async ({
+const deployedShas = async ({
   get = fetch,
   token = process.env.GITHUB_TOKEN ?? "",
   repo = process.env.GITHUB_REPOSITORY ?? "markurtz/markurtz",
   wait = WAIT_MS,
-  keep = () => true,
-} = {}) => {
+  keep,
+}) => {
   const api = `https://api.github.com/repos/${repo}/deployments`;
   const once = githubApi(get, token);
   /** @param {string} url */
@@ -290,7 +288,7 @@ export const deployedShas = async ({
  *   the run's commit (its deployment's), the run's page, and the wait between tries.
  * @returns {Promise<string>} What went wrong at the last try, or "".
  */
-export const noteLive = async (
+const noteLive = async (
   content,
   {
     get = fetch,
@@ -328,7 +326,7 @@ export const noteLive = async (
  * @param {string} to The content to deploy.
  * @returns {string[]}
  */
-export const changedContent = (run, cwd, from, to) =>
+const changedContent = (run, cwd, from, to) =>
   (tryGit(run, cwd, ["diff", "--name-only", from ?? `${to}^`, to, "--", ...CONTENT_PATHS]) ?? "")
     .split("\n")
     .map((line) => line.trim())
@@ -343,7 +341,7 @@ export const changedContent = (run, cwd, from, to) =>
  * @param {string} release The release's worktree.
  * @param {string} commit The content's commit.
  */
-export const overlayContent = (run, cwd, release, commit) => {
+const overlayContent = (run, cwd, release, commit) => {
   for (const dir of CONTENT_PATHS) rmSync(join(release, dir), { recursive: true, force: true });
   const present = run("git", ["ls-tree", "--name-only", commit, "--", ...CONTENT_PATHS], {
     cwd,
@@ -370,7 +368,7 @@ const contentFiles = (/** @type {string} */ root) =>
   );
 
 /** At most this many changed pages are checked live after a deploy. */
-export const MAX_PAGES = 20;
+const MAX_PAGES = 20;
 
 /** The files a page folder holds, by name without their endings: each names the folder's page. */
 const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe", "guide"]);
@@ -386,10 +384,10 @@ const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe", "guide"]
  *
  * @param {string} dist The build.
  * @param {readonly string[]} files The changed content files, from the repository's root.
- * @param {(file: string) => boolean} [exists] Whether a file still exists.
+ * @param {(file: string) => boolean} exists Whether a file still exists.
  * @returns {{ path: string, title: string }[]}
  */
-export const changedPages = (dist, files, exists = () => true) => {
+const changedPages = (dist, files, exists) => {
   const names = new Set(
     files.filter(exists).map((file) => {
       const name = basename(file).replace(/\.[^.]+$/, "");
@@ -427,7 +425,7 @@ export const changedPages = (dist, files, exists = () => true) => {
  * @property {boolean} fresh Whether the site is to be deployed with the run's own content.
  * @property {string} [content] The commit whose content the build has, or, when nothing is
  *   deployed, the one that waits.
- * @property {Waiting} [waiting] Why the run's content waits, when it does; the site may still
+ * @property {Waiting | undefined} [waiting] Why the run's content waits, when it does; the site may still
  *   deploy, with the live content.
  * @property {{ path: string, title: string }[]} pages The pages whose content changed.
  */
@@ -447,19 +445,18 @@ export const changedPages = (dist, files, exists = () => true) => {
  * live content too fails for the code or the tools, not the content, so it throws (a rerun
  * tries again), as does a failed build with no other live content to try.
  *
- * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder,
- *   live?: string, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
+ * @param {{ run?: typeof sh, cwd?: string, tmp?: string,
+ *   live?: string | undefined, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
  *   commands run (a test passes a fake), the checkout, a scratch folder for the release's worktree
- *   (the system's temp folder when RUNNER_TEMP is unset), how the build is moved, the content live
+ *   (the system's temp folder when RUNNER_TEMP is unset), the content live
  *   now, whether this deploys a content merge, whether content deploys are paused, and whether
  *   the build goes in the checkout's build folder (a pull request's try only builds).
  * @returns {Root}
  */
-export const buildRoot = ({
+const buildRoot = ({
   run = sh,
   cwd = process.cwd(),
   tmp = process.env.RUNNER_TEMP || tmpdir(),
-  move = moveFolder,
   live,
   contentOnly = false,
   paused = false,
@@ -586,7 +583,7 @@ export const buildRoot = ({
       return { root: tag, site: false, fresh: false, content, waiting, pages: [] };
     }
     if (!place) return { root: tag, site: true, fresh: built === own, content, pages: [] };
-    move(join(release, WEB_DIST), join(cwd, WEB_DIST));
+    moveFolder(join(release, WEB_DIST), join(cwd, WEB_DIST));
     // The site's Worker config is the release's too, so an unreleased change to it on main never
     // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
     const config = join(release, SITE_CONFIG);
@@ -617,11 +614,11 @@ export const buildRoot = ({
  * Whether a content merge has anything for production: its content differs from what is live,
  * and isn't older. With no live content known, whether the commit itself changed content.
  *
- * @param {{ run?: typeof sh, cwd?: string, live?: string }} [options] How commands run, the
+ * @param {{ run?: typeof sh, cwd?: string, live?: string | undefined }} [options] How commands run, the
  *   checkout (at the merge), and the content live now.
  * @returns {{ deploy: boolean, files: string[] }}
  */
-export const contentChange = ({ run = sh, cwd = process.cwd(), live } = {}) => {
+const contentChange = ({ run = sh, cwd = process.cwd(), live } = {}) => {
   const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
   if (live === own || (live !== undefined && isAncestor(run, cwd, own, live)))
     return { deploy: false, files: [] };
@@ -638,7 +635,7 @@ export const contentChange = ({ run = sh, cwd = process.cwd(), live } = {}) => {
  *   checkout and a scratch folder.
  * @returns {{ live: boolean, why: string }}
  */
-export const tryContent = ({
+const tryContent = ({
   run = sh,
   cwd = process.cwd(),
   tmp = process.env.RUNNER_TEMP || tmpdir(),
@@ -707,13 +704,9 @@ const tryTitled = (url, title, { get = fetch, wait } = {}) =>
  *   the wait.
  * @returns {Promise<string[]>}
  */
-export const checkLive = async (
-  origin,
-  { site = false, client = false, pages = [] },
-  options = {},
-) => {
+const checkLive = async (origin, { site = false, client = false, pages = [] }, options = {}) => {
   const problems = [];
-  const page = async (path) => {
+  const page = async (/** @type {string} */ path) => {
     const status = await tryPage(`${origin}${path}`, {}, (s) => s === 200, options);
     if (status !== 200) problems.push(`${origin}${path} answered ${status}, not 200`);
   };
@@ -735,7 +728,7 @@ export const checkLive = async (
 };
 
 /** The title of the one open issue that says content is waiting. */
-export const WAITING_TITLE = "Content waiting on a release";
+const WAITING_TITLE = "Content waiting on a release";
 
 /**
  * The waiting issue's text.
@@ -743,7 +736,7 @@ export const WAITING_TITLE = "Content waiting on a release";
  * @param {Waiting} waiting Why the content waits.
  * @param {string} runUrl The deploy's run.
  */
-export const waitingBody = (waiting, runUrl) => {
+const waitingBody = (waiting, runUrl) => {
   const commit = waiting.commit.slice(0, 7);
   const why =
     waiting.reason === "held"
@@ -782,6 +775,7 @@ export const waitingBody = (waiting, runUrl) => {
 export const notice = async ({ github, context }, { waiting, deployed }) => {
   const { owner, repo } = context.repo;
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+  /** @type {{ number: number, title: string, body?: string | null, html_url: string, pull_request?: object }[]} */
   const open = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
@@ -836,7 +830,8 @@ const output = (outputs) => {
  * own content, so that release's commit is what is live. Throws when production's deploys can't
  * be read.
  *
- * @param {Parameters<typeof buildRoot>[0] & { deploys?: typeof deployedShas }} options
+ * @param {Parameters<typeof buildRoot>[0] & Omit<Parameters<typeof deployedShas>[0], "keep"> &
+ *   { deploys?: typeof deployedShas }} options
  * @returns {Promise<string | undefined>}
  */
 const lookUpLive = async (options) => {
@@ -844,7 +839,7 @@ const lookUpLive = async (options) => {
   const cwd = options.cwd ?? process.cwd();
   needMain(run, cwd);
   const keep = (/** @type {string} */ sha) => isAncestor(run, cwd, sha, MAIN);
-  const shas = await (options.deploys ?? deployedShas)({ keep });
+  const shas = await (options.deploys ?? deployedShas)({ ...options, keep });
   // The history stops at the first note on main, so that one is the last it gives.
   const noted = shas.at(-1);
   if (noted && keep(noted)) return noted;

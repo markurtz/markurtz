@@ -39,15 +39,24 @@ const text = z.string().min(1);
 /** A time such as "15 minutes", "1 hour" or "1 hr 15 min", in minutes. */
 const time = text.transform((v, ctx) => {
   let minutes = 0;
-  const parts = [
-    ...v.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi),
-  ];
-  for (const [, n, u] of parts)
+  const part = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi;
+  for (const [, n, u] of v.matchAll(part))
     minutes += Number(n) * ((u ?? "").toLowerCase().startsWith("h") ? 60 : 1);
-  if (parts.length === 0)
+  // The whole of it must be amounts of time, and more than none: "15 minutes or so" and
+  // "0 minutes" are refused, not read as 15 and 0.
+  if (v.replace(part, "").trim() !== "" || minutes <= 0)
     ctx.addIssue({ code: "custom", message: `"${v}" isn't a time, such as "15 minutes"` });
   return minutes;
 });
+
+/** A file's YAML, read; a mistake in it is reported with the file's name. */
+const yamlOf = (file: string, raw: string): unknown => {
+  try {
+    return parse(raw);
+  } catch (error) {
+    throw new ContentError(file, [(error as Error).message.split("\n")[0] ?? "not YAML"]);
+  }
+};
 
 /** A string that must be one of the labels in site.yaml. */
 const one = (list: readonly string[], what: string) =>
@@ -203,7 +212,7 @@ const amountOf = (q: Quantity | null): { amount?: Amount; words?: string } => {
 const split = (file: string, raw: string): { facts: unknown; body: string } => {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
   if (!m) throw new ContentError(file, ["the facts at the top need --- above and below them"]);
-  return { facts: parse(m[1] ?? "") ?? {}, body: m[2] ?? "" };
+  return { facts: yamlOf(file, m[1] ?? "") ?? {}, body: m[2] ?? "" };
 };
 
 /** A schema's problems, one line each, for a file. */
@@ -290,7 +299,12 @@ export const readSteps = (body: string): CookSteps => {
           // A number in the words, such as an oven's 425°F: written back as it was.
           const q = r.inline_quantities?.[at];
           const a = amountOf(q ?? null).amount;
-          return { kind: "text", text: a ? `${a.from}${q?.unit ?? ""}` : "" };
+          // A unit that is a word stands apart from its number ("30 minutes"); a sign does not.
+          const unit = q?.unit ?? "";
+          return {
+            kind: "text",
+            text: a ? `${a.from}${/^\p{L}/u.test(unit) ? " " : ""}${unit}` : "",
+          };
         }
         return { kind: "text", text: it.value ?? "" };
       });
@@ -340,7 +354,7 @@ export const readRecipe = (
 ): Recipe => {
   const pageFile = `${folder}/page.yaml`;
   const file = `${folder}/${COOK_NAME}`;
-  const short = readPage(parse(files.page) ?? {}, kindNamed("recipe").shape);
+  const short = readPage(yamlOf(pageFile, files.page) ?? {}, kindNamed("recipe").shape);
   const page = recipePage(labels).safeParse(short.page);
   const problems = problemsOf(short, page.success ? [] : page.error.issues);
   if (problems.length > 0 || !page.success) throw new ContentError(pageFile, problems);
@@ -481,21 +495,32 @@ export const readRecipes = (
           .filter(
             (d) =>
               d.isDirectory() &&
-              !d.name.startsWith("_") &&
+              !/^[._]/.test(d.name) &&
               !(dir === join(root, RECIPES_DIR) && drafts.has(d.name)),
           )
-          .map((d) =>
-            readRecipe(
-              join(dir, d.name),
-              d.name,
-              {
-                page: readFileSync(join(dir, d.name, "page.yaml"), "utf8"),
-                cook: readFileSync(join(dir, d.name, COOK_NAME), "utf8"),
-              },
-              labels,
-              gear,
-            ),
-          )
+          .flatMap((d) => {
+            const folder = join(dir, d.name);
+            const [page, cook] = ["page.yaml", COOK_NAME].map((name) => join(folder, name));
+            const has = [page, cook].map((file) => existsSync(file as string));
+            // A stray folder with neither file is no recipe; one with only one of them is a mistake.
+            if (!has[0] && !has[1]) return [];
+            if (!has[0] || !has[1])
+              throw new ContentError(folder, [
+                `a recipe needs both page.yaml and ${COOK_NAME}: ${has[0] ? COOK_NAME : "page.yaml"} is missing`,
+              ]);
+            return [
+              readRecipe(
+                folder,
+                d.name,
+                {
+                  page: readFileSync(page as string, "utf8"),
+                  cook: readFileSync(cook as string, "utf8"),
+                },
+                labels,
+                gear,
+              ),
+            ];
+          })
       : [],
   );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
@@ -512,7 +537,7 @@ export const readRecipes = (
 export const readWeights = (root: string): Record<string, number> => {
   const file = join(root, "site.yaml");
   if (!existsSync(file)) return {};
-  const site = (parse(readFileSync(file, "utf8")) ?? {}) as { weights?: unknown };
+  const site = (yamlOf(file, readFileSync(file, "utf8")) ?? {}) as { weights?: unknown };
   const checked = weightsSchema.safeParse(site.weights ?? {});
   if (!checked.success)
     throw new ContentError(

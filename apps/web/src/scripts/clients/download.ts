@@ -21,7 +21,7 @@ import {
   type Download,
   type Photo,
 } from "@markurtz/media-contract/gallery";
-import { $, $$ } from "../dom";
+import { $, $$, ownClick, VIEWER_STEP } from "../dom";
 import type { Portal } from "./page";
 import { photoUrl, type Session } from "./session";
 
@@ -33,6 +33,15 @@ let picked: ((d: Download) => void) | undefined;
 
 /** The button the open menu belongs to, which takes the keyboard back when the menu closes. */
 let opener: HTMLElement | undefined;
+
+/** Whether the menu is showing, as the browser last said. */
+let open = false;
+
+/**
+ * The menu's own button, while a press on it is under way: the browser closes an open menu on a
+ * press outside it, so the click that follows must not open it again.
+ */
+let closing: HTMLElement | undefined;
 
 /** The downloads a set's menu offers: Share and Screen, and Print when every photo has one. */
 export const setChoices = (
@@ -141,6 +150,18 @@ const show = (p: Portal, menu: HTMLElement, button: HTMLElement): void => {
     home.append(menu);
     viewer?.addEventListener("close", () => p.root.append(menu), { once: true });
   }
+  // A press on the open menu's own button closes it: by pointer the browser already has, and by
+  // keyboard it closes here.
+  if (closing === button) {
+    closing = undefined;
+    return;
+  }
+  if (open && opener === button) {
+    menu.hidePopover();
+    return;
+  }
+  // Open for another button: it closes there first, as a menu can't be shown twice.
+  if (open) menu.hidePopover();
   opener = button;
   menu.showPopover();
   const at = menuAt(button.getBoundingClientRect(), menu.getBoundingClientRect(), {
@@ -192,16 +213,38 @@ const STEPS: Readonly<Record<string, (at: number, n: number) => number>> = {
 /** Wires the menu: a choice starts its download and closes it; the arrow keys move between them. */
 export const initDownloads = (): void => {
   const menu = $<HTMLElement>("[data-dl-menu]");
+  open = false;
+  closing = undefined;
   menu?.addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest<HTMLElement>("a[data-dl]") : null;
     if (!a) return;
     const pick = picked;
     if (pick) {
+      // A set's choice leads nowhere, so it has nothing to open in a new tab or window.
       e.preventDefault();
+      if (ownClick(e as MouseEvent)) return;
       picked = undefined;
     }
     menu.hidePopover();
     pick?.(a.dataset["dl"] as Download);
+  });
+  // The middle button on a set's choice would open the page again in a new tab.
+  menu?.addEventListener("auxclick", (e) => {
+    if (picked && e.target instanceof Element && e.target.closest("a[data-dl]")) e.preventDefault();
+  });
+  menu?.addEventListener("beforetoggle", (e) => {
+    open = (e as ToggleEvent).newState === "open";
+  });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      closing = open && opener?.contains(e.target as Node) ? opener : undefined;
+    },
+    true,
+  );
+  // The viewer's next photo has its own download button: the menu open for the last one closes.
+  document.addEventListener(VIEWER_STEP, () => {
+    if (open) menu?.hidePopover();
   });
   // Closed without a pick (Escape, or a press elsewhere): the set's pick is dropped, and the
   // keyboard goes back to the button when the close left it nowhere or on a choice now hidden.

@@ -8,7 +8,7 @@ import { chmodSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { ALLOWED, filterOf, main, problems, satisfies } from "../../../tasks/node/scan";
+import { ALLOWED, main, problems } from "../../../tasks/node/scan";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { readIn, tempDir } from "@markurtz/testing/fs";
@@ -18,7 +18,11 @@ const refused = fc.constantFrom("GPL-3.0-only", "AGPL-3.0", "SSPL-1.0", "Proprie
 
 const ok = (x: string): boolean => ALLOWED.has(x.toLowerCase());
 
-describe("satisfies", { tags: ["sanity"] }, () => {
+/** Whether a license expression passes: a package with it brings no message. */
+const satisfies = (expression: string): boolean =>
+  problems({ [expression]: [{ name: "a" }] }).messages.length === 0;
+
+describe("a license expression", { tags: ["sanity"] }, () => {
   test.each([
     ["MIT", true],
     ["mit", true],
@@ -72,14 +76,6 @@ describe("problems", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("filterOf", { tags: ["sanity"] }, () => {
-  test("limits the scan to one package when --filter names it", () => {
-    expect(filterOf({ usage_filter: "@markurtz/api" })).toEqual(["--filter", "@markurtz/api"]);
-    expect(filterOf({ usage_filter: "" })).toEqual([]);
-    expect(filterOf({})).toEqual([]);
-  });
-});
-
 describe("main", { tags: ["regression"] }, () => {
   test("passes clean packages and counts them", () => {
     const printed = captureConsole();
@@ -97,6 +93,12 @@ describe("main", { tags: ["regression"] }, () => {
     expect(main({ ...process.env, usage_filter: "@markurtz/api" })).toBe(0);
     expect(readIn(dir, "asked")).toBe("--filter @markurtz/api licenses list --prod --json\n");
     expect(printed.log.at(-1)).toMatch(/checked 1 runtime packages/);
+    // With no package named, or an empty name, the root package's own are asked for.
+    expect(main({ ...process.env, usage_filter: "" })).toBe(0);
+    expect(readIn(dir, "asked")).toBe("licenses list --prod --json\n");
+    const { usage_filter: _, ...unnamed } = process.env;
+    expect(main(unnamed)).toBe(0);
+    expect(readIn(dir, "asked")).toBe("licenses list --prod --json\n");
   });
 
   test("names the project it runs for", () => {

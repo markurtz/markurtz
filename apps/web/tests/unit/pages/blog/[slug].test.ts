@@ -5,7 +5,7 @@
 // Share), words and strip.
 import { describe, expect, test } from "vitest";
 import { routesOf } from "../../../helpers/pages";
-import { withCollections } from "../../../helpers/content";
+import { withRecords } from "../../../helpers/content";
 import { buildHostedEntry } from "../../../helpers/builders";
 import { content } from "../../../../src/lib/content";
 
@@ -34,7 +34,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         }),
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withRecords({ hosted }, () => import("../../../helpers/pages"));
     const { doc, head } = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
@@ -72,7 +72,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         }),
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withRecords({ hosted }, () => import("../../../helpers/pages"));
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
     const line = moved.doc.querySelector(".dv-line") as HTMLElement;

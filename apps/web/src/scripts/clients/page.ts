@@ -8,7 +8,7 @@
  * @module
  */
 
-import { $, $$ } from "../dom";
+import { $, $$, focusLost } from "../dom";
 import type { Sort } from "@markurtz/content/compose";
 import { noFilters, type Filters } from "./filter";
 import type { Session } from "./session";
@@ -17,10 +17,6 @@ import type { Session } from "./session";
 const TOAST_MS = 4000;
 /** How long one with an address to copy by hand stays. */
 export const LONG_TOAST_MS = 60_000;
-
-/** Whether what the keyboard was on has gone or is hidden. */
-export const focusLost = (): boolean =>
-  document.activeElement === document.body || Boolean(document.activeElement?.closest("[hidden]"));
 
 /** What the toolbar has on: the search (lower case), the tags by facet, and the order. */
 export interface View {

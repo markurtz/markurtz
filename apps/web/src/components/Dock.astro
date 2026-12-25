@@ -16,7 +16,7 @@ const { kind, label } = Astro.props;
 const id = `dock-${kind}`;
 ---
 
-<section class="dock" data-dock={kind} aria-label={label} hidden>
+<section class="dock" data-dock={kind} aria-label={label} data-pagefind-ignore="all" hidden>
   <div class="dock-bar">
     <div class="frame dock-bar-in">
       <slot name="bar" />

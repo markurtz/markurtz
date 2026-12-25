@@ -25,6 +25,7 @@ const t = useTranslations();
   title={t("strip.title")}
   cls="section--tint post-strip"
   more={[ctx.href("blog/"), t("strip.more")]}
+  noSearch
 >
   <HomeRow kind="post" keys={stripPosts(section, sub)} />
 </Section>

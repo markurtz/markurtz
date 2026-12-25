@@ -50,8 +50,9 @@ export const layoutProblem = (file: string): string | undefined => {
     return /\.[cm]?[jt]s$/.test(rest)
       ? "is code in tests/fixtures/, which holds only recorded data"
       : undefined;
-  // Playwright runs a project's browser tests; Vitest drives a tool's own app.
-  if (tier === "e2e" && owner.startsWith("tools/"))
+  // Playwright runs a project's browser tests; Vitest drives a tool's own app, and asks the live
+  // domains what infra/ says of them, which takes no browser.
+  if (tier === "e2e" && (owner.startsWith("tools/") || owner === "infra/"))
     return rest.endsWith(".test.ts") ? undefined : "is not a .test.ts file (Vitest)";
   if (tier === "e2e")
     return rest.endsWith(".spec.ts") ? undefined : "is not a .spec.ts file (Playwright)";

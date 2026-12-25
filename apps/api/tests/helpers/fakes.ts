@@ -9,6 +9,7 @@
  * to mint links and call the app.
  */
 
+import { createHash } from "node:crypto";
 import app, { type Env } from "../../src/index.ts";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import {
@@ -20,6 +21,24 @@ import {
 } from "@markurtz/media-contract/token";
 
 export const SECRET = "test-secret-test-secret-test-secret-0123";
+
+/**
+ * What R2 says of a stored file without its body: its size in bytes, an etag that follows its
+ * content, and the content type it was stored with, if any.
+ */
+const aboutOf = (
+  files: Record<string, string>,
+  types: Record<string, string>,
+  key: string,
+):
+  | { size: number; etag: string; httpEtag: string; httpMetadata: { contentType?: string } }
+  | undefined => {
+  const text = files[key];
+  if (text === undefined) return undefined;
+  const etag = createHash("md5").update(text).digest("hex");
+  const httpMetadata = types[key] === undefined ? {} : { contentType: types[key] };
+  return { size: new TextEncoder().encode(text).length, etag, httpEtag: `"${etag}"`, httpMetadata };
+};
 
 /**
  * @param types The content type each key was stored with; a key with none was stored with none.
@@ -36,18 +55,20 @@ export const fakeBucket = (
         onlyIf?: { etagDoesNotMatch?: string; etagMatches?: string };
       },
     ) {
-      const text = files[key];
-      if (text === undefined) return null;
-      const etag = String(key.length);
-      const httpMetadata = types[key] === undefined ? {} : { contentType: types[key] };
-      const about = { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata };
+      const about = aboutOf(files, types, key);
+      if (!about) return null;
       // A request whose copy is still this one, or is no longer the one it asked for, gets the
       // file's details and no body, as R2 does.
       const { etagDoesNotMatch, etagMatches } = options?.onlyIf ?? {};
-      if (etagDoesNotMatch === etag || (etagMatches !== undefined && etagMatches !== etag))
+      if (
+        etagDoesNotMatch === about.etag ||
+        (etagMatches !== undefined && etagMatches !== about.etag)
+      )
         return about;
+      const text = files[key] as string;
+      const bytes = new TextEncoder().encode(text);
       const range = options?.range;
-      const part = range ? text.slice(range.offset, range.offset + range.length) : text;
+      const part = range ? bytes.slice(range.offset, range.offset + range.length) : bytes;
       return {
         ...about,
         body: new Response(part).body,
@@ -57,11 +78,7 @@ export const fakeBucket = (
       };
     },
     async head(key: string) {
-      const text = files[key];
-      if (text === undefined) return null;
-      const etag = String(key.length);
-      const httpMetadata = types[key] === undefined ? {} : { contentType: types[key] };
-      return { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata };
+      return aboutOf(files, types, key) ?? null;
     },
   }) as unknown as R2Bucket;
 
@@ -95,9 +112,9 @@ export const fakeSite = (status = 200): Fetcher =>
   }) as unknown as Fetcher;
 
 export const fakeKv = (): KVNamespace & {
-  data: Map<string, { value: string; metadata?: unknown }>;
+  data: Map<string, { value: string; metadata?: unknown; expirationTtl?: number }>;
 } => {
-  const data = new Map<string, { value: string; metadata?: unknown }>();
+  const data = new Map<string, { value: string; metadata?: unknown; expirationTtl?: number }>();
   return {
     data,
     async get(key: string, options?: { type?: string }) {
@@ -105,8 +122,16 @@ export const fakeKv = (): KVNamespace & {
       if (!hit) return null;
       return options?.type === "json" ? JSON.parse(hit.value) : hit.value;
     },
-    async put(key: string, value: string, options?: { metadata?: unknown }) {
-      data.set(key, { value, metadata: options?.metadata });
+    async put(
+      key: string,
+      value: string,
+      options?: { metadata?: unknown; expirationTtl?: number },
+    ) {
+      data.set(key, {
+        value,
+        metadata: options?.metadata,
+        ...(options?.expirationTtl === undefined ? {} : { expirationTtl: options.expirationTtl }),
+      });
     },
     async getWithMetadata(key: string) {
       const hit = data.get(key);
@@ -303,3 +328,18 @@ export const makeShare = async (
   const made = (await res.json()) as { id: string; url: string; download: boolean };
   return { id: made.id, token: made.url.slice("/s/".length), download: made.download };
 };
+
+/** The one refusal every bad request gets. */
+export const REFUSAL = { status: 403, body: { error: "This link no longer works." } };
+
+/** An answer as its status and JSON body, to hold against the one refusal. */
+export const refusal = async (
+  res: Response | Promise<Response>,
+): Promise<{ status: number; body: unknown }> => {
+  const r = await res;
+  return { status: r.status, body: await r.json() };
+};
+
+/** The arguments of a call for one size of a photo, with a token when one is given. */
+export const photo = (id: string, p: string, size: string, token?: string) =>
+  [`/clients/api/t/${id}/photo/${p}/${size}`, token === undefined ? {} : { token }] as const;

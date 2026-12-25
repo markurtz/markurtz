@@ -18,6 +18,7 @@ import {
 } from "./config";
 import { palette } from "@markurtz/tokens";
 import type { PageMeta } from "./routes";
+import { isPrivate, isQuiet } from "./private-paths";
 import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
 
@@ -49,25 +50,11 @@ export const YT_THUMBS = "https://i.ytimg.com";
  */
 export type CspKind = "public" | "quiet" | "private";
 
-/**
- * The pages that keep the strict rule, by address: the client portal and shared links. `_headers`
- * gives each of these folders the strict policy in place of the public one, and no referrer.
- */
-export const PRIVATE_PATHS = ["studio/clients/", "s/"] as const;
-
-/**
- * The pages a private link lands on that keep the site's search: the page a dead share link opens.
- * They count no visits and send no referrer, like the private pages.
- */
-export const QUIET_PATHS = ["link-expired/"] as const;
+export { PRIVATE_PATHS, QUIET_PATHS } from "./private-paths";
 
 /** The rule for a page's path under the site's root (`studio/clients/`, `studio/`). */
 export const cspKindOf = (path: string): CspKind =>
-  PRIVATE_PATHS.some((p) => path.startsWith(p))
-    ? "private"
-    : QUIET_PATHS.some((p) => path.startsWith(p))
-      ? "quiet"
-      : "public";
+  isPrivate(path) ? "private" : isQuiet(path) ? "quiet" : "public";
 
 /**
  * Whether a page counts its visits with Cloudflare's beacon: public pages in the production build
@@ -100,10 +87,11 @@ export const csp = (kind: CspKind = "public"): string => {
     ],
     // No inline styles: a photo's aspect ratio is a class.
     ["style-src", ["'self'"]],
-    ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],
+    // A private page embeds no film from YouTube, so it allows neither its frames nor its thumbnails.
+    ["img-src", ["'self'", "data:", ...(kind === "private" ? [] : [YT_THUMBS]), ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
-    ["frame-src", ["https://www.youtube-nocookie.com"]],
+    ["frame-src", kind === "private" ? ["'none'"] : ["https://www.youtube-nocookie.com"]],
     ["connect-src", ["'self'", ...report]],
     ["form-action", ["'self'"]],
     ["base-uri", ["'self'"]],
@@ -133,11 +121,11 @@ main .pic-blur{object-fit:cover;filter:blur(12px);transform:scale(1.1)}
  * only from this site, the media host and YouTube's thumbnails.
  */
 export const embedCsp = (): string => {
-  const media = originOf(MEDIA_BASE).join(" ");
+  const media = originOf(MEDIA_BASE);
   return [
     "default-src 'none'",
-    `img-src 'self' data: ${YT_THUMBS} ${media}`,
-    `media-src 'self' ${media}`,
+    ["img-src 'self' data:", YT_THUMBS, ...media].join(" "),
+    ["media-src 'self'", ...media].join(" "),
     "style-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",

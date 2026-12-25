@@ -15,18 +15,16 @@ interface Props {
   /** The tab for the section's own first page, when it has one. */
   lead?: Tab | undefined;
   tabs: readonly Tab[];
-  /** The drawings the tabs' pages show, loaded up front so each page the band brings in moves. */
-  art?: readonly string[];
 }
 
-const { label, lead, tabs, art = [] } = Astro.props;
+const { label, lead, tabs } = Astro.props;
 const { ctx } = Astro.locals;
 const all: readonly (Tab & { first?: boolean })[] = lead
   ? [{ ...lead, first: true }, ...tabs]
   : tabs;
 ---
 
-<nav class="tab-band" aria-label={label} data-tabs data-tab-art={art.join(" ") || undefined}>
+<nav class="tab-band" aria-label={label} data-tabs>
   <ul class="frame" role="list">
     {all.map(({ label: text, icon, path, count, first }) => (
       <li class={first ? "tab-lead" : undefined}>

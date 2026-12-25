@@ -25,7 +25,8 @@ const GROUPS=[
    phase, q, e), in window.ART_MOT. Settings: which pieces the marker leaves to the motion (skip), how long the motion may
    run (max), points the picture reaches while it moves (env, so field rows stop around them), and where the marker
    comes in and leaves (jin, jout, or ends: the first part's two ends). */
-const CFG={},MOT={},AM=window.ART_MOT||{};for(const k in AM){CFG[k]=AM[k].cfg;MOT[k]=AM[k].mot;}
+/* read when asked for, not copied once: a page brought in later loads more subjects' scripts */
+const part=f=>new Proxy({},{get:(_,k)=>((window.ART_MOT||{})[k]||{})[f]}),CFG=part("cfg"),MOT=part("mot");
 const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure each subject once, when its first picture is set up: box, unit, and the two corners the stroke uses

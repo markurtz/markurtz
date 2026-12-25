@@ -26,10 +26,10 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { eventSettings } from "./act.ts";
 
-export const TODO = "TODO: describe it";
+const TODO = "TODO: describe it";
 
 /** One managed table: where it lives, its header, and how to build each row. */
-export interface Table {
+interface Table {
   readme: string;
   name: string;
   header: string[];
@@ -78,7 +78,7 @@ const once = (file: string): string => {
 export const escaped = (text: string): string => text.replace(/\|/g, "\\|");
 
 /** The first sentence of a file's header comment, after the SPDX lines. */
-export const headerSentence = (file: string, comment: string): string => {
+const headerSentence = (file: string, comment: string): string => {
   const lines: string[] = [];
   for (const line of read(file).split("\n").slice(2)) {
     // A blank line or a `/**` before a block comment starts nothing yet.
@@ -146,7 +146,7 @@ const configTasks = (all: string[], file: string, needle: string): string[] => {
  * project's .mise/lib/ is looked for in that project's .mise/ only; the root's, everywhere. The
  * shared Vitest config belongs to every project's test task, `*:test`.
  */
-export const owners = (all: string[], file: string, seen = new Set<string>()): string[] => {
+const owners = (all: string[], file: string, seen = new Set<string>()): string[] => {
   const task = taskOf(file);
   if (task) return [task];
   if (file === PACKAGE_CONFIG) return ["*:test"];
@@ -184,7 +184,7 @@ const shown = (task: string): string =>
  * The tasks (and the commit hook) whose files name `file`, or undefined when none does: a tool
  * that finds its own configuration then keeps the hand-written cell.
  */
-export const readers = (all: string[], file: string): string | undefined => {
+const readers = (all: string[], file: string): string | undefined => {
   const tasks = new Set<string>();
   let hook = false;
   for (const path of all.filter((f) => isMise(f) || f === ".pre-commit-config.yaml")) {
@@ -294,7 +294,7 @@ const descriptionOf = (action: string): string => {
 };
 
 /** The lines inside a README's managed tables, between each table's markers. */
-export const tableLines = (text: string): string[] =>
+const tableLines = (text: string): string[] =>
   [...text.matchAll(/<!-- table:[\w-]+ -->\n([\s\S]*?)<!-- \/table -->/g)].flatMap((m) =>
     (m[1] ?? "").split("\n"),
   );
@@ -310,10 +310,10 @@ export const cells = (row: string): string[] =>
     .split(/(?<!\\)\|/)
     .map((c) => c.trim());
 
-export const strip = (cell: string): string => cell.replace(/`/g, "");
+const strip = (cell: string): string => cell.replace(/`/g, "");
 
 /** The README text with every table of its rebuilt. */
-export const render = (readme: string, text: string, all: string[]): string => {
+const render = (readme: string, text: string, all: string[]): string => {
   for (const table of TABLES.filter((t) => t.readme === readme)) {
     const open = `<!-- table:${table.name} -->`;
     const start = text.indexOf(open);

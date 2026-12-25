@@ -87,11 +87,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # infra's own tools too (OpenTofu, tflint, trivy): `mise run scan` runs every project's
-      # scan, and infra's is the one whose tools the root doesn't install.
+      # The root's tools are all `mise run scan` needs: every project's scan runs on them.
       - uses: ./.github/actions/setup
         with:
-          block: infra
           cache: none
       - name: Run full-history and advisory security scans
         env:

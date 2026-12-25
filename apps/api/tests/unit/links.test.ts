@@ -108,6 +108,7 @@ describe("noteOpened", { tags: ["sanity"] }, () => {
     expect(kv.data.get(`seen:${id}`)).toEqual({
       value: "2026-07-01",
       metadata: { t: "2026-07-01" },
+      expirationTtl: 400 * DAY_S,
     });
   });
 });

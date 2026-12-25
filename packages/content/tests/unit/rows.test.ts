@@ -12,6 +12,8 @@ import {
   isDoor,
   landingOf,
   listedKinds,
+  LISTS,
+  PICKED,
   pickedOf,
   picksOf,
   placesOf,
@@ -64,6 +66,29 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(HOME_CARD["external"]).toBeUndefined();
     expect(bodyIssues(kindNamed("home"), [{ section: "Recipes" }, { cards: "recipe" }])).toEqual([
       "Home has no cards for recipe; it shows software, talks, papers and patents, projects, albums or posts",
+    ]);
+  });
+
+  test("the list pages and Home's kinds come from the kinds, each as it always was", () => {
+    expect(LISTS).toEqual({
+      "software list": { kind: "software" },
+      "research list": { kind: "research" },
+      "speaking list": { kind: "talk" },
+      "projects list": { kind: "project" },
+      "recipes list": { kind: "recipe" },
+      "experiments list": { kind: "experiment" },
+      studio: { kind: "album" },
+      blog: { kind: "post" },
+      explainers: { kind: "post", where: { list: "explainers" } },
+      notes: { kind: "post", where: { list: "notes" } },
+    });
+    expect(PICKED.map((p) => [p.folder, p.kinds, p.card, p.words])).toEqual([
+      ["/professional/software/", ["software"], "software", "software"],
+      ["/professional/speaking/", ["talk"], "talk", "talks"],
+      ["/professional/research/", ["research"], "paper", "papers and patents"],
+      ["/lab/projects/", ["project"], "project", "projects"],
+      ["/studio/albums/", ["album"], "studio", "albums"],
+      ["/blog/posts/", ["post", "external"], "post", "posts"],
     ]);
   });
 
@@ -202,7 +227,12 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
 
 /** A gallery as the Site manager makes one: no kind of the site's own. */
 const gallery = (flow: "time" | "written") =>
-  ({ ...kindNamed("album"), name: "gallery", shape: { flow, intro: true } }) as const;
+  ({
+    ...kindNamed("album"),
+    name: "gallery",
+    form: "gallery",
+    shape: { flow, intro: true },
+  }) as const;
 
 describe("a client gallery's page", { tags: ["sanity"] }, () => {
   test("takes sections and words, and runs of its pictures when laid out as written", () => {

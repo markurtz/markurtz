@@ -6,7 +6,7 @@
 // didn't run, and the lines for a failed scan's SARIF results.
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { auditLines, main, sarifLines } from "../../../../tasks/repo/lib/scan-report";
+import { main } from "../../../../tasks/repo/lib/scan-report";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
 
@@ -15,7 +15,21 @@ const advisory = (fields: Record<string, unknown>): string =>
     vulnerabilities: [{ tool: "act", version: "1", id: "CVE-1", summary: "s", ...fields }],
   });
 
-describe("auditLines", { tags: ["sanity"] }, () => {
+/** What `audit` prints for a report's text and the audit's exit code, and whether it fails. */
+const auditLines = (text: string, code: string): { lines: string[]; failed: boolean } => {
+  const printed = captureConsole();
+  const failed = main(["audit", join(tempDir({ "report.json": text }), "report.json"), code]) === 1;
+  return { lines: printed.error, failed };
+};
+
+/** What `sarif` prints for a report's text. */
+const sarifLines = (text: string): string[] => {
+  const printed = captureConsole();
+  expect(main(["sarif", join(tempDir({ "report.sarif": text }), "report.sarif")])).toBe(0);
+  return printed.error;
+};
+
+describe("the audit's lines", { tags: ["sanity"] }, () => {
   test("an advisory with a fix, or a high or critical one, is an error and fails", () => {
     expect(auditLines(advisory({ severity: "low", fixed: ["2", "3"] }), "1")).toEqual({
       lines: ["error: act 1 CVE-1 (severity: low, fixed: 2, 3) - s"],
@@ -45,7 +59,7 @@ describe("auditLines", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("sarifLines", { tags: ["sanity"] }, () => {
+describe("the SARIF lines", { tags: ["sanity"] }, () => {
   test("names each result's level, place, rule and message", () => {
     const sarif = JSON.stringify({
       runs: [

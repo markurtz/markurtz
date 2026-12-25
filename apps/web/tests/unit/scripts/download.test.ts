@@ -6,7 +6,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { fill } from "../../../src/lib/cards";
-import { DOWNLOAD_GAP_MS, downloadAll, initDownloads } from "../../../src/scripts/download";
+import {
+  DOWNLOAD_GAP_MS,
+  downloadAll,
+  initDownloads,
+  LIVE_MS,
+} from "../../../src/scripts/download";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -71,11 +76,14 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     });
     vi.useFakeTimers();
     box.open = true;
+    all.focus();
     all.click();
     expect(box.open).toBe(false);
-    expect(box.querySelector("[data-dl-live]")?.textContent).toBe(
-      fill("lab.downloading", { n: 2 }),
-    );
+    // What is read out is outside the closed menu, and the focus is on the menu's own button.
+    const live = document.querySelector("[data-dl-live]") as HTMLElement;
+    expect(box.contains(live)).toBe(false);
+    expect(live.textContent).toBe(fill("lab.downloading", { n: 2 }));
+    expect(document.activeElement).toBe(box.querySelector("summary"));
     expect(clicked).toEqual(["plans.pdf|true"]);
     // A second press while they start starts nothing more.
     box.open = true;
@@ -85,6 +93,11 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     expect(clicked).toEqual(["plans.pdf|true", "top.step|true"]);
     // Once all have started, it works again.
     expect(all.disabled).toBe(false);
+    // The line empties, so the next press is read out again.
+    await vi.advanceTimersByTimeAsync(LIVE_MS);
+    expect(live.textContent).toBe("");
+    all.click();
+    expect(live.textContent).toBe(fill("lab.downloading", { n: 2 }));
     // Each stand-in link is gone again.
     expect(document.querySelectorAll("body > a[hidden]")).toHaveLength(0);
   });

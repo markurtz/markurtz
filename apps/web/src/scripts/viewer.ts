@@ -19,7 +19,7 @@
  */
 
 import { wireAbout } from "./about";
-import { $, $$, closest, esc, ownClick } from "./dom";
+import { $, $$, closest, esc, ownClick, VIEWER_STEP } from "./dom";
 import { uiText } from "./strings";
 
 /** The screens a film's 4K copy is for: wider than its 1080p copy (BIG_SCREEN in lib/html.ts). */
@@ -203,6 +203,9 @@ export const initViewer = (): void => {
 
   const show = (i: number): void => {
     at = (i + frames.length) % frames.length;
+    // A menu open for the last photo's buttons closes: its entries were for that photo.
+    const inMenu = Boolean(document.activeElement?.closest(".tile-menu, [data-dl-menu]"));
+    document.dispatchEvent(new Event(VIEWER_STEP));
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
     frames.forEach((f, j) => f.classList.toggle("on", j === at));
     const first = stripStart(at, thumbs.length);
@@ -240,6 +243,8 @@ export const initViewer = (): void => {
     ($("[data-pv-about]", dlg) as HTMLElement).hidden = !(it.page && it.about);
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
+    // The keyboard was in a menu that has closed: it goes on from the new photo's More button.
+    else if (inMenu) ($("[data-more]", box) ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
     // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
     if (pushed && it.page) history.replaceState({ viewer: true }, "", it.page);
   };
@@ -352,6 +357,8 @@ export const initViewer = (): void => {
   });
   dlg.addEventListener("close", () => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+    // A photo's About panel opened from here closes too, as when Back closes the viewer under it.
+    for (const panel of $$<HTMLDialogElement>("dialog[open]", dlg)) panel.close();
     // Closing takes back the address the viewer added, leaving the album where it was.
     if (pushed) {
       pushed = false;

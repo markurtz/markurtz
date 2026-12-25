@@ -5,7 +5,7 @@
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { SCALE_MAX } from "../../../src/lib/recipe-scale";
-import { choicesOf } from "../../../src/scripts/cook";
+import { choicesOf, resetCook } from "../../../src/scripts/cook";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
 
@@ -25,6 +25,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // A timer still counting down would tick on after this file, once its document is gone.
+  resetCook();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "wakeLock");
   Reflect.deleteProperty(navigator, "clipboard");

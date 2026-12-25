@@ -4,14 +4,7 @@
 // periodic.yml's plan (the level, and skipping a nightly when main is unchanged since the last
 // green run) and its Sunday check for runs that failed to start, which no failure notice catches.
 import { describe, expect, test } from "vitest";
-import {
-  levelOf,
-  plan,
-  reportStartupFailures,
-  runLine,
-  STARTUP_TITLE,
-  WEEKLY_CRON,
-} from "../../../scripts/periodic.mjs";
+import { plan, reportStartupFailures } from "../../../scripts/periodic.mjs";
 import { captureConsole } from "@markurtz/testing/console";
 import { repoFile } from "@markurtz/testing/fs";
 import { fakeScript } from "../../helpers/github-script";
@@ -31,22 +24,26 @@ const run = (conclusion: string | null, over: Record<string, unknown> = {}) => (
   ...over,
 });
 
-describe("levelOf", { tags: ["sanity"] }, () => {
-  test("the asked level wins, then the Sunday schedule, else nightly", () => {
-    expect(levelOf({ input: "weekly", schedule: "23 6 * * 1-6" })).toBe("weekly");
-    expect(levelOf({ schedule: WEEKLY_CRON })).toBe("weekly");
-    expect(levelOf({ schedule: "23 6 * * 1-6" })).toBe("nightly");
-    expect(levelOf({})).toBe("nightly");
-  });
+/** The Sunday schedule, as periodic.yml itself has it. */
+const WEEKLY_CRON =
+  /- cron: "([^"]+)" # weekly/.exec(repoFile(".github/workflows/periodic.yml"))?.[1] ?? "";
+/** The issue's title, and a run's line in it. */
+const STARTUP_TITLE = "startup-failure: runs that failed to start";
+const LINE = "- [ci #12](https://example.test/runs/12) on `main` at ccccccc, 2026-12-10 (schedule)";
 
-  test("the weekly schedule is the one periodic.yml has", () => {
-    expect(repoFile(".github/workflows/periodic.yml")).toContain(
-      `- cron: "${WEEKLY_CRON}" # weekly`,
-    );
-  });
-});
+/** The level a run is planned at. */
+const level = async (asked: { input?: string; schedule?: string }) =>
+  (await plan(fakeScript({ sha: SHA }).api, asked)).level;
 
 describe("plan", { tags: ["sanity"] }, () => {
+  test("the asked level wins, then periodic.yml's Sunday schedule, else nightly", async () => {
+    expect(WEEKLY_CRON).toMatch(/^\d+ \d+ \* \* 0$/);
+    expect(await level({ input: "weekly", schedule: "23 6 * * 1-6" })).toBe("weekly");
+    expect(await level({ schedule: WEEKLY_CRON })).toBe("weekly");
+    expect(await level({ schedule: "23 6 * * 1-6" })).toBe("nightly");
+    expect(await level({})).toBe("nightly");
+  });
+
   test("a scheduled nightly skips when main's last green run is this commit", async () => {
     const fake = fakeScript({ sha: SHA, workflowRuns: [{ head_sha: SHA }] });
     expect(await plan(fake.api, { schedule: "23 6 * * 1-6" })).toEqual({
@@ -91,12 +88,6 @@ describe("plan", { tags: ["sanity"] }, () => {
 });
 
 describe("reportStartupFailures", { tags: ["sanity"] }, () => {
-  test("a line names the workflow, run, branch, commit, day and event", () => {
-    expect(runLine(run("startup_failure"))).toBe(
-      "- [ci #12](https://example.test/runs/12) on `main` at ccccccc, 2026-12-10 (schedule)",
-    );
-  });
-
   test("opens one issue listing the week's runs that failed to start", async () => {
     const fake = fakeScript({
       lists: {
@@ -122,6 +113,8 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
     ]);
     expect(args?.["body"]).toContain("2 run(s) since 2026-12-06 failed to start");
     expect(args?.["body"]).toContain("- [periodic #3]");
+    // A line names the workflow, run, branch, commit, day and event.
+    expect(String(args?.["body"]).split("\n")).toContain(LINE);
     expect(fake.summary()).toContain("Opened [#9](https://example.test/9) for 2 run(s)");
   });
 
@@ -136,7 +129,7 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
         "actions.listWorkflowRunsForRepo": [listed],
         "issues.listForRepo": [
           { number: 2, title, html_url: "u", pull_request: {} },
-          { number: 3, title, html_url: "https://example.test/3", body: runLine(listed) },
+          { number: 3, title, html_url: "https://example.test/3", body: LINE },
         ],
       },
     });
@@ -152,7 +145,7 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
       lists: {
         "actions.listWorkflowRunsForRepo": [listed, later],
         "issues.listForRepo": [
-          { number: 3, title, html_url: "https://example.test/3", body: runLine(listed) },
+          { number: 3, title, html_url: "https://example.test/3", body: LINE },
         ],
         "issues.listComments": [{ body: "a note" }],
       },
@@ -165,7 +158,7 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
           owner: "o",
           repo: "r",
           issue_number: 3,
-          body: `More runs failed to start:\n\n${runLine(later)}`,
+          body: `More runs failed to start:\n\n${LINE.replace("#12", "#40").replace("runs/12", "runs/40")}`,
         },
       ],
     ]);

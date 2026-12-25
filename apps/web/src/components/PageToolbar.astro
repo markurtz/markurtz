@@ -59,7 +59,13 @@ interface Props {
 const { id, facets, words, sort = true, line = true } = Astro.props;
 ---
 
-<div class="list pg-tools" data-toolbar data-remove={words.remove} hidden>
+<div
+  class="list pg-tools"
+  data-toolbar
+  data-remove={words.remove}
+  data-pagefind-ignore="all"
+  hidden
+>
   <div class="toolbar cg-toolbar">
     <form class="search-box tb-search" role="search" data-tb-search>
       <label class="vh" for={id}>
