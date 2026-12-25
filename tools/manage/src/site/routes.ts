@@ -13,7 +13,7 @@
  * @module
  */
 
-import { createWriteStream, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -21,7 +21,9 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
+import { dropHeld, moveHeld } from "../app/albums/held.ts";
 import { checked } from "../app/server.ts";
+import { localDir } from "../catalog/records.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
 import { readFolder } from "../catalog/new.ts";
 import { readCook, writeCook } from "./cook.ts";
@@ -83,8 +85,8 @@ import {
   takeBackPlan,
 } from "./publish.ts";
 import { stagedIn, stagedNumbers, stageFile } from "./stage.ts";
-import { dropTicked } from "../sync/ticked.ts";
-import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { dropTicked, moveTicked } from "../sync/ticked.ts";
+import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
 import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
@@ -127,7 +129,12 @@ const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).m
 export type Publishing =
   | { readonly state: "idle" }
   | { readonly state: "running"; readonly step: string }
-  | { readonly state: "done"; readonly published: Published }
+  | {
+      readonly state: "done";
+      readonly published: Published;
+      /** Why History has no line for it, when the line couldn't be written. */
+      readonly unlogged?: string;
+    }
   | { readonly state: "failed"; readonly message: string };
 
 /** The folder of a page.yaml, from the content folder: `` for Home's. */
@@ -163,6 +170,19 @@ const tickAsLive = (file: string): void => {
     dropTicked(dirname(file).split(sep).join("/"));
   } catch {
     // Not an item's record (a file of that name elsewhere): it has no list.
+  }
+};
+
+/** The local settings' place, which the held edits are kept beside. */
+const localFile = (): string => join(localDir(), "settings.yaml");
+
+/** Forgets what this machine keeps for a page that is gone: its ticked pictures, its held edits. */
+const forget = (folder: string): void => {
+  dropHeld(localFile(), pathOfFolder(folder));
+  try {
+    dropTicked(pathOfFolder(folder));
+  } catch {
+    // Not an item's folder: it has no ticked list.
   }
 };
 
@@ -226,7 +246,8 @@ export const siteApiOf = (ctx: SiteContext) => {
         checked("json", z.strictObject({ path: z.string().min(1) })),
         async (c) => {
           const { path } = c.req.valid("json");
-          if (!existsSync(path)) throw new InputError(`no folder at ${path}`);
+          if (!statSync(path, { throwIfNoEntry: false })?.isDirectory())
+            throw new InputError(`no folder at ${path}`);
           return c.json(albumFrom(await readFolder(path)));
         },
       )
@@ -267,7 +288,13 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         (c) => {
           const { address: at, slug, stamp } = c.req.valid("json");
-          return carriedOut(c, () => renameEntry(ctx.content, at, slug, stamp));
+          // Its ticked pictures and the edits it holds go with it to its new address.
+          return carriedOut(c, () =>
+            renameEntry(ctx.content, at, slug, stamp, (from, to) => {
+              moveTicked(pathOfFolder(from), pathOfFolder(to));
+              moveHeld(localFile(), pathOfFolder(from), pathOfFolder(to));
+            }),
+          );
         },
       )
       .get("/delete", checked("query", z.object({ address: siteAddress })), (c) =>
@@ -278,7 +305,15 @@ export const siteApiOf = (ctx: SiteContext) => {
         checked("json", z.strictObject({ address: siteAddress, stamp: z.string().min(1) })),
         (c) => {
           const { address: at, stamp } = c.req.valid("json");
-          return carriedOut(c, () => deleteEntry(ctx.content, at, stamp));
+          // Its folder goes into the trash first, with a line in Activity that puts it back, as
+          // a new page deleted from Changes does. The lists kept for it on this machine go too.
+          const name = trashName();
+          return carriedOut(c, () =>
+            deleteEntry(ctx.content, at, stamp, join(trash, name), (folder, title) => {
+              saves.deleted(folder, title, name);
+              forget(folder);
+            }),
+          );
         },
       )
       .post(
@@ -502,9 +537,8 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         async (c) => {
           // Every file is checked first, so a clash leaves every file as it was.
-          const now = new Map(
-            (await changesOf(site)).flatMap((p) => p.files.map((f) => [f.file, f.stamp] as const)),
-          );
+          const pages = await changesOf(site);
+          const now = new Map(pages.flatMap((p) => p.files.map((f) => [f.file, f.stamp] as const)));
           const { files } = c.req.valid("json");
           const moved = files.filter((f) => !now.has(f.file) || now.get(f.file) !== f.stamp);
           if (moved.length)
@@ -513,15 +547,24 @@ export const siteApiOf = (ctx: SiteContext) => {
               409,
             );
           // Each page's new files go into the trash together, so each page can be put back.
-          const pages = await changesOf(site);
-          for (const page of pages) {
-            const name = trashName();
-            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file))) {
-              // oxlint-disable-next-line no-await-in-loop -- one file at a time
-              await undoFile(site, f.file, f.stamp, join(trash, name));
-              tickAsLive(f.file);
+          try {
+            for (const page of pages) {
+              const name = trashName();
+              try {
+                for (const f of files.filter((g) => page.files.some((h) => h.file === g.file))) {
+                  // oxlint-disable-next-line no-await-in-loop -- one file at a time
+                  await undoFile(site, f.file, f.stamp, join(trash, name));
+                  tickAsLive(f.file);
+                }
+              } finally {
+                // What went before a file moved is noted, so History can put it back.
+                noteTrashed(page, name, page.title);
+              }
             }
-            noteTrashed(page, name, page.title);
+          } catch (error) {
+            // A file written between the check and its undo: the rest stay, said as moved.
+            if (!stale(error)) throw error;
+            return c.json({ error: error.message }, 409);
           }
           return c.json(await changesOf(site));
         },
@@ -550,6 +593,7 @@ export const siteApiOf = (ctx: SiteContext) => {
           const name = trashName();
           await deletePage(site, folder, join(trash, name));
           saves.deleted(folder, page.title, name);
+          forget(folder);
           return c.json(await changesOf(site));
         },
       )
@@ -597,8 +641,15 @@ export const siteApiOf = (ctx: SiteContext) => {
             c.req.valid("json").files,
           ).then(
             (published) => {
-              publishing = { state: "done", published };
-              saves.published(published.folders, published.title, published.url, published.blobs);
+              // The run worked whatever History can note of it: a line that can't be written is
+              // said beside the result, never thrown where nothing would catch it.
+              let unlogged: string | undefined;
+              try {
+                saves.published(published.folders, published.title, published.url, published.blobs);
+              } catch (error) {
+                unlogged = error instanceof Error ? error.message : String(error);
+              }
+              publishing = { state: "done", published, ...(unlogged ? { unlogged } : {}) };
               return publishing;
             },
             // Publish throws only errors of its own and git's, each with words to show.

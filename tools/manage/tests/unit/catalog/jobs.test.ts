@@ -184,7 +184,7 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     const cases: [Parameters<typeof newItem>[0], string][] = [
       [{ kind: "gallery" }, "the kinds an item can be made as are album, project"],
       [{ kind: "experiment" }, "the kinds an item can be made as"],
-      [{ kind: "album", name: "lab/projects/desk" }, "is a project's page path, not a album's"],
+      [{ kind: "album", name: "lab/projects/desk" }, "is a project's page path, not an album's"],
       [{ kind: "album", name: "Not A Slug" }, "is not a short name"],
       [{ kind: "project" }, "name the item, or give a folder"],
       [{ kind: "album", name: "x" }, "a new album needs the folder its files are in"],

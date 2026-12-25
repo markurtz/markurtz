@@ -33,6 +33,29 @@ export const ROOT_PX = 16;
 
 /** A color as the token file holds one: its sRGB channels from 0 to 1, and the same as hex. */
 export type Hex = { colorSpace: string; components?: readonly number[]; hex: string };
+
+/**
+ * A palette color's hex, uppercase, once it is six hex digits and its components agree with it:
+ * the token format's color is its `components` (each channel from 0 to 1), and `hex` is the
+ * fallback, so one that drifted from the other would give two colors.
+ *
+ * @param name The palette color's name, for the error.
+ * @param token The palette color.
+ * @returns Its hex.
+ */
+export const paletteHex = (name: string, token: Token): string => {
+  const { components, hex } = token.$value as Hex;
+  if (typeof hex !== "string" || !HEX.test(hex))
+    throw new Error(`color.palette.${name}: needs a six-digit hex, not ${String(hex)}`);
+  const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const same =
+    components?.length === 3 && components.every((c, i) => Math.round(c * 255) === channels[i]);
+  if (!same)
+    throw new Error(
+      `color.palette.${name}: components must be the three channels of ${hex}, each from 0 to 1`,
+    );
+  return hex.toUpperCase();
+};
 export type Token = { $type?: string; $value: unknown; $description?: string };
 export type Group = { [key: string]: Group | Token | unknown };
 
@@ -95,27 +118,6 @@ export const paletteName = (value: unknown, palette: Group): string => {
   return name;
 };
 /**
- * A palette color's hex, uppercase.
- *
- * @throws When it isn't six hex digits, or its `components` (sRGB, 0 to 1) are another color.
- */
-export const hexOf = (name: string, token: Token): string => {
-  const { hex, components } = token.$value as Hex;
-  if (typeof hex !== "string" || !HEX.test(hex))
-    throw new Error(`Palette color "${name}" needs a six-digit hex, not ${String(hex)}`);
-  if (components !== undefined) {
-    const from = components.map((c) =>
-      Math.round(c * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    );
-    if (components.length !== 3 || `#${from.join("")}` !== hex.toLowerCase())
-      throw new Error(`Palette color "${name}": its components are not its hex ${hex}`);
-  }
-  return hex.toUpperCase();
-};
-
-/**
  * The values made of other tokens, which the token format has no type for: each theme's overlay
  * shadow, the line heights, and the focus rings. A palette color is written `{name}`.
  */
@@ -153,8 +155,8 @@ export const render = (tokens: Record<string, Group>): string => {
   const font = tokens["font"] as Group;
   const palette = color["palette"] as Group;
   const lines: string[] = [];
-  for (const [name, token] of entries(palette)) {
-    const hex = hexOf(name, token);
+  for (const [name, token] of entries(color["palette"])) {
+    const hex = paletteHex(name, token);
     lines.push(`  --palette-${name}: ${hex}; /* ${oklch(hex)} */`);
   }
   const theme = (mode: string): string[] =>
@@ -245,7 +247,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 export const renderTs = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const palette = Object.fromEntries(
-    entries(color["palette"]).map(([name, token]) => [name, hexOf(name, token)]),
+    entries(color["palette"]).map(([name, token]) => [name, paletteHex(name, token)]),
   );
   const roles = (mode: string): string =>
     entries(color[mode])

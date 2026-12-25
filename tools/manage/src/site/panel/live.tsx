@@ -26,6 +26,7 @@ import {
   type PageChanges,
   type PageCheck,
   type Publishing,
+  type ShownChanges,
   ACTIVITY,
   historyPath,
   NEEDS,
@@ -49,8 +50,9 @@ import {
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { albumOf, onHeldKept } from "./pictures/model.ts";
-import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
+import { type Choosing, heldOn, type Line, linesIn, PageCard } from "./changed.tsx";
 import { allNeeds, usePictureNeeds } from "./needed.ts";
+import { filesOf, lookAt, type Waiting, writeLooked } from "./originals.ts";
 import { usePublishAs } from "./publishAs.ts";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
@@ -792,7 +794,7 @@ const ChangesScreen = (props: ToolProps) => {
           ) : null}
         </PageCard>
       ))}
-      {view.changes.length ? (
+      {view.changes.some((p) => p.files.length > 0) ? (
         confirming ? (
           <fieldset className="live-ask" ref={ask}>
             <legend>{W.undoAllAsk}</legend>
@@ -849,27 +851,49 @@ const standingWords = (s: Standing): string => {
   }
 };
 
+/** The pages going whose picture edits Publish writes first, as a key that moves when they do. */
+const heldKey = (going: readonly ShownChanges[]): string =>
+  going
+    .filter((p) => p.folder !== undefined && heldOn(p) > 0)
+    .map((p) => `${p.folder}\u0000${heldOn(p)}`)
+    .join("\u0001");
+
+/** What the pages going hold for their photo files, looked at before Publish writes it. */
+type Looked = { readonly key: string } & (
+  | { readonly waiting: readonly Waiting[] }
+  | { readonly error: string }
+);
+
 /** Publish: what goes live and what stands in the way, then its run, then its pull request. */
 const PublishScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
   const unticked = useChoice();
   const [run, setRun] = useState<Publishing>();
   const [unread, setUnread] = useState<string>();
+  // From the press until the tool says the run started: a second press does nothing.
+  const [starting, setStarting] = useState<"originals" | "publish">();
+  const [looked, setLooked] = useState<Looked>();
+  // The photo files written when nothing else was left to publish.
+  const [wrote, setWrote] = useState<number>();
   const followed = useFollowing();
   const result = useRef<HTMLAnchorElement>(null);
 
   // The run, asked after while it runs: it goes on in the tool if the panel closes. Asked again only
-  // as the run's state moves.
+  // as the run's state moves. A read that fails is said and tried again: the next good one clears it.
   const state = run?.state;
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async (): Promise<void> => {
       const now = await readPublishing().catch((e: Error) => {
-        if (live) setUnread(e.message);
+        if (live) {
+          setUnread(e.message);
+          timer = setTimeout(() => void ask(), RUN_MS);
+        }
         return undefined;
       });
       if (!live || !now) return;
+      setUnread(undefined);
       setRun(now);
       if (now.state === "running") timer = setTimeout(() => void ask(), RUN_MS);
       else if (now.state === "done") {
@@ -891,17 +915,62 @@ const PublishScreen = (props: ToolProps) => {
   }, [number]);
   const standing = followed?.number === number ? followed?.standing : undefined;
 
+  // The picture edits the pages going hold, looked at as the list of them moves: Publish writes
+  // them into the photo files first, and says which files before it does.
+  const holding = view ? heldKey(choiceOf(view, unticked).going) : "";
+  useEffect(() => {
+    if (holding === "") return undefined;
+    let live = true;
+    const folders = holding.split("\u0001").map((part) => part.split("\u0000")[0] as string);
+    Promise.all(folders.map(lookAt)).then(
+      (waiting) => live && setLooked({ key: holding, waiting }),
+      (e: Error) => live && setLooked({ key: holding, error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [holding]);
+  const looks = holding !== "" && looked?.key === holding ? looked : undefined;
+
   const go = async (): Promise<void> => {
-    // Exactly what this screen shows going, at these versions: the tool refuses if they moved.
-    const files = (view ? choiceOf(view, unticked).going : []).flatMap((p) =>
-      p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
-    );
-    setRun(
-      await startPublish(files).catch((e: Error): Publishing => ({
-        state: "failed",
-        message: e.message,
-      })),
-    );
+    try {
+      // The edits waiting go into the photo files first; one that can't be written stops here.
+      const waiting = looks && "waiting" in looks ? looks.waiting : [];
+      if (waiting.length) {
+        setStarting("originals");
+        const failed: string[] = [];
+        const site: string[] = [];
+        for (const w of waiting) {
+          // oxlint-disable-next-line no-await-in-loop -- a page's files at a time
+          const left = await writeLooked(w);
+          failed.push(...left.files);
+          site.push(...left.site);
+        }
+        // The writes may have moved a record: what goes is what Changes lists now.
+        await askChanges(-Date.now());
+        if (failed.length || site.length) {
+          setRun({ state: "failed", message: W.originalsFailed(failed, site) });
+          return;
+        }
+      }
+      setStarting("publish");
+      // Exactly what this screen shows going, at these versions: the tool refuses if they moved.
+      const now = waiting.length ? shared.view : view;
+      const files = (now ? choiceOf(now, unticked).going : []).flatMap((p) =>
+        p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
+      );
+      if (files.length === 0) {
+        // Only the photo files had anything waiting: they are written, and nothing goes live.
+        setRun(undefined);
+        setWrote(new Set(waiting.flatMap(filesOf)).size);
+        return;
+      }
+      setRun(await startPublish(files));
+    } catch (e) {
+      setRun({ state: "failed", message: (e as Error).message });
+    } finally {
+      setStarting(undefined);
+    }
   };
 
   // Done: the run is put aside in the tool, so this screen, and the next Publish, start afresh. The
@@ -911,12 +980,21 @@ const PublishScreen = (props: ToolProps) => {
     props.go({ name: "page" });
   };
 
-  if (unread) return <p className="quiet">{`${W.unreadable}: ${unread}`}</p>;
-  if (run?.state === "running")
+  const lost = unread ? <p role="alert">{`${W.unreadable}: ${unread}`}</p> : null;
+  if (starting === "originals")
     return (
       <output className="live-said" aria-live="polite">
-        {`${W.running} ${run.step}`}
+        {W.writingOriginals}
       </output>
+    );
+  if (run?.state === "running")
+    return (
+      <>
+        {lost}
+        <output className="live-said" aria-live="polite">
+          {`${W.running} ${run.step}`}
+        </output>
+      </>
     );
   if (run?.state === "done") {
     const p = run.published;
@@ -936,6 +1014,8 @@ const PublishScreen = (props: ToolProps) => {
         </p>
         {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}
         {p.unmerged ? <p className="quiet">{W.unmerged(p.unmerged)}</p> : null}
+        {p.unnamed ? <p className="quiet">{W.unnamed(p.unnamed)}</p> : null}
+        {run.unlogged ? <p className="quiet">{W.unlogged(run.unlogged)}</p> : null}
         <output
           className="live-said"
           aria-live="polite"
@@ -955,17 +1035,28 @@ const PublishScreen = (props: ToolProps) => {
   const { going, staying } = choiceOf(view, unticked);
   const pages = going.filter((p) => p.folder !== undefined);
   const failing = inTheWay(view, going);
+  // A page listed for its held edits alone has no file to send: its edits are what Publish does.
+  const nothing = going.every((p) => p.files.length === 0 && heldOn(p) === 0);
   const blocked =
-    going.length === 0 ||
+    nothing ||
     failing.length > 0 ||
     view.clashes.length > 0 ||
     view.code.length > 0 ||
-    view.dev;
+    view.dev ||
+    // The photo files Publish writes are listed before it may start.
+    (holding !== "" && !(looks && "waiting" in looks)) ||
+    starting !== undefined;
   return (
     <>
+      {lost}
       {run?.state === "failed" ? (
         <p className="live-said" role="alert">{`${W.failedRun}: ${run.message}`}</p>
       ) : null}
+      {wrote === undefined ? null : (
+        <output className="live-said" aria-live="polite">
+          {W.originalsOnly(wrote)}
+        </output>
+      )}
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={{ ...view, failed: failing }} />
       {going.length ? (
@@ -979,6 +1070,30 @@ const PublishScreen = (props: ToolProps) => {
               </li>
             ))}
           </ul>
+          {holding === "" ? null : looks === undefined ? (
+            <p className="quiet">{W.originalsLooking}</p>
+          ) : "error" in looks ? (
+            <p role="alert">{W.originalsUnread(looks.error)}</p>
+          ) : (
+            looks.waiting.map((w) => (
+              <div key={w.folder}>
+                <p>
+                  {W.originalsFirst(
+                    w.held.length,
+                    filesOf(w).length,
+                    w.cloud?.pictures.length ?? 0,
+                  )}
+                </p>
+                <ul className="live-list" aria-label={W.originalsFiles}>
+                  {filesOf(w).map((name) => (
+                    <li className="live-line" key={name}>
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
           {view.staged ? <p className="quiet">{W.staged(view.staged)}</p> : null}
           <p className="quiet">{W.steps}</p>
         </section>

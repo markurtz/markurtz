@@ -76,6 +76,25 @@ describe("initHeader", { tags: ["sanity"] }, () => {
     expect(head.classList.contains("is-scrolled")).toBe(false);
   });
 
+  test("a page a tab band brings in gets the watched strip back, so the border still follows the scroll", async () => {
+    const seen = fakeIntersectionObserver();
+    await mount(SiteHeader, { current: "" });
+    const head = document.querySelector(".site-head") as HTMLElement;
+    initHeader();
+    const strip = seen.observed[0] as HTMLElement;
+    // The switch replaces the body's own parts and keeps the header.
+    document.body.replaceChildren(head, document.createElement("main"));
+    expect(strip.isConnected).toBe(false);
+    document.dispatchEvent(new Event("astro:after-swap"));
+    expect(strip.parentElement).toBe(document.body);
+    // The same strip is still the one watched: it reports the scroll as before.
+    expect(seen.observed).toEqual([strip]);
+    seen.show([[strip, false]]);
+    expect(head.classList.contains("is-scrolled")).toBe(true);
+    seen.show([[strip, true]]);
+    expect(head.classList.contains("is-scrolled")).toBe(false);
+  });
+
   test("a browser with no IntersectionObserver keeps a plain header", async () => {
     await mount(SiteHeader, { current: "" });
     initHeader();

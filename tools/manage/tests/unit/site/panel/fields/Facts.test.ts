@@ -372,6 +372,86 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
+  test("one either-or fact swapped for the other is written as one change, never half of it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const labels = (RAW as { labels: { software: Record<string, string[]> } }).labels.software;
+    const p = props({
+      ...TALK,
+      address: "/professional/software/tool/",
+      kind: "software",
+      doc: {
+        title: "Tool",
+        summary: "A tool.",
+        date: 2024,
+        facts: {
+          repo: "markurtz/tool",
+          kind: labels["kind"]?.[0],
+          role: labels["role"]?.[0],
+          status: labels["status"]?.[0],
+          org: "personal",
+        },
+      },
+    });
+    const told = vi.fn<(form: string, n: number) => void>();
+    render(createElement(UnsavedContext.Provider, { value: told }, createElement(Facts, p)));
+    // An owner beside a repo breaks the rule: held, with the rule's reason.
+    fireEvent.change(await screen.findByLabelText(/^Account/), { target: { value: "markurtz" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Not saved: software has a repo/);
+    // The repo taken out: the two pass together, and go in one write. The repo alone gone, with
+    // the owner still unwritten, would be a file the site refuses.
+    fireEvent.change(screen.getByLabelText(/^Repository/), { target: { value: "" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenCalledTimes(1);
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "repo"], value: undefined },
+      { path: ["facts", "owner"], value: "markurtz" },
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+  });
+
+  test("a change that would only pass with a value the file doesn't hold is held too", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    render(createElement(Facts, p));
+    // An end before the start is refused and never written.
+    fireEvent.change(await screen.findByLabelText(/^Until/), { target: { value: "2018" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    // The start moved before it: both are sound now, and both are written, so none stays unsaved.
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: "2017" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenCalledTimes(1);
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["date"], value: 2017 },
+      { path: ["until"], value: 2018 },
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a value held lets go once the file's own value changes outside the form", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    const told = vi.fn<(form: string, n: number) => void>();
+    const drawn = (page: api.PageView) =>
+      createElement(UnsavedContext.Provider, { value: told }, createElement(Facts, { ...p, page }));
+    const view = render(drawn(TALK));
+    const date = await screen.findByLabelText<HTMLInputElement>(/^Date/);
+    fireEvent.change(date, { target: { value: "20x9" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 1);
+    // The page read again with nothing changed at the field: the value typed stays.
+    view.rerender(drawn({ ...TALK, doc: { ...DOC, title: "Scaling up" } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Date/).value).toBe("20x9");
+    // The date put back another way (an Undo in Changes): the form shows the file's.
+    view.rerender(drawn({ ...TALK, doc: { ...DOC, date: 2021 } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Date/).value).toBe("2021");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+  });
+
   test("Markdown is written as typed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props({ ...TALK, kind: "experiment", doc: { title: "E", facts: {} } });
@@ -403,6 +483,31 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: "  NeurIPS " } });
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "venue"], value: "NeurIPS" }]);
+  });
+
+  test("a link's label is written without spaces around it, and the last link taken out writes none", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: "https://a.b" } },
+      },
+    });
+    render(createElement(Facts, p));
+    fireEvent.change(await screen.findByLabelText("Label, Links, line 1"), {
+      target: { value: " Docs " },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "links"], value: { Docs: "https://a.b" } },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove: / }));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "links"], value: undefined }]);
   });
 });
 

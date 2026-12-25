@@ -48,7 +48,8 @@ export const LIFE = {
   renameTo: "New address",
   renameFixed: (why: string): string => `It can't be renamed: ${why}.`,
   delete: "Delete",
-  deleteHelp: "Shows what goes first. Nothing changes until you confirm.",
+  deleteHelp:
+    "Shows what goes first. Nothing changes until you confirm. The page goes to the trash, and Activity can put it back.",
   deleteCheck: "See what goes",
   deleteFiles: "Files deleted with it:",
   deleteHosted: (n: number): string =>

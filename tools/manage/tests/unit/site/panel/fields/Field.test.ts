@@ -500,6 +500,48 @@ describe("links by label", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("a link added takes the first label no row has, and never another row's place", () => {
+    // One link left named Link 2, as after the first of two is removed.
+    const { onChange } = draw({ type: "links", label: "Links" }, { "Link 2": "https://x.test" });
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    expect(onChange).toHaveBeenLastCalledWith({ "Link 2": "https://x.test", "Link 3": "" });
+  });
+
+  test("two rows that share a label are held as typed, with the reason, until each has its own", () => {
+    const spec: FieldSpec = {
+      id: "facts.links",
+      path: ["facts", "links"],
+      label: "Links",
+      required: false,
+      type: "links",
+    };
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(
+      createElement(Field, {
+        spec,
+        value: { Paper: "https://a.b", Slides: "https://c.d" },
+        onChange,
+      }),
+    );
+    // The second label retyped as the first, spaces aside: nothing is handed on, nothing merged.
+    type(screen.getByLabelText("Label, Links, line 2"), "Paper ");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Not saved: two links can't share the label Paper. Give each its own.",
+    );
+    expect(screen.getByLabelText("Label, Links, line 2").getAttribute("aria-describedby")).toBe(
+      alert.id,
+    );
+    // Its address typed meanwhile is kept with it.
+    type(screen.getByLabelText("Web address or file number, Links, line 2"), "https://e.f");
+    expect(onChange).not.toHaveBeenCalled();
+    type(screen.getByLabelText("Label, Links, line 2"), "Deck");
+    expect(onChange).toHaveBeenLastCalledWith({ Paper: "https://a.b", Deck: "https://e.f" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("hold none when the value isn't a map, and name a link with no label by its line", () => {
     draw({ type: "links", label: "Links" }, ["odd"]);
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);

@@ -526,9 +526,8 @@ export const Tick = ({
       disabled={!onChange}
       onChange={(e) => onChange?.(e.target.checked)}
     />
-    <span aria-hidden="true">
-      <Icon name="check" />
-    </span>
+    {/* The check is drawn only when ticked: a color that hides it is one high contrast overrides. */}
+    <span aria-hidden="true">{on ? <Icon name="check" /> : null}</span>
   </label>
 );
 

@@ -356,10 +356,19 @@ export const putBack = async (trash: string): Promise<void> => {
 export const readPublishing = (): Promise<Publishing> => readJson<Publishing>("/publish");
 
 /** Starts Publish; it runs on in the tool, and readPublishing follows it. */
-export const startPublish = (
+export const startPublish = async (
   files: readonly { file: string; stamp?: string }[],
-): Promise<Publishing> =>
-  readJson<Publishing>("/publish", { method: "POST", body: JSON.stringify({ files }) });
+): Promise<Publishing> => {
+  const res = await fetch(`${SITE_API}/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ files }),
+  });
+  // One runs already (a second press, or another window's): that run is the one to follow.
+  if (res.status === 409) return readPublishing();
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as Publishing;
+};
 
 /** Puts a finished Publish aside, once its result has been seen, so the next can start. */
 export const clearPublishing = (): Promise<Publishing> =>

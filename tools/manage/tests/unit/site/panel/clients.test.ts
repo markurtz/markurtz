@@ -604,6 +604,12 @@ describe("its links", { tags: ["smoke"] }, () => {
     writeText.mockRejectedValueOnce(new Error("no"));
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
+    // Opened by a plain http address on the network, the browser has no clipboard at all.
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    await screen.findByText("Copied.");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));
     const ask = await screen.findByRole("group", { name: /Revoke the link “For Alex”\?/ });
     // It looked at the dev bucket: it says so.

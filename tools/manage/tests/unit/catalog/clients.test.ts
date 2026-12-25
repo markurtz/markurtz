@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, toBase64Url, verifyToken } from "@markurtz/media-contract/token";
 import {
-  isRevoked,
+  revokedIds,
   linkGallery,
   linksOf,
   listLinks,
@@ -76,14 +76,14 @@ describe("where galleries live", { tags: ["smoke"] }, () => {
     expect(() => kv(["delete", "a"])).toThrow(/no "delete"/);
   });
 
-  test("a link whose revoked state can't be read counts as live", () => {
+  test("a revoked list that can't be read is said as not read, never as nothing revoked", () => {
     const c = {
       ...clientFromEnv(false),
       kv: () => {
         throw new Error("offline");
       },
     } as Client;
-    expect(isRevoked(c, "abc")).toBe(false);
+    expect(revokedIds(c)).toBeUndefined();
   });
 });
 
@@ -178,10 +178,35 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(() => revokeLink("x!")).toThrow(InputError);
     expect(() => revokeLink("x!")).toThrow("is not a link id");
     expect(revokeLink(link.id, { dryRun: true })).toEqual({ revoked: link.id, written: false });
-    expect(isRevoked(c, link.id)).toBe(false);
+    expect(revokedIds(c)?.has(link.id)).toBe(false);
     expect(revokeLink(link.id)).toEqual({ revoked: link.id, written: true });
     const rows = await linksOf(c, "lee-party");
     expect(rows.find((r) => r.id === link.id)).toMatchObject({ state: "revoked", shares: [] });
+    // Cloudflare not reached: no link is called live, and none gives its address, the revoked
+    // one least of all. What the ledger holds of each still shows.
+    const offline = await linksOf(
+      {
+        ...c,
+        kv: () => {
+          throw new Error("offline");
+        },
+      } as Client,
+      "lee-party",
+    );
+    expect(offline.map((l) => l.state)).toEqual(["unknown", "unknown", "unknown"]);
+    expect(offline.every((l) => l.url === undefined && l.shares.length === 0)).toBe(true);
+    expect(offline[0]).toMatchObject({ note: "for Lee", download: true });
+    // One listing for the revoked list and one for every link's shares, however many links.
+    const asked: string[] = [];
+    await linksOf(
+      { ...c, kv: (args: readonly string[]) => (asked.push(args.join(" ")), c.kv(args)) } as Client,
+      "lee-party",
+    );
+    expect(asked.toSorted()).toEqual([
+      "list --prefix revoked:",
+      "list --prefix seen:",
+      "list --prefix share:",
+    ]);
     expect((await listLinks(G)).filter((l) => l.state === "live")).toHaveLength(1);
     expect(
       JSON.parse(readFileSync(join(bucket, "galleries/lee-party/links.json"), "utf8")),
@@ -240,7 +265,7 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(true);
     expect(await removeItem(G, { confirm: [G] })).toMatchObject({ links: [id], removed: true });
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(false);
-    expect(isRevoked(clientFromEnv(false), id)).toBe(true);
+    expect(revokedIds(clientFromEnv(false))?.has(id)).toBe(true);
   });
 
   test("a gallery with no links revokes none", async () => {

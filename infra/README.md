@@ -18,12 +18,15 @@ mise run test --block infra --e2e --nightly   # what the live domains answer
 
 `format`, `lint`, `scan`, `build`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block infra`. `build` only checks the files are valid and never reaches Cloudflare. Only `apply` changes the Cloudflare account. From this folder, `mise run plan` and `mise run apply` work too.
 
-## Changing the account
+## Operations
 
-- **A change that is meant.** A plan that would change or destroy something fails `mise run test --int --block infra` unless `tests/fixtures/expected-changes.json` names its address, under `change` or `destroy`, in the same pull request. Additions and imports need no entry. Once the change is applied, merging to `main` plans again and warns that the entry is left over: take it out in the next pull request, so it can't let a later surprise through.
-- **Drift.** The weekly run plans with `mise run //infra:plan --drift` and fails when the account differs from the files. Read the plan it prints: a setting changed by hand in the dashboard is either put back by merging any change (the next apply resets it) or written into the files if it should stay.
-- **A new provider version.** Change the version in `versions.tf`, then run `mise run setup --lock --block infra`, which rewrites `.terraform.lock.hcl` with the provider's checksums for every platform. Nothing else rewrites that file: every other command refuses a provider whose checksum isn't in it.
-- **A lost state.** `imports.tf` takes over what was in the account before these files. What OpenTofu made itself is still in the account too, and needs an import block of its own before an apply on a new state can pass; the note at the top of `imports.tf` lists it.
+**A change you mean to make.** A plan that would change or destroy something fails the checks unless the resource's address is named in `tests/fixtures/expected-changes.json`, under `change` or `destroy`. Name it in the same pull request as the change. Merging to main plans and applies it. Then take the address out again in a second pull request, so the next surprise still fails.
+
+**Drift.** Each week the Infra drift job runs `mise run //infra:plan --drift`, which exits 2 when the account no longer matches these files. Read the plan it prints. If the change in the account is wanted, write it into the files. If it isn't, `mise run //infra:apply` puts the account back.
+
+**A provider update.** After changing the provider's version in `versions.tf`, run `mise run setup --lock --block infra` to rewrite `.terraform.lock.hcl` with the checksums for every platform, and commit it with the change. No other command rewrites that file: each refuses a provider whose checksum isn't in it.
+
+**Rebuilding a lost state.** `imports.tf` brings back what was in the account before these files. Everything OpenTofu made itself is still in the account too (the `www` records and rules, the mail records and each zone's null MX, the Worker domains and routes, each bucket's `r2.dev` switch, the media downloads rule), and a fresh apply fails on each as a duplicate. Add an `import` block for each of those, by the id Cloudflare shows for it, plan until only imports are left, then apply.
 
 ## Files
 

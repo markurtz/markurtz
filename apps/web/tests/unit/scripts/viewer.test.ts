@@ -16,6 +16,8 @@ const linked = (n: string, about = true): string =>
 let gallery: HTMLElement;
 let filmed: HTMLElement;
 let dlg: HTMLDialogElement;
+/** Whether the first page, which had no photos, was left without the viewer's dialog. */
+let noDialogYet = false;
 
 /** The viewer's position line, such as "2 / 3". */
 const pos = (): string => dlg.querySelector("[data-pos]")?.textContent ?? "";
@@ -43,24 +45,49 @@ function close(this: HTMLDialogElement): void {
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = showModal;
   HTMLDialogElement.prototype.close = close;
+  // The viewer is wired on a first page with no photos, as a tab band's first page can be; the
+  // photos come with the page brought in after it.
+  document.body.innerHTML = "<main><p>Just words.</p></main>";
+  initViewer();
+  noDialogYet = document.querySelector("dialog.pv") === null;
   document.body.innerHTML = `<ul data-gallery data-caption="Hawaii">${photo(1)}${photo(2, true)}${photo(3)}${photo(4)}</ul>
 <ul data-gallery data-caption="Antarctica" data-film="/media/f.mp4" data-film-poster="/t/f.jpg">${photo(5)}${photo(6)}</ul>`;
   [gallery, filmed] = [...document.querySelectorAll<HTMLElement>("[data-gallery]")] as [
     HTMLElement,
     HTMLElement,
   ];
-  initViewer();
+  // The dialog joins the page the first time the viewer opens.
+  gallery
+    .querySelector("a")
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   dlg = document.querySelector("dialog.pv") as HTMLDialogElement;
 });
 
+// Each test starts as a page a tab band brought in does: the body holds the page's own parts and
+// not the viewer's dialog, which has to join the page again when it opens.
 beforeEach(() => {
   dlg.close();
-  document.body.replaceChildren(gallery, filmed, dlg);
+  document.body.replaceChildren(gallery, filmed);
 });
 
 /** An item page's About panel, as its fetch answers, with this heading. */
 const panelOf = (cap: string): string =>
   `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
+
+describe("the viewer after a tab band's switch", { tags: ["sanity"] }, () => {
+  test("a first page with no photos has no dialog on it", () => {
+    expect(noDialogYet).toBe(true);
+  });
+
+  test("a page brought in opens its photos, in one dialog that is on the page again", () => {
+    expect(dlg.isConnected).toBe(false);
+    press(gallery.querySelector("a"));
+    expect(document.querySelectorAll("dialog.pv")).toHaveLength(1);
+    expect(dlg.isConnected).toBe(true);
+    expect(dlg.open).toBe(true);
+    expect(pos()).toBe("1 / 3");
+  });
+});
 
 describe("stripStart", { tags: ["sanity"] }, () => {
   test.each([
@@ -500,16 +527,6 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     dlg.close();
     keyOn(pic, " ");
     expect(dlg.open).toBe(true);
-  });
-
-  test("a page with no picture gets no viewer", () => {
-    const before = document.querySelectorAll("dialog.pv").length;
-    const saved = [...document.body.childNodes];
-    document.body.replaceChildren();
-    initViewer();
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(0);
-    document.body.replaceChildren(...saved);
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
   });
 });
 

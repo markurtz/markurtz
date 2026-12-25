@@ -147,13 +147,15 @@ const linkPackages = (from: string, to: string): void => {
  * packages reachable from a node_modules of the copy's own (linkPackages), for running the mise
  * helpers as real commands. A tracked file missing from the working tree is left out, and a link
  * is copied as a link. The copy is a git repo with every file staged and no commit, so `HEAD`
- * names nothing there: a test that needs a commit makes one. Removed when the test finishes.
+ * names nothing there: a test that needs a commit makes one. Removed when the test finishes,
+ * unless the caller gives the folder: a copy that several tests share is made in an empty folder
+ * its file makes before them and removes after.
  *
  * @param root The repo to copy.
+ * @param dir The empty folder to copy into.
  * @returns The copy's absolute path.
  */
-export const repoCopy = (root = REPO): string => {
-  const dir = tempDir();
+export const repoCopy = (root = REPO, dir = tempDir()): string => {
   const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
     .split("\0")
     .filter(Boolean);

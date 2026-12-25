@@ -8,16 +8,15 @@ import {
   alias,
   fixed,
   formatted,
-  hexOf,
   main,
   OUTPUT,
   OUTPUT_TS,
   oklch,
+  paletteHex,
   render,
   renderTs,
   SOURCE,
   type Group,
-  type Hex,
   type Token,
 } from "../../src/generate";
 import { captureConsole } from "@markurtz/testing/console";
@@ -49,6 +48,34 @@ describe("oklch", { tags: ["sanity"] }, () => {
   test("a color has its chroma and a hue from 0 to 360", () => {
     expect(oklch("#FF0000")).toBe("oklch(62.8% 0.258 29.2)");
     expect(oklch("#0000FF")).toMatch(/^oklch\(45\.2% 0\.313 264\.\d\)$/);
+  });
+});
+
+/** A palette color, with the components given. */
+const color = (components: readonly number[] | undefined, hex: string) => ({
+  $type: "color",
+  $value: { colorSpace: "srgb", ...(components && { components }), hex },
+});
+
+describe("paletteHex", { tags: ["sanity"] }, () => {
+  test("a color whose components are its hex's channels gives the hex, uppercase", () => {
+    expect(paletteHex("teal", color([0.3137, 0.6863, 0.6667], "#50afaa"))).toBe("#50AFAA");
+  });
+
+  test.each([
+    ["none", undefined],
+    ["two channels", [0.3137, 0.6863]],
+    ["another color's", [0.3137, 0.6863, 0.5]],
+  ])("refuses components that aren't the hex's: %s", (_what, components) => {
+    expect(() => paletteHex("teal", color(components, "#50AFAA"))).toThrow(
+      "color.palette.teal: components must be the three channels of #50AFAA",
+    );
+  });
+
+  test("every palette color in the token file has components that match its hex", () => {
+    const palette = (tokens()["color"] as Group)["palette"] as Record<string, never>;
+    for (const [name, token] of Object.entries(palette))
+      expect(paletteHex(name, token)).toMatch(/^#[0-9A-F]{6}$/);
   });
 });
 
@@ -156,25 +183,8 @@ describe("what the token file may hold", { tags: ["sanity"] }, () => {
     ((t["color"] as Group)["palette"] as Group)["teal-500"] = {
       $value: { colorSpace: "srgb", hex },
     };
-    expect(() => render(t)).toThrow(`Palette color "teal-500" needs a six-digit hex, not ${hex}`);
+    expect(() => render(t)).toThrow(`color.palette.teal-500: needs a six-digit hex, not ${hex}`);
     expect(() => renderTs(t)).toThrow(/needs a six-digit hex/);
-  });
-
-  test("a color's components are its hex, as sRGB from 0 to 1", () => {
-    const palette = (tokens()["color"] as Group)["palette"] as Record<string, Token>;
-    for (const [name, token] of Object.entries(palette)) {
-      const { components, hex } = token.$value as Hex;
-      expect([name, components?.length]).toEqual([name, 3]);
-      expect(hexOf(name, token)).toBe(hex.toUpperCase());
-    }
-    const off = { $value: { colorSpace: "srgb", components: [1, 1, 0.5], hex: "#FFFFFF" } };
-    expect(() => hexOf("white", off)).toThrow(
-      'Palette color "white": its components are not its hex #FFFFFF',
-    );
-    const short = { $value: { colorSpace: "srgb", components: [1, 1], hex: "#FFFFFF" } };
-    expect(() => hexOf("white", short)).toThrow(/components are not its hex/);
-    // A color written before components were kept is its hex alone.
-    expect(hexOf("white", { $value: { colorSpace: "srgb", hex: "#ffffff" } })).toBe("#FFFFFF");
   });
 
   test("spacing is in px, which is what its rem is worked out from", () => {

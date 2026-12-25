@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, $$, closeOnBackdrop } from "./dom";
 
 /**
  * Wires a panel's close button, and the click beside it where the browser doesn't do that itself.
@@ -18,20 +18,7 @@ import { $, $$ } from "./dom";
  */
 export const wireAbout = (dlg: HTMLDialogElement): void => {
   $("[data-about-close]", dlg)?.addEventListener("click", () => dlg.close());
-  // A click beside the panel closes it by itself where the browser has closedby="any".
-  if ("closedBy" in HTMLDialogElement.prototype) return;
-  dlg.addEventListener("click", (e) => {
-    // A click on the backdrop lands on the dialog itself, and so does one on the panel's own empty
-    // space below its words: only a click outside the panel's box closes it.
-    if (e.target !== dlg) return;
-    const box = dlg.getBoundingClientRect();
-    const inside =
-      e.clientX >= box.left &&
-      e.clientX <= box.right &&
-      e.clientY >= box.top &&
-      e.clientY <= box.bottom;
-    if (!inside) dlg.close();
-  });
+  closeOnBackdrop(dlg);
 };
 
 /** Wires every info button on the page to its panel. */

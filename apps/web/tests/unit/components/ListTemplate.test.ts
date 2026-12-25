@@ -69,6 +69,22 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     expect(li.getAttribute("data-k-az")).not.toBeNull();
   });
 
+  test("a group label that holds a guess shows its mark in the jump row, as in the heading, never the raw brackets", async () => {
+    const seasons = ["\u27E6Spring\u27E7", "Summer", "Fall", "Winter"].map((label, n) =>
+      item(2020 + n, { time: { group: n, label } }),
+    );
+    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: seasons });
+    const jump = [...body.querySelectorAll(".jump [data-jump]")].find((a) =>
+      a.textContent?.includes("Spring"),
+    ) as HTMLElement;
+    expect(jump.textContent?.trim()).toBe("Spring");
+    const heading = [...body.querySelectorAll(".rail-y")].find((h) =>
+      h.textContent?.includes("Spring"),
+    ) as HTMLElement;
+    expect(jump.innerHTML.trim()).toBe(heading.innerHTML.trim());
+    expect(jump.querySelector("*")).not.toBeNull();
+  });
+
   test("one item is counted as one, without the jump row, and can hide its count", async () => {
     const body = await mountSample("ListTemplate.astro", {
       noun: "posts",

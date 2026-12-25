@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Rules over the repo's tracked files: no agent instruction files, nothing
-// that invites outside contributions, no citation of the build plans, no React package, and the
-// Sunday link check covers the site's own address.
-import { execFileSync } from "node:child_process";
+// Rules over the repo's files, tracked or new: no agent instruction files, nothing
+// that invites outside contributions, no citation of the build plans, no React package, the map
+// outlines' own license, and the Sunday link check covers the site's own address.
 import { readFileSync } from "node:fs";
+import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
+import { trackedFiles } from "../../helpers/tracked";
 
-const TRACKED = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
+const TRACKED = trackedFiles();
 
 describe("the repo's files", { tags: ["smoke"] }, () => {
   test("no agent instruction file is tracked", () => {
@@ -62,6 +63,32 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
         .map((d) => `${f}: ${d}`);
     });
     expect(react).toEqual([]);
+  });
+
+  test("the map outlines are Natural Earth's, in the public domain, not the project's work", () => {
+    const annotations = (
+      parse(readFileSync("REUSE.toml", "utf8")) as {
+        annotations: {
+          path: string[];
+          precedence: string;
+          "SPDX-License-Identifier": string;
+        }[];
+      }
+    ).annotations;
+    const map = annotations.filter((a) => a.path.includes("apps/web/src/assets/map/**"));
+    expect(map).toHaveLength(1);
+    expect(map[0]).toMatchObject({
+      precedence: "override",
+      "SPDX-License-Identifier": "LicenseRef-PublicDomain",
+    });
+    expect(TRACKED).toContain("LICENSES/LicenseRef-PublicDomain.txt");
+    expect(TRACKED.filter((f) => f.startsWith("apps/web/src/assets/map/")).length).toBeGreaterThan(
+      0,
+    );
+    const notice = readFileSync("NOTICE", "utf8");
+    expect(notice).toContain("Natural Earth");
+    // Every license the notice names covers a work it lists.
+    expect(notice).not.toMatch(/\bMIT\b/);
   });
 
   test("the link check excludes nothing on the site's own address", () => {

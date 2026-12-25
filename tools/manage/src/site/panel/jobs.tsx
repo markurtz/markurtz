@@ -10,7 +10,7 @@
  * @module
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JobView } from "../../app/jobs.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { hearNews } from "./news.ts";
@@ -19,6 +19,10 @@ import { JOB_WORDS as W } from "./words.ts";
 
 /** How long a job runs before it shows, in ms. */
 export const SHOW_AFTER = 1000;
+
+/** How long after a refused read of the jobs it is asked again, in ms, and how many times. */
+export const READ_AGAIN_MS = 2000;
+const READ_TRIES = 3;
 
 /** The jobs to show at a time: those running for a while, oldest first. */
 export const showing = (jobs: Iterable<JobView>, now: number): JobView[] =>
@@ -37,25 +41,58 @@ const useJobs = (): {
   // A Stop refused, by its job: it shows while that job does.
   const [refused, setRefused] = useState<{ id: number; text: string }>();
   useEffect(() => {
-    const put = (job: JobView): void =>
+    // Jobs the stream told of while the list was being read: its news is newer than the list.
+    let since: Set<number> | undefined;
+    let reading: AbortController | undefined;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const put = (job: JobView): void => {
+      since?.add(job.id);
+      // A job already a second in shows at once, not at the clock's next tick.
+      setNow(Date.now());
       setJobs((was) => {
         const next = new Map(was);
         if (job.state === "running") next.set(job.id, job);
         else next.delete(job.id);
         return next;
       });
+    };
+    /** Reads the whole list; one that is refused (too many asks at once) is asked again. */
+    const readAll = async (tries: number): Promise<void> => {
+      clearTimeout(again);
+      reading?.abort();
+      const mine = new AbortController();
+      reading = mine;
+      const told = new Set<number>();
+      since = told;
+      try {
+        const all = await readJson<JobView[]>("/jobs", { signal: mine.signal }, MEDIA_API);
+        if (mine.signal.aborted) return;
+        since = undefined;
+        setNow(Date.now());
+        setJobs((was) => {
+          const next = new Map(all.filter((j) => j.state === "running").map((j) => [j.id, j]));
+          for (const id of told) {
+            const newer = was.get(id);
+            if (newer) next.set(id, newer);
+            else next.delete(id);
+          }
+          return next;
+        });
+      } catch {
+        if (mine.signal.aborted) return;
+        since = undefined;
+        if (tries > 1) again = setTimeout(() => void readAll(tries - 1), READ_AGAIN_MS);
+      }
+    };
     const stops = [
       hearNews("job", (said) => put((said as { job: JobView }).job)),
       // Read whole on each (re)connect: a step missed while away is in the list.
-      hearNews("open", () => {
-        readJson<JobView[]>("/jobs", undefined, MEDIA_API).then(
-          (all) => setJobs(new Map(all.filter((j) => j.state === "running").map((j) => [j.id, j]))),
-          () => undefined,
-        );
-      }),
+      hearNews("open", () => void readAll(READ_TRIES)),
     ];
     return () => {
       for (const stop of stops) stop();
+      clearTimeout(again);
+      reading?.abort();
     };
   }, []);
   // A job shows a second in, so the clock ticks while any runs.
@@ -65,11 +102,24 @@ const useJobs = (): {
     const tick = setInterval(() => setNow(Date.now()), SHOW_AFTER / 2);
     return () => clearInterval(tick);
   }, [running]);
+  // A Stop asked and not yet answered, by its job: a second press asks nothing more.
+  const stopping = useRef(new Set<number>());
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const stop = (id: number): void => {
+    if (stopping.current.has(id)) return;
+    stopping.current.add(id);
     setRefused(undefined);
-    readJson<unknown>(`/jobs/${id}/stop`, { method: "POST" }, MEDIA_API).catch((e: unknown) =>
-      setRefused({ id, text: (e as Error).message }),
-    );
+    readJson<unknown>(`/jobs/${id}/stop`, { method: "POST" }, MEDIA_API)
+      .catch((e: unknown) => {
+        if (here.current) setRefused({ id, text: (e as Error).message });
+      })
+      .finally(() => stopping.current.delete(id));
   };
   return { jobs: showing(jobs.values(), now), stop, ...(refused ? { refused } : {}) };
 };

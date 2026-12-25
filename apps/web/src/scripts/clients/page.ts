@@ -83,6 +83,8 @@ export const findPortal = (): Portal | undefined => {
     target.focus({ preventScroll: true });
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** How far down the gallery was when Links you've made took its place. */
+  let galleryAt: number | undefined;
   return {
     root,
     isShare: root.dataset["portal"] === "share",
@@ -97,6 +99,10 @@ export const findPortal = (): Portal | undefined => {
     keepFocus,
     show(view) {
       const wasHere = root.contains(document.activeElement);
+      const from = $("[data-view]:not([hidden])", root)?.dataset["view"];
+      // Back from the links, the gallery is where it was left; any other change starts at the top.
+      const back = view === "gallery" && from === "links" ? galleryAt : undefined;
+      galleryAt = from === "gallery" && view === "links" ? scrollY : undefined;
       for (const v of $$("[data-view]", root)) v.hidden = v.dataset["view"] !== view;
       // The selection's dock belongs to the gallery; the selection waits there for the way back.
       const docked = view === "gallery" && state.selected.size > 0;
@@ -104,7 +110,7 @@ export const findPortal = (): Portal | undefined => {
       document.documentElement.classList.toggle("has-dock", docked);
       box.hidden = true;
       if (wasHere) keepFocus();
-      scrollTo(0, 0);
+      scrollTo(0, back ?? 0);
     },
     toast(text, ms = TOAST_MS) {
       // The open photo viewer covers the rest of the page, so the toast goes inside it.

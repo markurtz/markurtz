@@ -230,7 +230,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
         <span class="tl-links-l">{t("list.jump")}</span>
         {marks.map((m) => (
           <a href={`#${m.id}`} data-jump={m.id}>
-            {m.label}
+            <Held text={m.label} />
           </a>
         ))}
       </nav>

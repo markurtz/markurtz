@@ -15,6 +15,8 @@ export const WORDS = {
   search: "Search",
   searchLabel: "Go to a page",
   searchNone: "No page matches.",
+  searchUnread: (why: string): string => `Couldn't read the pages: ${why}`,
+  searchSome: (shown: number, all: number): string => `Showing ${shown} of ${all}`,
   menu: "Menu",
   width: (now: string): string => `Width: ${now}`,
   outline: "The page",
@@ -130,6 +132,8 @@ export const LIVE_WORDS = {
   differs:
     "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
+  unnamed: (why: string): string =>
+    `Its title and list of pages on GitHub couldn't be brought up to date: ${why}. It holds every page all the same.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
   settings: "Site settings",
   undo: "Undo",
@@ -186,6 +190,26 @@ export const LIVE_WORDS = {
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
   steps:
     "Publish uploads the staged pictures, then opens a pull request of the content files alone, which merges itself once its checks pass.",
+  originalsLooking: "Reading the edits waiting for the photos…",
+  originalsUnread: (why: string): string =>
+    `Couldn't read the edits waiting for the photos: ${why}`,
+  // Counted by photo: an edit goes into a photo's own file, or into the file beside a RAW.
+  originalsFirst: (edits: number, files: number, onSite: number): string =>
+    `Publish first writes ${edits} ${edits === 1 ? "edit" : "edits"} for ${
+      files === 1 ? "1 photo" : `${files} photos`
+    }${onSite ? ` and ${onSite === 1 ? "1 picture" : `${onSite} pictures`} only the site has` : ""}. History can undo each write.`,
+  originalsFiles: "Photos Publish writes edits for first",
+  writingOriginals: "Writing the photos' edits…",
+  originalsFailed: (names: readonly string[], site: readonly string[] = []): string => {
+    const files = names.length
+      ? `the edits for ${names.length === 1 ? "this photo" : "these photos"} couldn't be written: ${names.join(", ")}. ${names.length === 1 ? "Its edits are" : "Their edits are"} still waiting`
+      : "";
+    const onSite = site.length ? `the site couldn't take an edit: ${site.join("; ")}` : "";
+    return `nothing was published, as ${[files, onSite].filter(Boolean).join(". Also, ")}`;
+  },
+  originalsOnly: (files: number): string =>
+    `Edits written for ${files === 1 ? "1 photo" : `${files} photos`}. Nothing else differs from what's live.`,
+  unlogged: (why: string): string => `History couldn't note this Publish: ${why}`,
   running: "Publishing…",
   failedRun: "Publish stopped",
   tryAgain: "Try again",
@@ -576,7 +600,12 @@ export const CLIENT_WORDS = {
   unreadable: (why: string): string => `gallery.yaml can't be read: ${why}`,
   links: "Links",
   noLinks: "No links yet.",
-  state: { live: "Live", expired: "Expired", revoked: "Revoked" },
+  state: {
+    live: "Live",
+    expired: "Expired",
+    revoked: "Revoked",
+    unknown: "Couldn't check if revoked",
+  },
   made: (day: string): string => `made ${day}`,
   ends: (day: string, gone: boolean): string => `${gone ? "ended" : "ends"} ${day}`,
   endless: "no end",

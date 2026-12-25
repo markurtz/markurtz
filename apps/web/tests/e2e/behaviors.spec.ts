@@ -341,6 +341,27 @@ test(
   },
 );
 
+test(
+  "the header's border follows the scroll after a tab band's switch, as on a fresh load",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    const head = page.locator(".site-head");
+    await page.goto("./studio/");
+    await expect(head).not.toHaveClass(/is-scrolled/);
+    await page.locator("[data-tabs] a", { hasText: "Map" }).click();
+    await expect(page).toHaveURL(/\/studio\/map\/$/);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(head).not.toHaveClass(/is-scrolled/);
+    await page.evaluate(() => {
+      document.body.style.minHeight = "300vh";
+      scrollTo(0, 400);
+    });
+    await expect(head).toHaveClass(/is-scrolled/);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(head).not.toHaveClass(/is-scrolled/);
+  },
+);
+
 test.describe("Lab's lists", { tag: "@sanity" }, () => {
   const LISTS = [
     ["lab/projects/", "Projects"],

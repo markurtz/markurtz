@@ -3,7 +3,8 @@
 
 // The setup action tries the mise install three times: a download host or Sigstore's check can
 // fail when a run's jobs all start at once, and a setup flake would otherwise fail the whole pull
-// request. mise's own version is pinned, the same in every try.
+// request. mise's own version is pinned, the same in every try. Its caches: the tools, the pnpm
+// store, and the Playwright browsers under a key of their own.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
@@ -21,6 +22,12 @@ interface RawStep {
   readonly with?: unknown;
   readonly env?: unknown;
 }
+
+/** A job's steps, and a step's inputs, as written. */
+interface Job {
+  readonly steps?: RawStep[];
+}
+type Inputs = Readonly<Record<string, unknown>>;
 
 /** A mise version's numbers, to compare two. */
 const parts = (v: string): number[] => v.split(".").map(Number);
@@ -120,4 +127,61 @@ describe("the run's tool cache", { tags: ["smoke"] }, () => {
       ]);
     },
   );
+});
+
+const caches = (): RawStep[] => steps().filter((step) => step.uses?.startsWith("actions/cache"));
+
+const input = (step: RawStep, key: string): string =>
+  String((step.with as Record<string, unknown>)[key]);
+
+describe("the setup action's package and browser caches", { tags: ["smoke"] }, () => {
+  test("the pnpm store and the browsers never share a key", () => {
+    const [store, browsers] = [
+      caches().filter((step) => input(step, "key").startsWith("node-")),
+      caches().filter((step) => input(step, "key").startsWith("playwright-")),
+    ];
+    expect(store).toHaveLength(2);
+    expect(browsers).toHaveLength(2);
+    expect(store.length + browsers.length).toBe(caches().length);
+    for (const step of store) expect(input(step, "path")).not.toContain("playwright");
+    for (const step of browsers) {
+      expect(input(step, "path")).toBe("~/.cache/ms-playwright");
+      // By the set of browsers, so a level that adds Firefox and WebKit has a cache of its own.
+      expect(input(step, "key")).toMatch(/^playwright-\$\{\{ inputs\.browsers \}\}-/);
+      expect(input(step, "restore-keys")).toMatch(/^playwright-\$\{\{ inputs\.browsers \}\}-/);
+      expect(step.if).toContain("inputs.browsers != ''");
+    }
+  });
+
+  test("only a restore-only step runs in a read run, and none where the mode is none", () => {
+    for (const step of caches()) {
+      const restoreOnly = step.uses?.startsWith("actions/cache/restore@") ?? false;
+      expect(step.if).toContain(`steps.cache.outputs.mode == '${restoreOnly ? "read" : "write"}'`);
+    }
+  });
+
+  test("a job names its browsers exactly when it keeps sudo to install them", () => {
+    const setups = ["ci", "periodic", "main", "pr", "release", "security", "workers"].flatMap(
+      (name) => {
+        const file = `.github/workflows/${name}.yml`;
+        const jobs = (parse(readFileSync(file, "utf8")) as { jobs: Record<string, Job> }).jobs;
+        return Object.entries(jobs).flatMap(([id, job]) =>
+          (job.steps ?? [])
+            .filter((step) => step.uses === "./.github/actions/setup")
+            .map((step) => ({ at: `${name}.yml ${id}`, with: (step.with ?? {}) as Inputs })),
+        );
+      },
+    );
+    const named = setups.filter((s) => s.with["browsers"] !== undefined).map((s) => s.at);
+    expect(named.toSorted()).toEqual(["ci.yml e2e", "ci.yml test", "periodic.yml dev-check"]);
+    expect(setups.filter((s) => s.with["enable-sudo"] !== undefined).map((s) => s.at)).toEqual(
+      named,
+    );
+    // A block's unit and browser tests name a set only where that block installs a browser.
+    const of = (at: string): string => String(setups.find((s) => s.at === at)?.with["browsers"]);
+    expect(of("ci.yml test")).toBe("${{ matrix.block == 'web' && 'chromium' || '' }}");
+    expect(of("ci.yml e2e")).toContain("matrix.block == 'manage' && 'chromium'");
+    expect(of("ci.yml e2e")).toContain("&& 'all' || 'chromium'");
+    expect(of("periodic.yml dev-check")).toBe("all");
+  });
 });

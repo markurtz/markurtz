@@ -178,6 +178,10 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
       facts: { date: "2025-01-04", camera: expect.stringContaining("EOS R8") },
     });
     expect((await post("/new/folder", { path: join(dir, "gone") })).status).toBe(400);
+    // A file is no folder: refused before it is walked as one.
+    const named = await post("/new/folder", { path: join(dir, "a.jpg") });
+    expect(named.status).toBe(400);
+    expect(await named.json()).toMatchObject({ error: `no folder at ${join(dir, "a.jpg")}` });
   });
 
   test("make and copy an entry, and copy a row", async () => {

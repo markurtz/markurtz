@@ -95,6 +95,7 @@ What every project's tests share, in [`packages/testing/src/`](../packages/testi
 | :---------------------------------------- | :------------------------------------------------------------------------------------------------ |
 | `package-config.ts`                       | The Vitest config each project's `vitest.config.ts` calls: its projects, tags, setup and coverage |
 | `setup-node.ts`, `tags.ts`                | The fake network every test runs behind, a git identity, and the tag rule every run checks        |
+| `setup-live.ts`                           | The same setup without the fake network, for tests that reach R2 or a deployed Worker             |
 | `fs.ts`, `shell.ts`                       | Temp folders, temp repos and a copy of this repo; a bash task run as mise runs it, with fakes     |
 | `env.ts`, `console.ts`, `git-identity.ts` | Environment variables and captured output, each undone when its test ends                         |
 | `repo-root.ts`                            | Setup that starts each test file in the repo's root, for the media tools                          |
@@ -117,6 +118,16 @@ The site's own, in `apps/web/tests/helpers/`:
 | `page.ts`                        | The parts of a built page that the browser scripts read                                                                                      |
 | `headers.ts`                     | The headers `_headers` gives one path, worked out as Cloudflare's static assets do                                                           |
 | `places.ts`, `tags.ts`           | Places and photo tags for a few albums, for one test, as the upload and tag tools write them                                                 |
+| `hdr.ts`                         | A fixture album whose first photo is HDR, since the site's own photos are all SDR so far                                                     |
+| `page-sample.ts`                 | A sample media record and page layout (a section, words, a note and a place), for the tests of a page's timeline, blocks and toolbar         |
+
+The joined tests' own, in `tests/helpers/`:
+
+| File            | What it gives a test                                                                                         |
+| :-------------- | :----------------------------------------------------------------------------------------------------------- |
+| `portal.ts`     | The real client Worker, started on this machine                                                              |
+| `e2e.ts`        | The browser tests' `test` with that portal running, a wedding of 36 pictures in its bucket and links minted  |
+| `build-site.ts` | The integration project's setup: the built site whose share page the Worker rewrites                         |
 
 The workflows' tests have a fake GitHub API and the workflows read as data in `.github/tests/helpers/`; the mise tests have the layout rules in `.mise/tests/helpers/layout.ts`.
 

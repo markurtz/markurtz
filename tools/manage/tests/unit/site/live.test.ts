@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -17,6 +18,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
 import { stampOf } from "../../../src/site/document.ts";
+import { heldDir } from "../../../src/app/albums/held.ts";
+import { localDir } from "../../../src/catalog/records.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -190,6 +193,74 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
   });
 
+  test("Undo all that meets a file written after its check says so, as a clash", async () => {
+    write(repo.content, {
+      "lab/new/page.yaml": "title: New\n",
+      "page.yaml": "title: Home\n",
+    });
+    // The new page is written again as Home goes back: after the check, before its own turn.
+    const racing = new Hono()
+      .route(
+        "/api/site",
+        siteApiOf({
+          content: repo.content,
+          run: (program, args, options) => {
+            if (args[0] === "restore")
+              write(repo.content, { "lab/new/page.yaml": "title: New, typed since\n" });
+            return repo.run(program, args, options);
+          },
+          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          staged,
+          saves,
+        }),
+      )
+      .onError((error, c) => c.json({ error: error.message }, 500));
+    const res = await racing.request("/api/site/changes/undo-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        files: [
+          { file: "lab/new/page.yaml", stamp: stampOf("title: New\n") },
+          { file: "page.yaml", stamp: stampOf("title: Home\n") },
+        ],
+      }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "lab/new/page.yaml changed since Changes was read" });
+    // The words typed since stay; Home, undone before them, is as live has it.
+    expect(readFileSync(join(repo.content, "lab/new/page.yaml"), "utf8")).toBe(
+      "title: New, typed since\n",
+    );
+    expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
+  });
+
+  test("Undo all that git can't do says git's reason, not a clash", async () => {
+    write(repo.content, { "page.yaml": "title: Home\n" });
+    const broken = new Hono()
+      .route(
+        "/api/site",
+        siteApiOf({
+          content: repo.content,
+          run: (program, args, options) =>
+            args[0] === "restore"
+              ? Promise.resolve({ code: 1, out: "", err: "fatal: the index is locked" })
+              : repo.run(program, args, options),
+          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          staged,
+          saves,
+        }),
+      )
+      .onError((error, c) => c.json({ error: error.message }, 500));
+    const res = await broken.request("/api/site/changes/undo-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ files: [{ file: "page.yaml", stamp: stampOf("title: Home\n") }] }),
+    });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toContain("the index is locked");
+    expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe("title: Home\n");
+  });
+
   test("where this copy stands against main, and the button that brings it up to date", async () => {
     expect((await call("/catch-up")).body).toEqual({ state: "current" });
     expect((await call("/catch-up", {})).body).toEqual({ state: "current" });
@@ -237,6 +308,19 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
       published: { number: 9, branch: expect.stringMatching(/^content\//) },
     });
     expect((await call("/published/9")).body).toEqual({ state: "closed" });
+    // A Publish that worked whose line History can't write still ends done, and says why.
+    write(repo.content, { "about/page.yaml": "title: About me, again\n" });
+    renameSync(saves, `${saves}.kept`);
+    mkdirSync(saves);
+    await call("/publish/clear", {});
+    await call("/publish", {});
+    expect(await settled()).toMatchObject({
+      state: "done",
+      published: { number: 9 },
+      unlogged: expect.stringMatching(/EISDIR/),
+    });
+    rmSync(saves, { recursive: true });
+    renameSync(`${saves}.kept`, saves);
     // Its result seen, the run is put aside, so the next Publish starts afresh.
     expect((await call("/publish/clear", {})).body).toEqual({ state: "idle" });
     expect((await call("/publish")).body).toEqual({ state: "idle" });
@@ -419,5 +503,57 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
       await call("/changes/put-back", { trash: l.trash });
     expect(readFileSync(join(repo.content, "lab/one/page.yaml"), "utf8")).toBe("title: One\n");
     expect(readFileSync(join(repo.content, "lab/two/page.yaml"), "utf8")).toBe("title: Two\n");
+  });
+});
+
+/** The ticked list and the held edits kept for a page, by its folder. */
+const kept = (folder: string): string[] => [
+  join(tickedDir(), `${encodeURIComponent(folder)}.json`),
+  join(heldDir(join(localDir(), "settings.yaml")), `${encodeURIComponent(folder)}.json`),
+];
+/** Keeps a ticked list and held edits for a page. */
+const keep = (folder: string): void => {
+  for (const file of kept(folder)) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ stamp: "s", ticked: [{ name: "a.jpg" }], held: [] }));
+  }
+};
+/** The stamp of a plan a route gives. */
+const planOf = async (path: string) => (await call(path)).body["stamp"] as string;
+
+describe("what this machine keeps for a page follows it", { tags: ["regression"] }, () => {
+  const address = `/${TALK}/`;
+
+  test("a rename moves its ticked list and held edits to the new address", async () => {
+    keep(TALK);
+    const stamp = await planOf(`/rename?address=${encodeURIComponent(address)}&slug=the-talk`);
+    expect((await call("/rename", { address, slug: "the-talk", stamp })).status).toBe(200);
+    const to = TALK.replace("a-talk", "the-talk");
+    expect(kept(TALK).map((f) => existsSync(f))).toEqual([false, false]);
+    expect(kept(to).map((f) => existsSync(f))).toEqual([true, true]);
+  });
+
+  test("a delete keeps the page in the trash, Activity puts it back, and its lists go", async () => {
+    keep(TALK);
+    const stamp = await planOf(`/delete?address=${encodeURIComponent(address)}`);
+    expect((await call("/delete", { address, stamp })).status).toBe(200);
+    expect(existsSync(join(repo.content, TALK))).toBe(false);
+    expect(kept(TALK).map((f) => existsSync(f))).toEqual([false, false]);
+    const [line] = await deleted();
+    expect(line).toMatchObject({ what: "A talk", trash: expect.any(String) });
+    expect((await call("/changes/put-back", { trash: line?.trash })).status).toBe(200);
+    expect(readFileSync(join(repo.content, TALK, "page.yaml"), "utf8")).toBe(
+      START[`${TALK}/page.yaml`],
+    );
+    expect(readFileSync(join(repo.content, TALK, "media.yaml"), "utf8")).toBe(RECORD(0));
+  });
+
+  test("a new page deleted in Changes takes its lists with it", async () => {
+    const folder = "lab/projects/new";
+    write(repo.content, { [`${folder}/page.yaml`]: "title: New\n" });
+    keep(folder);
+    const files = [{ file: `${folder}/page.yaml`, stamp: stampOf("title: New\n") }];
+    expect((await call("/changes/delete-page", { folder, files })).status).toBe(200);
+    expect(kept(folder).map((f) => existsSync(f))).toEqual([false, false]);
   });
 });
