@@ -180,22 +180,14 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       );
       expect(readFileSync(cr3).equals(bytes)).toBe(true);
 
-      // Asked to, the RAW is written too, beside its sidecar.
-      const both = await writeEdits(tool, await planEdits(tool, [edit]), {}, undefined, {
-        raw: true,
-      });
-      expect(both).toMatchObject({ written: 1, failed: [] });
-      expect(readFileSync(cr3).equals(bytes)).toBe(false);
-      expect(tagsOf(cr3, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
-      expect(tagsOf(xmp, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
     });
   });
 
-  test("a file whose own write fails keeps its sidecar as it was, and is named; a Mac writes in place", async () => {
+  test("a RAW's sidecar that can't be written is named, and the RAW is never opened; a Mac writes in place", async () => {
     const d = scratch();
     const cr3 = raw(d, "IMG_0003.CR3");
     const xmp = sidecar(d, "IMG_0003.xmp");
-    const was = readFileSync(xmp, "utf8");
+    const bytes = readFileSync(cr3);
     expect(overwriteFlag("darwin")).toBe("-overwrite_original_in_place");
     expect(overwriteFlag("linux")).toBe("-overwrite_original");
     await withExifTool(async (tool) => {
@@ -204,25 +196,22 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       const ran: string[][] = [];
       const said = vi.spyOn(tool, "run").mockImplementation(async (args: readonly string[]) => {
         ran.push([...args]);
-        return args.at(-1) === cr3 ? { out: "", err: "Error: Not a valid CR3" } : run(args);
+        return args.at(-1) === xmp ? { out: "", err: "Error: Can't write the sidecar" } : run(args);
       });
-      const done = await writePlan(tool, plan.plan, {}, undefined, {
-        raw: true,
-        platform: "darwin",
-      });
+      const done = await writePlan(tool, plan.plan, {}, undefined, { platform: "darwin" });
       said.mockRestore();
       expect(done).toMatchObject({
         written: 0,
         done: [],
-        failed: [{ file: cr3, error: "Not a valid CR3" }],
+        failed: [{ file: xmp, error: "Can't write the sidecar" }],
       });
-      // Only the RAW was tried, in place; its sidecar was never opened.
-      expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", cr3]]);
-      expect(readFileSync(xmp, "utf8")).toBe(was);
+      // Only the sidecar was tried, in place; the RAW is byte for byte as it was.
+      expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", xmp]]);
+      expect(readFileSync(cr3).equals(bytes)).toBe(true);
     });
   });
 
-  test("a RAW with nothing to put beside it is left alone unless RAW writes are asked for", async () => {
+  test("a RAW with nothing to put beside it is left alone, and named", async () => {
     const d = scratch();
     const cr3 = raw(d, "IMG_0004.CR3");
     await withExifTool(async (tool) => {
@@ -330,7 +319,10 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         { files: [a], set: { taken: "2025-01-13 09:01:00" } },
         { files: [a], set: { zone: "-03:00" } },
       ]);
+      // Two edits of one picture are one write of its file, undone by one edit.
+      expect(plan.plan.writes.map((w) => w.file)).toEqual([a]);
       const done = await writeEdits(tool, plan);
+      expect(done.undo).toHaveLength(1);
       expect(times()).toMatchObject({
         "ExifIFD:DateTimeOriginal": "2025:01:13 09:01:00",
         "ExifIFD:CreateDate": "2025:01:13 09:01:00",
@@ -345,6 +337,59 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "ExifIFD:CreateDate": "2025:01:13 06:01:00",
       });
       expect(times()).not.toHaveProperty("ExifIFD:OffsetTimeOriginal");
+    });
+  });
+
+  test("a time typed to the second lands on a file that has hundredths, and undo puts them back", async () => {
+    const d = scratch();
+    const a = await picture(d, "IMG_0001.jpg", {
+      "ExifIFD:DateTimeOriginal": "2024:12:24 10:00:00",
+      "ExifIFD:SubSecTimeOriginal": "25",
+      "ExifIFD:CreateDate": "2024:12:24 10:00:00",
+      "ExifIFD:SubSecTimeDigitized": "25",
+    });
+    const subs = () => tagsOf(a, "-ExifIFD:SubSecTimeOriginal", "-ExifIFD:SubSecTimeDigitized");
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [{ files: [a], set: { taken: "2024-12-24 11:00:00" } }]);
+      const done = await writeEdits(tool, plan);
+      expect(done.failed).toEqual([]);
+      expect(subs()).not.toHaveProperty("ExifIFD:SubSecTimeOriginal");
+      expect(subs()).not.toHaveProperty("ExifIFD:SubSecTimeDigitized");
+      // Read again, nothing is left to change: the same edit plans no write.
+      const again = await planEdits(tool, [{ files: [a], set: { taken: "2024-12-24 11:00:00" } }]);
+      expect(rows(again.plan)).toEqual([]);
+      await writeEdits(tool, await planEdits(tool, done.undo, undefined, { naming: false }));
+      expect(subs()).toMatchObject({
+        "ExifIFD:SubSecTimeOriginal": 25,
+        "ExifIFD:SubSecTimeDigitized": 25,
+      });
+    });
+  });
+
+  test("a place that didn't land is read back and named: its point and its named spot too", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg");
+    await withExifTool(async (tool) => {
+      const set = { lat: "-54.8", lon: "-68.3", location: "The pier" };
+      const plan = await planEdits(tool, [{ files: [a], set }], undefined, { naming: false });
+      const run = tool.run.bind(tool);
+      const said = vi
+        .spyOn(tool, "run")
+        .mockImplementation(async (args: readonly string[]) =>
+          args.some((arg) => arg.startsWith("-overwrite_original"))
+            ? { out: "    1 image files updated\n", err: "" }
+            : run(args),
+        );
+      const missed = await writeEdits(tool, plan);
+      said.mockRestore();
+      expect(missed.failed.map((f) => f.error.split(" didn't land")[0]).toSorted()).toEqual([
+        "lat",
+        "location",
+        "lon",
+      ]);
+      // Written for real, the point reads back as written, to the file's own precision.
+      const real = await planEdits(tool, [{ files: [a], set }], undefined, { naming: false });
+      expect((await writeEdits(tool, real)).failed).toEqual([]);
     });
   });
 

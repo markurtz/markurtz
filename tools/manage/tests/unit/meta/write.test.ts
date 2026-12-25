@@ -155,6 +155,32 @@ describe("write", { tags: ["sanity"] }, () => {
     expect(w.file.some((a) => a.includes("GPS") || a.includes("Date"))).toBe(false);
   });
 
+  test("a time to the second takes the file's hundredths off; one with them sets both", () => {
+    const has = ["ExifIFD:SubSecTimeOriginal", "ExifIFD:SubSecTimeDigitized", "ExifIFD:CreateDate"];
+    const whole = writesFor(
+      info("/a.jpg", "image", has),
+      { ...facts, taken: "2024-12-24 11:00:00" },
+      new Set<Fact>(["taken"]),
+    );
+    expect(whole.file).toEqual(
+      expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal=", "-ExifIFD:SubSecTimeDigitized="]),
+    );
+    // A file with no hundredths is given none to take off.
+    const bare = writesFor(
+      info("/a.jpg", "image"),
+      { ...facts, taken: "2024-12-24 11:00:00" },
+      new Set<Fact>(["taken"]),
+    );
+    expect(bare.file.filter((a) => a.includes("SubSec"))).toEqual([]);
+    const fine = writesFor(info("/a.jpg", "image", ["ExifIFD:CreateDate"]), facts, new Set<Fact>(["taken"]));
+    expect(fine.file).toEqual(
+      expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal=25", "-ExifIFD:SubSecTimeDigitized=25"]),
+    );
+    // A time taken off takes its hundredths with it.
+    const none = writesFor(info("/a.jpg", "image", has), noFacts(), new Set<Fact>(["taken"]));
+    expect(none.file).toEqual(expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal="]));
+  });
+
   test("clearing writes empty values", () => {
     const w = writesFor(
       info("/a.jpg", "image"),

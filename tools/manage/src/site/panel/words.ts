@@ -812,9 +812,6 @@ export const UPKEEP_WORDS = {
   production: "Production",
   dev: "Dev",
   writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
-  rawName: "RAW files",
-  rawWrite: "Write edits into RAW files too",
-  rawHelp: "Off: a RAW is never changed. Its edits go in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",

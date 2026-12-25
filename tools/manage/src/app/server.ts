@@ -47,7 +47,6 @@ import {
   type Local,
   moveOldSaves,
   readLocal,
-  saveLocal,
 } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
@@ -253,14 +252,6 @@ const apiOf = (ctx: AppContext) => {
       .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
         ctx.mode.dev = c.req.valid("json").dev;
         return c.json({ dev: ctx.mode.dev });
-      })
-      // Whether edits are written into RAW files too: kept in the local settings, off when left out.
-      .get("/raw-writes", (c) => c.json({ writeRaw: readLocal(ctx.localFile).writeRaw === true }))
-      .put("/raw-writes", checked("json", z.strictObject({ writeRaw: z.boolean() })), (c) => {
-        const { writeRaw: _was, ...rest } = readLocal(ctx.localFile);
-        const { writeRaw } = c.req.valid("json");
-        saveLocal(writeRaw ? { ...rest, writeRaw } : rest, ctx.localFile);
-        return c.json({ writeRaw });
       })
       .post("/pick-folders", async (c) =>
         c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }),

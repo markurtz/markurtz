@@ -36,7 +36,7 @@ import { LocationHistory } from "./places/History.tsx";
 import { PlacesOnline } from "./places/OnlineSetting.tsx";
 import { PICK_WORDS } from "./places/words.ts";
 import { Faces, Tags } from "./library.tsx";
-import { RawFiles, Storage, WritesTo } from "./upkeep.tsx";
+import { Storage, WritesTo } from "./upkeep.tsx";
 import { CLIENT_WORDS, HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
@@ -170,14 +170,6 @@ addScreen({
   menu: false,
   settings: true,
   Screen: WritesTo,
-});
-addScreen({
-  id: "raw-files",
-  name: UPKEEP_WORDS.rawName,
-  order: 13.5,
-  menu: false,
-  settings: true,
-  Screen: RawFiles,
 });
 addScreen({
   id: "storage",

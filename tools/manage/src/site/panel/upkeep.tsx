@@ -66,30 +66,6 @@ export const WritesTo = () => {
   );
 };
 
-/** Settings' RAW files: whether edits are written into RAW files too, off until turned on. */
-export const RawFiles = () => {
-  const { on, set, error } = useSwitch("/raw-writes", "/raw-writes", "writeRaw");
-  const help = useId();
-  return (
-    <div className="up">
-      <label className="pic-check">
-        <input
-          type="checkbox"
-          checked={on === true}
-          disabled={on === undefined}
-          aria-describedby={help}
-          onChange={(e) => void set(e.target.checked)}
-        />
-        {W.rawWrite}
-      </label>
-      <p className="quiet" id={help}>
-        {W.rawHelp}
-      </p>
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
-  );
-};
-
 /** What a look found, as one action shows it. */
 interface Found {
   readonly id: string;

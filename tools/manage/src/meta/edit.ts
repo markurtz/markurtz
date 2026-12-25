@@ -43,7 +43,7 @@ import {
 } from "./facts.ts";
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
-import { ordered } from "./pairs.ts";
+import { ordered, type Unit } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { normalZone, parseStamp } from "./times.ts";
@@ -302,38 +302,40 @@ export const planEdits = async (
   const gazetteer = new Gazetteer(tool);
   // Each edit is about its own facts: one picture's edit never writes another's facts into it,
   // even where its paired files disagree on them. Edits of the same picture build on each other,
-  // in order: a zone given after a shift writes the shifted time with it, never the file's.
-  const after = new Map<string, Facts>();
-  const edited = wanted.flatMap((w) => {
+  // in order, and come out as one plan for it: a zone given after a shift writes the shifted time
+  // with it, never the file's, and each file is written, and undone, once.
+  const units = new Map<string, { unit: Unit; steps: Checked[] }>();
+  for (const w of wanted) {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
-    if (!members.length) return [];
-    const unit = { members, why: [] };
-    const scope = new Set<Fact>();
-    const prior = members.map((m) => after.get(m.info.file));
-    const same = prior[0] !== undefined && prior.every((p) => p === prior[0]);
-    const facts = withChecked(same ? (prior[0] as Facts) : merged(unit), w);
-    for (const m of members) after.set(m.info.file, facts);
-    for (const fact of w.clear) scope.add(fact);
-    for (const [fact, v] of w.set) {
-      scope.add(fact);
-      if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
-    }
-    for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-    return [{ w, unit, facts, scope }];
-  });
-  const named = await Promise.all(
-    edited.map(({ w, facts }) => (naming && movedOnly(w) ? namesAt(gazetteer, facts) : [])),
+    if (!members.length) continue;
+    const key = members.map((m) => m.info.file).join("\n");
+    const held = units.get(key);
+    if (held) held.steps.push(w);
+    else units.set(key, { unit: { members, why: [] }, steps: [w] });
+  }
+  const planned: Planned[] = await Promise.all(
+    Array.from(units.values(), async ({ unit, steps }) => {
+      let facts = merged(unit);
+      const scope = new Set<Fact>();
+      /* oxlint-disable no-await-in-loop -- a picture's edits in order: each builds on the last */
+      for (const w of steps) {
+        facts = withChecked(facts, w);
+        for (const fact of w.clear) scope.add(fact);
+        for (const [fact, v] of w.set) {
+          scope.add(fact);
+          if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
+        }
+        for (const t of [...w.add, ...w.remove]) scope.add(t.group);
+        // Named where it is after this edit, before a later one builds on it.
+        if (naming && movedOnly(w)) for (const f of await namesAt(gazetteer, facts)) scope.add(f);
+      }
+      /* oxlint-enable no-await-in-loop */
+      // What the edits leave a picture without is cleared in its files, not left as it was: a
+      // fact taken out, an old place name, a group whose last tag went.
+      const cleared = new Set([...scope].filter((f) => !has(facts, f)));
+      return { unit, facts, guesses: [], cleared, scope };
+    }),
   );
-  const planned: Planned[] = edited.map(({ w, unit, facts, scope }, n) => {
-    const cleared = new Set(w.clear);
-    for (const f of named[n] ?? []) {
-      scope.add(f);
-      if (!has(facts, f)) cleared.add(f);
-    }
-    // Taking out a group's last tag clears the group in the files, not leaves them as they were.
-    for (const t of w.remove) if (!has(facts, t.group)) cleared.add(t.group);
-    return { unit, facts, guesses: [], cleared, scope };
-  });
   const scope = new Set<Fact>();
   for (const p of planned) for (const f of p.scope ?? []) scope.add(f);
   const plan = finish(planned, [], scope);
@@ -379,15 +381,28 @@ export const undoOf = (plan: Plan): FileEdit[] => {
   );
 };
 
-/** The facts read back after a write to see that they landed: times and place names. */
+/** The facts read back after a write to see that they landed: times and places. */
 const LANDED: ReadonlySet<string> = new Set([
   "taken",
   "zone",
+  "lat",
+  "lon",
+  "location",
   "town",
   "state",
   "country",
   "countryCode",
 ]);
+
+/** How far a point read back may be from the one written, in degrees: a file keeps fractions. */
+const POINT_SLACK = 0.000_01;
+
+/** Whether a fact read back from a file is the one planned for it. */
+const landed = (field: string, there: string, to: string): boolean => {
+  if (there === to) return true;
+  if (field !== "lat" && field !== "lon") return false;
+  return there !== "" && to !== "" && Math.abs(Number(there) - Number(to)) <= POINT_SLACK;
+};
 
 /**
  * Reads the written files back and names each time or place fact that didn't land as planned:
@@ -407,7 +422,7 @@ const missedOf = async (
   return [...last.values()].flatMap((c) => {
     const facts = now.get(c.file);
     const there = facts ? factText(facts, c.field as Fact) : "";
-    return there === c.to
+    return landed(c.field, there, c.to)
       ? []
       : [
           {

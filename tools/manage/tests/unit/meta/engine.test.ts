@@ -483,6 +483,21 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
   });
 
+  test("a long Timeline span still holds after a short one that started later and ended", async () => {
+    const d = scratch();
+    // Spans are in the order they start: weeks at home hold the day, though an hour's span that
+    // started later ended days before it.
+    const timeline = {
+      points: [],
+      zones: [
+        { from: Date.UTC(2024, 11, 1), to: Date.UTC(2024, 11, 25), minutes: -180 },
+        { from: Date.UTC(2024, 11, 20), to: Date.UTC(2024, 11, 20, 2), minutes: 60 },
+      ],
+    };
+    const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));
+    expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
+  });
+
   test("a zone a track fits is guessed only where the track's place there keeps it", async () => {
     const d = scratch();
     // Two days from Ushuaia across the Drake Passage, a point every 20 min: its middle is at sea,

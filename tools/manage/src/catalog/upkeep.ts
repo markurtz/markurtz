@@ -164,10 +164,14 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   );
 };
 
-/** A ref's short name: main for origin's main as either side names it, else the tag. */
-const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes\/origin|tags)\//, "");
+/**
+ * A ref's name with its kind in front, `branch main` or `tag v1.0.0`, the same for origin's main
+ * as either side names it. A branch and a tag of one name are two refs, never one.
+ */
+const kindRef = (ref: string): string =>
+  ref.replace(/^refs\/(heads|remotes\/origin)\//, "branch ").replace(/^refs\/tags\//, "tag ");
 
-/** Refs as `<object id> <ref>` lines, by short name. */
+/** Refs as `<object id> <ref>` lines, by kind and name. */
 const refIds = (lines: string): Map<string, string> =>
   new Map(
     lines
@@ -175,7 +179,7 @@ const refIds = (lines: string): Map<string, string> =>
       .filter(Boolean)
       .map((line) => {
         const [id, ref] = line.split(/\s+/);
-        return [shortRef(ref as string), id as string];
+        return [kindRef(ref as string), id as string];
       }),
   );
 
@@ -201,8 +205,9 @@ export const staleRefs = (git: Git): string[] | undefined => {
   if (there === undefined || here === undefined) return undefined;
   const a = refIds(there);
   const b = refIds(here);
-  b.delete("HEAD");
-  return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).toSorted();
+  b.delete("branch HEAD");
+  const differ = [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n));
+  return [...new Set(differ.map((n) => n.slice(n.indexOf(" ") + 1)))].toSorted();
 };
 
 /** What the host must keep: the keys in use, or why that can't be told. */
