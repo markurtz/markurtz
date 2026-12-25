@@ -12,14 +12,14 @@ import { readFileSync } from "node:fs";
 import { parse } from "smol-toml";
 
 /** Where the policy lives, from the repo root. */
-export const POLICY_FILE = ".config/coverage.toml";
+const POLICY_FILE = ".config/coverage.toml";
 
 /** The four numbers a policy holds. */
-export const METRICS = ["lines", "statements", "functions", "branches"] as const;
-export type Metric = (typeof METRICS)[number];
+const METRICS = ["lines", "statements", "functions", "branches"] as const;
+type Metric = (typeof METRICS)[number];
 
 /** One project's coverage policy. */
-export interface Policy {
+interface Policy {
   readonly thresholds: Readonly<Record<Metric, number>>;
 }
 

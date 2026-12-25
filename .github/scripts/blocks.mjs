@@ -76,7 +76,7 @@ export const CONTENT_SKIPS = {
 export const E2E_BUILDS = { tests: "web" };
 
 /** The groups CI runs as one job, though each of their projects has its own tasks. */
-export const GROUPS = ["packages"];
+const GROUPS = new Set(["packages"]);
 
 /**
  * The block a task belongs to, and its verb: //apps/web:lint is web's lint, //packages/tokens:lint
@@ -94,7 +94,7 @@ export const blockOf = (name) => {
     const [block, verb] = String(rest).split(":");
     return verb ? { block: String(block), verb } : undefined;
   }
-  return { block: group && GROUPS.includes(group) ? group : folder, verb: String(rest) };
+  return { block: group && GROUPS.has(group) ? group : folder, verb: String(rest) };
 };
 
 /**

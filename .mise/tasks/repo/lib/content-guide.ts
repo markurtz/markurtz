@@ -59,7 +59,7 @@ interface Node {
 }
 
 /** What each key means: `kind.key` → its comment. */
-export interface FieldDocs {
+interface FieldDocs {
   readonly byVariable: ReadonlyMap<string, string>;
 }
 
@@ -288,7 +288,7 @@ const listed = (values: readonly string[], words: Readonly<Record<string, string
   values.map((v) => (words[v] ? `${v} (${words[v]})` : v)).join(", ") || "none yet";
 
 /** Step-by-step guides for the common changes, at the end of the guide. */
-export const WALKTHROUGHS: readonly string[] = [
+const WALKTHROUGHS: readonly string[] = [
   "",
   "## Walkthroughs",
   "",

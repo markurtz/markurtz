@@ -10,7 +10,7 @@
  */
 
 /** The label that runs every block at the weekly level. */
-export const FULL_LABEL = "ci:full";
+const FULL_LABEL = "ci:full";
 /** Events that always run in full: a merge queue entry, or a run started by hand. */
 const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
 
@@ -19,7 +19,7 @@ const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
  *
  * @param {{ event: string, labels?: string[] }} pr The event, and for a PR its label names.
  */
-export const decide = ({ event, labels = [] }) => {
+const decide = ({ event, labels = [] }) => {
   if (FULL_EVENTS.has(event)) return { full: "true", level: "sanity" };
   const full = labels.includes(FULL_LABEL);
   return { full: String(full), level: full ? "weekly" : "sanity" };

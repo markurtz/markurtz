@@ -69,7 +69,7 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
 const RESERVED = new Set(["(", ")", "AND", "OR", "WITH"]);
 
 /** pnpm's JSON: packages grouped by license expression. */
-export type Report = Record<string, { name: string; versions?: string[] }[]>;
+type Report = Record<string, { name: string; versions?: string[] }[]>;
 
 /**
  * Whether an SPDX expression holds when only the allowed ids are true.

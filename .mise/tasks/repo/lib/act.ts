@@ -93,7 +93,7 @@ export const REFUSED = "egress-refused.log";
 /** The proxy, run with node. */
 const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
 /** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
-export const HOST_ALIAS = "host.docker.internal";
+const HOST_ALIAS = "host.docker.internal";
 
 /** A command's exit status and output; `timedOut` when it was stopped at its time limit. */
 export type Result = {
@@ -117,7 +117,7 @@ export type Run = (
 const TIME_LIMIT = fileURLToPath(new URL("time-limit.ts", import.meta.url));
 
 /** How long a command stopped at its limit has to end (act stops its containers) before SIGKILL. */
-export const GRACE_MS = 60_000;
+const GRACE_MS = 60_000;
 
 /** Runs a command for real; one with `limitMs` runs through time-limit.ts. */
 export const shell: Run = (cmd, args, opts = {}) => {
@@ -169,12 +169,12 @@ export const imagesOf = (flags: readonly string[]): string[] => [
 ];
 
 /** The proxy act's containers go through: its port, and how to stop it. */
-export type Proxy = { readonly port: number; readonly stop: () => void };
+type Proxy = { readonly port: number; readonly stop: () => void };
 /** Starts the proxy on `address` with the host list `hosts`, logging refused hosts to `log`. */
 export type StartProxy = (hosts: string, log: string, address: string) => Promise<Proxy>;
 
 /** The variable that names the address by hand, where the one found doesn't suit a machine. */
-export const BIND_VAR = "ACT_BIND_ADDRESS";
+const BIND_VAR = "ACT_BIND_ADDRESS";
 const LOOPBACK = "127.0.0.1";
 const EVERY_INTERFACE = "0.0.0.0";
 
@@ -242,7 +242,7 @@ export const startProxy: StartProxy = (hosts, log, address) =>
   });
 
 /** A port free on `address` now, for act's cache server. */
-export const freePort = (address: string): Promise<number> =>
+const freePort = (address: string): Promise<number> =>
   new Promise((done, fail) => {
     const server = createServer().once("error", fail);
     server.listen(0, address, () => {
@@ -304,7 +304,7 @@ export const refusalLine = (host: string): string =>
   `✗ network: ${host} was refused (not in ${HOSTS_FILE}). Add: ${lineFor(host)}`;
 
 /** A recorded event and what act does with it. */
-export type Fixture = {
+type Fixture = {
   readonly name: string;
   readonly event: string;
   /** Files the event's change touches. */

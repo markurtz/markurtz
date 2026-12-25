@@ -28,9 +28,9 @@ import { parse } from "smol-toml";
 export const FILE = ".github/settings.toml";
 export const API = "https://api.github.com";
 /** GitHub's built-in admin role, as a ruleset bypass actor. */
-export const ADMIN_ROLE = 5;
+const ADMIN_ROLE = 5;
 /** The GitHub Actions app: required checks must come from it. */
-export const ACTIONS_APP = 15368;
+const ACTIONS_APP = 15368;
 export const RENOVATE_HINT =
   "Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
 
@@ -47,7 +47,7 @@ export interface Ruleset {
   strict?: boolean;
   pull_request?: Table;
 }
-export interface Environment {
+interface Environment {
   branches?: string[];
   reviewers?: string[];
   prevent_self_review?: boolean;
@@ -632,7 +632,7 @@ const beyond = (live: Table[], mine: string[], fold = false): string[] => {
 };
 
 /** A kind of thing GitHub may hold that the file does not name, for `drift`. */
-export interface Extras {
+interface Extras {
   name: string;
   /** The names on GitHub that the file leaves out. */
   read: () => Promise<string[]>;

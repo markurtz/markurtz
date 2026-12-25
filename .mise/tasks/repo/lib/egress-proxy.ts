@@ -67,7 +67,7 @@ export const target = (authority: string, port = 443): { host: string; port: num
 export const refusal = (host: string): string => `egress proxy: ${host} is not in ${HOSTS_FILE}\n`;
 
 /** What the proxy lets through and where it tells of what it refused. */
-export type Options = {
+type Options = {
   /** The patterns it lets through, matched as egress.mjs matches them. */
   readonly allowed: readonly string[];
   /** Called with each refused host. */

@@ -11,14 +11,14 @@
 import { addSummary } from "./summary.mjs";
 
 /** The review issue's title for a year. */
-export const titleFor = (/** @type {string | number} */ year) => `Yearly policy review ${year}`;
+const titleFor = (/** @type {string | number} */ year) => `Yearly policy review ${year}`;
 
 /**
  * The review issue's checklist.
  *
  * @param {string} today The day it opens, YYYY-MM-DD.
  */
-export const reviewBody = (today) =>
+const reviewBody = (today) =>
   [
     "Once a year, review the repository's policies so they stay true:",
     "",

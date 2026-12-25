@@ -16,7 +16,7 @@ import { CONTENT_PATHS, CONTENT_TYPE, contentOnly } from "./content.mjs";
 
 const VERSION = String.raw`v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 /** The titles of the pull requests the release workflow opens. */
-export const RELEASE_TITLES = [
+const RELEASE_TITLES = [
   // The title release.yml looks for when the PR merges: no scope.
   new RegExp(String.raw`^release: ${VERSION}$`),
   new RegExp(String.raw`^docs\(release\): add ${VERSION} to the CHANGELOG$`),
@@ -50,7 +50,7 @@ const stripComments = (text) => {
  * @param {string} body
  * @param {string} heading
  */
-export const section = (body, heading) => {
+const section = (body, heading) => {
   const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`^##\\s+${escaped}\\s*\\r?\\n([\\s\\S]*?)(?=^##\\s+|(?![\\s\\S]))`, "m");
   const m = body.match(re);
@@ -71,7 +71,7 @@ const filled = (text, empty) =>
     .join("\n");
 
 /** What's wrong with a human pull request's body, one line each. */
-export const bodyErrors = ({ body = "" }) => {
+const bodyErrors = ({ body = "" }) => {
   const errors = [];
   if (!filled(section(body, "Description"), /^[-*]\s*$/))
     errors.push("Fill in the `## Description` section with what changed and why.");
@@ -98,7 +98,7 @@ const CONTENT_TITLE = new RegExp(String.raw`^${CONTENT_TYPE}(?:\([^)]*\))?!?: `)
  * @param {string} title The pull request's title.
  * @param {{ filename: string }[]} files Its changed files.
  */
-export const titleError = (title, files) =>
+const titleError = (title, files) =>
   CONTENT_TITLE.test(title) && !contentOnly(files.map((file) => file.filename))
     ? `A \`${CONTENT_TYPE}:\` title is for changes to ${CONTENT_PATHS.join(" and ")} alone; this one changes other files too, so use another type.`
     : "";
@@ -108,7 +108,7 @@ export const titleError = (title, files) =>
  *
  * @param {{ filename: string }[]} files
  */
-export const needsTestReminder = (files) =>
+const needsTestReminder = (files) =>
   files.some(
     (file) =>
       !TEST_FILE.test(file.filename) &&

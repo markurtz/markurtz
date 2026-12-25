@@ -29,7 +29,7 @@ import { eventSettings } from "./act.ts";
 export const TODO = "TODO: describe it";
 
 /** One managed table: where it lives, its header, and how to build each row. */
-export interface Table {
+interface Table {
   readme: string;
   name: string;
   header: string[];
@@ -294,7 +294,7 @@ const descriptionOf = (action: string): string => {
 };
 
 /** The lines inside a README's managed tables, between each table's markers. */
-export const tableLines = (text: string): string[] =>
+const tableLines = (text: string): string[] =>
   [...text.matchAll(/<!-- table:[\w-]+ -->\n([\s\S]*?)<!-- \/table -->/g)].flatMap((m) =>
     (m[1] ?? "").split("\n"),
   );

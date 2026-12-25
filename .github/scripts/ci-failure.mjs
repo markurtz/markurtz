@@ -44,7 +44,7 @@ const summary = (lines) => {
  *
  * @param {(string | null | undefined)[]} texts
  */
-export const reportedJobs = (texts) =>
+const reportedJobs = (texts) =>
   new Set(
     texts.flatMap((text) =>
       [...(text ?? "").matchAll(REPORTED)].map((m) => /** @type {string} */ (m[1])),
@@ -58,7 +58,7 @@ export const reportedJobs = (texts) =>
  * @param {Set<string>} reported The jobs the issue reported failing.
  * @param {{ name: string, conclusion: string | null }[]} jobs This run's jobs.
  */
-export const keepOpenReason = (reported, jobs) => {
+const keepOpenReason = (reported, jobs) => {
   const passed = new Set(jobs.filter((job) => job.conclusion === "success").map((job) => job.name));
   const missing = [...reported].filter((name) => !passed.has(name));
   return missing.length ? `these jobs didn't run and pass in this run: ${missing.join(", ")}` : "";

@@ -39,13 +39,13 @@ import { heldIn } from "./release.mjs";
 import { addSummary } from "./summary.mjs";
 
 /** The site's build folder, in every checkout. */
-export const WEB_DIST = "apps/web/dist";
+const WEB_DIST = "apps/web/dist";
 
 /** What a site build leaves: its output and Astro's caches. */
 const BUILD_LEFTOVERS = [WEB_DIST, "apps/web/.astro", "apps/web/node_modules/.astro"];
 
 /** The site's Worker config, which workers.yml deploys the site with. */
-export const SITE_CONFIG = "apps/web/wrangler.jsonc";
+const SITE_CONFIG = "apps/web/wrangler.jsonc";
 
 /** The client page, in every build. */
 export const CLIENT_PAGE = "/studio/clients/";
