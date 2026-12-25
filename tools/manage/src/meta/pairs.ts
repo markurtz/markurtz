@@ -7,10 +7,10 @@
  * - In one folder, a RAW and a JPEG (or HEIC) of the same name, and a Live Photo's still and
  *   video (same name, or the same Apple content id).
  * - Across the folders of one run, an original RAW and its exports. By name (`IMG_1234.CR3` and
- *   `IMG_1234.jpg`) only where one's folder is the other's or is nested inside it, and only when
- *   they were taken within a second on one camera. Then, for exports Lightroom renamed, by
- *   capture time to the hundredth of a second and the camera's serial number (or its model, when
- *   an export lost the serial), in the folders {@link TIME_SCOPE} names.
+ *   `IMG_1234.jpg`) only where the export's folder is the RAW's or is nested inside it, and
+ *   only when they were taken within a second on one camera. Then, for exports Lightroom
+ *   renamed, by capture time to the hundredth of a second and the camera's serial number (or its
+ *   model, when an export lost the serial), in the folders {@link TIME_SCOPE} names.
  *
  * Cameras reuse file names, so a name alone never joins two files: a RAW and an export of one name
  * that disagree on the time or the camera stay two pictures and are listed as unsure. So do a
@@ -83,18 +83,16 @@ const agree = (raw: Read, exp: Read): "yes" | "no" | "unknown" => {
   return Math.abs(a - b) <= 1000 ? "yes" : "no";
 };
 
-/** Whether one folder is the other, or is nested inside it. */
-const nested = (a: string, b: string): boolean => {
-  const inside = (deep: string, top: string): boolean =>
-    deep === top || deep.startsWith(top.endsWith(sep) ? top : `${top}${sep}`);
-  return inside(a, b) || inside(b, a);
-};
+/** Whether an export's folder is its original's, or is nested inside it. */
+const nested = (original: string, exported: string): boolean =>
+  exported === original ||
+  exported.startsWith(original.endsWith(sep) ? original : `${original}${sep}`);
 
 /**
  * Where a renamed export may find its original by capture time and camera: anywhere in the run,
- * or (`"nested"`) only where one's folder is the other's or is nested inside it, as for names.
+ * or (`"nested"`) only in the original's folder and those nested inside it, as for names.
  */
-const TIME_SCOPE: "run" | "nested" = "run";
+const TIME_SCOPE = "run" as "run" | "nested";
 
 const folderOf = (k: string): string => k.split("\u0000")[0] as string;
 const nameOf = (k: string): string => k.split("\u0000")[1] as string;
@@ -112,7 +110,8 @@ export const pairUp = (reads: readonly Read[]): { units: Unit[]; unsure: string[
     groups.set(key(r), g);
   }
   // In one folder: a RAW and an export of one name from two shoots stay two pictures.
-  for (const [k, g] of [...groups]) {
+  // A copy: the RAWs told apart join the map as it is read.
+  for (const [k, g] of Array.from(groups)) {
     const raws = g.reads.filter((r) => r.info.kind === "raw");
     const exp = g.reads.find((r) => r.info.kind === "image");
     if (!exp || !raws.some((raw) => agree(raw, exp) === "no")) continue;
@@ -147,7 +146,7 @@ export const pairUp = (reads: readonly Read[]): { units: Unit[]; unsure: string[
   const originals = lone("raw");
   const exports = lone("image");
   const taken = new Set<string>();
-  // By name, in the original's own folder or one nested with it, when time and camera agree.
+  // By name, in the original's own folder or one nested inside it, when time and camera agree.
   const byName = new Map<string, [string, Group][]>();
   for (const entry of originals)
     byName.set(nameOf(entry[0]), [...(byName.get(nameOf(entry[0])) ?? []), entry]);

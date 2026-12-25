@@ -159,19 +159,22 @@ describe("pairs", { tags: ["sanity"] }, () => {
   });
 
   test("a name pairs in a nested folder only when time and camera agree", () => {
-    const at = { taken: "2024-12-24 10:00:00.25", serial: "S" };
+    const at: Parameters<typeof read>[1] = { taken: "2024-12-24 10:00:00.25", serial: "S" };
     const pair = (exp: Parameters<typeof read>[1], raw = at, folder = "/shoot/exports") =>
       pairUp([read("/shoot/IMG_1.CR3", raw), read(`${folder}/IMG_1.jpg`, exp)]);
-    // The export nested under the RAW, and the RAW nested under the export.
+    // The export nested under the RAW, however deep; never the RAW under the export.
     expect(pair(at).units.map(files)).toEqual([["/shoot/exports/IMG_1.jpg", "/shoot/IMG_1.CR3"]]);
-    expect(pair(at, at, "/").units).toHaveLength(1);
+    expect(pair(at, at, "/shoot/exports/web").units).toHaveLength(1);
+    const above = pairUp([read("/shoot/raw/IMG_1.CR3"), read("/shoot/IMG_1.jpg")]);
+    expect(above.units).toHaveLength(2);
+    expect(above.unsure).toEqual([]);
     expect(pair(at).units[0]?.why).toEqual(["RAW original of the same name"]);
     // Within a second counts; two seconds, another serial or another model doesn't.
     expect(pair({ taken: "2024-12-24 10:00:01", serial: "S" }).units).toHaveLength(1);
     for (const other of [
       { taken: "2024-12-24 10:00:02.50", serial: "S" },
-      { taken: at.taken, serial: "T" },
-      { taken: at.taken, model: "R6" },
+      { taken: "2024-12-24 10:00:00.25", serial: "T" },
+      { taken: "2024-12-24 10:00:00.25", model: "R6" },
     ]) {
       const { units, unsure } = pair(other, { ...at, model: "R8" });
       expect(units).toHaveLength(2);
@@ -181,7 +184,7 @@ describe("pairs", { tags: ["sanity"] }, () => {
     }
     // No capture time on either side is not agreement.
     expect(pair({}).units).toHaveLength(2);
-    expect(pair(at, {} as never).unsure).toHaveLength(1);
+    expect(pair(at, {}).unsure).toHaveLength(1);
     expect(pair({ taken: "not a time" }).units).toHaveLength(2);
   });
 
