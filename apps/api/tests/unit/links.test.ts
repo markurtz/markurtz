@@ -5,17 +5,8 @@
 // opening once deleted and are listed over as many pages as KV gives.
 import { newLinkId } from "@markurtz/media-contract/token";
 import { describe, expect, test, vi } from "vitest";
-import {
-  DAY_S,
-  deleteShare,
-  listShares,
-  liveRecord,
-  noteOpened,
-  putShare,
-  READ_TTL,
-  revoke,
-} from "../../src/links";
-import { fakeKv } from "../helpers/fakes";
+import { DAY_S, deleteShare, listShares, liveRecord, noteOpened, putShare } from "../../src/links";
+import { fakeKv, revoke } from "../helpers/fakes";
 
 const PARENT = newLinkId();
 const NOW = Date.parse("2026-06-30T12:00:00Z");
@@ -24,6 +15,9 @@ const put = (kv: KVNamespace, id: string, made: string) =>
   putShare(kv, PARENT, id, { photos: null, download: false, made }, ["p1", "p2", "p3", "p4"]);
 const share = (id: string) =>
   ({ id, gallery: "sample", kind: "share", download: false, parent: PARENT }) as const;
+
+/** How long a location may answer a read from its cache: KV's minimum, a minute. */
+const MINUTE_MS = 60_000;
 
 describe("liveRecord", { tags: ["sanity"] }, () => {
   test("a share is live while it has a record and neither it nor its client link is revoked", async () => {
@@ -81,7 +75,7 @@ describe("liveRecord", { tags: ["sanity"] }, () => {
     // It still counts for the hour and day it was made in.
     expect(await listShares(kv, PARENT, NOW + 1000)).toMatchObject({ recent: 1, today: 1 });
     // A minute on, KV has caught up everywhere, so its own read decides again.
-    expect((await liveRecord(kv, share(id), NOW + READ_TTL * 1000)).live).toBe(true);
+    expect((await liveRecord(kv, share(id), NOW + MINUTE_MS)).live).toBe(true);
   });
 
   test("what one store deleted says nothing about another with the same ids", async () => {
@@ -165,7 +159,7 @@ describe("deleteShare", { tags: ["sanity"] }, () => {
     });
     // Deleting it again finds it gone, and writes nothing.
     write.mockClear();
-    expect(await deleteShare(kv, PARENT, id, NOW + 2 * READ_TTL * 1000)).toBe(true);
+    expect(await deleteShare(kv, PARENT, id, NOW + 2 * MINUTE_MS)).toBe(true);
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -181,7 +175,7 @@ describe("deleteShare", { tags: ["sanity"] }, () => {
     expect(await deleteShare(kv, PARENT, id, NOW + 1000)).toBe(true);
     expect(write).not.toHaveBeenCalled();
     // A minute on, KV has caught up everywhere, so its own read decides again.
-    expect(await deleteShare(kv, PARENT, id, NOW + READ_TTL * 1000)).toBe(true);
+    expect(await deleteShare(kv, PARENT, id, NOW + MINUTE_MS)).toBe(true);
     expect(write).toHaveBeenCalledOnce();
   });
 

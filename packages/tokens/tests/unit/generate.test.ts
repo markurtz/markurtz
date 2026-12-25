@@ -2,94 +2,156 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // @vitest-environment node
-// The token generator: tokens.json becomes tokens.css and index.ts, and `--check` fails when either is stale.
+// The token generator: tokens.json becomes tokens.css and index.ts, and `--check` fails when
+// either is stale. Every test runs the generator as its command does, on a token file of its own.
 import { describe, expect, test } from "vitest";
-import {
-  alias,
-  fixed,
-  formatted,
-  main,
-  OUTPUT,
-  OUTPUT_TS,
-  oklch,
-  paletteHex,
-  render,
-  renderTs,
-  SOURCE,
-  type Group,
-  type Token,
-} from "../../src/generate";
+import { main, OUTPUT, OUTPUT_TS, SOURCE } from "../../src/generate";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir } from "@markurtz/testing/fs";
 
+/** A group of tokens, or of groups. */
+type Group = Record<string, unknown>;
+
 const tokens = (): Record<string, Group> => JSON.parse(repoFile(SOURCE)) as Record<string, Group>;
 
-describe("fixed", { tags: ["sanity"] }, () => {
+/** A group inside the token file, by its path. */
+const group = (t: Record<string, Group>, ...path: string[]): Group =>
+  path.reduce<Group>((at, key) => at[key] as Group, t);
+
+/** A repo that holds only a token file and the formatter's settings. */
+const repoOf = (t: Record<string, Group>): string =>
+  tempDir({
+    [SOURCE]: JSON.stringify(t),
+    ".config/oxfmtrc.json": repoFile(".config/oxfmtrc.json"),
+  });
+
+/** What the generator writes from a token file: the CSS and the TypeScript module. */
+const written = async (t = tokens()): Promise<{ css: string; ts: string }> => {
+  captureConsole();
+  const dir = repoOf(t);
+  expect(await main(false, dir)).toBe(0);
+  return { css: readIn(dir, OUTPUT), ts: readIn(dir, OUTPUT_TS) };
+};
+
+/** A palette color whose components are its hex's channels, unless others are given. */
+const color = (hex: string, components?: readonly number[]) => ({
+  $type: "color",
+  $value: {
+    colorSpace: "srgb",
+    components:
+      components ??
+      [1, 3, 5].map(
+        (i) => Math.round((Number.parseInt(hex.slice(i, i + 2), 16) / 255) * 1e4) / 1e4,
+      ),
+    hex,
+  },
+});
+
+/** The token file with one more palette color. */
+const withColor = (name: string, value: unknown): Record<string, Group> => {
+  const t = tokens();
+  group(t, "color", "palette")[name] = value;
+  return t;
+};
+
+/** The token file with its type scale's smallest base size changed: the body size at step 0. */
+const withBase = (minBase: number): Record<string, Group> => {
+  const t = tokens();
+  const fluid = (group(t, "font", "size")["$extensions"] as Record<string, Group>)[
+    "com.markkurtz.fluid"
+  ] as Group;
+  fluid["minBase"] = minBase;
+  return t;
+};
+
+describe("a size in rem", { tags: ["sanity"] }, () => {
+  // The body size's smaller bound is the base size over 16, to three places.
   test.each([
-    [0.0005, 3, "0.000"],
-    [0.0015, 3, "0.002"],
-    [1.25, 1, "1.2"],
-    [1.35, 1, "1.4"],
-    [2.4567, 2, "2.46"],
-  ])("rounds %d to %d places as %s, ties to even", (value, places, want) => {
-    expect(fixed(value, places)).toBe(want);
+    [17, "1.062"],
+    [17.016, "1.064"],
+    [17.5, "1.094"],
+    [17.3, "1.081"],
+  ])("a base of %dpx is %srem: a tie rounds to the even digit", async (base, want) => {
+    const { css } = await written(withBase(base));
+    expect(/--text-body: clamp\(([\d.]+)rem,/.exec(css)?.[1]).toBe(want);
   });
 });
 
-describe("oklch", { tags: ["sanity"] }, () => {
+describe("a palette color", { tags: ["sanity"] }, () => {
   test.each([
     ["#000000", "oklch(0.0% 0 0)"],
     ["#FFFFFF", "oklch(100.0% 0 0)"],
     ["#808080", "oklch(60.0% 0 0)"],
-  ])("%s, a grey, has no chroma or hue", (hex, want) => {
-    expect(oklch(hex)).toBe(want);
+  ])("%s, a grey, is noted with no chroma or hue", async (hex, want) => {
+    const { css } = await written(withColor("sample", color(hex)));
+    expect(css).toContain(`--palette-sample: ${hex.toLowerCase()}; /* ${want} */`);
   });
 
-  test("a color has its chroma and a hue from 0 to 360", () => {
-    expect(oklch("#FF0000")).toBe("oklch(62.8% 0.258 29.2)");
-    expect(oklch("#0000FF")).toMatch(/^oklch\(45\.2% 0\.313 264\.\d\)$/);
+  test("a color is noted with its chroma and a hue from 0 to 360", async () => {
+    const t = withColor("red", color("#FF0000"));
+    group(t, "color", "palette")["blue"] = color("#0000FF");
+    const { css } = await written(t);
+    expect(css).toContain("--palette-red: #ff0000; /* oklch(62.8% 0.258 29.2) */");
+    expect(css).toMatch(/--palette-blue: #0000ff; \/\* oklch\(45\.2% 0\.313 264\.\d\) \*\//);
   });
-});
 
-/** A palette color, with the components given. */
-const color = (components: readonly number[] | undefined, hex: string) => ({
-  $type: "color",
-  $value: { colorSpace: "srgb", ...(components && { components }), hex },
-});
-
-describe("paletteHex", { tags: ["sanity"] }, () => {
-  test("a color whose components are its hex's channels gives the hex, uppercase", () => {
-    expect(paletteHex("teal", color([0.3137, 0.6863, 0.6667], "#50afaa"))).toBe("#50AFAA");
+  test("whose components are its hex's channels is written as its hex, uppercase for scripts", async () => {
+    const { css, ts } = await written(withColor("sample", color("#50afaa")));
+    expect(css).toContain("--palette-sample: #50afaa;");
+    expect(ts).toContain('sample: "#50AFAA"');
   });
 
   test.each([
     ["none", undefined],
     ["two channels", [0.3137, 0.6863]],
     ["another color's", [0.3137, 0.6863, 0.5]],
-  ])("refuses components that aren't the hex's: %s", (_what, components) => {
-    expect(() => paletteHex("teal", color(components, "#50AFAA"))).toThrow(
-      "color.palette.teal: components must be the three channels of #50AFAA",
+  ])("refuses components that aren't the hex's: %s", async (_what, components) => {
+    const sample = color("#50AFAA", components ?? []);
+    if (!components) delete (sample.$value as Partial<typeof sample.$value>).components;
+    await expect(written(withColor("sample", sample))).rejects.toThrow(
+      "color.palette.sample: components must be the three channels of #50AFAA",
     );
   });
 
-  test("every palette color in the token file has components that match its hex", () => {
-    const palette = (tokens()["color"] as Group)["palette"] as Record<string, never>;
-    for (const [name, token] of Object.entries(palette))
-      expect(paletteHex(name, token)).toMatch(/^#[0-9A-F]{6}$/);
+  test.each(["#abc", "#12345", "#GGGGGG", "123456", "#1234567"])("%s is no color", async (hex) => {
+    await expect(
+      written(withColor("teal-500", { $value: { colorSpace: "srgb", hex } })),
+    ).rejects.toThrow(`color.palette.teal-500: needs a six-digit hex, not ${hex}`);
+  });
+
+  test("every one in the token file is written, in both files", async () => {
+    const { css, ts } = await written();
+    const names = Object.keys(group(tokens(), "color", "palette")).filter(
+      (name) => !name.startsWith("$"),
+    );
+    expect(names.length).toBeGreaterThan(40);
+    for (const name of names) {
+      expect(css).toMatch(new RegExp(`--palette-${name}: #[0-9a-f]{6}; /\\* oklch\\(`));
+      expect(ts).toMatch(new RegExp(`"?${name}"?: "#[0-9A-F]{6}"`));
+    }
   });
 });
 
-describe("alias", { tags: ["sanity"] }, () => {
-  const palette = (tokens()["color"] as Group)["palette"] as Group;
-
-  test("a palette reference becomes its custom property", () => {
-    expect(alias("{color.palette.teal-500}", palette)).toBe("var(--palette-teal-500)");
+describe("a theme role", { tags: ["sanity"] }, () => {
+  test("names a palette color, written as its custom property and resolved for scripts", async () => {
+    const t = tokens();
+    group(t, "color", "light")["ink"] = { $value: "{color.palette.teal-500}" };
+    const { css, ts } = await written(t);
+    expect(css).toContain("--color-ink: var(--palette-teal-500);");
+    const teal = (group(t, "color", "palette")["teal-500"] as ReturnType<typeof color>).$value.hex;
+    expect(/export const light = \{[^}]*\bink: "(#[0-9A-F]{6})"/.exec(ts)?.[1]).toBe(
+      teal.toUpperCase(),
+    );
+    expect(ts).toContain("export const palette = {");
+    expect(ts).toMatch(/export const dark = \{\n {2}"?[\w-]+"?: "#[0-9A-F]{6}",/);
   });
 
-  test.each(["{color.light.ink}", "{color.palette.no-such}", "#123456", ""])(
+  test.each(["{color.light.ink}", "{color.palette.no-such}", "#123456", "plain", ""])(
     "refuses %j",
-    (value) => {
-      expect(() => alias(value, palette)).toThrow(`Unsupported color alias: ${value}`);
+    async (value) => {
+      const t = tokens();
+      group(t, "color", "light")["ink"] = { $value: value };
+      await expect(written(t)).rejects.toThrow(`Unsupported color alias: ${value}`);
     },
   );
 });
@@ -98,24 +160,24 @@ describe("alias", { tags: ["sanity"] }, () => {
 const colorIn = (block: string, name: string): string | undefined =>
   new RegExp(`--color-${name}: ([^;]+);`).exec(block)?.[1];
 
-describe("render", { tags: ["sanity"] }, () => {
-  test("writes every palette color, both themes and the fluid type scale", () => {
-    const css = render(tokens());
-    expect(css).toMatch(/--palette-[\w-]+: #[0-9A-F]{6}; \/\* oklch\(/);
+describe("the CSS", { tags: ["sanity"] }, () => {
+  test("holds every palette color, both themes and the fluid type scale", async () => {
+    const { css } = await written();
+    expect(css).toMatch(/--palette-[\w-]+: #[0-9a-f]{6}; \/\* oklch\(/);
     expect(css).toContain(':root[data-theme="dark"]');
     expect(css).toMatch(/--text-\w+: clamp\(/);
     expect(css).toContain(`Generated from ${SOURCE}`);
   });
 
-  test("a fluid size that shrinks as the window grows still has its smaller bound first", () => {
-    const css = render(tokens());
+  test("a fluid size that shrinks as the window grows still has its smaller bound first", async () => {
+    const { css } = await written();
     const small = /--text-small: clamp\(([\d.]+)rem, [^,]+, ([\d.]+)rem\);/.exec(css);
     expect(small).not.toBeNull();
     expect(Number(small?.[1])).toBeLessThan(Number(small?.[2]));
   });
 
-  test("a hovered entry on a surface has its own color, unlike the surface, in both themes", () => {
-    const css = render(tokens());
+  test("a hovered entry on a surface has its own color, unlike the surface, in both themes", async () => {
+    const { css } = await written();
     const dark = css.slice(css.indexOf(':root[data-theme="dark"]'));
     for (const block of [css, dark]) {
       expect(colorIn(block, "surface-hover")).toBeTruthy();
@@ -123,27 +185,33 @@ describe("render", { tags: ["sanity"] }, () => {
     }
   });
 
-  test("every size token is written, a new one included", () => {
+  test("every size token is written, a new one included", async () => {
     const t = tokens();
-    (t["size"] as Group)["gutter"] = { $type: "dimension", $value: { value: 2, unit: "rem" } };
-    const css = render(t);
+    group(t, "size")["gutter"] = { $type: "dimension", $value: { value: 2, unit: "rem" } };
+    const { css } = await written(t);
     for (const name of ["frame", "measure", "target", "gutter"])
       expect(css).toMatch(new RegExp(`--${name}: [\\d.]+(px|rem|ch);`));
   });
 
-  test("reduced motion stops every duration, a new one included", () => {
+  test("reduced motion stops every duration, a new one included", async () => {
     const t = tokens();
-    (t["duration"] as Group)["glacial"] = { $type: "duration", $value: { value: 2, unit: "s" } };
-    const css = render(t);
+    group(t, "duration")["glacial"] = { $type: "duration", $value: { value: 2, unit: "s" } };
+    const { css } = await written(t);
     const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
-    for (const name of [...Object.keys(tokens()["duration"] as Group), "glacial"].filter(
+    for (const name of [...Object.keys(group(tokens(), "duration")), "glacial"].filter(
       (k) => !k.startsWith("$"),
     ))
       expect(reduced).toContain(`--duration-${name}: 0ms;`);
   });
 
+  test("an easing curve is written as its four numbers, spelled in full", async () => {
+    expect((await written()).css).toContain("--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);");
+  });
+});
+
+describe("what the token file may hold", { tags: ["sanity"] }, () => {
   test("each font size's value is its fluid step at the widest window", () => {
-    const sizes = (tokens()["font"] as Group)["size"] as Group;
+    const sizes = group(tokens(), "font", "size");
     const fluid = (sizes["$extensions"] as Record<string, Record<string, unknown>>)[
       "com.markkurtz.fluid"
     ] as { maxBase: number; maxRatio: number; steps: Record<string, number> };
@@ -154,81 +222,36 @@ describe("render", { tags: ["sanity"] }, () => {
     expect(off).toEqual([]);
   });
 
-  test("a font size with no fluid step stops, naming it", () => {
+  test("a font size with no fluid step stops, naming it", async () => {
     const t = tokens();
-    const size = (t["font"] as Group)["size"] as Group;
-    size["huge"] = { $type: "dimension", $value: { value: 99, unit: "px" } };
-    expect(() => render(t)).toThrow('No fluid step for font size "huge"');
-  });
-});
-
-describe("renderTs", { tags: ["sanity"] }, () => {
-  test("resolves each theme role to its palette hex", () => {
-    const ts = renderTs(tokens());
-    expect(ts).toContain("export const palette = {");
-    expect(ts).toMatch(/export const dark = \{\n {2}"[\w-]+": "#[0-9A-F]{6}",/);
+    group(t, "font", "size")["huge"] = { $type: "dimension", $value: { value: 99, unit: "px" } };
+    await expect(written(t)).rejects.toThrow('No fluid step for font size "huge"');
   });
 
-  test.each(["{color.palette.no-such}", "plain"])("refuses the role alias %j", (value) => {
+  test("spacing is in px, which is what its rem is worked out from", async () => {
     const t = tokens();
-    ((t["color"] as Group)["light"] as Group)["ink"] = { $value: value };
-    expect(() => renderTs(t)).toThrow(`Unsupported color alias: ${value}`);
-  });
-});
-
-describe("what the token file may hold", { tags: ["sanity"] }, () => {
-  test.each(["#abc", "#12345", "#GGGGGG", "123456", "#1234567"])("%s is no color", (hex) => {
-    expect(() => oklch(hex)).toThrow(`Not a six-digit hex color: ${hex}`);
-    const t = tokens();
-    ((t["color"] as Group)["palette"] as Group)["teal-500"] = {
-      $value: { colorSpace: "srgb", hex },
-    };
-    expect(() => render(t)).toThrow(`color.palette.teal-500: needs a six-digit hex, not ${hex}`);
-    expect(() => renderTs(t)).toThrow(/needs a six-digit hex/);
-  });
-
-  test("spacing is in px, which is what its rem is worked out from", () => {
-    const t = tokens();
-    (t["space"] as Group)["4"] = { $value: { value: 1, unit: "rem" } };
-    expect(() => render(t)).toThrow('Space "4" is in rem: spacing is in px');
+    group(t, "space")["4"] = { $value: { value: 1, unit: "rem" } };
+    await expect(written(t)).rejects.toThrow('Space "4" is in rem: spacing is in px');
   });
 
   test.each(["navy-950", "teal-400", "black"])(
     "the shadow and focus ring name a palette color that is there: without %s it stops",
-    (name) => {
+    async (name) => {
       const t = tokens();
-      delete ((t["color"] as Group)["palette"] as Group)[name];
+      delete group(t, "color", "palette")[name];
       // No role may name it either, so only the generator's own values are left to.
       for (const mode of ["light", "dark"])
-        for (const [role, token] of Object.entries((t["color"] as Group)[mode] as Group))
-          if ((token as Token).$value === `{color.palette.${name}}`)
-            ((t["color"] as Group)[mode] as Group)[role] = { $value: "{color.palette.white}" };
-      expect(() => render(t)).toThrow(`Unsupported color alias: {color.palette.${name}}`);
+        for (const [role, token] of Object.entries(group(t, "color", mode)))
+          if ((token as { $value?: unknown }).$value === `{color.palette.${name}}`)
+            group(t, "color", mode)[role] = { $value: "{color.palette.white}" };
+      await expect(written(t)).rejects.toThrow(`Unsupported color alias: {color.palette.${name}}`);
     },
   );
 
-  test("an easing curve is written as its four numbers, which the formatter spells in full", async () => {
-    expect(render(tokens())).toContain("--ease-out: cubic-bezier(0.2,0.7,0.2,1);");
-    const [css] = await formatted([["tokens.css", render(tokens())]]);
-    expect(css).toContain("--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);");
-  });
-});
-
-describe("formatted", { tags: ["sanity"] }, () => {
-  test("formats each file with the repo's oxfmt settings, in order", async () => {
-    expect(
-      await formatted([
-        ["a.css", "a{color:red}"],
-        ["b.ts", "export const b={c:1}"],
-      ]),
-    ).toEqual(["a {\n  color: red;\n}\n", "export const b = { c: 1 };\n"]);
-    // The repo's own line width, not the formatter's default of 80.
-    const long = `export const words = ["${"a".repeat(30)}", "${"b".repeat(30)}"];\n`;
-    expect(await formatted([["c.ts", long]])).toEqual([long]);
-  });
-
-  test("a file oxfmt can't parse stops with its error, naming the file", async () => {
-    await expect(formatted([["a.ts", "const = ;"]])).rejects.toThrow(/^oxfmt failed: a\.ts: /);
+  test("a name the formatter can't read stops with its error, naming the file", async () => {
+    await expect(written(withColor('a"b', color("#000000")))).rejects.toThrow(
+      /^oxfmt failed: tokens\.css: /,
+    );
   });
 });
 
@@ -236,6 +259,12 @@ describe("main", { tags: ["regression"] }, () => {
   test("the checked-in files match the token file", async () => {
     captureConsole();
     expect(await main(true)).toBe(0);
+  });
+
+  test("writes with the repo's own line width, not the formatter's default of 80", async () => {
+    const { ts } = await written();
+    expect(ts.split("\n").some((line) => line.length > 80)).toBe(true);
+    expect(ts.split("\n").every((line) => line.length <= 100 || line.startsWith("//"))).toBe(true);
   });
 
   test("--check names each stale file; a write fixes both", async () => {

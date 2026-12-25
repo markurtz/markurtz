@@ -32,13 +32,6 @@ export const wallTime = (taken: string): string => {
   return m ? `${m[1]}${m[2] ?? ":00"}` : taken;
 };
 
-/** How exact a date is. */
-export type Precision = "year" | "month" | "day";
-
-/** How exact a date is, by how much of it is written. */
-export const precisionOf = (day: string): Precision =>
-  day.length === 4 ? "year" : day.length === 7 ? "month" : "day";
-
 /** A date's year. */
 export const yearOf = (day: string): number => Number(day.slice(0, 4));
 

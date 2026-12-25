@@ -132,14 +132,14 @@ export const LAYOUTS = ["behind", "film", "side", "plain"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
 /** A page's top: its layout and covers. */
-export const topSchema = z.strictObject({
+const topSchema = z.strictObject({
   layout: z.enum(LAYOUTS).optional(),
   /** Its covers by number: the first is also its card's picture and its link preview. */
   covers: z.array(itemRefSchema).min(1).optional(),
 });
 
 /** What kind of media a rule or filter picks. */
-export const MEDIA_KINDS = ["photo", "film"] as const;
+const MEDIA_KINDS = ["photo", "film"] as const;
 
 /** A picture or a film. */
 export type MediaKind = (typeof MEDIA_KINDS)[number];
@@ -174,7 +174,7 @@ export type Rule = z.infer<typeof ruleSchema>;
  * How a section's pictures sit on the page: in the page's grid (the default), in one row that
  * scrolls, each the page's full width, or under a map of where they were taken.
  */
-export const SECTION_LOOKS = ["grid", "row", "wide", "map"] as const;
+const SECTION_LOOKS = ["grid", "row", "wide", "map"] as const;
 
 /** How a section's pictures sit. */
 export type SectionLook = (typeof SECTION_LOOKS)[number];
@@ -236,7 +236,7 @@ export const MAP_LOOKS: ReadonlySet<Look> = new Set(["map-card", "route-map"]);
  * A place added by hand: a town-level name and its pin, as latitude and longitude. The pin may be
  * left out unless the block draws a map (MAP_LOOKS): then the place shows by its name alone.
  */
-export const handPlaceSchema = z.strictObject({
+const handPlaceSchema = z.strictObject({
   name: text,
   country: text.optional(),
   pin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).optional(),
@@ -283,7 +283,7 @@ export const blockSchema = z.discriminatedUnion("type", [
 export const ADDRESS = /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$/;
 
 /** A page's address. */
-export const addressSchema = z
+const addressSchema = z
   .string()
   .regex(ADDRESS, "a page's address, such as /professional/software/guidellm or /");
 
@@ -296,7 +296,7 @@ const whereValue = z.union([text, z.array(text).min(1), z.boolean()]);
  * narrowed by labels (`where`) and cut to a count (`limit`). `filters` names the labels a list
  * page filters by, and `more` is a link under the cards, in Markdown.
  */
-export const cardsBlockSchema = z
+const cardsBlockSchema = z
   .strictObject({
     ...blockBase,
     type: z.literal("cards"),
@@ -318,7 +318,7 @@ export const cardsBlockSchema = z
   });
 
 /** One thing in a run of gear: its name, why I use it, and other names its photos give it. */
-export const gearItemSchema = z.strictObject({
+const gearItemSchema = z.strictObject({
   name: text,
   why: text.optional(),
   /** Other names a camera or program writes into its photos, so they find it here. */
@@ -332,7 +332,7 @@ export type GearItem = z.output<typeof gearItemSchema>;
  * A run of gear, as Toolkit shows it: a kind of gear (`name`, such as Cameras) with one line on
  * it, its groups of gear in use, and the gear I no longer use.
  */
-export const gearBlockSchema = z.strictObject({
+const gearBlockSchema = z.strictObject({
   ...blockBase,
   type: z.literal("gear"),
   name: text,
@@ -351,7 +351,7 @@ export const gearBlockSchema = z.strictObject({
 export const COOK_FILES = ["recipe", "guide"] as const;
 
 /** Where a page's Cooklang file (`recipe.cook` or `guide.cook`) shows; left out, it shows first. */
-export const cookBlockSchema = z.strictObject({
+const cookBlockSchema = z.strictObject({
   ...blockBase,
   type: z.literal("cook"),
   file: z.enum(COOK_FILES),
@@ -361,7 +361,7 @@ export const cookBlockSchema = z.strictObject({
  * A block of a site page: the blocks every page takes, and the site's own: other pages as cards,
  * a run of gear, and where a Cooklang file shows. A client gallery takes only {@link blockSchema}'s.
  */
-export const pageBlockSchema = z.discriminatedUnion("type", [
+const pageBlockSchema = z.discriminatedUnion("type", [
   ...blockSchema.options,
   cardsBlockSchema,
   gearBlockSchema,
@@ -376,7 +376,7 @@ export type BlockInput = z.input<typeof pageBlockSchema>;
 export type GalleryBlock = z.output<typeof blockSchema>;
 
 /** The ways a page lays its media out. */
-export const FLOWS = ["time", "written"] as const;
+const FLOWS = ["time", "written"] as const;
 
 /** By time taken, or as written. */
 export type Flow = (typeof FLOWS)[number];
@@ -405,7 +405,7 @@ const galleryLayoutShape = layoutWith(blockSchema);
 const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 
 /** The shared keys of every page with a folder. */
-export const sharedShape = {
+const sharedShape = {
   title: text,
   /** One line on it, under the title and in its card. */
   summary: text.optional(),
@@ -569,17 +569,6 @@ export const pageSchema = <T extends z.ZodRawShape>(own: T) =>
     .superRefine((doc, ctx) => {
       layoutIssues(doc as Parameters<typeof layoutIssues>[0], ctx);
     });
-
-/**
- * Any page document, its own keys left as they are: for tools that edit only the shared keys
- * and the layout, such as the Site manager, and keep the rest as written.
- */
-export const anyPageSchema = z
-  .looseObject({ ...sharedShape, ...layoutShape })
-  .superRefine((doc, ctx) => layoutIssues(doc, ctx));
-
-/** Any page document, checked. */
-export type AnyPage = z.output<typeof anyPageSchema>;
 
 /**
  * A client gallery's page document, kept in its `gallery.json`: the layout only, its photos named

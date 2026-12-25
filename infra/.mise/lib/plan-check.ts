@@ -33,13 +33,13 @@ export const EXPECTED_NAME = "infra/tests/fixtures/expected-changes.json";
  * delete and a create), and so does a `removed {}` block's forget, which drops a resource from the
  * state without destroying it.
  */
-export interface Expected {
+interface Expected {
   readonly change: readonly string[];
   readonly destroy: readonly string[];
 }
 
 /** The part of OpenTofu's plan JSON this reads. */
-export interface Plan {
+interface Plan {
   readonly resource_changes?: readonly {
     readonly address: string;
     /** Where a `moved {}` block found it in the state, when that isn't its address now. */
@@ -74,7 +74,7 @@ const parsed = (text: string, what: string): unknown => {
  *
  * @throws When the text is no JSON object, or a change in it has no address or actions.
  */
-export const planOf = (text: string): Plan => {
+const planOf = (text: string): Plan => {
   const what = "the plan";
   const plan = parsed(text, what);
   if (!isRecord(plan)) throw new Error(`${what} is not a JSON object`);
@@ -102,7 +102,7 @@ export const planOf = (text: string): Plan => {
  *
  * @throws When it is anything but `change` and `destroy`, each a list of addresses.
  */
-export const expectedOf = (text: string): Expected => {
+const expectedOf = (text: string): Expected => {
   const expected = parsed(text, EXPECTED_NAME);
   if (!isRecord(expected)) throw new Error(`${EXPECTED_NAME} is not a JSON object`);
   const extra = Object.keys(expected).filter((key) => key !== "change" && key !== "destroy");
@@ -119,7 +119,7 @@ export const expectedOf = (text: string): Expected => {
  * or moved in the state, or an output changed. A move's action is a no-op, so its earlier address
  * is what tells it.
  */
-export const hasChanges = (plan: Plan): boolean =>
+const hasChanges = (plan: Plan): boolean =>
   (plan.resource_changes ?? []).some(
     ({ address, previous_address: before, change }) =>
       change.importing != null ||
@@ -146,7 +146,7 @@ export const changesMain = (text: string = readFileSync(0, "utf8")): number =>
   });
 
 /** One line for each change, destroy or forget in the plan that isn't expected. */
-export const surprises = (plan: Plan, expected: Expected): string[] => {
+const surprises = (plan: Plan, expected: Expected): string[] => {
   const found: string[] = [];
   for (const { address, change } of plan.resource_changes ?? []) {
     if (change.actions.includes("update") && !expected.change.includes(address))
@@ -163,7 +163,7 @@ export const surprises = (plan: Plan, expected: Expected): string[] => {
  * The expected addresses the plan no longer changes or destroys: left over from a change that has
  * been applied, each one a hole a later surprise could slip through.
  */
-export const leftovers = (plan: Plan, expected: Expected): string[] => {
+const leftovers = (plan: Plan, expected: Expected): string[] => {
   const planned = (actions: readonly string[]): Set<string> =>
     new Set(
       (plan.resource_changes ?? [])

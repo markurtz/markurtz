@@ -47,7 +47,7 @@ export const ITEM_KINDS = [
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** The kinds of file an item holds. */
-export const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
+const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
 
 /** A kind of file: a picture, a film, a PDF, or any other download (3D, CAD, data). */
 export type FileKind = (typeof FILE_KINDS)[number];
@@ -154,7 +154,7 @@ export const fileNumber = (n: number): string => String(n).padStart(2, "0");
 export const fileKey = (path: string, n: number): string => `${path}/${fileNumber(n)}`;
 
 /** How a run turned out for one file. */
-export const OUTCOMES = [
+const OUTCOMES = [
   "new",
   "details changed",
   "re-edited",
@@ -301,7 +301,7 @@ export const recordFileSchema = z.strictObject({
 });
 
 /** One run of the media tools that changed the record. */
-export const runSchema = z.strictObject({
+const runSchema = z.strictObject({
   /** When it ran, in UTC. */
   at: z.iso.datetime(),
   /** The command, as typed, such as `catalog set --title …`. */
@@ -415,7 +415,7 @@ export const shownFiles = (r: MediaRecord): RecordFile[] => {
  * A capture time as milliseconds, reading a time with no offset as UTC; 0 for none, and for text
  * that is no time, so an order by it never compares with NaN.
  */
-export const instantOf = (taken: string | undefined): number => {
+const instantOf = (taken: string | undefined): number => {
   if (!taken) return 0;
   const at = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`);
   return Number.isNaN(at) ? 0 : at;

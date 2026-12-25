@@ -240,6 +240,12 @@ export const makeEnv = (
   SIGNING_SECRET: SECRET,
 });
 
+/**
+ * Puts a link on the revoked list, as the Site manager does it: the Worker only reads the list,
+ * under the key it is written with here.
+ */
+export const revoke = (kv: KVNamespace, id: string): Promise<void> => kv.put(`revoked:${id}`, "1");
+
 /** A client link to the sample gallery, as the gallery tool mints it. */
 export const clientLink = async (
   download: boolean,

@@ -96,7 +96,7 @@ const sectionsOf = (body: readonly unknown[]): (string | undefined)[] => {
 };
 
 /** Every link to a page of the site in some words, as written: Markdown's, references', autolinks and HTML's. */
-export const linksIn = (words: string): LinkIn[] =>
+const linksIn = (words: string): LinkIn[] =>
   allLinksIn(words).filter((l) => siteSplit(l.written) !== undefined);
 
 /**

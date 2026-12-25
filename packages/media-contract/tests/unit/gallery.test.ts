@@ -7,13 +7,11 @@ import { FILM_COPIES } from "../../src/files";
 import { GALLERY_ID } from "../../src/token";
 import {
   DOWNLOADS,
-  GALLERY_FILM_COPIES,
   downloadKey,
   downloadName,
   downloadsOf,
   entryFiles,
   filmCopyOf,
-  filmSize,
   keys,
   PHOTO_ID,
   viewOf,
@@ -116,7 +114,7 @@ describe("films", { tags: ["sanity"] }, () => {
 
   test("name their copies in the bucket and in a link's address", () => {
     expect(keys.film("g", "f1", 2160)).toBe("galleries/g/film/f1-2160p.mp4");
-    expect(filmSize(1080)).toBe("film-1080");
+    expect(filmCopyOf(film, "film-1080")).toBe(1080);
     expect(filmCopyOf(film, "film-2160")).toBe(2160);
     expect(filmCopyOf(film, "film-720")).toBeUndefined();
     expect(filmCopyOf(still, "film-1080")).toBeUndefined();
@@ -175,7 +173,11 @@ describe("films", { tags: ["sanity"] }, () => {
   });
 
   test("a gallery's film copies and ids follow the site's own rules", () => {
-    expect(GALLERY_FILM_COPIES).toBe(FILM_COPIES);
+    // Every copy the site makes of a film is one a gallery's film names, and no other.
+    for (const copy of FILM_COPIES)
+      expect(
+        filmCopyOf({ ...film, film: { copies: [copy], duration: "0:30" } }, `film-${copy}`),
+      ).toBe(copy);
     expect(PHOTO_ID).toBe(GALLERY_ID);
   });
 });

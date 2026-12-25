@@ -6,7 +6,7 @@
 import { keys } from "@markurtz/media-contract/gallery";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import app, { type Env } from "../../src/index";
-import { DAY_S, putShare, revoke, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
+import { DAY_S, putShare, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
 import {
   call,
   clientLink,
@@ -18,6 +18,7 @@ import {
   ORIGIN,
   sampleFiles,
   sentBefore,
+  revoke,
 } from "../helpers/fakes";
 import { useFakeRewriter } from "../helpers/html-rewriter";
 

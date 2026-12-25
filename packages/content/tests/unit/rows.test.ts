@@ -10,11 +10,9 @@ import {
   formOf,
   HOME_CARD,
   isDoor,
-  isLink,
   landingOf,
   listedKinds,
   pickedOf,
-  PICKED_WORDS,
   picksOf,
   placesOf,
   rulesOf,
@@ -42,6 +40,10 @@ const homeBody = [
   { cards: "talk", limit: 3 },
 ];
 
+/** What Home says of some words written after a section's cards. */
+const afterCards = (text: string): string[] =>
+  bodyIssues(kindNamed("home"), [{ section: "Software" }, { cards: "software" }, { text }]);
+
 describe("forms and picks", { tags: ["smoke"] }, () => {
   test("each kind's body form", () => {
     expect(
@@ -60,7 +62,9 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(listedKinds("post")).toEqual(["post", "external"]);
     expect(listedKinds("recipe")).toEqual(["recipe"]);
     expect(HOME_CARD["external"]).toBeUndefined();
-    expect(PICKED_WORDS).toBe("software, talks, papers and patents, projects, albums or posts");
+    expect(bodyIssues(kindNamed("home"), [{ section: "Recipes" }, { cards: "recipe" }])).toEqual([
+      "Home has no cards for recipe; it shows software, talks, papers and patents, projects, albums or posts",
+    ]);
   });
 
   test("a row's word, its picks and lone links", () => {
@@ -69,9 +73,12 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(wordOf("text")).toBeUndefined();
     expect(picksOf({ cards: ["/a", { "/b": "Words" }, 3] })).toEqual(["/a", "/b"]);
     expect(picksOf({ cards: "software" })).toBeUndefined();
-    expect(isLink("[More](/x)")).toBe(true);
-    expect(isLink("See [more](/x)")).toBe(false);
-    expect(isLink(3)).toBe(false);
+    // A lone link after a section's cards is its "see all"; words with a link in them are words.
+    expect(afterCards("[More](/x)")).toEqual([]);
+    expect(afterCards("  [More](/x) ")).toEqual([]);
+    expect(afterCards("See [more](/x)")).toEqual([
+      'the section "Software" holds words this page has no place for: one line before its cards, and a link after',
+    ]);
   });
 });
 

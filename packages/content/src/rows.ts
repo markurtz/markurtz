@@ -104,7 +104,7 @@ export const listedKinds = (kind: string): readonly string[] =>
   PICKED.find((p) => p.kinds[0] === kind)?.kinds ?? [kind];
 
 /** The kinds Home shows, in words: "software, talks, … or posts". */
-export const PICKED_WORDS = `${PICKED.slice(0, -1)
+const PICKED_WORDS = `${PICKED.slice(0, -1)
   .map((p) => p.words)
   .join(", ")} or ${PICKED.at(-1)?.words ?? ""}`;
 
@@ -143,7 +143,7 @@ export const picksOf = (row: unknown): string[] | undefined => {
 };
 
 /** Whether a text row is a lone link: a section's "see all". */
-export const isLink = (text: unknown): boolean =>
+const isLink = (text: unknown): boolean =>
   typeof text === "string" && /^\[[^\]]+\]\([^)\s]+\)$/.test(text.trim());
 
 /**

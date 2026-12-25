@@ -17,7 +17,7 @@
  * The token format's version, so a later format can be told apart. Version 2 client links say
  * what their client may share; version 1, the links sent before, never did.
  */
-export const TOKEN_VERSION = 2;
+const TOKEN_VERSION = 2;
 /** The links sent before sharing was asked: read as they always were, never made any more. */
 const LEGACY_VERSION = 1;
 /** Random bytes in a link id: 96 bits, never guessed in practice. */
@@ -29,7 +29,7 @@ export const LINK_ID = /^[A-Za-z0-9_-]{16}$/;
 /** The longest token accepted, so an attacker can't make the Worker hash megabytes. */
 export const MAX_TOKEN_LENGTH = 512;
 /** The shortest signing secret accepted, in bytes. */
-export const MIN_SECRET_BYTES = 32;
+const MIN_SECRET_BYTES = 32;
 
 /** A client link, from Mark, or a share link, made by a client. */
 export type LinkKind = "client" | "share";

@@ -29,10 +29,10 @@ export const OUTPUT = "packages/tokens/src/tokens.css";
 /** The generated TypeScript module, relative to the repo. */
 export const OUTPUT_TS = "packages/tokens/src/index.ts";
 /** The browser's root font size, for px to rem. */
-export const ROOT_PX = 16;
+const ROOT_PX = 16;
 
 /** A color as the token file holds one: its sRGB channels from 0 to 1, and the same as hex. */
-export type Hex = { colorSpace: string; components?: readonly number[]; hex: string };
+type Hex = { colorSpace: string; components?: readonly number[]; hex: string };
 
 /**
  * A palette color's hex, uppercase, once it is six hex digits and its components agree with it:
@@ -43,7 +43,7 @@ export type Hex = { colorSpace: string; components?: readonly number[]; hex: str
  * @param token The palette color.
  * @returns Its hex.
  */
-export const paletteHex = (name: string, token: Token): string => {
+const paletteHex = (name: string, token: Token): string => {
   const { components, hex } = token.$value as Hex;
   if (typeof hex !== "string" || !HEX.test(hex))
     throw new Error(`color.palette.${name}: needs a six-digit hex, not ${String(hex)}`);
@@ -56,11 +56,11 @@ export const paletteHex = (name: string, token: Token): string => {
     );
   return hex.toUpperCase();
 };
-export type Token = { $type?: string; $value: unknown; $description?: string };
-export type Group = { [key: string]: Group | Token | unknown };
+type Token = { $type?: string; $value: unknown; $description?: string };
+type Group = { [key: string]: Group | Token | unknown };
 
 /** A number to so many places, a tie rounded to the even digit, so no size leans one way. */
-export const fixed = (value: number, places = 3): string => {
+const fixed = (value: number, places = 3): string => {
   const scale = 10 ** places;
   const scaled = value * scale;
   const floor = Math.floor(scaled);
@@ -74,13 +74,8 @@ export const fixed = (value: number, places = 3): string => {
 /** What a color's hex looks like: `#` and six hex digits. */
 const HEX = /^#[0-9a-f]{6}$/i;
 
-/**
- * sRGB hex to OKLCH, for the palette comments.
- *
- * @throws For anything but `#` and six hex digits: a short `#abc` would give no number at all.
- */
-export const oklch = (hex: string): string => {
-  if (!HEX.test(hex)) throw new Error(`Not a six-digit hex color: ${hex}`);
+/** sRGB hex to OKLCH, for the palette comments. The hex is one `paletteHex` let through. */
+const oklch = (hex: string): string => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -98,20 +93,20 @@ export const oklch = (hex: string): string => {
     : `oklch(${fixed(L * 100, 1)}% ${fixed(C, 3)} ${fixed(H, 1)})`;
 };
 
-export const isToken = (value: unknown): value is Token =>
+const isToken = (value: unknown): value is Token =>
   typeof value === "object" && value !== null && "$value" in value;
-export const entries = (group: unknown): [string, Token][] =>
+const entries = (group: unknown): [string, Token][] =>
   Object.entries(group as Group).filter(
     (e): e is [string, Token] => !e[0].startsWith("$") && isToken(e[1]),
   );
 
 /** A family name, quoted when it has a space. */
-export const family = (name: string): string => (/\s/.test(name) ? `"${name}"` : name);
+const family = (name: string): string => (/\s/.test(name) ? `"${name}"` : name);
 /** A dimension token's value. */
-export const dim = (token: Token): { value: number; unit: string } =>
+const dim = (token: Token): { value: number; unit: string } =>
   token.$value as { value: number; unit: string };
 /** The palette name an alias such as `{color.palette.teal-500}` names, checked against the palette. */
-export const paletteName = (value: unknown, palette: Group): string => {
+const paletteName = (value: unknown, palette: Group): string => {
   const name = /^\{color\.palette\.([\w-]+)\}$/.exec(String(value))?.[1];
   if (name === undefined || !isToken(palette[name]))
     throw new Error(`Unsupported color alias: ${String(value)}`);
@@ -141,7 +136,7 @@ const composed = (lines: readonly string[], palette: Group): string[] =>
   );
 
 /** An alias as a custom property. */
-export const alias = (value: unknown, palette: Group): string =>
+const alias = (value: unknown, palette: Group): string =>
   `var(--palette-${paletteName(value, palette)})`;
 
 /**
@@ -150,7 +145,7 @@ export const alias = (value: unknown, palette: Group): string =>
  * @param tokens The parsed token file.
  * @returns The stylesheet.
  */
-export const render = (tokens: Record<string, Group>): string => {
+const render = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const font = tokens["font"] as Group;
   const palette = color["palette"] as Group;
@@ -244,7 +239,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
  * @param tokens The parsed token file.
  * @returns The module's source.
  */
-export const renderTs = (tokens: Record<string, Group>): string => {
+const renderTs = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const palette = Object.fromEntries(
     entries(color["palette"]).map(([name, token]) => [name, paletteHex(name, token)]),
@@ -289,7 +284,7 @@ ${roles("dark")}
  * @returns The formatted texts, in the same order.
  * @throws With the formatter's own words, for a file it can't read.
  */
-export const formatted = async (
+const formatted = async (
   files: readonly (readonly [string, string])[],
   root = REPO,
 ): Promise<string[]> => {
