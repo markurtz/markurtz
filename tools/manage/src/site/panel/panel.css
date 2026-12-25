@@ -383,9 +383,10 @@
   position: relative;
 }
 
+/* Over every bar a screen pins under the head (the pictures' bars, a table's head). */
 .menu {
   position: absolute;
-  z-index: 1;
+  z-index: 20;
   top: calc(100% + var(--space-1));
   right: 0;
   min-width: 12rem;

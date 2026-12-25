@@ -128,6 +128,15 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".entry-rows .k-row > .ic:first-child", "position")).toBe("absolute");
   });
 
+  test("the head's menu drops over every bar a screen pins, so each item can be pressed", () => {
+    const menu = Number(valueOf(".menu", "z-index"));
+    const pinned = EVERY.filter((r) => r.sheet !== "panel.css").flatMap((r) =>
+      Array.from(r.body.matchAll(/(?:^|;|\s)z-index:\s*(\d+)/g), (m) => Number(m[1])),
+    );
+    expect(pinned.length).toBeGreaterThan(0);
+    expect(menu).toBeGreaterThan(Math.max(...pinned));
+  });
+
   test("a guess's Keep is a whole target, not a line of small text", () => {
     expect(valueOf(".fill-keep", "min-height")).toBe("var(--k-target)");
     expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
