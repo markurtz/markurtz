@@ -3,7 +3,7 @@
 
 // site.yaml as Settings changes it: by key path, over the version read, checked as the site reads
 // it, comments kept and laid out by the repo's formatter.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { siteFileIn, StaleError, stampOf } from "../../../src/site/document.ts";
@@ -52,6 +52,15 @@ weights:
     const at = content();
     const now = writeSettings(at, stampOf(SITE), [{ path: ["weights", "flour"], value: 120 }]);
     expect(now.stamp).toBe(stampOf(SITE));
+  });
+
+  test("with no settings file yet, the first write makes one over the empty settings it read", () => {
+    const at = content();
+    rmSync(join(at, "site.yaml"));
+    const read = siteFileIn(at);
+    const now = writeSettings(at, read.stamp, [{ path: ["weights", "flour"], value: 120 }]);
+    expect(now.raw).toMatchObject({ weights: { flour: 120 } });
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain("flour: 120");
   });
 
   test("refuses a stale version, a key with no place, and a result the site refuses", () => {

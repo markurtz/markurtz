@@ -186,6 +186,20 @@ export const LIVE_WORDS = {
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
   steps:
     "Publish uploads the staged pictures, then opens a pull request of the content files alone, which merges itself once its checks pass.",
+  originalsLooking: "Reading the edits waiting for the photo files…",
+  originalsUnread: (why: string): string =>
+    `Couldn't read the edits waiting for the photo files: ${why}`,
+  originalsFirst: (edits: number, files: number, onSite: number): string =>
+    `Publish first writes ${edits} ${edits === 1 ? "edit" : "edits"} into ${
+      files === 1 ? "1 photo file" : `${files} photo files`
+    }${onSite ? ` and ${onSite === 1 ? "1 picture" : `${onSite} pictures`} only the site has` : ""}. History can undo each write.`,
+  originalsFiles: "Photo files Publish writes first",
+  writingOriginals: "Writing the photo files…",
+  originalsFailed: (names: readonly string[]): string =>
+    `nothing was published, as ${names.length === 1 ? "this photo file" : "these photo files"} couldn't be written: ${names.join(", ")}. ${names.length === 1 ? "Its edits are" : "Their edits are"} still waiting`,
+  originalsOnly: (files: number): string =>
+    `${files === 1 ? "1 photo file" : `${files} photo files`} written. Nothing else differs from what's live.`,
+  unlogged: (why: string): string => `History couldn't note this Publish: ${why}`,
   running: "Publishing…",
   failedRun: "Publish stopped",
   tryAgain: "Try again",

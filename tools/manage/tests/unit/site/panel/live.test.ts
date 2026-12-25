@@ -1189,23 +1189,254 @@ describe("Publish", { tags: ["smoke"] }, () => {
       "Publish stopped: gh isn't signed in",
     );
     cleanup();
-    // Refused as it starts: said as a stopped run.
+    // Refused as it starts, for a reason of its own: said as a stopped run.
     tool.publishing = [{ state: "idle" }];
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
       init?.method === "POST"
-        ? Response.json({ error: "Publish is already running" }, { status: 409 })
+        ? Response.json({ error: "Dev is on" }, { status: 400 })
         : real(url, init),
     );
     draw("publish");
     fireEvent.click(await screen.findByRole("button", { name: SENDS }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Publish stopped: Publish is already running",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Publish stopped: Dev is on");
     cleanup();
     vi.stubGlobal("fetch", async () => Response.json({ error: "no tool" }, { status: 500 }));
     draw("publish");
     expect(await screen.findByText("Couldn't read it: no tool")).toBeTruthy();
+  });
+
+  test("a second press sends nothing, and a run going already is followed, never said as stopped", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    const real = globalThis.fetch;
+    // The tool takes its time to say the run started.
+    let started: (() => void) | undefined;
+    const wait = new Promise<void>((done) => {
+      started = done;
+    });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && url.endsWith("/publish")) {
+        tool.calls.push("POST /publish");
+        await wait;
+        // Another window started one in the meantime: this press is refused, and that run shows.
+        tool.publishing = [{ state: "running", step: "Uploading 1 of 2" }];
+        return Response.json({ error: "Publish is already running" }, { status: 409 });
+      }
+      return real(url, init);
+    });
+    draw("publish");
+    const button = await screen.findByRole("button", { name: SENDS });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(button);
+    started?.();
+    expect(await screen.findByText("Publishing… Uploading 1 of 2")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(tool.calls.filter((c) => c === "POST /publish")).toHaveLength(1);
+  });
+
+  test("one read of the run that fails is said, tried again, and cleared by the next that works", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    tool.publishing = [{ state: "running", step: "Checking" }];
+    const real = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      down && url.endsWith("/publish") && !init?.method
+        ? Response.json({ error: "the tool is restarting" }, { status: 502 })
+        : real(url, init),
+    );
+    draw("publish");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read it: the tool is restarting",
+    );
+    down = false;
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(await screen.findByText("Publishing… Checking")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a Publish that worked whose History line couldn't be written says so beside its result", async () => {
+    tool.publishing = [
+      {
+        state: "done",
+        unlogged: "EISDIR: illegal operation on a directory",
+        published: {
+          branch: "b",
+          number: 9,
+          url: "https://x/pull/9",
+          title: "t",
+          folders: [],
+          opened: true,
+          uploaded: { sent: [], dropped: [], lost: [] },
+          files: [],
+          blobs: {},
+        },
+      },
+    ];
+    draw("publish");
+    expect(
+      await screen.findByText(
+        "History couldn't note this Publish: EISDIR: illegal operation on a directory",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+/** A page's held edit as the machine keeps it. */
+const HELD = (file: string) => ({
+  title: `Caption on ${file}`,
+  edit: { files: [file], set: { caption: "Ice" } },
+});
+
+/**
+ * The stand-in tool's media routes for held edits: what each album holds, the preview of its
+ * write, and the write, whose failures a test sets.
+ */
+const withOriginals = (
+  held: Record<string, unknown[]>,
+  failed: { file: string; error: string }[] = [],
+  after?: () => void,
+) => {
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = url.replace("/_manage/api", "");
+    if (path.startsWith("/held?")) {
+      const album = new URL(url, "http://x").searchParams.get("album") as string;
+      tool.calls.push(`GET /held ${album}`);
+      return Response.json({ held: held[album] ?? [], carried: [], version: "v0" });
+    }
+    if (path === "/edits") {
+      const body = JSON.parse(String(init?.body)) as { edits: { files: string[] }[] };
+      tool.calls.push("POST /edits");
+      return Response.json({
+        id: `p-${body.edits[0]?.files[0]}`,
+        changes: body.edits.flatMap((e) =>
+          e.files.map((file) => ({ file, field: "caption", from: "", to: "Ice" })),
+        ),
+      });
+    }
+    if (path.startsWith("/previews/")) {
+      tool.calls.push(`POST ${path}`);
+      after?.();
+      return Response.json({ written: 1, failed });
+    }
+    return real(url, init);
+  });
+};
+
+describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
+  const ICE = { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice" };
+
+  test("lists the photo files first, writes them, then sends what Changes lists after the writes", async () => {
+    const before: ChangesView = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        { ...ICE, files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m1" }] },
+      ],
+      held: [{ ...ICE, held: 1 }],
+    };
+    tool.changes = before;
+    // The write moves the album's record: Publish sends the version Changes lists after it.
+    withOriginals({ "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg")] }, [], () => {
+      tool.publishing = [{ state: "running", step: "Checking" }];
+      tool.changes = {
+        ...before,
+        held: [],
+        changes: [
+          {
+            ...ICE,
+            files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m2" }],
+          },
+        ],
+      };
+    });
+    draw("publish");
+    expect(
+      await screen.findByText(
+        "Publish first writes 1 edit into 1 photo file. History can undo each write.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Photo files Publish writes first" })).getByText(
+        "IMG_1.jpg",
+      ),
+    ).toBeTruthy();
+    // Nothing is written until the press.
+    expect(tool.calls.some((c) => c.startsWith("POST /previews/"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect(await screen.findByText(/^Publishing… /)).toBeTruthy();
+    const order = tool.calls.filter(
+      (c) => c.startsWith("POST /previews/") || c === "POST /publish",
+    );
+    expect(order).toEqual(["POST /previews/p-/photos/ice/IMG_1.jpg/write", "POST /publish"]);
+    expect(tool.bodies.at(-1)).toEqual({
+      files: [{ file: "studio/albums/ice/media.yaml", stamp: "m2" }],
+    });
+  });
+
+  test("a page with only edits waiting: Publish writes them and says nothing else goes; Undo all isn't offered", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 2 }] };
+    withOriginals(
+      { "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg"), HELD("/photos/ice/IMG_2.CR3")] },
+      [],
+      () => {
+        tool.changes = { ...VIEW, failed: [], changes: [], held: [] };
+      },
+    );
+    draw("changes");
+    expect(await screen.findByText("2 edits to write into the originals")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
+    cleanup();
+    draw("publish");
+    await screen.findByText(/Publish first writes 2 edits into 2 photo files/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect(
+      await screen.findByText("2 photo files written. Nothing else differs from what's live."),
+    ).toBeTruthy();
+    expect(tool.calls).not.toContain("POST /publish");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a photo file that can't be written stops Publish, with its edit still waiting", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        { ...ICE, files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m1" }] },
+      ],
+      held: [{ ...ICE, held: 1 }],
+    };
+    withOriginals({ "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg")] }, [
+      { file: "/photos/ice/IMG_1.jpg", error: "read-only" },
+    ]);
+    draw("publish");
+    await screen.findByText(/Publish first writes 1 edit/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Publish stopped: nothing was published, as this photo file couldn't be written: IMG_1.jpg. Its edits are still waiting",
+    );
+    expect(tool.calls).not.toContain("POST /publish");
+  });
+
+  test("edits that can't be read hold Publish, and say why", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 1 }] };
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/held?"))
+        return Response.json({ held: [HELD("/photos/ice/IMG_1.jpg")], carried: [], version: "v" });
+      if (url.endsWith("/edits"))
+        return Response.json({ error: "the folder is away" }, { status: 400 });
+      return real(url, init);
+    });
+    draw("publish");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read the edits waiting for the photo files: the folder is away",
+    );
+    expect(
+      (screen.getByRole("button", { name: "Publish 1 page" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 });
 

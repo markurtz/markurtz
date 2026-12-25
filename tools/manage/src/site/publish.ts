@@ -43,7 +43,7 @@ import {
   type PageChanges,
 } from "./changes.ts";
 import { type Failed, HELD } from "./checks.ts";
-import { pageFileOf, pagesIn, shownAt } from "./document.ts";
+import { pageFileOf, pagesIn, shownAt, stampOf } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
 import { pathOfFolder } from "@markurtz/media-contract/records";
@@ -469,9 +469,18 @@ const branchFor = async (ctx: PublishContext) => {
   }
 };
 
+/** A file as a commit takes it: gone, or at a version git holds already or as it is here. */
+interface Sent {
+  readonly path: string;
+  readonly gone: boolean;
+  readonly blob?: string;
+}
+
 /**
  * A commit of main with the changed content files as they are here, made with a scratch index.
  *
+ * @param files What this Publish sends, after what the day's open pull request holds already
+ *   (`carried`), so a file both name goes as it is now.
  * @param parents Its parents: main, and the day's branch when it adds to it.
  * @returns The commit, its tree and each file's blob; no commit when it would change nothing on
  *   main.
@@ -479,7 +488,7 @@ const branchFor = async (ctx: PublishContext) => {
 const commitOf = async (
   ctx: PublishContext,
   base: string,
-  files: readonly { readonly path: string; readonly gone: boolean; readonly blob?: string }[],
+  files: readonly Sent[],
   message: string,
   parents: readonly string[],
 ): Promise<{ commit?: string; tree: string; blobs: Record<string, string> }> => {
@@ -516,6 +525,138 @@ const commitOf = async (
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+};
+
+/** A file that is no longer the version Publish checked. */
+const moved = (file: string): InputError =>
+  new InputError(
+    `${file} changed while Publish was checking it: look at Changes again, then Publish`,
+  );
+
+/**
+ * The files this Publish sends, each pinned at the version Changes showed: written into git now,
+ * before anything is uploaded, so an edit made while the pictures go up waits for the next
+ * Publish and never goes unchecked.
+ *
+ * @throws InputError when a file is no longer the version the checks ran on.
+ */
+const pinned = async (ctx: PublishContext, plan: PublishPlan): Promise<Sent[]> => {
+  const sent: Sent[] = [];
+  for (const f of plan.changes.flatMap((p) => p.files)) {
+    const path = posix.join(ctx.prefix, f.file);
+    if (f.how === "removed") {
+      if (existsSync(join(ctx.content, f.file))) throw moved(f.file);
+      sent.push({ path, gone: true });
+      continue;
+    }
+    if (!existsSync(join(ctx.content, f.file))) throw moved(f.file);
+    // oxlint-disable-next-line no-await-in-loop -- one file at a time
+    const blob = (await must(ctx.run, "git", ["hash-object", "-w", "--", path])).trim();
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const text = await must(ctx.run, "git", ["cat-file", "blob", blob]);
+    if (stampOf(text) !== f.stamp) throw moved(f.file);
+    sent.push({ path, gone: false, blob });
+  }
+  return sent;
+};
+
+/**
+ * What the day's open pull request holds that this Publish doesn't send: the files its branch
+ * changed from where it left main, at its versions, so a page published earlier in the day stays
+ * in the pull request. A file put back here as live has it since (it no longer differs from live)
+ * is left out, so it leaves the pull request too.
+ *
+ * @param differs Every file that differs from live here, from the content folder.
+ */
+const carriedOn = async (
+  ctx: PublishContext,
+  base: string,
+  head: string,
+  sent: readonly Sent[],
+  differs: ReadonlySet<string>,
+): Promise<Sent[]> => {
+  const met = await ctx.run("git", ["merge-base", head, base]);
+  if (met.code !== 0) return [];
+  const out = await must(ctx.run, "git", [
+    "diff",
+    "--name-status",
+    "--no-renames",
+    "-z",
+    met.out.trim(),
+    head,
+    "--",
+    ctx.prefix,
+  ]);
+  const parts = out.split("\0").filter(Boolean);
+  const mine = new Set(sent.map((f) => f.path));
+  const carried: Sent[] = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const [how, path] = [parts[i] as string, parts[i + 1] as string];
+    if (mine.has(path) || !differs.has(path.slice(ctx.prefix.length + 1))) continue;
+    if (how === "D") carried.push({ path, gone: true });
+    else
+      carried.push({
+        path,
+        gone: false,
+        // oxlint-disable-next-line no-await-in-loop -- one file at a time
+        blob: (await must(ctx.run, "git", ["rev-parse", `${head}:${path}`])).trim(),
+      });
+  }
+  return carried;
+};
+
+/**
+ * The pages a pull request holds once this Publish joins it: those sent now, then the earlier
+ * ones it keeps, each with the files of it the pull request carries.
+ */
+const pagesWith = (
+  ctx: PublishContext,
+  now: readonly PageChanges[],
+  whole: readonly PageChanges[],
+  carried: readonly Sent[],
+): PageChanges[] => {
+  const kept = new Set(carried.map((f) => f.path.slice(ctx.prefix.length + 1)));
+  const sent = new Set(now.map(partOf));
+  const earlier = whole.flatMap((p) => {
+    const files = p.files.filter((f) => kept.has(f.file));
+    return files.length && !sent.has(partOf(p)) ? [{ ...p, files }] : [];
+  });
+  // A page sent now whose other files went earlier lists those too.
+  const joined = now.map((p) => {
+    const more = (whole.find((w) => partOf(w) === partOf(p))?.files ?? []).filter(
+      (f) => kept.has(f.file) && !p.files.some((g) => g.file === f.file),
+    );
+    return more.length ? { ...p, files: [...p.files, ...more] } : p;
+  });
+  return [...joined, ...earlier];
+};
+
+/** The open pull request's title and description, written again for every page it holds now. */
+const retitle = async (
+  ctx: PublishContext,
+  number: number,
+  pages: readonly PageChanges[],
+): Promise<void> => {
+  const read = await must(ctx.run, "gh", ["pr", "view", String(number), "--json", "body"]);
+  const was = (JSON.parse(read || "{}") as { body?: string }).body ?? "";
+  // Only the list of pages changes: every box ticked on the pull request stays ticked.
+  const listed = /(Published from the Site manager\.\r?\n\r?\n)(?:- .*(?:\r?\n|$))+/;
+  const body = listed.test(was)
+    ? was.replace(listed, (_, lead: string) => `${lead}${linesOf(pages).join("\n")}\n`)
+    : undefined;
+  await must(
+    ctx.run,
+    "gh",
+    [
+      "pr",
+      "edit",
+      String(number),
+      "--title",
+      titleOf(pages),
+      ...(body === undefined ? [] : ["--body-file", "-"]),
+    ],
+    body === undefined ? {} : { input: body },
+  );
 };
 
 /**
@@ -565,11 +706,11 @@ export const publish = async (
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
   if (plan.code.length)
     throw new InputError(
-      `this checkout's code differs from what's live (${plan.code.length === 1 ? plan.code[0] : `${plan.code[0]} and ${plan.code.length - 1} more`}): Publish from a checkout of main with only content changed`,
+      `this checkout's code differs from what's live (${plan.code.length === 1 ? plan.code[0] : `${plan.code[0]} and ${plan.code.length - 1} more`}): press "Bring this copy up to date", or Publish from a checkout of main with only content changed`,
     );
   if (plan.clashes.length)
     throw new InputError(
-      `main changed ${plan.clashes.join(", ")} too since this checkout last took it: bring main into this checkout (git pull), then Publish again`,
+      `main changed ${plan.clashes.join(", ")} too since this checkout last took it: press "Bring this copy up to date", then Publish again`,
     );
   // Exactly what Changes showed of the pages chosen, at the versions it showed, or nothing.
   const now = plan.changes.flatMap((p) => p.files.map((f) => `${f.file} ${f.stamp ?? ""}`));
@@ -602,6 +743,8 @@ export const publish = async (
   await must(ctx.run, "gh", ["auth", "status"]).catch(() => {
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
   });
+  // Each file as the checks read it, kept in git before the upload: what is committed is that.
+  const sent = await pinned(ctx, plan);
   const whole = plan.changes.length === plan.every;
   const uploaded = await uploadStaged(
     ctx.staged,
@@ -617,7 +760,7 @@ export const publish = async (
   // From here a step that fails leaves what it did: the pictures on the host, a pushed branch. A
   // second Publish picks up from it (the branch is found and given its pull request), so it says so.
   try {
-    return await commitAndOpen(ctx, plan, uploaded, job);
+    return await commitAndOpen(ctx, plan, sent, uploaded, job);
   } catch (error) {
     // Every step here throws an error of its own or git's, with words to show; said further.
     if (uploaded.sent.length)
@@ -630,24 +773,34 @@ export const publish = async (
 const commitAndOpen = async (
   ctx: PublishContext,
   plan: PublishPlan,
+  files: readonly Sent[],
   uploaded: Uploaded,
   job: Job,
 ): Promise<Published> => {
   const step = (name: string): void => job.progress?.(0, 0, name);
   const base = (await must(ctx.run, "git", ["rev-parse", `${LIVE}^{commit}`])).trim();
-  const files = plan.changes.flatMap((p) =>
-    p.files.map((f) => ({ path: posix.join(ctx.prefix, f.file), gone: f.how === "removed" })),
-  );
-  const title = titleOf(plan.changes);
   step("Committing");
   const { branch, head, pr } = await branchFor(ctx);
-  // Adding to the day's open pull request: its commit stays below, main beside it.
+  // Adding to the day's open pull request: its commit stays below, main beside it, and the pages
+  // it holds already stay in it.
   if (head) await must(ctx.run, "git", ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
+  const whole = head ? await changesOf(ctx) : [];
+  const carried = head
+    ? await carriedOn(
+        ctx,
+        base,
+        head,
+        files,
+        new Set(whole.flatMap((p) => p.files.map((f) => f.file))),
+      )
+    : [];
+  const pages = pagesWith(ctx, plan.changes, whole, carried);
+  const title = titleOf(pages);
   const { commit, tree, blobs } = await commitOf(
     ctx,
     base,
-    files,
-    `${title}\n\n${linesOf(plan.changes).join("\n")}\n`,
+    [...carried, ...files],
+    `${titleOf(plan.changes)}\n\n${linesOf(plan.changes).join("\n")}\n`,
     head ? [head, base] : [base],
   );
   if (!commit) throw new InputError("nothing differs from what's live");
@@ -662,13 +815,15 @@ const commitAndOpen = async (
       ctx.run,
       "gh",
       ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", "-"],
-      { input: bodyOf(ctx.root, plan.changes) },
+      { input: bodyOf(ctx.root, pages) },
     );
     const url = out.trim().split("\n").at(-1) as string;
     const number = /\/pull\/(\d+)$/.exec(url)?.[1];
     if (!number) throw new RunError(`gh pr create named no pull request: ${url}`);
     opened = { url, number: Number(number) };
-  }
+  } else
+    // The pull request names every page it holds now. One that can't be renamed still carries them.
+    await retitle(ctx, opened.number, pages).catch(() => undefined);
   // Refused auto-merge (switched off, or nothing to wait for) leaves the pull request open.
   const unmerged = await must(ctx.run, "gh", [
     "pr",

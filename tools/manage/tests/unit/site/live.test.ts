@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -190,6 +191,47 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
   });
 
+  test("Undo all that meets a file written after its check says so, as a clash", async () => {
+    write(repo.content, {
+      "lab/new/page.yaml": "title: New\n",
+      "page.yaml": "title: Home\n",
+    });
+    // The new page is written again as Home goes back: after the check, before its own turn.
+    const racing = new Hono()
+      .route(
+        "/api/site",
+        siteApiOf({
+          content: repo.content,
+          run: (program, args, options) => {
+            if (args[0] === "restore")
+              write(repo.content, { "lab/new/page.yaml": "title: New, typed since\n" });
+            return repo.run(program, args, options);
+          },
+          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          staged,
+          saves,
+        }),
+      )
+      .onError((error, c) => c.json({ error: error.message }, 500));
+    const res = await racing.request("/api/site/changes/undo-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        files: [
+          { file: "lab/new/page.yaml", stamp: stampOf("title: New\n") },
+          { file: "page.yaml", stamp: stampOf("title: Home\n") },
+        ],
+      }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "lab/new/page.yaml changed since Changes was read" });
+    // The words typed since stay; Home, undone before them, is as live has it.
+    expect(readFileSync(join(repo.content, "lab/new/page.yaml"), "utf8")).toBe(
+      "title: New, typed since\n",
+    );
+    expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
+  });
+
   test("where this copy stands against main, and the button that brings it up to date", async () => {
     expect((await call("/catch-up")).body).toEqual({ state: "current" });
     expect((await call("/catch-up", {})).body).toEqual({ state: "current" });
@@ -237,6 +279,19 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
       published: { number: 9, branch: expect.stringMatching(/^content\//) },
     });
     expect((await call("/published/9")).body).toEqual({ state: "closed" });
+    // A Publish that worked whose line History can't write still ends done, and says why.
+    write(repo.content, { "about/page.yaml": "title: About me, again\n" });
+    renameSync(saves, `${saves}.kept`);
+    mkdirSync(saves);
+    await call("/publish/clear", {});
+    await call("/publish", {});
+    expect(await settled()).toMatchObject({
+      state: "done",
+      published: { number: 9 },
+      unlogged: expect.stringMatching(/EISDIR/),
+    });
+    rmSync(saves, { recursive: true });
+    renameSync(`${saves}.kept`, saves);
     // Its result seen, the run is put aside, so the next Publish starts afresh.
     expect((await call("/publish/clear", {})).body).toEqual({ state: "idle" });
     expect((await call("/publish")).body).toEqual({ state: "idle" });
