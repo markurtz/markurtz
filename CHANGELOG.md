@@ -24,6 +24,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
 - the repo's rule tests read every project's files: the test layout, the import rule and the client script check matched no file under `apps/`, `packages/` or `tools/`, and a tracked file deleted but not yet staged no longer crashes them
 - the dry-run rule sees a workflow step that writes through a function of `.github/scripts/`, and `deploy.mjs note`
+- formatting or linting a folder by path (`mise run //:node:format apps/web/src/`) leaves the vendored art scripts alone, and `--changed` holds when paths are given
+- the nightly check of dev's client portal makes its link in a job that keeps no sudo and no cache, and opens it, sealed, in the job that runs the browsers, which holds neither the deploy token nor the signing secret. **Set `DEV_LINK_KEY` in the `cloudflare-dev` and `dev-check` environments** ([.github/SECRETS.md](.github/SECRETS.md))
+- the Playwright browsers have a cache key of their own, by the set a job installs, so a browser job no longer downloads them on every run after a lockfile change and other jobs no longer unpack them
 
 ## [0.5.0] - 2026-12-25
 

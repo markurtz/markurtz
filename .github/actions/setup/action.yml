@@ -3,8 +3,8 @@
 # Every job's first step after checkout. It starts the egress firewall with the
 # hosts .github/egress-hosts.txt lists for it, installs
 # the pinned tools with mise (from mise.lock once it exists): the root's, and the job's
-# project's with `block`. It restores the pnpm
-# and Playwright caches, and runs `mise run setup` for the repo and the job's project. `cache` sets the trust
+# project's with `block`. It restores the pnpm store, and the Playwright browsers for a job that
+# names its `browsers`, and runs `mise run setup` for the repo and the job's project. `cache` sets the trust
 # level: `write` on main and the periodic runs, `read` for pull requests, `none`
 # for release jobs, so a poisoned cache can never reach a release. Empty picks
 # write on main and read anywhere else.
@@ -40,6 +40,11 @@ inputs:
     description: "Whether the job keeps sudo once the firewall is up: only for a job whose browser install adds system packages (playwright install --with-deps). Without sudo, nothing the job runs can turn the firewall off"
     required: false
     default: "false"
+
+  browsers:
+    description: "The Playwright browsers the job installs, as the name of the set (chromium, or all from nightly on): their cache is restored, and saved under that name. Empty for a job that runs no browser, which then carries none"
+    required: false
+    default: ""
 
 outputs:
   project:
@@ -197,27 +202,39 @@ runs:
       id: paths
       if: steps.cache.outputs.mode != 'none'
       shell: bash
-      run: |
-        echo "pnpm=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-        echo "playwright=$HOME/.cache/ms-playwright" >> "$GITHUB_OUTPUT"
-    - name: Restore the pnpm store and Playwright browsers
+      run: echo "pnpm=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Restore the pnpm store
       if: steps.cache.outputs.mode == 'read'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ${{ steps.paths.outputs.pnpm }}
-          ${{ steps.paths.outputs.playwright }}
+        path: ${{ steps.paths.outputs.pnpm }}
         key: node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: node-${{ runner.os }}-${{ runner.arch }}-
-    - name: Restore and save the pnpm store and Playwright browsers
+    - name: Restore and save the pnpm store
       if: steps.cache.outputs.mode == 'write'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ${{ steps.paths.outputs.pnpm }}
-          ${{ steps.paths.outputs.playwright }}
+        path: ${{ steps.paths.outputs.pnpm }}
         key: node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
         restore-keys: node-${{ runner.os }}-${{ runner.arch }}-
+    # The browsers have a key of their own, by the set a job installs. A cache key is saved once
+    # and never again, so sharing the pnpm store's key let the first job to finish, which runs no
+    # browser, save it with none: every browser job after a lockfile change then downloaded its
+    # browsers on each run, and every other job unpacked browsers it never used.
+    - name: Restore the Playwright browsers
+      if: steps.cache.outputs.mode == 'read' && inputs.browsers != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ inputs.browsers }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: playwright-${{ inputs.browsers }}-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore and save the Playwright browsers
+      if: steps.cache.outputs.mode == 'write' && inputs.browsers != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ inputs.browsers }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: playwright-${{ inputs.browsers }}-${{ runner.os }}-${{ runner.arch }}-
     # The default setup: the packages and git's blame ignore list, no commit hook, and the job's
     # project's own setup, such as infra's provider.
     - name: Set up the workspace

@@ -190,15 +190,59 @@ jobs:
       ref: ${{ github.sha }}
 
   # After the nightly's dev deploy, or Sunday's deploy of both, so a commit the weekly run
-  # tested (which the next nightly then skips) still has its live pages checked.
-  dev-check:
-    name: Dev check
+  # tested (which the next nightly then skips) still has its live pages checked. The link to
+  # dev's sample gallery is made here, apart from the browsers: this job holds the dev
+  # environment's deploy token and signing secret, so it keeps no sudo and restores no cache.
+  # The job that installs the browsers' system packages with sudo holds neither.
+  dev-link:
+    name: Dev link
     needs: [plan, dev, deploy]
     if: ${{ !cancelled() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     environment:
       name: cloudflare-dev
+    permissions:
+      contents: read
+    # It holds the dev deploy token and signing secret: no cache is restored or saved.
+    cache-mode: none
+    outputs:
+      sealed: ${{ steps.link.outputs.sealed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: none
+      # The link is view only, to dev's sample gallery, and stops working in two hours. A job's
+      # output is printed in the log of the job that reads it, and a masked value never leaves
+      # its job, so the link goes on sealed with a key both jobs hold.
+      - name: Make a two-hour link to dev's sample gallery, sealed
+        id: link
+        env:
+          CLIENT_SIGNING_SECRET_DEV: ${{ secrets.CLIENT_SIGNING_SECRET_DEV }}
+          DEV_LINK_KEY: ${{ secrets.DEV_LINK_KEY }}
+        run: |
+          : "${DEV_LINK_KEY:?DEV_LINK_KEY is not set in the cloudflare-dev environment (.github/SECRETS.md)}"
+          sealed=$(node tools/manage/src/nightly-link.ts | openssl enc -aes-256-cbc -pbkdf2 -a -A -pass env:DEV_LINK_KEY)
+          echo "sealed=$sealed" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/network
+        if: ${{ always() }}
+        with:
+          job: dev-link
+          status: ${{ job.status }}
+
+  # The dev-check environment holds only the key that opens the sealed link, which is worth
+  # nothing once the link stops working.
+  dev-check:
+    name: Dev check
+    needs: [dev-link]
+    if: ${{ !cancelled() && needs.dev-link.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: dev-check
     permissions:
       contents: read
     steps:
@@ -210,17 +254,22 @@ jobs:
           cache: read
           # The browsers' system packages install with sudo.
           enable-sudo: true
+          browsers: all
           allow: |-
             dev.markurtz.com
-      # The link is view only, to dev's sample gallery, and stops working in two hours. Chromium,
-      # Firefox and WebKit, and WebKit at iPhone size, since many clients open their link there.
-      - name: Test the portal on dev.markurtz.com
+      - name: Open the sealed link, and keep its token out of the log
         env:
-          CLIENT_SIGNING_SECRET_DEV: ${{ secrets.CLIENT_SIGNING_SECRET_DEV }}
+          SEALED: ${{ needs.dev-link.outputs.sealed }}
+          DEV_LINK_KEY: ${{ secrets.DEV_LINK_KEY }}
         run: |
-          CLIENT_LINK=$(node tools/manage/src/nightly-link.ts)
-          echo "::add-mask::${CLIENT_LINK#*#}"
-          export CLIENT_LINK
+          : "${DEV_LINK_KEY:?DEV_LINK_KEY is not set in the dev-check environment (.github/SECRETS.md)}"
+          link=$(printf '%s' "$SEALED" | openssl enc -d -aes-256-cbc -pbkdf2 -a -A -pass env:DEV_LINK_KEY)
+          echo "::add-mask::${link#*#}"
+          echo "CLIENT_LINK=$link" >> "$GITHUB_ENV"
+      # Chromium, Firefox and WebKit, and WebKit at iPhone size, since many clients open their
+      # link there.
+      - name: Test the portal on dev.markurtz.com
+        run: |
           pnpm --dir tests exec playwright install --with-deps chromium firefox webkit
           pnpm --dir tests exec playwright test live.spec.ts --trace off \
             --project=chromium --project=firefox --project=webkit --project=webkit-phone
@@ -275,7 +324,7 @@ jobs:
   ci-failure:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
-    needs: [plan, ci, settings, deploy, dev, dev-check, drift, startup-failures]
+    needs: [plan, ci, settings, deploy, dev, dev-link, dev-check, drift, startup-failures]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One notice at a time per workflow, so two failed runs never open two issues; each waits
