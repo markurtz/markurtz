@@ -16,7 +16,7 @@ import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
 import { Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
-import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, kindOfPage, moveNow, rowNow, savingBy } from "./PageRows.tsx";
 import { hasPictures } from "./sections.ts";
 import { SectionScreen } from "./SectionScreen.tsx";
 import { STRUCTURE } from "./words.ts";
@@ -57,9 +57,11 @@ export const RowActions = (props: EditorProps & { readonly still?: boolean }) =>
   const move = (to: number): void => {
     saveNow((now) => {
       const edit = moveNow(body, n, to, bodyOf(now));
+      // The screen follows the row to where the move puts it now; a move that is no move (the
+      // row gone, or already there) leaves the screen where it is.
+      if (edit) go?.({ name: "row", row: `body.${edit.moveTo as number}` });
       return edit && [edit];
     });
-    go?.({ name: "row", row: `body.${moveEdit(body, n, to).moveTo as number}` });
   };
   if (!rules.moves && !rules.removes) return <p className="quiet">{STRUCTURE.fixed}</p>;
   return (
@@ -205,12 +207,17 @@ export const heldIn = (words: string): Held[] =>
     guess: m[1] !== undefined,
   }));
 
-/** Some words with a held mark confirmed (its words kept) or removed (its words taken out). */
-export const settle = (words: string, held: Held, keep: boolean): string =>
-  `${words.slice(0, held.start)}${keep ? held.kept : ""}${words.slice(held.end)}`.replace(
-    /  +/g,
-    " ",
-  );
+/**
+ * Some words with a held mark confirmed (its words kept) or removed (its words taken out). Where a
+ * mark taken out leaves a space on each side of it, one is kept; every other space stays as typed
+ * (a line's indent, the two spaces of a hard break).
+ */
+export const settle = (words: string, held: Held, keep: boolean): string => {
+  const head = words.slice(0, held.start);
+  const kept = keep ? held.kept : "";
+  const tail = words.slice(held.end);
+  return `${head}${kept}${kept === "" && head.endsWith(" ") ? tail.replace(/^ +/, "") : tail}`;
+};
 
 /** Markdown the toolbar wraps the selection in, or puts in front of each line. */
 const MARKS = {
@@ -219,6 +226,10 @@ const MARKS = {
   link: { around: "[", after: "](https://)" },
   list: { lines: "- " },
 } as const;
+
+/** A held mark's own words, for the names of its buttons: a guess's words, a note's after "confirm". */
+export const heldWords = (held: Held): string =>
+  held.guess ? held.kept : held.text.replace(/^\[confirm:?\s*|\]$/g, "") || held.text;
 
 /** Some words with a toolbar mark put on the selection. */
 export const marked = (
@@ -230,7 +241,8 @@ export const marked = (
   const m: { around?: string; after?: string; lines?: string } = MARKS[mark];
   const picked = words.slice(start, end);
   if (m.lines) {
-    const from = words.lastIndexOf("\n", start - 1) + 1;
+    // From the start of the first line picked (a search from before the first letter would wrap).
+    const from = start === 0 ? 0 : words.lastIndexOf("\n", start - 1) + 1;
     const lines = words
       .slice(from, end)
       .split("\n")
@@ -256,8 +268,9 @@ const typeInto = (box: HTMLTextAreaElement, words: string, start: number, end: n
 
 /** A text or note row: its words, held marks, a tip or not, and its width. */
 export const WordsEditor = (props: EditorProps) => {
-  const { page, row, save, typing, onTyping } = props;
+  const { page, row, save, saveBy, typing, onTyping } = props;
   const n = bodyIndex(row.id) as number;
+  const saveNow = savingBy(page, save, saveBy);
   const data = rowData(props);
   const word = row.kind === "note" ? "note" : "text";
   const kind = kindOfPage(page);
@@ -276,14 +289,17 @@ export const WordsEditor = (props: EditorProps) => {
               <input
                 type="checkbox"
                 checked={word === "note"}
-                onChange={(e) =>
-                  save([
-                    {
-                      path: ["body", n],
-                      value: { [e.target.checked ? "note" : "text"]: value, ...rest(data, word) },
-                    },
-                  ])
-                }
+                onChange={(e) => {
+                  const to = e.target.checked ? "note" : "text";
+                  // From the row as the writes before left it: words typed a moment ago, written
+                  // as the box lost the focus to this switch, are the words it keeps.
+                  saveNow((now) => {
+                    const was = bodyOf(now)[n];
+                    return isRecord(was) && typeof was[word] === "string"
+                      ? [{ path: ["body", n], value: { [to]: was[word], ...rest(was, word) } }]
+                      : undefined;
+                  });
+                }}
               />
               <span>{STRUCTURE.tip}</span>
             </label>
@@ -379,11 +395,21 @@ const Words = ({
               <li key={`${h.start}-${h.text}`} className="item">
                 <mark className="held-mark">{h.text}</mark>
                 <span className="item-tools">
-                  <button type="button" className="pill" onClick={() => settleHeld(h, true)}>
+                  <button
+                    type="button"
+                    className="pill"
+                    aria-label={STRUCTURE.confirmHeld(heldWords(h))}
+                    onClick={() => settleHeld(h, true)}
+                  >
                     {STRUCTURE.confirm}
                   </button>
                   {h.guess ? (
-                    <button type="button" className="pill" onClick={() => settleHeld(h, false)}>
+                    <button
+                      type="button"
+                      className="pill"
+                      aria-label={STRUCTURE.removeHeldOne(heldWords(h))}
+                      onClick={() => settleHeld(h, false)}
+                    >
                       {STRUCTURE.removeHeld}
                     </button>
                   ) : null}

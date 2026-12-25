@@ -50,9 +50,10 @@ import {
 } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
-import { AddRow } from "./AddRow.tsx";
+import { AddRow, choicesOf } from "./AddRow.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { keep, removingKey } from "./kept.ts";
+import { hasPictures, keepsPlace } from "./sections.ts";
 import { STRUCTURE } from "./words.ts";
 
 /** The n of a body row's id (`body.<n>`), or undefined for any other row. */
@@ -256,11 +257,15 @@ export const cardsWords = (data: unknown): string | undefined => {
           ? STRUCTURE.schools
           : STRUCTURE.roles,
       );
+    let noun = value;
     try {
-      return STRUCTURE.every(kindNamed(value).nouns?.noun ?? value);
+      noun = kindNamed(value).nouns?.noun ?? value;
     } catch {
       return value;
     }
+    // A rule that shows only so many says so: "Up to 3 of the talks".
+    const limit = isRecord(data) ? data["limit"] : undefined;
+    return typeof limit === "number" ? STRUCTURE.upTo(limit, noun) : STRUCTURE.every(noun);
   }
   const picks = picksOf(data) ?? [];
   if (picks.length === 0) return undefined;
@@ -394,9 +399,12 @@ export const PageRows = ({
   useEffect(() => {
     const at = takeMoved(page.address);
     if (at === undefined) return;
-    cards.current
-      ?.querySelector<HTMLElement>(`[data-card="${at}"] .k-menu > button`)
-      ?.focus({ preventScroll: true });
+    const to = cards.current?.querySelector<HTMLElement>(`[data-card="${at}"] .k-menu > button`);
+    // Never from a field being typed in or a choice just made (a row open beside the list at
+    // Full): those keep the focus.
+    const root = to?.getRootNode() as Document | ShadowRoot | undefined;
+    if (!root?.activeElement?.matches("input, textarea, select"))
+      to?.focus({ preventScroll: true });
   }, [page]);
 
   // A recipe's ingredients and steps are a card of the body the recipe always has.
@@ -496,7 +504,10 @@ export const PageRows = ({
         </Group>
       ) : null}
       {between}
-      {byBody.size || cooks.length || kind ? (
+      {/* A page that takes no rows (a page of fixed parts) has no Body to show. */}
+      {byBody.size ||
+      cooks.length ||
+      (kind && (choicesOf(kind).length > 0 || hasPictures(page))) ? (
         <Group label={STRUCTURE.body}>
           <div
             className="k-cards"
@@ -528,7 +539,12 @@ export const PageRows = ({
                 );
               }
               const section = byBody.get(n);
-              const rules = kind ? rulesOf(kind, body, n) : { moves: false, removes: false };
+              const rules = kind
+                ? {
+                    ...rulesOf(kind, body, n),
+                    ...(section && keepsPlace(page) && { moves: false }),
+                  }
+                : { moves: false, removes: false };
               const { up, down } = rules.moves && kind ? stepsOf(placesOf(kind, body, n), n) : {};
               const name = nameOf(n);
               const menu: MenuItem[] = [
@@ -616,7 +632,9 @@ export const PageRows = ({
           {bodyPartsOf().map(({ id, Part }) => (
             <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
           ))}
-          {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
+          {kind ? (
+            <AddRow page={page} kind={kind} save={save} go={go} {...(saveBy && { saveBy })} />
+          ) : null}
           <output className="said" aria-live="polite">
             {said}
           </output>

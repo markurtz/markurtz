@@ -12,13 +12,22 @@
  * @module
  */
 
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AlbumMedia, Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
-import { loadHeld, media, thumbOf, useKept, withHeld } from "../pictures/model.ts";
+import { hearNews } from "../news.ts";
+import { type Held, loadHeld, media, thumbOf, useKept, withHeld } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
 import { focusBack, useFocusBack } from "./kept.ts";
+import { savingBy } from "./PageRows.tsx";
 import {
   albumOfPage,
   chipsOf,
@@ -32,52 +41,183 @@ import {
 } from "./sections.ts";
 import { SECTIONS } from "./words.ts";
 
-/** The pictures read for each album at a version of its page, shared by the page's cards. */
-const read = new Map<string, Promise<AlbumMedia>>();
+/**
+ * The pictures last read for each album, with the version of its page they were read for: the
+ * page's cards share the one read, and an older version's read is let go as the next is asked.
+ */
+const read = new Map<
+  string,
+  { readonly stamp: string; readonly asked: Promise<readonly Picture[]> }
+>();
 
-/** Forgets the pictures read, for tests. */
-export const forgetRead = (): void => read.clear();
+/** The pictures last laid over with held edits: for which pictures and which edits. */
+let laidLast:
+  | { pictures: readonly Picture[]; held: readonly Held[]; laid: readonly Picture[] }
+  | undefined;
+
+/**
+ * Each picture's facts as its file says them, with every edit held now laid over as its view;
+ * made once for the pictures and the edits as they are, so the page's cards share the one list.
+ */
+const laidOf = (pictures: readonly Picture[], held: readonly Held[]): readonly Picture[] => {
+  if (held.length === 0) return pictures;
+  if (laidLast?.pictures !== pictures || laidLast.held !== held)
+    laidLast = {
+      pictures,
+      held,
+      laid: pictures.map((p) => ({ ...p, view: withHeld(p, held).facts })),
+    };
+  return laidLast.laid;
+};
+
+/** Counts each time a read is forgotten, so every card that shows it reads again. */
+let forgotten = 0;
+const hearing = new Set<() => void>();
+const hearForgotten = (heard: () => void): (() => void) => {
+  hearing.add(heard);
+  return () => hearing.delete(heard);
+};
+
+/**
+ * Forgets the pictures read: an album's, once its ticks or files changed outside its page's file
+ * (the page's version stays the same then), or every album's, for tests.
+ */
+export const forgetRead = (album?: string): void => {
+  if (album === undefined) read.clear();
+  else read.delete(album);
+  forgotten += 1;
+  for (const heard of hearing) heard();
+};
+
+/** How long news of the library's files settles before the pictures are read again (ms). */
+const NEWS_SETTLE_MS = 400;
+
+/** What a page's cards know of its pictures. */
+export interface PageRead {
+  /** Every ticked picture; undefined while they are read, and when they can't be. */
+  readonly pictures: readonly Picture[] | undefined;
+  /** Why they couldn't be read, until a read succeeds. */
+  readonly error: string | undefined;
+  /** Reads them again. */
+  readonly again: () => void;
+}
+
+/** The reads to forget once the news settles, by album: one wait for every card and screen. */
+const settling = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Forgets an album's read a moment after the last news of it, so a run of news reads it once. */
+const forgetSoon = (album: string): void => {
+  clearTimeout(settling.get(album));
+  settling.set(
+    album,
+    setTimeout(() => {
+      settling.delete(album);
+      forgetRead(album);
+    }, NEWS_SETTLE_MS),
+  );
+};
 
 /**
  * The pictures that go on the page (every ticked one), read once for each version of the page,
- * whichever card asks first; undefined until they are read, and when they can't be.
+ * whichever card asks first, and again as the library's files change. A page whose kind holds no
+ * pictures asks for none.
  */
-export const usePagePictures = (page: PageView): readonly Picture[] | undefined => {
+export const usePageRead = (page: PageView): PageRead => {
+  const wanted = hasPictures(page);
   const album = albumOfPage(page);
-  const key = `${album}#${page.stamp}`;
-  const [got, setGot] = useState<{ key: string; pictures: readonly Picture[] }>();
+  const stamp = page.stamp;
+  const [got, setGot] = useState<{ album: string; pictures: readonly Picture[] }>();
+  const [failed, setFailed] = useState<{ album: string; message: string }>();
+  const turn = useSyncExternalStore(hearForgotten, () => forgotten);
   // The edits held on this machine count before they are saved: a section by day, place or tag
   // takes a picture as it will be.
   const held = useKept(album).held;
   useEffect(() => {
-    void loadHeld(album);
-  }, [album]);
+    if (wanted) void loadHeld(album);
+  }, [album, wanted]);
+  // A file added, changed or gone (or a folder gone or back) changes the pictures while the
+  // page's own version stays the same.
   useEffect(() => {
+    if (!wanted) return undefined;
+    const soon = (): void => forgetSoon(album);
+    const stops = [hearNews("changed", soon), hearNews("library", soon)];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [album, wanted]);
+  useEffect(() => {
+    if (!wanted) return undefined;
     let live = true;
+    const cached = read.get(album);
     const asked =
-      read.get(key) ??
-      media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: album })}`, undefined, "GET");
-    read.set(key, asked);
+      cached?.stamp === stamp
+        ? cached.asked
+        : media<AlbumMedia>(
+            `/albums/media?${new URLSearchParams({ id: album })}`,
+            undefined,
+            "GET",
+          ).then((m) => m.pictures.filter(onPage));
+    read.set(album, { stamp, asked });
     asked
-      .then((m) => live && setGot({ key, pictures: m.pictures.filter(onPage) }))
-      // A page whose pictures can't be read shows its cards without them.
-      .catch(() => read.delete(key));
+      .then((pictures) => {
+        if (!live) return;
+        setGot({ album, pictures });
+        setFailed(undefined);
+        return undefined;
+      })
+      .catch((e: unknown) => {
+        // A failed read is asked again by the next card, or by Try again.
+        if (read.get(album)?.asked === asked) read.delete(album);
+        if (live) setFailed({ album, message: e instanceof Error ? e.message : String(e) });
+      });
     return () => {
       live = false;
     };
-  }, [album, key]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked again with each turn
+  }, [album, stamp, wanted, turn]);
   // While a new version of the page is read, the album's last pictures stand: nothing open on
   // them (a picture, a list) closes and opens again with each write.
-  const pictures = got?.key.startsWith(`${album}#`) ? got.pictures : undefined;
-  return useMemo(
-    // The album's read laid the edits held then over each picture; one held since is laid over
-    // again here (twice over changes nothing).
-    () =>
-      pictures?.map((p) =>
-        held.length === 0 ? p : { ...p, view: withHeld({ ...p, facts: p.view }, held).facts },
-      ),
-    [pictures, held],
+  const pictures = wanted && got?.album === album ? got.pictures : undefined;
+  return {
+    pictures: pictures && laidOf(pictures, held),
+    error: wanted && failed?.album === album ? failed.message : undefined,
+    again: () => forgetRead(album),
+  };
+};
+
+/** The page's pictures alone: see {@link usePageRead}. */
+export const usePagePictures = (page: PageView): readonly Picture[] | undefined =>
+  usePageRead(page).pictures;
+
+/** Says the pictures are being read, or why they couldn't be, with a button to try again. */
+export const Reading = ({ read: r, words }: { readonly read: PageRead; readonly words: string }) =>
+  r.error === undefined ? (
+    <p className="quiet">{words}</p>
+  ) : (
+    <p className="quiet" role="alert">
+      {SECTIONS.unread(r.error)}{" "}
+      <button type="button" className="pill" onClick={r.again}>
+        {SECTIONS.tryAgain}
+      </button>
+    </p>
   );
+
+/** What each section takes, worked out last: for which page and which pictures. */
+let taken:
+  | { page: PageView; pictures: readonly Picture[]; took: ReturnType<typeof tookOf> }
+  | undefined;
+
+/**
+ * What each section of a page takes of its pictures, worked out once for the page and the
+ * pictures as they are: every card of the first screen asks, and all share the one answer.
+ */
+export const takenOf = (
+  page: PageView,
+  pictures: readonly Picture[],
+): ReturnType<typeof tookOf> => {
+  if (taken?.page !== page || taken.pictures !== pictures)
+    taken = { page, pictures, took: tookOf(page, pictures) };
+  return taken.took;
 };
 
 /** Whether a picture on the page still lacks something before it can go up. */
@@ -144,7 +284,7 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
   if (!hasPictures(page)) return null;
   const section = sectionsOf(page).find((s) => s.n === n);
   const chips = chipsOf(section?.rule);
-  const took = pictures ? tookOf(page, pictures).sections.get(n) : undefined;
+  const took = pictures ? takenOf(page, pictures).sections.get(n) : undefined;
   if (chips.length === 0 && !took?.pictures.length) return null;
   return (
     <div className="k-section">
@@ -168,7 +308,7 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
  */
 export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   const pictures = usePagePictures(page);
-  const took = hasPictures(page) && pictures ? tookOf(page, pictures).sections.get(n) : undefined;
+  const took = hasPictures(page) && pictures ? takenOf(page, pictures).sections.get(n) : undefined;
   if (!took?.pictures.length) return <>{fallback}</>;
   return <Counts pictures={took.pictures} blocked={isBlocked} earlier={took.earlier} />;
 };
@@ -205,22 +345,25 @@ const MENU = "button[aria-haspopup], button[aria-expanded]";
  * Everything else: the body's closing card, always last, holding every picture no section took.
  * Its menu hides them from the page (`rest: hidden`) or shows them again.
  */
-export const RestCard = ({ page, save, go }: BodyPartProps) => {
+export const RestCard = ({ page, save, saveBy, go }: BodyPartProps) => {
   const pictures = usePagePictures(page);
+  const saveNow = savingBy(page, save, saveBy);
   // Hide and Show hand the focus back to its menu, across the reload the write brings.
   const toMenu = `${page.address}:rest`;
   const box = useFocusBack<HTMLDivElement>(toMenu, MENU);
   if (!hasPictures(page)) return null;
   const hidden = restHidden(page);
-  const rest = pictures ? tookOf(page, pictures).rest : undefined;
+  const rest = pictures ? takenOf(page, pictures).rest : undefined;
   const byDay = rest ? splitRows(rest, "day") : [];
   const byPlace = rest ? splitRows(rest, "place") : [];
-  // A split adds one titled section a day (or place) after the last, and opens the first.
-  const split = (rows: readonly unknown[]): void => {
-    const at = endOf(page);
-    save([{ path: ["body", at], insert: rows }]);
-    go({ name: "row", row: `body.${at}` });
-  };
+  // A split adds one titled section a day (or place) after the last row as the writes before left
+  // the page, and opens the first.
+  const split = (rows: readonly unknown[]): void =>
+    saveNow((now) => {
+      const at = endOf(now);
+      go({ name: "row", row: `body.${at}` });
+      return [{ path: ["body", at], insert: rows }];
+    });
   return (
     <div className={hidden ? "card-box k-rest-hidden" : "card-box"} data-card="rest" ref={box}>
       <Card

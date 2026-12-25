@@ -35,6 +35,7 @@ export const STRUCTURE = {
   removeGo: (rows: number): string => (rows === 1 ? "Remove it" : `Remove ${rows} rows`),
   cancel: "Cancel",
   add: "Add a section",
+  addPart: "Add to the page",
   addSection: "Section",
   addWords: "Section of words",
   addText: "Text",
@@ -70,6 +71,8 @@ export const STRUCTURE = {
   heldHelp: "Words held for you to check: confirm keeps them, remove takes them out.",
   confirm: "Confirm",
   removeHeld: "Remove",
+  confirmHeld: (words: string): string => `Confirm ${words}`,
+  removeHeldOne: (words: string): string => `Remove ${words}`,
   // The cards screen.
   cardWords: (title: string): string => `Words on ${title}'s card`,
   cardWordsHelp: "Left empty, the card shows the page's summary.",
@@ -85,9 +88,12 @@ export const STRUCTURE = {
   moreWords: "Words",
   moreAddress: "Address",
   moreHelp: "Shown under the cards. Leave the words empty for none.",
+  moreWordsBad: "The words can't hold a ] mark.",
+  moreAddressBad: "The address can't hold a space or a ) mark.",
   ruleOf: (noun: string): string => `Every one of the ${noun}`,
   limit: "How many",
   limitHelp: "Left empty, every one shows.",
+  limitBad: "Give a whole number above zero, or leave it empty.",
   byHand: "Pick by hand",
   narrowed: "Narrowed to",
   filters: "Filters on the list",
@@ -95,6 +101,7 @@ export const STRUCTURE = {
   // A list page's entries.
   picks: (n: number, noun: string): string => `${n} ${noun}`,
   every: (noun: string): string => `Every one of the ${noun}`,
+  upTo: (n: number, noun: string): string => `Up to ${n} of the ${noun}`,
   roles: "roles",
   schools: "schools",
   pages: "pages",
@@ -115,6 +122,8 @@ export const SECTIONS = {
   hide: "Hide on the page",
   show: "Show on the page",
   blocked: (n: number): string => `${n} blocked`,
+  unread: (why: string): string => `The pictures can't be read: ${why}`,
+  tryAgain: "Try again",
   earlier: (n: number): string => `${n} taken earlier`,
   splitDay: "Split by day",
   splitPlace: "Split by place",
@@ -153,6 +162,8 @@ export const SECTION_SCREEN = {
   from: "From",
   to: "To",
   addSpan: "Add",
+  badWhen: "Give a day or a time, such as 2024-12-24 or 2024-12-24T18:00.",
+  endsBefore: "To is before From.",
   nothingToPick: "None of the pictures has one yet.",
   noRule: "No rules yet: add one, or pick by hand.",
   picksOnly: "Pick its pictures by hand.",
@@ -193,6 +204,7 @@ export const TOP = {
   takeOff: (name: string) => `Take ${name} off the covers`,
   takeOffTip: "Take off the covers",
   noCovers: "No covers chosen: the page opens with its first picture.",
+  noneTicked: "No picture is ticked for this page yet.",
   coverOne: (name: string) => `Cover ${name}`,
   notOnSite: "A cover once it is on the site",
   unsent: "Not on the site yet",
@@ -216,7 +228,10 @@ export const SUGGEST = {
 } as const;
 
 /** A tag, a camera or a lens, by itself: "What › Animals › Penguins", "RF100-500mm". */
-export const offerName = (words: string): string => words.slice(words.indexOf(": ") + 2);
+export const offerName = (words: string): string => {
+  const at = words.indexOf(": ");
+  return at < 0 ? words : words.slice(at + 2);
+};
 
 /** The group names a tag reads with. */
 const GROUP_WORDS: Readonly<Record<string, string>> = { who: "Who", what: "What", scene: "Scene" };

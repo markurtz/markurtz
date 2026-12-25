@@ -46,6 +46,7 @@ import {
 } from "./kit/dock.ts";
 import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { TypingContext } from "./fields/typed.tsx";
 import { EntryForm, EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
 import { isListedEntry, listsEntries, PageRows, takeMoved } from "./structure/PageRows.tsx";
@@ -730,6 +731,9 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
+            // Another row's screen in this one's place starts anew: nothing one row's screen holds
+            // (a box left open, words half typed) is carried into the next.
+            key={row.id}
             page={page}
             row={row}
             save={save}
@@ -781,6 +785,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           onTyping={onTyping}
           go={go}
           heading
+          // A row stepped back from, or a screen left, takes the focus in the heading's place.
+          takesFocus={cameFrom === undefined && backTo === undefined}
           fallback={<Heading text={title} />}
         />
       );
@@ -813,7 +819,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           }
         />
         {parts}
-        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
+        {/* A list page's open entry, beside its table at Full, picks its typing up after a reload. */}
+        <TypingContext value={{ typing, onTyping }}>
+          <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
+        </TypingContext>
       </>
     );
   })();
