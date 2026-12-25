@@ -59,6 +59,12 @@ interface ProbeJson {
   readonly format?: { readonly duration?: string };
 }
 
+/** A film's length in seconds, or zero when ffprobe gives none ("N/A") or one below zero. */
+const secondsOf = (duration: unknown): number => {
+  const s = Number(duration);
+  return Number.isFinite(s) && s > 0 ? s : 0;
+};
+
 /** Reads a film's size, length and range from ffprobe's JSON. */
 export const probeOf = (json: string): Probe => {
   const answer = JSON.parse(json) as ProbeJson;
@@ -68,7 +74,7 @@ export const probeOf = (json: string): Probe => {
   return {
     width: turned ? v.height : v.width,
     height: turned ? v.width : v.height,
-    seconds: Number(answer.format?.duration ?? 0),
+    seconds: secondsOf(answer.format?.duration),
     hdr: HDR_TRANSFERS.has(v.color_transfer ?? ""),
   };
 };
@@ -117,7 +123,7 @@ export const filmArgs = (
 
 /** A length as the record keeps it: m:ss, at least a second. */
 export const durationText = (seconds: number): string => {
-  const s = Math.max(1, Math.round(seconds));
+  const s = Math.max(1, Math.round(secondsOf(seconds)));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
@@ -200,7 +206,7 @@ export const posterArgs = (
   "error",
   "-y",
   "-ss",
-  String(Math.min(1, seconds / 2)),
+  String(Math.min(1, secondsOf(seconds) / 2)),
   "-i",
   input,
   "-frames:v",

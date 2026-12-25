@@ -40,6 +40,7 @@ import { andList } from "../../shared/words.ts";
 import { STAGED_ENV, stoppable, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
+import { countryCodeOf } from "../../sync/record.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
 import type { AlbumId, Change, FactValue } from "../albums/types.ts";
@@ -247,8 +248,12 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
     ...(text(v.town) ? { town: text(v.town) } : {}),
     ...(text(v.state) ? { state: text(v.state) } : {}),
     ...(text(v.country) ? { country: text(v.country) } : {}),
-    ...(text(v.countryCode) ? { code: text(v.countryCode)?.toUpperCase() } : {}),
+    ...(text(v.countryCode) ? { code: countryCodeOf(text(v.countryCode)) } : {}),
   };
+  if (text(v.countryCode) && !place.code)
+    throw new InputError(
+      `${f.name}: a country code is two letters, such as AR, not ${text(v.countryCode)}`,
+    );
   // The pin is the town's center: kept while the town stays, dropped (for Fill in) when it moves.
   const old = f.place;
   const moved =

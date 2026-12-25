@@ -27,6 +27,7 @@ import {
   runLogFile,
 } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
+import { followDev } from "../../../src/shared/dev.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import {
   type ItemPlan,
@@ -1315,5 +1316,22 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(covers()).toEqual([6]);
     expect(record(ANT).list).toBeUndefined();
+  });
+
+  test("a removal the record refuses leaves the page as it was", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    await syncNow([d], { to: ANT });
+    setItem(ANT, { cover: 2 });
+    const page = content(site, `${ANT}/page.yaml`);
+    const off = followDev(() => true);
+    try {
+      await expect(removeFiles(ANT, ["2"], { confirm: ["2"] })).rejects.toThrow("Dev is on");
+    } finally {
+      off();
+    }
+    expect(content(site, `${ANT}/page.yaml`)).toBe(page);
+    expect(covers()).toEqual([2]);
+    expect(record(ANT).files).toHaveLength(3);
   });
 });
