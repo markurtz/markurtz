@@ -19,9 +19,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const SETTINGS = ".vscode/settings.json";
-export const EXTENSIONS = ".vscode/extensions.json";
-export const OUTPUT = ".devcontainer/devcontainer.json";
+const SETTINGS = ".vscode/settings.json";
+const EXTENSIONS = ".vscode/extensions.json";
+const OUTPUT = ".devcontainer/devcontainer.json";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -32,7 +32,7 @@ const readJson = (file: string): Record<string, Json> =>
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** Formats JSON with the repo's formatter, so the file matches what `mise run format` keeps. */
-export const formatted = (json: string): string => {
+const formatted = (json: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "devcontainer-"));
   try {
     const file = join(dir, "devcontainer.json");
@@ -50,7 +50,7 @@ export const formatted = (json: string): string => {
 };
 
 /** devcontainer.json with its VS Code settings and extensions copied from `.vscode/`. */
-export const render = (root = "."): string => {
+const render = (root = "."): string => {
   const container = readJson(join(root, OUTPUT));
   const customizations = (container["customizations"] ?? {}) as Record<string, Json>;
   const vscode = (customizations["vscode"] ?? {}) as Record<string, Json>;

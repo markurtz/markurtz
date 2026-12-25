@@ -10,10 +10,10 @@
  */
 
 /** The first line of the report comment, which finds it again. */
-export const MARKER = "<!-- pr-report -->";
+const MARKER = "<!-- pr-report -->";
 
 /** pr.yml's job that builds a change to content with the newest release's code. */
-export const RELEASED_JOB = "Released code";
+const RELEASED_JOB = "Released code";
 
 /**
  * Whether the run's content goes live on merge, from which of the Released code job's last two
@@ -22,7 +22,7 @@ export const RELEASED_JOB = "Released code";
  * @param {{ name: string, steps?: { name: string, conclusion: string | null }[] }[]} jobs The
  *   run's jobs, as the API lists them.
  */
-export const contentLine = (jobs) => {
+const contentLine = (jobs) => {
   const steps = jobs.find((job) => job.name === RELEASED_JOB)?.steps ?? [];
   const ran = (/** @type {string} */ name) =>
     steps.some((step) => step.name === name && step.conclusion === "success");
@@ -38,7 +38,7 @@ export const contentLine = (jobs) => {
  * @param {{ conclusion: string, runUrl: string, content?: string }} run The finished pr.yml run,
  *   and what its content does on merge.
  */
-export const reportBody = ({ conclusion, runUrl, content = "" }) =>
+const reportBody = ({ conclusion, runUrl, content = "" }) =>
   [
     MARKER,
     "### PR report",
@@ -66,6 +66,7 @@ export const upsertReport = async ({ github, context }, { number, conclusion, ru
       })
     : [];
   const body = reportBody({ conclusion, runUrl, content: contentLine(jobs) });
+  /** @type {{ id: number, body?: string, user?: { type?: string } | null }[]} */
   const comments = await github.paginate(github.rest.issues.listComments, {
     owner,
     repo,
@@ -85,7 +86,7 @@ export const upsertReport = async ({ github, context }, { number, conclusion, ru
 const UNLABELED = new Set(["all", "repo"]);
 
 /** The start of a label that names a block. */
-export const BLOCK_LABEL = "block:";
+const BLOCK_LABEL = "block:";
 
 /**
  * Reads .github/filters.yml: each block's path patterns. The file is a map of lists of quoted
@@ -117,8 +118,9 @@ export const readFilters = (text) => {
  *
  * @param {string} path A changed file.
  * @param {string} pattern One of a block's patterns.
+ * @returns {boolean}
  */
-export const matchesFilter = (path, pattern) => {
+const matchesFilter = (path, pattern) => {
   if (pattern.startsWith("!")) return !matchesFilter(path, pattern.slice(1));
   const source = pattern
     .split(/(\*\*\/|\*\*|\*|\?)/)
@@ -163,6 +165,7 @@ export const blockLabels = (filters, files) =>
  */
 export const syncLabels = async ({ github, context }, { number, filters }) => {
   const { owner, repo } = context.repo;
+  /** @type {{ filename: string, previous_filename?: string }[]} */
   const files = await github.paginate(github.rest.pulls.listFiles, {
     owner,
     repo,
@@ -170,8 +173,11 @@ export const syncLabels = async ({ github, context }, { number, filters }) => {
     per_page: 100,
   });
   // A rename changes the folder it left as well as the one it went to.
-  const paths = files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
+  const paths = files.flatMap((file) =>
+    file.previous_filename ? [file.filename, file.previous_filename] : [file.filename],
+  );
   const wanted = blockLabels(readFilters(filters), paths);
+  /** @type {{ name: string }[]} */
   const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
     owner,
     repo,

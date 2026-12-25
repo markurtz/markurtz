@@ -38,7 +38,7 @@ const FATAL = new Set(["high", "critical"]);
  * @param text The report mise wrote.
  * @param code mise's exit code, which is non-zero for any advisory and for an audit that broke.
  */
-export const auditLines = (text: string, code: string): { lines: string[]; failed: boolean } => {
+const auditLines = (text: string, code: string): { lines: string[]; failed: boolean } => {
   const didNotRun = {
     lines: [`error: mise audit didn't run (exit ${code}); see its output above`],
     failed: true,
@@ -74,7 +74,7 @@ type Result = {
 };
 
 /** One line for each result a SARIF report holds: its level, place, rule and message. */
-export const sarifLines = (text: string): string[] =>
+const sarifLines = (text: string): string[] =>
   ((JSON.parse(text) as { runs?: { results?: Result[] }[] }).runs ?? []).flatMap((run) =>
     (run.results ?? []).map((r) => {
       const where = r.locations?.[0]?.physicalLocation;

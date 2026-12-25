@@ -10,6 +10,7 @@
  * @module
  */
 
+import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type ViteUserConfig } from "vitest/config";
 import { readPolicy } from "../../../.mise/lib/coverage.ts";
@@ -23,6 +24,12 @@ const E2E_TIMEOUT = 300_000;
 
 /** A shared file, by its path from this folder. */
 const shared = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+
+/**
+ * The project a run is for: the folder it runs in, from the repo's root (`packages/icons`), as
+ * the coverage file names it. Every project's test task runs Vitest in the project's folder.
+ */
+const project = (): string => relative(shared("../../.."), process.cwd()).split(sep).join("/");
 
 /**
  * @param globalSetup The integration project's global setup files, if any, from the project.
@@ -89,7 +96,9 @@ export const packageConfig = (
         include: ["src/**/*.ts", ".mise/lib/**/*.ts"],
         reporter: ["text", "lcov", "json-summary"],
         reportsDirectory: "coverage",
-        thresholds: { ...readPolicy(shared("../../../.config/coverage.toml")).thresholds },
+        thresholds: {
+          ...readPolicy(project(), shared("../../../.config/coverage.toml")).thresholds,
+        },
       },
     },
   });

@@ -24,9 +24,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The exit status for a command stopped at its limit, as coreutils' `timeout` gives. */
-export const TIMED_OUT = 124;
+const TIMED_OUT = 124;
 /** The exit status for a command that couldn't start, as a shell gives. */
-export const NOT_STARTED = 127;
+const NOT_STARTED = 127;
 
 /** The variable naming a file to write when the command is stopped at its limit. */
 export const MARK = "TIME_LIMIT_MARK";

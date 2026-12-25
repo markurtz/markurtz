@@ -63,7 +63,7 @@ const comparePart = (a: string, b: string): number => {
  * Compares two versions as SemVer 2.0.0 does: by their numbers, then a release above any of its
  * pre-releases, which compare part by part (0.5.0-rc.9 < 0.5.0-rc.10 < 0.5.0).
  */
-export const compareVersions = (a: Version, b: Version): number => {
+const compareVersions = (a: Version, b: Version): number => {
   for (let i = 0; i < 3; i++) {
     const d = (a.core[i] ?? 0) - (b.core[i] ?? 0);
     if (d) return d;

@@ -49,7 +49,7 @@ export const JOBS = {
 const LIVE_LEVELS = new Set(["nightly", "weekly"]);
 
 /** For each stage job, the blocks that skip it, and at which levels. */
-export const SKIPS = {
+const SKIPS = {
   build: { infra: () => true },
   e2e: {
     infra: (/** @type {string} */ level) => !LIVE_LEVELS.has(level),
@@ -76,7 +76,7 @@ export const CONTENT_SKIPS = {
 export const E2E_BUILDS = { tests: "web" };
 
 /** The groups CI runs as one job, though each of their projects has its own tasks. */
-export const GROUPS = ["packages"];
+const GROUPS = new Set(["packages"]);
 
 /**
  * The block a task belongs to, and its verb: //apps/web:lint is web's lint, //packages/tokens:lint
@@ -86,7 +86,7 @@ export const GROUPS = ["packages"];
  * @param {string} name The task's full name.
  * @returns {{ block: string, verb: string } | undefined}
  */
-export const blockOf = (name) => {
+const blockOf = (name) => {
   const match = /^\/\/(?:([^/:]+)\/)?([^:]*):(.+)$/.exec(name);
   if (!match) return undefined;
   const [, group, folder, rest] = match;
@@ -94,7 +94,7 @@ export const blockOf = (name) => {
     const [block, verb] = String(rest).split(":");
     return verb ? { block: String(block), verb } : undefined;
   }
-  return { block: group && GROUPS.includes(group) ? group : folder, verb: String(rest) };
+  return { block: group && GROUPS.has(group) ? group : folder, verb: String(rest) };
 };
 
 /**
@@ -103,11 +103,9 @@ export const blockOf = (name) => {
  * whose project has end-to-end tests gets the `e2e` mark too.
  *
  * @param {{ name: string, hide: boolean, source: string, run?: string[] | null }[]} tasks
- * @param {(path: string) => boolean} exists Whether a folder exists, from the repo's root, where
- *   this runs.
  * @returns {Map<string, { verbs: Set<string>, files: string[] }>}
  */
-export const readBlocks = (tasks, exists = existsSync) => {
+const readBlocks = (tasks) => {
   const blocks = new Map();
   for (const task of tasks) {
     const owner = blockOf(task.name);
@@ -115,7 +113,7 @@ export const readBlocks = (tasks, exists = existsSync) => {
     const entry = blocks.get(owner.block) ?? { verbs: new Set(), files: [] };
     if (!task.hide) entry.verbs.add(owner.verb);
     const project = /^(.+)\/\.mise\//.exec(relative(".", task.source))?.[1];
-    if (project && [`${project}/tests/e2e`, `${project}/e2e`].some((dir) => exists(dir)))
+    if (project && [`${project}/tests/e2e`, `${project}/e2e`].some((dir) => existsSync(dir)))
       entry.verbs.add("e2e");
     if (!task.source.endsWith(".toml")) entry.files.push(task.source);
     for (const line of task.run ?? []) {
@@ -137,10 +135,8 @@ const readTask = (/** @type {string} */ file) =>
  * @param {Map<string, { verbs: Set<string>, files: string[] }>} blocks
  * @param {string[]} args `--all`, `--level=<level>` and the JSON list of matching filters, as on
  *   the command line. The level is sanity when not given.
- * @param {(file: string) => string} read Reads a task file, to find the toolchains it calls. A
- *   run line (`run: ...`) is read as it is.
  */
-export const stageLines = (blocks, args, read = readTask) => {
+const stageLines = (blocks, args) => {
   const apps = [...blocks].filter(([, b]) => b.verbs.size > 0).map(([name]) => name);
   const toolchains = [...blocks].filter(([, b]) => b.verbs.size === 0).map(([name]) => name);
   const filters = new Set(JSON.parse(args.find((a) => !a.startsWith("--")) ?? "[]"));
@@ -152,15 +148,15 @@ export const stageLines = (blocks, args, read = readTask) => {
   );
   for (const toolchain of toolchains.filter((t) => filters.has(t)))
     for (const app of apps)
-      if (blocks.get(app).files.some((file) => read(file).includes(`//:${toolchain}:`)))
+      if (blocks.get(app)?.files.some((file) => readTask(file).includes(`//:${toolchain}:`)))
         changed.add(app);
   /** @type {Record<string, string[]>} */
   const lists = Object.fromEntries(
     Object.entries(JOBS).map(([job, verbs]) => {
       /** @type {Record<string, (level: string) => boolean>} */
-      const skips = SKIPS[job] ?? {};
+      const skips = SKIPS[/** @type {keyof typeof SKIPS} */ (job)] ?? {};
       const list = [...changed]
-        .filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v)))
+        .filter((b) => verbs.every((v) => blocks.get(b)?.verbs.has(v)))
         .filter((b) => !skips[b]?.(level))
         .filter((b) => !(contentOnly && CONTENT_SKIPS[b]?.({ job, clients })));
       return [job, list];

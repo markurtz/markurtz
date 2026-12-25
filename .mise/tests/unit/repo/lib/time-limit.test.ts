@@ -6,8 +6,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { limited, NOT_STARTED, TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
+import { limited } from "../../../../tasks/repo/lib/time-limit";
 import { tempDir } from "@markurtz/testing/fs";
+
+/** The status for a command stopped at its limit, as coreutils' `timeout` gives. */
+const TIMED_OUT = 124;
+/** The status for a command that couldn't start, as a shell gives. */
+const NOT_STARTED = 127;
 
 /** Whether a process is still there. */
 const alive = (pid: number): boolean => {

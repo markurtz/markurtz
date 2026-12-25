@@ -47,8 +47,7 @@ export const USAGE = [
 /** The most process names kept per host. */
 const MAX_PROCESSES = 5;
 /** What the report says when the job has no firewall log. */
-export const NO_LOG =
-  "No firewall log: the firewall didn't run in this job (act, or a job without it).";
+const NO_LOG = "No firewall log: the firewall didn't run in this job (act, or a job without it).";
 /** An IPv4 or IPv6 literal. */
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
 
@@ -59,15 +58,29 @@ const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
  * @typedef {{ mode: string, allowed: string[], installFailed: boolean, found: boolean }} Egress
  */
 
-/** Escapes a workflow command's message: `%`, `\r` and `\n`. */
-export const escapeData = (text) =>
+/**
+ * Escapes a workflow command's message: `%`, `\r` and `\n`.
+ *
+ * @param {unknown} text
+ */
+const escapeData = (text) =>
   String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 
-/** A workflow command line, its message escaped. */
+/**
+ * A workflow command line, its message escaped.
+ *
+ * @param {string} kind
+ * @param {string} title
+ * @param {string} message
+ */
 const command = (kind, title, message) => `::${kind} title=${title}::${escapeData(message)}`;
 
-/** A host name as the list spells it: lower-case, no trailing dot; "" for no name or an IP. */
-export const hostName = (domain) => {
+/**
+ * A host name as the list spells it: lower-case, no trailing dot; "" for no name or an IP.
+ *
+ * @param {unknown} domain
+ */
+const hostName = (domain) => {
   const name = String(domain ?? "")
     .trim()
     .toLowerCase()
@@ -81,7 +94,7 @@ export const hostName = (domain) => {
  * @param {string} text The log's text.
  * @returns {Connection[]}
  */
-export const parseLog = (text) =>
+const parseLog = (text) =>
   text.split("\n").flatMap((line) => {
     let record;
     try {
@@ -95,7 +108,11 @@ export const parseLog = (text) =>
     return [{ domain: hostName(record.domain), process }];
   });
 
-/** Reads a file, or returns undefined when it can't. */
+/**
+ * Reads a file, or returns undefined when it can't.
+ *
+ * @param {string} file
+ */
 const readText = (file) => {
   try {
     return readFileSync(file, "utf8");
@@ -111,7 +128,7 @@ const readText = (file) => {
  * @param {string} dir The egress folder.
  * @returns {Egress}
  */
-export const readEgress = (dir) => {
+const readEgress = (dir) => {
   const found = existsSync(dir);
   const allowed = (readText(join(dir, "allowed")) ?? "")
     .split("\n")
@@ -130,7 +147,7 @@ export const readEgress = (dir) => {
  * @param {import("./egress.mjs").Entry[]} entries The parsed host list.
  * @returns {Host[]}
  */
-export const findUnlisted = (connections, allowed, entries) => {
+const findUnlisted = (connections, allowed, entries) => {
   const unneeded = entries.filter((e) => e.group === UNNEEDED);
   const listed = entries.filter((e) => e.group !== UNNEEDED);
   const hosts = new Map();
@@ -149,8 +166,13 @@ export const findUnlisted = (connections, allowed, entries) => {
     .toSorted((a, b) => a.host.localeCompare(b.host));
 };
 
-/** What to do about a host: the setup input for one the list has, else the line to add. */
-export const advice = (host, known) => {
+/**
+ * What to do about a host: the setup input for one the list has, else the line to add.
+ *
+ * @param {string} host
+ * @param {string | null} known The list's group for it, when it has one.
+ */
+const advice = (host, known) => {
   if (known === RUNNER)
     return "it is one of GitHub's own runner services ([runner]): main's firewall blocks it and jobs pass without it, so add it nowhere unless a job on main fails for it";
   if (known === "site") return "it is in [site]: set the setup action's `site: true`";
@@ -158,10 +180,19 @@ export const advice = (host, known) => {
   return `add this line to ${HOSTS_FILE}: ${lineFor(host)}`;
 };
 
-/** A host and the processes that reached it. */
+/**
+ * A host and the processes that reached it.
+ *
+ * @param {Pick<Host, "host" | "processes">} h
+ */
 const who = (h) => `${h.host} (${h.processes.join(", ")})`;
 
-/** A host's advice as a sentence, for an annotation. */
+/**
+ * A host's advice as a sentence, for an annotation.
+ *
+ * @param {string} host
+ * @param {string | null} known
+ */
 const sentence = (host, known) => {
   const text = advice(host, known);
   return `${text[0]?.toUpperCase()}${text.slice(1)}`;
@@ -173,7 +204,7 @@ const sentence = (host, known) => {
  * @param {Report} report
  * @returns {string[]}
  */
-export const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
+const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
   const lines = [];
   // GitHub's runner hosts are blocked on every job, passing or not: never the failure's cause.
   const blocked = hosts.filter((h) => h.known !== RUNNER);
@@ -225,7 +256,7 @@ export const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
  * @param {boolean} found Whether the setup action's egress folder was there.
  * @returns {string[]}
  */
-export const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
+const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
   const lines = ["### Network", ""];
   lines.push(
     `${job}: firewall mode \`${mode}\`${mode === "audit" ? " (logs only; main's jobs block)" : ""}.`,
@@ -246,7 +277,12 @@ export const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
   return lines;
 };
 
-/** Appends lines to the job summary, when there is one. */
+/**
+ * Appends lines to the job summary, when there is one.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {string[]} lines
+ */
 const summarize = (env, lines) => {
   if (env.GITHUB_STEP_SUMMARY)
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`, "utf8");
@@ -265,7 +301,12 @@ const readEntries = () => {
   }
 };
 
-/** `report`: one job's unlisted hosts. */
+/**
+ * `report`: one job's unlisted hosts.
+ *
+ * @param {{ dir: string, log: string, job: string, status: string, out: string }} flags
+ * @param {Record<string, string | undefined>} env
+ */
 const report = ({ dir, log, job, status, out }, env) => {
   const egress = readEgress(dir);
   const text = readText(log);
@@ -304,7 +345,7 @@ const report = ({ dir, log, job, status, out }, env) => {
  * @param {(Omit<Partial<Report>, "hosts"> & { job: string, mode: string, hosts?: (Partial<Host> & { host: string })[] })[]} reports
  * @returns {Merged[]}
  */
-export const mergeReports = (reports) => {
+const mergeReports = (reports) => {
   const hosts = new Map();
   for (const r of reports)
     for (const h of r.hosts ?? []) {
@@ -332,7 +373,11 @@ export const mergeReports = (reports) => {
     .toSorted((a, b) => a.host.localeCompare(b.host));
 };
 
-/** A markdown table cell. */
+/**
+ * A markdown table cell.
+ *
+ * @param {string[]} items
+ */
 const cell = (items) => items.join(", ").replaceAll("|", "\\|");
 
 /**
@@ -341,7 +386,7 @@ const cell = (items) => items.join(", ").replaceAll("|", "\\|");
  * @param {Merged[]} hosts
  * @returns {string[]}
  */
-export const checkSummary = (hosts) => {
+const checkSummary = (hosts) => {
   const lines = ["### Network check", ""];
   if (!hosts.length) return [...lines, "Every job reached only listed hosts."];
   lines.push(
@@ -372,8 +417,12 @@ export const checkSummary = (hosts) => {
   return lines;
 };
 
-/** One error per host an audit-mode job reached; a warning for one under [runner]. */
-export const checkAnnotations = (hosts) =>
+/**
+ * One error per host an audit-mode job reached; a warning for one under [runner].
+ *
+ * @param {Merged[]} hosts
+ */
+const checkAnnotations = (hosts) =>
   hosts
     .filter((h) => h.modes.includes("audit"))
     .map((h) =>
@@ -384,7 +433,11 @@ export const checkAnnotations = (hosts) =>
       ),
     );
 
-/** Every network.json under `dir`. */
+/**
+ * Every network.json under `dir`.
+ *
+ * @param {string} dir
+ */
 const findReports = (dir) => {
   let names;
   try {
@@ -409,7 +462,12 @@ const findReports = (dir) => {
     });
 };
 
-/** `check`: every job's unlisted hosts. */
+/**
+ * `check`: every job's unlisted hosts.
+ *
+ * @param {{ dir: string }} flags
+ * @param {Record<string, string | undefined>} env
+ */
 const check = ({ dir }, env) => {
   const reports = findReports(dir);
   if (!reports.length) {
@@ -431,7 +489,11 @@ const check = ({ dir }, env) => {
   return hosts.some((h) => h.modes.includes("audit") && h.known !== RUNNER) ? 1 : 0;
 };
 
-/** The flags each subcommand needs. */
+/**
+ * The flags each subcommand needs.
+ *
+ * @type {Record<string, string[]>}
+ */
 const FLAGS = { report: ["dir", "log", "job", "status", "out"], check: ["dir"] };
 
 /**
@@ -443,21 +505,26 @@ const FLAGS = { report: ["dir", "log", "job", "status", "out"], check: ["dir"] }
 export const main = (argv, env = process.env) => {
   const [sub = "", ...rest] = argv;
   const flags = Object.hasOwn(FLAGS, sub) ? FLAGS[sub] : undefined;
-  let values;
+  /** @type {Record<string, string>} */
+  const values = {};
   try {
     if (!flags) throw new Error(`unknown command "${sub}"`);
-    ({ values } = parseArgs({
+    const parsed = parseArgs({
       args: rest,
-      options: Object.fromEntries(flags.map((f) => [f, { type: "string" }])),
+      options: Object.fromEntries(flags.map((f) => [f, { type: /** @type {const} */ ("string") }])),
       strict: true,
-    }));
+    }).values;
+    for (const f of flags) if (typeof parsed[f] === "string") values[f] = parsed[f];
     const missing = flags.filter((f) => values[f] === undefined);
     if (missing.length) throw new Error(`missing ${missing.map((f) => `--${f}`).join(", ")}`);
   } catch (error) {
-    console.error(`${error.message}\n${USAGE}`);
+    console.error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
     return 2;
   }
-  return sub === "report" ? report(values, env) : check(values, env);
+  // Every flag of the subcommand is there: the check above refused a missing one.
+  return sub === "report"
+    ? report(/** @type {Parameters<typeof report>[0]} */ (values), env)
+    : check(/** @type {Parameters<typeof check>[0]} */ (values), env);
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)

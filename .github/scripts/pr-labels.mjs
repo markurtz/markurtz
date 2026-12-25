@@ -10,7 +10,7 @@
  */
 
 /** The label that runs every block at the weekly level. */
-export const FULL_LABEL = "ci:full";
+const FULL_LABEL = "ci:full";
 /** Events that always run in full: a merge queue entry, or a run started by hand. */
 const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
 
@@ -19,7 +19,7 @@ const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
  *
  * @param {{ event: string, labels?: string[] }} pr The event, and for a PR its label names.
  */
-export const decide = ({ event, labels = [] }) => {
+const decide = ({ event, labels = [] }) => {
   if (FULL_EVENTS.has(event)) return { full: "true", level: "sanity" };
   const full = labels.includes(FULL_LABEL);
   return { full: String(full), level: full ? "weekly" : "sanity" };
@@ -41,7 +41,10 @@ export const readLabels = async ({ github, context, core }, { event, number }) =
         per_page: 100,
         issue_number: number,
       });
-  const outputs = decide({ event, labels: labels.map((l) => l.name) });
+  const outputs = decide({
+    event,
+    labels: labels.map((/** @type {{ name: string }} */ l) => l.name),
+  });
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
 };

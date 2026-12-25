@@ -13,7 +13,7 @@
 import { addSummary } from "./summary.mjs";
 
 /** periodic.yml's Sunday schedule, which tests at the weekly level. */
-export const WEEKLY_CRON = "23 6 * * 0";
+const WEEKLY_CRON = "23 6 * * 0";
 /** The workflow whose last green run on main an unchanged nightly skips against. */
 const WORKFLOW = "periodic.yml";
 /** How far back the Sunday check looks, in days. */
@@ -21,9 +21,9 @@ const LOOKBACK_DAYS = 7;
 /** The conclusion GitHub gives a run that failed before any job started. */
 const STARTUP_FAILURE = "startup_failure";
 /** The label the failure notices share. */
-export const LABEL = "ci-failure";
+const LABEL = "ci-failure";
 /** The one issue that lists the runs that failed to start, whatever day a run looks. */
-export const STARTUP_TITLE = "startup-failure: runs that failed to start";
+const STARTUP_TITLE = "startup-failure: runs that failed to start";
 /** The most runs GitHub lists for a search by date. */
 const MOST_RUNS = 1000;
 const DAY_MS = 86_400_000;
@@ -33,7 +33,7 @@ const DAY_MS = 86_400_000;
  *
  * @param {{ input?: string, schedule?: string }} run The dispatch input and the schedule that fired.
  */
-export const levelOf = ({ input = "", schedule = "" }) =>
+const levelOf = ({ input = "", schedule = "" }) =>
   input || (schedule === WEEKLY_CRON ? "weekly" : "nightly");
 
 /**
@@ -70,14 +70,15 @@ export const plan = async ({ github, context, core }, { input = "", schedule = "
 };
 
 /** A day as YYYY-MM-DD. */
-const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
+const dayOf = (/** @type {string | number | Date} */ time) =>
+  new Date(time).toISOString().slice(0, 10);
 
 /**
  * The issue's line for a run that failed to start.
  *
  * @param {any} run A run, as the API lists it.
  */
-export const runLine = (run) =>
+const runLine = (run) =>
   `- [${run.name} #${run.run_number}](${run.html_url}) on \`${run.head_branch}\` at ${run.head_sha.slice(0, 7)}, ${dayOf(run.created_at)} (${run.event})`;
 
 /**
@@ -92,6 +93,7 @@ export const runLine = (run) =>
 export const reportStartupFailures = async ({ github, context }, { now = Date.now() } = {}) => {
   const { owner, repo } = context.repo;
   const since = dayOf(now - LOOKBACK_DAYS * DAY_MS);
+  /** @type {{ conclusion: string | null, html_url: string, name: string, path: string, created_at: string }[]} */
   const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
     owner,
     repo,
@@ -107,6 +109,7 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
     return 0;
   }
   const title = STARTUP_TITLE;
+  /** @type {{ number: number, title: string, body?: string | null, html_url: string, pull_request?: object }[]} */
   const open = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
@@ -116,6 +119,7 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
   });
   const issue = open.find((item) => item.title === title && !item.pull_request);
   if (issue) {
+    /** @type {{ body?: string | null }[]} */
     const comments = await github.paginate(github.rest.issues.listComments, {
       owner,
       repo,

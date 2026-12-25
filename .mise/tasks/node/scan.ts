@@ -69,7 +69,7 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
 const RESERVED = new Set(["(", ")", "AND", "OR", "WITH"]);
 
 /** pnpm's JSON: packages grouped by license expression. */
-export type Report = Record<string, { name: string; versions?: string[] }[]>;
+type Report = Record<string, { name: string; versions?: string[] }[]>;
 
 /**
  * Whether an SPDX expression holds when only the allowed ids are true.
@@ -77,7 +77,7 @@ export type Report = Record<string, { name: string; versions?: string[] }[]>;
  * @param expression Such as `MIT OR (Apache-2.0 AND BSD-3-Clause)`.
  * @returns false for an expression it cannot parse.
  */
-export const satisfies = (expression: string): boolean => {
+const satisfies = (expression: string): boolean => {
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let at = 0;
   const peek = (): string | undefined => tokens[at]?.toUpperCase();
@@ -125,7 +125,7 @@ export const satisfies = (expression: string): boolean => {
   }
 };
 
-export const excepted = (name: string, license: string): boolean =>
+const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
 /** The packages outside the allowlist in a pnpm license report, one message each, naming `block`. */
@@ -147,7 +147,7 @@ export const problems = (
 };
 
 /** pnpm's arguments for one workspace package, or none for the root package's own (it has no runtime dependencies). */
-export const filterOf = (env: NodeJS.ProcessEnv): string[] =>
+const filterOf = (env: NodeJS.ProcessEnv): string[] =>
   env["usage_filter"] ? ["--filter", env["usage_filter"]] : [];
 
 /**

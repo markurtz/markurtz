@@ -16,7 +16,7 @@ import { CONTENT_PATHS, CONTENT_TYPE, contentOnly } from "./content.mjs";
 
 const VERSION = String.raw`v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 /** The titles of the pull requests the release workflow opens. */
-export const RELEASE_TITLES = [
+const RELEASE_TITLES = [
   // The title release.yml looks for when the PR merges: no scope.
   new RegExp(String.raw`^release: ${VERSION}$`),
   new RegExp(String.raw`^docs\(release\): add ${VERSION} to the CHANGELOG$`),
@@ -32,6 +32,8 @@ const CHECKED = /- \[[xX]\] /;
  * A body with its HTML comments removed. It repeats until nothing changes, since removing one
  * comment can join the pieces of another, and drops an unclosed comment to the end, which GitHub
  * hides too.
+ *
+ * @param {string} text
  */
 const stripComments = (text) => {
   let out = text;
@@ -42,15 +44,25 @@ const stripComments = (text) => {
   return out.replace(/<!--[\s\S]*$/, "");
 };
 
-/** A `## heading` section of a body, comments removed and trimmed, or "". */
-export const section = (body, heading) => {
+/**
+ * A `## heading` section of a body, comments removed and trimmed, or "".
+ *
+ * @param {string} body
+ * @param {string} heading
+ */
+const section = (body, heading) => {
   const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`^##\\s+${escaped}\\s*\\r?\\n([\\s\\S]*?)(?=^##\\s+|(?![\\s\\S]))`, "m");
   const m = body.match(re);
-  return m ? stripComments(m[1]).trim() : "";
+  return m ? stripComments(m[1] ?? "").trim() : "";
 };
 
-/** A section's lines with empty bullets and labels-only bullets dropped. */
+/**
+ * A section's lines with empty bullets and labels-only bullets dropped.
+ *
+ * @param {string} text
+ * @param {RegExp} empty
+ */
 const filled = (text, empty) =>
   text
     .split(/\r?\n/)
@@ -59,7 +71,7 @@ const filled = (text, empty) =>
     .join("\n");
 
 /** What's wrong with a human pull request's body, one line each. */
-export const bodyErrors = ({ body = "" }) => {
+const bodyErrors = ({ body = "" }) => {
   const errors = [];
   if (!filled(section(body, "Description"), /^[-*]\s*$/))
     errors.push("Fill in the `## Description` section with what changed and why.");
@@ -86,13 +98,17 @@ const CONTENT_TITLE = new RegExp(String.raw`^${CONTENT_TYPE}(?:\([^)]*\))?!?: `)
  * @param {string} title The pull request's title.
  * @param {{ filename: string }[]} files Its changed files.
  */
-export const titleError = (title, files) =>
+const titleError = (title, files) =>
   CONTENT_TITLE.test(title) && !contentOnly(files.map((file) => file.filename))
     ? `A \`${CONTENT_TYPE}:\` title is for changes to ${CONTENT_PATHS.join(" and ")} alone; this one changes other files too, so use another type.`
     : "";
 
-/** Whether source files changed with no test change beside them. */
-export const needsTestReminder = (files) =>
+/**
+ * Whether source files changed with no test change beside them.
+ *
+ * @param {{ filename: string }[]} files
+ */
+const needsTestReminder = (files) =>
   files.some(
     (file) =>
       !TEST_FILE.test(file.filename) &&
