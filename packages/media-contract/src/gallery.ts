@@ -28,9 +28,8 @@ export interface Delivery {
   readonly date: string;
 }
 
-/** The film copies a gallery's film can have, by their short side in pixels: the site's own. */
-export const GALLERY_FILM_COPIES = FILM_COPIES;
-export type FilmCopy = (typeof GALLERY_FILM_COPIES)[number];
+/** A film copy a gallery's film can have, by its short side in pixels: the site's own. */
+export type FilmCopy = (typeof FILM_COPIES)[number];
 
 /** What a film adds to its entry: its copies and its length. Its sizes are made from its poster. */
 export interface Film {
@@ -157,7 +156,7 @@ export const keys = {
 };
 
 /** A film copy's name in a link's address: `film-1080`, `film-2160`. */
-export const filmSize = (copy: FilmCopy): string => `film-${copy}`;
+const filmSize = (copy: FilmCopy): string => `film-${copy}`;
 
 /** The copy a `film-<n>` address names, when the entry has it. */
 export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>

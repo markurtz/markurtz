@@ -4,16 +4,8 @@
 // The page document's schemas: shared keys, a type's own keys, the layout and its own checks.
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import {
-  anyPageSchema,
-  blockSchema,
-  daySchema,
-  gearBlockSchema,
-  galleryPageSchema,
-  idSchema,
-  pageSchema,
-} from "../../src/schema";
-import { firstDay, lastDay, precisionOf, yearOf } from "../../src/dates";
+import { blockSchema, daySchema, galleryPageSchema, idSchema, pageSchema } from "../../src/schema";
+import { firstDay, lastDay, yearOf } from "../../src/dates";
 
 const album = pageSchema({ region: z.string() });
 /** A type whose own key narrows a layout key. */
@@ -49,8 +41,7 @@ describe("dates", { tags: ["smoke"] }, () => {
     expect(ruleTakes({ from: "2024-02-29T10:00" })).toBe(true);
   });
 
-  test("how exact, its year, and the days it covers", () => {
-    expect(["2019", "2017-06", "2024-12-23"].map(precisionOf)).toEqual(["year", "month", "day"]);
+  test("its year, and the days it covers", () => {
     expect(yearOf("2017-06")).toBe(2017);
     expect(["2019", "2017-06", "2024-12-23"].map(firstDay)).toEqual([
       "2019-01-01",
@@ -140,9 +131,9 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
     });
 
   test("a run of gear has at most five groups, as Toolkit draws them", () => {
-    expect(problems(gearBlockSchema, run(5))).toEqual([]);
-    expect(problems(gearBlockSchema, run(6))).toEqual([
-      "groups: Too big: expected array to have <=5 items",
+    expect(problems(album, { ...base, blocks: [{ ...run(5), at: { after: 1 } }] })).toEqual([]);
+    expect(problems(album, { ...base, blocks: [{ ...run(6), at: { after: 1 } }] })).toEqual([
+      "blocks.0.groups: Too big: expected array to have <=5 items",
     ]);
   });
 
@@ -327,19 +318,6 @@ describe("other readers of a page document", { tags: ["sanity"] }, () => {
     expect(titled("   ")).toEqual([
       "sections.0.title: Too small: expected string to have >=1 characters",
     ]);
-  });
-
-  test("any page keeps its type's keys as they are, and still checks the layout", () => {
-    expect(anyPageSchema.parse({ title: "A", date: "2024", region: "x" })).toMatchObject({
-      region: "x",
-    });
-    expect(
-      problems(anyPageSchema, {
-        title: "A",
-        date: "2024",
-        blocks: [{ id: "a", type: "text", text: "x" }],
-      }),
-    ).toHaveLength(1);
   });
 
   test("a client gallery's page document has the layout alone, its photos by id", () => {

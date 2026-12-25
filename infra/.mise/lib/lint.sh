@@ -11,7 +11,11 @@ source "$MISE_MONOREPO_ROOT/.mise/lib/task.sh"
 source .mise/lib/tofu.sh
 
 if [ "$OUTSIDE" = "true" ] || { [ "$CHANGED" = "true" ] && ! any_changed; }; then exit 0; fi
-step "provider" tofu_offline_init
-step "validate" tofu -chdir="$INFRA_DIR" validate -no-color
-step "tflint" tflint --chdir="$INFRA_DIR" --config="$MISE_MONOREPO_ROOT/.config/tflint.hcl"
+# Validation needs the provider: without it, its one failure is said once, not twice.
+# shellcheck disable=SC2329  # step runs it
+validate() {
+	tofu_offline_init && tofu validate -no-color
+}
+step "provider and validate" validate
+step "tflint" tflint --config="$MISE_MONOREPO_ROOT/.config/tflint.hcl"
 exit "$STATUS"

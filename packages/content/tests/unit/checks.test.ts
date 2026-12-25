@@ -3,7 +3,8 @@
 
 // The checks a page document must pass against its media record and the site.
 import { describe, expect, test } from "vitest";
-import { linkIssues, pageIssues, sitePath, siteSplit, unmatched } from "../../src/checks";
+import { linkIssues, pageIssues, unmatched } from "../../src/checks";
+import { sitePath, siteSplit } from "../../src/links";
 import { pageSchema } from "../../src/schema";
 import { galleryPageSchema, isFingerprint } from "../../src/schema";
 

@@ -12,10 +12,11 @@ The Cloudflare account as [OpenTofu](https://opentofu.org/) files. What it owns,
 ```bash
 mise run //infra:plan         # what would change in the account; saves the plan
 mise run //infra:apply        # apply that saved plan, exactly as shown
-mise run test --block infra   # a fake provider, a read-only plan, then the live domains
+mise run test --block infra   # a fake provider, then a read-only plan where there are credentials
+mise run test --block infra --e2e --nightly   # what the live domains answer
 ```
 
-`format`, `lint`, `scan`, `build`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block infra`. Only `apply` changes anything. From this folder, `mise run plan` and `mise run apply` work too.
+`format`, `lint`, `scan`, `build`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block infra`. `build` only checks the files are valid and never reaches Cloudflare. Only `apply` changes the Cloudflare account. From this folder, `mise run plan` and `mise run apply` work too.
 
 ## Operations
 
@@ -23,9 +24,9 @@ mise run test --block infra   # a fake provider, a read-only plan, then the live
 
 **Drift.** Each week the Infra drift job runs `mise run //infra:plan --drift`, which exits 2 when the account no longer matches these files. Read the plan it prints. If the change in the account is wanted, write it into the files. If it isn't, `mise run //infra:apply` puts the account back.
 
-**A provider update.** After changing the provider's version in `versions.tf`, run `mise run setup --lock --block infra` to rewrite `.terraform.lock.hcl` with the checksums for every platform, and commit it with the change.
+**A provider update.** After changing the provider's version in `versions.tf`, run `mise run setup --lock --block infra` to rewrite `.terraform.lock.hcl` with the checksums for every platform, and commit it with the change. No other command rewrites that file: each refuses a provider whose checksum isn't in it.
 
-**Rebuilding a lost state.** `imports.tf` brings back what was in the account before these files. Everything OpenTofu made itself is still in the account too (the `www` records and rules, the mail records, the Worker domains and routes, each bucket's `r2.dev` switch, the media downloads rule), and a fresh apply fails on each as a duplicate. Add an `import` block for each of those, by the id Cloudflare shows for it, plan until only imports are left, then apply.
+**Rebuilding a lost state.** `imports.tf` brings back what was in the account before these files. Everything OpenTofu made itself is still in the account too (the `www` records and rules, the mail records and each zone's null MX, the Worker domains and routes, each bucket's `r2.dev` switch, the media downloads rule), and a fresh apply fails on each as a duplicate. Add an `import` block for each of those, by the id Cloudflare shows for it, plan until only imports are left, then apply.
 
 ## Files
 

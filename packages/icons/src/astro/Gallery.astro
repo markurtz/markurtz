@@ -3,7 +3,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The icon gallery (development only): every icon at three sizes, with its name, category,
-// aliases and tags. Its words are for whoever works on the icons, not the site's readers.
+// aliases and tags, a box that filters by any of them, a click that copies an icon's tag, and a
+// switch between the light and dark colors. Its words are for whoever works on the icons, not
+// the site's readers.
 import "@markurtz/tokens/tokens.css";
 import { CATEGORIES, ICONS, icon, type IconSize } from "../index.ts";
 
@@ -67,23 +69,57 @@ const categories = CATEGORIES.filter((c) => ICONS.some((i) => i.category === c))
         display: block;
         color: var(--color-ink-muted);
       }
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+      }
+      input,
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid var(--color-line);
+        border-radius: 0.5rem;
+        padding: 0.25rem 0.5rem;
+      }
+      li button {
+        border: 0;
+        padding: 0;
+        cursor: copy;
+      }
+      [hidden] {
+        display: none;
+      }
     </style>
   </head>
   <body>
     <h1>Icons</h1>
     <p>{ICONS.length} glyphs. Each drawn at the three detail levels, 20, 28 and 48 pixels.</p>
+    <p class="tools">
+      <label>
+        Find <input type="search" id="find" placeholder="name, other name or tag" />
+      </label>
+      <button type="button" id="theme">
+        Switch light and dark
+      </button>
+      <span id="said" role="status"></span>
+    </p>
     {categories.map((category) => (
       <section>
         <h2>{category}</h2>
         <ul>
           {ICONS.filter((i) => i.category === category).map((i) => (
-            <li>
+            <li data-words={[i.name, ...i.aliases, ...i.tags].join(" ").toLowerCase()}>
               <div class="sizes">
                 {SIZES.map((size) => (
                   <span class={size} set:html={icon(i.name, "", size)} />
                 ))}
               </div>
-              <code>{i.name}</code>
+              <button type="button" data-copy={`<Icon name="${i.name}" />`} title="Copy its tag">
+                <code>{i.name}</code>
+              </button>
               {i.aliases.length > 0 && <small>also: {i.aliases.join(", ")}</small>}
               <small>tags: {i.tags.join(", ")}</small>
             </li>
@@ -91,5 +127,37 @@ const categories = CATEGORIES.filter((c) => ICONS.some((i) => i.category === c))
         </ul>
       </section>
     ))}
+    <script is:inline>
+      const said = document.querySelector("#said");
+      // Every word typed must be in the icon's name, other names or tags.
+      document.querySelector("#find").addEventListener("input", (event) => {
+        const words = event.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        for (const item of document.querySelectorAll("li[data-words]")) {
+          item.hidden = !words.every((word) => item.dataset.words.includes(word));
+          if (!item.hidden) shown += 1;
+        }
+        for (const section of document.querySelectorAll("section"))
+          section.hidden = !section.querySelector("li:not([hidden])");
+        said.textContent = words.length > 0 ? `${shown} shown` : "";
+      });
+      document.querySelector("#theme").addEventListener("click", () => {
+        const root = document.documentElement;
+        const dark = root.dataset.theme
+          ? root.dataset.theme === "dark"
+          : matchMedia("(prefers-color-scheme: dark)").matches;
+        root.dataset.theme = dark ? "light" : "dark";
+      });
+      document.addEventListener("click", async (event) => {
+        const button = event.target.closest("button[data-copy]");
+        if (!button) return;
+        try {
+          await navigator.clipboard.writeText(button.dataset.copy);
+          said.textContent = `Copied ${button.dataset.copy}`;
+        } catch {
+          said.textContent = `Couldn't copy: ${button.dataset.copy}`;
+        }
+      });
+    </script>
   </body>
 </html>

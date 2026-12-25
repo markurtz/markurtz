@@ -7,7 +7,6 @@ import { PREVIEW_MAX_BYTES } from "../../src/files";
 import {
   coverFile,
   fileKey,
-  instantOf,
   itemPath,
   parseItemPath,
   preview,
@@ -19,6 +18,7 @@ import {
   recordSchema,
   shownFiles,
   tagLeaf,
+  type MediaRecord,
   type MediaRecordInput,
 } from "../../src/records";
 
@@ -64,6 +64,14 @@ const problems = (r: unknown): string[] => {
 /** What's wrong with a film of this length. */
 const lengths = (duration: string): string[] =>
   problems({ kind: "album", next: 2, files: [film(1, { duration })] });
+
+/** The numbers of files taken at these times, in the order their page shows them. */
+const takenOrder = (...taken: (string | undefined)[]): number[] =>
+  shownFiles({
+    files: taken.map((at, i) =>
+      at ? { n: i + 1, name: `f${i + 1}`, taken: at } : { n: i + 1, name: `f${i + 1}` },
+    ),
+  } as unknown as MediaRecord).map((f) => f.n);
 
 describe("tags", { tags: ["smoke"] }, () => {
   test("a tag's name is the last level of its path", () => {
@@ -113,15 +121,18 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
 });
 
 describe("the record's schema", { tags: ["sanity"] }, () => {
-  test("a capture time as an instant: its own offset, else UTC", () => {
-    expect(instantOf("2024-12-24T10:00:00-03:00")).toBe(Date.UTC(2024, 11, 24, 13));
-    expect(instantOf("2024-12-24T10:00:00-0300")).toBe(Date.UTC(2024, 11, 24, 13));
-    expect(instantOf("2024-12-24T10:00:00Z")).toBe(Date.UTC(2024, 11, 24, 10));
-    expect(instantOf("2024-12-24T10:00:00")).toBe(Date.UTC(2024, 11, 24, 10));
-    expect(instantOf(undefined)).toBe(0);
-    // Text that is no time is no instant, so an order by it never compares with NaN.
-    expect(instantOf("soon")).toBe(0);
-    expect(instantOf("2024-13-40T10:00:00")).toBe(0);
+  test("files are ordered by the instant each was taken: its own offset, else UTC", () => {
+    // 10:00 at -03:00 is 13:00 UTC, after noon UTC, however the offset is written.
+    expect(takenOrder("2024-12-24T10:00:00-03:00", "2024-12-24T12:00:00Z")).toEqual([2, 1]);
+    expect(takenOrder("2024-12-24T10:00:00-0300", "2024-12-24T12:00:00Z")).toEqual([2, 1]);
+    // A time with no offset is read as UTC.
+    expect(
+      takenOrder("2024-12-24T10:00:00", "2024-12-24T09:30:00Z", "2024-12-24T10:30:00+00:00"),
+    ).toEqual([2, 1, 3]);
+    // A file with no time sorts last; text that is no time is no instant, so the order by it
+    // never compares with NaN: such files keep their numbers' order, before the timed ones.
+    expect(takenOrder(undefined, "2024-12-24T10:00:00")).toEqual([2, 1]);
+    expect(takenOrder("2024-12-24T10:00:00", "soon", "2024-13-40T10:00:00")).toEqual([2, 3, 1]);
   });
 
   test.each([

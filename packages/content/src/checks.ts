@@ -16,7 +16,7 @@ import type { Gallery } from "@markurtz/media-contract/gallery";
 import { allLevels, TAG_GROUPS } from "@markurtz/media-contract/tags";
 import { unmatched, type ComposeItem } from "./compose.ts";
 import { galleryItem } from "./gallery.ts";
-import { allLinksIn, isDevSite, sitePath, siteSplit } from "./links.ts";
+import { allLinksIn, isDevSite, sitePath } from "./links.ts";
 import {
   galleryPageSchema,
   isFingerprint,
@@ -27,7 +27,7 @@ import {
   type Section,
 } from "./schema.ts";
 
-export { isDevSite, sitePath, siteSplit, unmatched };
+export { unmatched };
 
 /** What the checks know besides the document. */
 export interface Known {

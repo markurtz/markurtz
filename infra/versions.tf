@@ -5,9 +5,12 @@
 #
 # The state is one file in the private R2 bucket markurtz-tofu-state, read through
 # the S3 backend. The bucket's address needs the account id, which a backend block
-# can't read from a variable, so .mise/tasks/infra/lib/tofu.sh passes it at init time.
+# can't read from a variable, so infra/.mise/lib/tofu.sh passes it at init time.
+#
+# Any 1.x from 1.13 on may run these files; infra/.mise/config.toml and mise.lock pin the one that
+# does, so an update there needs no change here.
 terraform {
-  required_version = "~> 1.13.0"
+  required_version = "~> 1.13"
 
   required_providers {
     cloudflare = {
