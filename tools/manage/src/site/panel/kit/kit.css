@@ -777,7 +777,7 @@
   opacity: 1;
 }
 
-/* High contrast: what is on, picked or missing is told by the system's own colours and a line,
+/* High contrast: what is on, picked or missing is told by the system's own colors and a line,
    since backgrounds and soft tints are taken away. */
 @media (forced-colors: active) {
   .k-tick span {
