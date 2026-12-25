@@ -16,6 +16,7 @@
 import {
   createElement,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -200,6 +201,19 @@ const RowScreen = (props: EditorProps) => {
   return editor ? createElement(editor, props) : <p className="quiet">{WORDS.noFields}</p>;
 };
 
+/**
+ * gallery.yaml's turn: the version the last write left and the writes still to go, shared by every
+ * part of a gallery's screen that writes the file (its details, its page), so each write goes over
+ * the latest version, whichever part made the one before it.
+ */
+export interface YamlTurn {
+  stamp: string | undefined;
+  queue: Promise<void>;
+}
+
+/** A turn with nothing written yet: the first write goes over the version read. */
+export const yamlTurn = (): YamlTurn => ({ stamp: undefined, queue: Promise.resolve() });
+
 /** What a gallery's own screen draws around its page. */
 export interface Around {
   readonly head: ReactNode;
@@ -217,12 +231,15 @@ export const GalleryPage = ({
   first,
   onBack,
   around,
+  turn,
 }: {
   readonly path: string;
   readonly title: string;
-  /** The page as read, to start from. */
+  /** The page as read, to start from, and again when it is read again. */
   readonly first: GalleryLayout;
   readonly onBack: () => void;
+  /** gallery.yaml's turn, where the screen around the page writes the file too. */
+  readonly turn?: RefObject<YamlTurn>;
   /**
    * The gallery's own screen around the page: its head in place of Back and the heading, its
    * details in Top, its Links between Top and Body, and what follows. Without it, the page is a
@@ -234,10 +251,22 @@ export const GalleryPage = ({
   const [at, setAt] = useState<At>({ name: "rows" });
   const [said, setSaid] = useState<Said>();
   const [typing, setTyping] = useState<Typing>();
-  // Writes go one at a time, each over the version the one before it left.
+  // Writes go one at a time, each over the version the one before it left: the page's own, and
+  // those of the screen around it, which write the same file.
   const latest = useRef(first);
-  const queue = useRef(Promise.resolve());
+  const ownTurn = useRef<YamlTurn>(yamlTurn());
+  const turnRef = turn ?? ownTurn;
   const busy = said?.kind === "saving";
+  // The page read again, after a write from the screen around it: taken when it is the version
+  // the last write left, so a read that comes back late never undoes a newer write.
+  useEffect(() => {
+    if (first === latest.current) return;
+    const { stamp } = turnRef.current;
+    if (stamp !== undefined && first.stamp !== stamp) return;
+    latest.current = first;
+    // oxlint-disable-next-line react/set-state-in-effect -- the file, read again outside
+    setLayout(first);
+  }, [first, turnRef]);
 
   const run = useCallback(
     (
@@ -247,17 +276,22 @@ export const GalleryPage = ({
       const step = async (): Promise<void> => {
         setSaid({ kind: "saving" });
         try {
-          const wrote = await call(latest.current);
+          const now = latest.current;
+          const { stamp } = turnRef.current;
+          const wrote = await call(
+            stamp === undefined || stamp === now.stamp ? now : { ...now, stamp },
+          );
           latest.current = wrote.layout;
+          turnRef.current.stamp = wrote.layout.stamp;
           setLayout(wrote.layout);
           setSaid(wrote.moved ? { kind: "moved" } : done);
         } catch (e) {
           setSaid({ kind: "failed", message: (e as Error).message });
         }
       };
-      queue.current = queue.current.then(step);
+      turnRef.current.queue = turnRef.current.queue.then(step);
     },
-    [],
+    [turnRef],
   );
   const save = useCallback(
     (edits: readonly Edit[]) =>
