@@ -40,6 +40,9 @@ describe("routes", { tags: ["smoke"] }, () => {
   });
 });
 
+/** A photo the site has, for a post's picture: the build refuses a key no record holds. */
+const PHOTO = content.media.images[0]?.key as string;
+
 describe("routes for records the site has none of yet", { tags: ["sanity"] }, () => {
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
     const { routeMeta: metaOf } = await withRecords(
@@ -53,7 +56,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
             title: "Pictured",
             date: "2026-03-01",
             summary: "Has a photo.",
-            img: "site/avatar",
+            img: PHOTO,
           }),
         ],
       },
@@ -72,7 +75,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       current: "blog/",
     });
     expect(metaOf("blog/pictured/")).toMatchObject({
-      image: "site/avatar",
+      image: PHOTO,
       description: "Has a photo.",
     });
   });

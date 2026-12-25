@@ -35,6 +35,8 @@ import {
   studioItemsOf,
   workDescription,
 } from "./studio";
+import { DEV_SERVER } from "./env";
+import { unlisted } from "./private-paths";
 import { siteConfig } from "../site.config";
 
 /** What a page's head shows. */
@@ -249,7 +251,7 @@ checkLinks(
   ],
   undefined,
   // A fresh list each time the dev server runs this, so a fixed link clears its page.
-  import.meta.env.DEV ? reportByPage("links") : undefined,
+  DEV_SERVER ? reportByPage("links") : undefined,
 );
 
 /**
@@ -264,9 +266,6 @@ export const routeMeta = (path: string): PageMeta => {
   return meta;
 };
 
-/** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
-
 /** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>
-  routes.filter((r) => !r.noindex && !PRIVATE.test(r.path)).map((r) => r.path);
+  routes.filter((r) => !r.noindex && !unlisted(r.path)).map((r) => r.path);

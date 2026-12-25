@@ -57,6 +57,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { downloadFile } from "@markurtz/media-contract/files";
 import { DRAFTS_SHOWN } from "./drafts.ts";
+import { MEDIA_BASE } from "../env.ts";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -501,15 +502,6 @@ const filmOf = (path: string, f: RecordFile): Film => {
   return { ...rest, copies: f.copies as number[], duration: f.duration };
 };
 
-/**
- * Where the media host is: the deploy's PUBLIC_MEDIA_BASE, else the site's own. The content is
- * read outside Astro too (the README's blocks), so it reads the variable itself.
- */
-const mediaHost = (): string => {
-  const base = process.env["PUBLIC_MEDIA_BASE"]?.trim() || siteConfig.media;
-  return base.endsWith("/") ? base : `${base}/`;
-};
-
 /** An item's PDFs and other downloads, in page order, each with its address on the media host. */
 const downloadsOf = (
   records: ReadonlyMap<string, MediaRecord>,
@@ -522,7 +514,7 @@ const downloadsOf = (
     f.kind === "pdf" || f.kind === "file"
       ? [
           {
-            href: new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href,
+            href: new URL(downloadFile(fileKey(path, f.n), f.version, f.name), MEDIA_BASE).href,
             name: f.name,
             title: f.title,
             kind: f.kind,
@@ -625,7 +617,7 @@ const fileHref = (
 ): string | undefined => {
   const record = records.get(path);
   const f = record && shownFiles(record).find((file) => file.n === n);
-  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href;
+  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), MEDIA_BASE).href;
 };
 
 /** A project whose plans are a file of its own, by number: that file's address on the media host. */

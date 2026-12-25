@@ -13,6 +13,7 @@
  */
 
 import { content, type Paper, type Repo } from "./content";
+import { env } from "./env";
 import { siteConfig } from "../site.config";
 
 /** How long one fetch may take before the stored numbers are used instead. */
@@ -24,8 +25,6 @@ const SCHOLAR_ROW =
   /class="gsc_a_at"[^>]*>([^<]*)<\/a>[\s\S]*?class="gsc_a_ac[^"]*"[^>]*>(\d*)<\/a>/;
 /** The profile's total citations: the first number in its "Cited by" table. */
 const SCHOLAR_TOTAL = /class="gsc_rsb_std">(\d+)</;
-
-const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
 
 /** A title as Scholar and the site can both match it: lower case, letters and digits only. */
 const ENTITIES: Record<string, string> = { amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" };
