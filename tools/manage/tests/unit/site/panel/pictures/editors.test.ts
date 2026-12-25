@@ -15,7 +15,11 @@ describe("a cell's editors", { tags: ["smoke"] }, () => {
   test("the time editor of a picture that is gone draws nothing", () => {
     const from = { picture: () => undefined, onHold: () => undefined, guesses: new Map() };
     const { container } = render(
-      h(EditorsProvider, { value: from }, EDITORS.time("/f/gone.jpg", () => undefined)),
+      h(
+        EditorsProvider,
+        { value: from },
+        EDITORS.time("/f/gone.jpg", () => undefined),
+      ),
     );
     expect(container.innerHTML).toBe("");
   });
