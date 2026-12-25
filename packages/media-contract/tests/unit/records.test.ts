@@ -61,6 +61,10 @@ const problems = (r: unknown): string[] => {
     : checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
 };
 
+/** What's wrong with a film of this length. */
+const lengths = (duration: string): string[] =>
+  problems({ kind: "album", next: 2, files: [film(1, { duration })] });
+
 describe("tags", { tags: ["smoke"] }, () => {
   test("a tag's name is the last level of its path", () => {
     expect(tagLeaf("Animals|Birds| Penguin ")).toBe("Penguin");
@@ -150,8 +154,6 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
   });
 
   test("a film's length is minutes and seconds below 60", () => {
-    const lengths = (duration: string) =>
-      problems({ kind: "album", next: 2, files: [film(1, { duration })] });
     expect(lengths("0:07")).toEqual([]);
     expect(lengths("125:59")).toEqual([]);
     expect(lengths("1:60")).toEqual(["files.0.duration: a length as m:ss"]);

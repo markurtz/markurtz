@@ -188,7 +188,7 @@ const wordOf = (row: Row): RowWord | string => {
 };
 
 /** What the reader builds from the body: never written as keys, under facts or beside title. */
-const MODEL_KEYS = ["intro", "flow", "sections", "blocks"];
+const MODEL_KEYS = new Set(["intro", "flow", "sections", "blocks"]);
 
 /** The keys that say where a row sits: a row takes one of them at most. */
 const PLACINGS = ["after", "before", "time", "end"] as const;
@@ -257,7 +257,7 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   if (isObject(facts))
     for (const [key, value] of Object.entries(facts)) {
       // A shared key under facts would be lifted onto the page, and a model key replaced unseen.
-      if (MODEL_KEYS.includes(key))
+      if (MODEL_KEYS.has(key))
         issues.push({
           path: ["facts", key],
           message: `"${key}" is made from the body, not a fact: leave it out`,

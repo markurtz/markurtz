@@ -114,25 +114,26 @@ export const inProse = (words: string, change: (prose: string) => string): strin
     .map((p) => (p.code ? p.text : change(p.text)))
     .join("");
 
+/** What one pattern finds in a stretch of prose: the address in its numbered group. */
+const found = (text: string, pattern: RegExp, group: number, how?: LinkIn["how"]): LinkIn[] =>
+  Array.from(text.matchAll(pattern), (m) => {
+    const written = m[group] as string;
+    return how === undefined ? { written } : { written, how };
+  });
+
 /** Every link in some words, as written, wherever it goes. */
 export const allLinksIn = (words: string): LinkIn[] =>
   partsOf(words)
     .filter((p) => !p.code)
-    .flatMap(({ text }): LinkIn[] => [
-      ...[...text.matchAll(LINK)].map((m) => ({ written: m[3] as string })),
-      ...[...text.matchAll(REFERENCE)].map((m) => ({
-        written: m[2] as string,
-        how: "reference" as const,
-      })),
-      ...[...text.matchAll(HREF), ...text.matchAll(HREF_BARE)].map((m) => ({
-        written: m[2] as string,
-        how: "html" as const,
-      })),
-      ...[...text.matchAll(AUTOLINK)].map((m) => ({
-        written: m[2] as string,
-        how: "auto" as const,
-      })),
-    ]);
+    .flatMap(({ text }) =>
+      [
+        found(text, LINK, 3),
+        found(text, REFERENCE, 2, "reference"),
+        found(text, HREF, 2, "html"),
+        found(text, HREF_BARE, 2, "html"),
+        found(text, AUTOLINK, 2, "auto"),
+      ].flat(),
+    );
 
 /** The site's own hosts, and the dev site's, which no page links to. */
 const SITE_HOSTS = new Set(["markurtz.com", "www.markurtz.com"]);

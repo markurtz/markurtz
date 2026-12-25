@@ -150,8 +150,7 @@ const passesAll = (item: ComposeItem, filters: Filters, search: readonly string[
   FACETS.every((facet) => {
     const want = filters[facet] ?? [];
     return want.length === 0 || valuesOf(item, facet).some((v) => want.includes(v));
-  }) &&
-  (search.length === 0 || search.every((w) => (item.text ?? "").toLowerCase().includes(w)));
+  }) && search.every((w) => (item.text ?? "").toLowerCase().includes(w));
 
 /** Whether an item passes the filters and the search. */
 export const passes = (item: ComposeItem, filters: Filters = {}, words = ""): boolean =>
@@ -522,18 +521,18 @@ const byTimeRows = (
     const byKey = rows.filter((r) => r.row.kind === "section").toSorted(byRowTime);
     const groups = newest ? byPart.toReversed() : byPart;
     // Newest first turns the timed sections around; a section of no time still comes last.
-    const sections = newest
+    const parts = newest
       ? [...byKey.filter((r) => r.key !== "").toReversed(), ...byKey.filter((r) => r.key === "")]
       : byKey;
     const before = (s: { key: string }, g: { key: string }): boolean =>
       s.key !== "" && g.key !== "" && (newest ? s.key > g.key : s.key < g.key);
     const out: { row: Row; key: string }[] = [];
     for (const g of groups) {
-      while (sections[0] && before(sections[0], g)) out.push(sections.shift() as (typeof out)[0]);
+      while (parts[0] && before(parts[0], g)) out.push(parts.shift() as (typeof out)[0]);
       out.push(g);
     }
     const loose = rows.filter((r) => r.row.kind === "group" && !rank.has(r.row.id));
-    return [...out, ...sections, ...loose].map((r) => r.row);
+    return [...out, ...parts, ...loose].map((r) => r.row);
   }
   const sorted = rows.toSorted(byRowTime);
   if (newest) {

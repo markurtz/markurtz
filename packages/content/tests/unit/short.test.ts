@@ -42,6 +42,14 @@ const ALBUM = {
 const issues = (raw: unknown, shape: PageShape = written): string[] =>
   readPage(raw, shape).issues.map((i) => `${i.path.join(".")}: ${i.message}`);
 
+/** A page of one section and one text row, with what the row adds. */
+const oneRow = (row: Record<string, unknown>) => ({
+  body: [
+    { section: "A", from: "2024-12-24" },
+    { text: "Hi", ...row },
+  ],
+});
+
 describe("readPage", { tags: ["smoke"] }, () => {
   test("the format's album reads as the model: own keys beside the shared ones, then its layout", () => {
     const { page, issues: found } = readPage(ALBUM, time);
@@ -682,21 +690,15 @@ describe("where a row sits", { tags: ["sanity"] }, () => {
   });
 
   test("end takes true alone, and counts as a place", () => {
-    const body = (row: Record<string, unknown>) => ({
-      body: [
-        { section: "A", from: "2024-12-24" },
-        { text: "Hi", ...row },
-      ],
-    });
-    expect(readPage(body({ end: "no" }), time).issues).toEqual([
+    expect(readPage(oneRow({ end: "no" }), time).issues).toEqual([
       {
         path: ["body", 1, "end"],
         message: "end takes true alone: leave it out for a row that leads its section",
       },
     ]);
-    expect(readPage(body({ end: false }), time).issues).toHaveLength(1);
-    expect(readPage(body({ end: true }), time).issues).toEqual([]);
-    expect(readPage(body({ end: true, time: "2024-12-24T10:00" }), time).issues).toEqual([
+    expect(readPage(oneRow({ end: false }), time).issues).toHaveLength(1);
+    expect(readPage(oneRow({ end: true }), time).issues).toEqual([]);
+    expect(readPage(oneRow({ end: true, time: "2024-12-24T10:00" }), time).issues).toEqual([
       { path: ["body", 1, "end"], message: "a row sits in one place: it has time and end" },
     ]);
   });

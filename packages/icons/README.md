@@ -39,11 +39,11 @@ once for the whole site instead of repeated in every page. Add `iconSprite()` fr
 
 ## Files
 
-| File | What it holds |
-| :--- | :------------ |
-| `src/glyphs/` | One file per glyph, and `index.ts` listing them |
-| `src/render.ts` | The one renderer: the drawing rules every glyph shares |
+| File                                             | What it holds                                                                            |
+| :----------------------------------------------- | :--------------------------------------------------------------------------------------- |
+| `src/glyphs/`                                    | One file per glyph, and `index.ts` listing them                                          |
+| `src/render.ts`                                  | The one renderer: the drawing rules every glyph shares                                   |
 | `src/index.ts`, `src/types.ts`, `src/aliases.ts` | `icon()`, `iconName()` and `IconName`; the source shapes; other names for the same glyph |
-| `src/astro/` | `Icon.astro`, the sprite and its served file, and the dev-only gallery integration |
-| `src/mark/` | The monogram, `mark.svg` (exported as `@markurtz/icons/mark.svg`) and its plain form |
-| `tests/` | The renderer and source tests, and `helpers/today.json`, every drawing's hash |
+| `src/astro/`                                     | `Icon.astro`, the sprite and its served file, and the dev-only gallery integration       |
+| `src/mark/`                                      | The monogram, `mark.svg` (exported as `@markurtz/icons/mark.svg`) and its plain form     |
+| `tests/`                                         | The renderer and source tests, and `helpers/today.json`, every drawing's hash            |
