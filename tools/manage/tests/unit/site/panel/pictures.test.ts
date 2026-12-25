@@ -403,6 +403,12 @@ const drawIn = (at: "choose" | "fill" | "check", ...args: Parameters<typeof draw
   return draw(...args);
 };
 
+/** The words of the choice a filter's menu shows as picked. */
+const picked = (label: string): string => {
+  const menu = screen.getByLabelText(label) as HTMLSelectElement;
+  return menu.selectedOptions[0]?.textContent ?? "";
+};
+
 /** Draws a client gallery, on the stage given. */
 const gallery = (at: "choose" | "fill" | "check" = "fill") => {
   keep("studio/clients/lee", (k) => ({ ...k, stage: at }));
@@ -751,6 +757,11 @@ describe("the bar", { tags: ["smoke"] }, () => {
     expect(shown()).toEqual(["a.jpg", "b.jpg", "c.jpg", "gone"]);
     showFill(/^Done/);
     expect(screen.getByText("None match. Clear filters to see every picture.")).toBeTruthy();
+    // The words' own button puts every ticked picture back.
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(shown()).toEqual(["a.jpg", "b.jpg", "c.jpg", "gone"]);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    showFill(/^Done/);
     showFill(/^All/);
     // A search, by name or words; Escape clears it.
     const search = screen.getByRole("searchbox", { name: "Search pictures" });
@@ -2655,6 +2666,41 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     expect(shown()).toEqual(["b.jpg"]);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nothing" } });
     expect(screen.getByText("None match. Clear filters to see every picture.")).toBeTruthy();
+    // Clear filters drops the folder and the search at once; the view and its order stay.
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(shown()).toContain("a.jpg");
+    expect((screen.getByLabelText("Folder") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+  });
+
+  test("a filter no picture has any more still shows in its menu, and clears there", async () => {
+    // Kept from before: a tag since removed, a person, a camera and a folder since detached.
+    keep(ALBUM, (k) => ({
+      ...k,
+      stage: "choose",
+      choose: {
+        view: "grid",
+        sort: "day",
+        pick: "all",
+        tag: "what|Whales",
+        person: "people|Ada",
+        camera: "Old one",
+        folder: "/gone/away",
+      },
+    }));
+    draw();
+    await screen.findByText("None match. Clear filters to see every picture.");
+    expect(picked("Tag")).toBe("Whales");
+    expect(picked("People")).toBe("Ada");
+    expect(picked("Camera")).toBe("Old one");
+    expect(picked("Folder")).toBe("away");
+    // Each goes back to Any in its own menu, and the value no picture has leaves the menu.
+    fireEvent.change(screen.getByLabelText("Tag"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("People"), { target: { value: "" } });
+    expect(within(screen.getByLabelText("People")).queryByText("Ada")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "" } });
+    expect(shown()).toContain("a.jpg");
   });
 
   test("Choose's tools: a tile's circle, a day ticked whole, Tick for those selected", async () => {

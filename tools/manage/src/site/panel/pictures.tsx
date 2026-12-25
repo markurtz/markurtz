@@ -81,6 +81,7 @@ import {
 } from "./pictures/shape.ts";
 import {
   type ChooseBar,
+  chooseFiltered,
   countsOf,
   FIRST_CHOOSE,
   folderOf,
@@ -668,6 +669,15 @@ export const PictureWorkspace = ({
     fillItems.some((x) => x.picture.id === kept.open);
   const skippedFiles = (got as { readonly skipped?: { readonly count: number } }).skipped?.count;
 
+  // What narrows the view, put back to everything: the view and its order stay.
+  const narrowed =
+    stage === "choose"
+      ? chooseFiltered(chooseBar)
+      : Boolean(bar.shown.fill || bar.shown.search) && fillItems.length > 0;
+  const clearFilters = (): void =>
+    stage === "choose"
+      ? setChoose({ view: chooseBar.view, sort: chooseBar.sort, pick: "all" })
+      : setBar({ ...bar, shown: {} });
   const empty = (
     <p className="pw-quiet">
       {!items.length
@@ -676,7 +686,12 @@ export const PictureWorkspace = ({
           : W.none
         : stage === "choose" || fillItems.length
           ? W.noneShown
-          : W.noneTicked}
+          : W.noneTicked}{" "}
+      {items.length && narrowed ? (
+        <button type="button" className="action" onClick={clearFilters}>
+          {W.clearFilters}
+        </button>
+      ) : null}
     </p>
   );
 

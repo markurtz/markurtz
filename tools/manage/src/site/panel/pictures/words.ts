@@ -184,6 +184,7 @@ export const WORKSPACE_WORDS = {
 
   none: "No pictures yet. Folders attaches one of yours.",
   noneShown: "None match. Clear filters to see every picture.",
+  clearFilters: "Clear filters",
   /** A section's, when it takes none of the page's pictures. */
   noneHere: "No pictures here yet.",
   reading: "Reading the pictures…",

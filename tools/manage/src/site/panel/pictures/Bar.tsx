@@ -218,8 +218,9 @@ export const Pick = <T extends string>({
   label,
   any,
   value,
-  options,
+  options: offered,
   onPick,
+  wordsOf,
 }: {
   readonly icon: IconName;
   readonly label: string;
@@ -228,7 +229,15 @@ export const Pick = <T extends string>({
   /** Each value with its words, in groups when given a group's name. */
   readonly options: readonly (readonly [T, string, string?])[];
   readonly onPick: (value: T | undefined) => void;
+  /** The words of a value no picture has any more, so the filter in use still shows and clears. */
+  readonly wordsOf?: (value: T) => string;
 }) => {
+  // The value in use is always among the choices: one no picture has any more (a tag removed, a
+  // folder detached) still narrows the pictures until it is changed here.
+  const options =
+    value === undefined || offered.some((o) => o[0] === value)
+      ? offered
+      : [...offered, [value, wordsOf?.(value) ?? value] as const];
   const groups = [...new Set(options.map((o) => o[2] ?? ""))];
   const option = ([v, words]: readonly [T, string, string?]) => (
     <option key={v} value={v}>
@@ -378,7 +387,7 @@ export const ChooseBarView = ({
           options={STARS.map((n) => [String(n), W.starsAtLeast(n)])}
           onPick={(v) => set("stars", v === undefined ? undefined : Number(v))}
         />
-        {others.length ? (
+        {others.length || bar.tag !== undefined ? (
           <Pick<string>
             icon="tag"
             label={W.tag}
@@ -386,9 +395,10 @@ export const ChooseBarView = ({
             value={bar.tag}
             options={others.map((t) => [t, tagWords(t), t.startsWith("what|") ? W.what : W.scene])}
             onPick={(v) => set("tag", v)}
+            wordsOf={tagWords}
           />
         ) : null}
-        {people.length ? (
+        {people.length || bar.person !== undefined ? (
           <Pick<string>
             icon="user"
             label={W.people}
@@ -396,9 +406,10 @@ export const ChooseBarView = ({
             value={bar.person}
             options={people.map((t) => [t, tagWords(t)])}
             onPick={(v) => set("person", v)}
+            wordsOf={tagWords}
           />
         ) : null}
-        {cameras.length > 1 ? (
+        {cameras.length > 1 || bar.camera !== undefined ? (
           <Pick<string>
             icon="camera"
             label={W.camera}
@@ -408,7 +419,7 @@ export const ChooseBarView = ({
             onPick={(v) => set("camera", v)}
           />
         ) : null}
-        {folders.length > 1 ? (
+        {folders.length > 1 || bar.folder !== undefined ? (
           <Pick<string>
             icon="folder"
             label={W.folder}
@@ -416,6 +427,7 @@ export const ChooseBarView = ({
             value={bar.folder}
             options={folders.map((f) => [f, f.split("/").at(-1) || f])}
             onPick={(v) => set("folder", v)}
+            wordsOf={(f) => f.split("/").at(-1) || f}
           />
         ) : null}
       </div>

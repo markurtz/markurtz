@@ -310,6 +310,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
 - the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a few words that stay inside its own tile or row ("Needs a place +1", "Needs an export +2"), with every reason on the hover and on the picture's own screen; a best guess reads "Guess"
+- a picture filter that no picture has any more (a tag since removed, a folder since detached) still shows in its menu so it can be put back to any, and the "None match" words carry a Clear filters button
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
 - the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a word beside the icon ("Needs a place and words"); a best guess reads "Guess"
 - a place or time set by hand reads "Set by you", one from the file "From GPS in the file", and Set place on a group keeps each picture's own GPS point, giving it only the town's names
