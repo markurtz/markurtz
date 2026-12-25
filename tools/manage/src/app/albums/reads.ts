@@ -102,12 +102,12 @@ export const sharedReads = <T>() => {
       chain.waiting -= 1;
       if (chain.waiting <= 0) chain.stop.abort(signal?.reason);
     };
-    const done = (): void => {
+    const finish = (): void => {
       chain.settled = true;
       signal?.removeEventListener("abort", leave);
     };
     signal?.addEventListener("abort", leave, { once: true });
-    now.answer.then(done, done);
+    now.answer.then(finish, finish);
     return now.answer;
   };
 };

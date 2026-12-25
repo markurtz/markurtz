@@ -309,9 +309,9 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     // A page that left before its stream began holds no place either.
     await Promise.all(
       Array.from({ length: MOST_STREAMS + 2 }, async () => {
-        const left = await ask("/api/events", { signal: AbortSignal.abort() }).catch(
-          () => undefined,
-        );
+        const left = await Promise.resolve(
+          ask("/api/events", { signal: AbortSignal.abort() }),
+        ).catch(() => undefined);
         await left?.body?.cancel().catch(() => undefined);
       }),
     );
