@@ -214,6 +214,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the workflow scripts in `.github/scripts/` are type-checked by `mise run lint`: every one is in the root type check with JavaScript checking on, and the gaps it found are typed (a release command given no version or commit says what it needs)
 - browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
 - `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
+- the branch bar of the repo's own scripts, the shared packages, the client Worker and infra is what their tests measure today, rounded down (96 to 100 by project, where every project had 95); their only coverage skip marks are the lines that run a file as a command
 - the 0.5.0 section of this file was edited once: repeated lines are said once (Changes, Needs you, Settings, a cover that hasn't gone up yet), what breaks and how to move from 0.4.0 lead its Changed list, and three statements now match what shipped (the third picture stage is Check, and a picture never needs a town or a place to go up)
 
 ## [0.5.0] - 2026-12-25

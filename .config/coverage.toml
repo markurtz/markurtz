@@ -14,13 +14,13 @@
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 96
 
 [projects."apps/api"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 99
 
 [projects."apps/web"]
 lines = 100
@@ -32,37 +32,37 @@ branches = 95
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 100
 
 [projects."packages/content"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 97
 
 [projects."packages/icons"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 100
 
 [projects."packages/media-contract"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 98
 
 [projects."packages/testing"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 98
 
 [projects."packages/tokens"]
 lines = 100
 statements = 100
 functions = 100
-branches = 95
+branches = 100
 
 [projects.tests]
 lines = 100
