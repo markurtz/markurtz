@@ -23,6 +23,8 @@ import {
   albumOf,
   coversWith,
   forgetKept,
+  heldFor,
+  loadHeld,
   keep,
   heldAfter,
   heldOfWaiting,
@@ -162,11 +164,16 @@ interface Tool {
   tickConflict: number;
   /** The edits held for Publish, as this machine keeps them. */
   disk: { held: unknown; carried: unknown; version?: string };
+  /** What a read of the edits held waits for before it answers, with what it read at the start. */
+  late: Promise<void> | null;
 }
 let tool: Tool;
+/** Whether each write of the edits held asked to outlive its page. */
+let keepalives: boolean[] = [];
 
 beforeEach(() => {
   forgetKept();
+  keepalives = [];
   tool = {
     media: MEDIA,
     paths: ["/new"],
@@ -184,11 +191,13 @@ beforeEach(() => {
     fill: [],
     tickConflict: 0,
     disk: { held: [], carried: [] },
+    late: null,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
     const at = `${init?.method ?? "GET"} ${path}`;
     tool.calls.push({ at, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+    if (at === "PUT /held") keepalives.push(init?.keepalive === true);
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
     if (path === "/held") {
       if (init?.method === "PUT") {
@@ -199,7 +208,9 @@ beforeEach(() => {
         tool.disk = { held, carried, version: `v${tool.calls.length}` };
         return Response.json({ kept: true, version: tool.disk.version });
       }
-      return Response.json(tool.disk);
+      const read = tool.disk;
+      await tool.late;
+      return Response.json(read);
     }
     if (path === "/albums/ticked") {
       if (tool.tickConflict > 0) {
@@ -496,6 +507,22 @@ describe("the workspace", { tags: ["smoke"] }, () => {
 /** The words the machine keeps, as the last write left them. */
 const kept = () => (tool.disk.held as { title: string }[]).map((h) => h.title);
 
+/** An edit a tab made, as it keeps one. */
+const MINE = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
+/** Where a tab keeps the edits it hasn't seen the machine keep. */
+const pendingKey = `manage.pending.${ALBUM}`;
+/** The edits the tab keeps itself, by their words. */
+const pending = () =>
+  (
+    JSON.parse(sessionStorage.getItem(pendingKey) ?? '{"held":[]}') as {
+      held: { title: string }[];
+    }
+  ).held.map((h) => h.title);
+/** How many times the edits held were read from the machine. */
+const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+/** The tab comes to the front, or is told it did. */
+const front = () => act(() => document.dispatchEvent(new Event("visibilitychange")));
+
 describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   test("outlast a closed tab, show in another, and go once discarded", async () => {
     drawIn("fill");
@@ -517,7 +544,6 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
       expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice"),
     );
     // Sent to the back, it reads nothing.
-    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
     const before = reads();
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     act(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -580,7 +606,6 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   test("a read as the tab comes back never undoes a change made while it was asked", async () => {
     drawIn("fill");
     await grid();
-    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
     const before = reads();
     // Hidden: nothing is read.
     const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
@@ -602,6 +627,106 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
+  });
+
+  test("everything that asks at once shares one read, so none comes back older", async () => {
+    // A reload while a save was unfinished: the tab still has what the machine never got.
+    sessionStorage.setItem(
+      pendingKey,
+      JSON.stringify({ base: { held: [], carried: [], version: "" }, held: [MINE], carried: [] }),
+    );
+    const { promise, resolve: answer } = Promise.withResolvers<void>();
+    tool.late = promise;
+    draw();
+    // More of the page asks while the first read is out, as each section card does.
+    await act(async () => {
+      void loadHeld(ALBUM);
+      void loadHeld(ALBUM);
+    });
+    expect(reads()).toBe(1);
+    answer();
+    tool.late = null;
+    await grid();
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg"]));
+    await waitFor(() => expect(sessionStorage.getItem(pendingKey)).toBeNull());
+    // Read again with nothing changed since: the tab's edits are still the machine's.
+    await act(() => loadHeld(ALBUM));
+    expect(kept()).toEqual(["Words of b.jpg"]);
+    expect(heldFor(ALBUM).map((h) => h.title)).toEqual(["Words of b.jpg"]);
+  });
+
+  test("a first read that fails loses nothing: the tab keeps its edits until the machine answers", async () => {
+    sessionStorage.setItem(
+      pendingKey,
+      JSON.stringify({ base: { held: [], carried: [], version: "" }, held: [MINE], carried: [] }),
+    );
+    tool.fail.add("GET /held");
+    drawIn("fill");
+    await grid();
+    // What the tab kept before shows at once, and words typed now join it in the tab.
+    await waitFor(() =>
+      expect((screen.getByLabelText("Words for b.jpg") as HTMLInputElement).value).toBe("Seal"),
+    );
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(pending()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+    expect(kept()).toEqual([]);
+    // A reload before the machine could be read: both are still the tab's.
+    reload();
+    await waitFor(() => expect(heldFor(ALBUM)).toHaveLength(2));
+    // The machine answers once the tab is back in front: it gets both, and the tab lets go.
+    tool.fail.delete("GET /held");
+    front();
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+    await waitFor(() => expect(sessionStorage.getItem(pendingKey)).toBeNull());
+  });
+
+  test("a save that failed is not undone by the next read, and is made again", async () => {
+    drawIn("fill");
+    await grid();
+    tool.fail.add("PUT /held");
+    wordsOf("a.jpg", "Pack ice");
+    expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
+    expect(pending()).toEqual(["Words of a.jpg"]);
+    // The tab comes back to the front: the machine still has none, and the tab's words stand.
+    tool.fail.delete("PUT /held");
+    front();
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
+    await waitFor(() => expect(sessionStorage.getItem(pendingKey)).toBeNull());
+  });
+
+  test("a save that failed is made again as the tab is left", async () => {
+    drawIn("fill");
+    await grid();
+    tool.fail.add("PUT /held");
+    wordsOf("a.jpg", "Pack ice");
+    expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
+    tool.fail.delete("PUT /held");
+    const before = reads();
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => globalThis.dispatchEvent(new Event("pagehide")));
+    hidden.mockRestore();
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    expect(reads()).toBe(before);
+    // A write small enough is let outlive its page.
+    expect(keepalives.at(-1)).toBe(true);
+  });
+
+  test("a read this tab's own write overtook is made again, not laid over the tab's edits", async () => {
+    drawIn("fill");
+    await grid();
+    const { promise, resolve: answer } = Promise.withResolvers<void>();
+    tool.late = promise;
+    const before = reads();
+    // The read sees the machine with nothing; the tab's words are written while it is out.
+    front();
+    tool.late = null;
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    await act(async () => answer());
+    await waitFor(() => expect(reads()).toBe(before + 2));
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
+    expect(kept()).toEqual(["Words of a.jpg"]);
   });
 });
 

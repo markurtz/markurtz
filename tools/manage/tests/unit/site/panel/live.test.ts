@@ -159,6 +159,8 @@ beforeEach(() => {
       return Response.json({ pictures: [] });
     if (path === "/_manage/api/held" && init?.method === "PUT")
       return Response.json({ kept: true, version: "v1" });
+    if (path.startsWith("/_manage/api/held?"))
+      return Response.json({ held: [], carried: [], version: "" });
     if (path === "/changes")
       return "error" in tool.changes
         ? Response.json(tool.changes, { status: 500 })
