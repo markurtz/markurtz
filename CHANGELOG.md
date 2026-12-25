@@ -12,6 +12,28 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Changed
+
+- the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
+- a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+
+### Fixed
+
+- a photo rejected in Lightroom (a rating of -1) no longer crashes the Pictures screen
+- a picture's time can be typed, to the hundredth of a second, so a picture with no time can be given one; Enter or "Set time" sets it, and a shift keeps a file's hundredths
+- picture edits waiting for Publish are no longer lost when a save fails, the page is reloaded before they were read, or another window changed them
+- a new client gallery's photos can be ticked, so it can be sent
+- Save originals takes off only the edits it wrote: one made in another window while it was open stays, a failure on the site no longer brings written edits back, the pictures the site couldn't stamp are named, and edits that change nothing can be cleared
+- a time typed to the second lands on a file that has hundredths, a place is read back after it is written, and two edits of one picture are one write and one undo
+- renaming or merging a tag that is on pictures but in none of the site's lists keeps it on them
+- a change that is refused (Dev is on, a bad name, a folder already there) is refused before anything is written, for tags, an item's facts and name, New, and a staged picture's delete
+- a client gallery's send is taken up where it stopped, Stop cuts off a film's encode and a zip, and the panel no longer freezes while a zip is made; "Download all"'s zips are filled from the downloads just made
+- a delivery, a new entry and New's date use this machine's day, not the UTC day
+- a gallery photo gone from its folder whose hosted files were deleted no longer says it has a print file or an HDR Share download
+- a client gallery's details and layout no longer refuse each other's edits as changed outside
+- a lens for the smaller EF-M mount files under APS-C, and an extender under no focal length; a Timeline's long stay is found after shorter ones; a branch and a tag of one name are compared apart
+- the Pictures screens draw the cover star, group headings, long cell values, Discard and the folders list as designed
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
