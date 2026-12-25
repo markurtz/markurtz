@@ -28,7 +28,7 @@ export const PICK_WORDS = {
   nowMany: (n: number, placed: number): string =>
     placed ? `Now: ${placed} of ${n} have a place` : `Now: none of ${n} have a place`,
   use: (name: string): string => `Use “${name}”`,
-  useHint: "A name of your own, at the pin on the map",
+  useHint: "Your own name, at the map's pin",
   point: "Point",
   region: "Country or region",
   named: "Named place",
@@ -38,20 +38,20 @@ export const PICK_WORDS = {
   offline: "Offline: showing places on this Mac",
   limit: (at: string): string => `Online lookups resume at ${at}`,
   off: "Online lookups are off",
-  notOnEarth: "That is not a place on Earth.",
+  notOnEarth: "Not a place on Earth.",
   replace: "Replace this picture's GPS",
   replaceMany: (n: number): string =>
     n === 1
-      ? "Replace the GPS of the picture that has its own"
-      : `Replace the GPS of the ${n} pictures that have their own`,
+      ? "Replace GPS on the 1 picture that has it"
+      : `Replace GPS on the ${n} pictures that have it`,
   replaceTip:
-    "Off: a picture with its own GPS point keeps it and takes only the place's name. On: it moves to the place's point.",
+    "Off: a picture with GPS keeps its point and takes only the name. On: it moves to the place's point.",
   keeps: (names: string, more: number): string =>
     `Keeps its own GPS: ${names}${more ? `, +${more}` : ""}`,
   cancel: "Cancel",
   set: "Set place",
   clear: "Clear place",
-  clearTip: "Takes the place's name off; a picture keeps its own GPS point.",
+  clearTip: "Takes the name off. A picture's own GPS stays.",
   cleared: (n: number): string => `Place taken off ${n} ${n === 1 ? "picture" : "pictures"}`,
   mapLabel: "Map of the place",
   mapHelp: "Click the map or drag the pin to move the point.",
@@ -65,7 +65,7 @@ export const PICK_WORDS = {
   onlineName: "Place names",
   online: "Look places up online",
   onlineTip:
-    "When on, the place picker and place names send a picture's rounded point, or the words you type, to GeoNames, with your account name. Nothing else about the picture is sent.",
+    "Sends only a picture's rounded point, or the words you type, to GeoNames with your account name.",
   account: "GeoNames account name",
   accountHint: "Your free account at geonames.org",
   noAccount: "Add an account name to look places up online.",

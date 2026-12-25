@@ -190,9 +190,7 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("alert").textContent).toBe("Give the ingredient's name.");
     fireEvent.change(name, { target: { value: " Sugar " } });
     fireEvent.click(add);
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Give the grams in one cup as a number above 0, such as 120.",
-    );
+    expect(screen.getByRole("alert").textContent).toBe("Grams in one cup, above 0, such as 120.");
     // A bad number says why, and its box takes the focus.
     fireEvent.change(grams, { target: { value: "x" } });
     fireEvent.click(add);

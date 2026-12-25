@@ -31,7 +31,7 @@ export const SETTINGS_WORDS = {
   newLabel: "New label",
   newIngredient: "New ingredient",
   inUse: "Still on a page: rename or merge it instead.",
-  gramsNeeded: "Give the grams in one cup as a number above 0, such as 120.",
+  gramsNeeded: "Grams in one cup, above 0, such as 120.",
   nameNeeded: "Give the ingredient's name.",
   clash: "site.yaml changed outside the Site manager. It's shown as it is now; try again.",
 } as const;

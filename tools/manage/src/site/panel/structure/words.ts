@@ -53,7 +53,7 @@ export const STRUCTURE = {
   byTag: "Tag",
   noneBy: "None of the page's pictures has one yet.",
   sectionNeedsPictures:
-    "A section here takes its pictures by a day, place or tag: add pictures to the page first.",
+    "Add pictures to the page first: a section takes them by day, place or tag.",
   rowsUnder: (n: number): string =>
     n === 0 ? "Nothing under it yet." : n === 1 ? "1 row under it." : `${n} rows under it.`,
   // The words screen.
@@ -202,7 +202,7 @@ export const TOP = {
 /** The suggestions' words: what an album's pictures would add outside its page. */
 export const SUGGEST = {
   title: "Suggested",
-  why: "What these pictures would add outside this page. Nothing changes there until you add it.",
+  why: "New tags and gear from these pictures. Nothing is added until you add it.",
   tags: "New tags",
   gear: "New gear",
   addList: "Add to the site's list",

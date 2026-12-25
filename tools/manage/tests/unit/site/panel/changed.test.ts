@@ -276,7 +276,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
     expect([box.checked, box.disabled, box.title]).toEqual([
       true,
       false,
-      "Goes with Drake Passage, which needs it: untick it to keep both here",
+      "Drake Passage needs it. Unticking it keeps both here.",
     ]);
     rerender(
       createElement(PageCard, {

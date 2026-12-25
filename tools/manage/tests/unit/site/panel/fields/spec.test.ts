@@ -158,7 +158,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     // Software narrows it to 1 or 2, and its hover says only those.
     expect(priority("software")?.choices?.map((c) => c.value)).toEqual(["1", "2"]);
     expect(priority("software")?.help).toBe(
-      "How large its card is in its list: 1 a third of a row, 2 two thirds. A higher one comes first on Home.",
+      "Its card's size in its list: 1 a third of a row, 2 two thirds. Higher comes first on Home.",
     );
     expect(priority("album")?.help).toContain("3 the whole row");
     // A page with no date of its own (Home) has none.

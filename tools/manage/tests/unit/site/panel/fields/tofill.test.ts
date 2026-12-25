@@ -45,6 +45,6 @@ describe("to fill", { tags: ["sanity"] }, () => {
     const { container } = render(createElement(FillLine, { toFill: [] }));
     expect(container.textContent).toBe("");
     expect(TO_FILL.line(2, 0)).toBe("2 facts to fill in before this draft can go live");
-    expect(TO_FILL.line(0, 3)).toBe("3 guesses to keep or change before this draft can go live");
+    expect(TO_FILL.line(0, 3)).toBe("3 guesses to check before this draft can go live");
   });
 });

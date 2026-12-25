@@ -91,9 +91,7 @@ describe("RAW files", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(box.disabled).toBe(false));
     expect(box.checked).toBe(false);
     expect(box.getAttribute("aria-describedby")).toBe(
-      screen.getByText(
-        "Off: a RAW is never changed, and its edits are kept in an .xmp file beside it.",
-      ).id,
+      screen.getByText("Off: a RAW is never changed. Its edits go in an .xmp file beside it.").id,
     );
     fireEvent.click(box);
     await waitFor(() => expect(box.checked).toBe(true));

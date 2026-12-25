@@ -18,8 +18,8 @@ export const WORKSPACE_WORDS = {
   stage: { choose: "Choose", fill: "Fill in", check: "Check" },
   stageHow: {
     choose: "Tick what goes on the site. Web copies are made as you go.",
-    fill: "Add words, tags, places and times to the ticked pictures.",
-    check: "See what goes up and what still needs you. Publish is in the foot.",
+    fill: "Add words, tags, places and times.",
+    check: "See what goes up and what needs you. Publish is in the foot.",
   },
   /** A client gallery's last stage: Send, to the client site. */
   sendStage: "Send",
@@ -34,14 +34,14 @@ export const WORKSPACE_WORDS = {
   foldersHow: "Attach and detach folders",
   foldersScreen: {
     head: "Folders",
-    how: "Every file in these folders, and in the folders inside them, shows in Choose. Only what you tick there goes up. Detach leaves the files where they are.",
+    how: "Every file in these folders shows in Choose, subfolders too. Only ticked pictures go up. Detach leaves the files in place.",
   },
 
   chooseTools: "Show",
   shownByTick: "Show by tick",
   pick: { all: "All", ticked: "Ticked", unticked: "Not ticked" },
   chooseHow:
-    "Only the pictures you tick go up. Stars, tags, people, camera and folder are here to narrow the list. Words, places and times are filled in on the next stage.",
+    "Only ticked pictures go up. Filter by stars, tags, people, camera or folder. Words, places and times come in Fill in.",
   chooseSort: { day: "By day", rating: "By rating" },
   stars: "Stars",
   anyStars: "Any stars",
@@ -58,8 +58,7 @@ export const WORKSPACE_WORDS = {
   fillTools: "Show",
   shownByNeed: "Show by what they need",
   fillShown: { needs: "Needs you", guesses: "Guesses", done: "Done", all: "All" },
-  fillHow:
-    "Only ticked pictures are here. To take one off the site, use Untick in its menu, or go back to Choose.",
+  fillHow: "Only ticked pictures show here. To take one off, use Untick in its menu or in Choose.",
 
   views: "View",
   view: { list: "List", grid: "Grid", table: "Table", time: "Time and place" },
@@ -93,7 +92,7 @@ export const WORKSPACE_WORDS = {
 
   selected: (count: number): string => `${count.toLocaleString("en-US")} selected`,
   selectHow:
-    "Click a row to select it, \u21e7-click for a run, \u2318-click to add one. Select all is in the list's head. Esc clears.",
+    "Click selects, \u21e7-click a run, \u2318-click adds one. Select all is in the list's head. Esc clears.",
   clear: "Clear",
   words: "Words",
   tags: "Tags",
@@ -199,7 +198,7 @@ export const WORKSPACE_WORDS = {
   ticked: (count: number): string => `${n(count, "picture")} ticked`,
   unticked: (count: number): string => `${n(count, "picture")} unticked`,
 
-  noneTicked: "Nothing is ticked yet. Choose ticks what goes on the site.",
+  noneTicked: "Nothing ticked yet. Tick pictures in Choose.",
   notShown: (count: number): string => `${n(count, "file")} not shown`,
   pictureOpen: "The picture open",
   wordsPlaceholder: "What's in the picture",
@@ -226,8 +225,7 @@ export const WORKSPACE_WORDS = {
   },
   checkHead: "Check",
   checkWhat: "What goes up",
-  checkHow:
-    "Nothing is edited here. A blocked picture opens Fill in on that picture. Publish is in the panel's foot.",
+  checkHow: "Nothing is edited here. A blocked picture opens in Fill in. Publish is in the foot.",
   picturesN: (count: number): string => n(count, "picture"),
   blockedCount: (count: number): string => `${n(count, "picture")}, off the site until filled in`,
   fillIn: "Fill in",
@@ -246,11 +244,11 @@ export const WORKSPACE_WORDS = {
   missing: "File missing",
   missingHow: "Ticked, but its file is gone from its folder. It stays ticked until you untick it.",
   unreadable: "Can't be read",
-  unreadableHow: "This file can't be read, so it can't go on the site.",
+  unreadableHow: "Can't be read, so it can't go on the site.",
   tooSmall: "Too small",
-  tooSmallHow: "Smaller than the site's smallest web copy: it would show blurred.",
+  tooSmallHow: "Smaller than the smallest web copy, so it would look blurred.",
   releaseFor: (people: readonly string[]): string =>
-    `Names ${people.join(", ")}: check you have a release before a public page shows them`,
+    `Names ${people.join(", ")}. Check you have a release before it goes public.`,
   starsN: (count: number): string => n(count, "star"),
   tickGroup: (title: string): string => `Tick ${title}`,
   untickGroup: (title: string): string => `Untick ${title}`,

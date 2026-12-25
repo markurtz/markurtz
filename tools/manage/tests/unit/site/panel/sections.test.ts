@@ -769,7 +769,7 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Later" } });
-    expect(await screen.findByText(/add pictures to the page first/)).toBeTruthy();
+    expect(await screen.findByText(/Add pictures to the page first/)).toBeTruthy();
     const form = screen.getByRole("form", { name: "Add a section" });
     fireEvent.submit(form);
     expect(body()).toHaveLength(6);

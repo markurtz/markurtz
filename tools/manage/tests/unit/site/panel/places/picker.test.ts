@@ -302,7 +302,7 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Keeps its own GPS: a.jpg, b.jpg, +1")).toBeTruthy();
     fireEvent.click(
       screen.getByRole("checkbox", {
-        name: "Replace the GPS of the 3 pictures that have their own",
+        name: "Replace GPS on the 3 pictures that have it",
       }),
     );
     expect(screen.queryByText(/Keeps its own GPS/)).toBeNull();
@@ -329,7 +329,7 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     for (const value of ["91, 200", "0, 0"]) {
       const asked = calls.length;
       fireEvent.change(box, { target: { value } });
-      expect(screen.getByRole("alert").textContent).toBe("That is not a place on Earth.");
+      expect(screen.getByRole("alert").textContent).toBe("Not a place on Earth.");
       expect(calls.length).toBe(asked);
       expect(screen.getByRole("button", { name: "Set place" })).toHaveProperty("disabled", true);
     }

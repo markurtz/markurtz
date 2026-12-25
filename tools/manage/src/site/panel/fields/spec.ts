@@ -297,7 +297,7 @@ const PRIORITY_DOES: Readonly<Record<number, string>> = {
 
 /** What a priority field's hover says, for the numbers it takes. */
 const priorityHelp = (values: readonly number[]): string =>
-  `How large its card is in its list: ${values.map((v) => PRIORITY_DOES[v] ?? String(v)).join(", ")}. A higher one comes first on Home.`;
+  `Its card's size in its list: ${values.map((v) => PRIORITY_DOES[v] ?? String(v)).join(", ")}. Higher comes first on Home.`;
 
 /** The priorities every page may take, when its kind narrows none. */
 const PRIORITIES = [1, 2, 3] as const;

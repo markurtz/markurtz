@@ -214,9 +214,7 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     // Never the mark's own words in the field: To fill in stands above it.
     expect(venue.value).toBe("");
     expect(
-      screen.getByText(
-        "1 fact to fill in · 1 guess to keep or change before this draft can go live",
-      ),
+      screen.getByText("1 fact to fill in · 1 guess to check before this draft can go live"),
     ).toBeTruthy();
     expect(screen.getByText("To fill in")).toBeTruthy();
     expect(screen.getByText("A guess")).toBeTruthy();

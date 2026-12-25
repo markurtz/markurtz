@@ -136,10 +136,9 @@ export const LIVE_WORDS = {
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
   chooseOf: (title: string): string => `Publish ${title}`,
-  neededBy: (title: string): string =>
-    `Goes with ${title}, which needs it: untick it to keep both here`,
+  neededBy: (title: string): string => `${title} needs it. Unticking it keeps both here.`,
   goesWith: (title: string): string => `Goes with ${title}`,
-  fillFirst: "Fill in first: a draft with facts to confirm stays here",
+  fillFirst: "Fill in first: a draft with facts to confirm isn't published",
   fillIn: "Fill in first",
   staying: "These stay here for a later Publish:",
   chooseAgain: "Choose in Changes",
@@ -420,9 +419,9 @@ export const PICTURE_WORDS = {
   sendTicked: (t: { readonly ticked: number; readonly of: number }): string =>
     t.ticked === 0
       ? t.of === 1
-        ? "Its photo isn't ticked yet. Tick it under Choose to send it."
-        : `None of its ${t.of} photos is ticked yet. Tick the ones to send under Choose.`
-      : `${t.ticked} of its ${t.of} photos ${t.ticked === 1 ? "is" : "are"} ticked to go. The rest stay off.`,
+        ? "Its photo isn't ticked. Tick it in Choose to send it."
+        : `None of its ${t.of} photos is ticked. Tick the ones to send in Choose.`
+      : `${t.ticked} of its ${t.of} photos ${t.ticked === 1 ? "is" : "are"} ticked to go.`,
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
@@ -559,7 +558,7 @@ export const CLIENT_WORDS = {
   showHelp:
     "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
   showDraft:
-    "Shows it on this site's client page as its first Send would send it, made from its folder. Nothing reaches a client until you Send.",
+    "Shows it on the preview as its first Send would, made from its folder. Nothing reaches a client until you Send.",
   photos: "Photos",
   details: "Details",
   title: "Title",
@@ -592,8 +591,8 @@ export const CLIENT_WORDS = {
   shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
   copy: "Copy",
   copyOf: (name: string): string => `Copy the link “${name}”`,
-  showAs: "Show on the site as this link's client sees it",
-  showAsOf: (name: string): string => `Show on the site as the link “${name}” sees it`,
+  showAs: "Show as this link's client sees it",
+  showAsOf: (name: string): string => `Show as the link “${name}” sees it`,
   copied: "Copied.",
   copyFailed: "Couldn't copy: the browser refused.",
   revoke: "Revoke",
@@ -661,7 +660,7 @@ export const CLIENT_WORDS = {
     titled?: string,
     found?: number,
   ): string =>
-    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} No photo is ticked yet: tick the ones to send under Photos. Nothing goes to the client site until Send.`,
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} No photo is ticked yet: tick the ones to send in Photos. Nothing reaches the client site until Send.`,
   folder: "Folder",
   folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
@@ -716,8 +715,7 @@ export const TIME_WORDS = {
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
   // Clocks far off
   oddCount: (n: number): string => `${n} odd ${n === 1 ? "time" : "times"}`,
-  oddTip:
-    "Before 1990, in the future, or more than a year from the rest: select them to put the clock right.",
+  oddTip: "Before 1990, in the future, or over a year from the rest. Select them to fix the clock.",
   // A day's actions
   dayActions: (day: string): string => `${day}: shift or place`,
   shiftDay: (n: number): string => `Shift the day (${n})`,
@@ -727,7 +725,7 @@ export const TIME_WORDS = {
   here: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"} here`,
   selectThese: "Select these",
   setPlaceHere: "Set place here",
-  setPlaceHereTip: "Puts the pictures you selected at this spot.",
+  setPlaceHereTip: "Puts the selected pictures here.",
   closeGroup: "Close",
   far: "Far from the rest:",
   // The view
@@ -808,7 +806,7 @@ export const UPKEEP_WORDS = {
   writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
   rawName: "RAW files",
   rawWrite: "Write edits into RAW files too",
-  rawHelp: "Off: a RAW is never changed, and its edits are kept in an .xmp file beside it.",
+  rawHelp: "Off: a RAW is never changed. Its edits go in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",

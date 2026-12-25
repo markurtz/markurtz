@@ -331,9 +331,7 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     draw();
     await openGallery();
     await screen.findByRole("list", { name: "Links" });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Show on the site as the link “L3” sees it" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Show as the link “L3” sees it" }));
     await waitFor(() => expect(show).toHaveBeenCalledWith("/studio/clients/#p.q"));
     expect(heard("POST /clients/preview")[0]?.body).toEqual({
       gallery: "alex-sam",
@@ -390,7 +388,7 @@ describe("one gallery", { tags: ["smoke"] }, () => {
       (screen.getByRole("button", { name: "Show on the site" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.getByRole("button", { name: "Show on the site" }).title).toMatch(
-      /as its first Send would send it/,
+      /as its first Send would/,
     );
     expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
     expect(screen.getByText("Nothing sent yet · No folder attached")).toBeTruthy();
@@ -747,7 +745,7 @@ describe("its photos", { tags: ["smoke"] }, () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Send: / }));
     expect(await screen.findByText("1 to add.")).toBeTruthy();
     // Only the photos ticked for it go, and it says how many stay off.
-    expect(screen.getByText("1 of its 3 photos is ticked to go. The rest stay off.")).toBeTruthy();
+    expect(screen.getByText("1 of its 3 photos is ticked to go.")).toBeTruthy();
     expect(screen.getByText(/The photos go to the gallery now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));
     expect(await screen.findByText("Sent. The client sees it on their link now.")).toBeTruthy();
@@ -789,7 +787,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. No photo is ticked yet: tick the ones to send under Photos. Nothing goes to the client site until Send.",
+      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. No photo is ticked yet: tick the ones to send in Photos. Nothing reaches the client site until Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",

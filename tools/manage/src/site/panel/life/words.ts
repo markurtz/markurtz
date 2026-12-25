@@ -64,7 +64,7 @@ export const LIFE = {
   failed: "Couldn't do it",
   makeNew: (one: string): string => `New ${one}`,
   newAny: "New page",
-  newHelp: "Made as a draft from its title and date. Fill in the rest on its page.",
+  newHelp: "Starts as a draft. Fill in the rest on its page.",
   newTitle: "Title",
   newDate: "Date",
   pickFolder: "Choose the trip's folder…",

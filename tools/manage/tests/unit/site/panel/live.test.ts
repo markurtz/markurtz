@@ -559,7 +559,7 @@ describe("the foot", { tags: ["smoke"] }, () => {
     expect([settings.checked, settings.disabled, settings.title]).toEqual([
       true,
       false,
-      "Goes with About me, which needs it: untick it to keep both here",
+      "About me needs it. Unticking it keeps both here.",
     ]);
     // Why it goes is said beside it, not only on hover.
     expect(screen.getByText("Goes with About me").id).toBe(

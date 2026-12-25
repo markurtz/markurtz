@@ -48,8 +48,8 @@ export const FIELD_WORDS = {
   sitePicture: "Or a site picture by its key, such as home/01",
   findTag: "Find a tag",
   addTag: "Tag",
-  noTag: "No tag matches. Add one to the site's list in Settings first.",
-  notListed: "The site's list has no such tag, so the site can't build: take it off.",
+  noTag: "No tag matches. Add it in Settings first.",
+  notListed: "Not in the site's tag list, so the site can't build. Take it off.",
   noAlt: "It has no words yet, so it waits off the page: add them under Pictures.",
 } as const;
 
@@ -93,7 +93,7 @@ export const TO_FILL = {
   line: (fill: number, guesses: number): string =>
     [
       fill ? `${fill} ${fill === 1 ? "fact" : "facts"} to fill in` : "",
-      guesses ? `${guesses} ${guesses === 1 ? "guess" : "guesses"} to keep or change` : "",
+      guesses ? `${guesses} ${guesses === 1 ? "guess" : "guesses"} to check` : "",
     ]
       .filter(Boolean)
       .join(" · ") + " before this draft can go live",

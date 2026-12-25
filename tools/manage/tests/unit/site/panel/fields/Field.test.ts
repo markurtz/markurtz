@@ -247,7 +247,7 @@ describe("a page's tags", { tags: ["smoke"] }, () => {
     const { onChange } = draw(spec, ["photo", "odd"]);
     expect(screen.getByText("Photos")).toBeTruthy();
     expect(screen.getByText("odd").closest(".k-chip")?.getAttribute("title")).toContain(
-      "no such tag",
+      "Not in the site's tag list",
     );
     fireEvent.click(screen.getByRole("button", { name: "Take off Photos" }));
     expect(onChange).toHaveBeenLastCalledWith(["odd"]);
