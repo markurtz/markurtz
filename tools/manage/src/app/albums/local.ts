@@ -149,8 +149,9 @@ const wholeOf = (f: Attached): Attached => ({ path: absolute(f.path) });
  */
 export const checkLocal = (value: unknown): Local => {
   // Settings written while the app had Local only folders list them under `loose`: they go
-  // (readLocal says what became of them).
-  const { loose: _loose, ...rest } = (value ?? {}) as Record<string, unknown>;
+  // (readLocal says what became of them). So does `writeRaw`, from when a RAW could be written:
+  // none is now, whatever the line says.
+  const { loose: _loose, writeRaw: _writeRaw, ...rest } = (value ?? {}) as Record<string, unknown>;
   const got = localSchema.safeParse(rest);
   if (!got.success) throw new InputError(issues(got.error));
   const albums: Record<string, Attached[]> = {};

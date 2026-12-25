@@ -849,6 +849,28 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(inZip.equals(readFileSync(join(bucket, keys.screen("lee-party", "p2"))))).toBe(true);
   });
 
+  test("a zip that goes before it has read its names fails the send, not the Site manager", async () => {
+    const d = await party();
+    const bin = scratch();
+    writeFileSync(join(bin, "zip"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env["PATH"]}`);
+    // More names than the pipe to zip holds: the rest are written to a closed input.
+    const names = Array.from({ length: 40_000 }, () => join(d, "p1.jpg"));
+    const loud: unknown[] = [];
+    const hear = (error: unknown): void => void loud.push(error);
+    process.on("uncaughtException", hear);
+    try {
+      await expect(sendZip(localStorage(scratch()), "g", names, "screen")).rejects.toThrow(
+        "Command failed",
+      );
+      await new Promise((later) => setTimeout(later, 200));
+    } finally {
+      process.off("uncaughtException", hear);
+      vi.unstubAllEnvs();
+    }
+    expect(loud).toEqual([]);
+  });
+
   test("a zip too big for one upload doesn't go up", async () => {
     const d = await party();
     const storage = localStorage(scratch());

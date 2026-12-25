@@ -971,6 +971,9 @@ const zipUp = (file: string, files: readonly string[], signal?: AbortSignal): Pr
     const child = execFile("zip", ["-0", "-j", "-q", file, "-@"], { signal }, (error) =>
       error ? reject(error) : resolve(),
     );
+    // A zip that is gone, or stopped, before it has read every name closes its input: the run's
+    // answer above says why, and the unread names are nobody's error.
+    child.stdin?.on("error", () => undefined);
     child.stdin?.end(`${files.join("\n")}\n`);
   });
 

@@ -135,6 +135,8 @@ describe("the file", { tags: ["smoke"] }, () => {
       albums: { [ANT]: [{ path: "/a" }] },
       timeline: [],
     });
+    // So do settings from when a RAW could be written.
+    expect(checkLocal({ writeRaw: true, timeline: [] })).toEqual(EMPTY);
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
     expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);

@@ -38,12 +38,13 @@ import {
   has,
   isTagGroup,
   parseRelease,
+  type Read,
   RELEASES,
   setFact,
 } from "./facts.ts";
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
-import { ordered, type Unit } from "./pairs.ts";
+import { ordered } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { normalZone, parseStamp } from "./times.ts";
@@ -301,41 +302,67 @@ export const planEdits = async (
   const byFile = new Map(reads.map((r) => [r.info.file, r]));
   const gazetteer = new Gazetteer(tool);
   // Each edit is about its own facts: one picture's edit never writes another's facts into it,
-  // even where its paired files disagree on them. Edits of the same picture build on each other,
-  // in order, and come out as one plan for it: a zone given after a shift writes the shifted time
-  // with it, never the file's, and each file is written, and undone, once.
-  const units = new Map<string, { unit: Unit; steps: Checked[] }>();
+  // even where its paired files disagree on them. Edits that share a file build on each other,
+  // in order, whatever other files each names: a zone given after a shift writes the shifted time
+  // with it, never the file's, and a tag added to one picture keeps the tag an earlier edit gave
+  // it with others. Each file comes out in one plan, so it is written, and undone, once.
+  const after = new Map<string, { facts: Facts; scope: Set<Fact> }>();
+  /* oxlint-disable no-await-in-loop -- edits in order: each builds on the ones before it */
   for (const w of wanted) {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
     if (!members.length) continue;
-    const key = members.map((m) => m.info.file).join("\n");
-    const held = units.get(key);
-    if (held) held.steps.push(w);
-    else units.set(key, { unit: { members, why: [] }, steps: [w] });
+    const scope = new Set<Fact>(w.clear);
+    for (const [fact, v] of w.set) {
+      scope.add(fact);
+      if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
+    }
+    for (const t of [...w.add, ...w.remove]) scope.add(t.group);
+    const prior = members.map((m) => after.get(m.info.file)?.facts);
+    // Files no edit has touched yet, or that an earlier edit left alike, are one picture's and
+    // take the edit together. Where earlier edits left them apart (one of them edited alone, or
+    // with other files), each takes it over what it was left with, never over another's facts.
+    const together = prior.every((p) => p === prior[0]);
+    const starts = together
+      ? [{ files: members, from: prior[0] ?? merged({ members, why: [] }) }]
+      : members.map((m, n) => ({ files: [m], from: prior[n] ?? m.facts }));
+    for (const { files, from } of starts) {
+      const facts = withChecked(from, w);
+      const own = new Set(scope);
+      // Named where it is after this edit, before a later one builds on it.
+      if (naming && movedOnly(w)) for (const f of await namesAt(gazetteer, facts)) own.add(f);
+      for (const m of files)
+        after.set(m.info.file, {
+          facts,
+          scope: new Set([...(after.get(m.info.file)?.scope ?? []), ...own]),
+        });
+    }
   }
-  const planned: Planned[] = await Promise.all(
-    Array.from(units.values(), async ({ unit, steps }) => {
-      let facts = merged(unit);
-      const scope = new Set<Fact>();
-      /* oxlint-disable no-await-in-loop -- a picture's edits in order: each builds on the last */
-      for (const w of steps) {
-        facts = withChecked(facts, w);
-        for (const fact of w.clear) scope.add(fact);
-        for (const [fact, v] of w.set) {
-          scope.add(fact);
-          if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
-        }
-        for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-        // Named where it is after this edit, before a later one builds on it.
-        if (naming && movedOnly(w)) for (const f of await namesAt(gazetteer, facts)) scope.add(f);
-      }
-      /* oxlint-enable no-await-in-loop */
-      // What the edits leave a picture without is cleared in its files, not left as it was: a
-      // fact taken out, an old place name, a group whose last tag went.
-      const cleared = new Set([...scope].filter((f) => !has(facts, f)));
-      return { unit, facts, guesses: [], cleared, scope };
-    }),
-  );
+  /* oxlint-enable no-await-in-loop */
+  // Files left with the same facts, the same ones edited, are one picture's: one plan for them.
+  const units = new Map<string, Read[]>();
+  const planned: Planned[] = [];
+  const ids = new Map<Facts, number>();
+  for (const r of ordered(reads)) {
+    // Every file read is one an edit names, so each has what its edits left it with.
+    const left = after.get(r.info.file)!;
+    if (!ids.has(left.facts)) ids.set(left.facts, ids.size);
+    const key = `${ids.get(left.facts)} ${[...left.scope].toSorted().join(" ")}`;
+    const members = units.get(key);
+    if (members) members.push(r);
+    else {
+      const first = [r];
+      units.set(key, first);
+      planned.push({
+        unit: { members: first, why: [] },
+        facts: left.facts,
+        guesses: [],
+        // What the edits leave a picture without is cleared in its files, not left as it was:
+        // a fact taken out, an old place name, a group whose last tag went.
+        cleared: new Set([...left.scope].filter((f) => !has(left.facts, f))),
+        scope: left.scope,
+      });
+    }
+  }
   const scope = new Set<Fact>();
   for (const p of planned) for (const f of p.scope ?? []) scope.add(f);
   const plan = finish(planned, [], scope);

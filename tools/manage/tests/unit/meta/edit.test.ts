@@ -20,6 +20,11 @@ import { InputError } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
 import { picture, raw, scratch, sidecar, tagsOf } from "../../helpers/media.ts";
 
+/** A file's What tags, and its capture time with its zone. */
+const whatOf = (file: string) => tagsOf(file, "-XMP-lr:HierarchicalSubject");
+const zoneOf = (file: string) =>
+  tagsOf(file, "-ExifIFD:DateTimeOriginal", "-ExifIFD:OffsetTimeOriginal");
+
 /** A changed field as [file name, field, from, to]. */
 const rows = (r: {
   changes: readonly { file: string; field: string; from: string; to: string }[];
@@ -336,6 +341,62 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "ExifIFD:CreateDate": "2025:01:13 06:01:00",
       });
       expect(times()).not.toHaveProperty("ExifIFD:OffsetTimeOriginal");
+    });
+  });
+
+  test("an edit of one picture builds on an earlier edit of it with others", async () => {
+    const d = scratch();
+    const stamp = { "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00" };
+    const a = await picture(d, "a.jpg", { ...stamp, "XMP-lr:HierarchicalSubject": "What|Ice" });
+    const b = await picture(d, "b.jpg", { ...stamp, "XMP-lr:HierarchicalSubject": "What|Ice" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a, b], add: ["what|penguin"] },
+        { files: [a], add: ["what|seal"] },
+        { files: [a, b], set: { zone: "-03:00" } },
+        { files: [a], set: { taken: "2025-01-13 09:01:00" } },
+      ]);
+      // Each file is in one plan, written once and undone by one edit.
+      expect(plan.plan.writes.map((w) => w.file).toSorted()).toEqual([a, b]);
+      const done = await writeEdits(tool, plan);
+      expect(done.undo).toHaveLength(2);
+      expect(whatOf(a)["XMP-lr:HierarchicalSubject"]).toEqual([
+        "What|Ice",
+        "What|penguin",
+        "What|seal",
+      ]);
+      expect(whatOf(b)["XMP-lr:HierarchicalSubject"]).toEqual(["What|Ice", "What|penguin"]);
+      expect(zoneOf(a)).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 09:01:00",
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      });
+      expect(zoneOf(b)).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00",
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      });
+      expect(done.failed).toEqual([]);
+    });
+  });
+
+  test("an edit of two pictures after an edit of one keeps the first", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg", { "XMP-dc:Title": "Harbor" });
+    const b = await picture(d, "b.jpg", { "XMP-dc:Title": "Harbor" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a], add: ["what|seal"] },
+        { files: [a, b], set: { rating: "4" } },
+      ]);
+      expect(plan.plan.writes.map((w) => w.file).toSorted()).toEqual([a, b]);
+      await writeEdits(tool, plan);
+      expect(tagsOf(a, "-XMP-lr:HierarchicalSubject", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-lr:HierarchicalSubject": "What|seal",
+        "XMP-xmp:Rating": 4,
+      });
+      // The second picture takes the rating alone, never the first one's tag.
+      const got = tagsOf(b, "-XMP-lr:HierarchicalSubject", "-XMP-xmp:Rating");
+      expect(got["XMP-xmp:Rating"]).toBe(4);
+      expect(got).not.toHaveProperty("XMP-lr:HierarchicalSubject");
     });
   });
 
