@@ -6,43 +6,29 @@
 // and how it reports. The job containers go through the egress proxy, and a host it refuses
 // fails the run. Docker and act are stood in for; git runs for real in temp folders.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { get } from "node:http";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
-  ACTRC,
-  bindAddress,
-  blockProblems,
   eventsOf,
   EVENTS,
-  FULL_LIMIT_MS,
-  imagesOf,
-  LOGS,
   main,
-  networkFlags,
-  NO_DOCKER,
-  plan,
-  PLAN_LIMIT_MS,
-  prepare,
-  readActrc,
   readFixture,
-  REFUSED,
-  removeContainers,
-  RUN_LABEL,
-  refusalLine,
-  refusedHosts,
   type Result,
   type Run,
-  RUN_LIMIT_MS,
   shell,
-  stage,
   startProxy,
-  type StartProxy,
-  WORKFLOWS,
 } from "../../../../tasks/repo/lib/act";
-/** The status for a command stopped at its limit. */
-const TIMED_OUT = 124;
+
+const ACTRC = ".config/act/actrc";
+const LOGS = ".cache/act";
+const WORKFLOWS = ".github/workflows";
+/** Where the proxy logs each host it refused, in the logs folder. */
+const REFUSED = "egress-refused.log";
+/** How long a plan, a run of the changes job and the full run may take. */
+const [PLAN_LIMIT_MS, RUN_LIMIT_MS, FULL_LIMIT_MS] = [10 * 60_000, 20 * 60_000, 120 * 60_000];
+/** How the command starts the proxy: a test's stand-in for it. */
+type StartProxy = NonNullable<Parameters<typeof main>[4]>;
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { tempDir } from "@markurtz/testing/fs";
@@ -83,6 +69,15 @@ const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 
 /** Docker's bridge, here on the loopback, so a run's cache port can be taken for real. */
 const BRIDGE = { "docker network inspect bridge": { status: 0, stdout: "127.0.0.1\n" } };
+
+/** The status for a command stopped at its limit. */
+const TIMED_OUT = 124;
+
+/** Makes a folder a git repo, and gives the folder. */
+const inGit = (root: string): string => {
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  return root;
+};
 
 /** A Run that stands in for docker and act and runs git for real; records every call. */
 const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: string[] } => {
@@ -131,20 +126,36 @@ describe("shell", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("readActrc and imagesOf", { tags: ["sanity"] }, () => {
-  test("one flag per line, a value after the first space, comments and blanks skipped", () => {
-    const flags = readActrc("# c\n\n-P a=img:1\n--pull=false\n-P b=img:1\n-P c=reg/x@sha256:0\n");
-    expect(flags).toEqual([
-      "-P",
-      "a=img:1",
-      "--pull=false",
-      "-P",
-      "b=img:1",
-      "-P",
-      "c=reg/x@sha256:0",
+/** The act calls a fake saw. */
+const actsOf = (run: { calls: string[] }): string[] =>
+  run.calls.filter((call) => call.startsWith("act "));
+
+/** A changes job's output with the stage lists the repo's fixture wants. */
+const STAGES = {
+  "act workflow_call": {
+    status: 0,
+    stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
+  },
+};
+
+describe("the actrc's flags", { tags: ["sanity"] }, () => {
+  test("one flag per line, a value after the first space, comments and blanks skipped", async () => {
+    captureConsole();
+    const root = repo();
+    writeFileSync(
+      join(root, ACTRC),
+      "# c\n\n-P a=img:1\n--pull=false\n-P b=img:1\n-P c=reg/x@sha256:0\n-P\n",
+    );
+    const run = fake(STAGES);
+    expect(await main([], root, run, {}, start)).toBe(0);
+    expect(actsOf(run)[0]).toContain(
+      " -P a=img:1 --pull=false -P b=img:1 -P c=reg/x@sha256:0 -P --cache-server-path ",
+    );
+    // Each image the flags name is looked for once.
+    expect(run.calls.filter((call) => call.startsWith("docker image inspect"))).toEqual([
+      "docker image inspect img:1",
+      "docker image inspect reg/x@sha256:0",
     ]);
-    expect(imagesOf(flags)).toEqual(["img:1", "reg/x@sha256:0"]);
-    expect(imagesOf(["-P"])).toEqual([]);
   });
 });
 
@@ -172,77 +183,137 @@ describe("readFixture and eventsOf", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("plan", { tags: ["sanity"] }, () => {
-  const fixtures = [
-    readFixture("pull_request.src.json", event({ blocks: BLOCKS })),
-    readFixture("push.json", event()),
-    readFixture("workflow_dispatch.json", event()),
-  ];
-  const workflows = [
-    { file: `${WORKFLOWS}/pr.yml`, text: "on: [pull_request, workflow_dispatch]\n" },
-  ];
+/** Runs the repo's jobs with a fake, and gives each job's name and act's arguments before the shared flags. */
+const planned = async (root: string, args: string[] = []): Promise<[string, string][]> => {
+  const printed = captureConsole();
+  const run = fake(STAGES);
+  await main(args, root, run, {}, start);
+  const names = printed.log
+    .filter((line) => line.startsWith("… "))
+    .map((line) => line.slice(2, line.indexOf(" (log: ")));
+  return actsOf(run).map((call, i) => [names[i] ?? "", call.slice(4, call.indexOf(" -e "))]);
+};
 
-  test("plans each workflow on its events' fixtures, then runs the changes job per stage list", () => {
-    expect(plan(workflows, fixtures, false).map((job) => [job.name, job.args.join(" ")])).toEqual([
+describe("the plan", { tags: ["sanity"] }, () => {
+  test("plans each workflow on its events' fixtures, then runs the changes job per stage list", async () => {
+    expect(await planned(repo())).toEqual([
       ["plan pr.yml on pull_request.src", `pull_request -n -W ${WORKFLOWS}/pr.yml`],
       ["plan pr.yml on workflow_dispatch", `workflow_dispatch -n -W ${WORKFLOWS}/pr.yml`],
       ["run ci.yml changes on pull_request.src", `workflow_call -W ${WORKFLOWS}/ci.yml -j changes`],
     ]);
   });
 
-  test("full adds every ci.yml stage, from the dispatch fixture", () => {
-    expect(
-      plan(workflows, fixtures, true)
-        .slice(3)
-        .map((job) => job.name),
-    ).toEqual(["run ci.yml, every stage at regression"]);
-    expect(plan([], fixtures.slice(0, 2), true)).toHaveLength(1);
+  test("full adds every ci.yml stage, from the dispatch fixture", async () => {
+    const root = repo();
+    expect((await planned(root, ["--full"])).slice(3)).toEqual([
+      [
+        "run ci.yml, every stage at regression",
+        `workflow_call -W ${WORKFLOWS}/ci.yml --input full=true --input level=regression`,
+      ],
+    ]);
+    // With no dispatch fixture there is nothing to start the full run from.
+    writeFileSync(join(root, EVENTS, "workflow_dispatch.json"), "not a fixture");
+    execFileSync("mv", ["workflow_dispatch.json", "workflow_dispatch.txt"], {
+      cwd: join(root, EVENTS),
+    });
+    expect((await planned(root, ["--full"])).map(([name]) => name)).toEqual([
+      "plan pr.yml on pull_request.src",
+      "run ci.yml changes on pull_request.src",
+    ]);
   });
 
-  test("gives plans, the changes runs and the full run their own time limits", () => {
-    expect(plan(workflows, fixtures, true).map((job) => job.limitMs)).toEqual([
-      PLAN_LIMIT_MS,
-      PLAN_LIMIT_MS,
-      RUN_LIMIT_MS,
-      FULL_LIMIT_MS,
+  test("gives plans, the changes runs and the full run their own time limits", async () => {
+    captureConsole();
+    const limits: (number | undefined)[] = [];
+    const base = fake(STAGES);
+    const run: Run = (cmd, args, opts = {}) => {
+      if (cmd === "act") limits.push(opts.limitMs);
+      return base(cmd, args, opts);
+    };
+    await main(["--full"], repo(), run, {}, start);
+    expect(limits).toEqual([PLAN_LIMIT_MS, PLAN_LIMIT_MS, RUN_LIMIT_MS, FULL_LIMIT_MS]);
+  });
+});
+
+describe("the stage lists a changes job prints", { tags: ["sanity"] }, () => {
+  test("each is compared with the fixture's", async () => {
+    const printed = captureConsole();
+    const wrong = fake({
+      "act workflow_call": {
+        status: 0,
+        stdout:
+          '[ci/changes]   ⚙  ::set-output:: quality=["repo"]\n[x] ::set-output:: test=["web"]\n',
+      },
+    });
+    expect(await main([], repo(), wrong, {}, start)).toBe(1);
+    expect(printed.log.filter((line) => /^ {4}\w+: printed/.test(line))).toEqual([
+      '    test: printed ["web"], want ["repo"]',
+    ]);
+    printed.log.length = 0;
+    expect(await main([], repo(), fake(), {}, start)).toBe(1);
+    expect(printed.log.filter((line) => /^ {4}\w+: printed/.test(line))).toEqual([
+      '    quality: printed nothing, want ["repo"]',
+      '    test: printed nothing, want ["repo"]',
     ]);
   });
 });
 
-describe("blockProblems", { tags: ["sanity"] }, () => {
-  test("compares each printed stage list with the fixture's", () => {
-    const log =
-      '[ci/changes]   ⚙  ::set-output:: quality=["repo"]\n[x] ::set-output:: test=["web"]\n';
-    expect(blockProblems(log, BLOCKS)).toEqual(['test: printed ["web"], want ["repo"]']);
-    expect(blockProblems("", { build: [] })).toEqual(["build: printed nothing, want []"]);
-  });
-});
+/** Runs git in a folder and gives what it prints. */
+const gitIn = (dir: string, ...args: string[]): string =>
+  execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 
-describe("stage and prepare", { tags: ["sanity"] }, () => {
-  test("copies the work tree to a new repo without cache-mode, then makes each fixture's change", () => {
-    const root = repo();
-    const dir = join(tempDir(), "repo");
-    stage(root, dir, shell);
-    expect(readFileSync(join(dir, WORKFLOWS, "pr.yml"), "utf8")).toBe(
-      "on: [pull_request, workflow_dispatch]\n\njobs: {}\n",
+/**
+ * A Run that looks at the repo copy each time act starts, before the run ends and the copy is
+ * removed: `look` gets the copy's folder and the event file act was given.
+ */
+const looking = (look: (dir: string, event: string) => void, base: Run = fake(STAGES)): Run => {
+  return (cmd, args, opts = {}) => {
+    if (cmd === "act") look(opts.cwd ?? "", args[args.indexOf("-e") + 1] ?? "");
+    return base(cmd, args, opts);
+  };
+};
+
+/** A Run that sends git to `base` and answers docker and act itself. */
+const gitOnly =
+  (base: Run): Run =>
+  (cmd, args, opts) =>
+    cmd === "git" ? base(cmd, args, opts) : { status: 0, stdout: "127.0.0.1\n" };
+
+describe("the repo copy", { tags: ["sanity"] }, () => {
+  test("is the work tree as a new repo without cache-mode, with each fixture's change made", async () => {
+    captureConsole();
+    const seen: Record<string, unknown>[] = [];
+    const run = looking((dir, file) =>
+      seen.push({
+        workflow: readFileSync(join(dir, WORKFLOWS, "pr.yml"), "utf8"),
+        source: existsSync(join(dir, "src/a.ts")),
+        changed: gitIn(dir, "diff", "--name-only", "act-base", "HEAD"),
+        event: JSON.parse(readFileSync(file, "utf8")) as unknown,
+        commits: {
+          ref: gitIn(dir, "rev-parse", "HEAD"),
+          before: gitIn(dir, "rev-parse", "act-base"),
+        },
+      }),
     );
-    expect(existsSync(join(dir, "src/a.ts"))).toBe(true);
-
-    const git = (...args: string[]): string =>
-      execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
-    const touched = readFixture("pull_request.src.json", event({ touch: ["src/a.ts"] }));
-    const file = prepare(dir, touched, shell);
-    expect(git("diff", "--name-only", "act-base", "HEAD")).toBe("src/a.ts");
-    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
-      ref: git("rev-parse", "HEAD"),
-      before: git("rev-parse", "act-base"),
-    });
-
-    prepare(dir, readFixture("push.json", event()), shell);
-    expect(git("rev-parse", "HEAD")).toBe(git("rev-parse", "act-base"));
+    expect(await main([], repo(), run, {}, start)).toBe(0);
+    const [touched, plain] = seen as {
+      workflow: string;
+      source: boolean;
+      changed: string;
+      event: object;
+      commits: { ref: string; before: string };
+    }[];
+    expect(touched?.workflow).toBe("on: [pull_request, workflow_dispatch]\n\njobs: {}\n");
+    expect(touched?.source).toBe(true);
+    expect(touched?.changed).toBe("src/a.ts");
+    expect(touched?.event).toMatchObject(touched?.commits ?? {});
+    // A fixture that touches nothing runs on the base itself.
+    expect(plain?.changed).toBe("");
+    expect(plain?.commits.ref).toBe(plain?.commits.before);
   });
 
-  test("the copy has its own git identity for every command that writes a reflog", () => {
+  test("has its own git identity for every command that writes a reflog", async () => {
+    captureConsole();
     // As on the CI runner: no identity in the environment or any config, so git would guess one
     // from the hostname, a lookup that stalls behind the egress firewall.
     withEnv({
@@ -253,42 +324,53 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_NOSYSTEM: "1",
     });
-    const dir = join(tempDir(), "repo");
-    stage(repo(), dir, shell);
-    prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/a.ts"] })), shell);
-    prepare(dir, readFixture("push.json", event()), shell);
-    const emails = execFileSync("git", ["reflog", "--format=%ge"], { cwd: dir, encoding: "utf8" });
-    expect(new Set(emails.trim().split("\n"))).toEqual(new Set(["act@localhost"]));
+    let emails = "";
+    const run = looking((dir) => {
+      emails = gitIn(dir, "reflog", "--format=%ge");
+    });
+    expect(await main([], repo(), run, {}, start)).toBe(0);
+    expect(new Set(emails.split("\n"))).toEqual(new Set(["act@localhost"]));
   });
 
-  test("a fixture that touches a missing file, or a git step that fails, stops with its name", () => {
-    const dir = join(tempDir(), "repo");
-    stage(repo(), dir, shell);
-    expect(() =>
-      prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/gone.ts"] })), shell),
-    ).toThrow("pull_request.src: touches src/gone.ts, which the repo no longer has");
+  test("a fixture that touches a missing file, or a git step that fails, stops with its name", async () => {
+    captureConsole();
+    const gone = repo();
+    writeFileSync(
+      join(gone, EVENTS, "pull_request.src.json"),
+      event({ touch: ["src/gone.ts"], blocks: BLOCKS }),
+    );
+    await expect(main([], gone, fake(), {}, start)).rejects.toThrow(
+      "pull_request.src: touches src/gone.ts, which the repo no longer has",
+    );
     // Listing the files is a git step too: with no list there is nothing to stage.
-    expect(() => stage(repo(), join(tempDir(), "repo"), unlisted)).toThrow(
+    await expect(main([], repo(), gitOnly(unlisted), {}, start)).rejects.toThrow(
       /^git ls-files -co --exclude-standard -z failed in .* \(exit 128\) fatal: no$/,
     );
-    const other = join(tempDir(), "repo");
-    expect(() => stage(repo(), other, refuse)).toThrow(
-      `git tag act-base failed in ${other} (exit 128) fatal: nope`,
+    await expect(main([], repo(), gitOnly(refuse), {}, start)).rejects.toThrow(
+      /^git tag act-base failed in .*repo \(exit 128\) fatal: nope$/,
     );
   });
 
-  test("a tree with no workflows still stages, and keeps the work tree's origin", () => {
-    const root = tempDir({ "a.txt": "a\n" });
+  test("a tree with no workflows still stages, and keeps the work tree's origin", async () => {
+    captureConsole();
+    const root = tempDir({
+      "a.txt": "a\n",
+      [ACTRC]: "--pull=false\n",
+      ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n",
+      [`${EVENTS}/push.json`]: event({ blocks: {} }),
+    });
+    mkdirSync(join(root, WORKFLOWS));
     execFileSync("git", ["init", "-q"], { cwd: root });
     execFileSync("git", ["remote", "add", "origin", "https://example.test/o/r.git"], { cwd: root });
-    const dir = join(tempDir(), "repo");
-    stage(root, dir, shell);
-    expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("a\n");
-    const origin = execFileSync("git", ["remote", "get-url", "origin"], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    expect(origin.trim()).toBe("https://example.test/o/r.git");
+    const seen: string[] = [];
+    const run = looking((dir) =>
+      seen.push(
+        readFileSync(join(dir, "a.txt"), "utf8"),
+        gitIn(dir, "remote", "get-url", "origin"),
+      ),
+    );
+    expect(await main([], root, run, {}, start)).toBe(0);
+    expect(seen).toEqual(["a\n", "https://example.test/o/r.git"]);
   });
 });
 
@@ -296,7 +378,9 @@ describe("main", { tags: ["sanity"] }, () => {
   test("fails at once without Docker", async () => {
     const printed = captureConsole();
     expect(await main([], repo(), fake({ "docker info": { status: 1, stdout: "" } }))).toBe(1);
-    expect(printed.error).toEqual([NO_DOCKER]);
+    expect(printed.error).toEqual([
+      "act needs a running Docker (OrbStack or Docker Desktop): start it and rerun",
+    ]);
   });
 
   test("pulls a missing image, and fails when it can't", async () => {
@@ -387,63 +471,18 @@ describe("main", { tags: ["sanity"] }, () => {
     const label = /--label (\S+)/.exec(
       base.calls.find((c) => c.startsWith("act workflow_call")) ?? "",
     )?.[1];
-    expect(label).toMatch(new RegExp(`^${RUN_LABEL}=[0-9a-f-]{36}$`));
+    expect(label).toMatch(/^com\.markurtz\.act-run=[0-9a-f-]{36}$/);
     expect(base.calls).toContain(`docker ps -aq --filter label=${label}`);
   });
-});
 
-describe("removeContainers", { tags: ["sanity"] }, () => {
-  test("removes the run's containers, by its label, and asks nothing more when there are none", () => {
-    const some = fake({ "docker ps": { status: 0, stdout: "a\nb\n" } });
-    removeContainers(some, {}, "run=1");
-    expect(some.calls).toEqual(["docker ps -aq --filter label=run=1", "docker rm -f a b"]);
-    const none = fake();
-    removeContainers(none, {}, "run=1");
-    expect(none.calls).toEqual(["docker ps -aq --filter label=run=1"]);
-  });
-});
-
-describe("networkFlags", { tags: ["sanity"] }, () => {
-  const flags = networkFlags(8123, 9456, "run=1", "172.17.0.1");
-  /** The `--env` values, by name. */
-  const env = Object.fromEntries(
-    flags.flatMap((flag, i) =>
-      flag === "--env" ? [(flags[i + 1] ?? "").split(/=(.*)/s).slice(0, 2)] : [],
-    ),
-  );
-
-  test("sends every proxy variable to the proxy on the host", () => {
-    for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"])
-      expect(env[name]).toBe("http://host.docker.internal:8123");
-  });
-
-  test("keeps local addresses and the host's own servers off the proxy", () => {
-    for (const name of ["NO_PROXY", "no_proxy"])
-      expect(env[name]).toBe("localhost,127.0.0.1,::1,host.docker.internal,.test");
-  });
-
-  test("names the host on Linux too, and serves act's cache where the containers reach it", () => {
-    expect(flags.join(" ")).toContain(
-      "--container-options --add-host=host.docker.internal:host-gateway --label run=1",
-    );
-    expect(flags.join(" ")).toContain(
-      "--cache-server-addr 172.17.0.1 --cache-server-port 9456 " +
-        "--cache-server-external-url http://host.docker.internal:9456",
-    );
-  });
-});
-
-describe("refusedHosts", { tags: ["sanity"] }, () => {
-  test("lists each host once, in order, less the unneeded ones", () => {
-    const log = "b.example.com\na.example.com\n\nb.example.com\nx.noise.net\n";
-    expect(refusedHosts(log, ["*.noise.net"])).toEqual(["b.example.com", "a.example.com"]);
-  });
-
-  test("says which line to add", () => {
-    expect(refusalLine("cdn.example.com")).toBe(
-      "✗ network: cdn.example.com was refused (not in .github/egress-hosts.txt). " +
-        "Add: cdn.example.com                 <why the job needs it>",
-    );
+  test("a stopped run with no containers left asks for nothing more", async () => {
+    captureConsole();
+    const base = fake();
+    const run: Run = (cmd, args, opts = {}) =>
+      cmd === "act" ? { status: 1, stdout: "", timedOut: true } : base(cmd, args, opts);
+    expect(await main([], repo(), run, {}, start)).toBe(1);
+    expect(base.calls.filter((call) => call.startsWith("docker ps -aq"))).toHaveLength(3);
+    expect(base.calls.filter((call) => call.startsWith("docker rm"))).toEqual([]);
   });
 });
 
@@ -487,59 +526,103 @@ describe("main and the proxy", { tags: ["sanity"] }, () => {
     const [planRun, changesRun] = acts;
     expect(planRun).toContain("-n");
     expect(planRun).not.toContain("--container-options");
-    expect(changesRun).toContain("HTTPS_PROXY=http://host.docker.internal:8123");
     expect(printed.log.at(-1)).toBe("act: 2 of 2 passed");
+    /** The `--env` values, by name. */
+    const env = Object.fromEntries(
+      (changesRun ?? []).flatMap((flag, i, flags) =>
+        flag === "--env" ? [(flags[i + 1] ?? "").split(/=(.*)/s).slice(0, 2)] : [],
+      ),
+    );
+    // Every proxy variable names the proxy on the host.
+    for (const name of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"])
+      expect(env[name]).toBe("http://host.docker.internal:8123");
+    // Local addresses and the host's own servers stay off the proxy.
+    for (const name of ["NO_PROXY", "no_proxy"])
+      expect(env[name]).toBe("localhost,127.0.0.1,::1,host.docker.internal,.test");
+    // The host is named on Linux too, and act's cache is served where the containers reach it.
+    const flags = (changesRun ?? []).join(" ");
+    expect(flags).toMatch(
+      /--container-options --add-host=host\.docker\.internal:host-gateway --label com\.markurtz\.act-run=\S+/,
+    );
+    expect(flags).toMatch(
+      /--cache-server-addr \S+ --cache-server-port (\d+) --cache-server-external-url http:\/\/host\.docker\.internal:\1/,
+    );
   });
 
   test("fails on a refused host, even when act passed, and names the line to add", async () => {
     const root = hostsRepo();
     const stops: string[] = [];
     const printed = captureConsole();
-    const run = refusing(root, ["cdn.example.com", "x.noise.net"], []);
-    expect(await main([], root, run, {}, stoppable(stops))).toBe(1);
+    const hosts = ["cdn.example.com", "a.example.com", "", "cdn.example.com", "x.noise.net"];
+    expect(await main([], root, refusing(root, hosts, []), {}, stoppable(stops))).toBe(1);
     expect(stops).toEqual(["stopped"]);
-    expect(printed.log).toContain("    the proxy refused cdn.example.com");
-    expect(printed.log).toContain(refusalLine("cdn.example.com"));
+    // Under each of the two jobs, then once at the end with the line to add: each host once, in
+    // order, less the unneeded ones.
+    expect(printed.log.filter((line) => line.includes("refused"))).toEqual([
+      "    the proxy refused cdn.example.com",
+      "    the proxy refused a.example.com",
+      "    the proxy refused cdn.example.com",
+      "    the proxy refused a.example.com",
+      "✗ network: cdn.example.com was refused (not in .github/egress-hosts.txt). " +
+        "Add: cdn.example.com                 <why the job needs it>",
+      "✗ network: a.example.com was refused (not in .github/egress-hosts.txt). " +
+        "Add: a.example.com                   <why the job needs it>",
+    ]);
     expect(printed.log.join("\n")).not.toContain("noise.net");
   });
 });
 
-describe("startProxy", { tags: ["sanity"] }, () => {
-  test("starts the real proxy, which refuses and logs an unlisted host until it is stopped", async () => {
-    const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
-    const { port, stop } = await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
-    onTestFinished(stop);
-    const status = await new Promise((done, fail) => {
-      get({ host: "127.0.0.1", port, path: "http://cdn.example.com/" }, (reply) => {
-        reply.resume();
-        done(reply.statusCode);
-      }).on("error", fail);
-    });
-    expect(status).toBe(403);
-    expect(readFileSync(join(dir, "log"), "utf8")).toBe("cdn.example.com\n");
+/** Asks for a page through the proxy a container run was given, from a process of its own. */
+const through = (args: readonly string[], url: string): string => {
+  const port = /HTTPS_PROXY=http:\/\/host\.docker\.internal:(\d+)/.exec(args.join(" "))?.[1];
+  const script =
+    "require('node:http').get({ host: '127.0.0.1', port: process.argv[1], path: process.argv[2] }," +
+    " (reply) => { reply.resume(); console.log(reply.statusCode); });";
+  return execFileSync(process.execPath, ["-e", script, port ?? "", url], {
+    encoding: "utf8",
+  }).trim();
+};
+
+describe("the real proxy", { tags: ["sanity"] }, () => {
+  test("refuses and logs an unlisted host, which fails the run, and stops with it", async () => {
+    const printed = captureConsole();
+    const root = inGit(hostsRepo());
+    const answers: string[] = [];
+    const base = fake();
+    const run: Run = (cmd, args, opts = {}) => {
+      if (cmd === "act" && !args.includes("-n"))
+        answers.push(through(args, "http://cdn.example.com/"));
+      return base(cmd, args, opts);
+    };
+    expect(await main([], root, run, {})).toBe(1);
+    expect(answers).toEqual(["403"]);
+    expect(readFileSync(join(root, LOGS, REFUSED), "utf8")).toBe("cdn.example.com\n");
+    expect(printed.log).toContain("    the proxy refused cdn.example.com");
+    // A proxy stopped at the run's end is not named as one that died.
+    await new Promise((done) => setTimeout(done, 200));
+    expect(printed.error).toEqual([]);
   });
 
-  test("fails when the proxy exits before it listens", async () => {
-    // No log path, so the proxy prints its usage and exits.
-    await expect(startProxy("hosts", "", "127.0.0.1")).rejects.toThrow("egress proxy exited 2");
+  test("a proxy that exits before it listens stops the run", async () => {
+    captureConsole();
+    // An address this machine doesn't have: the proxy can't listen there.
+    await expect(
+      main([], inGit(hostsRepo()), fake(), { ACT_BIND_ADDRESS: "203.0.113.1" }),
+    ).rejects.toThrow(/^egress proxy exited \d+ before it listened$/);
   });
 
-  test("a proxy that dies under a run is named; one stopped at the run's end is not", async () => {
+  test("a proxy that dies under a run is named", async () => {
+    // Started by itself: the command's jobs run one after another without a pause in which the
+    // proxy's end could be heard, where a real run waits minutes on act.
     const printed = captureConsole();
     const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
     await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
-    const pid = Number(
-      execFileSync("pgrep", ["-n", "-f", `egress-proxy.ts ${join(dir, "hosts")}`], {
-        encoding: "utf8",
-      }).trim(),
-    );
-    process.kill(pid);
+    const pid = execFileSync("pgrep", ["-n", "-f", `egress-proxy.ts ${join(dir, "hosts")}`], {
+      encoding: "utf8",
+    });
+    process.kill(Number(pid.trim()));
     await vi.waitFor(() => expect(printed.error).toHaveLength(1));
     expect(printed.error[0]).toMatch(/^The egress proxy stopped \(exit .*\) while act was running/);
-    const stopped = await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
-    stopped.stop();
-    await new Promise((done) => setTimeout(done, 200));
-    expect(printed.error).toHaveLength(1);
   });
 });
 
@@ -547,40 +630,67 @@ describe("startProxy", { tags: ["sanity"] }, () => {
 const bridge = (stdout: string, status = 0): Run =>
   fake({ "docker network inspect bridge": { status, stdout } });
 
-describe("bindAddress", { tags: ["sanity"] }, () => {
-  test("the loopback on macOS, the bridge's gateway on Linux, and the one named by hand", () => {
-    expect(bindAddress(bridge("172.17.0.1\n"), {}, "darwin")).toBe("127.0.0.1");
-    expect(bindAddress(bridge("172.17.0.1\n"), {}, "linux")).toBe("172.17.0.1");
-    expect(bindAddress(bridge("172.17.0.1\n"), { ACT_BIND_ADDRESS: "10.0.0.2" }, "linux")).toBe(
+/** Runs the rest of a test as on this platform. */
+const onPlatform = (platform: NodeJS.Platform): void => {
+  const real = process.platform;
+  Object.defineProperty(process, "platform", { value: platform });
+  onTestFinished(() => void Object.defineProperty(process, "platform", { value: real }));
+};
+
+/** A repo whose jobs are plans only, so no cache port is taken on the address. */
+const plansOnly = (): string =>
+  inGit(
+    tempDir({
+      [ACTRC]: "--pull=false\n",
+      ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n",
+      [`${WORKFLOWS}/ci.yml`]: "on: workflow_dispatch\njobs: {}\n",
+      [`${EVENTS}/workflow_dispatch.json`]: "{}",
+    }),
+  );
+
+/** The address a run gives the proxy to listen on. */
+const addressOf = async (run: Run, env: NodeJS.ProcessEnv = {}): Promise<string[]> => {
+  const seen: string[] = [];
+  const recording: StartProxy = async (_hosts, _log, address) => {
+    seen.push(address);
+    return { port: 1, stop: () => {} };
+  };
+  await main([], plansOnly(), run, env, recording);
+  return seen;
+};
+
+describe("the address the proxy and the cache listen on", { tags: ["sanity"] }, () => {
+  test("the loopback on macOS, the bridge's gateway on Linux, and the one named by hand", async () => {
+    captureConsole();
+    onPlatform("darwin");
+    expect(await addressOf(bridge("172.17.0.1\n"))).toEqual(["127.0.0.1"]);
+    onPlatform("linux");
+    expect(await addressOf(bridge("172.17.0.1\n"))).toEqual(["172.17.0.1"]);
+    expect(await addressOf(bridge("172.17.0.1\n"), { ACT_BIND_ADDRESS: "10.0.0.2" })).toEqual([
       "10.0.0.2",
-    );
+    ]);
   });
 
-  test("where the bridge can't be read it listens on every interface, and says so", () => {
+  test("where the bridge can't be read it listens on every interface, and says so", async () => {
     const printed = captureConsole();
-    expect(bindAddress(bridge("", 1), {}, "linux")).toBe("0.0.0.0");
-    expect(bindAddress(bridge("<no value>\n"), {}, "linux")).toBe("0.0.0.0");
+    onPlatform("linux");
+    expect(await addressOf(bridge("", 1))).toEqual(["0.0.0.0"]);
+    expect(await addressOf(bridge("<no value>\n"))).toEqual(["0.0.0.0"]);
     expect(printed.log[0]).toContain("set ACT_BIND_ADDRESS to name one");
   });
 
   test("a run passes the address to the proxy, the cache port and act's flags", async () => {
     captureConsole();
+    onPlatform("linux");
     const seen: string[] = [];
     const recording: StartProxy = async (_hosts, _log, address) => {
       seen.push(address);
       return { port: 1, stop: () => {} };
     };
-    const run = fake({
-      "act workflow_call": {
-        status: 0,
-        stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
-      },
-    });
+    const run = fake(STAGES);
     expect(await main(["--full"], repo(), run, {}, recording)).toBe(0);
     const address = "127.0.0.1";
     expect(seen).toEqual([address]);
-    expect(run.calls.filter((call) => call.startsWith("act ")).join(" ")).toContain(
-      `--cache-server-addr ${address}`,
-    );
+    expect(actsOf(run).join(" ")).toContain(`--cache-server-addr ${address}`);
   });
 });

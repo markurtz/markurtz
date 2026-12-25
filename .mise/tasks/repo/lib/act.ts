@@ -58,15 +58,15 @@ import { unneededHosts } from "./egress-proxy.ts";
 import { MARK } from "./time-limit.ts";
 
 /** act's flags, one per line. */
-export const ACTRC = ".config/act/actrc";
+const ACTRC = ".config/act/actrc";
 /** The recorded events, `<event>[.<case>].json`. */
 export const EVENTS = ".github/tests/fixtures/events";
 /** Where each run's output goes. */
-export const LOGS = ".cache/act";
+const LOGS = ".cache/act";
 /** The repo's own store for act's cache server, apart from any other act use on the machine. */
-export const CACHES = ".cache/act-caches";
+const CACHES = ".cache/act-caches";
 /** The workflows act plans. */
-export const WORKFLOWS = ".github/workflows";
+const WORKFLOWS = ".github/workflows";
 /** The events no fixture can start: a called workflow runs only from its caller. */
 const CALLED = "workflow_call";
 /** The fixture whose event deploy.yml and the full ci.yml run start from. */
@@ -85,11 +85,10 @@ const GIT_CONFIG = { "user.name": "act", "user.email": "act@localhost", "commit.
 /** A stage list as the changes job prints it. */
 const OUTPUT = /::set-output:: (\w+)=(\[.*\])\s*$/gm;
 /** What `docker info` needs, said once when it fails. */
-export const NO_DOCKER =
-  "act needs a running Docker (OrbStack or Docker Desktop): start it and rerun";
+const NO_DOCKER = "act needs a running Docker (OrbStack or Docker Desktop): start it and rerun";
 
 /** The proxy's log of refused hosts, in LOGS. */
-export const REFUSED = "egress-refused.log";
+const REFUSED = "egress-refused.log";
 /** The proxy, run with node. */
 const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
 /** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
@@ -148,7 +147,7 @@ export const shell: Run = (cmd, args, opts = {}) => {
 };
 
 /** act's flags from an .actrc: a line is one flag, or a flag, a space and its value. */
-export const readActrc = (text: string): string[] =>
+const readActrc = (text: string): string[] =>
   text
     .split("\n")
     .map((line) => line.trim())
@@ -159,7 +158,7 @@ export const readActrc = (text: string): string[] =>
     });
 
 /** The images the `-P label=image` flags run jobs in. */
-export const imagesOf = (flags: readonly string[]): string[] => [
+const imagesOf = (flags: readonly string[]): string[] => [
   ...new Set(
     flags.flatMap((flag, i) => {
       const image = flag === "-P" ? flags[i + 1]?.split("=").slice(1).join("=") : undefined;
@@ -171,7 +170,7 @@ export const imagesOf = (flags: readonly string[]): string[] => [
 /** The proxy act's containers go through: its port, and how to stop it. */
 type Proxy = { readonly port: number; readonly stop: () => void };
 /** Starts the proxy on `address` with the host list `hosts`, logging refused hosts to `log`. */
-export type StartProxy = (hosts: string, log: string, address: string) => Promise<Proxy>;
+type StartProxy = (hosts: string, log: string, address: string) => Promise<Proxy>;
 
 /** The variable that names the address by hand, where the one found doesn't suit a machine. */
 const BIND_VAR = "ACT_BIND_ADDRESS";
@@ -185,7 +184,7 @@ const EVERY_INTERFACE = "0.0.0.0";
  * gateway, the host's own address on Docker's network. Where that can't be read it listens on
  * every interface, as it always did, and says so.
  */
-export const bindAddress = (
+const bindAddress = (
   run: Run,
   env: NodeJS.ProcessEnv = process.env,
   platform: string = process.platform,
@@ -256,7 +255,7 @@ const freePort = (address: string): Promise<number> =>
  * cache on `cachePort` at `address`, which the containers reach without it. Plans start no
  * container, so they get none.
  */
-export const networkFlags = (
+const networkFlags = (
   port: number,
   cachePort: number,
   label: string,
@@ -290,7 +289,7 @@ export const networkFlags = (
 };
 
 /** The hosts in a proxy log, once each in first-seen order, less the `unneeded` patterns. */
-export const refusedHosts = (log: string, unneeded: readonly string[]): string[] => [
+const refusedHosts = (log: string, unneeded: readonly string[]): string[] => [
   ...new Set(
     log
       .split("\n")
@@ -300,7 +299,7 @@ export const refusedHosts = (log: string, unneeded: readonly string[]): string[]
 ];
 
 /** What to say about a refused host. */
-export const refusalLine = (host: string): string =>
+const refusalLine = (host: string): string =>
   `✗ network: ${host} was refused (not in ${HOSTS_FILE}). Add: ${lineFor(host)}`;
 
 /** A recorded event and what act does with it. */
@@ -343,7 +342,7 @@ export const eventsOf = (text: string): string[] =>
   Object.keys(eventSettings(text)).filter((name) => name !== CALLED);
 
 /** One act run: its label, the fixture it starts from, and act's arguments before the shared flags. */
-export type Job = {
+type Job = {
   readonly name: string;
   readonly fixture: Fixture;
   readonly args: readonly string[];
@@ -353,14 +352,14 @@ export type Job = {
 };
 
 /** How long a plan may take: it fetches the actions it hasn't seen yet. */
-export const PLAN_LIMIT_MS = 10 * 60_000;
+const PLAN_LIMIT_MS = 10 * 60_000;
 /** How long a run of the changes job may take. */
-export const RUN_LIMIT_MS = 20 * 60_000;
+const RUN_LIMIT_MS = 20 * 60_000;
 /** How long the full run of every ci.yml stage may take. */
-export const FULL_LIMIT_MS = 120 * 60_000;
+const FULL_LIMIT_MS = 120 * 60_000;
 
 /** Every act run, in order: the plans, the changes jobs, then with `full` the long runs. */
-export const plan = (
+const plan = (
   workflows: readonly { readonly file: string; readonly text: string }[],
   fixtures: readonly Fixture[],
   full: boolean,
@@ -399,7 +398,7 @@ export const plan = (
 };
 
 /** How the stage lists in a changes job's output differ from the fixture's. */
-export const blockProblems = (log: string, blocks: NonNullable<Fixture["blocks"]>): string[] => {
+const blockProblems = (log: string, blocks: NonNullable<Fixture["blocks"]>): string[] => {
   const printed = new Map([...log.matchAll(OUTPUT)].map((m) => [m[1], m[2]]));
   return Object.entries(blocks).flatMap(([stage, want]) => {
     const got = printed.get(stage);
@@ -420,7 +419,7 @@ const git = (run: Run, dir: string, args: readonly string[]): string => {
 };
 
 /** Copies the work tree's files (tracked, and untracked but not ignored) to `dir` as a new repo. */
-export const stage = (root: string, dir: string, run: Run): void => {
+const stage = (root: string, dir: string, run: Run): void => {
   // A failure here stops the run: an empty list would stage an empty repo and plan nothing.
   const files = git(run, root, ["ls-files", "-co", "--exclude-standard", "-z"])
     .split("\0")
@@ -445,7 +444,7 @@ export const stage = (root: string, dir: string, run: Run): void => {
 };
 
 /** Resets the copy to its base, makes the fixture's change, and writes its event file. */
-export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
+const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   git(run, dir, ["reset", "-q", "--hard", BASE_TAG]);
   // A fixture that names a file the repo no longer has would otherwise test an empty change.
   for (const file of fixture.touch) {
@@ -465,10 +464,10 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
 };
 
 /** The label act.ts puts on a run's containers, with a value unique to the run. */
-export const RUN_LABEL = "com.markurtz.act-run";
+const RUN_LABEL = "com.markurtz.act-run";
 
 /** Removes the containers carrying `label`, running or stopped: one run's, and no other's. */
-export const removeContainers = (run: Run, env: NodeJS.ProcessEnv, label: string): void => {
+const removeContainers = (run: Run, env: NodeJS.ProcessEnv, label: string): void => {
   const ids = run("docker", ["ps", "-aq", "--filter", `label=${label}`], { env })
     .stdout.split("\n")
     .filter(Boolean);
