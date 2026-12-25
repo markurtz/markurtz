@@ -80,6 +80,13 @@ export interface CookRecipe {
   readonly steps: readonly CookStep[];
 }
 
+/** An ingredient's name as a weight table is read: any case, no spaces around it. */
+const plain = (name: string): string => name.trim().toLowerCase();
+
+/** A weight table by plain name, so "Flour" in a step finds a weight saved as "flour". */
+const byPlain = (table: Readonly<Record<string, number>>): Map<string, number> =>
+  new Map(Object.entries(table).map(([name, grams]) => [plain(name), grams]));
+
 /**
  * The dock's copy of a recipe.
  *
@@ -88,12 +95,14 @@ export interface CookRecipe {
 export const cookRecipe = (r: Recipe, shared: Readonly<Record<string, number>>): CookRecipe => {
   const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
   const names = [...r.ingredients.map((i) => i.name), ...swaps.flat().map((sw) => sw.use)];
+  const own = byPlain(r.weights);
+  const all = byPlain(shared);
   return {
     slug: r.slug,
     title: r.title,
     weights: Object.fromEntries(
       names.flatMap((n) => {
-        const g = r.weights[n] ?? shared[n];
+        const g = own.get(plain(n)) ?? all.get(plain(n));
         return g ? [[n, g]] : [];
       }),
     ),

@@ -3,7 +3,7 @@
 
 // The middleware: every page's footer license line names what the page holds; anything that
 // isn't a page goes through untouched.
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 
 vi.mock("astro:middleware", () => ({ defineMiddleware: <T>(fn: T): T => fn }));
 
@@ -14,17 +14,18 @@ type Handler = (ctx: unknown, next: (to?: string) => Promise<Response>) => Promi
 /** Where the page was drawn from, when the middleware drew it from another route. */
 let drawnFrom: string | undefined;
 let locals: App.Locals;
-const run = (res: Response, path = "/"): Promise<Response> => {
-  drawnFrom = undefined;
-  locals = {} as App.Locals;
-  return (onRequest as unknown as Handler)(
-    { url: new URL(path, "http://localhost/"), locals },
-    async (to) => {
+/** Runs a page through a copy of the middleware. */
+const runWith =
+  (handler: unknown) =>
+  (res: Response, path = "/"): Promise<Response> => {
+    drawnFrom = undefined;
+    locals = {} as App.Locals;
+    return (handler as Handler)({ url: new URL(path, "http://localhost/"), locals }, async (to) => {
       drawnFrom = to;
       return res;
-    },
-  );
-};
+    });
+  };
+const run = runWith(onRequest);
 
 const PAGE =
   '<html><head></head><body><main><img src="https://i.ytimg.com/vi/a/hqdefault.jpg"></main>' +
@@ -48,24 +49,44 @@ describe("middleware", { tags: ["sanity"] }, () => {
     expect(await run(bare)).toBe(bare);
   });
 
+  test("a build draws every page as it is, whatever problem is held for it", async () => {
+    setIssues("a test", new Map([["/lab/projects/a", new ContentError("src/content/", ["a"])]]));
+    try {
+      await run(new Response(PAGE, { status: 200 }), "/lab/projects/a/");
+      expect(drawnFrom).toBeUndefined();
+      expect(locals.contentProblem).toBeUndefined();
+    } finally {
+      setIssues("a test", new Map());
+    }
+  });
+
   test("on the dev server, a page whose content has a problem is drawn as its problem page", async () => {
+    vi.stubEnv("MODE", "development");
+    vi.resetModules();
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+    const dev = await import("../../src/middleware");
+    const { setIssues: hold } = await import("../../src/lib/content/dev-issues");
+    const runDev = runWith(dev.onRequest);
     const problem = new ContentError("src/content/lab/projects/", ["a: gear: <x>"]);
-    setIssues("a test", new Map([["/lab/projects/a", problem]]));
+    hold("a test", new Map([["/lab/projects/a", problem]]));
     try {
       const drawn = new Response(PAGE, {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
       });
-      const res = await run(drawn, "/lab/projects/a/");
+      const res = await runDev(drawn, "/lab/projects/a/");
       // At its own address, through the dev server like any page, holding its problem.
       expect(drawnFrom).toBe("/content-problem/");
       expect(locals.contentProblem).toBe(problem);
       expect(res.status).toBe(500);
-      await run(new Response(PAGE, { status: 200 }), "/lab/projects/b/");
+      await runDev(new Response(PAGE, { status: 200 }), "/lab/projects/b/");
       expect(drawnFrom).toBeUndefined();
       expect(locals.contentProblem).toBeUndefined();
     } finally {
-      setIssues("a test", new Map());
+      hold("a test", new Map());
     }
   });
 });

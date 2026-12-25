@@ -17,6 +17,8 @@ import { fill } from "../../../../lib/cards";
 import { itemShare, photoChips } from "../../../../lib/details";
 import { content, pageLayout, type Work } from "../../../../lib/content";
 import { dims, hdrSrc, pageContext, unmark } from "../../../../lib/html";
+import { pageItems, type PageItem } from "../../../../lib/page-items";
+import { photoTags, type PhotoTag } from "../../../../lib/tags";
 import {
   itemAlt,
   itemLinks,
@@ -29,15 +31,25 @@ import {
   type Which,
 } from "../../../../lib/studio";
 
-export const getStaticPaths = (() =>
-  content.studio.flatMap((s) =>
-    studioItemsOf(s).map((which) => ({
+export const getStaticPaths = (() => {
+  // Every photo's tags, and each album's items, are worked out once for all the pages they serve.
+  const tags = photoTags();
+  return content.studio.flatMap((s) => {
+    const page = workPath(s).replace(/\/$/, "");
+    const items = pageItems(page, content.records.get(page));
+    return studioItemsOf(s).map((which) => ({
       params: { slug: s.slug, which: itemSlug(s, which) },
-      props: { s, which },
-    })),
-  )) satisfies GetStaticPaths;
+      props: { s, which, tags, items },
+    }));
+  });
+}) satisfies GetStaticPaths;
 
-const { s, which } = Astro.props as { s: Work; which: Which };
+const { s, which, tags, items } = Astro.props as {
+  s: Work;
+  which: Which;
+  tags: readonly PhotoTag[];
+  items: readonly PageItem[];
+};
 const ctx = pageContext(itemPath(s, which));
 Astro.locals.ctx = ctx;
 const t = useTranslations();
@@ -67,7 +79,7 @@ const workHref = ctx.href(workPath(s));
 const fileKey = film?.key ?? key;
 const page = workPath(s).replace(/\/$/, "");
 const about = fileKey?.startsWith(`${page}/`)
-  ? aboutOf(page, Number(fileKey.slice(page.length + 1)), pageLayout(page))
+  ? aboutOf(page, Number(fileKey.slice(page.length + 1)), pageLayout(page), items)
   : undefined;
 ---
 
@@ -77,7 +89,7 @@ const about = fileKey?.startsWith(`${page}/`)
       up={[s.title, workPath(s)]}
       title={name}
       mode="plain"
-      chips={photoChips(ctx, s, key, record)}
+      chips={photoChips(ctx, s, key, record, tags)}
       chipsLabel={t("item.factsLabel")}
       share={itemShare(link, shareTitle, name, {
         film: Boolean(film),

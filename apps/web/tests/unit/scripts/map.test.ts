@@ -4,7 +4,7 @@
 // Studio's map in the browser: pins too close to tell apart share one, which zooms in when
 // tapped or pressed; Zoom back out returns; the pins take one Tab stop and the arrows move between them.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { initMaps } from "../../../src/scripts/map";
+import { initMaps, MAP_REDRAW, teardownMap } from "../../../src/scripts/map";
 import { resetStrings } from "../../../src/scripts/strings";
 import { addClientStrings } from "../../helpers/page";
 
@@ -165,6 +165,48 @@ describe("the map", { tags: ["sanity"] }, () => {
     seen?.();
     expect(disconnect).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
+  });
+
+  test("a map torn down stops its zoom, its size watcher and its page listener", () => {
+    const disconnect = vi.fn<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(): void {}
+        disconnect = disconnect;
+      },
+    );
+    reduce = false;
+    const cancel = vi.fn<(id: number) => void>();
+    vi.stubGlobal("requestAnimationFrame", () => 7);
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(700, 100, "a")}${pin(700, 115, "b")}</g></svg></figure>`;
+    initMaps();
+    const fig = document.querySelector("figure") as HTMLElement;
+    document.querySelector(".smap-group")?.dispatchEvent(new MouseEvent("click"));
+    cancel.mockClear();
+    teardownMap(fig);
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(disconnect).toHaveBeenCalledOnce();
+    // A figure that was never wired has nothing to stop.
+    expect(() => teardownMap(document.createElement("figure"))).not.toThrow();
+    vi.unstubAllGlobals();
+  });
+
+  test("a pin the page's filters turned off joins no group and is no keyboard stop", () => {
+    document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(700, 100, "a")}${pin(700, 101, "b")}${pin(100, 100, "c")}</g></svg></figure>`;
+    initMaps();
+    expect(document.querySelectorAll(".smap-group")).toHaveLength(1);
+    const [a, b, c] = [...document.querySelectorAll<SVGElement>(".smap-pin:not(.smap-group)")];
+    b?.classList.add("is-off");
+    document.querySelector("figure")?.dispatchEvent(new Event(MAP_REDRAW));
+    // The pin left on stands alone again, and the keyboard steps over the one turned off.
+    expect(document.querySelectorAll(".smap-group")).toHaveLength(0);
+    expect(a?.hasAttribute("display")).toBe(false);
+    expect([a, c].map((p) => p?.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+    a?.focus();
+    a?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement).toBe(c);
   });
 
   test("a tall cluster zooms to its height", () => {

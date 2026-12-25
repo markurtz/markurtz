@@ -5,6 +5,7 @@
 // film downloads as it is; and where the menu goes beside its button.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { menuAt } from "../../../../src/scripts/clients/download";
+import { VIEWER_STEP } from "../../../../src/scripts/dom";
 import { BASE, fakeWorker, GALLERY, openPortal, q } from "../../../helpers/portal";
 
 /** The menu's choices that show: each one's words, address and file name. */
@@ -40,6 +41,14 @@ afterEach(() => {
 
 /** The download choice that has focus. */
 const on = (): string | null | undefined => document.activeElement?.getAttribute("data-dl");
+
+/** What the browser tells the menu as it opens or closes. */
+const says = (state: "open" | "closed"): void => {
+  const menu = q("[data-dl-menu]");
+  menu.dispatchEvent(Object.assign(new Event("beforetoggle"), { newState: state }));
+  if (state === "closed")
+    menu.dispatchEvent(Object.assign(new Event("toggle"), { newState: state }));
+};
 
 describe("a photo's download menu", { tags: ["sanity"] }, () => {
   test("offers its small and full-size JPEGs, and its print file only when it has one", async () => {
@@ -126,6 +135,73 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     // Escape, or a press elsewhere, closes the popover; the browser says so with a toggle event.
     menu.dispatchEvent(Object.assign(new Event("toggle"), { newState: "closed" }));
     expect(document.activeElement).toBe(button);
+  });
+
+  test("a press on the open menu's own button closes it, and never opens it again", async () => {
+    await openPortal(fakeWorker());
+    const button = q('[data-photo-dl][data-photo="p1"]');
+    button.click();
+    says("open");
+    // By pointer: the browser closes the menu on the press, before the click comes.
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    says("closed");
+    button.click();
+    expect(shown).toEqual(["show"]);
+    // The next press opens it as ever.
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    button.click();
+    says("open");
+    expect(shown).toEqual(["show", "show"]);
+    // By keyboard, with no press for the browser to close it on, the button closes it.
+    button.click();
+    expect(shown).toEqual(["show", "show", "hide"]);
+    says("closed");
+  });
+
+  test("open for one photo, another photo's button moves it there", async () => {
+    await openPortal(fakeWorker());
+    q('[data-photo-dl][data-photo="p1"]').click();
+    says("open");
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(shown).toEqual(["show", "hide", "show"]);
+    expect(choices()[0]?.[2]).toContain("/photo/p2/");
+    says("closed");
+  });
+
+  test("the viewer's next photo closes the menu open for the last one", async () => {
+    await openPortal(fakeWorker());
+    q('[data-photo-dl][data-photo="p1"]').click();
+    document.dispatchEvent(new Event(VIEWER_STEP));
+    // Not open yet, as far as the browser has said: nothing to close.
+    expect(shown).toEqual(["show"]);
+    says("open");
+    document.dispatchEvent(new Event(VIEWER_STEP));
+    expect(shown).toEqual(["show", "hide"]);
+    says("closed");
+  });
+
+  test("a set's choice leads nowhere, so a new-tab or middle press on it does nothing", async () => {
+    const { assign } = await openPortal(fakeWorker());
+    q("[data-download-view]").click();
+    const share = q('[data-dl-menu] a[data-dl="share"]');
+    const modified = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    share.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(true);
+    const middle = new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
+    share.dispatchEvent(middle);
+    expect(middle.defaultPrevented).toBe(true);
+    expect(shown).toEqual(["show"]);
+    expect(assign).not.toHaveBeenCalled();
+    // One photo's choices are real links: the middle button is the browser's own there.
+    says("closed");
+    q('[data-photo-dl][data-photo="p1"]').click();
+    const own = new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
+    q('[data-dl-menu] a[data-dl="share"]').dispatchEvent(own);
+    expect(own.defaultPrevented).toBe(false);
+    // A press on the menu's own words, off its choices, is left alone too.
+    const off = new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
+    q("[data-dl-menu]").dispatchEvent(off);
+    expect(off.defaultPrevented).toBe(false);
   });
 
   test("a close that put the keyboard somewhere else on the page leaves it there", async () => {

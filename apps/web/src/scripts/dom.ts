@@ -95,6 +95,13 @@ export const closeOnBackdrop = (dlg: HTMLDialogElement): void => {
   });
 };
 
+/** The event the photo viewer sends the document as it moves to another photo. */
+export const VIEWER_STEP = "pv:step";
+
+/** Whether what the keyboard was on has gone or is hidden. */
+export const focusLost = (): boolean =>
+  document.activeElement === document.body || Boolean(document.activeElement?.closest("[hidden]"));
+
 /** True when the visitor asked for less motion. */
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 

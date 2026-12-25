@@ -28,6 +28,15 @@ const at = (el: SVGElement): [number, number] => [Number(el.dataset["x"]), Numbe
 const place = (el: SVGElement, x: number, y: number, k: number): void =>
   el.setAttribute("transform", `translate(${x} ${y}) scale(${k})`);
 
+/** The event a page sends a map's figure after it turns pins off or on, to have them grouped again. */
+export const MAP_REDRAW = "smap:redraw";
+
+/** Whether a pin is one the page's filters have turned off. */
+const off = (pin: Element): boolean => pin.classList.contains("is-off");
+
+/** What stops each wired map's listeners, by its figure. */
+const STOPS = new WeakMap<HTMLElement, AbortController>();
+
 /** Wires one map. */
 const initOne = (fig: HTMLElement): void => {
   const svg = $<SVGSVGElement>("svg", fig) as SVGSVGElement;
@@ -44,6 +53,10 @@ const initOne = (fig: HTMLElement): void => {
       u.setAttribute("transform", `translate(${t.toFixed(3)} ${(-t).toFixed(3)})`);
     }
   };
+
+  /** The pins and groups showing, which the keyboard steps through. */
+  const shownPins = (): SVGElement[] =>
+    $$<SVGElement>(".smap-pin:not([display])", layer).filter((p) => !off(p));
 
   /** Where the pin last focused sat, for the focus to come back near it. */
   let last: [number, number] | undefined;
@@ -63,8 +76,8 @@ const initOne = (fig: HTMLElement): void => {
     const k = view[2] / (svg.clientWidth || 1200);
     nib(k);
     for (const g of $$(".smap-group", layer)) g.remove();
-    // Greedy grouping by distance on screen, largest first.
-    const left = [...pins];
+    // Greedy grouping by distance on screen, largest first; a pin the filters turned off joins none.
+    const left = pins.filter((p) => !off(p));
     const groups: SVGAElement[][] = [];
     while (left.length > 0) {
       const first = left.shift() as SVGAElement;
@@ -111,7 +124,7 @@ const initOne = (fig: HTMLElement): void => {
       layer.append(g);
     }
     // One Tab stop for every pin; the arrow keys move between them.
-    const stops = $$<SVGElement>(".smap-pin:not([display])", layer);
+    const stops = shownPins();
     let stop = stops[0];
     if (keep) {
       const gap = (p: SVGElement): number => Math.hypot(at(p)[0] - keep[0], at(p)[1] - keep[1]);
@@ -162,7 +175,7 @@ const initOne = (fig: HTMLElement): void => {
 
   layer.addEventListener("keydown", (e) => {
     if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
-    const stops = $$<SVGElement>(".smap-pin:not([display])", layer);
+    const stops = shownPins();
     const i = stops.indexOf(document.activeElement as SVGElement);
     if (i < 0) return;
     e.preventDefault();
@@ -179,6 +192,8 @@ const initOne = (fig: HTMLElement): void => {
   // The map is drawn again at each new width, also in a hidden tab once it shows; a map a tab band
   // has taken away stops listening.
   const stopped = new AbortController();
+  STOPS.set(fig, stopped);
+  stopped.signal.addEventListener("abort", () => cancelAnimationFrame(frame));
   const redraw = (): void => {
     if (fig.isConnected) draw();
     else stopped.abort();
@@ -189,8 +204,17 @@ const initOne = (fig: HTMLElement): void => {
     stopped.signal.addEventListener("abort", () => watch.disconnect());
   } else addEventListener("resize", redraw, { signal: stopped.signal });
   document.addEventListener("astro:after-swap", redraw, { signal: stopped.signal });
+  fig.addEventListener(MAP_REDRAW, redraw, { signal: stopped.signal });
   draw();
 };
+
+/**
+ * Stops a map that is about to leave the page: its size watcher, its page listener and a zoom on
+ * its way. A page that redraws its map calls this before it takes the old one away.
+ *
+ * @param fig The map's figure.
+ */
+export const teardownMap = (fig: HTMLElement): void => STOPS.get(fig)?.abort();
 
 /** Wires every map on the page, each once. */
 export const initMaps = (): void => {

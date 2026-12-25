@@ -87,6 +87,31 @@ html:root .art.page-art {
   height: 100%;
   object-fit: cover;
 }
+/* A still is a picture, so it can't take the page's colors, and a visitor who asks for less motion
+   keeps it in place of the drawing. Where its ink would vanish it turns over, keeping its hues:
+   page tops and edge pictures are drawn in black, for a light page; a card's picture near white,
+   for the navy plate. */
+:is(.ph-art, .edge-art).page-art > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+:root[data-theme="light"] :is(.ph-art, .edge-art).page-art > img {
+  filter: none;
+}
+:root[data-theme="light"] .art.page-art[data-page-art]:not(.edge-art) > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) :is(.ph-art, .edge-art).page-art > img {
+    filter: none;
+  }
+  :root:not([data-theme="dark"]) .art.page-art[data-page-art]:not(.edge-art) > img {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+/* The viewer's plate is navy in both themes. */
+html:root:root .pv-frame .art.page-art > img {
+  filter: none;
+}
 .ph-art.page-art {
   overflow: hidden;
 }

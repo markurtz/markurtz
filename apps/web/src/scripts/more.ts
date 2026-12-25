@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$, closest, copyText, esc, moveFor } from "./dom";
+import { $, $$, closest, copyText, esc, moveFor, VIEWER_STEP } from "./dom";
 import { uiText } from "./strings";
 
 /** The gap between the menu and its button, and between the menu and the window's edge, in px. */
@@ -38,7 +38,8 @@ export const initMore = (): void => {
   document.addEventListener("click", (e) => {
     const more = closest(e, "[data-more]");
     if (!more) {
-      if (!closest(e, ".tile-menu")) closeMenu();
+      // A press elsewhere keeps the focus it gave: only the menu's own closes hand it back.
+      if (!closest(e, ".tile-menu")) closeMenu(false);
       return;
     }
     if (menuFor === more) {
@@ -73,6 +74,8 @@ export const initMore = (): void => {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" || e.key === "Tab") closeMenu();
   });
+  // The viewer's next photo has its own buttons: a menu open for the last one goes with it.
+  document.addEventListener(VIEWER_STEP, () => closeMenu(false));
   menu.addEventListener("keydown", (e) => {
     const entries = $$("[role=menuitem]", menu);
     const at = entries.indexOf(document.activeElement as HTMLElement);

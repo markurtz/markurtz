@@ -65,6 +65,8 @@ const filmTop = film && (layout.top?.layout ?? "film") === "film" ? film : null;
 const filmFile = s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
 const filmNumber = filmTop ? filmFile : undefined;
 const mode = topMode(layout.top?.layout, "behind");
+// The album's chips, worked out once for whichever top shows them.
+const chips = albumChips(ctx, s);
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
 const places = placesOf(s);
@@ -147,14 +149,14 @@ const more3 = content.studio
         mode={mode}
         cover={comingSoon(s) ? { art: albumArt(s.slug) } : { img: first }}
         slides={comingSoon(s) ? [] : slidesOf(path, layout.top?.covers, first)}
-        chips={albumChips(ctx, s)}
+        chips={chips}
         chipsLabel={t("studio.factsLabel")}
         share={albumShare(s)}
       />
     )}
     {filmTop && (
       <div class="frame dv-body">
-        <DetailChips chips={albumChips(ctx, s)} label={t("studio.factsLabel")} />
+        <DetailChips chips={chips} label={t("studio.factsLabel")} />
         <div class="dv-acts">
           <ShareButton share={albumShare(s)} />
         </div>

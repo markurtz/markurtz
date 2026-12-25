@@ -23,7 +23,7 @@ import { sizeBlocks } from "../page-grid";
 import { anyOn, shown, type Filters } from "./filter";
 import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
-import { findPortal, focusLost, type Portal } from "./page";
+import { findPortal, type Portal } from "./page";
 import { canShare, isToken, openSession, type Session } from "./session";
 import { initDownloads, openDownloads } from "./download";
 import { downloadSelected, downloadShown, makeSheet, type Sheet } from "./share";
@@ -168,14 +168,6 @@ const route = async (p: Portal, grid: Grid, bar: Toolbar): Promise<void> => {
   else location.replace(p.root.dataset["studio"] ?? "/studio/");
 };
 
-/** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
-const toFilter = (p: Portal): void => {
-  if (!focusLost()) return;
-  ($("[data-tb-active] .chip", p.root) ?? p.el("[data-tb-filter] summary")).focus({
-    preventScroll: true,
-  });
-};
-
 /** What each button and link does, by the selector it matches; the first match answers. */
 const actions = (
   p: Portal,
@@ -263,7 +255,6 @@ export const initClients = (): void => {
         return;
       }
       grid?.render();
-      if (what === "filter" || what === "clear") toFilter(p);
     },
     p.el("[data-stick]"),
   );

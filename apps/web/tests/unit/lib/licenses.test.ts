@@ -6,6 +6,14 @@
 import { describe, expect, test } from "vitest";
 import { heldIn, licenseLine, withLicenses } from "../../../src/lib/licenses";
 import { MEDIA_BASE } from "../../../src/lib/config";
+import {
+  FILM_COPIES,
+  downloadFile,
+  filmFile,
+  hdrFile,
+  imageFile,
+  posterFile,
+} from "@markurtz/media-contract/files";
 
 const page = (head: string, body: string, line = "Code Apache-2.0"): string =>
   `<html><head>${head}</head><body><main>${body}</main>` +
@@ -18,6 +26,23 @@ const thumb = `<img src="https://i.ytimg.com/vi/abc/hqdefault.jpg">`;
 const home = `<img src="${MEDIA_BASE}home/01/800-0badc0de.webp" alt="">`;
 
 describe("heldIn", { tags: ["sanity"] }, () => {
+  test("every file name the media contract makes is found, whatever its size or version", () => {
+    const key = "studio/albums/antarctica/01";
+    for (const size of [480, 2400, 12_000]) {
+      const names = [imageFile(key, "0123abcd", size), hdrFile(key, "ffffffff", size)];
+      for (const name of names)
+        expect([...heldIn(page("", `<img src="${MEDIA_BASE}${name}">`))]).toEqual(["photos"]);
+    }
+    for (const name of [
+      ...FILM_COPIES.map((c) => filmFile(key, "0badc0de", c)),
+      posterFile(key, "0badc0de"),
+    ])
+      expect([...heldIn(page("", `<video src="${MEDIA_BASE}${name}">`))]).toEqual(["films"]);
+    // A download on the media host is neither.
+    const pdf = downloadFile("lab/projects/bench/03", "0123abcd", "Bench Plans.pdf");
+    expect(heldIn(page("", `<a href="${MEDIA_BASE}${pdf}">`)).size).toBe(0);
+  });
+
   test("finds photos by their media-host address, HDR copies and the site's own included", () => {
     expect([...heldIn(page("", photo))]).toEqual(["photos"]);
     expect([...heldIn(page("", hdr))]).toEqual(["photos"]);

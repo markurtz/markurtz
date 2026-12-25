@@ -26,7 +26,7 @@ const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/cont
 const SAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 
 /** The repo's collections, with the sample media records joined to its own. */
-const withSamples = (
+export const withSamples = (
   c: ReturnType<typeof readCollections>,
 ): ReturnType<typeof readCollections> => ({
   ...c,
