@@ -13,11 +13,12 @@ import { readSiteFile } from "../../../../src/lib/content/short";
 import {
   accessibilityOf,
   copyOf,
+  keptProse,
   ownLookups,
+  type OwnPageName,
   readOwnPage,
   readOwnPages,
   toolkitOf,
-  type OwnPageName,
 } from "../../../../src/lib/content/static";
 
 const site = readSiteFile(CONTENT_DIR);
@@ -417,12 +418,38 @@ describe("draft picks", { tags: ["sanity"] }, () => {
     expect(new Map(picksOf(root)).get("studio")).toEqual([]);
   });
 
-  test("a list by rule leaves drafts out of what it narrows to", () => {
+  test("a list by rule leaves drafts out of what it narrows to, and keeps them where drafts show", () => {
     const root = withDrafts("professional/software/guidellm");
-    expect(
-      ownLookups(root, site)
+    const ids = (showDrafts: boolean): string[] =>
+      ownLookups(root, site, showDrafts)
         .entries("software")
-        .map((e) => e.id),
-    ).not.toContain("guidellm");
+        .map((e) => e.id);
+    expect(ids(false)).not.toContain("guidellm");
+    expect(ids(true)).toContain("guidellm");
+  });
+});
+
+/** A renderer that counts its calls. */
+const render = (): { calls: number; run: () => Promise<{ html: string }> } => {
+  const made = { calls: 0, run: async () => ({ html: `<p>${++made.calls}</p>` }) };
+  return made;
+};
+
+describe("a page's prose, kept while the page is unchanged", { tags: ["sanity"] }, () => {
+  test("a page with the same digest keeps its stored HTML and renders nothing", async () => {
+    const made = render();
+    const kept = { digest: "abc", rendered: { html: "<p>kept</p>" } };
+    expect(await keptProse(kept, "abc", made.run)).toBe(kept.rendered);
+    expect(made.calls).toBe(0);
+  });
+
+  test.each([
+    ["a changed page", { digest: "abc", rendered: { html: "<p>old</p>" } }],
+    ["a page the store holds without prose", { digest: "new" }],
+    ["a new page", undefined],
+  ])("%s is rendered", async (_name, kept) => {
+    const made = render();
+    expect(await keptProse(kept, "new", made.run)).toEqual({ html: "<p>1</p>" });
+    expect(made.calls).toBe(1);
   });
 });

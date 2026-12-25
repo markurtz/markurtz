@@ -19,7 +19,17 @@ import {
   absolute,
 } from "../lib/config";
 import { plain, unmark } from "../lib/html";
-import { THEME_SCRIPT, banner, counted, csp, cspKindOf, ogImageKey, personLd } from "../lib/layout";
+import { content } from "../lib/content";
+import {
+  THEME_SCRIPT,
+  banner,
+  counted,
+  csp,
+  cspKindOf,
+  ogImageKey,
+  personLd,
+  previewFilmSize,
+} from "../lib/layout";
 import { flatKey } from "@markurtz/media-contract/files";
 import { routeMeta, type PageMeta } from "../lib/routes";
 import { isTabbed } from "../lib/tabs";
@@ -49,8 +59,10 @@ const ogImg = ogKey
 // Link previews play the 1080p copy, which is already a full address on the media host.
 const filmSrc = p.film ? ctx.film(p.film.key).src : null;
 const filmUrl = filmSrc ?? "";
+const filmKey = p.film?.key;
+const filmSize = previewFilmSize(content.media.films.find((f) => f.key === filmKey));
 // A post hosted here is an article; every other page (hubs, lists, albums, About) is the website's.
-const ogType = /^blog\/[^/]+\/$/.test(ctx.path) ? "article" : "website";
+const ogType = p.article ? "article" : "website";
 // A page with no photo of its own previews its section's banner, which says the page's name.
 const ogAlt = ogKey
   ? unmark(p.imageAlt ?? plain(p.title))
@@ -100,8 +112,12 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
       <>
         <meta property="og:video" content={filmUrl} />
         <meta property="og:video:type" content="video/mp4" />
-        <meta property="og:video:width" content="960" />
-        <meta property="og:video:height" content="540" />
+        {filmSize && (
+          <>
+            <meta property="og:video:width" content={String(filmSize.width)} />
+            <meta property="og:video:height" content={String(filmSize.height)} />
+          </>
+        )}
       </>
     )}
     <meta name="twitter:card" content="summary_large_image" />

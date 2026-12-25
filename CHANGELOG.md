@@ -18,6 +18,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Home's, the lists' and the section pages' own rows follow the drafts setting, so a preview that shows drafts shows them in those rows too.
+- A post's "first ran" address must be a web address, a recipe's video must be a YouTube id and a recipe's source link must be a web address; each now fails the build with the page named.
+- HDR photos in a page top's slides, and the cover behind them, show in HDR on a screen that can.
+- A page drawing always settles before it is undrawn, a drawing whose page was swapped out by a tab is let go, and a drawing beside a page's title replays when pointed at.
+- Home's monogram rests in ink and unmoved once signed, and the five moving page-top drawings use the light theme's marker color in light mode.
+- Only a post hosted here is an article in link previews (the Explainers and Notes lists said so too), and a film's preview states the size of the copy it plays.
+- A page's prose is rendered again only when the page changed, and the script every page loads has a size limit of its own.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.

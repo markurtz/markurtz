@@ -132,6 +132,38 @@ describe("cspKindOf", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("previewFilmSize", { tags: ["sanity"] }, () => {
+  test.each([
+    [
+      { width: 3840, height: 2160 },
+      { width: 1920, height: 1080 },
+    ],
+    [
+      { width: 1920, height: 1080 },
+      { width: 1920, height: 1080 },
+    ],
+    [
+      { width: 1080, height: 1920 },
+      { width: 1080, height: 1920 },
+    ],
+    [
+      { width: 4096, height: 1716 },
+      { width: 2578, height: 1080 },
+    ],
+  ])("%o plays as %o, its short side 1080", async (film, size) => {
+    const l = await layoutWith({});
+    expect(l.previewFilmSize(film)).toEqual(size);
+  });
+
+  test.each([[undefined], [{ width: 0, height: 0 }], [{ width: 1920, height: Number.NaN }]])(
+    "a film whose size isn't known (%o) states none",
+    async (film) => {
+      const l = await layoutWith({});
+      expect(l.previewFilmSize(film)).toBeNull();
+    },
+  );
+});
+
 describe("ogImageKey", { tags: ["sanity"] }, () => {
   test.each([
     ["a film's poster first", { film: { key: "f" }, image: "studio/a/01" }, "f-poster"],

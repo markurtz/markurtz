@@ -94,7 +94,13 @@ const still = artImage("heroes", artKey);
           hdr={hdr ? "soft" : undefined}
         />
         {slides.map((key) => (
-          <Img key={key} alt="" sizes="100vw" cls="dv-cover dv-slide" />
+          <Img
+            key={key}
+            alt=""
+            sizes="100vw"
+            cls="dv-cover dv-slide"
+            hdr={hdr ? "soft" : undefined}
+          />
         ))}
       </>
     ) : (
@@ -176,7 +182,13 @@ const still = artImage("heroes", artKey);
                 hdr={hdr ? "soft" : undefined}
               />
               {slides.map((key) => (
-                <Img key={key} alt="" sizes="(min-width: 960px) 520px, 100vw" cls="dv-slide" />
+                <Img
+                  key={key}
+                  alt=""
+                  sizes="(min-width: 960px) 520px, 100vw"
+                  cls="dv-slide"
+                  hdr={hdr ? "soft" : undefined}
+                />
               ))}
             </a>
           ) : (

@@ -55,7 +55,8 @@ const LOOP=6000,SPEED=.36,SET=250,ERASE=800,BLANK=300,FNMAX=2600;
 function mkT(st){const c=st.cfg,U=M[st.k].U,len=d=>{st.mid.setAttribute("d",d);return st.mid.getTotalLength()/U;};
   const Li=len(leadD(st.k,st.vb)),Lo=len(exitD(st.k,st.vb)),Lm=st.segs.len/U,T={};
   T.in=[0,Li/SPEED];T.ic=[T.in[1],T.in[1]+Lm/SPEED];T.out=[T.ic[1],T.ic[1]+Lo/SPEED];
-  const e0=LOOP-BLANK-ERASE,f0=c.skip?T.out[1]+60:T.ic[1],f1=f0+Math.max(900,Math.min(e0-SET-150-f0,c.max||FNMAX));T.fn=[f0,f1];T.set=[f1,f1+SET];
+  const e0=LOOP-BLANK-ERASE,f0=c.skip?T.out[1]+60:T.ic[1],/* the working motion gets at least 900 ms, but the picture always settles before the undraw starts */
+  f1=Math.min(e0-SET,f0+Math.max(900,Math.min(e0-SET-150-f0,c.max||FNMAX)));T.fn=[f0,f1];T.set=[f1,f1+SET];
   const tot=Li+Lm+Lo,a=e0+ERASE*Li/tot,b=a+ERASE*Lm/tot;T.eIn=[e0,a];T.eIc=[a,b];T.eOut=[b,e0+ERASE];T.loop=LOOP;return T;}
 const cl=(t,w)=>Math.max(0,Math.min(1,(t-w[0])/(w[1]-w[0])));
 const TIP=[[23.78,19.58],[26.18,17.97],[27.04,16.51],[24.89,15.24],[24.02,16.7]],TIP0=[23.4,19.7];
@@ -167,13 +168,17 @@ function tick(now){raf=0;if(frozen!=null)return;let any=false;
     try{draw(st,t);}catch(x){oops(x);st.vis=false;}}
   if(any)raf=requestAnimationFrame(tick);}
 const kick=()=>{if(!raf)raf=requestAnimationFrame(tick);};
-const io=new IntersectionObserver(es=>{for(const en of es){const st=stages.find(s=>s.host===en.target);if(st){if(en.isIntersecting&&!st.vis)st.t0=performance.now();st.vis=en.isIntersecting;}}kick();},{rootMargin:"40px"});
+/* a picture whose host has left the page (a tab brought in another page) is let go: off the list and the watch,
+   and its host free to be set up again if it comes back */
+const prune=()=>{for(let i=stages.length;i--;){const h=stages[i].host;if(!h.isConnected){io.unobserve(h);delete h.dataset.pageArtReady;stages.splice(i,1);}}};
+const io=new IntersectionObserver(es=>{prune();for(const en of es){const st=stages.find(s=>s.host===en.target);if(st){if(en.isIntersecting&&!st.vis)st.t0=performance.now();st.vis=en.isIntersecting;}}kick();},{rootMargin:"40px"});
 
 const lazy=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){lazy.unobserve(en.target);if(!en.target.isConnected)continue;try{mkStage(en.target,en.target.dataset.pageArt);}catch(x){oops(x);}}},{rootMargin:"300px"});
-const hoverCard=el=>el.closest("li, article, .door, .card")||el.parentElement;
-const playHover=e=>{const c=e.target.closest&&e.target.closest("li, article, .door, .card");if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
+/* what a hover picture plays for: the card, row or figure it sits in */
+const CARD="li, article, .door, .card, figure",hoverCard=el=>el.closest(CARD)||el.parentElement;
+const playHover=e=>{const c=e.target.closest&&e.target.closest(CARD);if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
 addEventListener("pointerover",playHover,{passive:true});addEventListener("focusin",playHover);
-function init(root){(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
+function init(root){prune();(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
 window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS,LOOP,_test:t=>window.__pageArtTest(t)};
 /* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

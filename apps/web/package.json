@@ -50,6 +50,11 @@
   },
   "size-limit": [
     {
+      "name": "Site script (every page loads it)",
+      "path": "dist/_astro/Base.astro_astro_type_script_*.js",
+      "limit": "7 kB"
+    },
+    {
       "name": "JavaScript",
       "path": [
         "dist/_astro/*.js",
