@@ -83,7 +83,7 @@ export const proxy = ({ allowed, refused }: Options): Server => {
         .end("egress proxy: not a proxy request\n");
       return;
     }
-    const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
+    const { host } = target(url.host, 80);
     if (url.protocol !== "http:" || !allows(host)) {
       refused(host);
       res.writeHead(403, { "content-type": "text/plain" }).end(refusal(host));
@@ -142,8 +142,11 @@ export const proxy = ({ allowed, refused }: Options): Server => {
   return server;
 };
 
-/** Starts the proxy on every interface, so containers reach it; resolves to its port. */
-export const listen = (server: Server, host = "0.0.0.0"): Promise<number> =>
+/**
+ * Starts the proxy on one address, the one act's containers reach (act.ts's bindAddress), never
+ * on every interface: another machine on the network has no use for it. Resolves to its port.
+ */
+export const listen = (server: Server, host: string): Promise<number> =>
   new Promise((done, fail) => {
     server.once("error", fail);
     server.listen(0, host, () => done((server.address() as AddressInfo).port));
@@ -151,16 +154,16 @@ export const listen = (server: Server, host = "0.0.0.0"): Promise<number> =>
 
 /* v8 ignore start -- runs only as act.ts's child process */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [file = HOSTS_FILE, log] = process.argv.slice(2);
-  if (!log) {
-    console.error("usage: egress-proxy.ts <hosts-file> <log>");
+  const [file = HOSTS_FILE, log, address] = process.argv.slice(2);
+  if (!log || !address) {
+    console.error("usage: egress-proxy.ts <hosts-file> <log> <address>");
     process.exit(2);
   }
   const server = proxy({
     allowed: allowedHosts(readHosts(file)),
     refused: (host) => appendFileSync(log, `${host}\n`),
   });
-  console.log(await listen(server));
+  console.log(await listen(server, address));
   process.stdin.on("data", () => {});
   process.stdin.on("end", () => process.exit(0));
 }

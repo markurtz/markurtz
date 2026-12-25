@@ -162,6 +162,22 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     expect(run.out).toBe("notes.md\n");
   });
 
+  test("before the first commit, --changed lists every file: each one is new", () => {
+    const { dir, probe } = projectRepo();
+    rmSync(join(dir, ".git"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    const run = probe(".", { usage_changed: "true" });
+    expect(run.err).toBe("");
+    expect(run.out.split("\n")).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "packages/tokens/README.md",
+        "packages/icons/README.md",
+      ]),
+    );
+  });
+
   test("lists a new file not yet added, as the tests' own --changed does", () => {
     const { dir, probe } = projectRepo();
     writeIn(dir, "packages/tokens/new.md", "new\n");
@@ -249,6 +265,14 @@ describe("task.sh Playwright helpers", { tags: ["sanity"] }, () => {
       "-- tokens: e2e (sanity: chromium)",
       "pnpm exec playwright test --pass-with-no-tests --grep @(smoke|sanity|on_pr) --grep-invert @on_(main|nightly|weekly) --project=chromium --project=phone",
     ]);
+  });
+
+  test("two level flags stop the task, naming both, instead of the first one winning", () => {
+    const { probe } = projectRepo();
+    const run = probe(".", { PROBE_PW: "1", usage_smoke: "true", usage_weekly: "true" });
+    expect(run.code).toBe(2);
+    expect(run.err).toBe("error: one level a run, not --smoke --weekly\n");
+    expect(run.out).toBe("");
   });
 
   test("nightly adds Firefox and WebKit; CI installs their libraries; --changed only what changed", () => {

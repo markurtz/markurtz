@@ -7,7 +7,7 @@
 // fails the scan instead of passing. An advisory with a fix, or a high or critical one, fails
 // it; SECURITY_OFFLINE=1 leaves out the scanners that need the network; --settings only compares
 // GitHub's settings; and the files not yet committed are scanned as a copy.
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { readIn, writeIn } from "@markurtz/testing/fs";
@@ -39,6 +39,10 @@ const SARIF = JSON.stringify({
   ],
 });
 
+/** The helper the task reads a report with, as the repo holds it. */
+const REPORT = ".mise/tasks/repo/lib/scan-report.ts";
+const HELPER = { [REPORT]: readFileSync(REPORT, "utf8") };
+
 /** The scanners, all passing, with overrides. */
 const scan = (fakes: Record<string, Fake> = {}, env: Record<string, string> = {}) =>
   runTask(
@@ -52,7 +56,7 @@ const scan = (fakes: Record<string, Fake> = {}, env: Record<string, string> = {}
       zizmor: { out: SARIF },
       ...fakes,
     },
-    { env: { usage_sarif_dir: "sarif", GH_TOKEN: "token-value", ...env } },
+    { env: { usage_sarif_dir: "sarif", GH_TOKEN: "token-value", ...env }, files: HELPER },
   );
 
 /** An audit that reports one advisory with these fields. */
@@ -156,7 +160,11 @@ describe("the security scan", { tags: ["sanity"] }, () => {
 describe("the security scan's uncommitted files", { tags: ["sanity"] }, () => {
   test("gitleaks reads a copy of the changed, new and staged files, and no ignored one", () => {
     const tools = { mise: 0, "osv-scanner": 0, zizmor: 0 };
-    const { dir, run } = taskRepo(TASK, { "kept.txt": "same\n", "edited.txt": "old\n" }, tools);
+    const { dir, run } = taskRepo(
+      TASK,
+      { ...HELPER, "kept.txt": "same\n", "edited.txt": "old\n" },
+      tools,
+    );
     // A gitleaks that lists the files of the folder it is asked to read.
     writeIn(
       dir,

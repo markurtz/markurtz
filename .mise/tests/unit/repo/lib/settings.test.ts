@@ -692,6 +692,24 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     expect(printed.log).toContain("skipped the Renovate check: the token may not read issues");
   });
 
+  test("a listing that fails for any other reason stops the check, naming the call", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub();
+    expect(await main("apply")).toBe(0);
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get(
+        "https://api.github.com/repos/markurtz/markurtz/labels",
+        () => new HttpResponse("down", { status: 500 }),
+      ),
+    );
+    await expect(main("drift")).rejects.toThrow(
+      /^GET \/repos\/markurtz\/markurtz\/labels\S*: 500 down$/,
+    );
+  });
+
   test("a branch taken out of an environment loses its deployment policy", async () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });

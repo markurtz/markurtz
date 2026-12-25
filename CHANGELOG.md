@@ -51,6 +51,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - CI ties a block to a toolchain only where a task calls it (`//:node:`), not where a script imports a `node:` builtin; a change to `.github/filters.yml` or `.github/egress-hosts.txt` runs every block
 - the nightly dev check runs only when dev's site deploys too; the pull request report's firewall lets GitHub's hosts through alone, and finds the pull request by its branch
 - the CodeQL failure issue is `ci-failure: Security (codeql)`, not `(weekly)`; the pull request template asks for `mise run check` once; `waiting-on-author` no longer promises a stale rule
+- `mise run test --int`'s local proxy and act's cache listen on one address the job containers reach (the loopback on macOS, Docker's bridge on Linux, or `ACT_BIND_ADDRESS`), no longer on every network interface, and a proxy that dies under a run is named
+- the README tables list every project's task that extends a shared template beside a helper, read each mise file once, read an action's description as YAML, and refuse an unknown argument instead of writing; `--todo` reads the managed tables only
+- `mise run test` with two level flags stops instead of taking the first, and `--changed` works before the first commit
+- the scan task reads its reports with a typed Node helper, so it needs no Python; the license scan fails with one line when pnpm prints no JSON, and says when a filter had nothing to check
+- the tooling README's recipes name the lock run, the host list and the task list test, and the task comments no longer describe MDX posts
 
 ## [0.5.0] - 2026-12-25
 

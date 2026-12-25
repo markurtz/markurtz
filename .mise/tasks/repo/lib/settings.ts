@@ -273,8 +273,8 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
         `${method} ${path}: ${response.status}: GitHub's rate limit was reached${wait ? `; try again in ${wait} s` : "; try again later"}`,
       );
     }
-    if (response.status === 403) throw new Forbidden(`${method} ${path}`);
-    throw new Error(`${method} ${path}: ${response.status} ${text}`);
+    // A 429 is always the rate limit, so what is left is a 403: not this token's to touch.
+    throw new Forbidden(`${method} ${path}`);
   }
   if (!response.ok)
     throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
@@ -338,24 +338,21 @@ export const sections = async (s: Settings): Promise<Section[]> => {
   const r = `/repos/${s.repo}`;
   const { security_and_analysis: analysis = {}, topics, ...general } = s.repository ?? {};
   const list: Section[] = [];
-  if (s.repository)
+  if (s.repository) {
+    // What GitHub should hold is also what is sent to it.
+    const want = {
+      ...general,
+      security_and_analysis: Object.fromEntries(
+        Object.entries(analysis).map(([k, status]) => [k, { status }]),
+      ),
+    };
     list.push({
       name: "repository",
-      want: {
-        ...general,
-        security_and_analysis: Object.fromEntries(
-          Object.entries(analysis).map(([k, status]) => [k, { status }]),
-        ),
-      },
+      want,
       read: () => api("GET", r),
-      write: () =>
-        api("PATCH", r, {
-          ...general,
-          security_and_analysis: Object.fromEntries(
-            Object.entries(analysis).map(([k, status]) => [k, { status }]),
-          ),
-        }),
+      write: () => api("PATCH", r, want),
     });
+  }
   // Topics have their own endpoint; GitHub keeps them sorted.
   if (Array.isArray(topics)) {
     const names = (topics as string[]).toSorted();

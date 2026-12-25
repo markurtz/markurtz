@@ -97,6 +97,17 @@ describe("main", { tags: ["regression"] }, () => {
   test("skips when mise only asks for the usage, and reads no packages as none", () => {
     captureConsole();
     expect(main({ usage_settings: "true" }, () => "not json")).toBe(0);
+    // Output that is no JSON fails with a line, not a stack trace.
+    const printed = captureConsole();
+    expect(main({}, () => "ERR_PNPM_NO_LOCKFILE")).toBe(1);
+    expect(printed.error).toEqual([
+      "error: pnpm licenses list printed no JSON, so no license was checked",
+    ]);
+    // A filter with nothing to check passes, and says so.
+    expect(main({ usage_filter: "@markurtz/none" }, () => "")).toBe(0);
+    expect(printed.log[0]).toBe(
+      "warning: @markurtz/none has no runtime package to check; a wrong name reads the same",
+    );
     expect(main({}, () => "")).toBe(0);
   });
 

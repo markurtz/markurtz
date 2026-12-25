@@ -50,29 +50,7 @@ secrets_uncommitted() {
 tools() {
 	local report=$work/mise-audit.json code=0
 	mise audit --json >"$report" || code=$?
-	python3 - "$report" "$code" <<'PY'
-import json, sys
-
-text = open(sys.argv[1], encoding="utf-8").read().strip()
-try:
-    advisories = json.loads(text).get("vulnerabilities", []) if text else []
-except ValueError:
-    advisories = None
-if advisories is None or (not text and sys.argv[2] != "0"):
-    print(f"error: mise audit didn't run (exit {sys.argv[2]}); see its output above", file=sys.stderr)
-    sys.exit(1)
-failed = False
-for a in advisories:
-    fatal = bool(a.get("fixed")) or (a.get("severity") or "").lower() in ("high", "critical")
-    failed |= fatal
-    print(
-        f"{'error' if fatal else 'warning'}: {a.get('tool')} {a.get('version')} {a.get('id')}"
-        f" (severity: {a.get('severity') or '-'}, fixed: {', '.join(a.get('fixed') or []) or 'none'})"
-        f" - {a.get('summary')}",
-        file=sys.stderr,
-    )
-sys.exit(1 if failed else 0)
-PY
+	node .mise/tasks/repo/lib/scan-report.ts audit "$report" "$code"
 }
 
 # report <name> <target> <command>...: runs a scanner on a target, and with
@@ -90,20 +68,7 @@ report() {
 	mkdir -p "$sarif_dir"
 	"$@" --format sarif "$target" >"$sarif_dir/$name.sarif" || code=$?
 	if [ "$code" != 0 ]; then
-		python3 - "$sarif_dir/$name.sarif" <<'PY' >&2 || true
-import json, sys
-
-try:
-    sarif = json.load(open(sys.argv[1], encoding="utf-8"))
-except (OSError, ValueError):
-    sys.exit(f"{sys.argv[1]}: the scanner wrote no SARIF to show")
-for run in sarif.get("runs", []):
-    for r in run.get("results", []):
-        where = next(iter(r.get("locations") or []), {}).get("physicalLocation", {})
-        line = where.get("region", {}).get("startLine")
-        path = where.get("artifactLocation", {}).get("uri", "")
-        print(f"{r.get('level', 'error')}: {path}{f':{line}' if line else ''}: {r.get('ruleId')}: {r.get('message', {}).get('text', '')}")
-PY
+		node .mise/tasks/repo/lib/scan-report.ts sarif "$sarif_dir/$name.sarif" || true
 	fi
 	return "$code"
 }

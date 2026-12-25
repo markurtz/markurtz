@@ -12,6 +12,7 @@ import {
   STARTUP_TITLE,
   WEEKLY_CRON,
 } from "../../../scripts/periodic.mjs";
+import { captureConsole } from "@markurtz/testing/console";
 import { repoFile } from "@markurtz/testing/fs";
 import { fakeScript } from "../../helpers/github-script";
 
@@ -169,6 +170,16 @@ describe("reportStartupFailures", { tags: ["sanity"] }, () => {
       ],
     ]);
     expect(more.summary()).toContain("Added 1 run(s) that failed to start to [#3]");
+  });
+
+  test("a week with more runs than GitHub lists warns that the oldest were not read", async () => {
+    const printed = captureConsole();
+    const many = Array.from({ length: 1000 }, () => run("success"));
+    const busy = fakeScript({ lists: { "actions.listWorkflowRunsForRepo": many } });
+    expect(await reportStartupFailures(busy.api, { now: NOW })).toBe(0);
+    expect(printed.log).toEqual([
+      "::warning::More than 1000 runs since 2026-12-06: the oldest were not read",
+    ]);
   });
 
   test("counts the week back from now by default", async () => {

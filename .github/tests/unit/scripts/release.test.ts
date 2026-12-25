@@ -34,7 +34,7 @@ import {
 import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
-import { readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
+import { inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
 
 /** A CHANGELOG with an [Unreleased] section and its link. */
 const CHANGELOG = (unreleased = "", released = "", links = ""): string =>
@@ -78,6 +78,12 @@ describe("lastTag and commits", { tags: ["sanity"] }, () => {
     git("tag", "v0.1.0");
     git("tag", "other");
     expect(lastTag()).toBe("v0.1.0");
+  });
+
+  test("outside a git repository there is no last tag", () => {
+    inDir(tempDir());
+    withEnv({ GIT_CEILING_DIRECTORIES: "/" });
+    expect(lastTag()).toBe("");
   });
 
   test("the highest version HEAD holds: a release before its pre-release on the same commit", () => {

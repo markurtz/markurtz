@@ -33,7 +33,7 @@ describe("repo:test", { tags: ["sanity"] }, () => {
       `${VITEST} --project integration --tagsFilter ${SANITY}`,
     ]);
     expect(asked("node")).toEqual([ACT]);
-    expect(asked("lychee")).toEqual([`${LYCHEE} --offline README.md post.mdx`]);
+    expect(asked("lychee")).toEqual([`${LYCHEE} --offline README.md`]);
     expect(all.out).toContain("-- repo: workflows (sanity)");
   });
 
@@ -74,7 +74,7 @@ describe("repo:test", { tags: ["sanity"] }, () => {
     const { run, asked } = taskRepo(TASK, FILES, TOOLS);
     run({ usage_int: "true", usage_weekly: "true", CI: "" });
     expect(asked("pnpm")).toEqual([`${VITEST} --project integration`]);
-    expect(asked("lychee")).toEqual([`${LYCHEE} --cache README.md post.mdx`]);
+    expect(asked("lychee")).toEqual([`${LYCHEE} --cache README.md`]);
   });
 
   test("in CI the workflows run for real, so act is left out and the links still run", () => {

@@ -39,10 +39,17 @@
 #       extensionless tasks in any .mise/tasks/ or commands in a bin/ folder
 #       with a sh or bash shebang.
 #   test_level
-#       Reads the level flags of the test verb into LEVEL, and what it selects:
+#       Reads the level flag of the test verb into LEVEL, and what it selects:
 #       TAGS (a Vitest tag expression), GREP and INVERT (Playwright tag regexes).
+#       A run names one level: two level flags stop the task.
 #   test_types
 #       Reads --unit, --int and --e2e into UNIT, INT and E2E; none means all.
+#   playwright_browsers
+#       Sets BROWSERS to the browsers the level's browser tests run in.
+#   playwright_install <browser>...
+#       Installs those Playwright browsers, with their system libraries in CI.
+#   playwright_run <project>...
+#       The level's Playwright tests in the projects named, as one step.
 #   vitest_run <tags> <argument>...
 #       Runs the repo's Vitest over the tests the tag expression selects.
 #   vitest_listed <tags> <argument>...
@@ -128,7 +135,10 @@ select_files() {
 	FILES=()
 	if [ "$OUTSIDE" = "true" ]; then return; fi
 	while IFS= read -r file; do FILES+=("$file"); done < <(
-		if [ "$CHANGED" = "true" ]; then
+		if [ "$CHANGED" = "true" ] && ! git rev-parse -q --verify HEAD >/dev/null; then
+			# Before the first commit there is nothing to differ from: every file is new.
+			git -c core.quotepath=off ls-files --cached --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
+		elif [ "$CHANGED" = "true" ]; then
 			# Changed since the last commit, and new files not yet added.
 			git -c core.quotepath=off diff --relative --name-only --diff-filter=d HEAD -- ${PATHS[@]+"${PATHS[@]}"}
 			git -c core.quotepath=off ls-files --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
@@ -162,7 +172,15 @@ select_shell() {
 }
 
 test_level() {
-	local later='on_main || on_nightly || on_weekly'
+	local later='on_main || on_nightly || on_weekly' flag asked=()
+	for flag in smoke sanity regression nightly weekly; do
+		local value="usage_$flag"
+		if [ "${!value:-false}" = "true" ]; then asked+=("--$flag"); fi
+	done
+	if [ "${#asked[@]}" -gt 1 ]; then
+		echo "error: one level a run, not ${asked[*]}" >&2
+		exit 2
+	fi
 	if [ "${usage_smoke:-false}" = "true" ]; then
 		LEVEL=smoke
 		TAGS="smoke && !($later)" GREP='@smoke' INVERT='@on_(main|nightly|weekly)'
