@@ -3,13 +3,28 @@
 
 // Rules over the repo's files, tracked or new: no agent instruction files, nothing
 // that invites outside contributions, no citation of the build plans, no React package, the map
-// outlines' own license, and the Sunday link check covers the site's own address.
+// outlines' own license, what counts as generated or vendored, the dev container's ports, and
+// the Sunday link check covers the site's own address.
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
 import { trackedFiles } from "../../helpers/tracked";
 
 const TRACKED = trackedFiles();
+
+/** The files of `files` for which git reads `attribute` as true from .gitattributes. */
+const marked = (attribute: string, files: readonly string[]): string[] =>
+  execFileSync("git", ["check-attr", "-z", "--stdin", attribute], {
+    encoding: "utf8",
+    input: files.join("\0"),
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split("\0")
+    .reduce<string[]>((found, value, at, all) => {
+      if (at % 3 === 2 && value === "true") found.push(all[at - 2] as string);
+      return found;
+    }, []);
 
 describe("the repo's files", { tags: ["smoke"] }, () => {
   test("no agent instruction file is tracked", () => {
@@ -89,6 +104,41 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
     expect(notice).toContain("Natural Earth");
     // Every license the notice names covers a work it lists.
     expect(notice).not.toMatch(/\bMIT\b/);
+  });
+
+  test("only a file a tool writes is marked generated, and each one is", () => {
+    // A generated file says so in its first lines; a hand-written one marked generated would
+    // collapse in every review.
+    const says = /Generated (from|by) \S|Written by `mise run format`/;
+    const generated = TRACKED.filter(
+      (f) =>
+        /\.(ts|css|md)$/.test(f) &&
+        !/\.test\.ts$|(^|\/)generate\.ts$/.test(f) &&
+        says.test(readFileSync(f, "utf8").split("\n").slice(0, 8).join("\n")),
+    );
+    const locks = /(^|\/)(pnpm-lock\.yaml|[^/]+\.lock)$|^\.mise\/locks\//;
+    expect(generated.length).toBeGreaterThan(2);
+    expect(marked("linguist-generated", TRACKED).filter((f) => !locks.test(f))).toEqual(generated);
+  });
+
+  test("the map outlines count as another project's data, not this one's code", () => {
+    const outlines = TRACKED.filter((f) => /^apps\/web\/src\/assets\/map\/[^/]+\.json$/.test(f));
+    expect(outlines.length).toBeGreaterThan(0);
+    expect(marked("linguist-vendored", outlines)).toEqual(outlines);
+  });
+
+  test("the dev container forwards the ports the servers listen on, each with a name", () => {
+    const container = JSON.parse(readFileSync(".devcontainer/devcontainer.json", "utf8")) as {
+      forwardPorts?: number[];
+      portsAttributes?: Record<string, { label?: string }>;
+    };
+    // The site's dev server and the Worker's, as `mise run serve` starts them.
+    expect(container.forwardPorts).toEqual([4321, 8787]);
+    for (const port of container.forwardPorts ?? [])
+      expect({ port, label: container.portsAttributes?.[port]?.label }).toEqual({
+        port,
+        label: expect.stringMatching(/\S/),
+      });
   });
 
   test("the link check excludes nothing on the site's own address", () => {

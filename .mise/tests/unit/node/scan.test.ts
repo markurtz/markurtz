@@ -103,6 +103,13 @@ describe("main", { tags: ["regression"] }, () => {
     const printed = captureConsole();
     expect(main({ TASK_BLOCK: "web" }, () => "")).toBe(0);
     expect(printed.log).toEqual(["-- web: checked 0 runtime packages (0 outside the allowlist)"]);
+    // A refused license names it too, so a scan of several projects says which brought it in.
+    expect(main({ TASK_BLOCK: "web" }, () => JSON.stringify({ "GPL-3.0": [{ name: "b" }] }))).toBe(
+      1,
+    );
+    expect(printed.error).toEqual([
+      'error: web:scan: b@ uses "GPL-3.0", which is not on the allowlist',
+    ]);
   });
 
   test("fails on a disallowed license, with a CI annotation in CI", () => {

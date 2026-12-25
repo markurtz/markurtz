@@ -68,6 +68,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `mise run serve` stops the other servers when one of them ends, and kills a server that ignores being asked to stop; `mise run setup` keeps its once-only mark in a folder of its own, not under a name anyone could guess in a shared temp folder
 - `mise run lint` fails when `git` can't list the files for the client gallery check, instead of passing it, and `mise run scan` copies a changed file whose name starts with a dash
 - the next version is counted from the newest version tag: a tag such as `vnext` is not a release
+- the client Worker deploys only to an environment the site's Worker deploys to, pull requests into a release branch get the security scans, and the pull request check fetches only the scripts it runs
+- the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
+- a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
+- GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
 
 ## [0.5.0] - 2026-12-25
 

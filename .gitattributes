@@ -31,7 +31,13 @@
 *.lock linguist-generated=true
 pnpm-lock.yaml linguist-generated=true
 .mise/locks/** linguist-generated=true
-.github/SECRETS.md linguist-generated=true
+# Written by `mise run format` from the tokens' JSON and the content schema.
+packages/tokens/src/tokens.css linguist-generated=true
+packages/tokens/src/index.ts linguist-generated=true
+apps/web/src/content/README.md linguist-generated=true
+
+# Natural Earth's outlines, copied in: another project's data, not this one's code.
+apps/web/src/assets/map/*.json linguist-vendored=true
 
 # Files the format and lint verbs leave alone (vendored code, rendered fixtures):
 # mark them skip-checks, for example `third_party/** skip-checks`.

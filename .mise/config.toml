@@ -42,7 +42,7 @@ WRANGLER_SEND_METRICS = "false"
 [tasks.setup]
 description = "Install the tools and the packages (--hooks also installs the commit hook). Never prompts"
 usage = '''
-flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
+flag "--lock" help="Only rewrite the lockfiles (needs the network): each project writes its own, so --block repo writes mise.lock, a TypeScript project pnpm-lock.yaml, and infra that and its provider lock"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
 flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
 flag "--block <name>" help="Only this project, by its folder's name, the repo checks (repo) or a group (apps, packages, tools); repeatable. A wrong name lists the real ones" var=#true
@@ -149,7 +149,7 @@ exit "$status"
 [task_templates."ts:setup"]
 description = "Install this project's packages (--lock: rewrite pnpm-lock.yaml)"
 usage = '''
-flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
+flag "--lock" help="Only rewrite pnpm-lock.yaml, the packages' lockfile (needs the network)"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
 flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
 '''

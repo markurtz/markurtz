@@ -128,8 +128,11 @@ export const satisfies = (expression: string): boolean => {
 export const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
-/** The packages outside the allowlist in a pnpm license report, one message each. */
-export const problems = (report: Report): { checked: number; messages: string[] } => {
+/** The packages outside the allowlist in a pnpm license report, one message each, naming `block`. */
+export const problems = (
+  report: Report,
+  block = "node",
+): { checked: number; messages: string[] } => {
   let checked = 0;
   const messages: string[] = [];
   for (const [license, packages] of Object.entries(report))
@@ -137,7 +140,7 @@ export const problems = (report: Report): { checked: number; messages: string[] 
       checked += 1;
       if (satisfies(license) || excepted(pkg.name, license)) continue;
       messages.push(
-        `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`,
+        `${block}:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`,
       );
     }
   return { checked, messages };
@@ -169,7 +172,10 @@ export const main = (
     console.error("error: pnpm licenses list printed no JSON, so no license was checked");
     return 1;
   }
-  const { checked, messages } = problems(report);
+  // Every line names the project whose packages these are, as every task's heading does: in a
+  // scan of several projects, a refused license says which one brought it in.
+  const block = env["TASK_BLOCK"] ?? "node";
+  const { checked, messages } = problems(report, block);
   // A package with no runtime dependency and a filter that names no package both check nothing:
   // pnpm prints the same for each, so say it, for the one who mistyped a name.
   if (filter && checked === 0)
@@ -178,8 +184,6 @@ export const main = (
     console.error(`error: ${message}`);
     if (env["CI"] === "true") console.log(`::error::${message}`);
   }
-  // The heading names the project whose packages these are, as every task's heading does.
-  const block = env["TASK_BLOCK"] ?? "node";
   console.log(
     `-- ${block}: checked ${checked} runtime packages (${messages.length} outside the allowlist)`,
   );
