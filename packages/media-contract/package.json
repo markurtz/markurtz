@@ -11,6 +11,7 @@
     "./gear": "./src/gear.ts",
     "./records": "./src/records.ts",
     "./tags": "./src/tags.ts",
+    "./time": "./src/time.ts",
     "./token": "./src/token.ts"
   },
   "dependencies": {

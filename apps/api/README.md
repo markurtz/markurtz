@@ -13,7 +13,7 @@ The client Worker: it checks every client and share link on every request and se
 mise run serve --block api   # the Worker on this machine, with the dev bindings and no real data
 ```
 
-Locally it signs with `CLIENT_SIGNING_SECRET_DEV` from `.env`, or the Site manager's local secret, so local links from the Site manager open. The site's Worker doesn't run beside it, so a share page (`/s/<token>`) can't open here; `tests/integration` runs the two together.
+Locally it signs with the Site manager's local secret, which is no real one, and its bucket and KV namespace under `.wrangler/` start empty: a link opens nothing here until a gallery is put there by hand. To see a gallery as its client does, use the Site manager's preview, which runs this Worker over the gallery's own files. The site's Worker doesn't run beside it, so a share page (`/s/<token>`) can't open here; `tests/integration` runs the two together.
 
 ```bash
 mise run test --block api    # every route in memory
@@ -24,15 +24,15 @@ mise run build --block api   # the bundle a deploy would send, in apps/api/dist
 
 ## Files
 
-| File             | What it holds                                                                                                                  |
-| :--------------- | :----------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.ts`   | The routes: opening a link, its photos, films (by byte range) and zip, making, listing and deleting shares, and the share page |
-| `src/links.ts`   | The client links, revoked links and shares in KV, and the limit on new shares                                                  |
-| `src/page.ts`    | The share page: the site's own page with the gallery's preview written into its head                                           |
-| `src/range.ts`   | A film request's byte range, read as RFC 9110 says                                                                             |
-| `src/worker.d.ts` | The Worker as code outside the Workers runtime sees it: its fetch handler and the parts of each binding it calls, for the Site manager |
-| `wrangler.jsonc` | The Worker's bindings, for production and dev                                                                                  |
-| `tests/unit/`    | Every route against an in-memory bucket and KV namespace                                                                       |
-| `.mise/`         | Its tasks: the shared TypeScript ones in `config.toml`, and `build` and `serve` in `tasks/`                                    |
+| File              | What it holds                                                                                                                              |
+| :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`    | The routes: opening a link, its photos, films (by byte range) and zip, making, listing and deleting shares, and the share page             |
+| `src/links.ts`    | The client links, revoked links and shares in KV, and the limit on new shares                                                              |
+| `src/page.ts`     | The share page: the site's own page with the gallery's preview written into its head                                                       |
+| `src/range.ts`    | A film request's byte range, read as RFC 9110 says                                                                                         |
+| `src/worker.d.ts` | The Worker as code outside the Workers runtime sees it: its handler and the parts of each binding it calls, for the Site manager's preview |
+| `wrangler.jsonc`  | The Worker's bindings, for production and dev                                                                                              |
+| `tests/unit/`     | Every route against an in-memory bucket and KV namespace                                                                                   |
+| `.mise/`          | Its tasks: the shared TypeScript ones in `config.toml`, and `build` and `serve` in `tasks/`                                                |
 
 Links are signed and galleries described in [`packages/media-contract`](../../packages/media-contract/README.md), which the gallery tool shares.

@@ -6,7 +6,7 @@
 import { keys } from "@markurtz/media-contract/gallery";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import app, { type Env } from "../../src/index";
-import { putShare, revoke, seenKey, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
+import { DAY_S, putShare, revoke, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
 import {
   call,
   clientLink,
@@ -15,6 +15,7 @@ import {
   GALLERY,
   makeEnv,
   makeShare,
+  ORIGIN,
   sampleFiles,
   sentBefore,
 } from "../helpers/fakes";
@@ -106,14 +107,53 @@ describe("what a link may share, and when it was last opened", { tags: ["smoke"]
     await call(env, "/clients/api/session", { method: "POST", token: link.token });
     await call(env, "/clients/api/session", { method: "POST", token: link.token });
     const today = new Date().toISOString().slice(0, 10);
-    const seen = put.mock.calls.filter(([key]) => key === seenKey(link.id));
+    const seen = put.mock.calls.filter(([key]) => key === `seen:${link.id}`);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.[1]).toBe(today);
-    expect(seen[0]?.[2]).toMatchObject({ metadata: { t: today } });
+    expect(seen[0]?.[2]).toEqual({ metadata: { t: today }, expirationTtl: 400 * DAY_S });
     const share = await makeShare(env, link, {});
     put.mockClear();
     await call(env, "/clients/api/session", { method: "POST", token: share.token });
     expect(put.mock.calls.filter(([key]) => String(key).startsWith("seen:"))).toEqual([]);
+  });
+
+  it("answers without waiting for the day to be kept, where the runtime lets work finish after", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    // A store slow to write: the write ends only when the test lets it.
+    const slow = Promise.withResolvers<void>();
+    const put = vi.spyOn(env.LINKS, "put").mockImplementationOnce(() => slow.promise);
+    const left: Promise<unknown>[] = [];
+    const runtime = {
+      waitUntil: (work: Promise<unknown>) => void left.push(work),
+      passThroughOnException: () => undefined,
+      props: {},
+    } as unknown as ExecutionContext;
+    const res = await app.request(
+      `${ORIGIN}/clients/api/session`,
+      { method: "POST", headers: { authorization: `Bearer ${link.token}` } },
+      env,
+      runtime,
+    );
+    expect(res.status).toBe(200);
+    // The note is under way and handed to the runtime, not waited for.
+    expect(put).toHaveBeenCalledOnce();
+    expect(left).toHaveLength(1);
+    slow.resolve();
+    await Promise.all(left);
+    // A failed note handed over never surfaces as an unhandled failure.
+    put.mockRejectedValueOnce(new Error("KV is down"));
+    vi.useFakeTimers({ now: Date.now() + 24 * 3_600_000, toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await app.request(
+      `${ORIGIN}/clients/api/session`,
+      { method: "POST", headers: { authorization: `Bearer ${link.token}` } },
+      env,
+      runtime,
+    );
+    await expect(Promise.all(left)).resolves.toBeDefined();
   });
 
   it("opens even when the day can't be kept", async () => {
@@ -327,6 +367,15 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(original.headers.get("content-disposition")).toBe(
       "attachment; filename=\"DSC_0001.jpg\"; filename*=UTF-8''DSC_0001.jpg",
     );
+    // An original is sent as what it was stored as; one stored as nothing in particular, as bytes.
+    expect(original.headers.get("content-type")).toBe("application/octet-stream");
+    const typed = makeEnv(sampleFiles(), { [keys.original("sample", "p1")]: "image/x-canon-cr3" });
+    for (const size of ["original", "screen"]) {
+      // p1 has its original only, so its full-size download is that file too.
+      // oxlint-disable-next-line no-await-in-loop -- one at a time
+      const sent = await call(typed, ...photo(owner.id, "p1", size, owner.token));
+      expect(sent.headers.get("content-type")).toBe("image/x-canon-cr3");
+    }
     expect(
       (await call(env, `/clients/api/t/${owner.id}/zip/screen`, { token: owner.token })).status,
     ).toBe(200);
@@ -437,6 +486,15 @@ describe("what browsers may keep", { tags: ["sanity"] }, () => {
     // A copy that changed since is sent again.
     const stale = await call(env, path, { ...init, headers: { "if-none-match": '"old"' } });
     expect(stale.status).toBe(200);
+    // A weak etag names the same copy; a list of etags or `*` names no one copy, so the file is sent.
+    const asked = async (value: string, method = "GET") =>
+      (await call(env, path, { ...init, method, headers: { "if-none-match": value } })).status;
+    expect(await asked(`W/${etag}`)).toBe(304);
+    expect(await asked(`W/${etag}`, "HEAD")).toBe(304);
+    expect(await asked(` ${etag} `)).toBe(304);
+    expect(await asked(`${etag}, "other"`)).toBe(200);
+    expect(await asked("*")).toBe(200);
+    expect(await asked("*", "HEAD")).toBe(200);
     // Revoked, the same question is refused: nothing kept outlives the link.
     await revoke(env.LINKS, link.id);
     expect((await call(env, path, { ...init, headers: { "if-none-match": etag } })).status).toBe(
@@ -623,11 +681,63 @@ describe("shares", { tags: ["sanity"] }, () => {
     const owner = await clientLink(true);
     const other = await clientLink(true);
     const share = await makeShare(env, owner, {});
-    await call(env, `/clients/api/t/${other.id}/shares/${share.id}`, {
+    const res = await call(env, `/clients/api/t/${other.id}/shares/${share.id}`, {
       method: "DELETE",
       token: other.token,
     });
+    expect([res.status, await res.json()]).toEqual([404, { error: "Not found." }]);
     expect((await call(env, ...photo(share.id, "p1", "web", share.token))).status).toBe(200);
+  });
+
+  it("a deleted share stops at once and leaves the list, though KV still reads it as live", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const share = await makeShare(env, owner, {});
+    const live = env.LINKS.data.get(`share:${owner.id}:${share.id}`);
+    expect(await tryShare(env, owner, share.id)).toBe(204);
+    // Another location's read still sees the share as it was.
+    if (live) env.LINKS.data.set(`share:${owner.id}:${share.id}`, live);
+    expect(await refusal(call(env, ...photo(share.id, "p1", "web", share.token)))).toEqual(REFUSAL);
+    const list = await call(env, `/clients/api/t/${owner.id}/shares`, { token: owner.token });
+    expect(await list.json()).toEqual({ shares: [] });
+  });
+
+  it("a link that may share nothing lists nothing, and costs no listing", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true, { shareOne: false, shareSets: false });
+    const listed = vi.spyOn(env.LINKS, "list");
+    const counted = vi.spyOn(env.LINK_LIMITER, "limit");
+    const res = await call(env, `/clients/api/t/${owner.id}/shares`, { token: owner.token });
+    expect([res.status, await res.json()]).toEqual([200, { shares: [] }]);
+    expect(listed).not.toHaveBeenCalled();
+    expect(counted).not.toHaveBeenCalled();
+  });
+
+  it("a listing leaves out a share whose every photo has left the gallery", async () => {
+    const files = sampleFiles();
+    files[keys.gallery("thinned")] = JSON.stringify({ ...GALLERY, id: "thinned" });
+    const env = makeEnv(files);
+    const owner = await clientLink(true, { gallery: "thinned" });
+    const gone = await makeShare(env, owner, { photos: ["p2"] });
+    const half = await makeShare(env, owner, { photos: ["p1", "p2"] });
+    // More photos than a listing carries: it may still hold some, so it stays.
+    const many = await makeShare(env, owner, { photos: ["p2", "p3", "p4", "p5"] });
+    const whole = await makeShare(env, owner, {});
+    files[keys.gallery("thinned")] = JSON.stringify({
+      ...GALLERY,
+      id: "thinned",
+      photos: GALLERY.photos.filter((p) => !["p2", "p3", "p4"].includes(p.id)),
+    });
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const list = (await (
+      await call(env, `/clients/api/t/${owner.id}/shares`, { token: owner.token })
+    ).json()) as { shares: { id: string; photos: string[] }[] };
+    const photosOf = Object.fromEntries(list.shares.map((s) => [s.id, s.photos]));
+    expect(photosOf).toEqual({ [half.id]: ["p1"], [many.id]: [], [whole.id]: ["p1"] });
+    expect(photosOf[gone.id]).toBeUndefined();
   });
 });
 
@@ -642,29 +752,36 @@ const tryShare = async (env: Env, owner: { id: string; token: string }, share?: 
   ).status;
 
 describe("the limit on shares", { tags: ["sanity"] }, () => {
-  it("stops one client link making shares after so many an hour, deleted ones included, and leaves others alone", async () => {
-    const env = makeEnv();
-    const owner = await clientLink(true);
-    const first = await makeShare(env, owner, {});
-    expect(await tryShare(env, owner, first.id)).toBe(204);
-    for (let n = 1; n < SHARES_PER_HOUR; n++)
-      // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
-      expect(await tryShare(env, owner)).toBe(201);
-    expect(await tryShare(env, owner)).toBe(429);
-    expect(await tryShare(env, await clientLink(true))).toBe(201);
-  });
-
-  it("always lets a client delete a share it made, however many it made this hour", async () => {
+  it("stops one client link after so many an hour, deleted ones included; deleting, other links and the next hour go on", async () => {
+    vi.useFakeTimers({ now: new Date("2026-06-30T10:00:00Z"), toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const env = makeEnv();
     const owner = await clientLink(true);
     const ids: string[] = [];
     for (let n = 0; n < SHARES_PER_HOUR; n++)
       // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
       ids.push((await makeShare(env, owner, {})).id);
-    expect(await tryShare(env, owner)).toBe(429);
-    for (const id of ids.slice(0, 3))
+    // A deleted share still counts for its hour, and one more is refused, saying for how long.
+    expect(await tryShare(env, owner, ids[0])).toBe(204);
+    const res = await call(env, `/clients/api/t/${owner.id}/shares`, {
+      method: "POST",
+      token: owner.token,
+      body: "{}",
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("3600");
+    expect(await res.json()).toEqual({
+      error: "That's a lot of links at once. Try again in an hour.",
+    });
+    // A share that exists can always be deleted, and another client link has its own count.
+    for (const id of ids.slice(1, 4))
       // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
       expect(await tryShare(env, owner, id)).toBe(204);
+    expect(await tryShare(env, await clientLink(true))).toBe(201);
+    vi.setSystemTime(new Date("2026-06-30T11:00:01Z"));
+    expect(await tryShare(env, owner)).toBe(201);
   });
 
   it("holds back a burst of deletes on its own count, never on the one for making", async () => {
@@ -674,21 +791,6 @@ describe("the limit on shares", { tags: ["sanity"] }, () => {
     expect(await tryShare(env, owner)).toBe(429);
     expect(await tryShare(env, owner, made.id)).toBe(204);
     expect(await tryShare(env, owner, made.id)).toBe(429);
-  });
-
-  it("starts again an hour later", async () => {
-    vi.useFakeTimers({ now: new Date("2026-06-30T10:00:00Z"), toFake: ["Date"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const env = makeEnv();
-    const owner = await clientLink(true);
-    for (let n = 0; n < SHARES_PER_HOUR; n++)
-      // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
-      expect(await tryShare(env, owner)).toBe(201);
-    expect(await tryShare(env, owner)).toBe(429);
-    vi.setSystemTime(new Date("2026-06-30T11:00:01Z"));
-    expect(await tryShare(env, owner)).toBe(201);
   });
 
   it("stops after so many a day, saying when to try again", async () => {
@@ -715,7 +817,8 @@ describe("the limit on shares", { tags: ["sanity"] }, () => {
       body: "{}",
     });
     expect(res.status).toBe(429);
-    expect(res.headers.get("retry-after")).toBe(String(24 * 3600));
+    expect(res.headers.get("retry-after")).toBe(String(DAY_S));
+    expect(DAY_S).toBe(86_400);
     expect(await res.json()).toEqual({
       error: "That's a lot of links for one day. Try again tomorrow.",
     });
@@ -730,30 +833,6 @@ describe("the limit on shares", { tags: ["sanity"] }, () => {
     expect(held.status).toBe(429);
     expect(held.headers.get("retry-after")).toBe("60");
     expect(await held.json()).toEqual({ error: "That's a lot at once. Try again in a minute." });
-  });
-
-  it("holds back a burst the listing hasn't caught up with", async () => {
-    const env = { ...makeEnv(), LINK_LIMITER: fakeLimiter(1) };
-    const owner = await clientLink(true);
-    expect(await tryShare(env, owner)).toBe(201);
-    expect(await tryShare(env, owner)).toBe(429);
-  });
-
-  it("says an hour when the hour's count is reached", async () => {
-    const env = makeEnv();
-    const owner = await clientLink(true);
-    for (let n = 0; n < SHARES_PER_HOUR; n++)
-      // oxlint-disable-next-line no-await-in-loop -- one after another, as a person would
-      await makeShare(env, owner, {});
-    const res = await call(env, `/clients/api/t/${owner.id}/shares`, {
-      method: "POST",
-      token: owner.token,
-      body: "{}",
-    });
-    expect(res.headers.get("retry-after")).toBe("3600");
-    expect(await res.json()).toEqual({
-      error: "That's a lot of links at once. Try again in an hour.",
-    });
   });
 });
 
@@ -797,6 +876,69 @@ describe("making and deleting shares", { tags: ["regression"] }, () => {
     const session = await call(env, "/clients/api/session", { method: "POST", token: share.token });
     expect(session.headers.get("set-cookie")).toMatch(/Max-Age=(59|60);/);
     expect(JSON.stringify([...env.LINKS.data])).not.toContain(share.token);
+  });
+});
+
+describe("reading a gallery", { tags: ["sanity"] }, () => {
+  it.each([
+    ["cut off part way", JSON.stringify(GALLERY).slice(0, 200)],
+    ["not a gallery", JSON.stringify({ id: "broken", title: "No photos" })],
+    ["another gallery's", JSON.stringify(GALLERY)],
+    ["not an object", "null"],
+  ])(
+    "a gallery.json that is %s is refused like a missing one, and said in the log",
+    async (_, text) => {
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      onTestFinished(() => warned.mockRestore());
+      const files = sampleFiles();
+      files[keys.gallery("broken")] = text;
+      const env = makeEnv(files);
+      const link = await clientLink(true, { gallery: "broken" });
+      const session = call(env, "/clients/api/session", { method: "POST", token: link.token });
+      expect(await refusal(session)).toEqual(REFUSAL);
+      expect(await refusal(call(env, ...photo(link.id, "p1", "web", link.token)))).toEqual(REFUSAL);
+      expect(warned).toHaveBeenCalledWith(
+        "galleries/broken/gallery.json: not a gallery, so its links are refused",
+      );
+      // It isn't kept: the link works as soon as a whole file lands.
+      files[keys.gallery("broken")] = JSON.stringify({ ...GALLERY, id: "broken" });
+      const opened = await call(env, "/clients/api/session", { method: "POST", token: link.token });
+      expect(opened.status).toBe(200);
+    },
+  );
+
+  it("requests that arrive together share one read, and a read that failed is tried again", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    const get = vi.spyOn(env.PHOTOS, "get");
+    const reads = (): number =>
+      get.mock.calls.filter(([key]) => key === keys.gallery("sample")).length;
+    const all = await Promise.all(
+      GALLERY.photos.map((p) => call(env, ...photo(link.id, p.id, "thumb", link.token))),
+    );
+    expect(all.map((r) => r.status)).toEqual(GALLERY.photos.map(() => 200));
+    expect(reads()).toBe(1);
+    // Kept for a minute, then read again, once for all who ask.
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    onTestFinished(() => logged.mockRestore());
+    // The read fails a moment after it is asked, as a store that is down does.
+    get.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error("R2 is down")), 30);
+        }),
+    );
+    const down = await Promise.all(
+      ["p1", "p2"].map((p) => call(env, ...photo(link.id, p, "thumb", link.token))),
+    );
+    expect(down.map((r) => r.status)).toEqual([500, 500]);
+    expect(reads()).toBe(2);
+    expect((await call(env, ...photo(link.id, "p1", "thumb", link.token))).status).toBe(200);
+    expect(reads()).toBe(3);
   });
 });
 
@@ -895,6 +1037,7 @@ describe("share page", { tags: ["sanity"] }, () => {
     expect(html).toContain('<meta property="og:title" content="Alex and Sam">');
     expect(html).toContain('content="2 photos from Alex and Sam"');
     expect(html).toContain(`/s/${share.token}/preview.jpg`);
+    expect(html).toContain('<meta property="og:image:alt" content="A photo from Alex and Sam">');
     expect(await (await call(env, `/s/${share.token}/preview.jpg`)).text()).toBe("crop p4");
   });
 
@@ -907,7 +1050,7 @@ describe("share page", { tags: ["sanity"] }, () => {
     expect(page.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it.each(["foo%0d%0abar", "..%2Fstudio", "not-a-token"])(
+  it.each(["foo%0d%0abar", "..%2Fstudio", "not-a-token", `${"a".repeat(600)}.sig`])(
     "sends %s with a slash after it to the link-expired page",
     async (token) => {
       const page = await call(makeEnv(), `/s/${token}/`);
@@ -919,6 +1062,21 @@ describe("share page", { tags: ["sanity"] }, () => {
     const env = makeEnv();
     const share = await makeShare(env, await clientLink(true), { photos: ["p2", "p1"] });
     expect(await (await call(env, `/s/${share.token}/preview.jpg`)).text()).toBe("crop p1");
+  });
+
+  it("shows the picture the gallery's page opens on: its page's first cover, when the share holds it", async () => {
+    const files = withPage({ top: { layout: "side", covers: ["p4", "p1"] } });
+    const env = makeEnv(files);
+    const owner = await clientLink(true);
+    const preview = async (photos?: string[]) => {
+      const share = await makeShare(env, owner, photos ? { photos } : {});
+      return (await call(env, `/s/${share.token}/preview.jpg`)).text();
+    };
+    expect(await preview()).toBe("crop p4");
+    expect(await preview(["p1", "p4"])).toBe("crop p4");
+    // A share without the page's first cover opens on the next one it holds, else its own first.
+    expect(await preview(["p1", "p2"])).toBe("crop p1");
+    expect(await preview(["p5", "p6"])).toBe("crop p5");
   });
 
   it("a share whose photos have all left the gallery is dead", async () => {
@@ -1067,9 +1225,68 @@ describe("films", { tags: ["sanity"] }, () => {
     // A film deleted between the two reads is refused like any missing one.
     get.mockResolvedValueOnce(null);
     expect((await ask("bytes=2-5")).status).toBe(403);
+    get.mockRestore();
     expect(
       await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
     ).toBe("big film");
+  });
+
+  it("a whole film is one read, and an unchanged one costs a 304", async () => {
+    const env = filmEnv();
+    const viewer = await clientLink(false, { gallery: "films" });
+    const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
+    // The gallery is read first, so only the film's own reads are counted after.
+    const first = await call(env, path, init);
+    const etag = first.headers.get("etag") ?? "";
+    const head = vi.spyOn(env.PHOTOS, "head");
+    const get = vi.spyOn(env.PHOTOS, "get");
+    expect(await (await call(env, path, init)).text()).toBe("0123456789");
+    expect([head.mock.calls.length, get.mock.calls.length]).toEqual([0, 1]);
+    const again = await call(env, path, { ...init, headers: { "if-none-match": etag } });
+    expect([again.status, again.headers.get("etag"), await again.text()]).toEqual([304, etag, ""]);
+    expect(again.headers.get("cache-control")).toBe("private, no-cache");
+    const asked = await call(env, path, {
+      ...init,
+      method: "HEAD",
+      headers: { "if-none-match": etag },
+    });
+    expect(asked.status).toBe(304);
+    const plain = await call(env, path, { ...init, method: "HEAD" });
+    expect([plain.status, plain.headers.get("accept-ranges")]).toEqual([200, "bytes"]);
+    expect(plain.headers.get("content-length")).toBe("10");
+    // A copy that changed since is sent whole.
+    const stale = await call(env, path, { ...init, headers: { "if-none-match": '"old"' } });
+    expect([stale.status, await stale.text()]).toEqual([200, "0123456789"]);
+  });
+
+  it("reads an If-Range with spaces around it, and never sends a piece of a film replaced meanwhile", async () => {
+    const env = filmEnv();
+    const viewer = await clientLink(false, { gallery: "films" });
+    const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
+    const etag = (await call(env, path, init)).headers.get("etag") ?? "";
+    const resume = await call(env, path, {
+      ...init,
+      headers: { range: "bytes=2-5", "if-range": ` ${etag} ` },
+    });
+    expect([resume.status, await resume.text()]).toEqual([206, "2345"]);
+    // The film is described, then replaced before its piece is read: the piece asked of the old
+    // copy isn't cut from the new one, which is sent whole.
+    const head = vi.spyOn(env.PHOTOS, "head");
+    head.mockResolvedValueOnce({ size: 4, etag: "old", httpEtag: '"old"' } as R2Object);
+    const get = vi.spyOn(env.PHOTOS, "get");
+    const swapped = await call(env, path, { ...init, headers: { range: "bytes=1-2" } });
+    expect([swapped.status, swapped.headers.get("content-range")]).toEqual([200, null]);
+    expect(swapped.headers.get("content-length")).toBe("10");
+    expect(await swapped.text()).toBe("0123456789");
+    expect(get.mock.calls[0]?.[1]).toEqual({
+      range: { offset: 1, length: 2 },
+      onlyIf: { etagMatches: "old" },
+    });
+    // One deleted before that second read is refused like any missing film.
+    head.mockResolvedValueOnce({ size: 4, etag: "old", httpEtag: '"old"' } as R2Object);
+    get.mockResolvedValueOnce({ size: 4, etag: "new", httpEtag: '"new"' } as R2ObjectBody);
+    get.mockResolvedValueOnce(null);
+    expect((await call(env, path, { ...init, headers: { range: "bytes=1-2" } })).status).toBe(403);
   });
 
   it("refuses a copy the film doesn't have, and a film address for a photo", async () => {

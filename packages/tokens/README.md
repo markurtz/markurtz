@@ -21,10 +21,10 @@ Edit `tokens.json`, then run `mise run format`, which writes the other two. `mis
 
 ## Files
 
-| File | What it holds |
-| :--- | :------------ |
-| `tokens.json` | Every value. The only file to edit |
-| `src/generate.ts` | Writes the next two from it |
-| `src/tokens.css` | The values as CSS custom properties, light and dark. Generated |
-| `src/index.ts` | The same values for scripts. Generated |
-| `tests/` | The generator's tests |
+| File              | What it holds                                                  |
+| :---------------- | :------------------------------------------------------------- |
+| `tokens.json`     | Every value. The only file to edit                             |
+| `src/generate.ts` | Writes the next two from it                                    |
+| `src/tokens.css`  | The values as CSS custom properties, light and dark. Generated |
+| `src/index.ts`    | The same values for scripts. Generated                         |
+| `tests/`          | The generator's tests                                          |

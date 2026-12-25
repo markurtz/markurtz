@@ -521,3 +521,30 @@ describe("a written page", { tags: ["sanity"] }, () => {
     ]);
   });
 });
+
+describe("newest first keeps pictures with no time last", { tags: ["sanity"] }, () => {
+  test("the pictures a view leaves, in its order, end with the untimed ones", () => {
+    const c = compose(layout(), ITEMS, { sort: "newest" });
+    expect(c.items.map((i) => i.id)).toEqual([6, 5, 4, 3, 2, 1, 7]);
+    expect(compose(layout(), ITEMS).items.map((i) => i.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  test("a section that mixes timed and untimed pictures keeps the untimed ones last", () => {
+    const mixed = layout({ sections: [{ id: "s", rule: { items: [1, 2, 7] } }] });
+    expect(shape(compose(mixed, ITEMS, { sort: "newest" }))).toContain("s: 2 1 7");
+    expect(shape(compose(mixed, ITEMS))).toContain("s: 1 2 7");
+  });
+
+  test("a written page's picks and its rest keep the untimed ones last", () => {
+    const doc = layout({
+      flow: "written",
+      sections: [{ id: "picks", rule: { items: [7, 1, 2] } }],
+    });
+    expect(shape(compose(doc, ITEMS, { sort: "newest" }))).toEqual([
+      "picks: 2 1 7",
+      "rest: 6 5 4 3",
+    ]);
+    const rest = layout({ flow: "written" });
+    expect(shape(compose(rest, ITEMS, { sort: "newest" }))).toEqual(["rest: 6 5 4 3 2 1 7"]);
+  });
+});

@@ -39,6 +39,10 @@ describe("media addresses", { tags: ["sanity"] }, () => {
     );
     expect(downloadName("--.Cut list.csv")).toBe("cut-list.csv");
     expect(downloadName("???")).toBe("file");
+    // No dot or hyphen is left at either end, so no name ends where its ending should start.
+    expect(downloadName("notes.")).toBe("notes");
+    expect(downloadName("draft-..")).toBe("draft");
+    expect(downloadName("...")).toBe("file");
   });
 
   test("a key sits under a section folder", () => {

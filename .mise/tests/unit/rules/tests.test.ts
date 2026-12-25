@@ -165,7 +165,6 @@ describe("textProblem", { tags: ["sanity"] }, () => {
  * added to it.
  */
 const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
-  "apps/api/tests/unit/config.test.ts",
   "apps/web/tests/unit/components/Icon.test.ts",
   "apps/web/tests/unit/components/hdr.test.ts",
   "apps/web/tests/unit/lib/blog-lists.test.ts",
@@ -173,7 +172,6 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "apps/web/tests/unit/lib/content/projects.test.ts",
   "apps/web/tests/unit/scripts/clients/layout.test.ts",
   "apps/web/tests/unit/scripts/refit.test.ts",
-  "packages/content/tests/unit/readme.test.ts",
   "tools/manage/tests/unit/app/albums/held-routes.test.ts",
   "tools/manage/tests/unit/app/places/reader.test.ts",
   "tools/manage/tests/unit/app/sync/page.test.ts",

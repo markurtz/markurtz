@@ -10,17 +10,26 @@
  * @module
  */
 
+import { HM, realDay, SS, YMD } from "@markurtz/media-contract/time";
+
+export { realDay };
+
 /** A year, a month or a day: `2019`, `2017-06`, `2024-12-23`. */
 export const DAY = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
 
-/**
- * Whether a written date or time names a day the calendar has: `2023-02-30` does not, though it
- * has the shape of one. A year or a month alone always does.
- */
-export const realDay = (value: string): boolean => {
-  if (value.length < 10) return true;
-  const [y, m, d] = value.slice(0, 10).split("-").map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDate() === d;
+/** One day: `2025-06-20`. */
+export const ONE_DAY = new RegExp(`^${YMD}$`);
+
+/** A day, or a month when the day isn't known: `2025-06-20`, `2025-06`. */
+export const DAY_OR_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?$/;
+
+/** A local time without an offset, to the minute or second: `2024-12-28T09:25`. */
+export const LOCAL_TIME = new RegExp(`^${YMD}T${HM}(?::${SS})?$`);
+
+/** A capture time as local wall time, `YYYY-MM-DDTHH:MM:SS`, its offset dropped. */
+export const wallTime = (taken: string): string => {
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?/.exec(taken);
+  return m ? `${m[1]}${m[2] ?? ":00"}` : taken;
 };
 
 /** How exact a date is. */
@@ -46,9 +55,11 @@ export const lastDay = (day: string): string => {
   return `${day}-${String(days).padStart(2, "0")}`;
 };
 
-/** A value a list sorts by, as text: a day, a year or nothing. */
-const sortText = (v: unknown): string =>
-  v instanceof Date ? v.toISOString().slice(0, 10) : v === undefined || v === null ? "" : String(v);
+/** A value a list sorts by, as text: a day, a year or nothing (a Date that holds no time too). */
+const sortText = (v: unknown): string => {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
+  return v === undefined || v === null ? "" : String(v);
+};
 
 /**
  * The site's order for a list of entries, which no file sets by hand: pinned first, then newest

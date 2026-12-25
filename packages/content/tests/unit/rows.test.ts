@@ -3,7 +3,7 @@
 
 // What each kind of page's body takes, row by row: forms, picks, runs, moves, adds and issues.
 import { describe, expect, test } from "vitest";
-import { kindNamed } from "../../src/kinds";
+import { KINDS, kindNamed } from "../../src/kinds";
 import {
   addAt,
   bodyIssues,
@@ -21,7 +21,9 @@ import {
   runsOf,
   spanOf,
   wordOf,
+  type BodyForm,
 } from "../../src/rows";
+import { readPage } from "../../src/short";
 import { readSite } from "../../src/site";
 
 const SITE = readSite({ labels: {}, filters: { software: { role: { name: "Built at" } } } });
@@ -103,7 +105,7 @@ describe("runs and moves", { tags: ["sanity"] }, () => {
     expect(rulesOf(software, rows, 2)).toEqual({ moves: false, removes: true });
     expect(placesOf(software, rows, 3)).toEqual([1]);
     expect(rulesOf(kindNamed("professional"), [{ section: "A" }], 0).removes).toBe(false);
-    expect(rulesOf(kindNamed("toolkit"), [{ section: "A" }], 0).moves).toBe(false);
+    expect(rulesOf(kindNamed("accessibility"), [{ section: "A" }], 0).moves).toBe(false);
     expect(rulesOf(kindNamed("project"), [{ text: "a" }], 0)).toEqual({
       moves: true,
       removes: true,
@@ -204,5 +206,129 @@ describe("a client gallery's page", { tags: ["sanity"] }, () => {
     expect(bodyIssues(gallery("time"), [{ media: [1] }, { cards: [] }, { cards: "talk" }])).toEqual(
       ["a gallery's page has no media rows", "a gallery's page has no cards rows"],
     );
+  });
+});
+
+describe("one reader for a row's word", { tags: ["sanity"] }, () => {
+  test("a row's word is found wherever the row writes it, as the page's reader finds it", () => {
+    const row = { id: "x", text: "hello" };
+    expect(wordOf(row)).toBe("text");
+    // The reader takes the same row as a text block, so the two agree on it.
+    expect(readPage({ body: [row] }, { flow: "written", intro: false }).page["blocks"]).toEqual([
+      { id: "x", type: "text", text: "hello" },
+    ]);
+    expect(wordOf({ text: "a", note: "b" })).toBeUndefined();
+  });
+
+  test("a section written with its id first still starts a run and takes its rows with it", () => {
+    const rows = [{ text: "lead" }, { id: "s", section: "A" }, { text: "under" }, { section: "B" }];
+    expect(runsOf(rows).map((r) => [r.at, r.count, r.section])).toEqual([
+      [0, 1, false],
+      [1, 2, true],
+      [3, 1, true],
+    ]);
+    expect(spanOf(rows, 1)).toBe(2);
+  });
+
+  test("a gallery's page refuses a row it doesn't take however its keys are ordered", () => {
+    expect(bodyIssues(gallery("time"), [{ id: "x", cards: "software" }])).toEqual([
+      "a gallery's page has no cards rows",
+    ]);
+  });
+});
+
+describe("doors", { tags: ["sanity"] }, () => {
+  test("an entry's address is no door; a page of its own is, and so is one outside the kinds", () => {
+    expect(isDoor("/studio/albums/antarctica")).toBe(false);
+    expect(isDoor("/")).toBe(true);
+    expect(isDoor("/lab/projects")).toBe(true);
+    // The site names a door outside its menus by its key (the share page, `/s`).
+    expect(isDoor("/s")).toBe(true);
+    expect(
+      bodyIssues(home, [{ section: "Doors" }, { cards: ["/studio", "/s", "/"] }], SITE),
+    ).toEqual([]);
+  });
+});
+
+describe("what a refused row is told", { tags: ["sanity"] }, () => {
+  test("a row with no word is not called a row row", () => {
+    const told = bodyIssues(home, [{ section: "A" }, { cards: "talk" }, { id: "x" }], SITE);
+    expect(told).toEqual(["a row has no place on this page"]);
+  });
+
+  test("a page that shows its parts alone says so, and never that it shows words", () => {
+    expect(bodyIssues(kindNamed("accessibility"), [{ media: [1] }], SITE)).toContain(
+      "a media row has no place on this page, which shows its own parts alone",
+    );
+    expect(
+      bodyIssues(about, [{ section: "Hi" }, { section: "Find" }, { media: [1] }], SITE),
+    ).toContain("a media row has no place on this page, which shows words");
+  });
+});
+
+describe("Toolkit and the pages with parts", { tags: ["sanity"] }, () => {
+  const toolkit = kindNamed("toolkit");
+
+  test("Toolkit's sections and gear move and can be taken out, as its checks allow them", () => {
+    const rows = [
+      { section: "Cameras" },
+      { gear: "Bodies" },
+      { section: "Shop" },
+      { gear: "Saws" },
+    ];
+    expect(bodyIssues(toolkit, rows, SITE)).toEqual([]);
+    expect(rulesOf(toolkit, rows, 0)).toEqual({ moves: true, removes: true });
+    expect(rulesOf(toolkit, rows, 1)).toEqual({ moves: true, removes: true });
+    expect(placesOf(toolkit, rows, 2)).toEqual([0]);
+    expect(placesOf(toolkit, rows, 3)).toEqual([0, 1, 2]);
+  });
+
+  test("a section's last row stays where emptying the section would take a part's place", () => {
+    // About draws its links under the section written with nothing under it.
+    const rows = [{ section: "Hi" }, { section: "Story" }, { text: "Words." }, { section: "Find" }];
+    expect(bodyIssues(about, rows, SITE)).toEqual([]);
+    expect(rulesOf(about, rows, 2)).toEqual({ moves: false, removes: false });
+    expect(placesOf(about, rows, 2)).toEqual([]);
+    // With a second row under it, either can go.
+    const two = [...rows.slice(0, 3), { text: "More." }, rows[3]];
+    expect(rulesOf(about, two, 2)).toEqual({ moves: true, removes: true });
+    // The section itself still goes, with its row.
+    expect(rulesOf(about, rows, 1)).toEqual({ moves: true, removes: true });
+    // A page with no parts of its own keeps no such row.
+    const privacy = [{ section: "A" }, { text: "Words." }];
+    expect(rulesOf(kindNamed("privacy"), privacy, 1)).toEqual({ moves: true, removes: true });
+  });
+});
+
+describe("every kind's form", { tags: ["sanity"] }, () => {
+  test("each kind the site has is laid out in one of the forms, by name", () => {
+    const forms: Record<string, BodyForm> = {
+      home: "home",
+      professional: "lists",
+      "software list": "list",
+      "research list": "list",
+      "speaking list": "list",
+      "projects list": "list",
+      "recipes list": "list",
+      "experiments list": "list",
+      studio: "list",
+      blog: "list",
+      explainers: "list",
+      notes: "list",
+      about: "prose",
+      colophon: "prose",
+      privacy: "prose",
+      "client terms": "prose",
+      accessibility: "parts",
+      clients: "parts",
+      toolkit: "parts",
+      "not found": "parts",
+      "link expired": "parts",
+    };
+    expect(Object.fromEntries(KINDS.map((k) => [k.name, formOf(k)]))).toEqual(
+      Object.fromEntries(KINDS.map((k) => [k.name, forms[k.name] ?? "entry"])),
+    );
+    // Every name above is a kind there is, so the table can't keep a kind that is gone.
+    expect(Object.keys(forms).filter((name) => !KINDS.some((k) => k.name === name))).toEqual([]);
   });
 });
