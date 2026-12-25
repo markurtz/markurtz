@@ -254,9 +254,44 @@ body:
     expect(formatYaml("page.yaml", text)).toBe(text);
   });
 
+  test("refuses a write of facts that breaks one of the kind's rules, and lets a broken page be put right", () => {
+    const site =
+      "labels:\n  orgs: [personal]\n  software:\n    kind: [tool]\n    role: [Creator]\n    status: [Active]\n";
+    const facts = "  kind: tool\n  role: Creator\n  status: Active\n  org: personal\n";
+    const was = `title: Tool\nsummary: A tool.\ndate: 2024\nfacts:\n  repo: markurtz/tool\n${facts}`;
+    const file = "professional/software/tool/page.yaml";
+    const dir = content({ [file]: was, "site.yaml": site });
+    const at = "/professional/software/tool/";
+    // The repo alone taken out leaves neither a repo nor an owner: refused, the file as it was.
+    expect(() =>
+      writePage(dir, at, stampOf(was), [{ path: ["facts", "repo"], value: undefined }]),
+    ).toThrow(/page\.yaml would be refused: software has a repo/);
+    expect(() =>
+      writePage(dir, at, stampOf(was), [{ path: ["facts", "stars"], value: -1 }]),
+    ).toThrow(/would be refused: stars: /);
+    expect(readFileSync(join(dir, file), "utf8")).toBe(was);
+    // Swapped in one write, it passes.
+    const swapped = writePage(dir, at, stampOf(was), [
+      { path: ["facts", "repo"], value: undefined },
+      { path: ["facts", "owner"], value: "markurtz" },
+    ]);
+    expect(swapped.doc).toMatchObject({ facts: { owner: "markurtz" } });
+    // A page broken by hand still takes a write that leaves its fault as it was, and the one
+    // that puts it right; its body is its editors' own to check.
+    const broken = `title: Tool\nsummary: A tool.\ndate: 2024\nfacts:\n${facts}`;
+    writeFileSync(join(dir, file), broken);
+    const titled = writePage(dir, at, stampOf(broken), [{ path: ["summary"], value: "Mine." }]);
+    expect(
+      writePage(dir, at, titled.stamp, [{ path: ["facts", "owner"], value: "markurtz" }]).doc,
+    ).toMatchObject({ summary: "Mine.", facts: { owner: "markurtz" } });
+  });
+
   test("a key the page didn't have goes where the format writes it", () => {
     const was = "title: Biscuits\ndate: 2024\nfacts:\n  course: bread\n";
-    const dir = content({ "lab/recipes/biscuits/page.yaml": was });
+    const dir = content({
+      "lab/recipes/biscuits/page.yaml": was,
+      "site.yaml": "labels:\n  recipes:\n    tag: [baking]\n",
+    });
     writePage(dir, "/lab/recipes/biscuits/", stampOf(was), [
       { path: ["summary"], value: "Flaky." },
       { path: ["body"], value: [{ cook: "recipe" }] },
