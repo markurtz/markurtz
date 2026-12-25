@@ -113,11 +113,10 @@ export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =
   PICKED.find((p) => address.startsWith(p.folder));
 
 /**
- * Whether an address names a page of its own (a door), not an entry of a kind. An address that
- * names no page is neither.
+ * Whether an address names a page of its own (a door), not an entry of a kind. Any address that
+ * is no entry counts: the site names a door outside its menus by its key.
  */
-export const isDoor = (address: string): boolean =>
-  kindAt(address)?.folder.includes("<slug>") === false;
+export const isDoor = (address: string): boolean => !kindAt(address)?.folder.includes("<slug>");
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);

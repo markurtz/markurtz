@@ -238,20 +238,14 @@ describe("one reader for a row's word", { tags: ["sanity"] }, () => {
 });
 
 describe("doors", { tags: ["sanity"] }, () => {
-  test("an address that names no page is not a door, nor is a post's public address", () => {
-    expect(isDoor("/does-not-exist")).toBe(false);
-    expect(isDoor("/blog/state-of-ml")).toBe(false);
+  test("an entry's address is no door; a page of its own is, and so is one outside the kinds", () => {
+    expect(isDoor("/studio/albums/antarctica")).toBe(false);
     expect(isDoor("/")).toBe(true);
     expect(isDoor("/lab/projects")).toBe(true);
-  });
-
-  test("a hand-picked card to no page fails the page", () => {
-    const rows = [{ section: "Doors" }, { cards: ["/studio", "/does-not-exist"] }];
-    expect(bodyIssues(home, rows, SITE)).toEqual([
-      expect.stringContaining("a hand-picked run of cards takes entries of one kind Home shows"),
-    ]);
+    // The site names a door outside its menus by its key (the share page, `/s`).
+    expect(isDoor("/s")).toBe(true);
     expect(
-      bodyIssues(home, [{ section: "Doors" }, { cards: ["/studio", "/about"] }], SITE),
+      bodyIssues(home, [{ section: "Doors" }, { cards: ["/studio", "/s", "/"] }], SITE),
     ).toEqual([]);
   });
 });
