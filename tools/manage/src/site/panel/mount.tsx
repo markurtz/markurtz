@@ -31,13 +31,13 @@ import { Details } from "./Details.tsx";
 import { addJobs } from "./jobs.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
-import { Galleries } from "./clients.tsx";
+import { CLIENT_PAGE, Galleries, GalleriesDoor, GALLERIES_PLACE } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
 import { PlacesOnline } from "./places/OnlineSetting.tsx";
 import { PICK_WORDS } from "./places/words.ts";
 import { Faces, Tags } from "./library.tsx";
 import { RawFiles, Storage, WritesTo } from "./upkeep.tsx";
-import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
+import { CLIENT_WORDS, HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
@@ -62,7 +62,7 @@ import {
   readField,
   takeHeld,
 } from "./reload.ts";
-import { keepOpen, readOpen } from "./state.ts";
+import { keepOpen, keepPlace, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
 export const CHANGED_EVENT = "manage:changed";
@@ -140,6 +140,12 @@ registerLife();
 addJobs();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
+addScreen({
+  id: "client-galleries",
+  name: CLIENT_WORDS.galleries,
+  order: 3.5,
+  Screen: GalleriesDoor,
+});
 // The library's own screens, listed under Pictures in Settings, in the order they show.
 addScreen({
   id: "location-history",
@@ -301,6 +307,7 @@ ${changedStyles}`;
     if (open && isField(canvas.activeElement) && !failed(doc)) {
       waitingToLeave = true;
       await redraws.redraw(location.href);
+      noteClients();
       return;
     }
     reloading = false;
@@ -407,6 +414,34 @@ ${changedStyles}`;
     );
   };
 
+  /**
+   * On the client page, which says only what a client without a link reads: a note, drawn by the
+   * Site manager alone, that galleries are in the panel, with a button that opens their list.
+   */
+  const noteClients = (): void => {
+    if (location.pathname !== CLIENT_PAGE || doc.querySelector("[data-manage-note]")) return;
+    const note = doc.createElement("p");
+    note.dataset["manageNote"] = "clients";
+    note.style.cssText =
+      "display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin:1rem auto;padding:0.75rem 1rem;max-width:40rem;border:1px dashed currentColor;border-radius:8px;font:inherit";
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = CLIENT_WORDS.pageOpen;
+    button.style.cssText =
+      "min-height:44px;padding:0 1rem;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer";
+    button.addEventListener("click", () => {
+      keepPlace(GALLERIES_PLACE);
+      // Open already: drawn again, on the list.
+      if (open) {
+        root?.unmount();
+        root = undefined;
+        toggled(true);
+      } else host.toggle(true);
+    });
+    note.append(CLIENT_WORDS.pageNote, button);
+    (doc.querySelector("main") ?? doc.body).prepend(note);
+  };
+
   doc.addEventListener("keydown", (e) => {
     lastKey = Date.now();
     stayed();
@@ -445,6 +480,7 @@ ${changedStyles}`;
   return {
     toggled,
     start: () => {
+      noteClients();
       const back = readField(location.pathname);
       keepField(undefined);
       if (readOpen()) host.toggle(true);

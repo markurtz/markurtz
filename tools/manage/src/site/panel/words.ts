@@ -540,6 +540,9 @@ export const CLIENT_WORDS = {
         ? `${section}: a client gallery's photos name no camera, so “${value}” matches none. Take it out of gallery.yaml.`
         : `${section}: no photo has the ${group} tag “${value}” yet. Tag the photos for it in Photos (a picture's Tags).`,
   galleries: "Client galleries",
+  opening: "Opening the client galleries…",
+  pageNote: "Client galleries are made and sent in the Site manager.",
+  pageOpen: "Open client galleries",
   reading: "Reading…",
   unread: (why: string): string => `The client galleries can't be read: ${why}`,
   none: "No client galleries yet. New gallery makes one from a folder of photos.",

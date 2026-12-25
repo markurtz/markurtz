@@ -16,6 +16,7 @@ import { usePublishAs } from "../../../../src/site/panel/publishAs.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import {
   Galleries,
+  GalleriesDoor,
   linkLine,
   SHOWN_KEY,
   shownGallery,
@@ -282,6 +283,34 @@ const openGallery = async (name = "Alex and Sam") => {
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
   return screen.findByRole("region", { name: `Client gallery ${name}` });
 };
+
+describe("the menu's Client galleries", { tags: ["smoke"] }, () => {
+  const door = (address: string) => {
+    const go = vi.fn<(screen: unknown) => void>();
+    render(createElement(GalleriesDoor, { address, page: undefined, go, changed: 0 }));
+    return go;
+  };
+
+  test("on the client page, steps to the galleries' list", () => {
+    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const go = door("/studio/clients/");
+    expect(go).toHaveBeenCalledWith({ name: "row", row: "galleries" });
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  test("from any other page, goes to the client page with the panel kept on the list", () => {
+    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const go = door("/about/");
+    expect(screen.getByRole("status").textContent).toBe("Opening the client galleries…");
+    expect(show).toHaveBeenCalledWith("/studio/clients/");
+    expect(go).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "null")).toEqual({
+      address: "/studio/clients/",
+      screen: { name: "row", row: "galleries" },
+    });
+    sessionStorage.removeItem("manage:place");
+  });
+});
 
 describe("the list", { tags: ["smoke"] }, () => {
   test("every gallery with its year and photos, a problem reading, and none", async () => {

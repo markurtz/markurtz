@@ -30,7 +30,8 @@ import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
-import type { EditorProps } from "./registry.ts";
+import type { EditorProps, ToolProps } from "./registry.ts";
+import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
 import { Add, Group } from "./kit/parts.tsx";
 import { GalleryPage, readLayout } from "./layout.tsx";
@@ -54,6 +55,12 @@ export const SHOWN_KEY = "manage:gallery";
 
 /** The client page's address on the site. */
 export const CLIENT_PAGE = "/studio/clients/";
+
+/** The galleries' list: the Client galleries row's screen, on the client page. */
+export const GALLERIES_PLACE = {
+  address: CLIENT_PAGE,
+  screen: { name: "row", row: "galleries" },
+} as const;
 
 /** Takes the site to an address: the preview link's, to show a gallery there. */
 export const site = {
@@ -935,6 +942,20 @@ const Photos = ({
       <PictureGrid album={pathOf(id)} stamp={id} covers={[]} send {...(inner ? { inner } : {})} />
     </section>
   );
+};
+
+/**
+ * The menu's Client galleries, from any page: the galleries' list, where New gallery is. On the
+ * client page it steps there; from another page the site goes to the client page, the panel kept
+ * on the list.
+ */
+export const GalleriesDoor = ({ address, go }: ToolProps) => {
+  useEffect(() => {
+    if (address === CLIENT_PAGE) return go(GALLERIES_PLACE.screen);
+    keepPlace(GALLERIES_PLACE);
+    return site.show(CLIENT_PAGE);
+  }, [address, go]);
+  return <output className="quiet">{W.opening}</output>;
 };
 
 /** The Client galleries row's editor. */
