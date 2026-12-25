@@ -20,4 +20,4 @@ run = 'status=0; bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh" || status=1; ba
 
 [tasks.clean]
 extends = "ts:clean"
-run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" .terraform dist coverage test-results playwright-report'
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" .terraform dist coverage'

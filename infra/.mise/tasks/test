@@ -78,7 +78,7 @@ fi
 
 if [ "$E2E" = "true" ]; then
 	case "$LEVEL" in
-		nightly | weekly) step "e2e ($LEVEL)" pnpm exec playwright test ;;
+		nightly | weekly) step "e2e ($LEVEL)" vitest_run "$TAGS" --project e2e ;;
 		*) echo "-- infra: e2e skipped: the live domains are checked at --nightly and --weekly" ;;
 	esac
 fi

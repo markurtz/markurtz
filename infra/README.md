@@ -46,4 +46,4 @@ mise run test --block infra --e2e --nightly   # what the live domains answer
 | `tests/e2e/`           | What the live domains answer                                                                                                                   |
 | `tests/fixtures/`      | The changes a plan is expected to show                                                                                                         |
 | `.mise/`               | OpenTofu's tools and tasks; `lib/` holds the scripts they share and the plan check                                                             |
-| `package.json`         | Vitest and Playwright, for the plan check's tests and the live domains'                                                                        |
+| `package.json`         | Vitest, for the plan check's tests and the live domains'                                                                                       |
