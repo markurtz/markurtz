@@ -84,4 +84,7 @@ export const TIME_FIELD_WORDS = {
   badClock: "Write a time such as 13:05.",
   nudges: "Move the time",
   set: (name: string): string => `Time set for ${name}`,
+  apply: "Set time",
+  cancel: "Cancel",
+  shift: "Shift or change zone",
 } as const;

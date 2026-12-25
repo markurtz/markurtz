@@ -2353,7 +2353,10 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
       within(rowOf("a.jpg")).getByRole("button", { name: /^Change the time of a.jpg/ }),
     );
     const time = await screen.findByRole("dialog", { name: "Time of a.jpg" });
-    const form = within(time).getByRole("form");
+    // The picture's own time fields, and Shift time from them.
+    expect(within(time).getByLabelText("Time of day")).toHaveProperty("value", "10:00:00");
+    fireEvent.click(within(time).getByRole("button", { name: "Shift or change zone" }));
+    const form = within(time).getByRole("form", { name: "Shift time" });
     fireEvent.change(within(form).getAllByRole("textbox")[0] as HTMLElement, {
       target: { value: "+1h" },
     });
@@ -2367,14 +2370,22 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     await grid();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));
     expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
+    // A picture with no time is given one: typed, held, and the fields close.
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a time to b.jpg" }));
-    expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
+    const none = await screen.findByRole("dialog", { name: "Time of b.jpg" });
+    fireEvent.change(within(none).getByLabelText("Date"), { target: { value: "2024-12-24" } });
+    fireEvent.change(within(none).getByLabelText("Time of day"), { target: { value: "9:05" } });
+    fireEvent.click(within(none).getByRole("button", { name: "Set time" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Time of b.jpg" })).toBeNull());
+    expect(
+      within(rowOf("b.jpg")).getByRole("button", { name: /^Change the time of b.jpg/ }),
+    ).toBeTruthy();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "b.jpg: more" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     const one = await screen.findByRole("region", { name: "b.jpg" });
     fireEvent.click(within(one).getByRole("button", { name: "Add a place to b.jpg" }));
     expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
-    fireEvent.click(within(one).getByRole("button", { name: "Add a time to b.jpg" }));
+    fireEvent.click(within(one).getByRole("button", { name: /^Change the time of b.jpg/ }));
     expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
     // At Full, the table's.
     cleanup();
@@ -2383,7 +2394,9 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     await grid();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));
     expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
-    fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a time to b.jpg" }));
+    fireEvent.click(
+      within(rowOf("b.jpg")).getByRole("button", { name: /^Change the time of b.jpg/ }),
+    );
     expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
     await idle();
   });
