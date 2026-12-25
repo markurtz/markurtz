@@ -118,6 +118,37 @@ describe("what a link may share, and when it was last opened", { tags: ["smoke"]
     expect(put.mock.calls.filter(([key]) => String(key).startsWith("seen:"))).toEqual([]);
   });
 
+  it("says a link still works without opening it: no gallery, no cookie, nothing kept", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    const share = await makeShare(env, link, {});
+    const put = vi.spyOn(env.LINKS, "put");
+    const answers = await Promise.all(
+      [link.token, share.token].map(async (token) => {
+        const res = await call(env, "/clients/api/alive", { token });
+        return [res.status, await res.text(), res.headers.get("set-cookie")];
+      }),
+    );
+    expect(answers).toEqual([
+      [204, "", null],
+      [204, "", null],
+    ]);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("refuses a link that no longer works as opening it would", async () => {
+    const env = makeEnv();
+    const expired = await clientLink(true, { expires: 1 });
+    const revoked = await clientLink(true);
+    await revoke(env.LINKS, revoked.id);
+    const gone = await clientLink(true, { gallery: "no-such-gallery" });
+    const tokens = [undefined, "nonsense", expired.token, revoked.token, gone.token];
+    const answers = await Promise.all(
+      tokens.map((token) => refusal(call(env, "/clients/api/alive", token ? { token } : {}))),
+    );
+    expect(answers).toEqual(tokens.map(() => REFUSAL));
+  });
+
   it("answers without waiting for the day to be kept, where the runtime lets work finish after", async () => {
     const env = makeEnv();
     const link = await clientLink(true);

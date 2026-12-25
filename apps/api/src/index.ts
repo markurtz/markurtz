@@ -508,6 +508,13 @@ app.post(`${API}/session`, async (c) => {
   return c.json(sessionBody(link));
 });
 
+// Whether a link still works, and nothing else: no gallery in the answer, no cookie, and no note
+// that it was opened. A page that only lists the galleries a browser keeps asks this.
+app.get(`${API}/alive`, async (c) => {
+  const link = await check(c.env, bearer(c));
+  return link ? c.body(null, 204) : refuse(c);
+});
+
 app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   const link = await linkFor(c);
   const { photo, size } = c.req.param();

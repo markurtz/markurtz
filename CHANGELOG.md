@@ -83,6 +83,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the plan check reads `expected-changes.json` from any folder and refuses one that is not `change` and `destroy`, each a list of addresses, where a string in place of a list let any destroy through; a plan it can't read fails in one line, and a resource moved in the state counts as something to apply
 - the site's domains and the client Worker's routes can't be removed by a plan, like every other live address; each zone says it takes no mail (a null MX); a project download that isn't there is no longer answered as a file to save
 - the Workers' config and the account's OpenTofu files are compared: the Workers' names, the client buckets, the KV namespace ids and the paths the client Worker answers
+- the client Worker says whether a link still works without opening it (no gallery sent, no cookie, "last opened" untouched), for pages that only list the galleries a browser keeps
 - the nightly check of the live domains covers dev's client paths, plain http on every domain, the whole HSTS value and `nosniff`, and the media host's download rule, and follows no redirect to pass
 - an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
 - the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
