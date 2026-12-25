@@ -8,7 +8,6 @@
   "devDependencies": {
     "@astrojs/compiler-rs": "catalog:",
     "@markurtz/testing": "workspace:*",
-    "@markurtz/tokens": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "fast-check": "catalog:",

@@ -11,6 +11,7 @@ import { parse } from "yaml";
 interface Rule {
   matchManagers?: string[];
   matchDepTypes?: string[];
+  registryUrls?: string[];
   matchPackageNames?: string[];
   matchUpdateTypes?: string[];
   enabled?: boolean;
@@ -150,8 +151,14 @@ describe("the pins no built-in manager reads", { tags: ["smoke"] }, () => {
   test("the Cloudflare provider's pin is read, and OpenTofu's own version is left to mise", () => {
     expect(config().enabledManagers).toContain("terraform");
     expect(readFileSync("infra/versions.tf", "utf8")).toMatch(/required_providers \{/);
-    const off = config().packageRules.find((r) => r.matchManagers?.includes("terraform"));
-    expect(off).toMatchObject({ matchDepTypes: ["required_version"], enabled: false });
+    const rules = config().packageRules.filter((r) => r.matchManagers?.includes("terraform"));
+    expect(rules.find((r) => r.enabled === false)?.matchDepTypes).toEqual(["required_version"]);
+    // The registry the lock file names is the one asked for updates.
+    const [registry] = rules.find((r) => r.registryUrls)?.registryUrls ?? [];
+    expect(registry).toBe("https://registry.opentofu.org");
+    expect(readFileSync("infra/.terraform.lock.hcl", "utf8")).toContain(
+      `provider "${new URL(registry ?? "").host}/cloudflare/cloudflare"`,
+    );
   });
 });
 

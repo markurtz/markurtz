@@ -83,6 +83,12 @@
       groupName: "toolchain",
     },
     {
+      description: "The provider comes from OpenTofu's registry, which is the one infra/.terraform.lock.hcl names; Renovate would ask Terraform's.",
+      matchManagers: ["terraform"],
+      matchDepTypes: ["required_provider", "provider"],
+      registryUrls: ["https://registry.opentofu.org"],
+    },
+    {
       description: "required_version in infra/versions.tf is OpenTofu's, which the mise manager moves; this manager would look up Terraform's releases for it.",
       matchManagers: ["terraform"],
       matchDepTypes: ["required_version"],

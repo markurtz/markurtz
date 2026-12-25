@@ -284,7 +284,9 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
   }
   if (!response.ok)
     throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null : ((await response.json()) as Json);
+  // A write may answer with no body at all, with or without a 204.
+  const text = await response.text();
+  return text ? (JSON.parse(text) as Json) : null;
 };
 
 /** The REST body for one ruleset. */

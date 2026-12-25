@@ -59,6 +59,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Renovate reads the Cloudflare provider's pin in `infra/versions.tf` and the mise version the setup action installs, and its config no longer carries auto-merge keys that nothing turned on
 - an environment's `prevent_self_review` without a reviewer is refused by the settings check: GitHub keeps it only inside the reviewers rule, so it read as drift after every apply
 - a network report that is JSON but no object is skipped with its name instead of stopping the check
+- act's stand-in addresses keep the trailing slash the real variables have, and its secrets file says why it lists none
+- the root no longer lists the tokens package it never imports
+- a GitHub write that answers with no body reads as none in the settings task
 
 ## [0.5.0] - 2026-12-25
 
