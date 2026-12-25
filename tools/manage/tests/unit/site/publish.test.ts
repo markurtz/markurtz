@@ -86,7 +86,12 @@ beforeEach(() => {
   ghAnswers();
 });
 
-afterEach(() => {
+// Each test runs real git in a repository of its own, a few dozen commands, so it gets the time
+// that takes on a busy machine; one that still runs out ends on its own repository first.
+vi.setConfig({ testTimeout: 30_000 });
+
+afterEach(async () => {
+  await repo.quiet();
   vi.unstubAllEnvs();
 });
 

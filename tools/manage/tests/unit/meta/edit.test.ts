@@ -358,7 +358,7 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       const said = vi
         .spyOn(tool, "run")
         .mockImplementation(async (args: readonly string[]) =>
-          args.includes("-overwrite_original")
+          args.some((arg) => arg.startsWith("-overwrite_original"))
             ? { out: "    1 image files updated\n", err: "" }
             : run(args),
         );

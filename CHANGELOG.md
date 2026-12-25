@@ -100,7 +100,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
 - every CI job runs behind the firewall without sudo, except the ones that install browsers
 - the Site manager's Settings is one page in three sections with an index, Pictures first, then Site labels and Recipes. Each list of labels is named by its form field, an organization or a slug reads as its words, and a grams value that isn't a number above 0 says why
-
 - a Sync of a big album goes at an even pace: each file is kept in a journal on this machine as it goes, and `media.yaml` is written every 200 files or 30 seconds and at the end, so a first sync of 3,000 pictures takes about a minute, not half an hour, and the Site manager keeps answering while it runs. A Sync that stops leaves its journal, and the next one sends only what is left
 - a page's `media.yaml` keeps only its last 10 runs, in counts and notes; each sync's full run, with every file's outcome, is kept on this machine in `tools/manage/.local/history/runs/`. Older records, whose runs list every file, still read
 - opening a big album, and its Sync preview, read each picture's HDR and colour space from the folder's cache instead of from its pixels each time, and a parsed `media.yaml` is kept until its file changes: an album of 3,000 opens again in about a second

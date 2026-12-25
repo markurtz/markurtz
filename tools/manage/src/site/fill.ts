@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
 /**
  * Facts a new draft was made without. New asks only a title and a date, so every other fact its
  * kind needs is written as a held mark until it is filled in: a word fact as `[confirm the place]`,

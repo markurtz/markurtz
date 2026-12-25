@@ -62,12 +62,20 @@ export interface Repo {
   readonly calls: string[];
   /** Sets how gh answers from now on. */
   answer: (script: GhScript) => void;
+  /**
+   * Waits until no call is running and none has started for a moment: a test that ran out of time
+   * goes on running, and must end on its own repository before the next test makes another.
+   */
+  quiet: () => Promise<void>;
 }
 
 /**
  * A scratch repository whose main holds these content files (by path in the content folder) and
  * a pull request template, cloned, with origin/main fetched.
  */
+/** Waits this many milliseconds. */
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
 /** A stand-in gh with nothing to say: each call succeeds, printing nothing. */
 const NO_ANSWER: GhScript = () => undefined;
 
@@ -100,10 +108,19 @@ export const scratchRepo = (files: Record<string, string>): Repo => {
     GIT_COMMITTER_NAME: WHO.name,
     GIT_COMMITTER_EMAIL: WHO.email,
   };
+  let running = 0;
+  let started = 0;
   const run: Runner = async (program, args, options = {}) => {
     calls.push(`${program} ${args.slice(0, 2).join(" ")}`);
-    if (program === "git")
-      return real(program, args, { ...options, env: { ...env, ...options.env } });
+    started += 1;
+    if (program === "git") {
+      running += 1;
+      try {
+        return await real(program, args, { ...options, env: { ...env, ...options.env } });
+      } finally {
+        running -= 1;
+      }
+    }
     gh.push({ args, ...(options.input === undefined ? {} : { input: options.input }) });
     const said = script(args, options.input) ?? {};
     return { code: said.code ?? 0, out: said.out ?? "", err: said.err ?? "" };
@@ -117,6 +134,16 @@ export const scratchRepo = (files: Record<string, string>): Repo => {
     calls,
     answer: (s) => {
       script = s;
+    },
+    quiet: async () => {
+      let seen = -1;
+      const busy = (): boolean => running > 0 || seen !== started;
+      /* oxlint-disable no-await-in-loop -- each look waits on the one before */
+      while (busy()) {
+        seen = started;
+        await wait(running > 0 ? 10 : 50);
+      }
+      /* oxlint-enable no-await-in-loop */
     },
   };
 };

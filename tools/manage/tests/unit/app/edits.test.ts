@@ -332,7 +332,8 @@ const failing = (fail: (n: number) => Promise<never> | undefined) => {
   const run = tool.run.bind(tool);
   let writes = 0;
   return vi.spyOn(tool, "run").mockImplementation(async (args: readonly string[]) => {
-    if (args.includes("-overwrite_original")) {
+    // A write, on any system: a Mac writes in place, under another flag.
+    if (args.some((arg) => arg.startsWith("-overwrite_original"))) {
       writes += 1;
       const broke = fail(writes);
       if (broke) return broke;
@@ -346,75 +347,87 @@ const undoWrite = async (id: string) => {
   return ask(`/api/previews/${back.json.id}/write`, {});
 };
 
-describe("a write stopped partway", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("by Stop, keeps what it wrote in History with its Undo, and says the rest wait", async () => {
-    const { files, preview } = await six();
-    const stopAfter = ctx.jobs.listen((news) => {
-      if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
-        ctx.jobs.stop(news.job.id);
+// On each system's way of writing: a Mac writes a file in place, the rest write a new one over it.
+describe.each(["linux", "darwin"] as const)(
+  "a write stopped partway, as %s writes",
+  { tags: ["smoke"], timeout: 60_000 },
+  (system) => {
+    beforeEach(() => {
+      vi.spyOn(process, "platform", "get").mockReturnValue(system);
     });
-    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
-    stopAfter();
-    expect(done.json.error).toMatch(/stopped/);
-    expect(files.map(title)).toEqual(["New", "New", "Old", "Old", "Old", "Old"]);
-    const [entry] = await history();
-    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)", files: 2 });
-    expect((await undoWrite(entry?.id as string)).json.written).toBe(2);
-    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
-  });
-
-  test("by exiftool failing, keeps the others' writes and names the one that failed", async () => {
-    const { files, preview } = await six();
-    const spy = failing((n) =>
-      n === 3 ? Promise.reject(new Error("exiftool exited")) : undefined,
-    );
-    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
-    spy.mockRestore();
-    expect(done.json.written).toBe(5);
-    expect(done.json.failed).toEqual([{ file: files[2], error: "exiftool exited" }]);
-    const [entry] = await history();
-    expect(entry).toMatchObject({ title: "Words and stars", files: 5 });
-    expect((await undoWrite(entry?.id as string)).json.written).toBe(5);
-  });
-
-  test("by a fault between files, lists what it wrote in History at once", async () => {
-    const { files, preview } = await six();
-    // Something that hears the write's progress breaks after the second file.
-    const breaks = ctx.jobs.listen((news) => {
-      if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
-        throw new Error("a listener broke");
+    afterEach(() => {
+      vi.restoreAllMocks();
     });
-    await ask(`/api/previews/${preview.json.id}/write`, {});
-    breaks();
-    expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
-    const [entry] = await history();
-    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
-    await undoWrite(entry?.id as string);
-    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
-  });
 
-  test("by the app closing, lists what it wrote in History at the next start", async () => {
-    const { files, preview } = await six();
-    // The third write never ends, as when the app is closed while exiftool writes.
-    const spy = failing((n) => (n === 3 ? new Promise<never>(() => undefined) : undefined));
-    void ask(`/api/previews/${preview.json.id}/write`, {});
-    await vi.waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3));
-    spy.mockRestore();
-    expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
-    expect(await history()).toEqual([]);
-    // The next start finds the write that never ended.
-    app = appOf({ ...ctx, jobs: new Jobs() });
-    const [entry] = await history();
-    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
-    await undoWrite(entry?.id as string);
-    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
-    // Found once: the next start lists it no more.
-    app = appOf({ ...ctx, jobs: new Jobs() });
-    expect(
-      (await history()).filter((e) => e.title === "Words and stars (stopped partway)"),
-    ).toHaveLength(1);
-  });
-});
+    test("by Stop, keeps what it wrote in History with its Undo, and says the rest wait", async () => {
+      const { files, preview } = await six();
+      const stopAfter = ctx.jobs.listen((news) => {
+        if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
+          ctx.jobs.stop(news.job.id);
+      });
+      const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+      stopAfter();
+      expect(done.json.error).toMatch(/stopped/);
+      expect(files.map(title)).toEqual(["New", "New", "Old", "Old", "Old", "Old"]);
+      const [entry] = await history();
+      expect(entry).toMatchObject({ title: "Words and stars (stopped partway)", files: 2 });
+      expect((await undoWrite(entry?.id as string)).json.written).toBe(2);
+      expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+    });
+
+    test("by exiftool failing, keeps the others' writes and names the one that failed", async () => {
+      const { files, preview } = await six();
+      const spy = failing((n) =>
+        n === 3 ? Promise.reject(new Error("exiftool exited")) : undefined,
+      );
+      const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+      spy.mockRestore();
+      expect(done.json.written).toBe(5);
+      expect(done.json.failed).toEqual([{ file: files[2], error: "exiftool exited" }]);
+      const [entry] = await history();
+      expect(entry).toMatchObject({ title: "Words and stars", files: 5 });
+      expect((await undoWrite(entry?.id as string)).json.written).toBe(5);
+    });
+
+    test("by a fault between files, lists what it wrote in History at once", async () => {
+      const { files, preview } = await six();
+      // Something that hears the write's progress breaks after the second file.
+      const breaks = ctx.jobs.listen((news) => {
+        if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
+          throw new Error("a listener broke");
+      });
+      await ask(`/api/previews/${preview.json.id}/write`, {});
+      breaks();
+      expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
+      const [entry] = await history();
+      expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
+      await undoWrite(entry?.id as string);
+      expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+    });
+
+    test("by the app closing, lists what it wrote in History at the next start", async () => {
+      const { files, preview } = await six();
+      // The third write never ends, as when the app is closed while exiftool writes.
+      const spy = failing((n) => (n === 3 ? new Promise<never>(() => undefined) : undefined));
+      void ask(`/api/previews/${preview.json.id}/write`, {});
+      await vi.waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3));
+      spy.mockRestore();
+      expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
+      expect(await history()).toEqual([]);
+      // The next start finds the write that never ended.
+      app = appOf({ ...ctx, jobs: new Jobs() });
+      const [entry] = await history();
+      expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
+      await undoWrite(entry?.id as string);
+      expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+      // Found once: the next start lists it no more.
+      app = appOf({ ...ctx, jobs: new Jobs() });
+      expect(
+        (await history()).filter((e) => e.title === "Words and stars (stopped partway)"),
+      ).toHaveLength(1);
+    });
+  },
+);
 
 describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("an undo's edits leave out the fields changed since", () => {
