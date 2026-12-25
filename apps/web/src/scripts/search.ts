@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, closest } from "./dom";
 import type { OpenSearch } from "./search-dialog";
 
 /** The dialog's script, as much of it as the way in uses. */
@@ -58,9 +58,11 @@ export const initSearch = (loadDialog: () => Promise<DialogScript> = importDialo
   });
   // A search box elsewhere on the page, such as the not-found page's, opens this one with its words.
   // Without JavaScript it submits as a plain form instead.
-  for (const form of $$<HTMLFormElement>("form[data-search-from]"))
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      open(new FormData(form).get("q")?.toString() ?? "");
-    });
+  // The listener is on the document, so a page a tab band brings in has its box wired too.
+  document.addEventListener("submit", (e) => {
+    const form = closest<HTMLFormElement>(e, "form[data-search-from]");
+    if (!form) return;
+    e.preventDefault();
+    open(new FormData(form).get("q")?.toString() ?? "");
+  });
 };

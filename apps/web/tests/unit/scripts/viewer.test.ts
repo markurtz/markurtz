@@ -50,12 +50,18 @@ beforeAll(() => {
     HTMLElement,
   ];
   initViewer();
+  // The dialog joins the page the first time the viewer opens.
+  gallery
+    .querySelector("a")
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   dlg = document.querySelector("dialog.pv") as HTMLDialogElement;
 });
 
+// Each test starts as a page a tab band brought in does: the body holds the page's own parts and
+// not the viewer's dialog, which has to join the page again when it opens.
 beforeEach(() => {
   dlg.close();
-  document.body.replaceChildren(gallery, filmed, dlg);
+  document.body.replaceChildren(gallery, filmed);
 });
 
 /** An item page's About panel, as its fetch answers, with this heading. */
@@ -500,16 +506,6 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     dlg.close();
     keyOn(pic, " ");
     expect(dlg.open).toBe(true);
-  });
-
-  test("a page with no picture gets no viewer", () => {
-    const before = document.querySelectorAll("dialog.pv").length;
-    const saved = [...document.body.childNodes];
-    document.body.replaceChildren();
-    initViewer();
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(0);
-    document.body.replaceChildren(...saved);
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
   });
 });
 

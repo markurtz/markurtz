@@ -63,4 +63,22 @@ describe("initSite", { tags: ["smoke"] }, () => {
     initPage();
     expect(document.querySelector("[data-list]")?.hasAttribute("data-enhanced")).toBe(true);
   });
+
+  test("a page brought in by a tab band has its Share menu, Download list, part tabs and Toolkit set up", async () => {
+    document.body.innerHTML = `<main>
+<div data-share hidden><button class="share-btn" aria-expanded="false">Share</button><div class="share-menu" hidden></div></div>
+<details data-download><a data-dl-file href="a.pdf" download>a</a><a data-dl-file href="b.pdf" download>b</a><button data-dl-all hidden>All</button></details>
+<div data-detail-tabs><ul><li><a data-tab id="t1" href="#p1" aria-controls="p1">One</a></li><li><a data-tab id="t2" href="#p2" aria-controls="p2">Two</a></li></ul></div>
+<section id="p1"></section><section id="p2"></section>
+<div class="prose"><img id="inline" src="/t/p.jpg" alt="A bench"></div>
+</main>`;
+    initPage();
+    expect(document.getElementById("p2")?.hidden).toBe(true);
+    expect(document.getElementById("t1")?.getAttribute("role")).toBe("tab");
+    expect(document.getElementById("inline")?.getAttribute("role")).toBe("button");
+    await vi.waitFor(() => {
+      expect(document.querySelector("[data-share]")?.hasAttribute("hidden")).toBe(false);
+      expect(document.querySelector("[data-dl-all]")?.hasAttribute("hidden")).toBe(false);
+    });
+  });
 });

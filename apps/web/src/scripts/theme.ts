@@ -8,7 +8,7 @@
  * @module
  */
 
-import { $ } from "./dom";
+import { $, everyPage } from "./dom";
 import { uiText } from "./strings";
 
 const ORDER = ["system", "light", "dark"] as const;
@@ -50,7 +50,8 @@ const SCROLLED_PX = 8;
 
 /**
  * Gives the header a border once the page scrolls: a strip as tall as that, at the top of the
- * page, is watched, and the header has its border while the strip is out of view.
+ * page, is watched, and the header has its border while the strip is out of view. The header stays
+ * through a tab band's switch and the strip doesn't, so each page brought in gets the strip back.
  */
 export const initHeader = (): void => {
   const head = $(".site-head");
@@ -65,7 +66,9 @@ export const initHeader = (): void => {
     height: `${SCROLLED_PX}px`,
     pointerEvents: "none",
   });
-  document.body.prepend(strip);
+  everyPage(() => {
+    if (!strip.isConnected) document.body.prepend(strip);
+  });
   new IntersectionObserver(([seen]) => {
     head.classList.toggle("is-scrolled", seen?.isIntersecting === false);
   }).observe(strip);

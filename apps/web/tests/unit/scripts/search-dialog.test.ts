@@ -360,15 +360,16 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect(dialog().open).toBe(false);
   });
 
-  test("another search box on the page opens it with its words", async () => {
+  test("another search box opens it with its words, on a page a tab band brought in too", async () => {
+    const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")], "": [] });
+    start(load);
+    // The boxes join the page after the search is wired, as a page brought in by a tab band's do.
     document.body.insertAdjacentHTML(
       "beforeend",
       `<form data-search-from action="/blog/"><input name="q" value="chili" /></form><form data-search-from></form>`,
     );
-    const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")], "": [] });
-    start(load);
     const [words, bare] = [...document.querySelectorAll<HTMLFormElement>("form[data-search-from]")];
-    const e = new Event("submit", { cancelable: true });
+    const e = new Event("submit", { bubbles: true, cancelable: true });
     words?.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
     await settle();
@@ -377,7 +378,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     await settle();
     await settle();
     expect(options().map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/"]);
-    bare?.dispatchEvent(new Event("submit", { cancelable: true }));
+    bare?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     expect(input().value).toBe("");
   });
