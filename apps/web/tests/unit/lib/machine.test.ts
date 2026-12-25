@@ -98,10 +98,16 @@ describe("machine files", { tags: ["sanity"] }, () => {
       for (const path of ["/studio/clients/", "/s/"]) expect(text).not.toContain(path);
   });
 
-  test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
-    expect(redirects()).toBe(
-      "/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n/lab/ /lab/projects/ 301\n",
-    );
+  test("_redirects sends each address with no page on, with or without its last slash, permanently, to a page the site builds", () => {
+    expect(redirects().trimEnd().split("\n")).toEqual([
+      "/studio/albums /studio/ 301",
+      "/studio/albums/ /studio/ 301",
+      "/studio/places /studio/map/ 301",
+      "/studio/places/ /studio/map/ 301",
+      "/lab /lab/projects/ 301",
+      "/lab/ /lab/projects/ 301",
+    ]);
+    expect(redirects().endsWith("\n")).toBe(true);
     const built = new Set(routes.map((r) => `/${r.path}`));
     for (const [from, to] of REDIRECTS) {
       expect(built.has(from)).toBe(false);
@@ -122,7 +128,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
       () => import("../../../src/lib/machine"),
     );
     expect(machine.redirects()).toContain(
-      "/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
+      "/studio/albums/brasil /studio/albums/brazil-2025/ 301\n/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
     );
   });
 

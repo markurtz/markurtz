@@ -42,6 +42,17 @@ describe("cookRecipe", { tags: ["sanity"] }, () => {
     const c = cookRecipe(r, { flour: 120, rye: 100 });
     expect(c.weights).toEqual({ flour: 125, rye: 100 });
     expect(c.swaps).toEqual([[{ use: "rye", ratio: 1, unit: "cup", note: "denser" }], []]);
+    // A weight is found whatever the case or spaces of its name, and kept under the step's name.
+    const cased = {
+      ...r,
+      ingredients: [
+        { ...base.ingredients[0], name: "Flour" },
+        { ...base.ingredients[0], name: "Sea Salt" },
+      ],
+      swaps: {},
+      weights: { " flour ": 125 },
+    } as typeof base;
+    expect(cookRecipe(cased, { "sea salt": 290 }).weights).toEqual({ Flour: 125, "Sea Salt": 290 });
   });
 });
 

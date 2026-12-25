@@ -18,6 +18,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A recipe finds an ingredient's cup weight whatever the case of its name, so "Flour" in a step uses a weight saved as "flour".
+- `/lab`, `/studio/albums` and `/studio/places` without their last slash go on to their pages like the forms with it, where they gave a 404: `_redirects` lists each address both ways, a renamed item's old address too.
+- The recipe reader reports a YAML mistake as a content problem that names its file, skips hidden and stray folders, stops on a recipe folder that has only one of `page.yaml` and `recipe.cook`, and refuses a time with other words in it or of no length; a number in a step's words keeps the space before a unit that is a word ("30 minutes", where pages showed "30minutes").
 - The client page's map no longer leaves its old drawings listening after each filter change, and a drawing that was waiting on the country outlines can't come back over a newer one that found no towns.
 - An album or project page's toolbar works on a written page (it stopped the page's script before), gives each tile the width its new order calls for, keeps the Jump to line's mark on the part in view, and hands the keyboard to the next active filter, or the Filter button, when a filter or Clear goes away with its own press; the page's map groups and steps through only the places still showing.
 - Download all tells a screen reader how many files are coming each time it is pressed, and leaves the keyboard on the Download button.
