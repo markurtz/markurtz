@@ -235,6 +235,11 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(inUse(origin("0999\trefs/heads/main\n0123\trefs/tags/v1"), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's main differ"),
     });
+    // A branch and a tag of one name are two refs: a branch origin has that this clone lacks is
+    // seen, though a tag of its name matches.
+    expect(inUse(origin(`0999\trefs/heads/v1\n${v1Main}`), NOW, GH)).toEqual({
+      unknown: expect.stringContaining("this clone's v1 differ"),
+    });
     const offline: Git = (args) => (args[0] === "ls-remote" ? undefined : fakeGit(v1)(args));
     expect(inUse(offline, NOW, GH)).toEqual({
       unknown: expect.stringContaining("try again online"),

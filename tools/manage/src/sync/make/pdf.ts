@@ -11,9 +11,10 @@
  * @module
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { type Copies, QUALITY, webCopies, WIDTHS } from "./image.ts";
 
 /**
@@ -21,6 +22,11 @@ import { type Copies, QUALITY, webCopies, WIDTHS } from "./image.ts";
  * cover under a new address.
  */
 export const MADE_PDF = `cover-webp-q${QUALITY}`;
+
+const run = promisify(execFile);
+
+/** How long Quick Look gets to draw a page, in milliseconds. */
+const QUICK_LOOK_MS = 60_000;
 
 /** The long side the first page is drawn at, in pixels: the widest copy the site asks for. */
 export const COVER_SIZE = Math.max(...WIDTHS);
@@ -33,14 +39,20 @@ export const COVER_SIZE = Math.max(...WIDTHS);
  * @param platform The system it runs on.
  * @returns The PNG.
  */
-export const drawCover = (pdf: string, dir: string, platform = process.platform): string => {
+export const drawCover = async (
+  pdf: string,
+  dir: string,
+  platform = process.platform,
+  signal?: AbortSignal,
+): Promise<string> => {
   const pdftoppm = process.env["MEDIA_PDFTOPPM"];
   if (pdftoppm || platform !== "darwin") {
     const out = join(dir, "cover");
     const args = ["-png", "-f", "1", "-l", "1", "-singlefile", "-scale-to", String(COVER_SIZE)];
     try {
-      execFileSync(pdftoppm ?? "pdftoppm", [...args, pdf, out], { stdio: "pipe" });
+      await run(pdftoppm ?? "pdftoppm", [...args, pdf, out], { signal });
     } catch (error) {
+      if (signal?.aborted) throw error;
       throw new Error(
         `could not draw ${pdf}'s first page: sync PDFs on your Mac, or install poppler's pdftoppm (${(error as Error).message.split("\n")[0]})`,
         { cause: error },
@@ -49,7 +61,11 @@ export const drawCover = (pdf: string, dir: string, platform = process.platform)
     return `${out}.png`;
   }
   /* v8 ignore start -- macOS only */
-  execFileSync("qlmanage", ["-t", "-s", String(COVER_SIZE), "-o", dir, pdf], { stdio: "ignore" });
+  // Quick Look can hang on a broken PDF: it is given a minute, then cut off.
+  await run("qlmanage", ["-t", "-s", String(COVER_SIZE), "-o", dir, pdf], {
+    signal,
+    timeout: QUICK_LOOK_MS,
+  });
   const png = readdirSync(dir).find((f) => f.endsWith(".png"));
   if (!png) throw new Error(`Quick Look drew no picture of ${pdf}'s first page`);
   return join(dir, png);
@@ -60,5 +76,5 @@ export const drawCover = (pdf: string, dir: string, platform = process.platform)
  * Makes a PDF's cover copies and preview, with no metadata in them, in a scratch folder the caller
  * deletes once they are sent.
  */
-export const makeCover = async (pdf: string, dir: string): Promise<Copies> =>
-  webCopies(drawCover(pdf, dir), dir);
+export const makeCover = async (pdf: string, dir: string, signal?: AbortSignal): Promise<Copies> =>
+  webCopies(await drawCover(pdf, dir, process.platform, signal), dir);

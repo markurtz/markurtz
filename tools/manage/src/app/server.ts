@@ -41,14 +41,7 @@ import { heldCounts } from "./albums/held.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
-import {
-  keptBeside,
-  known,
-  type Local,
-  moveOldSaves,
-  readLocal,
-  saveLocal,
-} from "./albums/local.ts";
+import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
@@ -247,159 +240,147 @@ const apiOf = (ctx: AppContext) => {
   // Every write to the live site asks this app's Dev switch, wherever it is made.
   followDev(() => ctx.mode.dev);
   moveOldSaves(ctx.localFile);
-  return (
-    new Hono()
-      .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
-      .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
-        ctx.mode.dev = c.req.valid("json").dev;
-        return c.json({ dev: ctx.mode.dev });
-      })
-      // Whether edits are written into RAW files too: kept in the local settings, off when left out.
-      .get("/raw-writes", (c) => c.json({ writeRaw: readLocal(ctx.localFile).writeRaw === true }))
-      .put("/raw-writes", checked("json", z.strictObject({ writeRaw: z.boolean() })), (c) => {
-        const { writeRaw: _was, ...rest } = readLocal(ctx.localFile);
-        const { writeRaw } = c.req.valid("json");
-        saveLocal(writeRaw ? { ...rest, writeRaw } : rest, ctx.localFile);
-        return c.json({ writeRaw });
-      })
-      .post("/pick-folders", async (c) =>
-        c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }),
-      )
-      .get(
-        "/thumb",
-        checked(
-          "query",
-          z.object({ file: z.string(), size: z.enum(Object.keys(SIZES) as [Size, ...Size[]]) }),
-        ),
-        async (c) => {
-          const { file, size } = c.req.valid("query");
-          const here = inFolders(file, ctx.localFile);
-          let thumb: string;
-          try {
-            thumb = await thumbOf(ctx.scanner.tool, here, size);
-          } catch (error) {
-            // A file that is there and can't be drawn (empty, text named .jpg, a RAW with no
-            // picture in it) shows a stand-in with the reason, not a broken image.
-            if (error instanceof InputError || !existsSync(here)) throw error;
-            return c.body(UNREADABLE_THUMB, 200, {
-              "Content-Type": "image/svg+xml",
-              "Cache-Control": "no-store",
-              [UNREADABLE_HEADER]: UNREADABLE_REASON,
-            });
-          }
-          const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
-          if (c.req.header("if-none-match") === tag) return c.body(null, 304);
-          return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {
-            "Content-Type": thumbType(size),
-            "Cache-Control": "private, no-cache",
-            ETag: tag,
-            "Content-Length": String(statSync(thumb).size),
+  return new Hono()
+    .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
+    .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
+      ctx.mode.dev = c.req.valid("json").dev;
+      return c.json({ dev: ctx.mode.dev });
+    })
+    .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
+    .get(
+      "/thumb",
+      checked(
+        "query",
+        z.object({ file: z.string(), size: z.enum(Object.keys(SIZES) as [Size, ...Size[]]) }),
+      ),
+      async (c) => {
+        const { file, size } = c.req.valid("query");
+        const here = inFolders(file, ctx.localFile);
+        let thumb: string;
+        try {
+          thumb = await thumbOf(ctx.scanner.tool, here, size);
+        } catch (error) {
+          // A file that is there and can't be drawn (empty, text named .jpg, a RAW with no
+          // picture in it) shows a stand-in with the reason, not a broken image.
+          if (error instanceof InputError || !existsSync(here)) throw error;
+          return c.body(UNREADABLE_THUMB, 200, {
+            "Content-Type": "image/svg+xml",
+            "Cache-Control": "no-store",
+            [UNREADABLE_HEADER]: UNREADABLE_REASON,
           });
-        },
-      )
-      .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
-        const file = inFolders(c.req.valid("query").file, ctx.localFile);
-        if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
-        const size = statSync(file, { throwIfNoEntry: false })?.size;
-        if (size === undefined) throw new InputError(`${file} isn't there any more`);
-        const range = rangeOf(c.req.header("range"), size);
-        if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
-        const { start, end, partial } = range;
-        const type = FILM_TYPES[extname(file).slice(1).toLowerCase()] as string;
-        if (size === 0) return c.body(null, 200, { "Content-Type": type, "Content-Length": "0" });
-        return c.body(
-          Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
-          partial ? 206 : 200,
-          {
-            "Content-Type": type,
-            "Accept-Ranges": "bytes",
-            "Content-Length": String(end - start + 1),
-            "Cache-Control": "private, no-cache",
-            ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
-          },
-        );
-      })
-      .post(
-        "/clients/preview",
-        checked(
-          "json",
-          z.strictObject({
-            gallery: z.string().min(1),
-            as: z
-              .strictObject({
-                download: z.boolean(),
-                shareOne: z.boolean(),
-                shareSets: z.boolean(),
-              })
-              .optional(),
-          }),
-        ),
-        async (c) => {
-          if (!ctx.preview) throw new InputError("galleries can't be shown here");
-          const { gallery, as } = c.req.valid("json");
-          const { preview } = ctx;
-          try {
-            // A gallery not sent yet is drafted from its folder first, which takes a while.
-            const url = await ctx.jobs.run(
-              `Showing ${gallery}`,
-              (job) => preview.link(gallery, as, job),
-              c.req.raw.signal,
-            );
-            return c.json({ url });
-          } catch (e) {
-            throw e instanceof NotSent ? new InputError(e.message) : e;
-          }
-        },
-      )
-      .get("/jobs", (c) => c.json(ctx.jobs.list()))
-      .post("/jobs/:id/stop", (c) => {
-        ctx.jobs.stop(Number(c.req.param("id")));
-        return c.json({ stopped: true });
-      })
-      .route("/", albumApiOf(ctx))
-      .route("/", placesApiOf(ctx))
-      .route("/", editApiOf(ctx))
-      .route("/", cloudApiOf(ctx))
-      .route("/", syncApiOf(ctx))
-      .route("/", cloudEditApiOf(ctx))
-      .route("/", timelineApiOf(ctx))
-      .route("/", clientsApiOf(ctx))
-      .route(
-        "/site",
-        siteApiOf({
-          content: contentDir(),
-          host: hostFromEnv,
-          ...keptBeside(ctx.localFile),
-          ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
-          // How many picture edits each album holds, read as Changes is: its count includes them.
-          held: heldCounts.bind(undefined, ctx.localFile),
-        }),
-      )
-      .get("/events", (c) => {
-        // A few pages at once: a page left open in many tabs, or one that never lets go, can't
-        // hold every connection the browser has for this address.
-        const open = streams.get(ctx.jobs) ?? 0;
-        if (open >= MOST_STREAMS)
-          return c.json({ error: `${MOST_STREAMS} pages are hearing the news already` }, 429);
-        streams.set(ctx.jobs, open + 1);
-        return streamSSE(c, async (stream) => {
-          const send = (news: News): void => {
-            void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
-          };
-          const stop = ctx.jobs.listen(send);
-          // A line now and then keeps the stream open through quiet spells, and finds a page gone.
-          const beat = setInterval(() => {
-            void stream.writeSSE({ event: "beat", data: "" });
-          }, ctx.heartbeat ?? HEARTBEAT_MS);
-          await new Promise<void>((done) => {
-            stream.onAbort(() => done());
-          });
-          clearInterval(beat);
-          stop();
-          streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+        }
+        const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
+        if (c.req.header("if-none-match") === tag) return c.body(null, 304);
+        return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {
+          "Content-Type": thumbType(size),
+          "Cache-Control": "private, no-cache",
+          ETag: tag,
+          "Content-Length": String(statSync(thumb).size),
         });
-      })
-  );
+      },
+    )
+    .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
+      const file = inFolders(c.req.valid("query").file, ctx.localFile);
+      if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
+      const size = statSync(file, { throwIfNoEntry: false })?.size;
+      if (size === undefined) throw new InputError(`${file} isn't there any more`);
+      const range = rangeOf(c.req.header("range"), size);
+      if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
+      const { start, end, partial } = range;
+      const type = FILM_TYPES[extname(file).slice(1).toLowerCase()] as string;
+      if (size === 0) return c.body(null, 200, { "Content-Type": type, "Content-Length": "0" });
+      return c.body(
+        Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
+        partial ? 206 : 200,
+        {
+          "Content-Type": type,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(end - start + 1),
+          "Cache-Control": "private, no-cache",
+          ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+        },
+      );
+    })
+    .post(
+      "/clients/preview",
+      checked(
+        "json",
+        z.strictObject({
+          gallery: z.string().min(1),
+          as: z
+            .strictObject({
+              download: z.boolean(),
+              shareOne: z.boolean(),
+              shareSets: z.boolean(),
+            })
+            .optional(),
+        }),
+      ),
+      async (c) => {
+        if (!ctx.preview) throw new InputError("galleries can't be shown here");
+        const { gallery, as } = c.req.valid("json");
+        const { preview } = ctx;
+        try {
+          // A gallery not sent yet is drafted from its folder first, which takes a while.
+          const url = await ctx.jobs.run(
+            `Showing ${gallery}`,
+            (job) => preview.link(gallery, as, job),
+            c.req.raw.signal,
+          );
+          return c.json({ url });
+        } catch (e) {
+          throw e instanceof NotSent ? new InputError(e.message) : e;
+        }
+      },
+    )
+    .get("/jobs", (c) => c.json(ctx.jobs.list()))
+    .post("/jobs/:id/stop", (c) => {
+      ctx.jobs.stop(Number(c.req.param("id")));
+      return c.json({ stopped: true });
+    })
+    .route("/", albumApiOf(ctx))
+    .route("/", placesApiOf(ctx))
+    .route("/", editApiOf(ctx))
+    .route("/", cloudApiOf(ctx))
+    .route("/", syncApiOf(ctx))
+    .route("/", cloudEditApiOf(ctx))
+    .route("/", timelineApiOf(ctx))
+    .route("/", clientsApiOf(ctx))
+    .route(
+      "/site",
+      siteApiOf({
+        content: contentDir(),
+        host: hostFromEnv,
+        ...keptBeside(ctx.localFile),
+        ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
+        // How many picture edits each album holds, read as Changes is: its count includes them.
+        held: heldCounts.bind(undefined, ctx.localFile),
+      }),
+    )
+    .get("/events", (c) => {
+      // A few pages at once: a page left open in many tabs, or one that never lets go, can't
+      // hold every connection the browser has for this address.
+      const open = streams.get(ctx.jobs) ?? 0;
+      if (open >= MOST_STREAMS)
+        return c.json({ error: `${MOST_STREAMS} pages are hearing the news already` }, 429);
+      streams.set(ctx.jobs, open + 1);
+      return streamSSE(c, async (stream) => {
+        const send = (news: News): void => {
+          void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
+        };
+        const stop = ctx.jobs.listen(send);
+        // A line now and then keeps the stream open through quiet spells, and finds a page gone.
+        const beat = setInterval(() => {
+          void stream.writeSSE({ event: "beat", data: "" });
+        }, ctx.heartbeat ?? HEARTBEAT_MS);
+        await new Promise<void>((done) => {
+          stream.onAbort(() => done());
+        });
+        clearInterval(beat);
+        stop();
+        streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+      });
+    });
 };
 
 /**

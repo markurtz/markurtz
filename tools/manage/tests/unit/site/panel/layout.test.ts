@@ -22,6 +22,7 @@ import {
   GalleryPage,
   readLayout,
   unmatchedOf,
+  yamlTurn,
 } from "../../../../src/site/panel/layout.tsx";
 import type { Picture } from "../../../../src/app/albums/types.ts";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
@@ -169,6 +170,51 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await draw();
     add("Section", "Title", "Cake");
     await waitFor(() => expect(readFileSync(file, "utf8")).toMatch(/- section: Cake\n$/));
+  });
+
+  test("a detail written by the screen around it doesn't make the page's next write a clash", async () => {
+    writeFileSync(file, "title: Lee wedding\nbody:\n  - text: Welcome!\n");
+    const first = await readLayout(LEE);
+    const turn = { current: yamlTurn() };
+    const page = (from: GalleryLayout) =>
+      createElement(GalleryPage, {
+        path: LEE,
+        title: "Lee wedding",
+        first: from,
+        onBack: () => {},
+        around: { head: null },
+        turn,
+      });
+    const drawn = render(page(first));
+    await settled();
+    // The gallery's own screen writes a detail into the same file, in the same turn.
+    const res = await fetch("/_manage/api/clients/details", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: LEE, stamp: first.stamp, set: { place: "Lakeside" } }),
+    });
+    turn.current.stamp = ((await res.json()) as { stamp: string }).stamp;
+    expect(turn.current.stamp).not.toBe(first.stamp);
+    fireEvent.click(screen.getByRole("button", { name: /^Text/ }));
+    const words = await screen.findByRole("textbox");
+    fireEvent.change(words, { target: { value: "Welcome, both!" } });
+    fireEvent.blur(words);
+    expect(await screen.findByText("Written to gallery.yaml.")).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toMatch(/Welcome, both![\s\S]*place: Lakeside/);
+    // The page's write moves the turn on, for the screen's next detail.
+    expect(turn.current.stamp).toBe((await readLayout(LEE)).stamp);
+    // Read again after a change outside, the page starts from that version; one read that is
+    // not the turn's is passed by.
+    const stale = { ...first, stamp: "an older read" };
+    drawn.rerender(page(stale));
+    writeFileSync(file, `${readFileSync(file, "utf8")}date: 2026-06-14\n`);
+    const fresh = await readLayout(LEE);
+    turn.current.stamp = fresh.stamp;
+    drawn.rerender(page(fresh));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Welcome, all!" } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("Welcome, all!"));
+    expect(readFileSync(file, "utf8")).toContain("date: 2026-06-14");
   });
 
   test("a file changed outside is read again; a write refused says why", async () => {

@@ -489,6 +489,26 @@ describe("its details", { tags: ["smoke"] }, () => {
     ]);
     expect(tool.details).toMatchObject({ place: "Lakeside", date: "2026-06-14" });
     expect(document.activeElement).toBe(title);
+    // The page shows the same file: it is read again after each detail is written.
+    await waitFor(() => expect(heard("GET /clients/layout").length).toBeGreaterThan(1));
+  });
+
+  test("a write the tool never answers is said, and the next one still goes", async () => {
+    draw();
+    await openGallery();
+    const place = await screen.findByLabelText("Place");
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      init?.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : answer(url, init),
+    );
+    fireEvent.change(place, { target: { value: "Lakeside" } });
+    fireEvent.blur(place);
+    expect((await screen.findByText("Failed to fetch")).closest("[role='alert']")).toBeTruthy();
+    vi.stubGlobal("fetch", answer);
+    fireEvent.change(place, { target: { value: "Lakeside park" } });
+    fireEvent.blur(place);
+    expect(await screen.findByText(/Written to gallery.yaml/)).toBeTruthy();
+    expect(tool.details).toMatchObject({ place: "Lakeside park" });
   });
 
   test("no folder, a folder unplugged, or a file that doesn't read: nothing to type in", async () => {

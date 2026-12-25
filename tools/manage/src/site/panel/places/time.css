@@ -879,6 +879,11 @@ label.tp-all {
   flex-basis: 100%;
 }
 
+/* Shift time, from the fields: apart from Cancel and Set time, at the foot's start. */
+.tp-act-foot .tf-shift {
+  margin-inline-end: auto;
+}
+
 /* A day's heading, with its menu. */
 .tp-day-head {
   display: flex;

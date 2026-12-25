@@ -538,6 +538,17 @@ describe("staged copies", { tags: ["smoke"] }, () => {
     const host = localStorage(there, "https://m.test/");
     await host.put("a/on-host.webp", new TextEncoder().encode("host"), "image/webp");
     await host.put("a/both.webp", new TextEncoder().encode("old"), "image/webp");
+    // A delete the host refuses leaves the staged copy too.
+    const kept = localStorage(mkdtempSync(join(tmpdir(), "staged-")));
+    await kept.put("a/kept.webp", new TextEncoder().encode("staged"), "image/webp");
+    const refuses: Storage = {
+      ...host,
+      delete: async () => {
+        throw new Error("refused");
+      },
+    };
+    await expect(stagedStorage(kept, refuses).delete("a/kept.webp")).rejects.toThrow("refused");
+    expect(await kept.has("a/kept.webp")).toBe(true);
     const s = stagedStorage(localStorage(here), host);
     expect(s.name).toBe(`local (${there}), staged in local (${here})`);
     await s.put("a/both.webp", new TextEncoder().encode("new"), "image/webp");

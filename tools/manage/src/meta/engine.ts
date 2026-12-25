@@ -130,7 +130,7 @@ export interface Plan {
     readonly args: string[];
     /** The XMP sidecar beside a RAW, one Lightroom left or a new one, and what goes into it. */
     readonly sidecar?: { readonly file: string; readonly args: string[] };
-    /** A RAW file: its edits go to its sidecar, and into the file only when asked. */
+    /** A RAW file: never written; its edits go to its sidecar. */
     readonly raw?: true;
   }[];
 }
@@ -356,12 +356,32 @@ export const fileNumberOf = (file: string): number | undefined => {
   return digits === undefined ? undefined : Number(digits);
 };
 
+/** For each of a track's zone spans, the latest end of it and every span before it. */
+const latestEnds = new WeakMap<readonly ZoneSpan[], readonly number[]>();
+
+/** The latest end among a track's spans up to each one: none before it ends later. */
+const endsOf = (zones: readonly ZoneSpan[]): readonly number[] => {
+  let ends = latestEnds.get(zones);
+  if (!ends) {
+    let latest = -Infinity;
+    ends = zones.map((s) => {
+      latest = Math.max(latest, s.to);
+      return latest;
+    });
+    latestEnds.set(zones, ends);
+  }
+  return ends;
+};
+
 /** The zone a Timeline kept for a local time: one whose span holds the instant that zone gives. */
 const zoneFromTimeline = (track: Track, local: string): string | undefined => {
-  // Any zone puts the instant within 14 hours of the wall time read as UTC; the spans follow one
-  // another in time, so only those near it are tried, by halves, and the earliest that holds wins.
+  // Any zone puts the instant within 14 hours of the wall time read as UTC; the spans are in the
+  // order they start, so only those that start by then are tried, and the earliest that holds
+  // wins. A long span can end after shorter ones that start later, so the walk back stops only
+  // where no span before ends late enough, never at the first that ended too early.
   const wall = wallMs(local);
   const zones = track.zones;
+  const ends = endsOf(zones);
   let lo = 0;
   let hi = zones.length;
   while (lo < hi) {
@@ -371,8 +391,8 @@ const zoneFromTimeline = (track: Track, local: string): string | undefined => {
   }
   let found: ZoneSpan | undefined;
   for (let i = lo - 1; i >= 0; i -= 1) {
+    if ((ends[i] as number) < wall - 14 * 3_600_000) break;
     const s = zones[i] as ZoneSpan;
-    if (s.to < wall - 14 * 3_600_000) break;
     const at = instant(local, zoneOf(s.minutes));
     if (s.from <= at && at <= s.to) found = s;
   }
@@ -802,8 +822,6 @@ export const overwriteFlag = (platform: string = process.platform): string =>
 
 /** How a plan is written. */
 export interface WriteOptions {
-  /** Write into RAW files too, not only the sidecars beside them. Off unless asked. */
-  readonly raw?: boolean;
   /** The system written on, in place of the real one (for tests). */
   readonly platform?: string;
 }
@@ -814,9 +832,8 @@ export interface WriteOptions {
  * written, so what puts it back can be kept first. A run of exiftool that fails, or dies, fails
  * its file alone.
  *
- * A RAW file is never touched unless `options.raw` asks: its edits go into the XMP sidecar beside
- * it, made when it has none. A sidecar is written only once its file's own write, when there is
- * one, went in: a failed file leaves its sidecar as it was, and is named.
+ * A RAW file is never written: its edits go into the XMP sidecar beside it, made when it has
+ * none. Every other file is written itself.
  */
 export const writePlan = async (
   tool: ExifTool,
@@ -853,17 +870,16 @@ export const writePlan = async (
   try {
     for (const w of plan.writes) {
       before?.(w);
-      // A RAW is written only when asked. One with nothing to put beside it is left as it is, and
-      // named.
-      const own = w.raw !== true || options.raw === true;
-      if (!own && !w.sidecar) {
+      // A RAW is never written: its edits go beside it. One with nothing to put beside it is left
+      // as it is, and named.
+      if (w.raw && !w.sidecar) {
         failed.push({ file: w.file, error: "its edits can't go in a file beside it" });
         step(w.file);
         continue;
       }
-      const ok = own ? await write(w.file, w.args) : true;
-      const sideOk = ok && w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : ok;
-      if (ok && sideOk) {
+      const to = w.raw === true && w.sidecar ? w.sidecar : w;
+      const ok = await write(to.file, to.args);
+      if (ok) {
         written += 1;
         done.push(w.file);
       }

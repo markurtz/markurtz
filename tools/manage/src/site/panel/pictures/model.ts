@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
@@ -191,16 +191,22 @@ interface OnDisk {
 
 /**
  * An album's edits as kept on this machine: read yet or not, the copy this tab last saw there
- * (its changes are made over it), the edits its web copies carry, and a count of this tab's
- * changes, so an older read never undoes a newer change.
+ * (its changes are made over it), the edits its web copies carry, and counts of this tab's
+ * changes and of its writes the machine took, so an older read never undoes a newer change.
  */
 interface Disk {
   loaded: boolean;
   base: OnDisk;
   carried: readonly Carried[];
   changes: number;
+  /** How many of this tab's writes the machine has taken. */
+  writes: number;
   /** The writes to the machine, one after another. */
   writing: Promise<unknown>;
+  /** A read of the machine's copy on its way: everything that asks meanwhile waits on this one. */
+  reading?: Promise<void>;
+  /** A write failed: it is tried again at the next change or read, and as the tab is left. */
+  unsaved: boolean;
 }
 
 const disks = new Map<string, Disk>();
@@ -208,11 +214,24 @@ const disks = new Map<string, Disk>();
 /** Nothing on the machine. */
 const EMPTY: OnDisk = { held: [], carried: [], version: "" };
 
-/** An album's edits as this tab knows the machine keeps them. */
+/**
+ * An album's edits as this tab knows the machine keeps them. Edits the tab kept before a reload
+ * and never saw the machine keep are its own from the start, made over the copy it saw then.
+ */
 const diskOf = (album: string): Disk => {
   let d = disks.get(album);
   if (!d) {
-    d = { loaded: false, base: EMPTY, carried: [], changes: 0, writing: Promise.resolve() };
+    // oxlint-disable-next-line no-use-before-define -- the tab's own store, read below
+    const pending = pendingOf(album);
+    d = {
+      loaded: false,
+      base: pending?.base ?? EMPTY,
+      carried: pending?.carried ?? [],
+      changes: 0,
+      writes: 0,
+      writing: Promise.resolve(),
+      unsaved: pending !== undefined,
+    };
     disks.set(album, d);
   }
   return d;
@@ -288,15 +307,22 @@ class Moved extends Error {
 
 /** Writes this tab's edits over the copy it last saw; another tab's write since is refused. */
 const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: string) => {
+  const text = JSON.stringify({ album, ...body, over });
   const res = await fetch(`${MEDIA_API}/held`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ album, ...body, over }),
+    body: text,
+    // A write on its way as the tab closes or reloads still reaches the machine, where the
+    // browser allows a body this size to outlive its page.
+    keepalive: text.length < KEEPALIVE_MOST,
   });
   if (res.status === 409) throw new Moved(onDiskOf((await res.json()) as Partial<OnDisk>));
   if (!res.ok) throw new Error(await reasonOf(res));
   return ((await res.json()) as { version: string }).version;
 };
+
+/** The most a write may hold for the browser to finish it after its page is gone (64 KiB in all). */
+const KEEPALIVE_MOST = 60_000;
 
 /** How many times a write joins another tab's and tries again before it says so. */
 const TRIES = 5;
@@ -325,6 +351,8 @@ const writeDisk = (album: string): void => {
         // oxlint-disable-next-line no-await-in-loop -- tried again only once refused
         const version = await putHeld(album, body, d.base.version);
         d.base = { ...body, version };
+        d.writes += 1;
+        d.unsaved = false;
         if (d.changes === at) setPending(album);
         for (const hear of keptHearers) hear();
         return;
@@ -341,70 +369,97 @@ const writeDisk = (album: string): void => {
       }
     }
   };
-  d.writing = d.writing.then(send).catch((error: unknown) =>
+  d.writing = d.writing.then(send).catch((error: unknown) => {
+    // The tab keeps them, and the write is tried again: see {@link Disk.unsaved}.
+    d.unsaved = true;
     // oxlint-disable-next-line no-use-before-define -- the row's own store, set below
-    keep(album, (k) => ({ ...k, said: W.notKept((error as Error).message) }), false),
-  );
+    keep(album, (k) => ({ ...k, said: W.notKept((error as Error).message) }), false);
+  });
 };
 
 /**
- * Reads an album's edits from this machine, so a closed tab, a crash or another tab loses none.
- * Read first, the edits this tab made before the read came, and any it kept but never saw the
- * machine keep, are joined to the machine's; read again (as the tab comes back to the front),
- * the machine's win unless this tab changed them since.
+ * One read of an album's edits from this machine, joined to this tab's: what the tab took away
+ * since the copy it last saw goes, what it added stays, and the rest is the machine's. So the
+ * tab's own edits outlive any read, whether they were made before the first read came, kept
+ * over a reload, or left unwritten by a write that failed. A read the tab's own write overtook
+ * is older than what the tab has, and is made again.
  */
-export const loadHeld = async (album: string): Promise<void> => {
-  const d = diskOf(album);
-  const since = d.changes;
-  let now: OnDisk;
-  try {
-    now = onDiskOf(
-      await media<Partial<OnDisk>>(`/held?${new URLSearchParams({ album })}`, undefined, "GET"),
-    );
-  } catch {
-    // Not read: this tab's own edits stand, and are written as they change.
+const readDisk = async (album: string, d: Disk): Promise<void> => {
+  for (let n = 1; n <= TRIES; n += 1) {
+    const wrote = d.writes;
+    let now: OnDisk;
+    try {
+      now = onDiskOf(
+        // oxlint-disable-next-line no-await-in-loop -- read again only once overtaken
+        await media<Partial<OnDisk>>(`/held?${new URLSearchParams({ album })}`, undefined, "GET"),
+      );
+    } catch {
+      // Not read, so not loaded: the tab keeps its edits itself (see `keep`) until a read comes.
+      return;
+    }
+    if (d.writes !== wrote) continue;
+    const mine = keptOf(album);
+    const held = joined(d.base.held, mine.held, now.held);
+    const carried = joined(d.base.carried, d.carried, now.carried);
     d.loaded = true;
-    return;
-  }
-  const first = !d.loaded;
-  d.loaded = true;
-  if (!first && d.changes !== since) return;
-  const mine = keptOf(album);
-  if (first) {
-    // Edits this tab kept that the machine may not have: joined to what it has now.
-    const pending = pendingOf(album);
-    const base = pending?.base ?? EMPTY;
-    let held = pending ? joined(base.held, pending.held, now.held) : [...now.held];
-    let carried = pending ? joined(base.carried, pending.carried, now.carried) : [...now.carried];
-    held = joined([], mine.held, held);
-    carried = joined([], d.carried, carried);
     d.base = now;
     d.carried = carried;
-    keptCache.set(album, { ...mine, held });
-    if (keyOf(held) !== keyOf(now.held) || keyOf(carried) !== keyOf(now.carried)) writeDisk(album);
-    else setPending(album);
-  } else {
-    d.base = now;
-    d.carried = now.carried;
-    keptCache.set(album, { ...mine, held: now.held });
+    if (keyOf(held) !== keyOf(mine.held)) keptCache.set(album, { ...mine, held });
+    if (keyOf(held) !== keyOf(now.held) || keyOf(carried) !== keyOf(now.carried)) {
+      // The joined edits are a change of this tab's, like any other: written, and kept till then.
+      d.changes += 1;
+      writeDisk(album);
+    } else {
+      d.unsaved = false;
+      setPending(album);
+    }
+    heard();
+    return;
   }
-  heard();
 };
 
-/** What the row kept for an album, or a fresh grid. */
+/**
+ * Reads an album's edits from this machine, so a closed tab, a crash or another tab loses none,
+ * and again as the tab comes back to the front. Everything that asks while a read is on its way
+ * shares that read, so two can't finish out of order.
+ */
+export const loadHeld = (album: string): Promise<void> => {
+  const d = diskOf(album);
+  d.reading ??= readDisk(album, d).finally(() => {
+    delete d.reading;
+  });
+  return d.reading;
+};
+
+/** What the row kept for an album, or a fresh grid. Read only: see {@link useKept} for the load. */
 const keptOf = (album: string): Kept => {
   const cached = keptCache.get(album);
   if (cached) return cached;
-  let kept: Kept = { view: { name: "work" }, held: [] };
+  // Edits this tab kept and never saw the machine keep are the tab's from the start.
+  let kept: Kept = { view: { name: "work" }, held: pendingOf(album)?.held ?? [] };
   try {
     const raw = sessionStorage.getItem(KEPT + album);
-    if (raw) kept = { ...(JSON.parse(raw) as Kept), held: [] };
+    if (raw) kept = { ...(JSON.parse(raw) as Kept), held: kept.held };
   } catch {
     // Storage that can't be read keeps nothing: the grid, fresh.
   }
   keptCache.set(album, kept);
-  if (!diskOf(album).loaded) void loadHeld(album);
   return kept;
+};
+
+/**
+ * A change of this tab's to an album's edits: written to the machine once its copy has been read.
+ * Until then the tab keeps them itself, over the copy it last saw, and asks for the read again,
+ * so a reload before the machine could be read loses nothing.
+ */
+const heldChanged = (album: string, held: readonly Held[]): void => {
+  const d = diskOf(album);
+  d.changes += 1;
+  if (d.loaded) writeDisk(album);
+  else {
+    setPending(album, { base: d.base, held, carried: d.carried });
+    void loadHeld(album);
+  }
 };
 
 /**
@@ -421,18 +476,15 @@ export const keep = (album: string, change: (k: Kept) => Kept, write = true): vo
   } catch {
     // Kept for this page's life alone.
   }
-  if (write && next.held !== before.held) {
-    const d = diskOf(album);
-    d.changes += 1;
-    if (d.loaded) writeDisk(album);
-  }
+  if (write && next.held !== before.held) heldChanged(album, next.held);
   heard();
 };
 
 /** The edits an album's web copies carry, as this machine keeps them. */
 export const carriedFor = (album: string): readonly Carried[] => {
-  keptOf(album);
-  return diskOf(album).carried;
+  const d = diskOf(album);
+  if (!d.loaded) void loadHeld(album);
+  return d.carried;
 };
 
 /** Keeps the edits an album's web copies carry, on this machine. */
@@ -440,17 +492,25 @@ export const keepCarried = (album: string, carried: readonly Carried[]): void =>
   const d = diskOf(album);
   if (keyOf(d.carried) === keyOf(carried)) return;
   d.carried = carried;
-  d.changes += 1;
-  if (d.loaded) writeDisk(album);
+  heldChanged(album, keptOf(album).held);
 };
 
-/** Reads every album's edits again as the tab comes to the front: another tab may have changed them. */
+/**
+ * As the tab comes to the front, reads every album's edits again: another tab may have changed
+ * them. As it is left (hidden, closed or reloaded), writes again what an earlier write failed to.
+ */
 const again = (): void => {
-  if (document.visibilityState !== "visible") return;
-  for (const [album, d] of disks) if (d.loaded) void loadHeld(album);
+  if (document.visibilityState === "visible") {
+    for (const album of disks.keys()) void loadHeld(album);
+    return;
+  }
+  for (const [album, d] of disks) if (d.loaded && d.unsaved) writeDisk(album);
 };
 
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", again);
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", again);
+  globalThis.addEventListener("pagehide", again);
+}
 
 /**
  * Forgets what every album's workspace kept, as a test starts afresh; `reload` keeps the stored part,
@@ -470,15 +530,21 @@ export const forgetKept = (reload = false): void => {
 /** The edits waiting in an album's workspace for Publish, as this machine keeps them. */
 export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
 
-/** What the row keeps for an album, followed as it changes. */
-export const useKept = (album: string): Kept =>
-  useSyncExternalStore(
-    (listener) => {
+/**
+ * What the row keeps for an album, followed as it changes. Following it is what first reads the
+ * album's edits from this machine: once the row is on the page, never while it is being drawn.
+ */
+export const useKept = (album: string): Kept => {
+  const follow = useCallback(
+    (listener: () => void) => {
       keptListeners.add(listener);
+      if (!diskOf(album).loaded) void loadHeld(album);
       return () => keptListeners.delete(listener);
     },
-    () => keptOf(album),
+    [album],
   );
+  return useSyncExternalStore(follow, () => keptOf(album));
+};
 
 /** Whether an album's views show, rather than one of its screens (a picture, Folders). */
 export const useOnGrid = (album: string): boolean => useKept(album).view.name === "work";
@@ -746,6 +812,20 @@ export const heldAfter = (
     return [{ ...h, edit: cloud.length ? { ...edit, files, cloud } : { ...edit, files } }];
   });
 
+/**
+ * The edits waiting once some of them were written: those written go, what is left of them
+ * (the files that failed) stays, and so does every edit that joined the list since they were
+ * looked at, from another window or from the site.
+ */
+export const heldWithout = (
+  now: readonly Held[],
+  written: readonly Held[],
+  left: readonly Held[],
+): Held[] => {
+  const gone = new Set(written.map(keyOf));
+  return [...left, ...now.filter((h) => !gone.has(keyOf(h)))];
+};
+
 /** A value in a Save edits preview, in words. */
 export const shownValue = (v: unknown): string =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)
@@ -789,3 +869,89 @@ export const cloudChanges = (held: readonly Held[]) =>
         ]
       : [],
   );
+
+/** What edits waiting would write, looked at first: into files, and on the site's own copies. */
+export interface HeldPreview {
+  readonly files?: Previewed;
+  readonly cloud?: CloudPreviewed;
+}
+
+/**
+ * Previews the edits waiting for an album: those to files, and those to pictures only the site
+ * has. Nothing is written.
+ */
+export const previewHeld = async (album: string, held: readonly Held[]): Promise<HeldPreview> => {
+  const title = held.length === 1 ? (held[0] as Held).title : W.editsOf(held.length);
+  // Each edit's files alone: the site's copies go to the cloud-edit routes.
+  const edits = held.flatMap(({ edit }) => {
+    const { files, set, clear, add, remove } = edit;
+    return files.length
+      ? [
+          {
+            files,
+            ...(set ? { set } : {}),
+            ...(clear ? { clear } : {}),
+            ...(add ? { add } : {}),
+            ...(remove ? { remove } : {}),
+          },
+        ]
+      : [];
+  });
+  const changes = cloudChanges(held);
+  const [files, cloud] = await Promise.all([
+    edits.length ? media<Previewed>("/edits", { title, edits }) : undefined,
+    changes.length ? media<CloudPreviewed>("/cloud-edit/preview", { album, changes }) : undefined,
+  ]);
+  return { ...(files ? { files } : {}), ...(cloud ? { cloud } : {}) };
+};
+
+/**
+ * Writes the edits a preview showed: into the files, then on the site's own copies. Only the
+ * edits looked at are written, so only those come off the waiting list: one that joined it since
+ * (from another window, or made on the site) stays, and is written another time.
+ *
+ * @param held The edits the preview was made from.
+ * @param onHeld Changes the waiting list from what it is now, as each step lands.
+ * @returns What the file write said, and the web copies the site couldn't stamp.
+ * @throws What a step threw; what was written before it has come off the list already.
+ */
+export const writeHeld = async (
+  album: string,
+  shown: HeldPreview,
+  held: readonly Held[],
+  onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void,
+): Promise<{ answer: WriteAnswer; site: readonly string[] }> => {
+  let mine = held;
+  const took = (left: readonly Held[]): void => {
+    const written = mine;
+    onHeld((now) => heldWithout(now, written, left));
+    mine = left;
+  };
+  let answer: WriteAnswer = {
+    written: shown.files ? new Set(shown.files.changes.map((c) => c.file)).size : 0,
+    failed: [],
+  };
+  let site: readonly string[] = [];
+  if (shown.files) {
+    answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
+    // What went into the files waits no more, whatever happens on the site next: it comes off
+    // here and off the site's waiting list at once, so a later failure can't bring it back.
+    const before = mine;
+    took(heldAfter(mine, new Set(answer.failed.map((f) => f.file)), false));
+    const still = new Set(mine.flatMap((h) => (h.waiting ? [h.waiting] : [])));
+    await dropWaiting(
+      album,
+      before.filter((h) => h.waiting && !still.has(h.waiting)),
+    );
+  }
+  if (shown.cloud) {
+    const ran = await media<{ failed?: readonly string[] }>(
+      `/cloud-edit/${shown.cloud.id}/run`,
+      {},
+    );
+    site = ran.failed ?? [];
+    // Each edit left waits for its files alone: those are all that failed.
+    took(heldAfter(mine, new Set(mine.flatMap((h) => h.edit.files)), true));
+  }
+  return { answer, site };
+};

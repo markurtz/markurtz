@@ -12,7 +12,6 @@
  *     - path: /Users/mark/Pictures/Antarctica
  * timeline:
  *   - /Users/mark/Downloads/Timeline.json
- * writeRaw: true # only to write edits into RAW files too; left out, a RAW is never touched
  * ```
  *
  * Every file in an attached folder, and in the folders beneath it, is listed with the album;
@@ -101,11 +100,6 @@ export const localSchema = z.strictObject({
   albums: z.record(z.string(), z.array(attachedSchema)).default({}),
   /** Google Maps Timeline exports, read for places. */
   timeline: z.array(z.string().min(1)).default([]),
-  /**
-   * Write edits into RAW files too. Without it, a RAW is never touched: its words, places, times
-   * and tags go into the XMP sidecar beside it.
-   */
-  writeRaw: z.boolean().optional(),
   /** Place names looked up online: the GeoNames account name, and whether lookups are off. */
   places: z
     .strictObject({
@@ -155,8 +149,9 @@ const wholeOf = (f: Attached): Attached => ({ path: absolute(f.path) });
  */
 export const checkLocal = (value: unknown): Local => {
   // Settings written while the app had Local only folders list them under `loose`: they go
-  // (readLocal says what became of them).
-  const { loose: _loose, ...rest } = (value ?? {}) as Record<string, unknown>;
+  // (readLocal says what became of them). So does `writeRaw`, from when a RAW could be written:
+  // none is now, whatever the line says.
+  const { loose: _loose, writeRaw: _writeRaw, ...rest } = (value ?? {}) as Record<string, unknown>;
   const got = localSchema.safeParse(rest);
   if (!got.success) throw new InputError(issues(got.error));
   const albums: Record<string, Attached[]> = {};
@@ -175,7 +170,6 @@ export const checkLocal = (value: unknown): Local => {
     albums,
     timeline: [...new Set(got.data.timeline.map(absolute))],
     ...(got.data.places && Object.keys(got.data.places).length ? { places: got.data.places } : {}),
-    ...(got.data.writeRaw ? { writeRaw: true } : {}),
   };
 };
 

@@ -202,12 +202,12 @@ export const One = ({
             <button
               type="button"
               className="pw-cover"
+              aria-pressed={cover}
               aria-label={cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}
               title={cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}
               onClick={() => onCover(coversWith(covers, n, cover ? "off" : "add"))}
             >
               <Icon name="star" />
-              <span>{cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}</span>
             </button>
           ) : null}
         </figure>

@@ -24,9 +24,17 @@ import {
 } from "@markurtz/media-contract/records";
 import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { parseTags } from "../meta/tags.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
-import { editFacts, itemFileOf, readFacts, renameItemFile, summaryField } from "./items.ts";
+import {
+  editFacts,
+  itemFileOf,
+  readFacts,
+  renamedFolder,
+  renameItemFile,
+  summaryField,
+} from "./items.ts";
 import { learnTags } from "./labels.ts";
 import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
 import { moveTicked } from "../sync/ticked.ts";
@@ -128,6 +136,7 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
   const notes: string[] = [];
   let next: MediaRecord = record;
   let to = item.path;
+  let learn: Parameters<typeof learnTags>[0] = [];
 
   // The item's own file: its title and summary.
   const itemWords: Record<string, unknown> = {};
@@ -199,8 +208,10 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     notes.push(
       `${which(numbers)}: tags ${mode} ${tags.map((t) => `${t.group}|${t.name}`).join("; ")}`,
     );
-    const fresh = learnTags(tags, dry);
+    // Named now, learned once nothing can still refuse the change.
+    const fresh = learnTags(tags, true);
     if (fresh.length) notes.push(`new tags for the site: ${fresh.join(", ")}`);
+    learn = tags;
   }
 
   const { name } = input;
@@ -212,12 +223,17 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
       );
     to = itemPath(item.kind, name);
     if (readRecord(to)) throw new InputError(`${to} has a record already`);
+    if (file && existsSync(file) && existsSync(renamedFolder(item, name)))
+      throw new InputError(`${renamedFolder(item, name)} is there already`);
     next = { ...next, names: [...(next.names ?? []), item.path] };
     notes.push(`renamed from ${item.path}`);
   }
 
   if (!notes.length) throw new InputError("say what to change");
   if (dry) return { path: to, notes, written: false };
+  // Every check is done: refused here, nothing has been written.
+  refuseInDev(`writing ${to}'s record`);
+  if (learn.length) learnTags(learn, false);
   if (Object.keys(itemWords).length) editFacts(file as string, itemWords);
   const changed = withRun(next, byOf(job, "set"), notes);
   if (to === item.path) writeRecord(to, changed);

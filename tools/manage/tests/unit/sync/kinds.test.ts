@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
+import { cleanFilm } from "../../../src/sync/make/clean.ts";
 import { isJunk, typeOf } from "../../../src/sync/make/file.ts";
 import { writeCopies } from "../../../src/sync/make/image.ts";
 import { drawCover, makeCover } from "../../../src/sync/make/pdf.ts";
@@ -155,15 +156,47 @@ describe("films", { tags: ["sanity"] }, () => {
   );
 });
 
+describe("stopping", { tags: ["sanity"] }, () => {
+  test("a film's encode, its clean copy and a PDF's cover are cut off when the run is stopped", async () => {
+    const d = scratch();
+    const film = video(d, "a.mp4");
+    const stop = new AbortController();
+    stop.abort();
+    await expect(makeFilm(film, await probe(film), d, stop.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    const tool = new ExifTool("exiftool");
+    try {
+      await expect(
+        cleanFilm(
+          tool,
+          { file: film, kind: "video", facts: noFacts(), info: undefined },
+          join(d, "out.mp4"),
+          stop.signal,
+        ),
+      ).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      await tool.close();
+    }
+    // Stopped, not "could not draw": the tool is there.
+    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    await expect(drawCover(pdf(d, "a.pdf"), d, "linux", stop.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+});
+
 describe("PDF covers and downloads", { tags: ["sanity"] }, () => {
   test("the first page is drawn by pdftoppm off the Mac, and copied like a picture", async () => {
     vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
     const d = scratch();
     const file = pdf(d, "a.pdf");
-    expect(drawCover(file, d, "darwin")).toBe(join(d, "cover.png"));
+    expect(await drawCover(file, d, "darwin")).toBe(join(d, "cover.png"));
     expect(await makeCover(file, d)).toMatchObject({ width: 300, height: 400 });
     vi.stubEnv("MEDIA_PDFTOPPM", join(d, "nothing-here"));
-    expect(() => drawCover(file, d, "linux")).toThrow(/could not draw .*a\.pdf's first page/);
+    await expect(drawCover(file, d, "linux")).rejects.toThrow(
+      /could not draw .*a\.pdf's first page/,
+    );
   });
 
   test("a download's type by its extension, and the system's own files left out", () => {

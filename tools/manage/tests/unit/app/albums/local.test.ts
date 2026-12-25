@@ -135,6 +135,8 @@ describe("the file", { tags: ["smoke"] }, () => {
       albums: { [ANT]: [{ path: "/a" }] },
       timeline: [],
     });
+    // So do settings from when a RAW could be written.
+    expect(checkLocal({ writeRaw: true, timeline: [] })).toEqual(EMPTY);
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
     expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);
@@ -197,15 +199,6 @@ describe("asking it", { tags: ["smoke"] }, () => {
     // One folder may feed two albums.
     const both = checkLocal({ albums: { [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] } });
     expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
-  });
-
-  test("keep whether edits are written into RAW files, and leave it out when off", () => {
-    expect(checkLocal({ albums: {}, timeline: [], writeRaw: true })).toEqual({
-      albums: {},
-      timeline: [],
-      writeRaw: true,
-    });
-    expect(checkLocal({ albums: {}, timeline: [], writeRaw: false })).toEqual(EMPTY);
   });
 
   test("settings with folder skips still read: every file of a folder is listed now", () => {

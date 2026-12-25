@@ -1262,6 +1262,25 @@ fieldset.lib-form {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* An album's folders, one to a line, with no bullets. */
+.live-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What Detach just did, with its Undo beside it. */
+.pic-undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
+}
+
 /* Detach's question takes a line of its own under the folder, its words inside its box. */
 .pic-folder .live-ask {
   grid-column: 1 / -1;
