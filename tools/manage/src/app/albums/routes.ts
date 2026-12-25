@@ -15,18 +15,24 @@ import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
+import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
+import { acceptTag, isPlainName, isPlainTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
-import { defaultRule, ruleText } from "../../sync/select.ts";
+import { readTicked, type TickedList, tickedStamp, writeTicked } from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { readHeld, writeHeld } from "./held.ts";
+import { heldCounts, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
+import { sharedReads } from "./reads.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
+
+/** Why words can't go in a list of the site's. */
+const NOT_PLAIN = "one line of words, with no empty part and no space at either end";
 import type { AlbumId } from "./types.ts";
 
 /** The media host's addresses, when this machine names one; none where it names none. */
@@ -42,14 +48,47 @@ export const filmUrlOf = (
   }
 };
 
+/** A ticked picture as the page names it. */
+const entrySchema = z.strictObject({
+  fingerprint: z.string().min(1).optional(),
+  name: z.string().min(1),
+  file: z.string().min(1).optional(),
+});
+
+/** An album's record as last read (the same object until it changes), or none. */
+const recordOr = (album: string): unknown => {
+  try {
+    return readRecord(album);
+  } catch {
+    return undefined;
+  }
+};
+
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
+  /** An item's ticked list; a client gallery's first is started from the photos it has. */
+  const tickedNow = async (album: string): Promise<TickedList> => {
+    const item = itemOf(album);
+    if (item.kind !== "gallery") return readTicked(item.path);
+    const gallery = await ctx.scanner.gallery(item.slug);
+    return readTicked(item.path, () =>
+      (gallery?.photos ?? []).map((p) =>
+        Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
+      ),
+    );
+  };
   /**
    * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
    * galleries are other ones.
    */
   const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
   const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
+  const readMedia = sharedReads<Awaited<ReturnType<typeof albumMedia>>>();
+  /** How many times the library's folders have changed: a read from before is out of date. */
+  let heard = 0;
+  ctx.jobs.listen((news) => {
+    if (news.type !== "job") heard += 1;
+  });
   const cloud = async (): Promise<Cloud> => {
     let galleries: string[] = [];
     const problems: string[] = [];
@@ -84,19 +123,41 @@ export const albumApiOf = (ctx: AppContext) => {
       .get("/albums", async (c) =>
         c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
       )
-      .get("/albums/rule", checked("query", id), (c) => {
-        const album = c.req.valid("query").id;
-        // A client gallery takes every photo of its folders: only an item's record has a rule.
-        if (itemOf(album).kind === "gallery") return c.json({ gallery: true });
-        const record = readableRecords().records.find((r) => r.path === album)?.record;
-        // A page's first Stage makes its record: until then it takes the site's default.
-        return c.json({
-          gallery: false,
-          recorded: record !== undefined,
-          site: ruleText(defaultRule()),
-          ...(record?.select === undefined ? {} : { select: record.select }),
-        });
-      })
+      // The pictures ticked to go up: an album or gallery with no list starts with what it has.
+      .get(
+        "/albums/ticked",
+        checked("query", z.strictObject({ album: z.string().min(1) })),
+        async (c) => c.json(await tickedNow(c.req.valid("query").album)),
+      )
+      .post(
+        "/albums/ticked",
+        checked(
+          "json",
+          z.strictObject({
+            album: z.string().min(1),
+            // The stamp the ticks were made over: another tab's write since is a 409.
+            stamp: z.string(),
+            on: z.array(entrySchema).max(10_000).default([]),
+            off: z.array(entrySchema).max(10_000).default([]),
+          }),
+        ),
+        async (c) => {
+          const { album, stamp, on, off } = c.req.valid("json");
+          // A list is kept only for a page the site has; a client gallery's starts before its
+          // first send, so it has none to look for.
+          const item = itemOf(album);
+          if (item.kind !== "gallery" && !allItems().some((f) => f.item.path === item.path))
+            throw new InputError(`${item.path} isn't a page of the site`);
+          // Read first, so a gallery's list is started from its photos before it changes.
+          await tickedNow(album);
+          const wrote = writeTicked(itemOf(album).path, { on, off }, stamp);
+          if (wrote.kept) return c.json({ stamp: wrote.stamp });
+          return c.json(
+            { error: "changed since you looked", stamp: wrote.now.stamp, ticked: wrote.now.ticked },
+            409,
+          );
+        },
+      )
       // What the album's pictures on the site were taken with, beside the facts that say otherwise.
       .get("/albums/gear", checked("query", id), (c) => {
         const album = c.req.valid("query").id;
@@ -104,6 +165,44 @@ export const albumApiOf = (ctx: AppContext) => {
         const facts = albumFactsFor(album, readRecord(album)?.files ?? []);
         return c.json({ ...facts?.changed, ...facts?.guesses });
       })
+      // What the album's pictures would add outside its page, as suggestions: tags the site's
+      // lists lack (held off its record until accepted) and gear Toolkit lacks.
+      .get("/albums/suggest", checked("query", id), (c) => {
+        const album = c.req.valid("query").id;
+        const gear =
+          itemOf(album).kind === "album" ? gearToSuggest(readRecord(album)?.files ?? []) : [];
+        return c.json({ gear, lists: readTagLists() });
+      })
+      .post(
+        "/albums/suggest/tag",
+        checked(
+          "json",
+          z.strictObject({
+            tag: z
+              .string()
+              .regex(/^(who|what|scene)\|/, "a tag is who|name, what|name or scene|name")
+              .refine((t) => isPlainTag(t.slice(t.indexOf("|") + 1)), NOT_PLAIN),
+          }),
+        ),
+        (c) => c.json({ added: acceptTag(c.req.valid("json").tag) }),
+      )
+      .post(
+        "/albums/suggest/gear",
+        checked(
+          "json",
+          z.strictObject({
+            kind: z.enum(["camera", "lens"]),
+            name: z.string().refine(isPlainName, NOT_PLAIN),
+          }),
+        ),
+        (c) => {
+          const { kind, name } = c.req.valid("json");
+          const added = acceptGear(kind, name);
+          if (!added?.to)
+            throw new InputError(`Toolkit has no group for ${name}: add it on Toolkit's page`);
+          return c.json(added);
+        },
+      )
       .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
         const local = readLocal(ctx.localFile);
         const { path } = c.req.valid("query");
@@ -112,23 +211,39 @@ export const albumApiOf = (ctx: AppContext) => {
           throw new InputError(`${path} is attached to no album`);
         return c.json(treeOf(local, path));
       })
+      // One read of an album at a time, however many parts of the page ask for it.
       .get("/albums/media", checked("query", id), async (c) => {
         const album = c.req.valid("query").id;
         const local = readLocal(ctx.localFile);
         const counts = attentionNow();
-        const { attention: needs, ...media } = await ctx.jobs.run(
-          `Loading ${albumTitleOf(album)}`,
-          (job) =>
-            albumMedia(
-              ctx.scanner,
-              local,
-              album,
-              {
-                records: readableRecords().records,
-                gallery: ctx.scanner.gallery,
-                url: filmUrlOf(thumbs()),
-              },
-              job,
+        const held = readHeld(ctx.localFile, album);
+        const { attention: needs, ...media } = await readMedia(
+          album,
+          [
+            ctx.mode.dev,
+            stampOf(ctx.localFile),
+            held.version,
+            tickedStamp(itemOf(album).path),
+            recordOr(album),
+            heard,
+          ],
+          (signal) =>
+            ctx.jobs.run(
+              `Loading ${albumTitleOf(album)}`,
+              (job) =>
+                albumMedia(
+                  ctx.scanner,
+                  local,
+                  album,
+                  {
+                    records: readableRecords().records,
+                    gallery: ctx.scanner.gallery,
+                    url: filmUrlOf(thumbs()),
+                  },
+                  job,
+                  heldEditsOf(held.held),
+                ),
+              signal,
             ),
           c.req.raw.signal,
         );
@@ -150,6 +265,8 @@ export const albumApiOf = (ctx: AppContext) => {
           });
         },
       )
+      // How many edits each album holds, as the site's Changes counts them.
+      .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
       .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
         c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
       )

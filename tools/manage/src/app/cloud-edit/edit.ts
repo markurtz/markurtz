@@ -33,7 +33,7 @@ import { learnTags } from "../../catalog/labels.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
-import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
+import { clientFromEnv, readJson, readTaggedJson, writeJsonIf } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
@@ -53,6 +53,7 @@ export const CLOUD_FACTS = [
   "headline",
   "caption",
   "alt",
+  "location",
   "town",
   "state",
   "country",
@@ -242,6 +243,7 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
   put("release", release);
   put("taken", takenOf(f.name, v.taken, v.zone));
   const place = {
+    ...(text(v.location) ? { name: text(v.location) } : {}),
     ...(text(v.town) ? { town: text(v.town) } : {}),
     ...(text(v.state) ? { state: text(v.state) } : {}),
     ...(text(v.country) ? { country: text(v.country) } : {}),
@@ -250,7 +252,10 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
   // The pin is the town's center: kept while the town stays, dropped (for Fill in) when it moves.
   const old = f.place;
   const moved =
-    old?.town !== place.town || old?.state !== place.state || old?.country !== place.country;
+    old?.name !== place.name ||
+    old?.town !== place.town ||
+    old?.state !== place.state ||
+    old?.country !== place.country;
   put(
     "place",
     Object.keys(place).length
@@ -519,11 +524,12 @@ export const writeCloud = async (
   if (plan.kind === "gallery") {
     const storage = place.client();
     const slug = itemOf(plan.album).slug;
-    const now = await readJson<Gallery>(storage, keys.gallery(slug));
-    if (JSON.stringify(now) !== plan.was)
-      throw new InputError(`${plan.album} changed since the preview: preview it again`);
-    // A client's copies carry no facts: gallery.json is all there is.
-    await writeJson(storage, keys.gallery(slug), plan.next);
+    const now = await readTaggedJson<Gallery>(storage, keys.gallery(slug));
+    const moved = new InputError(`${plan.album} changed since the preview: preview it again`);
+    if (JSON.stringify(now.value) !== plan.was) throw moved;
+    // A client's copies carry no facts: gallery.json is all there is. Written over the version
+    // just checked only, so a write in between is never lost.
+    if (!(await writeJsonIf(storage, keys.gallery(slug), plan.next, now))) throw moved;
     return done(0, []);
   }
   const now = readRecord(plan.album);

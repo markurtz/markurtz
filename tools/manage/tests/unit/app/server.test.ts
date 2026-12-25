@@ -16,10 +16,12 @@ import {
   ownPage,
   PICK_SCRIPT,
   pickFolders,
+  UNREADABLE_HEADER,
+  UNREADABLE_THUMB,
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
+import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -52,7 +54,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,
@@ -138,6 +140,21 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
 });
 
 describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
+  test("keeps whether edits are written into RAW files, off until turned on", async () => {
+    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: false });
+    const put = (writeRaw: unknown) =>
+      ask("/api/raw-writes", { method: "PUT", body: JSON.stringify({ writeRaw }) });
+    expect(await (await put(true)).json()).toEqual({ writeRaw: true });
+    expect(readLocal(ctx.localFile).writeRaw).toBe(true);
+    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: true });
+    // Off is said by leaving the key out, and the folders stay as they were.
+    const before = readLocal(ctx.localFile).albums;
+    expect(await (await put(false)).json()).toEqual({ writeRaw: false });
+    expect(readLocal(ctx.localFile)).not.toHaveProperty("writeRaw");
+    expect(readLocal(ctx.localFile).albums).toEqual(before);
+    expect((await put("yes")).status).toBe(400);
+  });
+
   test("says which host jobs use, and switches to dev", async () => {
     expect(await (await ask("/api/mode")).json()).toEqual({ dev: false });
     const dev = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
@@ -157,12 +174,10 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
     );
     expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
-    const form = new FormData();
-    form.set("address", "/lab/projects/coffee-table/");
-    form.set("file", new File([new Uint8Array([1])], "a.jpg"));
-    const staged = await appOf(ctx).request("/api/site/stage", {
+    const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
+    const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
       method: "POST",
-      body: form,
+      body: new Uint8Array([1]),
       headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
     });
     expect(staged.status).toBe(400);
@@ -197,6 +212,21 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       `/api/thumb?${new URLSearchParams({ file: join(scratch(), "x.jpg"), size: "thumb" })}`,
     );
     expect(outside.status).toBe(400);
+    // A file that is there and can't be drawn: a stand-in picture, with the reason.
+    writeFileSync(join(lib, "empty.jpg"), "");
+    writeFileSync(join(lib, "words.jpg"), "not a picture");
+    writeFileSync(join(lib, "fake.CR3"), "not a raw");
+    for (const name of ["empty.jpg", "words.jpg", "fake.CR3"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time
+      const stand = await ask(
+        `/api/thumb?${new URLSearchParams({ file: join(lib, name), size: "thumb" })}`,
+      );
+      expect([name, stand.status]).toEqual([name, 200]);
+      expect(stand.headers.get("content-type")).toBe("image/svg+xml");
+      expect(stand.headers.get(UNREADABLE_HEADER)).toBe("This file can't be read");
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time
+      expect(await stand.text()).toBe(UNREADABLE_THUMB);
+    }
   });
 
   test("serves an HDR photo's HDR preview as a JPEG, and refuses one for an SDR photo", async () => {
@@ -357,6 +387,16 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
       body: JSON.stringify({ gallery: "alex-sam" }),
     });
     expect(await made.json()).toEqual({ url: "/studio/clients/#a.b" });
+    // Seen as one link: its rights go to the preview.
+    const seenAs = vi.spyOn(stand, "link");
+    const as = { download: false, shareOne: true, shareSets: false };
+    await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam", as }),
+    });
+    // It runs as a job, which a draft of a gallery not sent yet reports its steps to.
+    expect(seenAs).toHaveBeenCalledWith("alex-sam", as, expect.any(Object));
+    seenAs.mockRestore();
     const none = await ask("/api/clients/preview", {
       method: "POST",
       body: JSON.stringify({ gallery: "nobody" }),

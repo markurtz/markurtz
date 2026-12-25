@@ -15,6 +15,7 @@ import {
   type Release,
   type TagGroup,
 } from "@markurtz/media-contract/records";
+import { basename } from "node:path";
 import { kindOf, type Kind } from "./files.ts";
 import { parseStamp, zoneMinutes, wallMs, wallText } from "./times.ts";
 
@@ -26,6 +27,8 @@ export interface Facts {
   zone?: string;
   lat?: number;
   lon?: number;
+  /** A named place, with no town needed, such as "Neko Harbor": IPTC's sublocation. */
+  location?: string;
   town?: string;
   state?: string;
   country?: string;
@@ -62,6 +65,7 @@ export const FACT_NAMES: readonly Fact[] = [
   "zone",
   "lat",
   "lon",
+  "location",
   "town",
   "state",
   "country",
@@ -155,6 +159,41 @@ export interface Read {
   readonly sources: Partial<Record<Fact, string>>;
 }
 
+/** Where a file names its camera's model: its EXIF, else a video's own keys and atoms. */
+const MODEL_TAGS = [
+  "IFD0:Model",
+  "Keys:Model",
+  "Keys:AndroidModel",
+  "UserData:Model",
+  "GoPro:Model",
+];
+
+/** Where a file names its camera's maker. */
+const MAKE_TAGS = ["IFD0:Make", "Keys:Make", "Keys:AndroidMake", "UserData:Make"];
+
+/**
+ * The maker of a model that a video names alone, as that maker's photos name it, so a phone's
+ * videos join its photos: a Pixel's videos keep only "Pixel 8 Pro", a GoPro's only "HERO12 Black".
+ */
+export const makerOf = (model: string): string | undefined =>
+  /^Pixel\b/.test(model) ? "Google" : /^HERO\d/.test(model) ? "GoPro" : undefined;
+
+/** How long before a video's end, as its container kept it, its name may put its start. */
+const NAME_START_MS = 12 * 3_600_000;
+
+/**
+ * When a video started, in UTC: a Pixel names its files by it (`PXL_20241222_210841882.mp4`),
+ * while the time its container keeps is the recording's end. The name's time is taken only when
+ * it is at or a little before the container's; any other file keeps the container's.
+ */
+export const startOf = (file: string, utc: string): string => {
+  const m = /^PXL_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\d{3}/.exec(basename(file));
+  if (!m) return utc;
+  const named = `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
+  const before = wallMs(utc) - wallMs(named);
+  return before >= 0 && before <= NAME_START_MS ? named : utc;
+};
+
 /** One row of `exiftool -j -n -G1`. */
 export type Row = Readonly<Record<string, unknown>>;
 
@@ -184,7 +223,10 @@ export const READ_TAGS = [
   "-MakerNotes:InternalSerialNumber",
   "-Composite:GPSLatitude",
   "-Composite:GPSLongitude",
+  "-XMP-exif:GPSLatitude",
+  "-XMP-exif:GPSLongitude",
   "-ICC_Profile:ProfileDescription",
+  "-IPTC:Sub-location",
   "-IPTC:City",
   "-IPTC:Province-State",
   "-IPTC:Country-PrimaryLocationName",
@@ -194,6 +236,7 @@ export const READ_TAGS = [
   "-IPTC:Keywords",
   "-XMP-exif:DateTimeOriginal",
   "-XMP-photoshop:DateCreated",
+  "-XMP-iptcCore:Location",
   "-XMP-photoshop:City",
   "-XMP-photoshop:State",
   "-XMP-photoshop:Country",
@@ -222,6 +265,15 @@ export const READ_TAGS = [
   "-Keys:ContentIdentifier",
   "-Apple:ContentIdentifier",
   "-QuickTime:CreateDate",
+  // A video's camera, where it has no EXIF: an iPhone's and an Android phone's keys, the
+  // maker's own atoms, and a GoPro's.
+  "-Keys:Make",
+  "-Keys:Model",
+  "-Keys:AndroidMake",
+  "-Keys:AndroidModel",
+  "-UserData:Make",
+  "-UserData:Model",
+  "-GoPro:Model",
   "-ItemList:Title",
   "-ItemList:Description",
   "-PDF:Title",
@@ -338,25 +390,31 @@ export const readRow = (row: Row): Read => {
   }
   if (facts.taken === undefined) {
     const stamp = parseStamp(text(row["QuickTime:CreateDate"]) ?? "");
-    if (stamp) utc = stamp.local;
+    if (stamp) utc = startOf(file, stamp.local);
   }
 
   const num = (tag: string): number | undefined => {
     const v = row[tag];
     return typeof v === "number" ? v : undefined;
   };
-  const lat = num("Composite:GPSLatitude");
-  const lon = num("Composite:GPSLongitude");
+  // A sidecar keeps its place in XMP alone, which the composite doesn't read.
+  const [latTag, lonTag] =
+    num("Composite:GPSLatitude") === undefined
+      ? (["XMP-exif:GPSLatitude", "XMP-exif:GPSLongitude"] as const)
+      : (["Composite:GPSLatitude", "Composite:GPSLongitude"] as const);
+  const lat = num(latTag);
+  const lon = num(lonTag);
   // 0, 0 is what a camera writes with no GPS fix: no place at all.
   if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) {
-    set("lat", lat, "Composite:GPSLatitude");
-    set("lon", lon, "Composite:GPSLongitude");
+    set("lat", lat, latTag);
+    set("lon", lon, lonTag);
   }
 
   const textFact = (fact: Fact, tags: readonly string[]): void => {
     const got = first(row, tags);
     if (got) set(fact, got[0] as never, got[1]);
   };
+  textFact("location", ["XMP-iptcCore:Location", "IPTC:Sub-location"]);
   textFact("town", ["XMP-photoshop:City", "IPTC:City"]);
   textFact("state", ["XMP-photoshop:State", "IPTC:Province-State"]);
   textFact("country", ["XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"]);
@@ -418,6 +476,8 @@ export const readRow = (row: Row): Read => {
   const present = new Set(
     Object.keys(row).filter((k) => k !== "SourceFile" && text(row[k]) !== undefined),
   );
+  const model = first(row, MODEL_TAGS)?.[0];
+  const make = first(row, MAKE_TAGS)?.[0] ?? (model ? makerOf(model) : undefined);
   const info: FileInfo = {
     file,
     kind: kindOf(file),
@@ -425,8 +485,8 @@ export const readRow = (row: Row): Read => {
     tree,
     ...opt("type", text(row["File:FileType"])),
     ...opt("typeExt", text(row["File:FileTypeExtension"])),
-    ...opt("make", text(row["IFD0:Make"])),
-    ...opt("model", text(row["IFD0:Model"])),
+    ...opt("make", make),
+    ...opt("model", model),
     ...opt("lens", text(row["ExifIFD:LensModel"])),
     ...opt(
       "serial",

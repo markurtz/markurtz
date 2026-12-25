@@ -63,9 +63,10 @@ import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { CLIENT_USAGE, cleanFilm, type Source } from "../../../src/sync/make/clean.ts";
 import { siteCopy } from "../../helpers/site.ts";
-import { previewed, refused, syncNow } from "../../helpers/sync.ts";
+import { previewed, refused, syncNow, tick, tickAll } from "../../helpers/sync.ts";
+import { readTicked, tickedDir } from "../../../src/sync/ticked.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import { planSync } from "../../../src/sync/send.ts";
+import { planSync, sendSync } from "../../../src/sync/send.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 
 let bucket = "";
@@ -787,13 +788,17 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
   });
 });
 
-/** Sends a folder to the gallery. */
-const send = (d: string, input: { select?: string } = {}, dev = false) =>
-  syncNow([d], { to: G, ...input }, dev ? { dev } : {});
+/** Sends a folder to the gallery, every photo in it ticked unless `ticked` is false. */
+const send = (d: string, dev = false, ticked = true) => {
+  if (ticked) tickAll(G, d);
+  return syncNow([d], { to: G }, dev ? { dev } : {});
+};
 
-/** The gallery's plan for a folder. */
-const plan = async (d: string, dev = false) =>
-  (await planSync([d], { to: G }, dev ? { dev } : {})).items[0] as GalleryPlan;
+/** The gallery's plan for a folder, every photo in it ticked. */
+const plan = async (d: string, dev = false) => {
+  tickAll(G, d);
+  return (await planSync([d], { to: G }, dev ? { dev } : {})).items[0] as GalleryPlan;
+};
 
 /** The plan's steps as outcome and name. */
 const steps = (p: GalleryPlan) => p.steps.map((s) => [s.outcome, s.name, s.was]);
@@ -806,7 +811,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       kind: "gallery",
       path: G,
       id: "lee-party",
-      rule: "every picture",
+      ticked: { ticked: 3, of: 3 },
       counts: { new: 3 },
       zip: true,
       todo: true,
@@ -1046,7 +1051,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     ).rejects.toThrow("exiftool stopped");
   });
 
-  test("Lightroom keywords make the parts and tags, and a rule picks photos", async () => {
+  test("Lightroom keywords make the parts and tags, and only ticked photos go", async () => {
     const d = await party();
     const tagged = (time: string, keywords: string[], extra = {}) => ({
       ...at(time),
@@ -1067,11 +1072,12 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\n");
     await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
-    const r = await send(d, { select: "5+ stars" });
+    // Only the ticked photo goes; the rest say why they stay.
+    tick(G, [join(d, "p9.jpg")]);
+    const r = await send(d, false, false);
     const p = r.plan.items[0] as GalleryPlan;
-    expect(p.rule).toBe("5+ stars");
-    expect(p.kept.join("\n")).toMatch(/p1\.jpg: it doesn't pass 5\+ stars/);
-    await expect(send(d, { select: "lots of stars" })).rejects.toBeInstanceOf(InputError);
+    expect(p.ticked).toEqual({ ticked: 1, of: 4 });
+    expect(p.kept.join("\n")).toMatch(/p1\.jpg: it isn't ticked for the gallery/);
     await send(d);
     const g = galleryJson();
     expect(g).toMatchObject({
@@ -1087,13 +1093,12 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
   });
 
-  test("a folder's route sends it to a gallery, with its rule", async () => {
+  test("a folder's route sends it to a gallery, its ticked photos alone", async () => {
     const d = await party();
     await photo(d, "p9.jpg", { ...at("2026:06:14 22:00:00"), "XMP-xmp:Rating": 5 });
-    const { plan: p } = await syncNow([d], {
-      routes: () => [{ item: G, select: "5+ stars", skip: [] }],
-    });
-    expect(p.items[0]).toMatchObject({ kind: "gallery", rule: "5+ stars", counts: { new: 1 } });
+    tick(G, [join(d, "p9.jpg")]);
+    const { plan: p } = await syncNow([d], { routes: () => [{ item: G }] });
+    expect(p.items[0]).toMatchObject({ kind: "gallery", counts: { new: 1 } });
     expect(galleryJson().photos.map((x) => x.file)).toEqual(["p9.jpg"]);
   });
 
@@ -1234,6 +1239,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
             : undefined,
         );
       },
+      located: () => Promise.resolve(undefined),
     } as never;
     expect(
       await pinsOf(
@@ -1267,7 +1273,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
 
   test("dev uses the dev bucket where there is one", async () => {
     const d = await party();
-    expect((await send(d, {}, true)).plan.items[0]).toMatchObject({ dev: true });
+    expect((await send(d, true)).plan.items[0]).toMatchObject({ dev: true });
     expect(clientFromEnv(true).dev).toBe(true);
     expect((await plan(d, true)).counts).toEqual({ same: 3 });
   });
@@ -1347,6 +1353,58 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(kept.kept.join("\n")).toMatch(/clip\.mp4: it goes with a still of the same name/);
     expect(kept.kept.join("\n")).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
     expect(galleryJson().photos.map((p) => p.file)).toEqual(["p1.jpg", "clip.jpg", "p2.jpg"]);
+  });
+
+  test("a gallery sent before ticking starts with every photo it has ticked, so its next Send drops nothing", async () => {
+    const d = await party();
+    await send(d);
+    // The list as an old gallery meets it: none on this machine yet.
+    rmSync(tickedDir(), { recursive: true, force: true });
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    const p = (await send(d, false, false)).plan.items[0] as GalleryPlan;
+    expect(p.counts).toEqual({ same: 3 });
+    expect(p.ticked).toEqual({ ticked: 3, of: 4 });
+    expect(p.kept.join("\n")).toMatch(/p4\.jpg: it isn't ticked for the gallery/);
+    expect(galleryJson().photos.map((x) => x.file)).toEqual(["p1.jpg", "p2.jpg", "p3.jpg"]);
+    // A gallery never sent starts with nothing ticked.
+    expect(readTicked("studio/clients/never-sent")).toMatchObject({ ticked: [], from: "new" });
+  });
+
+  test("another folder's photo of a ticked name isn't ticked, sent or not", async () => {
+    const d = await party();
+    // Another folder, with another photo under a name ticked in the first.
+    const e = join(scratch(), "Other party");
+    mkdirSync(e);
+    await photo(e, "p1.jpg", at("2026:07:01 18:00:00"), { color: "#abcdef" });
+    // Before any Send: p1.jpg is ticked in the gallery's folder only.
+    tick(G, [join(d, "p1.jpg")]);
+    const before = (await planSync([e], { to: G })).items[0] as GalleryPlan;
+    expect(before.ticked).toEqual({ ticked: 0, of: 1 });
+    expect(before.kept.join("\n")).toMatch(/p1\.jpg: it isn't ticked for the gallery/);
+    // And once the gallery's own p1.jpg is with the client.
+    await send(d);
+    const after = (await planSync([e], { to: G })).items[0] as GalleryPlan;
+    expect(after.ticked).toEqual({ ticked: 0, of: 1 });
+    expect(after.gallerySteps.some((s) => s.upload?.file === join(e, "p1.jpg"))).toBe(false);
+  });
+
+  test("a write to gallery.json after the preview is kept, and this run's page is not written", async () => {
+    const d = await party();
+    await send(d);
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    tick(G, [join(d, "p4.jpg")]);
+    const p = await planSync([d], { to: G });
+    const theirs = { ...galleryJson(), title: "Lee's party, renamed elsewhere" };
+    await expect(
+      sendSync(p, {
+        // Another writer, once the photos start going up (after the preview's check).
+        progress: (done) => {
+          if (done) writeFileSync(join(bucket, keys.gallery("lee-party")), JSON.stringify(theirs));
+        },
+      }),
+    ).rejects.toThrow(`${G} changed since the preview, so its page wasn't written`);
+    expect(galleryJson().title).toBe(theirs.title);
+    expect(galleryJson().photos).toHaveLength(3);
   });
 
   test("a run can be stopped between photos", async () => {

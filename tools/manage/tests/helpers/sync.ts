@@ -3,9 +3,12 @@
 
 // A sync as the app runs one, the plan then sending it; a job previewed then confirmed; and a
 // job refusing a request.
+import { readdirSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { expect } from "vitest";
 import { InputError, type Job } from "../../src/shared/job.ts";
 import { planSync, sendSync, type SyncInput } from "../../src/sync/send.ts";
+import { readTicked, writeTicked } from "../../src/sync/ticked.ts";
 
 /** Plans a sync and sends it; returns both. */
 export const syncNow = async (paths: readonly string[], input: SyncInput = {}, job: Job = {}) => {
@@ -31,3 +34,32 @@ export const refused = async (call: Promise<unknown>, message: string): Promise<
   await expect(call).rejects.toBeInstanceOf(InputError);
   await expect(call).rejects.toThrow(message);
 };
+
+/**
+ * Ticks files for an item, as Choose does: only ticked files go up. Each by its file, so a
+ * test's folders of the same names apart stay apart.
+ */
+export const tick = (item: string, files: readonly string[]): void => {
+  const { stamp } = readTicked(item);
+  const wrote = writeTicked(
+    item,
+    { on: files.map((file) => ({ name: basename(file), file })) },
+    stamp,
+  );
+  if (!wrote.kept) throw new Error(`${item}'s ticked list changed while ticking`);
+};
+
+/** Unticks files for an item. */
+export const untick = (item: string, files: readonly string[]): void => {
+  const { stamp } = readTicked(item);
+  writeTicked(item, { off: files.map((file) => ({ name: basename(file), file })) }, stamp);
+};
+
+/** Ticks every file in a folder, and in the folders beneath it, for an item. */
+export const tickAll = (item: string, folder: string): void =>
+  tick(
+    item,
+    (readdirSync(folder, { recursive: true, encoding: "utf8" }) as string[])
+      .map((f) => join(folder, f))
+      .filter((f) => statSync(f).isFile()),
+  );

@@ -5,7 +5,10 @@
 // writing.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, describe, expect, onTestFinished, test } from "vitest";
+import type { Outline } from "../../../src/meta/geo.ts";
+import { GeoNamesService } from "../../../src/meta/online.ts";
+import { siteDir } from "../../../src/shared/site.ts";
 import {
   fileNumberOf,
   type FixOptions,
@@ -37,6 +40,10 @@ import {
 const tool = new ExifTool();
 afterAll(() => tool.close());
 const gazetteer = new Gazetteer(tool);
+/** The site's own country outlines. */
+const OUTLINES = JSON.parse(
+  readFileSync(join(siteDir(), "src/assets/map/countries.json"), "utf8"),
+) as Outline[];
 /** A Timeline's zone for a whole day of December 2024. */
 const day = (d0: number, minutes: number) => ({
   from: Date.UTC(2024, 11, d0),
@@ -245,22 +252,72 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(plan.gaps.find((g) => g.file.endsWith("c.jpg"))?.facts).toEqual(["place", "alt"]);
   });
 
-  test("towns: a far one lends only its region and country, and none past 250 km", async () => {
+  test("names: a town within 25 km, else the country its outline gives, offline", async () => {
     const d = scratch();
     const files = [
       await picture(d, "near.jpg", placedAt(-54.6, -68.3)),
-      await picture(d, "region.jpg", placedAt(-54.7, -64.2)),
-      await picture(d, "sea.jpg", placedAt(-64.8, -63.5)),
+      await picture(d, "region.jpg", placedAt(-48.6, -69.8)),
+      await picture(d, "ice.jpg", placedAt(-77.8, 166.7)),
+      await picture(d, "sea.jpg", placedAt(-58, -65)),
       await picture(d, "kept.jpg", { ...placedAt(-54.8, -68.3), "XMP-photoshop:City": "My town" }),
     ];
+    gazetteer.outlines = () => OUTLINES;
+    onTestFinished(() => {
+      gazetteer.outlines = undefined;
+    });
     const plan = await fix(files);
     expect(changesOf(plan, "near.jpg").town).toBe("Ushuaia");
-    expect(plan.guesses.map((g) => g.reason)).toEqual(["Ushuaia is the nearest town, 23 km away"]);
+    expect(plan.guesses.map((g) => g.reason)).toEqual([
+      "Ushuaia is the nearest named place, 23 km away",
+    ]);
     expect(changesOf(plan, "region.jpg").town).toBeUndefined();
     expect(changesOf(plan, "region.jpg").country).toBe("Argentina");
+    expect(changesOf(plan, "ice.jpg")).toEqual({ country: "Antarctica" });
     expect(changesOf(plan, "sea.jpg")).toEqual({});
     expect(plan.gaps.find((g) => g.file.endsWith("sea.jpg"))?.facts).toEqual(["town", "alt"]);
     expect(changesOf(plan, "kept.jpg").town).toBeUndefined();
+  });
+
+  test("names: the place service's named place, asked once a spot", async () => {
+    const d = scratch();
+    const files = [
+      await picture(d, "neko.jpg", placedAt(-64.84, -62.53)),
+      await picture(d, "neko2.jpg", placedAt(-64.841, -62.531)),
+    ];
+    const asked: string[] = [];
+    gazetteer.online = new GeoNamesService({
+      account: () => "someone",
+      file: join(scratch(), "names.json"),
+      fetch: (async (url: string) => {
+        asked.push(url);
+        return Response.json({
+          geonames: [
+            {
+              name: "Neko Harbor",
+              lat: "-64.8383",
+              lng: "-62.5327",
+              fcode: "HBR",
+              fcl: "H",
+              countryName: "Antarctica",
+              countryCode: "AQ",
+            },
+          ],
+        });
+      }) as typeof fetch,
+    });
+    onTestFinished(() => {
+      gazetteer.online = undefined;
+    });
+    const plan = await fix(files);
+    expect(changesOf(plan, "neko.jpg")).toMatchObject({
+      location: "Neko Harbor",
+      country: "Antarctica",
+      countryCode: "AQ",
+    });
+    expect(changesOf(plan, "neko.jpg").town).toBeUndefined();
+    expect(changesOf(plan, "neko2.jpg").location).toBe("Neko Harbor");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("lat=-64.84&lng=-62.53");
   });
 
   test("a fill of places leaves times alone, and PDFs keep no time or place", async () => {
@@ -318,6 +375,13 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(progress).toEqual([1, 2, 3]);
     expect(existsSync(`${files[3] as string}_original`)).toBe(false);
     expect(tagsOf(files[2] as string, "-XMP-photoshop:City")["XMP-photoshop:City"]).toBe("Ushuaia");
+    // A fault that is no Stop is thrown on, not said as stopped.
+    const fault = new Error("disk gone");
+    await expect(
+      writePlan(tool, plan, {}, () => {
+        throw fault;
+      }),
+    ).rejects.toBe(fault);
   });
 });
 
@@ -352,7 +416,7 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(
       plan.guesses.filter((g) => g.file.endsWith("IMG_0101.jpg")).map((g) => [g.round, g.reason]),
     ).toEqual([
-      [1, "the same camera's from IMG_0100.jpg, 1 file before"],
+      [1, "the same camera's from IMG_0100.jpg, 5 min before"],
       [1, "the time zone where it was taken (America/Argentina/Ushuaia)"],
     ]);
     // A zone the file has stays, even where the place says otherwise.
@@ -369,14 +433,38 @@ describe("rounds", { tags: ["sanity"] }, () => {
     const d = scratch();
     const files = [
       await picture(d, "IMG_0100.jpg", { ...CAMERA, ...time("2024:12:24 08:00:00"), ...ushuaia }),
-      await picture(d, "IMG_0109.jpg", { ...CAMERA, ...time("2024:12:24 20:00:00") }),
-      await picture(d, "IMG_0118.jpg", { ...CAMERA, ...time("2024:12:25 08:00:00") }),
+      await picture(d, "IMG_0109.jpg", { ...CAMERA, ...time("2024:12:24 09:00:00") }),
+      await picture(d, "IMG_0118.jpg", { ...CAMERA, ...time("2024:12:24 10:00:00") }),
     ];
     const plan = await fix(files, { near: { ms: 60_000, meters: 2000, files: 10 } });
     // 0109 is 9 files from 0100, so it takes its place; 0118 is 9 from 0109 alone, a guess.
     expect(changesOf(plan, "IMG_0109.jpg").lat).toBe("-54.8");
     expect(changesOf(plan, "IMG_0118.jpg").lat).toBeUndefined();
     expect(plan.conflicts).toEqual([]);
+  });
+
+  test("a neighbor lends its place only on the same day and within hours", async () => {
+    const d = scratch();
+    // The evening's photo placed in Ushuaia; the next morning's, at sea, takes nothing from it,
+    // and nor does one three hours later the same day.
+    const files = [
+      await picture(d, "IMG_0100.jpg", { ...CAMERA, ...time("2024:12:24 20:00:00"), ...ushuaia }),
+      await picture(d, "IMG_0101.jpg", { ...CAMERA, ...time("2024:12:25 07:00:00") }),
+      await picture(d, "IMG_0102.jpg", { ...CAMERA, ...time("2024:12:24 23:30:00") }),
+    ];
+    const plan = await fix(files);
+    expect(changesOf(plan, "IMG_0101.jpg").lat).toBeUndefined();
+    expect(changesOf(plan, "IMG_0102.jpg").lat).toBeUndefined();
+    // Within two hours the same day, it lends, and says how far apart in time.
+    const near = [
+      files[0] as string,
+      await picture(d, "IMG_0103.jpg", { ...CAMERA, ...time("2024:12:24 21:40:00") }),
+    ];
+    const lent = await fix(near);
+    expect(changesOf(lent, "IMG_0103.jpg").lat).toBe("-54.8");
+    expect(lent.guesses.find((g) => g.file.endsWith("IMG_0103.jpg"))?.reason).toBe(
+      "the same camera's from IMG_0100.jpg, 1 h 40 min before",
+    );
   });
 
   test("a zone from the Timeline's offsets", async () => {
@@ -475,6 +563,47 @@ describe("rounds", { tags: ["sanity"] }, () => {
     const calm = new Settle();
     expect(await inRounds(async () => false, calm)).toBe(1);
     expect(calm.conflicts).toEqual([]);
+  });
+
+  test("a phone's video that kept only UTC takes its camera from its own keys, its start from its name, and its zone from that phone's nearest photo", async () => {
+    const d = scratch();
+    // At sea, with no place and no track: nothing but the other files says which zone it was.
+    const phone = await picture(d, "PXL_20241225_120000000.jpg", {
+      "IFD0:Make": "Google",
+      "IFD0:Model": "Pixel 8 Pro",
+      ...time("2024:12:25 09:00:00"),
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+    });
+    // Another camera's picture is nearer in time, in another zone: the phone's own leads.
+    const camera = await picture(d, "IMG_0001.jpg", {
+      ...CAMERA,
+      ...time("2024:12:25 11:59:00"),
+      "ExifIFD:OffsetTimeOriginal": "-02:00",
+    });
+    const film = video(d, "PXL_20241225_135910948.mp4", {
+      "Keys:AndroidModel": "Pixel 8 Pro",
+      "QuickTime:CreateDate": "2024:12:25 13:59:43",
+    });
+    const { reads } = await readFiles(tool, [phone, camera, film]);
+    expect(reads.find((r) => r.info.file === film)?.info).toMatchObject({
+      make: "Google",
+      model: "Pixel 8 Pro",
+      utc: "2024-12-25 13:59:10",
+    });
+    const plan = await fix([phone, camera, film]);
+    expect(changesOf(plan, ".mp4")).toMatchObject({ zone: "-03:00", taken: "2024-12-25 10:59:10" });
+    expect(plan.guesses.find((g) => g.file === film)).toMatchObject({
+      facts: ["zone"],
+      reason: "the time zone of PXL_20241225_120000000.jpg, taken nearest it",
+    });
+    // With no photo of its own, it follows whichever file was taken nearest.
+    const alone = await fix([camera, film]);
+    expect(changesOf(alone, ".mp4")).toMatchObject({
+      zone: "-02:00",
+      taken: "2024-12-25 11:59:10",
+    });
+    // With nothing zoned beside it, it keeps only its UTC time.
+    expect(changesOf(await fix([film]), ".mp4")).toEqual({});
   });
 
   test("file numbers and cameras", () => {

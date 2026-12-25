@@ -190,8 +190,8 @@ export const moveOldSettings = (
           dropped.push(`${old}: names no item, so its skip list (${skip.join(", ")}) isn't kept`);
         stops.push(dir);
       }
-      for (const { item, ...t } of to)
-        albums[item] = [...(albums[item] ?? []), { path: dir, ...t, skip }];
+      // Which pictures go is each album's ticked list now, so a rule and a skip list aren't kept.
+      for (const { item } of to) albums[item] = [...(albums[item] ?? []), { path: dir }];
     }
   const keep: Record<string, Attached[]> = {};
   // Each folder is checked alone, so one that can't be kept (a bad rule, or a page path that is

@@ -35,7 +35,6 @@ import {
   type Near,
   type Placed,
   REGION_KM,
-  TOWN_KM,
   type TrackPoint,
   trackAt,
 } from "./places.ts";
@@ -59,7 +58,7 @@ export type FixKind = "times" | "places";
 /** The facts each kind of fill may change. */
 export const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
   times: ["taken", "zone"],
-  places: ["lat", "lon", "town", "state", "country", "countryCode"],
+  places: ["lat", "lon", "location", "town", "state", "country", "countryCode"],
 };
 
 /** How a fill fills gaps. */
@@ -127,8 +126,12 @@ export interface Plan {
   /** The writes for each file that changes. */
   readonly writes: {
     readonly file: string;
+    /** What goes into the file itself; a RAW's goes in only when RAW files are written. */
     readonly args: string[];
+    /** The XMP sidecar beside a RAW, one Lightroom left or a new one, and what goes into it. */
     readonly sidecar?: { readonly file: string; readonly args: string[] };
+    /** A RAW file: its edits go to its sidecar, and into the file only when asked. */
+    readonly raw?: true;
   }[];
 }
 
@@ -145,6 +148,9 @@ export const sidecarOf = (file: string): string | undefined =>
     join(dirname(file), `${stemOf(file)}.XMP`),
     `${file}.xmp`,
   ].find((f) => existsSync(f));
+
+/** The sidecar made for a RAW that has none: `IMG_1.xmp`, as Lightroom names its own. */
+export const newSidecarOf = (file: string): string => join(dirname(file), `${stemOf(file)}.xmp`);
 
 /** A RAW's facts with its sidecar's over them: Lightroom keeps its edits in the sidecar. */
 const withSidecar = (raw: Read, side: Read, path: string): Read => {
@@ -166,26 +172,39 @@ const withSidecar = (raw: Read, side: Read, path: string): Read => {
   };
 };
 
+// Structures too, so each face region's name keeps its type.
+const READ_ARGS = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
+
+/** The files a read asks exiftool of: those meta fixes, and the sidecars of the RAWs. */
+const asked = (files: readonly string[]) => {
+  const take = files.filter((f) => fixable(kindOf(f)));
+  const sides = new Map<string, string>();
+  for (const f of take) {
+    const s = kindOf(f) === "raw" ? sidecarOf(f) : undefined;
+    if (s) sides.set(f, s);
+  }
+  return { take, sides, all: [...take, ...sides.values()] };
+};
+
+/**
+ * How many files a read of these still has to ask exiftool of: what its progress counts. A tool
+ * that remembers its answers has none to ask of a library it has read.
+ */
+export const unreadOf = (tool: ExifTool, files: readonly string[]): number =>
+  tool.unread(READ_ARGS, asked(files).all).length;
+
 /**
  * Reads every file meta fixes, with the sidecars of RAW files, reporting its progress in files
- * read and stopping between batches when the job is stopped.
+ * it had to ask of and stopping between batches when the job is stopped.
  */
 export const readFiles = async (
   tool: ExifTool,
   files: readonly string[],
   job: Job = {},
 ): Promise<ReadResult> => {
-  const take = files.filter((f) => fixable(kindOf(f)));
+  const { take, sides, all } = asked(files);
   const skipped = files.filter((f) => !fixable(kindOf(f)) && kindOf(f) !== "sidecar");
-  const sides = new Map<string, string>();
-  for (const f of take) {
-    const s = kindOf(f) === "raw" ? sidecarOf(f) : undefined;
-    if (s) sides.set(f, s);
-  }
-  const all = [...take, ...sides.values()];
-  // Structures too, so each face region's name keeps its type.
-  const args = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
-  const rows = await askAll<Row>(tool, args, all, job);
+  const rows = await askAll<Row>(tool, READ_ARGS, all, job);
   const byFile = new Map(rows.map((r) => [String(r["SourceFile"]), readRow(r)]));
   const reads = take.flatMap((f) => {
     const r = byFile.get(f);
@@ -216,6 +235,17 @@ const momentOf = (p: Planned): number | undefined => {
   if (p.facts.taken && p.facts.zone) return instant(p.facts.taken, p.facts.zone);
   const utc = p.facts.taken ? undefined : utcOf(p.unit);
   return utc ? wallMs(utc) : undefined;
+};
+
+/** Of some units with a time and zone, the one taken nearest an instant. */
+const nearestTo = (zoned: readonly Planned[], at: number): Planned | undefined => {
+  let best: Planned | undefined;
+  let gap = Infinity;
+  for (const z of zoned) {
+    const away = Math.abs((momentOf(z) as number) - at);
+    if (away < gap) [best, gap] = [z, away];
+  }
+  return best;
 };
 
 /** Whole and half hours from -12:00 to +14:00, in minutes. */
@@ -526,31 +556,55 @@ export const planFix = async (
       const n = fileNumberOf(lead(p));
       const cam = cameraKey(p);
       if (!known.has(p) || n === undefined || cam === undefined) continue;
+      // One camera's pictures are compared by its own clock readings, zone or none.
+      const when = p.facts.taken ? wallMs(p.facts.taken) : undefined;
+      const day = p.facts.taken?.slice(0, 10);
       byNumber.set(cam, [
         ...(byNumber.get(cam) ?? []),
-        { lat: p.facts.lat as number, lon: p.facts.lon as number, at: n, name: basename(lead(p)) },
+        {
+          lat: p.facts.lat as number,
+          lon: p.facts.lon as number,
+          at: n,
+          name: basename(lead(p)),
+          ...(when !== undefined ? { when } : {}),
+          ...(day ? { day } : {}),
+        },
       ]);
     }
     for (const list of byNumber.values()) list.sort((a, b) => a.at - b.at);
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const n = fileNumberOf(lead(p));
       const list = byNumber.get(cameraKey(p) ?? "");
-      const lent = n === undefined || !list ? undefined : fromNumbers(n, list, options.near);
+      // A neighbor lends only on the same day and within hours: never across a night at sea.
+      const when = p.facts.taken ? wallMs(p.facts.taken) : undefined;
+      const day = p.facts.taken?.slice(0, 10);
+      const moment = when !== undefined && day ? { when, day } : undefined;
+      const lent =
+        n === undefined || !list || !moment
+          ? undefined
+          : fromNumbers(n, list, options.near, moment);
       if (lent && set(p, { lat: lent.lat, lon: lent.lon }))
         guess(p, ["place"], `the same camera's ${lent.reason}`);
     }
     const placed: Placed[] = timed
       .filter((p) => known.has(p) && momentOf(p) !== undefined)
-      .map((p) => ({
-        lat: p.facts.lat as number,
-        lon: p.facts.lon as number,
-        at: momentOf(p) as number,
-        name: basename(lead(p)),
-      }))
+      .map((p): Placed => {
+        const one: { -readonly [K in keyof Placed]: Placed[K] } = {
+          lat: p.facts.lat as number,
+          lon: p.facts.lon as number,
+          at: momentOf(p) as number,
+          name: basename(lead(p)),
+        };
+        if (p.facts.taken) one.day = p.facts.taken.slice(0, 10);
+        return one;
+      })
       .toSorted((a, b) => a.at - b.at);
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
-      const lent = at === undefined ? undefined : fromNeighbors(at, placed, options.near);
+      const lent =
+        at === undefined
+          ? undefined
+          : fromNeighbors(at, placed, options.near, p.facts.taken?.slice(0, 10));
       if (lent && set(p, { lat: lent.lat, lon: lent.lon })) guess(p, ["place"], lent.reason);
     }
   };
@@ -583,6 +637,18 @@ export const planFix = async (
         if (zone && set(p, { zone })) guess(p, ["zone"], why, true);
       }),
     );
+    // A video that kept only a UTC time, with no place to read a zone from, is shown in the zone
+    // of the file taken nearest it: its own camera's first, so a phone's videos follow its photos.
+    const zoned = timed.filter((p) => p.facts.taken && p.facts.zone);
+    for (const p of timed) {
+      const at = p.facts.taken || p.facts.zone ? undefined : momentOf(p);
+      if (at === undefined) continue;
+      const cam = cameraKey(p);
+      const own = cam === undefined ? [] : zoned.filter((z) => cameraKey(z) === cam);
+      const near = nearestTo(own.length ? own : zoned, at);
+      if (near?.facts.zone && set(p, { zone: near.facts.zone }))
+        guess(p, ["zone"], `the time zone of ${basename(lead(near))}, taken nearest it`);
+    }
     for (const p of timed) {
       const utc = utcOf(p.unit);
       if (!p.facts.taken && utc && p.facts.zone) set(p, { taken: fromUtc(utc, p.facts.zone) });
@@ -605,30 +671,36 @@ export const planFix = async (
       timed
         .filter((u) => u.facts.lat !== undefined)
         .map(async (p) => {
-          const missing = (["town", "state", "country", "countryCode"] as const).filter(
-            (f) => !p.facts[f],
-          );
+          // A picture named already, by a town or a named place, keeps its name: only its region
+          // and country are filled.
+          const named = Boolean(p.facts.town || p.facts.location);
+          const missing = (
+            named
+              ? (["state", "country", "countryCode"] as const)
+              : (["location", "town", "state", "country", "countryCode"] as const)
+          ).filter((f) => !p.facts[f]);
           if (!missing.length) return;
-          const town = await gazetteer.nearest({
+          // The place service names it once per spot (a town within 25 km, a harbour, a sea);
+          // offline, exiftool's towns within 25 km, else the country its outline gives.
+          const at = await gazetteer.nameAt({
             lat: p.facts.lat as number,
             lon: p.facts.lon as number,
           });
-          const km = town?.km ?? 0;
-          if (!town || km > REGION_KM) return;
+          if (!at) return;
           const filled: string[] = [];
           for (const f of missing) {
-            if (f === "town" && km > TOWN_KM) continue;
-            const v = town[f];
+            const v = at[f];
             if (v) {
               p.facts[f] = v;
               filled.push(f);
             }
           }
-          if (filled.includes("town") && km > 10)
+          const name = at.location ?? at.town;
+          if (name && (filled.includes("town") || filled.includes("location")) && (at.km ?? 0) > 10)
             guess(
               p,
-              ["town"],
-              `${town.town as string} is the nearest town, ${Math.round(km)} km away`,
+              [at.town ? "town" : "location"],
+              `${name} is the nearest named place, ${Math.round(at.km ?? 0)} km away`,
             );
         }),
     );
@@ -682,11 +754,14 @@ export const finish = (planned: Planned[], unsure: string[], scope: ReadonlySet<
       const w = writesFor(m.info, p.facts, changed);
       const args = w.file;
       if (!args.length) continue;
-      const side = m.info.sidecar;
+      // A RAW's edits go beside it: into the sidecar Lightroom left, or a new one of its name.
+      const raw = m.info.kind === "raw";
+      const side = m.info.sidecar ?? (raw ? newSidecarOf(m.info.file) : undefined);
       writes.push({
         file: m.info.file,
         args,
         ...(side && w.sidecar.length ? { sidecar: { file: side, args: w.sidecar } } : {}),
+        ...(raw ? { raw: true as const } : {}),
       });
     }
   }
@@ -719,17 +794,38 @@ export interface Written {
 }
 
 /**
+ * How exiftool replaces a file it writes. On a Mac, in place: the file keeps its creation date,
+ * its Finder tags and its other attributes, which a new file moved over it would lose.
+ */
+export const overwriteFlag = (platform: string = process.platform): string =>
+  platform === "darwin" ? "-overwrite_original_in_place" : "-overwrite_original";
+
+/** How a plan is written. */
+export interface WriteOptions {
+  /** Write into RAW files too, not only the sidecars beside them. Off unless asked. */
+  readonly raw?: boolean;
+  /** The system written on, in place of the real one (for tests). */
+  readonly platform?: string;
+}
+
+/**
  * Writes a plan's changes, a file at a time; a stopped job stops between files, and says what it
  * did up to there rather than throwing it away. `before` hears each file just before it is
  * written, so what puts it back can be kept first. A run of exiftool that fails, or dies, fails
  * its file alone.
+ *
+ * A RAW file is never touched unless `options.raw` asks: its edits go into the XMP sidecar beside
+ * it, made when it has none. A sidecar is written only once its file's own write, when there is
+ * one, went in: a failed file leaves its sidecar as it was, and is named.
  */
 export const writePlan = async (
   tool: ExifTool,
   plan: Plan,
   job: Job = {},
   before?: (write: Plan["writes"][number]) => void,
+  options: WriteOptions = {},
 ): Promise<Written> => {
+  const flag = overwriteFlag(options.platform);
   const step = stepper(job, plan.writes.length);
   let written = 0;
   const failed: Failure[] = [];
@@ -737,14 +833,14 @@ export const writePlan = async (
   const write = async (file: string, args: readonly string[]): Promise<boolean> => {
     let said: { out: string; err: string };
     try {
-      said = await tool.run(["-overwrite_original", "-m", ...args, file]);
+      said = await tool.run([flag, "-m", ...args, file]);
     } catch (error) {
       failed.push({ file, error: error instanceof Error ? error.message : String(error) });
       return false;
     }
     const { out, err } = said;
     const error = err.split("\n").find((l) => l.startsWith("Error"));
-    if (error || !/\b1 image files updated/.test(out)) {
+    if (error || !/\b1 image files (updated|created)/.test(out)) {
       failed.push({
         file: file,
         error: (error ?? (out.trim() || err.trim())).replace(/^Error: /, ""),
@@ -757,8 +853,16 @@ export const writePlan = async (
   try {
     for (const w of plan.writes) {
       before?.(w);
-      const ok = await write(w.file, w.args);
-      const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
+      // A RAW is written only when asked. One with nothing to put beside it is left as it is, and
+      // named.
+      const own = w.raw !== true || options.raw === true;
+      if (!own && !w.sidecar) {
+        failed.push({ file: w.file, error: "its edits can't go in a file beside it" });
+        step(w.file);
+        continue;
+      }
+      const ok = own ? await write(w.file, w.args) : true;
+      const sideOk = ok && w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : ok;
       if (ok && sideOk) {
         written += 1;
         done.push(w.file);

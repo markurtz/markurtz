@@ -7,13 +7,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
-import { allRecords } from "../../../src/catalog/records.ts";
+import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels.ts";
+import { allRecords, readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
-import { content, imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { refused } from "../../helpers/sync.ts";
+import { content, imageEntry, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
+import { refused, tick } from "../../helpers/sync.ts";
+import { readTicked } from "../../../src/sync/ticked.ts";
 
 let site = "";
 
@@ -203,8 +205,8 @@ describe("catalog new", { tags: ["sanity"] }, () => {
 });
 
 describe("catalog set", { tags: ["sanity"] }, () => {
-  test("changes words, cover, order, captions, alt, tags and select", () => {
-    antarctica();
+  test("changes words, cover, order, captions, alt and tags, and drops an old select rule", () => {
+    antarctica({ select: "4+ stars, not private" });
     const r = setItem(ANT, {
       numbers: [1, 2],
       title: "Ice",
@@ -214,7 +216,6 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       caption: "On the rocks",
       alt: "Two penguins",
       tags: "seal;scene|Wildlife;who|Ana",
-      select: "4+ stars, not private",
     });
     expect(r).toMatchObject({ path: ANT, written: true });
     expect(r.notes).toContain("title: Ice");
@@ -224,8 +225,8 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(rec).toMatchObject({
       order: "list",
       list: [1, 2],
-      select: "4+ stars, not private",
     });
+    expect(rec).not.toHaveProperty("select");
     expect(rec.files[0]).toMatchObject({
       caption: "On the rocks",
       alt: "Two penguins",
@@ -279,12 +280,10 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       numbers: [3],
       tags: "scene|ice",
       tagsMode: "replace",
-      select: "default",
       order: "name",
     });
     expect(record(ANT).files[2]).toMatchObject({ tags: { scene: ["ice"] } });
     expect(record(ANT)).toMatchObject({ order: "name" });
-    expect(record(ANT)).not.toHaveProperty("select");
     setItem(ANT, { numbers: [3], tags: "", tagsMode: "replace" });
     expect(record(ANT).files[2]).not.toHaveProperty("tags");
   });
@@ -301,12 +300,18 @@ describe("catalog set", { tags: ["sanity"] }, () => {
 
   test("renames an item with no files, and refuses one with files", () => {
     putRecord(site, ANT, { kind: "album" });
+    tick(ANT, ["/f/a.jpg"]);
     expect(setItem(ANT, { name: "south-pole" })).toMatchObject({
       path: "studio/albums/south-pole",
       notes: [`renamed from ${ANT}`],
     });
     expect(existsSync(join(site, "src/content", ANT))).toBe(false);
     expect(record("studio/albums/south-pole")).toMatchObject({ names: [ANT] });
+    // The pictures ticked for it go with it.
+    expect(readTicked("studio/albums/south-pole").ticked).toEqual([
+      { name: "a.jpg", file: "/f/a.jpg" },
+    ]);
+    expect(readTicked(ANT).ticked).toEqual([]);
     // The page folder moves whole, its page document with it.
     expect(content(site, "studio/albums/south-pole/page.yaml")).toContain("title: ");
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
@@ -341,7 +346,6 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       [ANT, { caption: "x" }, "a caption needs the numbers of its files"],
       [ANT, { tagsMode: "swap" }, "tags join as add, keep or replace"],
       [ANT, { tags: "nope|x|" }, ""],
-      [ANT, { select: "lots of stars" }, ""],
       [ANT, { name: "No Way" }, "is not a short name"],
       ["lab/recipes/chili", { summary: "x" }, "a recipe has no summary"],
       ["lab/experiments/a", { title: "x" }, "has no file of its own to hold its title"],
@@ -411,6 +415,54 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
 });
 
 describe("catalog tags", { tags: ["sanity"] }, () => {
+  test("a record keeps a tag the lists lack off its files, unless a file had it", () => {
+    antarctica();
+    listTags(site, { what: ["penguin"] });
+    const was = readRecord(ANT);
+    if (!was) throw new Error("no record");
+    // 01 had Wildlife already, so it stays; 02's new seal waits, and so does 03's new Bo.
+    const next = {
+      ...was,
+      files: was.files.map((f) =>
+        f.n === 1
+          ? { ...f, tags: { ...f.tags, what: ["penguin", "seal"] } }
+          : f.n === 3
+            ? { ...f, tags: { who: ["Bo"] } }
+            : f,
+      ),
+    };
+    const site0 = content(site, "site.yaml");
+    writeRecord(ANT, next);
+    const after = readRecord(ANT);
+    expect(after?.files[0]?.tags).toEqual({ what: ["penguin"], scene: ["Wildlife"] });
+    expect(after?.files[1]?.tags).toEqual({ what: ["penguins"] });
+    expect(after?.files[2]).not.toHaveProperty("tags");
+    expect(content(site, "site.yaml")).toBe(site0);
+    // A record with no tags passes as it is, and so does one with nothing new.
+    const bare = {
+      ...was,
+      files: was.files.map((f) =>
+        Object.fromEntries(Object.entries(f).filter(([k]) => k !== "tags")),
+      ),
+    };
+    expect(holdUnlisted(bare as never)).toBe(bare);
+    expect(holdUnlisted(was, was)).toBe(was);
+    expect(listedTags(undefined, { who: [], what: [], scene: [] })).toBeUndefined();
+    // Added to its list, a tag stays on from then on.
+    expect(acceptTag("what|seal")).toBe(true);
+    writeRecord(ANT, next);
+    expect(readRecord(ANT)?.files[0]?.tags).toEqual({
+      what: ["penguin", "seal"],
+      scene: ["Wildlife"],
+    });
+    expect(() => acceptTag("seal")).toThrow("is not a tag");
+    expect(() => acceptTag("what|a||b")).toThrow("is not a tag");
+    // Over a file that can't be read there is nothing a file had: only listed tags are written.
+    writeFileSync(recordPath(ANT), "files: [");
+    writeRecord(ANT, next);
+    expect(readRecord(ANT)?.files[2]).not.toHaveProperty("tags");
+  });
+
   test("renames, merges and retires tags in records and lists", () => {
     antarctica();
     writeFileSync(

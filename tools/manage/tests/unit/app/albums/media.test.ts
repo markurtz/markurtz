@@ -3,7 +3,7 @@
 
 // An album's media: the cloud's entries merged with its folders' files, each saying where it is
 // and how the next Sync changes it. On a scratch copy of the site, with a local host.
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -16,7 +16,8 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { pdf, photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
-import { syncNow } from "../../../helpers/sync.ts";
+import { tickedDir } from "../../../../src/sync/ticked.ts";
+import { syncNow, tick, tickAll } from "../../../helpers/sync.ts";
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);
@@ -76,6 +77,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
     await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
     await photo(d, "z.jpg", good("2024:12:28 12:00:00"), { color: "#333333" });
+    tickAll(ANT, d);
     await syncNow([d], { to: ANT });
     // a re-edited, b gone from the folder (only the cloud has it), c new, z renamed.
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
@@ -89,7 +91,8 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(shown(media.pictures)).toEqual([
       ["a.jpg", "both", "changed"],
       [`${ANT.slice(ANT.lastIndexOf("/") + 1)}#2`, "cloud", undefined],
-      ["c.jpg", "local", "new"],
+      // New since, so not ticked: it waits to be ticked.
+      ["c.jpg", "local", undefined],
       // Matched by its pixels; the new name is a change for Sync to send.
       ["renamed.jpg", "both", "changed"],
     ]);
@@ -108,6 +111,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media.pictures[0]?.stack?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(media.absent).toEqual([{ to: ANT, name: "b.jpg" }]);
     expect(media.offline).toEqual(["/drive/gone"]);
+    expect(media.pictures[2]?.standing).toMatchObject({ state: "off", off: "unticked" });
     expect(media.attention).toBe(2);
 
     // An album no folder feeds: all of it from the cloud, drafts marked.
@@ -214,6 +218,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(day1, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
     await photo(day2, "b.jpg", good("2024:12:29 09:00:00"), { color: "#222222" });
     await photo(day2, "gone.jpg", good("2024:12:29 10:00:00"), { color: "#333333" });
+    tickAll(ANT, base);
     await syncNow([day1, day2], { to: ANT });
     rmSync(join(day2, "gone.jpg"));
     // A RAW in one attached folder, its export in another.
@@ -228,41 +233,111 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["a.jpg", "both", undefined],
       ["b.jpg", "both", undefined],
       [`${ANT.slice(ANT.lastIndexOf("/") + 1)}#3`, "cloud", undefined],
-      ["IMG_1.jpg", "local", "new"],
+      ["IMG_1.jpg", "local", undefined],
     ]);
     expect(media.pictures[3]?.stack?.files.map((f) => f.name)).toEqual(["IMG_1.jpg", "IMG_1.CR3"]);
     expect(media.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
   });
 
-  test("says why files have no standing: a name skipped by hand, or a kind it doesn't take", async () => {
-    const d = scratch();
+  test("two pictures of one name in two folders are two pictures: only the page's own is ticked", async () => {
+    const base = scratch();
+    const [one, two] = ["shoot-1", "shoot-2"].map((n) => join(base, n)) as [string, string];
+    for (const dir of [one, two]) mkdirSync(dir);
     putRecord(site, ANT, { kind: "album" });
-    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
-    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
-    pdf(d, "notes.pdf");
-    const local = checkLocal({ albums: { [ANT]: [{ path: d, skip: ["B.JPG"] }] } });
+    // Two cameras, or a counter that rolled over: the same name, other pixels.
+    await photo(one, "IMG_0001.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(two, "IMG_0001.jpg", good("2024:12:29 09:00:00"), { color: "#999999" });
+    tick(ANT, [join(one, "IMG_0001.jpg")]);
+    await syncNow([one], { to: ANT });
+    // The list as an album that was on the site before starts with: no file, only the page's.
+    rmSync(tickedDir(), { recursive: true });
+    const local = checkLocal({ albums: { [ANT]: [{ path: one }, { path: two }] } });
     const s = scanner();
-    const media = await albumMedia(s, local, ANT, side(s));
-    const outOf = Object.fromEntries(
-      media.pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.outOf]),
+    const read = async () => {
+      const media = await albumMedia(s, local, ANT, side(s));
+      return media.pictures.map((p) => [p.id.slice(base.length + 1), p.where, p.standing.ticked]);
+    };
+    const apart = [
+      ["shoot-1/IMG_0001.jpg", "both", true],
+      ["shoot-2/IMG_0001.jpg", "local", false],
+    ];
+    expect(await read()).toEqual(apart);
+    // Sent, the page's own is in its record here; the other is not.
+    const staged = (await albumMedia(s, local, ANT, side(s))).pictures.map(
+      (p) => p.standing.staged,
     );
-    expect(outOf).toEqual({ "a.jpg": undefined, "b.jpg": "skip", "notes.pdf": "kind" });
-    expect(media).not.toHaveProperty("unchecked");
+    expect(staged).toEqual([true, undefined]);
+    // And nothing of the other folder's goes up, or stands in for the page's own.
+    await syncNow([one, two], { to: ANT });
+    expect(readRecord(ANT)?.files).toHaveLength(1);
+    expect(await read()).toEqual(apart);
+    // With the page's own gone from the folders, the file of its name is that picture, edited.
+    rmSync(join(one, "IMG_0001.jpg"));
+    expect(await read()).toEqual([["shoot-2/IMG_0001.jpg", "both", true]]);
   });
 
-  test("says a file in a folder left out of the album is out by its folder", async () => {
+  test("says each picture's standing: only a ticked one goes, and a kind it doesn't take is out", async () => {
     const d = scratch();
     putRecord(site, ANT, { kind: "album" });
     mkdirSync(join(d, "Rejects"));
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    // A subfolder's files are listed like any other: every file of a folder is.
     await photo(join(d, "Rejects"), "c.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
-    const local = checkLocal({ albums: { [ANT]: [{ path: d, skipFolders: ["Rejects"] }] } });
+    pdf(d, "notes.pdf");
+    tick(ANT, [join(d, "a.jpg")]);
+    const local = checkLocal({ albums: { [ANT]: [{ path: d }] } });
     const s = scanner();
     const media = await albumMedia(s, local, ANT, side(s));
-    const outOf = Object.fromEntries(
-      media.pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.outOf]),
+    const by = (name: string) => media.pictures.find((p) => p.id.endsWith(`/${name}`));
+    expect(by("a.jpg")?.standing).toMatchObject({ state: "up", ticked: true });
+    // Not sent yet: it has no number, and the dev site doesn't draw it.
+    expect(by("a.jpg")?.standing).not.toHaveProperty("staged");
+    expect(by("b.jpg")?.standing).toMatchObject({ state: "off", ticked: false, off: "unticked" });
+    expect(by("c.jpg")?.standing).toMatchObject({ state: "off", ticked: false });
+    expect(by("notes.pdf")?.outOf).toBe("kind");
+    expect(by("a.jpg")).not.toHaveProperty("outOf");
+    expect(media.counts).toMatchObject({ ticked: 1, up: 1 });
+    expect(media).not.toHaveProperty("unchecked");
+  });
+
+  test("shows each picture as held edits make it, says what is too small, and lists the rest", async () => {
+    const d = scratch();
+    putRecord(site, ANT, { kind: "album" });
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), {
+      color: "#111111",
+      width: 600,
+      height: 400,
+    });
+    await photo(d, "tiny.jpg", good("2024:12:28 10:00:00"), {
+      color: "#222222",
+      width: 300,
+      height: 200,
+    });
+    writeFileSync(join(d, ".DS_Store"), "");
+    writeFileSync(join(d, ".hidden.jpg"), "not a picture");
+    tickAll(ANT, d);
+    const s = scanner();
+    const held = [{ files: [join(d, "a.jpg")], set: { alt: "A seal" } }];
+    const media = await albumMedia(
+      s,
+      checkLocal({ albums: { [ANT]: [{ path: d }] } }),
+      ANT,
+      side(s),
+      {},
+      held,
     );
-    expect(outOf).toEqual({ "a.jpg": undefined, "c.jpg": "folder" });
+    const by = (name: string) => media.pictures.find((p) => p.id.endsWith(`/${name}`));
+    // The held words show, marked as held; the file's own facts stay as read.
+    expect(by("a.jpg")?.view.alt).toBe("A seal");
+    expect(by("a.jpg")?.from).toEqual({ alt: "held" });
+    expect(by("a.jpg")?.facts.alt).toBe("A penguin");
+    expect(by("tiny.jpg")).not.toHaveProperty("from");
+    expect(by("tiny.jpg")?.standing.tooSmall).toBe(true);
+    expect(by("a.jpg")?.standing).not.toHaveProperty("tooSmall");
+    // A file the list doesn't show is counted, the Mac's own files apart.
+    expect(media.skipped).toEqual({ count: 1, names: [".hidden.jpg"] });
+    expect(media.ticked.stamp).not.toBe("");
   });
 
   test("an album that couldn't be checked says why, and marks no picture", async () => {
@@ -286,7 +361,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(d2, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
     const ant = await albumMedia(
       s,
-      checkLocal({ albums: { [ANT]: [{ path: d }, { path: d2, skip: ["x.jpg"] }] } }),
+      checkLocal({ albums: { [ANT]: [{ path: d }, { path: d2 }] } }),
       ANT,
       {
         records: [],

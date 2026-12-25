@@ -143,6 +143,7 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
   }
 
   const place: [Fact, string, string][] = [
+    ["location", "XMP-iptcCore:Location", "IPTC:Sub-location"],
     ["town", "XMP-photoshop:City", "IPTC:City"],
     ["state", "XMP-photoshop:State", "IPTC:Province-State"],
     ["country", "XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"],

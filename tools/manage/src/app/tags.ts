@@ -119,14 +119,53 @@ export const tagsOf = (pictures: readonly Picture[]): LibraryTags => {
   };
 };
 
-/** A change to tags in every picture: rename one, merge several into one, or retire several. */
+/**
+ * A change to tags in every picture: rename one, merge several into one, retire several, or file
+ * plain keywords under a group.
+ */
 export interface TagChangeInput {
-  readonly verb: "rename" | "merge" | "retire";
-  /** The tags, each `group|path` (a plain name is a What). */
+  readonly verb: "rename" | "merge" | "retire" | "file";
+  /** The tags, each `group|path` (a plain name is a What); for file, the plain keywords. */
   readonly tags: readonly string[];
-  /** A rename's new name (a last level alone, or a path), or the tag a merge goes into. */
+  /**
+   * A rename's new name (a last level alone, or a path), the tag a merge goes into, or the group
+   * (who, what or scene) keywords are filed under.
+   */
   readonly into?: string;
 }
+
+/**
+ * The group keywords are filed under.
+ *
+ * @throws InputError for no keywords, or a group that isn't Who, What or Scene.
+ */
+const filedUnder = (input: TagChangeInput): TagGroup => {
+  if (!input.tags.length) throw new InputError("name the keywords to file");
+  const group = TAG_GROUPS.find((g) => g === input.into?.trim().toLowerCase());
+  if (!group) throw new InputError("file keywords under who, what or scene");
+  return group;
+};
+
+/**
+ * The edits that file plain keywords under a group in every picture that has one: each becomes a
+ * tag of that group, under its own name, and is no longer a plain keyword.
+ */
+const fileEdits = (pictures: readonly Picture[], input: TagChangeInput): FileEdit[] => {
+  const group = filedUnder(input);
+  const asked = new Set(input.tags.map((t) => t.trim().toLowerCase()));
+  return pictures.flatMap((p): FileEdit[] => {
+    const filed = p.facts.keywords.filter((k) => asked.has(k.toLowerCase()));
+    if (!filed.length) return [];
+    const now = p.facts[group];
+    const tags = [
+      ...now,
+      ...filed.filter((k) => !now.some((t) => t.toLowerCase() === k.toLowerCase())),
+    ];
+    const rest = p.facts.keywords.filter((k) => !asked.has(k.toLowerCase()));
+    // Keywords set to nothing are cleared from the files.
+    return [{ files: p.files, set: { [group]: tags.join("; "), keywords: rest.join("; ") } }];
+  });
+};
 
 /** Whether a typed tag starts with its group, as `what|Animals` does. */
 const grouped = (word: string): boolean =>
@@ -158,6 +197,7 @@ export const changeOf = (input: TagChangeInput): { from: Tag[]; into?: Tag } => 
 
 /** The edits that make a tag change in every picture carrying one of its tags. */
 export const tagEdits = (pictures: readonly Picture[], input: TagChangeInput): FileEdit[] => {
+  if (input.verb === "file") return fileEdits(pictures, input);
   const { from, into } = changeOf(input);
   const group = (from[0] as Tag).group as TagGroup;
   return pictures.flatMap((p): FileEdit[] => {
@@ -175,6 +215,7 @@ export const tagEdits = (pictures: readonly Picture[], input: TagChangeInput): F
 
 /** A change's name for the log, such as "Rename what|Seals". */
 export const changeTitle = (input: TagChangeInput): string => {
+  if (input.verb === "file") return `File ${input.tags.join(", ")} under ${filedUnder(input)}`;
   const { from, into } = changeOf(input);
   const verb = `${input.verb.charAt(0).toUpperCase()}${input.verb.slice(1)}`;
   return `${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;

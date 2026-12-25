@@ -35,6 +35,9 @@ export const nightlyLink = async (
       gallery,
       kind: "client",
       download: false,
+      // As every client link did before links said what they share.
+      shareOne: true,
+      shareSets: true,
       expires: Math.floor(now / 1000) + LIFETIME_S,
     },
     await importSecret(secret),

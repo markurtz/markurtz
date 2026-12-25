@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { readableRecords } from "../catalog/records.ts";
-import { readFiles } from "../meta/engine.ts";
+import { readFiles, unreadOf } from "../meta/engine.ts";
 import {
   type DynamicRange,
   type Fact,
@@ -37,13 +37,16 @@ import {
 } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
+import type { FileEdit } from "../meta/edit.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { ORIGINS } from "../shared/client.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, partOf } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
-import { NO_ROUTES, type Route, type Routes, skips } from "../sync/settings.ts";
+import { withHeldEdits } from "../sync/send.ts";
+import { tickedTest } from "../sync/ticked.ts";
+import { NO_ROUTES, type Route, type Routes } from "../sync/settings.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
 import { type Absent, type Sources, type Standing, standingsOf, type Unchecked } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
@@ -189,6 +192,8 @@ export interface Scanner {
   readonly places: Gazetteer;
   readonly probe: (file: string) => Promise<Probe>;
   readonly hash?: (file: string) => Promise<string>;
+  readonly hdr?: (file: string) => Promise<boolean>;
+  readonly wide?: (file: string) => Promise<boolean>;
   readonly gallery: Sources["gallery"];
 }
 
@@ -266,30 +271,36 @@ const printFile = (unit: Unit): PrintFile | undefined => {
   return file && info ? { file, ...colorFacts(info) } : undefined;
 };
 
-/**
- * The places a file's folder sends it: its folder's routes, but one that leaves the folder out
- * (a skipped subfolder) or skips the file by name.
- */
+/** The places a file's folder sends it: its folder's routes. */
 const goingFrom = (routes: (dir: string) => readonly Route[], file: string): readonly Route[] =>
-  routes(dirname(file)).filter((r) => !skips(r, basename(file)));
-
-/** Whether a file goes nowhere because every place its folder goes leaves it out. */
-const leftOut = (routes: (dir: string) => readonly Route[], file: string): boolean =>
-  routes(dirname(file)).length > 0 && !goingFrom(routes, file).length;
+  routes(dirname(file));
 
 /**
  * A camera's own file (a 360 film) as a stack of its own: shown, blocked everywhere it would go
  * until it has an export, and never sent as it is.
  */
-export const sourceStack = (name: string, file: string, routes: readonly Route[]): Stack => ({
+export const sourceStack = (
+  name: string,
+  file: string,
+  routes: readonly Route[],
+  ticked: (item: string, file: string) => boolean,
+): Stack => ({
   id: file,
   files: [{ file, kind: "source", name }],
   why: [],
   facts: noFacts(),
   sources: {},
-  standings: routes.map((r) => ({ to: r.item, status: "blocked", why: [NEEDS_EXPORT] })),
+  standings: routes.map((r) => needsExport(r.item, ticked(r.item, file), NEEDS_EXPORT)),
   alone: NEEDS_EXPORT,
 });
+
+/** Whether a stack goes somewhere and is ticked nowhere it goes. */
+const unticked = (st: Stack): boolean =>
+  st.standings.length > 0 && st.standings.every((x) => x.status === "not selected");
+
+/** A file sync never sends where it is ticked: blocked there, for the export it needs. */
+const needsExport = (to: string, ticked: boolean, why: string): Standing =>
+  ticked ? { to, status: "blocked", why: [why] } : { to, status: "not selected" };
 
 /**
  * A stack's standings: as sync works them out from what it sends, but a RAW or a print file with
@@ -299,16 +310,19 @@ const standingOf = (
   unit: Unit,
   standings: readonly Standing[],
   routes: (dir: string) => readonly Route[],
+  ticked: (item: string, file: string) => boolean,
 ): readonly Standing[] => {
   const lead = unit.members[0]?.info.file;
   const alone = aloneOf(unit);
   if (standings.length || lead === undefined || (alone !== RAW_ALONE && alone !== TIFF_ALONE))
     return standings;
-  return goingFrom(routes, lead).map((r) => ({
-    to: r.item,
-    status: "blocked",
-    why: [alone === RAW_ALONE ? RAW_NEEDS_EXPORT : TIFF_NEEDS_EXPORT],
-  }));
+  return goingFrom(routes, lead).map((r) =>
+    needsExport(
+      r.item,
+      ticked(r.item, lead),
+      alone === RAW_ALONE ? RAW_NEEDS_EXPORT : TIFF_NEEDS_EXPORT,
+    ),
+  );
 };
 
 /** Why a camera's own file is in its export's stack. */
@@ -341,6 +355,9 @@ export const TIFF_ALONE = "a print file with no export";
 /** What a RAW with no export lacks. */
 export const RAW_ALONE = "a RAW with no export";
 
+/** Why a file alone needs an export: a camera's own, a RAW's, a print file's. */
+const NEEDS_ONE: ReadonlySet<string> = new Set([NEEDS_EXPORT, RAW_ALONE, TIFF_ALONE]);
+
 /**
  * What a stack lacks, as Lightroom work goes: a RAW with no export, or an export (made with
  * Lightroom) with no original anywhere in the library. A phone's own pictures have no original.
@@ -360,8 +377,9 @@ export const aloneOf = (unit: Unit): string | undefined => {
  * with their pairs anywhere in the library (a RAW in Originals with its export in Exports), each
  * stack once however many of the folders it has files in.
  *
- * Its progress counts files: first every file of the library is read (from the cache, but for
- * those new or changed), then the folders that hold a stack shown are checked, those that go to
+ * Its progress counts files: first every file of the library new or changed since it was last
+ * read (the rest answer from the cache, and take no part of the bar), then the folders that hold
+ * a stack shown are checked, those that go to
  * the same places together, in a share of the bar as large as their part of the folders shown.
  * Folders that go to the same places are checked as one, as Sync sends them: a picture of the
  * place's record is missing only when none of them has it.
@@ -376,6 +394,7 @@ export const scanFolder = async (
   library: readonly string[],
   job: Job = {},
   routes: Routes = NO_ROUTES,
+  held: readonly FileEdit[] = [],
 ): Promise<FolderView> => {
   const roots = typeof folders === "string" ? [folders] : folders;
   const first = roots[0] as string;
@@ -386,12 +405,11 @@ export const scanFolder = async (
     relative(roots.find((r) => isIn(file, r)) ?? first, file);
   const files = gather([...roots, ...library.filter((f) => existsSync(f))]);
   const span = Math.max(1, files.filter(inside).length);
-  const total = files.length + span;
-  const { reads, skipped } = await readFiles(
-    scanner.tool,
-    files,
-    partOf(job, 0, files.length, total),
-  );
+  // The bar counts what the album waits on: the files not read before, then its own to check.
+  // A library read once answers from its cache, so opening an album in it is its own files.
+  const unread = unreadOf(scanner.tool, files);
+  const total = unread + span;
+  const { reads, skipped } = await readFiles(scanner.tool, files, partOf(job, 0, unread, total));
   const pdfs = reads.filter((r) => r.info.kind === "pdf");
   const paired = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
   const units = [...paired.units, ...pdfs.map((r) => ({ members: [r], why: [] }))].filter((u) =>
@@ -401,10 +419,13 @@ export const scanFolder = async (
   // Each folder a shown stack has a file in goes where its routes say; those that go to the same
   // places are read as one. One with no routes goes to the item that has its files: on its own.
   const dirs = new Set(units.flatMap((u) => u.members.map((m) => dirname(m.info.file))));
+  // Of a folder outside those read (it holds a shown picture's other file, such as its RAW),
+  // only the files shown are checked: the rest are another album's, and its own check's.
+  const shownFiles = new Set(units.flatMap((u) => u.members.map((m) => m.info.file)));
   const groups = new Map<string, { routes: readonly Route[]; dirs: string[]; files: string[] }>();
   for (const f of files) {
     const dir = dirname(f);
-    if (!dirs.has(dir)) continue;
+    if (!dirs.has(dir) || (!inside(f) && !shownFiles.has(f))) continue;
     const to = routes(dir);
     const key = to.length ? JSON.stringify(to) : `\0${dir}`;
     const group = groups.get(key) ?? { routes: to, dirs: [], files: [] };
@@ -423,7 +444,7 @@ export const scanFolder = async (
   const prints = new Map<string, string[]>();
   const fingerprints = new Map<string, string>();
   const sizes = [...groups.values()].reduce((sum, g) => sum + g.files.length, 0);
-  let at = files.length;
+  let at = unread;
   for (const group of groups.values()) {
     checkStop(job);
     const size = (span * group.files.length) / sizes;
@@ -435,7 +456,8 @@ export const scanFolder = async (
       ...part,
       progress: (done, of) => part.progress?.(done, of, `Checking ${name}`),
     });
-    const got = await standingsOf(group.routes, read, sources);
+    // Each standing is judged on the picture as it will be: its held edits laid over its file.
+    const got = await standingsOf(group.routes, withHeldEdits(read, held), sources);
     /* oxlint-enable no-await-in-loop */
     at += size;
     part.progress?.(1, 1, `Checking ${name}`);
@@ -460,10 +482,28 @@ export const scanFolder = async (
         );
     }
   }
-  // Groups going to one place with rules of their own each miss what the others hold.
+  // Folders going to one place apart each miss what the others hold.
   const absent = [...missing.values()]
     .filter((m) => m.times === going.get(m.absent.to))
     .map((m) => m.absent);
+  // Whether a file is ticked for an item, each item's list read once. A source file has no
+  // fingerprint of its own: one of a ticked picture's name is that picture's only while the
+  // picture itself isn't among the folders' files.
+  const here = new Set(fingerprints.values());
+  const lists = new Map<string, (f: { file: string }) => boolean>();
+  const ticked = (item: string, file: string): boolean => {
+    let test = lists.get(item);
+    if (!test) {
+      // An item whose record can't be read has none ticked until it can be.
+      try {
+        test = tickedTest(item, undefined, undefined, here);
+      } catch {
+        test = () => false;
+      }
+      lists.set(item, test);
+    }
+    return test({ file });
+  };
   // A camera's own file beside its export goes with it; alone, it needs one.
   const leaders = units.flatMap((u) => u.members[0]?.info.file ?? []);
   const own = skipped.filter((f) => kindOf(f) === "source" && inside(f));
@@ -480,23 +520,24 @@ export const scanFolder = async (
         stackOf(
           nameOf,
           u,
-          standingOf(u, standings.get(u.members[0]?.info.file ?? "") ?? [], routes),
+          standingOf(u, standings.get(u.members[0]?.info.file ?? "") ?? [], routes, ticked),
           u.members.map((m) => fingerprints.get(m.info.file)).find((f) => f !== undefined),
         ),
         [...exported].flatMap(([f, to]) => (to === u.members[0]?.info.file ? [f] : [])),
         nameOf,
       ),
     ),
-    ...alone.map((f) => sourceStack(nameOf(f), f, goingFrom(routes, f))),
+    ...alone.map((f) => sourceStack(nameOf(f), f, goingFrom(routes, f), ticked)),
   ].toSorted(
     (a, b) =>
       Number(!a.facts.taken) - Number(!b.facts.taken) ||
       (a.facts.taken ?? "").localeCompare(b.facts.taken ?? "") ||
       a.id.localeCompare(b.id),
   );
-  // One left out wherever its folder goes needs nothing: it isn't meant to go.
+  // One ticked nowhere needs nothing: it isn't meant to go.
   for (const st of stacks)
-    if (st.alone && !leftOut(routes, st.id)) problems.push(`${st.files[0]?.name}: ${st.alone}`);
+    if (st.alone && !(NEEDS_ONE.has(st.alone) && unticked(st)))
+      problems.push(`${st.files[0]?.name}: ${st.alone}`);
   const kept = skipped
     .filter((f) => kindOf(f) !== "other" && kindOf(f) !== "source" && inside(f))
     .map((f) => `${nameOf(f)}: exiftool could not read it`);

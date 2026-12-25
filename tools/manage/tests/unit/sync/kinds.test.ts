@@ -194,7 +194,10 @@ describe("a folder's files", { tags: ["sanity"], timeout: 30_000 }, () => {
     const d = join(scratch(), "x");
     mkdirSync(d);
     writeFileSync(join(d, "a.jpg"), "");
-    const tool = { json: async () => [] } as unknown as ExifTool;
+    const tool = {
+      json: async () => [],
+      unread: (_: unknown, files: string[]) => files,
+    } as unknown as ExifTool;
     const got = await readFolder({ tool, places: new Gazetteer(tool) }, [join(d, "a.jpg")]);
     expect(got.kept).toEqual([expect.stringContaining("a.jpg: exiftool could not read it")]);
   });
@@ -202,7 +205,10 @@ describe("a folder's files", { tags: ["sanity"], timeout: 30_000 }, () => {
   test("a 360 camera's own film stays, as needing an export, and is never a download", async () => {
     const d = scratch();
     writeFileSync(join(d, "VID_1.insv"), "360 film");
-    const tool = { json: async () => [] } as unknown as ExifTool;
+    const tool = {
+      json: async () => [],
+      unread: (_: unknown, files: string[]) => files,
+    } as unknown as ExifTool;
     const got = await readFolder({ tool, places: new Gazetteer(tool) }, [join(d, "VID_1.insv")]);
     expect(got.kept).toEqual([
       `${join(d, "VID_1.insv")}: needs an export (360 camera file), so it stays`,
