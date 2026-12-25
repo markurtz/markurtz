@@ -22,6 +22,8 @@ afterEach(() => {
   for (const stop of stops) stop();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // The hidden page of one test is put back for the next.
+  vi.restoreAllMocks();
 });
 
 const start = (reduce = false): void => {
@@ -70,8 +72,39 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
 
   test("nothing moves with reduced motion", () => {
     start(true);
-    expect(stops).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
     vi.advanceTimersByTime(SLIDE_MS);
     expect(on()).toEqual(["-", "-"]);
+  });
+
+  test("the pointer leaving doesn't start it again while the keyboard is still in the top", () => {
+    start();
+    const top = document.querySelector("[data-slides]") as HTMLElement;
+    top.dispatchEvent(new Event("pointerenter"));
+    top.dispatchEvent(new Event("focusin"));
+    top.dispatchEvent(new Event("pointerleave"));
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(on()).toEqual(["-", "-"]);
+    top.dispatchEvent(new Event("focusout"));
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(on()).toEqual(["on", "-"]);
+  });
+
+  test("it waits while its part of the page is put away, and ends when the top leaves the page", () => {
+    start();
+    const top = document.querySelector("[data-slides]") as HTMLElement;
+    const view = document.createElement("section");
+    document.body.append(view);
+    view.append(top);
+    view.hidden = true;
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(on()).toEqual(["-", "-"]);
+    view.hidden = false;
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(on()).toEqual(["on", "-"]);
+    view.remove();
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(top.querySelectorAll(".dv-slide.is-on")).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

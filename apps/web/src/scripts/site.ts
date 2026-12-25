@@ -26,6 +26,9 @@ import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer, markPictures } from "./viewer";
 
+/** What stops the page's slideshows and its grids' watch, run before the next page is set up. */
+let stops: (() => void)[] = [];
+
 /**
  * The enhancements inside the page, which a page brought in by a tab band needs again: its list,
  * its jump row, its photos and film previews, its pictures that open in the viewer, its Share menu
@@ -34,12 +37,12 @@ import { initViewer, markPictures } from "./viewer";
  * the document stay, and are set up once by initSite.
  */
 export const initPage = (): void => {
+  for (const stop of stops) stop();
   initList();
   initJumps();
   initPics();
   initHoverplay();
-  initSlides();
-  initPageGrids();
+  stops = [...initSlides(), initPageGrids()];
   initAbout();
   markPictures();
   // The Share menu is only on single-thing pages, so it loads there; until then it stays hidden.

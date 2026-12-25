@@ -3,7 +3,7 @@
 
 // Filters: tags in one facet widen, facets narrow, and only a facet with a choice is offered; then
 // the Filter menu on the page, with Share and Download following what is showing.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   facetValues,
   labelPhotos,
@@ -80,14 +80,27 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
   test("names a delivery by its day, and the search finds it", async () => {
     await openPortal(fakeWorker());
     expect(chip("delivery", "2").textContent).toBe("Added Jun 28, 2026 1");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // A failed check before the timers are put back must not leave them faked for the next test.
+    onTestFinished(() => void vi.useRealTimers());
     const search = q<HTMLInputElement>("#cg-q");
     search.value = " June ";
     search.dispatchEvent(new Event("input"));
+    // The gallery is laid out again once the typing rests, not on each key.
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+    vi.advanceTimersByTime(400);
     expect(visible()).toEqual([]);
     expect(q("[data-tb-empty]").hidden).toBe(false);
+    search.value = "Jun 2";
+    search.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(399);
     search.value = "Jun 28";
     search.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(399);
+    expect(visible()).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(visible()).toEqual(["p4"]);
+    vi.useRealTimers();
     const submit = new Event("submit", { cancelable: true });
     q("[data-tb-search]").dispatchEvent(submit);
     expect(submit.defaultPrevented).toBe(true);
@@ -147,8 +160,13 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
   test("a search with no match offers nothing to share or download", async () => {
     await openPortal(fakeWorker());
     const search = q<HTMLInputElement>("#cg-q");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // A failed check before the timers are put back must not leave them faked for the next test.
+    onTestFinished(() => void vi.useRealTimers());
     search.value = "nothing like this";
     search.dispatchEvent(new Event("input"));
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
     expect(q("[data-share-view]").hidden).toBe(true);
     expect(q("[data-download-view]").hidden).toBe(true);
     q("[data-tb-empty] [data-tb-clear]").click();
