@@ -3,8 +3,8 @@
 
 # The three zones, their DNS records and the redirect rules. The zones, the records in
 # local.records and the redirect domains' rules existed before OpenTofu, so each is imported by
-# the id Cloudflare gave it (imports.tf); www.markurtz.com, its rules and markurtz.com's mail
-# records were made by OpenTofu.
+# the id Cloudflare gave it (imports.tf); www.markurtz.com, its rules, markurtz.com's mail
+# records and every zone's "no mail here" record were made by OpenTofu.
 
 locals {
   zone_ids = {
@@ -91,6 +91,24 @@ resource "cloudflare_dns_record" "site_mail" {
   content = each.value.content
   proxied = false
   ttl     = 1
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# No zone takes mail: a null MX (RFC 7505) tells a sender so at once, instead of leaving it to
+# try the address the domain's A record names.
+resource "cloudflare_dns_record" "no_mail" {
+  for_each = local.zone_ids
+
+  zone_id  = cloudflare_zone.zones[each.key].id
+  type     = "MX"
+  name     = each.key
+  content  = "."
+  priority = 0
+  proxied  = false
+  ttl      = 1
 
   lifecycle {
     prevent_destroy = true

@@ -46,7 +46,8 @@ output "links_namespace_ids" {
 
 # Routes take precedence over the site Worker's custom domain on the same host, so these two
 # paths reach the client Worker and everything else the site. Each waits for its Worker to be
-# deployed once with wrangler; enable_client_routes turns them on per environment.
+# deployed once with wrangler; enable_client_routes turns them on per environment. Both are live,
+# so a plan that would take a route away is refused, like the site's domains (site.tf).
 resource "cloudflare_workers_route" "clients" {
   for_each = {
     for pair in setproduct(keys(local.client_envs), local.client_paths) :
@@ -57,4 +58,8 @@ resource "cloudflare_workers_route" "clients" {
   zone_id = local.site_zone_id
   pattern = "${local.client_envs[each.value.env].host}/${each.value.path}"
   script  = local.client_envs[each.value.env].worker
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }

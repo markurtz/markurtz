@@ -2,11 +2,14 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # What existed before OpenTofu, each by the id Cloudflare gave it, and the client Worker's KV
-# namespaces, whose ids wrangler.jsonc names. With these, a fresh state can be rebuilt from the
-# account up to what OpenTofu made itself (www.markurtz.com and its rules, markurtz.com's mail
-# records, the Worker domains and routes, each bucket's r2.dev switch), which a fresh apply makes
-# again. They have a file of their own because `tofu test` can't run imports: infra:test leaves this
-# file out.
+# namespaces, whose ids wrangler.jsonc names (apps/api/tests/unit/source/config.test.ts checks
+# the two agree). With these, a lost state can be rebuilt from the account up to what OpenTofu
+# made itself: www.markurtz.com and markurtz.com's redirect rules, its mail records, every zone's
+# null MX, the rule that saves project downloads as files, the Worker domains and routes, and
+# each bucket's r2.dev switch. Those are still in the account, and Cloudflare refuses a second
+# record, route or rule set where one is: each needs an import block of its own, by the id the
+# dashboard shows, before an apply on a new state can pass. They have a file of their own because
+# `tofu test` can't run imports: infra:test leaves this file out.
 
 import {
   to = cloudflare_r2_bucket.tofu_state
