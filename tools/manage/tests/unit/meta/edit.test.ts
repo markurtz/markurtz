@@ -378,6 +378,64 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
   });
 
+  test("an edit of several pictures is laid over each picture's own facts", async () => {
+    const d = scratch();
+    const group = "XMP-lr:HierarchicalSubject";
+    const a = await picture(d, "a.jpg", {
+      [group]: ["What|Ice", "What|Seal"],
+      "XMP-dc:Title": "A",
+    });
+    const b = await picture(d, "b.jpg", {
+      [group]: ["What|Rock", "What|Seal"],
+      "XMP-dc:Title": "B",
+    });
+    const c = await picture(d, "c.jpg");
+    const tags = (file: string) => [whatOf(file)[group] ?? []].flat();
+    await withExifTool(async (tool) => {
+      const added = await planEdits(tool, [{ files: [a, b, c], add: ["what|penguin"] }]);
+      expect(added.plan.writes).toHaveLength(3);
+      await writeEdits(tool, added);
+      expect(tags(a)).toEqual(["What|Ice", "What|Seal", "What|penguin"]);
+      expect(tags(b)).toEqual(["What|Rock", "What|Seal", "What|penguin"]);
+      expect(tags(c)).toEqual(["What|penguin"]);
+      // A tag taken off them all leaves each the rest of its own.
+      await writeEdits(tool, await planEdits(tool, [{ files: [a, b, c], remove: ["what|seal"] }]));
+      expect(tags(a)).toEqual(["What|Ice", "What|penguin"]);
+      expect(tags(b)).toEqual(["What|Rock", "What|penguin"]);
+      expect(tags(c)).toEqual(["What|penguin"]);
+      // A fact set on them all, beside one they differ on: the title of each stays its own.
+      const rated = await planEdits(tool, [{ files: [a, b, c], set: { rating: "4" } }]);
+      expect(rows(rated.plan).map((r) => r[1])).toEqual(["rating", "rating", "rating"]);
+      await writeEdits(tool, rated);
+      expect(tagsOf(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("A");
+      expect(tagsOf(b, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("B");
+      expect(tagsOf(c, "-XMP-dc:Title")).not.toHaveProperty("XMP-dc:Title");
+    });
+  });
+
+  test("a pair edited after its export was edited alone takes the edit file by file", async () => {
+    const d = scratch();
+    const jpg = await picture(d, "b.jpg", { "XMP-dc:Title": "From the export" });
+    const cr3 = raw(d, "b.CR3");
+    const side = sidecar(d, "b.xmp", { "XMP-dc:Title": "From Lightroom" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [jpg], set: { title: "Harbor" } },
+        { files: [jpg, cr3], set: { rating: "3" } },
+      ]);
+      await writeEdits(tool, plan);
+      expect(tagsOf(jpg, "-XMP-dc:Title", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-dc:Title": "Harbor",
+        "XMP-xmp:Rating": 3,
+      });
+      // The RAW's sidecar takes the rating, and keeps the title it had.
+      expect(tagsOf(side, "-XMP-dc:Title", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-dc:Title": "From Lightroom",
+        "XMP-xmp:Rating": 3,
+      });
+    });
+  });
+
   test("an edit of two pictures after an edit of one keeps the first", async () => {
     const d = scratch();
     const a = await picture(d, "a.jpg", { "XMP-dc:Title": "Harbor" });

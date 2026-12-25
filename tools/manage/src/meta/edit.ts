@@ -44,7 +44,7 @@ import {
 } from "./facts.ts";
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
-import { ordered } from "./pairs.ts";
+import { ordered, pairUp } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { normalZone, parseStamp } from "./times.ts";
@@ -317,14 +317,18 @@ export const planEdits = async (
       if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
     }
     for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-    const prior = members.map((m) => after.get(m.info.file)?.facts);
-    // Files no edit has touched yet, or that an earlier edit left alike, are one picture's and
-    // take the edit together. Where earlier edits left them apart (one of them edited alone, or
-    // with other files), each takes it over what it was left with, never over another's facts.
-    const together = prior.every((p) => p === prior[0]);
-    const starts = together
-      ? [{ files: members, from: prior[0] ?? merged({ members, why: [] }) }]
-      : members.map((m, n) => ({ files: [m], from: prior[n] ?? m.facts }));
+    // An edit of several pictures is each picture's own: only one picture's files (a RAW and
+    // its export, a Live Photo's two) share facts, the export's leading. Those no edit has
+    // touched yet, or that an earlier edit left alike, take the edit together. Where earlier
+    // edits left them apart (one of them edited alone), each takes it over what it was left
+    // with, never over another's facts.
+    const starts = pairUp(members).units.flatMap((unit) => {
+      const files = ordered(unit.members);
+      const prior = files.map((m) => after.get(m.info.file)?.facts);
+      return prior.every((p) => p === prior[0])
+        ? [{ files, from: prior[0] ?? merged({ members: files, why: [] }) }]
+        : files.map((m, n) => ({ files: [m], from: prior[n] ?? m.facts }));
+    });
     for (const { files, from } of starts) {
       const facts = withChecked(from, w);
       const own = new Set(scope);

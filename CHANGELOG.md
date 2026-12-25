@@ -19,6 +19,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- adding or removing a tag on several selected pictures at once keeps each picture's other tags: Save originals and Publish no longer replace that whole tag group on every one of them with the first picture's
 - a photo rejected in Lightroom (a rating of -1) no longer crashes the Pictures screen
 - a picture's time can be typed, to the hundredth of a second, so a picture with no time can be given one; Enter or "Set time" sets it, and a shift keeps a file's hundredths
 - picture edits waiting for Publish are no longer lost when a save fails, the page is reloaded before they were read, or another window changed them
