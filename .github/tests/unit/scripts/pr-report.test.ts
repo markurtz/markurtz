@@ -2,13 +2,18 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The one report comment pr-report.yml keeps on a PR: found by its marker among the bot's
-// comments, rewritten after each run, and added when it isn't there; its content line.
+// comments, rewritten after each run, and added when it isn't there; its content line. The block
+// labels a PR gets from the paths it changes.
 import { describe, expect, test } from "vitest";
 import {
+  blockLabels,
   contentLine,
   MARKER,
+  matchesFilter,
+  readFilters,
   RELEASED_JOB,
   reportBody,
+  syncLabels,
   upsertReport,
 } from "../../../scripts/pr-report.mjs";
 import { fakeScript } from "../../helpers/github-script";
@@ -75,5 +80,95 @@ describe("the content line", { tags: ["sanity"] }, () => {
     expect(fake.writes[0]?.[1]).toMatchObject({
       body: `${BODY}\n- **Content:** goes live on markurtz.com when this merges`,
     });
+  });
+});
+
+const FILTERS = `# The paths of each block.
+all:
+  - ".github/workflows/**"
+repo:
+  - "**"
+web:
+  - "apps/web/**"
+  - 'tsconfig.json'
+docs:
+  - "**/*.md"
+`;
+
+describe("the block labels", { tags: ["sanity"] }, () => {
+  test("the list reads as each block's patterns, and any other line is named", () => {
+    expect(Object.fromEntries(readFilters(FILTERS))).toEqual({
+      all: [".github/workflows/**"],
+      repo: ["**"],
+      web: ["apps/web/**", "tsconfig.json"],
+      docs: ["**/*.md"],
+    });
+    expect(() => readFilters("web:\n  - apps/web/**\n")).toThrow(
+      "filters.yml:2: neither a block nor a quoted path",
+    );
+    expect(() => readFilters('  - "a"\n')).toThrow("filters.yml:1");
+  });
+
+  test.each([
+    ["apps/web/src/a.ts", "apps/web/**", true],
+    ["apps/web/.mise/config.toml", "apps/web/**", true],
+    ["apps/website/a.ts", "apps/web/**", false],
+    ["tsconfig.json", "tsconfig.json", true],
+    ["apps/web/tsconfig.json", "tsconfig.json", false],
+    ["tsconfigXjson", "tsconfig.json", false],
+    ["README.md", "**/*.md", true],
+    ["docs/a/b.md", "**/*.md", true],
+    ["docs/a.mdx", "**/*.md", false],
+    ["a/b.ts", "a/*.ts", true],
+    ["a/b/c.ts", "a/*.ts", false],
+    ["anything/at/.all", "**", true],
+    ["CHANGELOG.md", "!**/CHANGELOG.md", false],
+    ["README.md", "!**/CHANGELOG.md", true],
+  ])("%s against %s is %s", (path, pattern, matches) => {
+    expect(matchesFilter(path, pattern)).toBe(matches);
+  });
+
+  test("a change gets a label for each block it touches, never for all or repo", () => {
+    const filters = readFilters(FILTERS);
+    expect(blockLabels(filters, ["apps/web/.mise/README.md", ".github/workflows/ci.yml"])).toEqual([
+      "block:web",
+      "block:docs",
+    ]);
+    expect(blockLabels(filters, ["LICENSE"])).toEqual([]);
+    expect(blockLabels(filters, [])).toEqual([]);
+  });
+
+  test("syncLabels adds the labels the PR lacks and takes off the block labels that no longer apply", async () => {
+    const fake = fakeScript({
+      lists: {
+        "pulls.listFiles": [
+          { filename: "notes/a.txt", previous_filename: "apps/web/a.txt" },
+          { filename: "docs/a.md" },
+        ],
+        "issues.listLabelsOnIssue": [{ name: "block:web" }, { name: "block:api" }, { name: "bug" }],
+      },
+    });
+    expect(await syncLabels(fake.api, { number: 4, filters: FILTERS })).toEqual({
+      added: ["block:docs"],
+      removed: ["block:api"],
+    });
+    expect(fake.writes).toEqual([
+      ["issues.addLabels", { owner: "o", repo: "r", issue_number: 4, labels: ["block:docs"] }],
+      ["issues.removeLabel", { owner: "o", repo: "r", issue_number: 4, name: "block:api" }],
+    ]);
+  });
+
+  test("a PR whose labels already fit is left alone", async () => {
+    const fake = fakeScript({
+      lists: {
+        "pulls.listFiles": [{ filename: "apps/web/a.ts" }],
+        "issues.listLabelsOnIssue": [{ name: "block:web" }, { name: "ci:full" }],
+      },
+    });
+    expect(await syncLabels(fake.api, { number: 4, filters: FILTERS })).toEqual({
+      added: [],
+      removed: [],
+    });
+    expect(fake.writes).toEqual([]);
   });
 });

@@ -289,6 +289,18 @@ describe("prepare", { tags: ["sanity"] }, () => {
     expect(text).toContain("[0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0");
   });
 
+  test("with nothing to note, the version's section is empty and the file stays well formed", () => {
+    const dir = repo();
+    git("tag", "v0.1.0");
+    commit("docs: words");
+    withEnv({ GITHUB_REPOSITORY: "o/r" });
+    prepare("0.1.1");
+    const text = readIn(dir, "CHANGELOG.md");
+    expect(text).toMatch(/## \[Unreleased\]\n\n## \[0\.1\.1\] - \d{4}-\d{2}-\d{2}\n\n(## |\[)/);
+    expect(text).not.toContain("\n\n\n");
+    expect(changelogProblems(text)).toEqual([]);
+  });
+
   test("a breaking commit of another type is listed under Changed", () => {
     const dir = repo();
     commit("chore!: drop x");

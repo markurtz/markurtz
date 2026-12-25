@@ -288,7 +288,7 @@ export const prepare = (version) => {
     );
   writeFileSync(
     CHANGELOG,
-    `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`,
+    `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes ? `${notes}\n\n` : ""}${links}`,
   );
   const pkg = JSON.parse(readFileSync(PACKAGE, "utf8"));
   pkg.version = version;

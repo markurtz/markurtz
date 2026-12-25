@@ -4,9 +4,14 @@
 // @vitest-environment node
 // The security scan with fake scanners: the SARIF format flag comes before the scanned folder and
 // the report file is SARIF, a failed scan prints its results, and a tool audit that can't run
-// fails the scan instead of passing.
+// fails the scan instead of passing. An advisory with a fix, or a high or critical one, fails
+// it; SECURITY_OFFLINE=1 leaves out the scanners that need the network; --settings only compares
+// GitHub's settings; and the files not yet committed are scanned as a copy.
+import { chmodSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readIn } from "@markurtz/testing/fs";
+import { readIn, writeIn } from "@markurtz/testing/fs";
+import { taskRepo } from "../../helpers/task-repo";
 import { type Fake, runTask } from "@markurtz/testing/shell";
 
 const TASK = ".mise/tasks/repo/scan";
@@ -49,6 +54,12 @@ const scan = (fakes: Record<string, Fake> = {}, env: Record<string, string> = {}
     },
     { env: { usage_sarif_dir: "sarif", GH_TOKEN: "token-value", ...env } },
   );
+
+/** An audit that reports one advisory with these fields. */
+const oneAdvisory = (fields: string): Fake => ({
+  out: `{"vulnerabilities": [{"tool": "act", "version": "1", "id": "CVE-1", "summary": "s", ${fields}}]}`,
+  code: 1,
+});
 
 describe("the security scan", { tags: ["sanity"] }, () => {
   test("puts the SARIF flag before the folder, and writes SARIF reports", () => {
@@ -108,5 +119,55 @@ describe("the security scan", { tags: ["sanity"] }, () => {
     });
     expect(advisory.code).toBe(0);
     expect(advisory.stderr).toContain("warning: act 1 CVE-1");
+  });
+
+  test.each([
+    ['"severity": "low", "fixed": ["2"]', "fixed: 2"],
+    ['"severity": "HIGH", "fixed": []', "severity: HIGH"],
+    ['"severity": "critical"', "severity: critical"],
+  ])("an advisory with a fix, or a high or critical one, fails the scan (%s)", (fields, said) => {
+    const run = scan({ mise: oneAdvisory(fields) });
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("error: act 1 CVE-1");
+    expect(run.stderr).toContain(said);
+  });
+
+  test("SECURITY_OFFLINE=1 leaves out the tool audit and the dependency scan, and keeps zizmor offline", () => {
+    const run = scan({}, { SECURITY_OFFLINE: "1" });
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("tools and dependencies skipped (SECURITY_OFFLINE=1)");
+    expect(existsSync(join(run.dir, "mise.log"))).toBe(false);
+    expect(existsSync(join(run.dir, "osv-scanner.log"))).toBe(false);
+    expect(readIn(run.dir, "zizmor.log")).toContain("--offline --format sarif .github");
+    // With a token and the network, zizmor's online audits run.
+    expect(readIn(scan().dir, "zizmor.log")).not.toContain("--offline");
+    expect(readIn(scan({}, { GH_TOKEN: "" }).dir, "zizmor.log")).toContain("--offline");
+  });
+
+  test("--settings only compares GitHub's live settings, and its failure fails the scan", () => {
+    const run = scan({ node: {} }, { usage_settings: "true" });
+    expect(run.code).toBe(0);
+    expect(readIn(run.dir, "node.log")).toBe(".mise/tasks/repo/lib/settings.ts drift\n");
+    expect(existsSync(join(run.dir, "gitleaks.log"))).toBe(false);
+    expect(scan({ node: { code: 1 } }, { usage_settings: "true" }).code).toBe(1);
+  });
+});
+
+describe("the security scan's uncommitted files", { tags: ["sanity"] }, () => {
+  test("gitleaks reads a copy of the changed, new and staged files, and no ignored one", () => {
+    const tools = { mise: 0, "osv-scanner": 0, zizmor: 0 };
+    const { dir, run } = taskRepo(TASK, { "kept.txt": "same\n", "edited.txt": "old\n" }, tools);
+    // A gitleaks that lists the files of the folder it is asked to read.
+    writeIn(
+      dir,
+      "bin/gitleaks",
+      '#!/bin/bash\nif [ "$1" = dir ]; then (cd "${@: -1}" && find . -type f | sort) >> "$HOME/scanned.txt"; fi\n',
+    );
+    chmodSync(join(dir, "bin/gitleaks"), 0o755);
+    writeIn(dir, "edited.txt", "new\n");
+    writeIn(dir, "fresh.txt", "new\n");
+    writeIn(dir, "build.log", "ignored\n");
+    expect(run({ SECURITY_OFFLINE: "1" }).code).toBe(0);
+    expect(readIn(dir, "scanned.txt")).toBe("./edited.txt\n./fresh.txt\n");
   });
 });

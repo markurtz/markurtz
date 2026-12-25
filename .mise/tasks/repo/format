@@ -26,23 +26,11 @@ step tokens node packages/tokens/src/generate.ts ${gen[@]+"${gen[@]}"}
 step "README blocks" node .mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"}
 step "README tables" node .mise/tasks/repo/lib/readmes.ts ${gen[@]+"${gen[@]}"}
 
-select_files '\.md$'
-if [ -n "${FILES[*]:-}" ]; then
-	step markdown rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml "${FILES[@]}"
-fi
-select_files '\.ya?ml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step yaml yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"} "${FILES[@]}"
-fi
-select_files '\.toml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step toml tombi format --offline -qq ${tombi[@]+"${tombi[@]}"} "${FILES[@]}"
-fi
-select_shell
-if [ -n "${FILES[*]:-}" ]; then
-	step shell shfmt "${shfmt[@]}" "${FILES[@]}"
-fi
-select_files '(\.json[c5]?|^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s)$'
+step_files markdown '\.md$' rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml
+step_files yaml '\.ya?ml$' yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"}
+step_files toml '\.toml$' tombi format --offline -qq ${tombi[@]+"${tombi[@]}"}
+step_files shell shell shfmt "${shfmt[@]}"
+select_files "(\.json[c5]?\$|$HELPER_SOURCES)"
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi

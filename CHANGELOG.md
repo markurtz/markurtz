@@ -70,6 +70,18 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery whose `gallery.json` is cut off or not a gallery is refused like a missing one, instead of answering "Something went wrong"; photo requests that arrive together share one read of it, and opening a gallery no longer waits on the note of the day it was opened
 - a share's chat preview shows the picture its page opens on, says its size and what it shows, and calls films films; a share whose photos have all left the gallery is no longer listed, and a client link that may share nothing costs no listing
 - `mise run serve --block api` no longer puts the dev signing secret on a command line
+- the egress firewall starts through one action, first after checkout in every job on a runner of its own, with one retry rule (two tries, 15 seconds apart) and its hosts from `egress-hosts.txt`; fourteen pasted copies with two different rules are gone
+- a workflow's failure notice is one called workflow, `ci-failure.yml`, on the small runner; the deploy's waiting notice and the `Network` check run there too
+- a pull request's `Infra plan` and `Released code` jobs start only when `infra/` or content changed: the paths are detected once in the first job, and the plan's environment is entered only for a trusted change
+- the build's upload takes the project's folder from the setup action, so a project outside `apps/` can build
+- a pull request's `block:*` labels come from `.github/filters.yml`, the list CI reads, through the report script; `.github/labeler.yml`, a hand-kept copy, and the `actions/labeler` action are gone
+- `--block`'s help no longer names projects by hand, which three places listed differently; a wrong name still prints the real ones
+- a content deploy queued behind another builds nothing when its commit changes no content since what is live, a leftover `release` folder in the scratch folder no longer stops the next build, and a pull request's try build removes its worktree
+- only a version tag (`v1.2.3`) is a release to deploy: a tag such as `vnext` is never built for production
+- a failure on a release branch keeps an issue of its own, so a passing `Release` run on `main` no longer closes it
+- a release with nothing to note writes an empty section without extra blank lines
+- the security insights file lists trivy, which scans `infra/`, and a test now checks that every scanner a `scan` task runs is listed; `SECRETS.md` says `main.yml` reads `SITE_WORKERS`, and a test checks each row's workflows
+- deploy and maintenance summaries say "1 file", "1 held fact" and "already exists"
 - after a tab switch (Studio, Lab, Professional, Blog) the header's border follows the scroll again, and the photo viewer, a page's Share menu, Download list, part tabs, Toolkit view and search box work on the page brought in
 - album, recipe, post and client gallery titles print dark on white instead of faint, without their cover, buttons or related strip, and the status colors print in their light shades from the dark theme
 - the site search box shows keyboard focus; the Filter count, a made link's download status, tag headings and map pins on hover, year headings and unavailable jump links meet contrast; focus rings and color dots survive a forced-colors theme; a jump link shows a held label's mark instead of its raw brackets; and the client download menu hands the keyboard back to its button when dismissed

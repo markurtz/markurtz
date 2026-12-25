@@ -43,7 +43,9 @@ const OUTBOUND_SHELL = [
   /\bdeploy\.mjs\s+note\b/,
 ];
 /** Actions that leave the run. */
-const OUTBOUND_ACTIONS = [/^actions\/labeler@/, /^(\.|\$)\/\.github\/actions\/ci-failure$/];
+const OUTBOUND_ACTIONS = [/^actions\/labeler@/];
+/** Workflows a job calls that leave the run and take no dry_run of their own. */
+const OUTBOUND_CALLS = [/^(\.|\$)\/\.github\/workflows\/ci-failure\.yml$/];
 /** github-script calls that write. */
 const OUTBOUND_SCRIPT = /\bgithub\.rest\.\w+\.(create|update|delete|add|remove|set)\w*\(/;
 
@@ -124,6 +126,9 @@ const dryRunProblems = (
       .map((s) => `${where(s)}: leaves the run without the dry_run guard`),
   ),
   ...w.jobs
+    .filter((j) => OUTBOUND_CALLS.some((r) => r.test(j.uses ?? "")) && !GUARD.test(j.if ?? ""))
+    .map((j) => `${where(j)}: ${j.uses} leaves the run without the dry_run guard`),
+  ...w.jobs
     .filter(
       (j) =>
         j.uses && takesDryRun(j.uses.slice(2)) && !PASSED_ON.test(String(j.with["dry_run"] ?? "")),
@@ -189,6 +194,16 @@ describe("dryRunProblems", { tags: ["sanity"] }, () => {
       `      - run: gh api "repos/o/r/pulls" --jq .\n` +
       `  b:\n    if: \${{ !inputs.dry_run }}\n    steps:\n      - uses: actions/labeler@x\n`;
     expect(dryRunProblems(sample(jobs), none)).toEqual([]);
+  });
+
+  test("a failure report is called only outside a dry run", () => {
+    const call = "    uses: ./.github/workflows/ci-failure.yml\n";
+    expect(dryRunProblems(sample(`  r:\n    if: always()\n${call}`), none)).toEqual([
+      "s.yml:7: ./.github/workflows/ci-failure.yml leaves the run without the dry_run guard",
+    ]);
+    expect(
+      dryRunProblems(sample(`  r:\n    if: \${{ always() && !inputs.dry_run }}\n${call}`), none),
+    ).toEqual([]);
   });
 
   test("a writing github-script, and a call that drops dry_run, fail", () => {
