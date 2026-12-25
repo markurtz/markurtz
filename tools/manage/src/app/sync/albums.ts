@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Making, renaming, switching and deleting albums, and what each does to the local settings: a
- * new album takes its folders, a renamed one keeps them under its new address, and a deleted one
- * lets them go.
+ * Making, switching and deleting albums, and what each does to the local settings: a new album
+ * takes its folders, a page renamed on the site keeps them under its new address, and a deleted
+ * one lets them go.
  *
  * @module
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Document, isMap, type YAMLMap } from "yaml";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
@@ -21,7 +21,10 @@ import { removeItem } from "../../catalog/remove.ts";
 import { type Changed, setItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { gather, type Kind, kindOf } from "../../meta/files.ts";
+import { dropHeld } from "../albums/held.ts";
 import { type Attached, checkLocal, type Local, readLocal, writeLocal } from "../albums/local.ts";
+import { waitingFile } from "../cloud-edit/waiting.ts";
+import { historyFile } from "../history/log.ts";
 import type { AlbumId } from "../albums/types.ts";
 
 /** A folder as a new album or Add folder gives it. */
@@ -40,6 +43,45 @@ export const attachTo = (local: Local, album: AlbumId, folders: readonly FolderA
 export const renamedIn = (local: Local, from: AlbumId, to: AlbumId): Local => {
   const { [from]: own, ...rest } = local.albums;
   return own ? { ...local, albums: { ...rest, [to]: own } } : local;
+};
+
+/**
+ * What this machine keeps for an album under its address, besides its ticked list and held
+ * edits: the edits waiting for its folders, and its history.
+ */
+const keptFor = (localFile: string, album: AlbumId): string[] => [
+  waitingFile(localFile, album),
+  historyFile(localFile, album),
+];
+
+/**
+ * A page renamed on the site keeps what this machine has for it: its folders stay attached under
+ * its new address, and its waiting edits and history go with it.
+ *
+ * @returns The settings as written, or nothing when the page had no folders attached.
+ */
+export const albumMoved = (localFile: string, from: AlbumId, to: AlbumId): Local | undefined => {
+  const was = keptFor(localFile, from);
+  keptFor(localFile, to).forEach((file, i) => {
+    if (existsSync(was[i] as string)) renameSync(was[i] as string, file);
+  });
+  const local = readLocal(localFile);
+  if (!local.albums[from]) return undefined;
+  return writeLocal(renamedIn(local, from, to), undefined, localFile);
+};
+
+/**
+ * A page deleted on the site leaves nothing of it on this machine: its folders are no longer
+ * attached, and its held and waiting edits go. Its history stays, as the trash keeps the page.
+ *
+ * @returns The settings as written, or nothing when the page had no folders attached.
+ */
+export const albumGone = (localFile: string, album: AlbumId): Local | undefined => {
+  dropHeld(localFile, album);
+  rmSync(waitingFile(localFile, album), { force: true });
+  const local = readLocal(localFile);
+  if (!local.albums[album]) return undefined;
+  return writeLocal(forgotten(local, album), undefined, localFile);
 };
 
 /** Settings without an album: its folders are no longer attached to it (nothing on disk changes). */
@@ -214,7 +256,8 @@ export const deleteAlbum = async (
   const gone = hasCloud ? await removeItem(id, job) : undefined;
   if (job.dryRun !== true) {
     if (!gone && job.confirm?.[0] !== id) throw new InputError(`type ${id} to delete it`);
-    writeLocal(forgotten(readLocal(localFile), id), undefined, localFile);
+    // Nothing kept for it on this machine outlives it: its folders, ticks, held and waiting edits.
+    albumGone(localFile, id);
     dropTicked(id);
   }
   return {

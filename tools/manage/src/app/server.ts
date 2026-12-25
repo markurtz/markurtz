@@ -29,6 +29,8 @@ import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
+import { itemOf } from "../catalog/records.ts";
+import { parseItemPath } from "@markurtz/media-contract/records";
 import { kindOf } from "../meta/files.ts";
 import { followDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
@@ -39,6 +41,7 @@ import { placesApiOf } from "./places/routes.ts";
 import { timelineApiOf } from "./timeline.ts";
 import { heldCounts } from "./albums/held.ts";
 import { albumApiOf } from "./albums/routes.ts";
+import { albumGone, albumMoved } from "./sync/albums.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
 import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
@@ -124,6 +127,27 @@ export const rangeOf = (
 };
 
 /** Checks a request's body or query against a schema; a mismatch is an InputError. */
+/**
+ * An album as a request names it, tidied once to its item's page path, so the same album typed
+ * two ways (a slash at an end) is one album to every file kept for it.
+ *
+ * @throws InputError for a word that names no item.
+ */
+export const albumPath = z
+  .string()
+  .min(1)
+  .transform((word) => itemOf(word).path);
+
+/**
+ * An album as a request names it where a folder's path can stand in its place (a folder the
+ * list shows that is no album yet): an item is tidied to its page path, as {@link albumPath}
+ * does, and anything else passes as typed, for the route to refuse in its own words.
+ */
+export const albumWord = z
+  .string()
+  .min(1)
+  .transform((word) => (parseItemPath(word) ? itemOf(word).path : word));
+
 export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
   validator(target, (value) => {
     const got = schema.safeParse(value);
@@ -240,6 +264,12 @@ const apiOf = (ctx: AppContext) => {
   // Every write to the live site asks this app's Dev switch, wherever it is made.
   followDev(() => ctx.mode.dev);
   moveOldSaves(ctx.localFile);
+  /** Tells the app and the page of settings a page's rename or delete wrote, when it wrote any. */
+  const settled = (saved: Local | undefined): void => {
+    if (!saved) return;
+    ctx.onLocal?.(saved);
+    ctx.jobs.tell({ type: "library" });
+  };
   return new Hono()
     .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
@@ -355,6 +385,9 @@ const apiOf = (ctx: AppContext) => {
         ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
         // How many picture edits each album holds, read as Changes is: its count includes them.
         held: heldCounts.bind(undefined, ctx.localFile),
+        // A page renamed or deleted in the panel: its folders, waiting edits and history follow.
+        moved: (from, to) => settled(albumMoved(ctx.localFile, from, to)),
+        gone: (path) => settled(albumGone(ctx.localFile, path)),
       }),
     )
     .get("/events", (c) => {

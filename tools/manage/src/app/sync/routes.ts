@@ -26,7 +26,7 @@ import { readDrafts } from "../page/drafts.ts";
 import { heldEditsOf, readHeld } from "../albums/held.ts";
 import { keptBeside, readLocal } from "../albums/local.ts";
 import { saveLog } from "../../site/history.ts";
-import { type AppContext, checked } from "../server.ts";
+import { albumWord, type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, setDetails } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
@@ -57,7 +57,7 @@ export const syncApiOf = (ctx: AppContext) => {
     ctx.jobs.tell({ type: "library" });
     for (const folder of folders) ctx.jobs.tell({ type: "changed", folder });
   };
-  const id = z.strictObject({ id: z.string().min(1) });
+  const id = z.strictObject({ id: albumWord });
   return new Hono()
     .route("/", routes)
     .post(
@@ -65,7 +65,7 @@ export const syncApiOf = (ctx: AppContext) => {
       checked(
         "json",
         z.strictObject({
-          album: z.string().min(1),
+          album: albumWord,
           leave: z.array(z.string()).optional(),
           stay: z.array(z.string()).optional(),
           tagsMode: z.enum(TAG_MODES).optional(),
@@ -150,7 +150,7 @@ export const syncApiOf = (ctx: AppContext) => {
       checked(
         "json",
         z.strictObject({
-          id: z.string().min(1),
+          id: albumWord,
           set: z.strictObject({
             title: z.string().optional(),
             summary: z.string().optional(),

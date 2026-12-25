@@ -19,7 +19,7 @@ import { InputError, noDevHost } from "../../shared/job.ts";
 import type { Change, FactValue } from "../albums/types.ts";
 import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
-import { type AppContext, checked } from "../server.ts";
+import { albumPath, type AppContext, checked } from "../server.ts";
 import {
   type CloudPlan,
   type FactChange,
@@ -146,17 +146,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       undoes?.wrote,
     );
   };
-  const albumSchema = z.object({ album: z.string().min(1) });
+  const albumSchema = z.object({ album: albumPath });
   return new Hono()
     .get("/history", checked("query", albumSchema), (c) =>
       c.json(historyView(ctx.localFile, c.req.valid("query").album)),
     )
     .post(
       "/cloud-edit/preview",
-      checked(
-        "json",
-        z.strictObject({ album: z.string().min(1), changes: z.array(changeSchema).min(1) }),
-      ),
+      checked("json", z.strictObject({ album: albumPath, changes: z.array(changeSchema).min(1) })),
       async (c) => {
         const { album, changes } = c.req.valid("json");
         return c.json(await previewFacts(album, changes as Change[], c.req.raw.signal));
@@ -222,10 +219,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     )
     .post(
       "/cloud-edit/waiting/drop",
-      checked(
-        "json",
-        z.strictObject({ album: z.string().min(1), ids: z.array(z.string()).min(1) }),
-      ),
+      checked("json", z.strictObject({ album: albumPath, ids: z.array(z.string()).min(1) })),
       (c) => {
         const { album, ids } = c.req.valid("json");
         return c.json({ dropped: dropWaiting(ctx.localFile, album, ids) });

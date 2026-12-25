@@ -169,6 +169,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
 - a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
 - GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
+- Site manager: a page renamed or deleted in the panel takes what this machine keeps for it along. A rename moves its folders, its waiting edits, its history and its run log to the new address; a delete drops its folders, its held and waiting edits, its sync journal, run log and ticked list, so a new page at the same address starts clean.
+- Site manager: an album named with a slash at either end is the same album on every route, and a name that is no page is refused instead of read as an empty album.
+- Site manager: an album whose site copy could not be read says why instead of failing the whole album read.
+- Site manager: the online setting is not saved while the old folder settings in `.env` still wait to move.
 
 ## [0.5.0] - 2026-12-25
 

@@ -4,10 +4,13 @@
 // The panel's routes behind the tool's guard: the page an address shows, every page, and writes
 // at once, refused with 409 and the page as it is now when the file changed since it was read, and
 // whether the site still draws a page.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { waitingFile } from "../../../src/app/cloud-edit/waiting.ts";
+import { historyFile } from "../../../src/app/history/log.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -216,6 +219,13 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
 
   test("rename and delete after their plans, and refuse a plan a file changed under", async () => {
     recipes();
+    // Its folders on this machine, the edits waiting for them and its history.
+    const settings = join(site, "settings.yaml");
+    const pics = scratch();
+    saveLocal({ ...EMPTY, albums: { "lab/recipes/rolls": [{ path: pics }] } }, settings);
+    mkdirSync(join(site, "history"), { recursive: true });
+    writeFileSync(waitingFile(settings, "lab/recipes/rolls"), "[]\n");
+    writeFileSync(historyFile(settings, "lab/recipes/rolls"), "");
     const plan = (await json(call("/rename?address=%2Flab%2Frecipes%2Frolls%2F&slug=buns"))) as {
       stamp: string;
     };
@@ -234,6 +244,11 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(readFileSync(join(site, "src/content/lab/recipes/chili/recipe.cook"), "utf8")).toBe(
       "Serve @./buns{}.\n",
     );
+    // What this machine keeps for the page goes with it to its new address.
+    expect(readLocal(settings).albums).toEqual({ "lab/recipes/buns": [{ path: pics }] });
+    expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(true);
+    expect(existsSync(historyFile(settings, "lab/recipes/buns"))).toBe(true);
+    expect(existsSync(waitingFile(settings, "lab/recipes/rolls"))).toBe(false);
     const gone = (await json(call("/delete?address=%2Flab%2Frecipes%2Fbuns%2F"))) as {
       stamp: string;
     };
@@ -243,6 +258,10 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(
       await json(post("/delete", { address: "/lab/recipes/buns/", stamp: gone.stamp })),
     ).toMatchObject({ next: "/lab/recipes/" });
+    // Deleted, its folders are attached to nothing and no edit waits for it; its history stays.
+    expect(readLocal(settings).albums).toEqual({});
+    expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(false);
+    expect(existsSync(historyFile(settings, "lab/recipes/buns"))).toBe(true);
   });
 
   test("a plan or a row copy refused for another reason says why", async () => {

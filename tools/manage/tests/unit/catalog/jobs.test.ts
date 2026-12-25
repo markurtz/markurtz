@@ -8,7 +8,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
 import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels.ts";
-import { allRecords, readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
+import {
+  allRecords,
+  logRun,
+  readRecord,
+  recordPath,
+  runLogFile,
+  writeRecord,
+} from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { followDev } from "../../../src/shared/dev.ts";
@@ -302,6 +309,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
   test("renames an item with no files, and refuses one with files", () => {
     putRecord(site, ANT, { kind: "album" });
     tick(ANT, ["/f/a.jpg"]);
+    logRun(ANT, { at: "2026-01-01T00:00:00Z", command: "sync" });
     expect(setItem(ANT, { name: "south-pole" })).toMatchObject({
       path: "studio/albums/south-pole",
       notes: [`renamed from ${ANT}`],
@@ -313,6 +321,9 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       { name: "a.jpg", file: "/f/a.jpg" },
     ]);
     expect(readTicked(ANT).ticked).toEqual([]);
+    // Its run log goes with it too, and nothing of the old address stays on this machine.
+    expect(existsSync(runLogFile("studio/albums/south-pole"))).toBe(true);
+    expect(existsSync(runLogFile(ANT))).toBe(false);
     // The page folder moves whole, its page document with it.
     expect(content(site, "studio/albums/south-pole/page.yaml")).toContain("title: ");
     putRecord(site, "lab/experiments/a", { kind: "experiment" });

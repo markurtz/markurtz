@@ -499,6 +499,20 @@ export const withRun = (
   return { ...r, runs: [run, ...older] };
 };
 
+/**
+ * Forgets what this machine keeps of an item's record once the item is gone: the journal of a
+ * sync that stopped, and its run log. A new item at the same address then starts with neither.
+ */
+export const forgetRecord = (path: string): void => {
+  written(path);
+  rmSync(runLogFile(path), { force: true });
+};
+
+/** An item's run log moved to its new address, when the item is renamed. */
+export const moveRunLog = (from: string, to: string): void => {
+  if (existsSync(runLogFile(from))) renameSync(runLogFile(from), runLogFile(to));
+};
+
 /** An item's run log: every run of sync that changed its record, in full, on this machine. */
 export const runLogFile = (path: string): string =>
   join(localDir(), "history", "runs", `${encodeURIComponent(path)}.jsonl`);
