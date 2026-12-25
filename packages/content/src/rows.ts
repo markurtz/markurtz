@@ -12,88 +12,41 @@
  * @module
  */
 
-import { kindAt, type Kind } from "./kinds.ts";
+import { kindAt, KINDS, type BodyForm, type HomeCard, type Kind } from "./kinds.ts";
 import { ROW_WORDS, rowWord, type RowWord } from "./short.ts";
 import type { Site } from "./site.ts";
 import { isRecord } from "./guards.ts";
 
 export { ROW_WORDS, type RowWord };
 
-/**
- * How a page's body is laid out:
- * - `home`: sections, each one line of words, one run of cards and its "see all".
- * - `list`: the list of every entry of its kind first, then sections of one line and a link.
- * - `lists`: sections, each one list of a kind (Professional's experience and education).
- * - `prose`: sections and words (About, Colophon, Privacy, Photo terms).
- * - `parts`: its heading and the parts it draws itself, no words (404, Link expired,
- *   Accessibility, Your photos); Toolkit adds its gear.
- * - `entry`: an entry's own page, which takes every row.
- * - `gallery`: a client gallery's page, which takes sections and words.
- */
-export type BodyForm = "home" | "list" | "lists" | "prose" | "parts" | "entry" | "gallery";
+export type { BodyForm, HomeCard };
 
 /** The list pages: the kind each lists, and what it narrows its list to, if anything. */
-export const LISTS: Readonly<
-  Record<string, { readonly kind: string; readonly where?: Readonly<Record<string, unknown>> }>
-> = {
-  "software list": { kind: "software" },
-  "research list": { kind: "research" },
-  "speaking list": { kind: "talk" },
-  "projects list": { kind: "project" },
-  "recipes list": { kind: "recipe" },
-  "experiments list": { kind: "experiment" },
-  studio: { kind: "album" },
-  blog: { kind: "post" },
-  explainers: { kind: "post", where: { list: "explainers" } },
-  notes: { kind: "post", where: { list: "notes" } },
-};
-
-/** The pages whose every section holds one list of a kind, and that kind. */
-const LISTED: Readonly<Record<string, string>> = { professional: "experience" };
-
-/** The plain pages whose words show. */
-const PROSE = new Set(["about", "colophon", "privacy", "client terms"]);
-
-/** The plain pages that show their heading and parts alone. */
-const PARTS = new Set(["accessibility", "clients", "toolkit", "not found", "link expired"]);
+export const LISTS: Readonly<Record<string, NonNullable<Kind["lists"]>>> = Object.fromEntries(
+  KINDS.flatMap((k) => (k.form === "list" && k.lists ? [[k.name, k.lists]] : [])),
+);
 
 /** How a kind's body is laid out. */
-export const formOf = (kind: Kind): BodyForm => {
-  if (kind.name === "home") return "home";
-  if (kind.name === "gallery") return "gallery";
-  if (kind.name === "professional") return "lists";
-  if (LISTS[kind.name]) return "list";
-  if (PROSE.has(kind.name)) return "prose";
-  if (PARTS.has(kind.name)) return "parts";
-  return "entry";
-};
+export const formOf = (kind: Kind): BodyForm => kind.form ?? "entry";
 
 /**
- * The kinds a hand-picked run of cards may name, as Home shows them: each kind's folder of
- * entries, its name and its entries in words. A run names entries of one of these kinds, or pages
- * of their own (the doors to the site's sections).
+ * The kinds a hand-picked run of cards may name, as Home shows them and in Home's order: each
+ * kind's folder of entries, its name and its entries in words. A run names entries of one of
+ * these kinds, or pages of their own (the doors to the site's sections).
  */
 export const PICKED: readonly {
   readonly folder: string;
   readonly kinds: readonly string[];
   readonly card: HomeCard;
   readonly words: string;
-}[] = [
-  { folder: "/professional/software/", kinds: ["software"], card: "software", words: "software" },
-  { folder: "/professional/speaking/", kinds: ["talk"], card: "talk", words: "talks" },
-  {
-    folder: "/professional/research/",
-    kinds: ["research"],
-    card: "paper",
-    words: "papers and patents",
-  },
-  { folder: "/lab/projects/", kinds: ["project"], card: "project", words: "projects" },
-  { folder: "/studio/albums/", kinds: ["album"], card: "studio", words: "albums" },
-  { folder: "/blog/posts/", kinds: ["post", "external"], card: "post", words: "posts" },
-];
-
-/** The card the site draws for a picked kind's entry. */
-export type HomeCard = "software" | "talk" | "paper" | "project" | "studio" | "post";
+}[] = KINDS.flatMap((k) => (k.home ? [{ kind: k, home: k.home }] : []))
+  .toSorted((a, b) => a.home.place - b.home.place)
+  .map(({ kind, home }) => ({
+    folder: `/${kind.folder.replace(/<slug>$/, "")}`,
+    kinds: [kind.name, ...(home.with ?? [])],
+    card: home.card,
+    words: home.words ?? kind.nouns?.noun ?? kind.name,
+  }));
 
 /** The card Home draws for each kind of entry it shows. */
 export const HOME_CARD: Readonly<Record<string, HomeCard>> = Object.fromEntries(
@@ -430,7 +383,7 @@ export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): s
       break;
     }
     case "lists": {
-      const listed = LISTED[kind.name] ?? "";
+      const listed = kind.lists?.kind ?? "";
       if (lead) issues.push(`each section of this page holds one ${listed} row`);
       for (const run of sections) {
         const [list, ...rest] = under(run);

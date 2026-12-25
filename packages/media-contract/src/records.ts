@@ -76,6 +76,15 @@ export const HOME = "home";
 /** An item's short name, the last part of its page path: lower case, words joined by hyphens. */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** A path without the slashes at either end: `/lab/recipes/` is `lab/recipes`. */
+export const trimSlashes = (path: string): string => {
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === "/") start++;
+  while (end > start && path[end - 1] === "/") end--;
+  return path.slice(start, end);
+};
+
 /**
  * The kind and short name a page path names.
  *
@@ -83,11 +92,7 @@ export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * @returns Its kind and short name, or undefined when it names no item.
  */
 export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | undefined => {
-  let start = 0;
-  let end = path.length;
-  while (start < end && path[start] === "/") start++;
-  while (end > start && path[end - 1] === "/") end--;
-  const clean = path.slice(start, end);
+  const clean = trimSlashes(path);
   if (clean === HOME) return { kind: "home", slug: HOME };
   const at = clean.lastIndexOf("/");
   const folder = clean.slice(0, Math.max(at, 0));
@@ -100,8 +105,8 @@ export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | 
 export const itemPath = (kind: ItemKind, slug: string): string =>
   kind === "home" ? HOME : `${ITEMS[kind].folder}/${slug}`;
 
-/** Where a post's folder adds its month: `blog/posts/2023-03-<slug>`. */
-const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
+/** A hosted post's folder, which adds the month it ran to its slug: `blog/posts/2023-03-<slug>`. */
+export const POST_FOLDER = /^(blog\/posts\/)(\d{4}-\d{2})-(.+)$/;
 
 /**
  * The page path an item's folder names: the folder itself, but for a post, whose folder starts
@@ -109,7 +114,7 @@ const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
  * folder itself (`` is `home`).
  */
 export const pathOfFolder = (folder: string): string =>
-  folder === "" ? HOME : folder.replace(DATED, "$1");
+  folder === "" ? HOME : folder.replace(POST_FOLDER, "$1$3");
 
 /**
  * The item folder a record's file names, from the content folder: `studio/albums/a/media.yaml` is
