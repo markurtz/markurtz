@@ -15,51 +15,63 @@ const n = (count: number, one: string, many = `${one}s`): string =>
 export const WORKSPACE_WORDS = {
   workspace: "Pictures",
   stages: "Stages",
-  stage: { choose: "Choose", fill: "Fill in", publish: "Publish" },
+  stage: { choose: "Choose", fill: "Fill in", check: "Check" },
   stageHow: {
     choose: "Tick what goes on the site. Web copies are made as you go.",
-    fill: "Add words, tags, places and times.",
-    publish: "Write the originals and put the changes live.",
+    fill: "Add words, tags, places and times to the ticked pictures.",
+    check: "See what goes up and what still needs you. Publish is in the foot.",
   },
-  /** A client gallery's last stage: Send, to the client bucket. */
+  /** A client gallery's last stage: Send, to the client site. */
   sendStage: "Send",
-  sendHow: "Put the photos in the client bucket, for the client.",
-  chooseSays: (all: number, on: number): string => `${all} · ${on} ticked`,
-  fillSays: (check: number): string => (check ? `${check} to check` : "All filled"),
-  publishSays: (changes: number): string => (changes ? n(changes, "change") : "Nothing new"),
+  sendHow: "Put the photos on the client site, for the client.",
+  chooseSays: (ticked: number): string => `${ticked.toLocaleString("en-US")} ticked`,
+  fillSays: (needs: number): string =>
+    needs ? `${needs.toLocaleString("en-US")} need you` : "All filled",
+  checkSays: (up: number): string => (up ? `${up.toLocaleString("en-US")} go up` : "Nothing new"),
   folders: "Folders",
   making: "Making web copies…",
   copiesFailed: (why: string): string => `Web copies stopped: ${why}`,
-  foldersHow: "Attach folders and set the Include rule",
+  foldersHow: "Attach and detach folders",
+  foldersScreen: {
+    head: "Folders",
+    how: "Every file in these folders, and in the folders inside them, shows in Choose. Only what you tick there goes up. Detach leaves the files where they are.",
+  },
+
+  chooseTools: "Show",
+  shownByTick: "Show by tick",
+  pick: { all: "All", ticked: "Ticked", unticked: "Not ticked" },
+  chooseHow:
+    "Only the pictures you tick go up. Stars, tags, people, camera and folder are here to narrow the list. Words, places and times are filled in on the next stage.",
+  chooseSort: { day: "By day", rating: "By rating" },
+  stars: "Stars",
+  anyStars: "Any stars",
+  starsAtLeast: (stars: number): string =>
+    stars === 0
+      ? "No stars"
+      : stars === 5
+        ? "\u2605\u2605\u2605\u2605\u2605"
+        : `${"\u2605".repeat(stars)} and up`,
+  people: "People",
+  anyPerson: "Anyone",
+  folder: "Folder",
+  anyFolder: "Every folder",
+  fillTools: "Show",
+  shownByNeed: "Show by what they need",
+  fillShown: { needs: "Needs you", guesses: "Guesses", done: "Done", all: "All" },
+  fillHow:
+    "Only ticked pictures are here. To take one off the site, use Untick in its menu, or go back to Choose.",
 
   views: "View",
-  view: { list: "List", grid: "Grid", time: "Time and place" },
+  view: { list: "List", grid: "Grid", table: "Table", time: "Time and place" },
   groupBy: "Group by",
   group: { day: "Day", section: "Section", place: "Place", camera: "Camera", none: "None" },
   groupOff: "Time and place has a column per camera, with time going down",
   sortBy: "Sort",
-  sort: { time: "Time", name: "Name", rating: "Rating", state: "State" },
-  filter: "Filter",
-  allShown: (count: number): string => `All ${count.toLocaleString("en-US")}`,
-  shownOf: (shown: number, all: number): string =>
-    `${shown.toLocaleString("en-US")} of ${all.toLocaleString("en-US")}`,
-  state: "State",
-  states: {
-    ticked: "Ticked",
-    off: "Left off",
-    new: "New",
-    changed: "Changed",
-    blocked: "Blocked",
-    mac: "This Mac only",
-    site: "Site only",
-  },
-  toCheck: "To check",
+  sort: { time: "Time", name: "Name", rating: "Rating", state: "What needs you" },
   camera: "Camera",
-  anyState: "Any",
-  anyCamera: "Any",
+  anyCamera: "Any camera",
   tag: "Tag",
-  anyTag: "Any",
-  clearFilters: "Clear filters",
+  anyTag: "Any tag",
   search: "Search",
   searchPictures: "Search pictures",
 
@@ -80,13 +92,15 @@ export const WORKSPACE_WORDS = {
   selectGroup: (title: string): string => `Select ${title}`,
 
   selected: (count: number): string => `${count.toLocaleString("en-US")} selected`,
-  bulkActions: "Words, tags, place, shift time, tick",
+  selectHow:
+    "Click a row to select it, \u21e7-click for a run, \u2318-click to add one. Select all is in the list's head. Esc clears.",
+  clear: "Clear",
   words: "Words",
   tags: "Tags",
   place: "Place",
   shiftTime: "Shift time",
   tick: "Tick",
-  untick: "Leave off",
+  untick: "Untick",
   clearSelection: "Clear selection",
   apply: "Apply",
   wordsFor: (count: number): string => `Words for ${n(count, "picture")}`,
@@ -111,12 +125,32 @@ export const WORKSPACE_WORDS = {
   caption: "Caption",
   addTag: "Add a tag",
   addTagTo: (name: string): string => `Add a tag to ${name}`,
-  tagGroupOf: "Tag group",
-  removeTag: (tag: string): string => `Remove ${tag}`,
+  /** The tag picker. */
+  tagRoot: "Tags under",
+  anyRoot: "Any",
+  tagFind: "Find or name a tag",
+  tagsInUse: "Tags in use",
+  tagCount: (count: number): string => `On ${n(count, "picture")} here`,
+  newTag: (path: string): string => `New tag ${path}`,
+  recentTags: "Recent",
+  /** A tag on a picture, and its menu. */
+  tagOf: (tag: string): string => `Tag ${tag}`,
+  changeTag: "Change to…",
+  changeTagTo: (tag: string): string => `Change ${tag} to`,
+  moveTagTo: (root: string): string => `Move to ${root}`,
+  renameEverywhere: "Rename everywhere…",
+  renameEverywhereHow: "In Settings, under Tags",
+  removeTagHere: "Remove",
+  tagChanged: (was: string, now: string): string => `Tag ${was} changed to ${now}`,
+  tagMoved: (tag: string, root: string): string => `Tag ${tag} moved to ${root}`,
+  /** A plain keyword, outside Who, What and Scene. */
+  keywords: "Keywords",
+  keywordOf: (keyword: string): string => `Keyword ${keyword}`,
+  fileUnder: (root: string): string => `File under ${root}`,
+  keywordFiled: (keyword: string, root: string): string => `Keyword ${keyword} filed under ${root}`,
   noPlace: "No place",
   noTime: "No time",
   fromFile: "From the file",
-  fromGps: "From GPS in the file",
   setByYou: "Set by you",
   gearHow: "From the file, matched to Toolkit",
   cover: "Cover",
@@ -132,14 +166,12 @@ export const WORKSPACE_WORDS = {
   close: "Close",
 
   offWhy: {
-    skip: "Left off by you. Tick to put it back",
-    rule: "Left out by the Include rule. Tick to take it anyway",
-    folder: "Its folder is left out in Folders",
+    unticked: "Not ticked",
+    unread: "This file can't be read",
     kind: "A kind of file this page doesn't take",
-    leaving: "Leaves the site at Publish",
-    site: "On the site only: attach its folder to leave it off",
+    leaving: "Unticked: leaves the site at Publish",
+    site: "On the site only: attach its folder to untick it",
   },
-  needTown: "The site names a place by its town or country: this point needs one",
   need: { time: "a time", zone: "a zone", place: "a place", words: "words" },
   needsWords: (needs: readonly string[]): string =>
     `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1) as string}` : needs[0]}`,
@@ -165,14 +197,68 @@ export const WORKSPACE_WORDS = {
   tagAdded: (tag: string): string => `Tag ${tag} added`,
   tagRemoved: (tag: string): string => `Tag ${tag} removed`,
   ticked: (count: number): string => `${n(count, "picture")} ticked`,
-  unticked: (count: number): string => `${n(count, "picture")} left off`,
+  unticked: (count: number): string => `${n(count, "picture")} unticked`,
 
+  noneTicked: "Nothing is ticked yet. Choose ticks what goes on the site.",
+  notShown: (count: number): string => `${n(count, "file")} not shown`,
+  pictureOpen: "The picture open",
+  wordsPlaceholder: "What's in the picture",
+  placeOf: (name: string): string => `Place of ${name}`,
+  changePlace: (name: string, now: string): string => `Change the place of ${name}: ${now}`,
+  addPlace: (name: string): string => `Add a place to ${name}`,
+  timeOf: (name: string): string => `Time of ${name}`,
+  changeTime: (name: string, now: string): string => `Change the time of ${name}: ${now}`,
+  addTime: (name: string): string => `Add a time to ${name}`,
+  editKind: (h: {
+    readonly edit: {
+      readonly set?: Readonly<Record<string, string>>;
+      readonly clear?: readonly string[];
+      readonly add?: readonly string[];
+      readonly remove?: readonly string[];
+    };
+  }): string => {
+    const facts = [...Object.keys(h.edit.set ?? {}), ...(h.edit.clear ?? [])];
+    if (h.edit.add?.length || h.edit.remove?.length) return "Tags";
+    if (facts.some((f) => f === "alt" || f === "caption")) return "Words";
+    if (facts.some((f) => f === "taken" || f === "zone")) return "Times";
+    if (facts.length) return "Places";
+    return "Other edits";
+  },
+  checkHead: "Check",
+  checkWhat: "What goes up",
+  checkHow:
+    "Nothing is edited here. A blocked picture opens Fill in on that picture. Publish is in the panel's foot.",
+  picturesN: (count: number): string => n(count, "picture"),
+  blockedCount: (count: number): string => `${n(count, "picture")}, off the site until filled in`,
+  fillIn: "Fill in",
+  fillInOn: (name: string): string => `Fill in ${name}`,
+  fillInAll: (count: number): string => `Fill in all ${count.toLocaleString("en-US")}`,
+  leavesSite: "Leaves the site",
+  pageAndFiles: "Page and files",
+  editsN: (count: number): string => n(count, "edit"),
+  chooseList: "Pictures to choose from",
+  fillList: "Ticked pictures to fill in",
+  selectShown: "Select all shown",
+  pictureMenu: (name: string): string => `${name}: more`,
+  openPicture: "Open",
+  closePicture: (name: string): string => `Close ${name}`,
+  fieldOn: (fact: string, files: number): string => `${fact} set on ${n(files, "file")}`,
+  missing: "File missing",
+  missingHow: "Ticked, but its file is gone from its folder. It stays ticked until you untick it.",
+  unreadable: "Can't be read",
+  unreadableHow: "This file can't be read, so it can't go on the site.",
+  tooSmall: "Too small",
+  tooSmallHow: "Smaller than the site's smallest web copy: it would show blurred.",
+  releaseFor: (people: readonly string[]): string =>
+    `Names ${people.join(", ")}: check you have a release before a public page shows them`,
+  starsN: (count: number): string => n(count, "star"),
+  tickGroup: (title: string): string => `Tick ${title}`,
+  untickGroup: (title: string): string => `Untick ${title}`,
+  groupTicked: (count: number, on: number): string => `${n(count, "picture")} · ${on} ticked`,
   publishHead: "Publish",
   goesUp: "Goes up",
   newN: (count: number): string => `${count} new`,
   changedN: (count: number): string => `${count} changed`,
-  offN: (count: number): string => `${count} taken off`,
-  blockedN: (count: number): string => `${count} blocked`,
   originals: "Originals",
   originalsN: (edits: number, files: number): string =>
     `${n(edits, "edit")} to write into ${n(files, "file")}`,

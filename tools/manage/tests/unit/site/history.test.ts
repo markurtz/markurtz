@@ -7,13 +7,20 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { historyOf, saveLog } from "../../../src/site/history.ts";
+import { activityOf, historyOf, saveLog } from "../../../src/site/history.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
 
 const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
 
 /** A time on 23 December 2026, ten minutes apart for each step. */
 const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));
+
+const runOf = (command: string, counts?: Record<string, number>) => ({
+  at: "2026-12-20T00:00:00Z",
+  command,
+  ...(counts ? { counts } : {}),
+});
+const recordOf = (runs: unknown[]) => JSON.stringify({ runs });
 
 describe("a page's History", { tags: ["smoke"] }, () => {
   test("a save logged by its keys, as an older Site manager wrote it, reads in the forms' words", () => {
@@ -120,7 +127,7 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect(found.map((h) => [h.kind, h.what])).toEqual([
       ["save", "Title"],
       ["commit", "start"],
-      ["sync", "media sync about"],
+      ["sync", "Nothing changed"],
     ]);
     expect(found[1]).toMatchObject({
       who: "Mark Kurtz",
@@ -133,5 +140,41 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect(await historyOf(ctx, saves, "nowhere")).toEqual([]);
     const lost = { ...ctx, run: async () => ({ code: 128, out: "", err: "fatal" }) };
     expect(await historyOf(lost, saves, "studio")).toEqual([]);
+  });
+
+  test("Activity says each run, page made, link made and take back in words, never as commands", () => {
+    const repo = scratchRepo({
+      "a/media.yaml": recordOf([
+        runOf("media sync paper --to a --yes", { new: 3, "details changed": 1, same: 9 }),
+        runOf("media catalog new paper a --from paper --yes"),
+        runOf("media app: remove", { removed: 2 }),
+        runOf("media catalog set --title A"),
+        runOf("written by hand"),
+      ]),
+      "studio/clients/lee/media.yaml": recordOf([runOf("media app: sync", { new: 12 })]),
+    });
+    const saves = saveLog(log());
+    saves.made("lab/new", "New", new Date("2026-12-21T00:00:00Z"));
+    saves.linked("studio/clients/lee", "Lee", new Date("2026-12-22T00:00:00Z"));
+    saves.tookBack(
+      ["a"],
+      "Take back: content: update A",
+      "https://x/pull/4",
+      new Date("2026-12-23T00:00:00Z"),
+    );
+    const seen = activityOf(repo.content, saves, ["a", "studio/clients/lee"]);
+    expect(seen.map((h) => [h.kind, h.what, h.folder])).toEqual([
+      ["took back", "Take back: content: update A", undefined],
+      ["linked", "Lee", "studio/clients/lee"],
+      ["made", "New", "lab/new"],
+      ["sync", "3 new, 1 details changed", "a"],
+      ["sync", "Record made", "a"],
+      ["sync", "Pictures removed · 2 removed", "a"],
+      ["sync", "Details set", "a"],
+      ["sync", "Written by hand", "a"],
+      ["sent", "12 new", "studio/clients/lee"],
+    ]);
+    expect(saves.of("lab/new").map((h) => h.kind)).toEqual(["made"]);
+    expect(saves.of("a").map((h) => h.kind)).toEqual(["took back"]);
   });
 });

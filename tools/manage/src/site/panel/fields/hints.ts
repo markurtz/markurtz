@@ -28,6 +28,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     date: { label: "Date" },
     until: { label: "Until", help: "When it ended, for a span. Leave it empty for one date." },
     tags: { label: "Tags" },
+    priority: { label: "Priority" },
     org: { label: "Organization" },
     venue: { label: "Venue" },
     yt: { label: "YouTube video", help: "The video's id, such as npcT5VO6YOA." },

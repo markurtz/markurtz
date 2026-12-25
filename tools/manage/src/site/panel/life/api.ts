@@ -8,12 +8,21 @@
  * @module
  */
 
-import type { DeletePlan, Life, Made, Making, NewForm, RenamePlan } from "../../life.ts";
+import type {
+  DeletePlan,
+  FromFolder,
+  Life,
+  Made,
+  Making,
+  NewForm,
+  RenamePlan,
+} from "../../life.ts";
 import { SITE_API } from "../api.ts";
 
 export type {
   Choices,
   DeletePlan,
+  FromFolder,
   Life,
   Made,
   NewForm,
@@ -68,6 +77,10 @@ export const readNewForm = (kind: string): Promise<Answer<NewForm>> =>
   ask(`/new${query({ kind })}`);
 
 export const makeEntry = (making: Making): Promise<Answer<Made>> => post("/new", making);
+
+/** What a new album's folder says: its pictures, dates, cameras and place. */
+export const readFromFolder = (path: string): Promise<Answer<FromFolder>> =>
+  post("/new/folder", { path });
 
 export const copyEntry = (address: string, title: string): Promise<Answer<Made>> =>
   post("/duplicate", { address, title });

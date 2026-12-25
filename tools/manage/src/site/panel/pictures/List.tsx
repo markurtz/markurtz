@@ -2,212 +2,242 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The List view: every picture filled in as you scroll. At the Panel width each picture is one
- * compact row (tick, picture, name and state, time, words, place and two tags); wider, a table
- * with a column for each field, typed into directly; at Full every column, with the picture open
- * in the drawer beside it. At Wide a picture opens in place, under its line.
+ * Fill in's List: the ticked pictures, filled in as you scroll. At the Panel width each picture is
+ * one compact row (picture, name and marks, its menu, time, words, place and tags); wider, a table
+ * with a column for each field, each typed into or opened in place: Wide has Picture, Words,
+ * Place, Time and Tags; Full adds What, Scene, Who and Gear as columns, with the picture open in
+ * the drawer beside the table. At Wide a picture opens in place, under its line.
+ *
+ * There is no tick here: Untick is in each picture's menu. A row is selected by a click on it, and
+ * is one stop for Tab, with the arrows inside. Only the pages near the screen are drawn.
  *
  * @module
  */
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import { useDock } from "../kit/dock.ts";
-import { Tip } from "../kit/parts.tsx";
+import { Menu } from "../kit/parts.tsx";
 import { GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
+import type { Editors } from "./editors.tsx";
 import { nameOf } from "./model.ts";
 import {
   type BulkTool,
+  type Calls,
   GroupHead,
   type Item,
   Name,
-  PictureTick,
+  rowPick,
+  SelectShown,
   Thumbnail,
-  toggled,
   type ViewProps,
 } from "./parts.tsx";
-import { cameraOf, wordsOf } from "./shape.ts";
+import { useRowKeys } from "./select.ts";
+import { cameraOf, type Guesses, wordsOf } from "./shape.ts";
+import { Page, pagesOf } from "./window.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** The tools a group's head offers. */
 export const GROUP_TOOLS: readonly BulkTool[] = ["shift", "place", "tags"];
 
-/** The pictures in the order the view shows them, for a Shift-click's run. */
-const orderOf = (props: ViewProps): string[] =>
-  props.groups.flatMap((g) => g.items.map((x) => x.picture.id));
-
-/** A picture's compact row, at the Panel width. */
-const Row = ({
-  item,
-  props,
-  onSelect,
-}: {
+/** What a row is given besides its picture: drawn again only when one of these changes. */
+interface RowProps {
   readonly item: Item;
-  readonly props: ViewProps;
-  readonly onSelect: (range: boolean) => void;
-}) => {
+  readonly selected: boolean;
+  readonly open: boolean;
+  readonly guess: ReturnType<Guesses["get"]>;
+  readonly calls: Calls;
+  readonly editors: Editors;
+  readonly wantsAlt: boolean;
+  readonly dated: boolean;
+}
+
+/** A picture's menu in Fill in: open it, or take it off the site. */
+const RowMenu = ({ item, calls }: { readonly item: Item; readonly calls: Calls }) => {
+  const id = item.picture.id;
+  return (
+    <Menu
+      label={W.pictureMenu(nameOf(item.picture))}
+      items={[
+        { label: W.openPicture, icon: "image", onPick: () => calls.onOpen(id) },
+        ...(item.state.canTick
+          ? [{ label: W.untick, icon: "off" as const, onPick: () => calls.onTick([id], false) }]
+          : []),
+      ]}
+    />
+  );
+};
+
+/** Words, kept for Publish as an edit of the picture's files. */
+const Words = ({ item, calls }: { readonly item: Item; readonly calls: Calls }) => {
   const p = item.picture;
   const name = nameOf(p);
-  const g = props.guesses.get(p.id);
+  return (
+    <WordsBox
+      name={name}
+      value={wordsOf(p)}
+      needed={item.state.needs.includes("words")}
+      onSave={(v) =>
+        calls.onEdit([p.id])(
+          W.wordsSet(name),
+          v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] },
+        )
+      }
+    />
+  );
+};
+
+/** A picture's compact row, at the Panel width. */
+const Row = memo(({ item, selected, open, guess, calls, editors, wantsAlt }: RowProps) => {
+  const p = item.picture;
   const needs = item.state.needs;
-  const selected = props.selected.has(p.id);
   return (
     <li
       className="pw-row"
+      data-row=""
+      aria-label={nameOf(p)}
       data-selected={selected || undefined}
-      data-off={item.state.on ? undefined : true}
-      data-open={props.open === p.id || undefined}
+      data-open={open || undefined}
+      {...rowPick(p.id, calls)}
     >
-      <PictureTick item={item} ticks={props.ticks} onTick={(on) => props.onTick([p.id], on)} />
-      <Thumbnail
-        picture={p}
-        className="sm"
-        selected={selected}
-        onSelect={onSelect}
-        onOpen={() => props.onOpen(p.id)}
-      />
+      <Thumbnail picture={p} className="sm" selected={selected} onOpen={() => calls.onOpen(p.id)} />
       <div className="pw-row-body">
-        <p className="pw-row-top">
+        <div className="pw-row-top">
           <Name item={item} />
           <span className="pw-bar-gap" />
           <TimeCell
             picture={p}
-            guess={g?.time}
+            guess={guess?.time}
             needed={needs.includes("time") || needs.includes("zone")}
             how="short"
-            onAccept={props.onAccept}
+            onAccept={calls.onAccept}
+            editor={(close) => editors.time(p.id, close)}
           />
-        </p>
-        {props.wantsAlt ? (
-          <WordsBox
-            name={name}
-            value={wordsOf(p)}
-            needed={needs.includes("words")}
-            onSave={(v) =>
-              props.onEdit([p.id])(
-                W.wordsSet(name),
-                v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] },
-              )
-            }
-          />
-        ) : null}
-        <p className="pw-row-more">
+          <RowMenu item={item} calls={calls} />
+        </div>
+        {wantsAlt ? <Words item={item} calls={calls} /> : null}
+        <div className="pw-row-more">
           <PlaceCell
             picture={p}
-            guess={g?.place}
+            guess={guess?.place}
             needed={needs.includes("place")}
             short
-            onAccept={props.onAccept}
+            onAccept={calls.onAccept}
+            editor={(close) => editors.place(p.id, close)}
           />
-          <TagsBox picture={p} name={name} limit={2} onEdit={props.onEdit([p.id])} />
-        </p>
+          <TagsBox picture={p} name={nameOf(p)} limit={2} onEdit={calls.onEdit([p.id])} />
+        </div>
       </div>
     </li>
   );
-};
+});
 
 /** A picture's line in the table, at Wide and Full. */
-const Line = ({
-  item,
-  props,
-  full,
-  onSelect,
-}: {
-  readonly item: Item;
-  readonly props: ViewProps;
-  readonly full: boolean;
-  readonly onSelect: (range: boolean) => void;
-}) => {
-  const p = item.picture;
-  const name = nameOf(p);
-  const g = props.guesses.get(p.id);
-  const needs = item.state.needs;
-  const selected = props.selected.has(p.id);
-  const edit = props.onEdit([p.id]);
-  return (
-    <tr
-      className="pw-line"
-      data-selected={selected || undefined}
-      data-off={item.state.on ? undefined : true}
-      data-open={props.open === p.id || undefined}
-    >
-      <td className="pw-c-tick">
-        <PictureTick item={item} ticks={props.ticks} onTick={(on) => props.onTick([p.id], on)} />
-      </td>
-      <td className="pw-c-thumb">
-        <Thumbnail
-          picture={p}
-          className="sm"
-          selected={selected}
-          onSelect={onSelect}
-          onOpen={() => props.onOpen(props.open === p.id ? undefined : p.id)}
-        />
-      </td>
-      <th scope="row" className="pw-c-name">
-        <Name item={item} small={cameraOf(p)} />
-      </th>
-      {props.wantsAlt ? (
-        <td className="pw-c-words">
-          <WordsBox
-            name={name}
-            value={wordsOf(p)}
-            needed={needs.includes("words")}
-            onSave={(v) =>
-              edit(W.wordsSet(name), v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] })
-            }
+const Line = memo(
+  ({
+    item,
+    selected,
+    open,
+    guess,
+    calls,
+    editors,
+    wantsAlt,
+    dated,
+    full,
+  }: RowProps & { readonly full: boolean }) => {
+    const p = item.picture;
+    const name = nameOf(p);
+    const needs = item.state.needs;
+    const edit = calls.onEdit([p.id]);
+    return (
+      <tr
+        className="pw-line"
+        data-row=""
+        aria-label={name}
+        data-selected={selected || undefined}
+        data-open={open || undefined}
+        {...rowPick(p.id, calls)}
+      >
+        <td className="pw-c-menu">
+          <RowMenu item={item} calls={calls} />
+        </td>
+        <th scope="row" className="pw-c-name">
+          <span className="pw-c-pic">
+            <Thumbnail
+              picture={p}
+              className="sm"
+              selected={selected}
+              onOpen={() => calls.onOpen(open ? undefined : p.id)}
+            />
+            <Name item={item} small={full ? undefined : cameraOf(p)} />
+          </span>
+        </th>
+        {wantsAlt ? (
+          <td className="pw-c-words">
+            <Words item={item} calls={calls} />
+          </td>
+        ) : null}
+        <td className="pw-c-place">
+          <PlaceCell
+            picture={p}
+            guess={guess?.place}
+            needed={needs.includes("place")}
+            onAccept={calls.onAccept}
+            editor={(close) => editors.place(p.id, close)}
           />
         </td>
-      ) : null}
-      <td className="pw-c-place">
-        <PlaceCell
-          picture={p}
-          guess={g?.place}
-          needed={needs.includes("place")}
-          short={!full}
-          onAccept={props.onAccept}
-        />
-      </td>
-      <td className="pw-c-time">
-        <TimeCell
-          picture={p}
-          guess={g?.time}
-          needed={needs.includes("time") || needs.includes("zone")}
-          how={props.dated ? "whole" : "zone"}
-          onAccept={props.onAccept}
-        />
-      </td>
-      {full ? (
-        <>
-          <td className="pw-c-tags">
-            <TagsBox picture={p} name={name} groups={["what"]} addTo="what" onEdit={edit} />
-          </td>
-          <td className="pw-c-tags">
-            <TagsBox picture={p} name={name} groups={["scene"]} addTo="scene" onEdit={edit} />
-          </td>
-          <td className="pw-c-tags">
-            <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={edit} />
-          </td>
-          <td className="pw-c-gear">
-            <GearCell picture={p} />
-          </td>
-        </>
-      ) : (
-        <td className="pw-c-tags">
-          <TagsBox picture={p} name={name} limit={3} onEdit={edit} />
+        <td className="pw-c-time">
+          <TimeCell
+            picture={p}
+            guess={guess?.time}
+            needed={needs.includes("time") || needs.includes("zone")}
+            how={dated ? "whole" : "zone"}
+            onAccept={calls.onAccept}
+            editor={(close) => editors.time(p.id, close)}
+          />
         </td>
-      )}
-    </tr>
-  );
-};
+        {full ? (
+          <>
+            <td className="pw-c-tags">
+              <TagsBox picture={p} name={name} groups={["what"]} keywords onEdit={edit} />
+            </td>
+            <td className="pw-c-tags">
+              <TagsBox picture={p} name={name} groups={["scene"]} onEdit={edit} />
+            </td>
+            <td className="pw-c-tags">
+              <TagsBox picture={p} name={name} groups={["who"]} onEdit={edit} />
+            </td>
+            <td className="pw-c-gear">
+              <GearCell picture={p} />
+            </td>
+          </>
+        ) : (
+          <td className="pw-c-tags">
+            <TagsBox picture={p} name={name} limit={3} onEdit={edit} />
+          </td>
+        )}
+      </tr>
+    );
+  },
+);
 
-/** The table's head row. */
-const Head = ({ full, wantsAlt }: { readonly full: boolean; readonly wantsAlt: boolean }) => (
+/** The table's head row: Select all shown, then a heading for each column. */
+const Head = ({
+  full,
+  wantsAlt,
+  props,
+}: {
+  readonly full: boolean;
+  readonly wantsAlt: boolean;
+  readonly props: ViewProps;
+}) => (
   <thead>
     <tr>
-      <th scope="col" className="pw-c-tick">
-        <Tip icon="check" text={W.goesOn} />
-      </th>
-      <th scope="col" className="pw-c-thumb">
-        <span className="vh">{W.picture}</span>
+      <th scope="col" className="pw-c-menu">
+        <SelectShown
+          groups={props.groups}
+          selected={props.selected}
+          onSelectAll={props.calls.onSelectAll}
+        />
       </th>
       <th scope="col" className="pw-c-name">
         {W.picture}
@@ -215,7 +245,6 @@ const Head = ({ full, wantsAlt }: { readonly full: boolean; readonly wantsAlt: b
       {wantsAlt ? (
         <th scope="col" className="pw-c-words">
           {W.words}
-          <Tip text={W.wordsHow} />
         </th>
       ) : null}
       <th scope="col" className="pw-c-place">
@@ -248,12 +277,11 @@ const Head = ({ full, wantsAlt }: { readonly full: boolean; readonly wantsAlt: b
   </thead>
 );
 
-/** The List view, for the panel's width. */
 /** The width a table needs for a column per tag group and Gear, in px. */
 const ROOMY = 1100;
 
 /** The width below which a table cuts its names short: rows instead, as at the Panel width. */
-const TIGHT = 800;
+const TIGHT = 760;
 
 /** A box's width as it changes, once it is drawn; none known before (or without the observer). */
 const useWidth = (box: HTMLElement | null): number => {
@@ -269,77 +297,123 @@ const useWidth = (box: HTMLElement | null): number => {
   return width;
 };
 
-export const List = (props: ViewProps) => {
+/** A row's height, guessed before it is drawn, in px. */
+const ROW_GUESS = 112;
+const LINE_GUESS = 72;
+
+/** Fill in's List. */
+export const List = (props: ViewProps & { readonly editors: Editors }) => {
   const dock = useDock();
-  const last = useRef<string>(undefined);
-  const order = orderOf(props);
-  const select = (id: string) => (range: boolean) => {
-    props.onSelect(toggled(props.selected, id, order, range, last.current));
-    last.current = id;
-  };
-  // Every column at Full, given the room; with the drawer open beside them, its fields stand in
-  // for the tags.
-  // Rows where a table would be too tight, as at the Panel width.
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const keys = useRef<HTMLDivElement>(null);
+  useRowKeys(keys);
   const width = useWidth(box);
+  // Every column at Full; the drawer, when a picture is open beside the table, stands in for them.
   const full = dock === "full" && !props.drawer && width >= ROOMY;
+  const rowProps = (x: Item): RowProps => ({
+    item: x,
+    selected: props.selected.has(x.picture.id),
+    open: props.open === x.picture.id,
+    guess: props.guesses.get(x.picture.id),
+    calls: props.calls,
+    editors: props.editors,
+    wantsAlt: props.wantsAlt,
+    dated: props.dated,
+  });
+  const ref = (el: HTMLDivElement | null): void => {
+    setBox(el);
+    keys.current = el;
+  };
   if (dock === "panel" || width < TIGHT)
     return (
-      <div ref={setBox} className="pw-list" data-dock={dock}>
+      <section ref={ref} className="pw-list" data-dock={dock} aria-label={W.fillList}>
+        <div className="pw-list-head">
+          <SelectShown
+            groups={props.groups}
+            selected={props.selected}
+            onSelectAll={props.calls.onSelectAll}
+          />
+          <span>{W.selectShown}</span>
+        </div>
         {props.groups.map((g) => (
           <section key={g.key} className="pw-group" aria-label={g.title}>
             <GroupHead
               group={g}
               selected={props.selected}
-              onSelect={props.onSelect}
-              onTool={props.onGroupTool}
+              calls={props.calls}
               tools={GROUP_TOOLS}
             />
-            <ul className="pw-rows">
-              {g.items.map((x) => (
-                <Fragment key={x.picture.id}>
-                  <Row item={x} props={props} onSelect={select(x.picture.id)} />
-                  {/* At Wide, a picture opens in place under its row. */}
-                  {dock === "wide" && props.open === x.picture.id ? (
-                    <li className="pw-inline">{props.one(x.picture.id)}</li>
-                  ) : null}
-                </Fragment>
-              ))}
-            </ul>
+            {pagesOf(g.items).map((page, i) => (
+              <Page
+                // oxlint-disable-next-line react/no-array-index-key -- a page is its place in the group
+                key={i}
+                as="ul"
+                className="pw-rows"
+                guess={page.length * ROW_GUESS}
+                keep={page.some((x) => x.picture.id === props.open || x.picture.id === props.back)}
+              >
+                {() =>
+                  page.map((x) => (
+                    <Fragment key={x.picture.id}>
+                      <Row {...rowProps(x)} />
+                      {/* At Wide, a picture opens in place under its row. */}
+                      {dock === "wide" && props.open === x.picture.id ? (
+                        <li className="pw-inline">{props.one(x.picture.id)}</li>
+                      ) : null}
+                    </Fragment>
+                  ))
+                }
+              </Page>
+            ))}
           </section>
         ))}
-      </div>
+      </section>
     );
-  const columns = (props.wantsAlt ? 7 : 6) + (full ? 3 : 0);
+  const columns = (props.wantsAlt ? 6 : 5) + (full ? 3 : 0);
   return (
-    <div ref={setBox} className="pw-list" data-dock={dock}>
+    <div ref={ref} className="pw-list" data-dock={dock}>
       <table className={full ? "pw-table full" : "pw-table"}>
-        <Head full={full} wantsAlt={props.wantsAlt} />
-        {props.groups.map((g) => (
-          <tbody key={g.key} aria-label={g.title}>
-            <tr className="pw-group-row">
-              <td colSpan={columns}>
-                <GroupHead
-                  group={g}
-                  selected={props.selected}
-                  onSelect={props.onSelect}
-                  onTool={props.onGroupTool}
-                  tools={GROUP_TOOLS}
-                />
-              </td>
-            </tr>
-            {g.items.map((x) => (
-              <Fragment key={x.picture.id}>
-                <Line item={x} props={props} full={full} onSelect={select(x.picture.id)} />
-                {dock === "wide" && props.open === x.picture.id ? (
-                  <tr className="pw-inline">
-                    <td colSpan={columns}>{props.one(x.picture.id)}</td>
-                  </tr>
-                ) : null}
-              </Fragment>
-            ))}
-          </tbody>
-        ))}
+        <caption className="vh">{W.fillList}</caption>
+        <Head full={full} wantsAlt={props.wantsAlt} props={props} />
+        {props.groups.map((g) =>
+          pagesOf(g.items).map((page, i) => (
+            <Page
+              // oxlint-disable-next-line react/no-array-index-key -- a page is its place in the group
+              key={`${g.key}:${i}`}
+              as="tbody"
+              guess={page.length * LINE_GUESS}
+              keep={page.some((x) => x.picture.id === props.open || x.picture.id === props.back)}
+              columns={columns}
+            >
+              {() => (
+                <>
+                  {i === 0 ? (
+                    <tr className="pw-group-row">
+                      <td colSpan={columns}>
+                        <GroupHead
+                          group={g}
+                          selected={props.selected}
+                          calls={props.calls}
+                          tools={GROUP_TOOLS}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                  {page.map((x) => (
+                    <Fragment key={x.picture.id}>
+                      <Line {...rowProps(x)} full={full} />
+                      {dock === "wide" && props.open === x.picture.id ? (
+                        <tr className="pw-inline">
+                          <td colSpan={columns}>{props.one(x.picture.id)}</td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  ))}
+                </>
+              )}
+            </Page>
+          )),
+        )}
       </table>
     </div>
   );

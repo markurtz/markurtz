@@ -11,7 +11,8 @@
  */
 
 import { ruleMatches, type ComposeItem } from "@markurtz/content/compose";
-import type { Rule, Section } from "@markurtz/content/schema";
+import { addAt } from "@markurtz/content/rows";
+import { FINGERPRINT, type Rule, type Section } from "@markurtz/content/schema";
 import { readPage } from "@markurtz/content/short";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
 import { publicPaths, tagLeaf } from "@markurtz/media-contract/tags";
@@ -19,8 +20,8 @@ import type { Picture } from "../../../app/albums/types.ts";
 import type { IconName } from "../kit/icons.tsx";
 import { GALLERY } from "../../clients/kind.ts";
 import type { PageView } from "../api.ts";
-import { albumOf } from "../pictures/model.ts";
-import { kindOfPage } from "./PageRows.tsx";
+import { albumOf, isOff } from "../pictures/model.ts";
+import { bodyOf, kindOfPage } from "./PageRows.tsx";
 import { SECTIONS } from "./words.ts";
 
 /** A picture's name in its page's document: its number on the site, or a client photo's id. */
@@ -32,15 +33,40 @@ export const refOf = (p: Picture): number | string | undefined => {
   return PHOTO_ID.test(entry) ? entry : undefined;
 };
 
-/** A picture as compose() reads it: its time, town, tags and kind, from its facts. */
+/** Whether a page may name a picture not sent yet, by its fingerprint: an album's, a project's. */
+export const picksUnsent = (page: PageView): boolean =>
+  page.kind === "album" || page.kind === "project";
+
+/**
+ * A picture's name in a pick, a section's by hand or a cover: its number on the site, or a client
+ * photo's id; else, where the page takes one, its fingerprint, which the send that gives it a
+ * number rewrites to that number.
+ *
+ * @param unsent Whether the page takes a fingerprint (see {@link picksUnsent}).
+ */
+export const pickOf = (p: Picture, unsent: boolean): number | string | undefined =>
+  refOf(p) ??
+  (unsent && p.fingerprint !== undefined && FINGERPRINT.test(p.fingerprint)
+    ? p.fingerprint
+    : undefined);
+
+/**
+ * A picture's facts as they will be: its files' (or the cloud's), then the edits held; its facts
+ * as the file says them for a picture drawn before the album's read gave it a view.
+ */
+export const viewOf = (p: Picture): Picture["facts"] =>
+  (p.view as Picture["facts"] | undefined) ?? p.facts;
+
+/** A picture as compose() reads it: its time, place, tags and kind, from its facts as they will be. */
 export const itemOf = (p: Picture): ComposeItem => {
-  const f = p.facts;
+  const f = viewOf(p);
   const taken = f.taken && `${f.taken.slice(0, 19).replace(" ", "T")}${f.zone ?? ""}`;
   const who = publicPaths(f.who);
   const what = publicPaths(f.what);
   const scene = publicPaths(f.scene);
   return {
-    id: refOf(p) ?? p.id,
+    // One not sent yet goes by its fingerprint, as a pick of it is written.
+    id: pickOf(p, true) ?? p.id,
     kind: p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video" ? "film" : "photo",
     ...(taken && { taken }),
     ...((f.town ?? f.state ?? f.country) !== undefined && {
@@ -65,15 +91,19 @@ export const sectionsOf = (page: PageView): readonly (Section & { readonly n: nu
 export const albumOfPage = (page: PageView): string =>
   page.kind === GALLERY ? page.address : albumOf(page.folder);
 
-/** Whether a page's body holds its pictures: a kind with pictures of its own. */
-export const hasPictures = (page: PageView): boolean => kindOfPage(page)?.media === true;
+/**
+ * Whether a page's body holds its pictures: a kind with pictures of its own, Home aside. Home's
+ * pictures are its portrait and page art, so its sections hold words and cards, never pictures.
+ */
+export const hasPictures = (page: PageView): boolean =>
+  page.kind !== "home" && kindOfPage(page)?.media === true;
 
 /**
- * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next
- * Publish. Files in the attached folders that are neither don't count.
+ * Whether a picture goes on the page: ticked, whether it is on the site already, goes up at the
+ * next Publish or is held back for a gap. Files in the attached folders that aren't ticked, and
+ * pictures unticked and leaving the site, don't count.
  */
-export const onPage = (p: Picture): boolean =>
-  p.mark === "new" || (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving");
+export const onPage = (p: Picture): boolean => !isOff(p);
 
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";
@@ -189,4 +219,44 @@ export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
     chips.push({ key: "items", icon: "check", words, title: SECTIONS.pickedTitle });
   }
   return chips;
+};
+
+/** How Everything else splits into sections: one a day, or one a place. */
+export type SplitBy = "day" | "place";
+
+/** The day a picture was taken, or the most exact place it was taken in. */
+const splitKey = (by: SplitBy, p: Picture): string | undefined => {
+  const f = viewOf(p);
+  return by === "day" ? f.taken?.slice(0, 10) : (f.location ?? f.town ?? f.state ?? f.country);
+};
+
+/**
+ * The sections that split a page's Everything else, one for each day of its pictures (or place of
+ * those on the site), in the order they were taken, each titled with its day (or place) to rename later.
+ * A picture with no day (or place) stays in Everything else.
+ *
+ * @returns The rows to add, none when the pictures left hold fewer than two days (or places).
+ */
+export const splitRows = (rest: readonly Picture[], by: SplitBy): Record<string, unknown>[] => {
+  const keys = new Map<string, string>();
+  // A place the site's checks know only from its pictures on the site; a day needs none.
+  for (const p of rest
+    .filter((x) => by === "day" || refOf(x) !== undefined)
+    .toSorted((a, b) => (viewOf(a).taken ?? "").localeCompare(viewOf(b).taken ?? ""))) {
+    const key = splitKey(by, p);
+    if (key !== undefined && !keys.has(key)) keys.set(key, viewOf(p).taken ?? "");
+  }
+  if (keys.size < 2) return [];
+  return [...keys.keys()].map((key) =>
+    by === "day"
+      ? { section: shortWhen(key), from: key, to: key }
+      : { section: key, places: [key] },
+  );
+};
+
+/** Where new sections go on a page: after its last row, before any its kind keeps at the end. */
+export const endOf = (page: PageView): number => {
+  const kind = kindOfPage(page);
+  const body = bodyOf(page);
+  return kind ? addAt(kind, body) : body.length;
 };

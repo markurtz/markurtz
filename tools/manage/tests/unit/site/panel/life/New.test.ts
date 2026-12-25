@@ -7,6 +7,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { LONG_TITLE } from "../../../../../src/site/panel/Details.tsx";
+import { WORDS } from "../../../../../src/site/panel/words.ts";
 import type { NewForm } from "../../../../../src/site/panel/life/api.ts";
 import { newScreenFor } from "../../../../../src/site/panel/life/New.tsx";
 import { NEW_TITLE_KEY } from "../../../../../src/site/panel/life/parts.tsx";
@@ -108,8 +110,24 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     expect(screen.getByLabelText(LIFE.newSlug).getAttribute("aria-describedby")).toMatch(/-help$/);
   });
 
+  test("a title past what a card holds says so as it is typed, and is still taken", async () => {
+    const title = await open();
+    fireEvent.change(title, { target: { value: "A".repeat(LONG_TITLE) } });
+    expect(title.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.change(title, { target: { value: "A".repeat(LONG_TITLE + 14) } });
+    expect(screen.getByRole("status").textContent).toBe(WORDS.longTitle(LONG_TITLE + 14));
+    expect(title.getAttribute("aria-describedby")).toMatch(/-long$/);
+  });
+
   test("sends the title, the facts chosen and typed, and a slug when one is typed", async () => {
-    made = { body: { ok: true, address: "/x/", folder: "x", shows: "/lab/recipes/biscuits/" } };
+    made = {
+      body: {
+        ok: true,
+        address: "/lab/recipes/biscuits/",
+        folder: "lab/recipes/biscuits",
+        shows: "/lab/recipes/biscuits/",
+      },
+    };
     sessionStorage.setItem(NEW_TITLE_KEY, "Biscuits");
     const title = await open();
     fireEvent.change(title, { target: { value: "Buttermilk biscuits" } });
@@ -136,6 +154,40 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
       },
     ]);
     expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
+    // The panel opens the new page's Details there.
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "{}")).toEqual({
+      address: "/lab/recipes/biscuits/",
+      screen: { name: "row", row: "details" },
+    });
+  });
+
+  test("asks its date as its kind takes it, and opens a card-only entry's facts on its list", async () => {
+    form = { body: { ...FORM, asks: [], date: "month", starts: { date: "2026-12" } } };
+    made = { body: { ok: true, address: "/a/b/", folder: "a/b", shows: "/a/" } };
+    await open();
+    const date = screen.getByLabelText(LIFE.newDate) as HTMLInputElement;
+    expect([date.type, date.value]).toEqual(["month", "2026-12"]);
+    fireEvent.change(date, { target: { value: "2025-03" } });
+    fireEvent.change(screen.getByLabelText(LIFE.newTitle), { target: { value: "B" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/a/"]));
+    expect(sent).toEqual([{ kind: "recipe", title: "B", facts: { date: "2025-03" } }]);
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "{}")).toEqual({
+      address: "/a/",
+      screen: { name: "row", row: "entry:a/b" },
+    });
+  });
+
+  test("a year is typed, and a kind that takes any day starts with today's", async () => {
+    form = { body: { ...FORM, asks: [], date: "year", starts: { date: "2026" } } };
+    await open();
+    expect((screen.getByLabelText(LIFE.newDate) as HTMLInputElement).type).toBe("text");
+    cleanup();
+    form = { body: { ...FORM, asks: [], date: "day", starts: { date: 2026 } } };
+    await open();
+    expect((screen.getByLabelText(LIFE.newDate) as HTMLInputElement).value).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    );
   });
 
   test("each problem shows at its field; others, and a failed call, at the form's foot", async () => {
@@ -176,6 +228,153 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     // With no field to blame, the words at the foot take the focus.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
     expect(went).toEqual([]);
+  });
+});
+
+describe("an album from its folder", { tags: ["sanity"] }, () => {
+  const FOUND = {
+    found: {
+      title: "Patagonia",
+      files: 12,
+      videos: 2,
+      first: "2025-01-04 10:00:00",
+      last: "2025-01-06 18:00:00",
+      towns: [{ town: "Ushuaia", country: "Argentina" }],
+      cameras: ["Canon EOS R8"],
+      lenses: [],
+      tags: [],
+    },
+    title: "Patagonia",
+    facts: { date: "2025-01-04", until: "2025-01-06", camera: "Canon EOS R8" },
+  };
+  let local: unknown;
+  let picked: string[] | undefined;
+  let reads: { status?: number; body: unknown };
+  let saves: number;
+
+  beforeEach(() => {
+    local = { albums: {} };
+    saves = 200;
+    picked = ["/trips/patagonia"];
+    reads = { body: FOUND };
+    form = { body: { ...FORM, kind: "album", asks: [], folder: true, date: "day", starts: {} } };
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (url.endsWith("/pick-folders"))
+        return picked ? Response.json({ paths: picked }) : Response.json({}, { status: 500 });
+      if (url.endsWith("/site/new/folder")) {
+        sent.push(body);
+        return Response.json(reads.body, { status: reads.status ?? 200 });
+      }
+      if (url.endsWith("/local") && init?.method === "PUT") {
+        if (saves !== 200) return Response.json({ error: "refused" }, { status: saves });
+        local = (body as { local: unknown }).local;
+        return Response.json({});
+      }
+      if (url.endsWith("/local")) return Response.json({ local, stamp: "s" });
+      if (init?.method === "POST") {
+        sent.push(body);
+        return Response.json(made.body, { status: made.status ?? 200 });
+      }
+      return Response.json(form.body);
+    });
+  });
+
+  test("reads the folder, says what it found, and adds the folder once the album is made", async () => {
+    made = {
+      body: {
+        ok: true,
+        address: "/studio/albums/patagonia/",
+        folder: "studio/albums/patagonia",
+        shows: "/studio/albums/patagonia/",
+      },
+    };
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    expect(await screen.findByText(LIFE.foundIn(FOUND.found))).toBeTruthy();
+    expect(LIFE.foundIn(FOUND.found)).toMatch(
+      /^10 pictures and 2 videos · .+ to .+ · Canon EOS R8 · Ushuaia$/,
+    );
+    expect((screen.getByLabelText(LIFE.newTitle) as HTMLInputElement).value).toBe("Patagonia");
+    expect((screen.getByLabelText(LIFE.newDate) as HTMLInputElement).value).toBe("2025-01-04");
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
+    expect(sent).toEqual([
+      { path: "/trips/patagonia" },
+      { kind: "album", title: "Patagonia", facts: { ...FOUND.facts } },
+    ]);
+    expect(local).toEqual({
+      albums: { "studio/albums/patagonia": [{ path: "/trips/patagonia", skip: [] }] },
+    });
+    // It opens the album's Pictures, to choose what goes up.
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "{}")).toMatchObject({
+      screen: { name: "row", row: "pictures" },
+    });
+  });
+
+  test("a folder it has already is not added twice; one that can't be added is left to Pictures", async () => {
+    made = {
+      body: {
+        ok: true,
+        address: "/studio/albums/patagonia/",
+        folder: "studio/albums/patagonia",
+        shows: "/studio/albums/patagonia/",
+      },
+    };
+    const had = { albums: { "studio/albums/patagonia": [{ path: "/trips/patagonia", skip: [] }] } };
+    local = had;
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await screen.findByText(LIFE.foundIn(FOUND.found));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
+    expect(local).toEqual(had);
+    cleanup();
+    went.length = 0;
+    local = { albums: {} };
+    saves = 500;
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await screen.findByText(LIFE.foundIn(FOUND.found));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
+    expect(local).toEqual({ albums: {} });
+  });
+
+  test("a folder that can't be read says why; none chosen changes nothing", async () => {
+    await open();
+    picked = [];
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await new Promise((r) => setTimeout(r, 0));
+    // A picker that fails chooses nothing too.
+    picked = undefined;
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toEqual([]);
+    picked = ["/gone"];
+    reads = { status: 400, body: { error: "no folder at /gone" } };
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    expect(await screen.findByText("no folder at /gone")).toBeTruthy();
+    // Picked again, it says what the new one holds.
+    reads = {
+      body: {
+        ...FOUND,
+        found: { ...FOUND.found, files: 1, videos: 0, first: undefined, cameras: [], towns: [] },
+      },
+    };
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    expect(await screen.findByText("1 picture")).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.pickAgain })).toBeTruthy();
+    expect(
+      LIFE.foundIn({
+        ...FOUND.found,
+        files: 0,
+        videos: 0,
+        first: undefined,
+        cameras: [],
+        towns: [],
+      }),
+    ).toBe("No pictures found");
   });
 });
 

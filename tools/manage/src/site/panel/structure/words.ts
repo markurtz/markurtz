@@ -34,19 +34,26 @@ export const STRUCTURE = {
   removeRow: "Takes out this row.",
   removeGo: (rows: number): string => (rows === 1 ? "Remove it" : `Remove ${rows} rows`),
   cancel: "Cancel",
-  add: "Add a row",
+  add: "Add a section",
   addSection: "Section",
   addWords: "Section of words",
   addText: "Text",
   addNote: "Note",
   addCards: "Cards",
+  addMap: "Map",
   addCardsOf: (words: string): string => `Section of ${words}`,
   fixed: "Where this page needs it: it stays.",
   // The section screen.
   sectionTitle: "Title",
   sectionTitleHelp: "The heading, and its jump link.",
   sectionDay: "Its pictures from",
-  sectionNeedsPictures: "A section here takes its pictures by day: add pictures to the page first.",
+  sectionBy: "Takes pictures by",
+  byDay: "Day",
+  byPlace: "Place",
+  byTag: "Tag",
+  noneBy: "None of the page's pictures has one yet.",
+  sectionNeedsPictures:
+    "A section here takes its pictures by a day, place or tag: add pictures to the page first.",
   rowsUnder: (n: number): string =>
     n === 0 ? "Nothing under it yet." : n === 1 ? "1 row under it." : `${n} rows under it.`,
   // The words screen.
@@ -67,7 +74,7 @@ export const STRUCTURE = {
   cardWords: (title: string): string => `Words on ${title}'s card`,
   cardWordsHelp: "Left empty, the card shows the page's summary.",
   draft: "Draft",
-  draftHelp: "A draft: the built site leaves this card out.",
+  draftHelp: "A draft: the live site leaves this card out.",
   missing: "Not found",
   missingHelp: "No page has this address: the build fails until it is taken off.",
   addCard: "Add a card",
@@ -107,6 +114,10 @@ export const SECTIONS = {
   restHidden: "Hidden: these pictures are left off the page.",
   hide: "Hide on the page",
   show: "Show on the page",
+  blocked: (n: number): string => `${n} blocked`,
+  earlier: (n: number): string => `${n} taken earlier`,
+  splitDay: "Split by day",
+  splitPlace: "Split by place",
   // A rule's chips.
   when: "When",
   span: (from: string, to: string): string => `${from} – ${to}`,
@@ -162,6 +173,7 @@ export const SECTION_SCREEN = {
   pickOne: (name: string): string => `In this section: ${name}`,
   byRule: "Taken by the rule",
   notOnSite: "Picked once it is on the site",
+  unsent: "Not on the site yet",
   noPictures: "No pictures yet.",
   reading: "Reading the pictures…",
 } as const;
@@ -183,5 +195,38 @@ export const TOP = {
   noCovers: "No covers chosen: the page opens with its first picture.",
   coverOne: (name: string) => `Cover ${name}`,
   notOnSite: "A cover once it is on the site",
+  unsent: "Not on the site yet",
   reading: "Reading the pictures…",
 } as const;
+
+/** The suggestions' words: what an album's pictures would add outside its page. */
+export const SUGGEST = {
+  title: "Suggested",
+  why: "What these pictures would add outside this page. Nothing changes there until you add it.",
+  tags: "New tags",
+  gear: "New gear",
+  addList: "Add to the site's list",
+  addToolkit: "Add to Toolkit",
+  noHome: "Toolkit has no group for it yet: add it on Toolkit's page.",
+  goesTo: (to: string): string => `Toolkit › ${to}`,
+  onPictures: (n: number): string => (n === 1 ? "on 1 picture" : `on ${n} pictures`),
+  /** What an Add did, said once it is done: "Added What › Animals › Penguins to the site's list". */
+  added: (what: string, where: string): string => `Added ${what} to ${where}`,
+  siteList: "the site's list",
+} as const;
+
+/** A tag, a camera or a lens, by itself: "What › Animals › Penguins", "RF100-500mm". */
+export const offerName = (words: string): string => words.slice(words.indexOf(": ") + 2);
+
+/** The group names a tag reads with. */
+const GROUP_WORDS: Readonly<Record<string, string>> = { who: "Who", what: "What", scene: "Scene" };
+
+/** A tag to suggest, in words: "New tag: What › Animals › Penguins". */
+export const tagWords = (tag: string): string => {
+  const [group = "", ...path] = tag.split("|");
+  return `New tag: ${[GROUP_WORDS[group] ?? group, ...path].join(" › ")}`;
+};
+
+/** A camera or lens to suggest, in words: "New lens: RF100-500mm". */
+export const gearWords = (kind: "camera" | "lens", name: string): string =>
+  `${kind === "camera" ? "New camera" : "New lens"}: ${name}`;

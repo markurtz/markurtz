@@ -33,11 +33,13 @@ import {
 import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
-import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { SITE_NAME } from "@markurtz/content/site";
+import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
 import { fieldName, rowNames } from "./names.ts";
+import { gearSaid, type GearSaid, recordSaid, type Said, siteSaid } from "./said.ts";
 
 /** What live is: the site's main branch, as last fetched. */
 export const LIVE = "origin/main";
@@ -51,6 +53,11 @@ export interface FieldChange {
   readonly how: "added" | "changed" | "removed";
   /** For the body: how many of its rows were added, changed and removed. */
   readonly rows?: { readonly added: number; readonly changed: number; readonly removed: number };
+  /** The value as live has it and as it is here, when it reads in a few words. */
+  readonly was?: string;
+  readonly now?: string;
+  /** For the body: the gear its groups gained or lost, when that is all that changed. */
+  readonly gear?: readonly GearSaid[];
 }
 
 /** One file that differs from live. */
@@ -64,6 +71,8 @@ export interface FileChange {
   readonly fields?: readonly FieldChange[];
   /** Changed on main too since this checkout last met it: Publish waits for an update. */
   readonly clash?: true;
+  /** A media record's or the settings' changes, said as what they are rather than as a file. */
+  readonly said?: readonly Said[];
 }
 
 /** One page's changes, or the settings' (no folder). */
@@ -127,6 +136,36 @@ export const rowsDiffer = (
   return { added: come.length - changed, changed, removed: gone.length - changed };
 };
 
+/** How long a value said beside its field may be before it is cut. */
+const SHOWN_MAX = 60;
+
+/** A plain value as text: words, a number, or a yes or no. */
+const plainText = (x: unknown): string | undefined =>
+  typeof x === "string"
+    ? x
+    : typeof x === "number" || typeof x === "boolean"
+      ? String(x)
+      : undefined;
+
+/** A value in a few words, when it is text, a number, a yes or no, or a short list of them. */
+export const shortValue = (v: unknown): string | undefined => {
+  const one = plainText;
+  const said = Array.isArray(v)
+    ? v.every((x) => one(x) !== undefined)
+      ? v.map(one).join(", ")
+      : undefined
+    : one(v);
+  if (said === undefined || said === "") return undefined;
+  const flat = said.replace(/\s+/g, " ").trim();
+  return flat.length <= SHOWN_MAX ? flat : `${flat.slice(0, SHOWN_MAX - 1).trimEnd()}…`;
+};
+
+/** A field's values on both sides, as {@link FieldChange} carries them. */
+const valuesOf = (x: unknown, y: unknown): { was?: string; now?: string } => {
+  const [was, now] = [shortValue(x), shortValue(y)];
+  return { ...(was === undefined ? {} : { was }), ...(now === undefined ? {} : { now }) };
+};
+
 /** How a value moved from one side to the other. */
 const howMoved = (x: unknown, y: unknown): FieldChange["how"] =>
   x === undefined ? "added" : y === undefined ? "removed" : "changed";
@@ -151,6 +190,7 @@ export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldCh
             path: [key, fact],
             name: fieldName(kind, [key, fact]),
             how: howMoved(fa[fact], fb[fact]),
+            ...valuesOf(fa[fact], fb[fact]),
           });
     } else if (key === "body") {
       const [ra, rb] = [Array.isArray(a[key]) ? a[key] : [], Array.isArray(b[key]) ? b[key] : []];
@@ -163,7 +203,13 @@ export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldCh
         how: howMoved(a[key], b[key]),
         rows,
       });
-    } else out.push({ path: [key], name: fieldName(kind, [key]), how: howMoved(a[key], b[key]) });
+    } else
+      out.push({
+        path: [key],
+        name: fieldName(kind, [key]),
+        how: howMoved(a[key], b[key]),
+        ...valuesOf(a[key], b[key]),
+      });
   }
   return out;
 };
@@ -179,7 +225,7 @@ const readYaml = (text: string | undefined): unknown => {
 };
 
 /** A file as live has it, or undefined when live has none. */
-const liveText = async (ctx: ChangesContext, file: string): Promise<string | undefined> => {
+export const liveText = async (ctx: ChangesContext, file: string): Promise<string | undefined> => {
   const ran = await ctx.run("git", ["show", `${LIVE}:${posix.join(ctx.prefix, file)}`]);
   return ran.code === 0 ? ran.out : undefined;
 };
@@ -299,9 +345,21 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
       const doc = readYaml(text) ?? readYaml(was);
       const facts = isRecord(doc) && isRecord(doc["facts"]) ? doc["facts"] : {};
       const kind = kindAt(folder, facts)?.name;
-      const fields =
+      const differ =
         how === "changed" ? fieldsDiffer(readYaml(was), readYaml(text), kind) : undefined;
+      // Gear named or dropped, as Toolkit takes a lens a picture names, says which.
+      const gear = differ?.some((f) => f.path[0] === "body")
+        ? gearSaid(readYaml(was), readYaml(text))
+        : undefined;
+      const fields = gear
+        ? differ?.map((f) => (f.path[0] === "body" ? { ...f, gear } : f))
+        : differ;
       pages.set(folder, [...(pages.get(folder) ?? []), fields ? { ...change, fields } : change]);
+    } else if (posix.basename(file) === RECORD_NAME || file === SITE_NAME) {
+      // oxlint-disable-next-line no-await-in-loop -- one git show per changed record, in turn
+      const was = how === "added" ? undefined : await liveText(ctx, file);
+      const said = (file === SITE_NAME ? siteSaid : recordSaid)(readYaml(was), readYaml(text));
+      pages.set(folder, [...(pages.get(folder) ?? []), said.length ? { ...change, said } : change]);
     } else pages.set(folder, [...(pages.get(folder) ?? []), change]);
   }
   return [...pages]
@@ -484,4 +542,36 @@ export const putBack = (content: string, trash: string, name: string): readonly 
   }
   rmSync(bin, { recursive: true, force: true });
   return files;
+};
+
+/** A page with picture edits held for Publish: they go into its originals when it goes. */
+export interface HeldPage {
+  readonly folder: string;
+  readonly address: string;
+  readonly title: string;
+  /** How many edits it holds. */
+  readonly held: number;
+}
+
+/**
+ * The pages with edits held, from how many each album holds: Changes counts them on the page's
+ * card, and lists a page whose only change they are.
+ */
+export const heldPages = (
+  content: string,
+  counts: Readonly<Record<string, number>>,
+): HeldPage[] => {
+  if (Object.keys(counts).length === 0) return [];
+  return pageFolders(content).flatMap((folder) => {
+    const held = counts[pathOfFolder(folder)] ?? 0;
+    if (held === 0) return [];
+    const data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8")) as unknown;
+    const title =
+      typeof data === "object" &&
+      data !== null &&
+      typeof (data as { title?: unknown }).title === "string"
+        ? (data as { title: string }).title
+        : folder;
+    return [{ folder, address: shownAt(folder), title, held }];
+  });
 };

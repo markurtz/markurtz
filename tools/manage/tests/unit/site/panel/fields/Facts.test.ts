@@ -129,16 +129,17 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
       within(org).getByRole("option", { name: "Washington University in St. Louis" }),
     ).toBeTruthy();
     expect(within(org).getByRole("option", { name: "Personal" })).toBeTruthy();
-    expect(within(org).getByRole("option", { name: "burst" })).toBeTruthy();
+    // An org with no role of its own reads as its id, written as a word.
+    expect(within(org).getByRole("option", { name: "Burst" })).toBeTruthy();
   });
 
-  test("a role's names that can't be read leave its ids, and are asked for again", async () => {
+  test("a role's names that can't be read leave its ids as words, and are asked for again", async () => {
     forgetOrgWords();
     vi.mocked(entries.readEntries).mockClear().mockRejectedValueOnce(new Error("offline"));
     render(createElement(Facts, props()));
     const org = await screen.findByLabelText<HTMLSelectElement>("Organization");
     await waitFor(() => expect(entries.readEntries).toHaveBeenCalledTimes(1));
-    expect(within(org).getByRole("option", { name: "washu" })).toBeTruthy();
+    expect(within(org).getByRole("option", { name: "Washu" })).toBeTruthy();
     cleanup();
     render(createElement(Facts, props()));
     await waitFor(() =>
@@ -182,6 +183,11 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["date"], value: 2020 }]);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+    // A rule's message in zod's own words is said in the site's.
+    const at = screen.getByLabelText<HTMLInputElement>(/^Date/);
+    fireEvent.change(at, { target: { value: "" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(screen.getByRole("alert").textContent).not.toMatch(/Invalid input|expected/);
   });
 
   test("holds a needed field emptied, saying it is needed", async () => {
@@ -195,6 +201,27 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
       "Not saved: Venue is needed.",
     );
+  });
+
+  test("a new draft's fact to fill in shows empty, and a guess can be kept as it is", async () => {
+    const p = props({
+      ...TALK,
+      doc: { ...DOC, facts: { venue: "[confirm the venue]", org: "personal" } },
+      toFill: [{ path: ["facts", "venue"] }, { path: ["facts", "org"], guess: "personal" }],
+    });
+    render(createElement(Facts, p));
+    const venue = await screen.findByLabelText<HTMLInputElement>(/^Venue/);
+    // Never the mark's own words in the field: To fill in stands above it.
+    expect(venue.value).toBe("");
+    expect(
+      screen.getByText(
+        "1 fact to fill in · 1 guess to keep or change before this draft can go live",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("To fill in")).toBeTruthy();
+    expect(screen.getByText("A guess")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep the guess for Organization" }));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "org"], value: "personal" }]);
   });
 
   test("says why the settings can't be read, and when the page has no facts", async () => {

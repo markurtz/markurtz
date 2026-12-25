@@ -22,10 +22,24 @@ import { checkStop, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { localStorage, type Storage } from "../storage.ts";
 import { planSync, sendSync, UPLOADS } from "../sync/send.ts";
+import { readTicked, writeTicked } from "../sync/ticked.ts";
 import { typeOf } from "./media.ts";
 
 /** The copies waiting in a staging folder, by their keys on the host. */
 export const stagedIn = (dir: string): Promise<string[]> => localStorage(dir).list();
+
+/**
+ * The numbers of a page's pictures whose copies wait in a staging folder: they are in the page's
+ * record on this machine and go to the host at the next Publish.
+ */
+export const stagedNumbers = async (dir: string, page: string): Promise<number[]> =>
+  [
+    ...new Set(
+      (await stagedIn(dir))
+        .filter((key) => pageOfKey(key) === page)
+        .map((key) => Number(key.split("/").at(-2))),
+    ),
+  ].toSorted((a, b) => a - b);
 
 /** What an upload did: the copies sent, and those dropped because no record names them now. */
 export interface Uploaded {
@@ -44,6 +58,8 @@ const pageOfKey = (key: string): string => key.split("/").slice(0, -2).join("/")
  * dropped, so a run that stops loses nothing.
  *
  * @param records The records as they are now: a staged copy none of them names is dropped.
+ * @param only The pages whose copies go now, by their page paths (`studio/albums/a`): the copies
+ *   of every other page stay staged for a later Publish. Every page when left out.
  * @throws When a copy can't be sent: the run stops, and what wasn't sent stays staged.
  */
 export const uploadStaged = async (
@@ -51,11 +67,13 @@ export const uploadStaged = async (
   host: Storage,
   records: Parameters<typeof keysOf>[0] = allRecords(),
   job: Job = {},
+  only?: ReadonlySet<string>,
 ): Promise<Uploaded> => {
   const staged = localStorage(dir);
   const keys = await staged.list();
   const named = keysOf(records);
-  const send = keys.filter((k) => named.has(k));
+  const going = only ? keysOf(records.filter((r) => only.has(r.path))) : named;
+  const send = keys.filter((k) => going.has(k));
   const dropped = keys.filter((k) => !named.has(k));
   const lost = [...new Set(dropped.map(pageOfKey))].toSorted();
   if (job.dryRun) return { sent: send, dropped, lost };
@@ -97,12 +115,10 @@ export const stageFile = async (
 ): Promise<StagedFile> => {
   const path = pathOfFolder(folder);
   const name = basename(file);
-  // A file dropped on its place goes whatever its stars: it was picked by hand.
-  const plan = await planSync(
-    [file],
-    { to: path, select: "every file", allowGaps: true, added: true },
-    job,
-  );
+  // A file dropped on its place is ticked: it was picked by hand.
+  const { stamp } = readTicked(path);
+  writeTicked(path, { on: [{ name }] }, stamp);
+  const plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
   const [item] = plan.items;
   const step =
     item?.kind === "item" && !item.blocked ? item.steps.find((s) => s.name === name) : undefined;

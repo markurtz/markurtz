@@ -51,6 +51,17 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     expect(screen.getByLabelText("Title").hasAttribute("aria-describedby")).toBe(false);
   });
 
+  test("a title past what a card holds says so, in amber words, as it is typed", () => {
+    render(createElement(Details, props()));
+    const title = screen.getByLabelText<HTMLInputElement>("Title");
+    fireEvent.change(title, { target: { value: `${"Drake Passage ".repeat(6)}` } });
+    expect(screen.getByRole("status").textContent).toBe(WORDS.longTitle(83));
+    expect(title.getAttribute("aria-describedby")).toMatch(/-long$/);
+    fireEvent.change(title, { target: { value: "Drake" } });
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(title.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   test("write after a pause in typing, and keep the field while it waits", () => {
     const p = props();
     render(createElement(Details, p));

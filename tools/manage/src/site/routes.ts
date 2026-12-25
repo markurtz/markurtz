@@ -13,13 +13,17 @@
  * @module
  */
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
+import { readFolder } from "../catalog/new.ts";
 import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
@@ -31,6 +35,8 @@ import { catchUp } from "./catchup.ts";
 import {
   changesOf,
   deletePage,
+  heldPages,
+  liveText,
   type PageChanges,
   putBack,
   trashName,
@@ -54,13 +60,15 @@ import {
   duplicateEntry,
   duplicateRow,
   lifeOf,
+  albumFrom,
   newEntry,
   newForm,
   PlanChangedError,
   renameEntry,
   renamePlan,
 } from "./life.ts";
-import { needsOf } from "./needs.ts";
+import { needsOf, needsPages } from "./needs.ts";
+import { SAID_KEY, undoSaid } from "./said.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
 import { editNames } from "./names.ts";
 import { activityOf, historyOf, saveLog } from "./history.ts";
@@ -71,8 +79,12 @@ import {
   type PublishContext,
   type Published,
   standingOf,
+  takeBack,
+  takeBackPlan,
 } from "./publish.ts";
-import { stagedIn, stageFile } from "./stage.ts";
+import { stagedIn, stagedNumbers, stageFile } from "./stage.ts";
+import { dropTicked } from "../sync/ticked.ts";
+import { RECORD_NAME } from "@markurtz/media-contract/records";
 import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
@@ -91,6 +103,8 @@ export interface SiteContext {
   readonly saves: string;
   /** Draws a page in the site's dev server, to say whether the site still can. */
   readonly check?: Check;
+  /** How many picture edits each album holds for Publish; none held when left out. */
+  readonly held?: () => Readonly<Record<string, number>>;
 }
 
 /** An address on the site. */
@@ -137,6 +151,20 @@ const dropRefusal = (name: string, why: string): string =>
     : why.replaceAll(/\/\S*\/manage-drop-[^/]+\//gu, "");
 
 const stale = (error: unknown): error is StaleError => error instanceof StaleError;
+
+/**
+ * After a page's record is put back as live has it, its ticked list starts again from it: the
+ * pictures live has are ticked, so one unticked since stays on the page, and one ticked since,
+ * which the undo took off the page, isn't put up again by itself.
+ */
+const tickAsLive = (file: string): void => {
+  if (basename(file) !== RECORD_NAME) return;
+  try {
+    dropTicked(dirname(file).split(sep).join("/"));
+  } catch {
+    // Not an item's record (a file of that name elsewhere): it has no list.
+  }
+};
 
 export const siteApiOf = (ctx: SiteContext) => {
   const all = (): string[] => pageFolders(ctx.content);
@@ -186,7 +214,21 @@ export const siteApiOf = (ctx: SiteContext) => {
             facts: z.record(z.string(), z.unknown()).optional(),
           }),
         ),
-        (c) => c.json(newEntry(ctx.content, c.req.valid("json"))),
+        (c) => {
+          const asked = c.req.valid("json");
+          const made = newEntry(ctx.content, asked);
+          if (made.ok) saves.made(made.folder, asked.title);
+          return c.json(made);
+        },
+      )
+      .post(
+        "/new/folder",
+        checked("json", z.strictObject({ path: z.string().min(1) })),
+        async (c) => {
+          const { path } = c.req.valid("json");
+          if (!existsSync(path)) throw new InputError(`no folder at ${path}`);
+          return c.json(albumFrom(await readFolder(path)));
+        },
       )
       .post(
         "/duplicate",
@@ -200,7 +242,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         (c) => {
           const { address: at, title, slug } = c.req.valid("json");
-          return c.json(duplicateEntry(ctx.content, at, title, slug));
+          const made = duplicateEntry(ctx.content, at, title, slug);
+          if (made.ok) saves.made(made.folder, title);
+          return c.json(made);
         },
       )
       .get(
@@ -315,25 +359,27 @@ export const siteApiOf = (ctx: SiteContext) => {
       )
       // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
       // media, its number and what it lacks given back for the page's facts to name it by.
+      // The file is the request's body, written to disk as it arrives: a film runs to gigabytes.
       .post("/stage", async (c) => {
         refuseInDev("staging a picture");
-        const form = await c.req.parseBody().catch(() => {
-          throw new InputError("a picture to stage comes as a form, with the page's address");
-        });
-        const { address, file } = form;
-        if (typeof address !== "string" || !(file instanceof File) || !file.name)
-          throw new InputError("a picture to stage needs the page's address and its file");
+        const address = c.req.query("address");
+        const name = basename(c.req.query("name") ?? "");
+        const body = c.req.raw.body;
+        if (!address || !name || name === "." || name === ".." || !body)
+          throw new InputError(
+            "a picture to stage needs the page's address, its name and its file",
+          );
         const page = readPage(ctx.content, address);
         if (page.file === undefined) throw new InputError(`${address} has no page.yaml`);
         const dir = mkdtempSync(join(tmpdir(), "manage-drop-"));
         try {
-          const at = join(dir, basename(file.name));
-          writeFileSync(at, new Uint8Array(await file.arrayBuffer()));
+          const at = join(dir, name);
+          await pipeline(Readable.fromWeb(body as NodeStream), createWriteStream(at));
           return c.json(await stageFile(folderOfDoc(page.file), at));
         } catch (error) {
           // Said of the file the person dropped, not of the copy here or the tools that read it.
           if (!(error instanceof InputError)) throw error;
-          throw new InputError(dropRefusal(file.name, error.message));
+          throw new InputError(dropRefusal(name, error.message));
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
@@ -396,9 +442,17 @@ export const siteApiOf = (ctx: SiteContext) => {
           }
         },
       )
+      // A page's pictures whose web copies wait here for Publish, by their numbers.
+      .get("/staged", async (c) =>
+        c.json({ numbers: await stagedNumbers(site.staged, c.req.query("page") ?? "") }),
+      )
       .get("/changes", async (c) => {
         const plan = await planPublish(site, all);
-        return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
+        return c.json({
+          ...plan,
+          staged: (await stagedIn(site.staged)).length,
+          held: heldPages(ctx.content, ctx.held?.() ?? {}),
+        });
       })
       .post(
         "/changes/undo",
@@ -408,12 +462,16 @@ export const siteApiOf = (ctx: SiteContext) => {
             file: z.string().min(1),
             stamp: z.string().min(1).optional(),
             path: z.array(z.string().min(1)).min(1).optional(),
+            said: SAID_KEY.optional(),
           }),
         ),
         async (c) => {
-          const { file, stamp, path } = c.req.valid("json");
+          const { file, stamp, path, said } = c.req.valid("json");
           try {
-            if (path) {
+            if (said) {
+              if (!stamp) throw new InputError("a change's undo needs the file's stamp");
+              undoSaid(ctx.content, file, stamp, await liveText(site, file), said);
+            } else if (path) {
               if (!stamp) throw new InputError("a field's undo needs the file's stamp");
               await undoField(site, file, stamp, path);
             } else {
@@ -422,6 +480,7 @@ export const siteApiOf = (ctx: SiteContext) => {
               );
               const name = trashName();
               await undoFile(site, file, stamp, join(trash, name));
+              tickAsLive(file);
               noteTrashed(page, name, `${basename(file)} · ${page?.title ?? file}`);
             }
           } catch (error) {
@@ -457,9 +516,11 @@ export const siteApiOf = (ctx: SiteContext) => {
           const pages = await changesOf(site);
           for (const page of pages) {
             const name = trashName();
-            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file)))
+            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file))) {
               // oxlint-disable-next-line no-await-in-loop -- one file at a time
               await undoFile(site, f.file, f.stamp, join(trash, name));
+              tickAsLive(f.file);
+            }
             noteTrashed(page, name, page.title);
           }
           return c.json(await changesOf(site));
@@ -554,6 +615,23 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (publishing.state !== "running") publishing = { state: "idle" };
         return c.json(publishing);
       })
+      // A Publish that went live, taken back: first what goes back, then the pull request.
+      .get("/publish/take-back/:number", (c) => {
+        const number = Number(c.req.param("number"));
+        if (!Number.isInteger(number) || number < 1)
+          throw new InputError("a pull request's number");
+        return answered(c, () => takeBackPlan(site, number));
+      })
+      .post(
+        "/publish/take-back",
+        checked("json", z.strictObject({ number: z.number().int().positive() })),
+        (c) =>
+          answered(c, async () => {
+            const back = await takeBack(site, c.req.valid("json").number);
+            saves.tookBack(back.folders, back.title, back.url);
+            return back;
+          }),
+      )
       .get("/published/:number", async (c) => {
         const number = Number(c.req.param("number"));
         if (!Number.isInteger(number) || number < 1)
@@ -575,6 +653,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/catch-up", (c) => answered(c, () => catchUp(site)))
       .post("/catch-up", (c) => answered(c, () => catchUp(site, { write: true, fetch: true })))
       .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+      .get("/needs/pages", (c) => c.json(needsPages(ctx.content, all())))
       .get("/activity", (c) => {
         const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
         return c.json(

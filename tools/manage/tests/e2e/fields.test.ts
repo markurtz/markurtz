@@ -72,11 +72,10 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       await page.goto(start);
       await page.waitForURL(`${base}/`);
 
-      // A project's Facts: its gear, picked from Toolkit's names and written at once.
+      // A project's own page opens on its entry screen: its gear, picked from Toolkit's names and
+      // written at once.
       const project = join(site, "src/content/lab/projects/coffee-table/page.yaml");
       let panel = await openOn(page, "/lab/projects/coffee-table/");
-      const rows = panel.getByRole("region", { name: "What can change on this page" });
-      await rows.getByRole("button", { name: /^Facts/ }).click();
       const gear = panel.getByRole("group", { name: /^Gear/ });
       await gear.getByRole("button", { name: "Add from Toolkit" }).click({ timeout: 60_000 });
       await page.keyboard.type("table saw");
@@ -103,10 +102,10 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       // Settings: each list of labels, with the pages that use each value.
       await panel.getByRole("button", { name: "Menu" }).click();
       await panel.getByRole("menuitem", { name: "Settings" }).click();
-      const orgs = panel.getByRole("button", { name: /^Orgs/ });
+      const orgs = panel.getByRole("button", { name: /^Organization/ });
       await orgs.click();
       await expect.poll(() => orgs.getAttribute("aria-expanded")).toBe("true");
-      await expect.poll(() => panel.getByText(/^\d+ pages?$/u).count()).toBeGreaterThan(0);
+      await expect.poll(() => panel.getByText(/\d+ pages?$/u).count()).toBeGreaterThan(0);
       expect(faults).toEqual([]);
     },
   );
@@ -119,9 +118,8 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       await page.goto(start);
       await page.waitForURL(`${base}/`);
       const talk = "src/content/professional/speaking/ai-reality-check";
+      // A talk's own page opens on its entry screen, its picture among its details.
       const panel = await openOn(page, "/professional/speaking/ai-reality-check/");
-      const rows = panel.getByRole("region", { name: "What can change on this page" });
-      await rows.getByRole("button", { name: /^Facts/ }).click();
       const box = panel.getByLabel(/Drop a picture here/);
       await box.setInputFiles(join(import.meta.dirname, "../fixtures/hdr-pattern.jpg"), {
         timeout: 60_000,

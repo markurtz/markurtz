@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// Place names for points: the nearest town, how far it is, or degrees; each spot asked once.
+// Place names for points: a named place or town, else its region, else degrees; never how far a
+// town is. Each spot asked once.
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -21,12 +22,14 @@ describe("a point's name", { tags: ["smoke"] }, () => {
     expect(degrees({ lat: 48.85, lon: 2.35 })).toBe("48.85°N 2.35°E");
     expect(spotKey(p)).toBe("-64.82,-63.49");
   });
-  test("the town near it, how far a farther one is, its country, or degrees", () => {
-    expect(nameOf({ town: "Ushuaia", km: 3 }, p)).toBe("Ushuaia");
-    expect(nameOf({ town: "Ushuaia" }, p)).toBe("Ushuaia");
-    expect(nameOf({ town: "Ushuaia", km: 112.4 }, p)).toBe("112 km from Ushuaia");
+  test("the named place or town at it, its region, or degrees", () => {
+    expect(nameOf({ location: "Neko Harbor", town: "X", country: "Antarctica" }, p)).toBe(
+      "Neko Harbor",
+    );
+    expect(nameOf({ town: "Ushuaia", country: "Argentina" }, p)).toBe("Ushuaia");
+    expect(nameOf({ state: "Tierra del Fuego", country: "Argentina" }, p)).toBe("Tierra del Fuego");
     expect(nameOf({ country: "Antarctica" }, p)).toBe("Antarctica");
-    expect(nameOf(undefined, p)).toBe("64.82°S 63.49°W");
+    expect(nameOf(null, p)).toBe("64.82°S 63.49°W");
   });
 });
 
@@ -40,7 +43,7 @@ describe("asking for names", { tags: ["smoke"] }, () => {
     vi.stubGlobal("fetch", async (url: string) => {
       asked.push(url);
       if (fail) return Response.json({ error: "no" }, { status: 500 });
-      return Response.json({ town: { town: "Port Lockroy", km: 2 } });
+      return Response.json({ name: { location: "Port Lockroy" }, town: null });
     });
   });
   afterEach(() => vi.unstubAllGlobals());

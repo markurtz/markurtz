@@ -46,10 +46,11 @@ import {
 } from "./kit/dock.ts";
 import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
-import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { EntryForm, EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows, takeMoved } from "./structure/PageRows.tsx";
+import { isListedEntry, listsEntries, PageRows, takeMoved } from "./structure/PageRows.tsx";
 import {
+  ChangedContext,
   ChecksContext,
   type EditorProps,
   editorOf,
@@ -179,7 +180,8 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
  * warns.
  */
 const RowChecks = ({ row }: { readonly row: string }) => {
-  const checks = useContext(ChecksContext).filter((f) => f.row === row);
+  // A fact to confirm shows once, on its field.
+  const checks = useContext(ChecksContext).filter((f) => f.row === row && !f.fill);
   if (checks.length === 0) return null;
   return (
     <ul className="checks" aria-label={WORDS.checks}>
@@ -224,6 +226,30 @@ const Search = ({
   const found = (pages ?? []).filter(
     (p) => !q || p.title.toLowerCase().includes(q) || p.address.includes(q),
   );
+  const results = useRef<HTMLUListElement>(null);
+  /** The results' links, in order. */
+  const links = (): HTMLAnchorElement[] => [...(results.current?.querySelectorAll("a") ?? [])];
+  // By keyboard: Enter in the box opens the first result, ↓ steps into them.
+  const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
+    const [first] = links();
+    if (!first) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      first.click();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  // ↑ and ↓ move through the results; ↑ from the first goes back to the box.
+  const inResults = (e: KeyboardEvent<HTMLAnchorElement>): void => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = links();
+    const at = all.indexOf(e.currentTarget);
+    e.preventDefault();
+    const to = e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1) : at - 1;
+    (to < 0 ? box.current : all[to])?.focus();
+  };
   return (
     <>
       <Back to={title} onBack={onBack} />
@@ -235,12 +261,13 @@ const Search = ({
         aria-label={WORDS.searchLabel}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={fromBox}
       />
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
-      <ul className="links" aria-label={WORDS.searchLabel}>
+      <ul className="links" aria-label={WORDS.searchLabel} ref={results}>
         {found.slice(0, 50).map((p) => (
           <li key={p.address}>
-            <a href={p.address}>
+            <a href={p.address} onKeyDown={inResults}>
               <span className="row-name">{p.title}</span>
               <span className="row-detail">{p.address}</span>
             </a>
@@ -393,7 +420,25 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
   const width = dockWidth(dock, view);
-  useDockedSite(dock, width);
+  // A window too narrow for the site beside the panel gives the panel all of it: then the site can
+  // be seen with the panel set aside, kept as it is, until Back to the panel.
+  const crowded = dockWidth("panel", view) >= view;
+  const [aside, setAside] = useState(false);
+  const peeking = aside && crowded;
+  useDockedSite(peeking ? "panel" : dock, peeking ? 0 : width);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const seeButton = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const setPanelAside = (on: boolean): void => {
+    toggled.current = true;
+    setAside(on);
+  };
+  useEffect(() => {
+    // The focus goes with the panel: to Back to the panel, or to See the site again.
+    if (!toggled.current) return;
+    toggled.current = false;
+    (peeking ? backButton : seeButton).current?.focus();
+  }, [peeking]);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -527,8 +572,19 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   );
 
   const asked = place.screen;
+  // At Full, the page's first screen is its outline beside its first row, not one stretched
+  // column.
+  // A list page keeps its table across the whole width.
+  const landing =
+    dock === "full" &&
+    asked.name === "page" &&
+    page?.file &&
+    !listsEntries(page) &&
+    !isListedEntry(page)
+      ? page.rows[0]
+      : undefined;
   const row =
-    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
+    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -572,6 +628,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   useEffect(() => {
     onKeys({
       back: () => {
+        // Set aside for the site, Escape brings the panel back before it steps or closes.
+        if (peeking) {
+          toggled.current = true;
+          setAside(false);
+          return true;
+        }
         if (screen.name === "row" && inner) {
           inner.back();
           return true;
@@ -582,7 +644,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go, toolBack, inner]);
+  }, [onKeys, screen, go, toolBack, inner, peeking]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
@@ -632,7 +694,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (row) {
       const shown = (
         <>
-          <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
+          {landing && !inner ? null : (
+            <Back
+              to={inner?.to ?? title}
+              onBack={inner ? inner.back : () => go({ name: "page" })}
+            />
+          )}
           <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
@@ -644,6 +711,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             onTyping={onTyping}
             go={go}
             inner={setInner}
+            again={read}
           />
           {rowToolsOf(row.kind).map(({ id, Part }) => (
             <Part key={id} page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
@@ -654,6 +722,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       return dock === "full" ? (
         <div className="split">
           <nav className="split-outline" aria-label={WORDS.outline}>
+            {landing
+              ? listPartsOf().map(({ id, Part }) => (
+                  <Part key={id} address={address} page={page} go={go} changed={changed} />
+                ))
+              : null}
             <PageRows
               page={page}
               cameFrom={undefined}
@@ -669,6 +742,40 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         shown
       );
     }
+    const parts = listPartsOf().map(({ id, Part }) => (
+      <Part key={id} address={address} page={page} go={go} changed={changed} />
+    ));
+    // An entry a list page lists opens on the same entry screen as its row there, then its body.
+    if (isListedEntry(page)) {
+      const form = (
+        <EntryForm
+          address={page.address}
+          typing={typing}
+          onTyping={onTyping}
+          go={go}
+          heading
+          fallback={<Heading text={title} />}
+        />
+      );
+      const rows = (
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} formAbove />
+      );
+      return dock === "full" ? (
+        <div className="split">
+          <nav className="split-outline" aria-label={WORDS.outline}>
+            {parts}
+            {rows}
+          </nav>
+          <div className="split-main">{form}</div>
+        </div>
+      ) : (
+        <>
+          {form}
+          {parts}
+          {rows}
+        </>
+      );
+    }
     return (
       <>
         {/* A card just moved keeps the focus on its menu, which PageRows puts back. */}
@@ -678,9 +785,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             cameFrom === undefined && backTo === undefined && takeMoved(page.address) === undefined
           }
         />
-        {listPartsOf().map(({ id, Part }) => (
-          <Part key={id} address={address} page={page} go={go} changed={changed} />
-        ))}
+        {parts}
         <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
       </>
     );
@@ -698,95 +803,128 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   ];
   return (
     <DockContext value={dock}>
-      <ChecksContext value={failed}>
-        <Outline target={target} />
-        <section className="panel" aria-label={WORDS.name} data-dock={dock} style={{ width }}>
-          <header className="head">
-            <p className="crumbs" title={crumbs.join(" / ")}>
-              {crumbs.map((c, i) =>
-                i === crumbs.length - 1 ? (
-                  <b key={c}>{c}</b>
-                ) : (
-                  <Fragment key={c}>
-                    <span className="crumb">{c}</span>
-                    <span className="crumb-sep" aria-hidden="true">
-                      /
-                    </span>
-                  </Fragment>
-                ),
-              )}
-            </p>
-            <div className="head-tools">
-              <button
-                type="button"
-                className="tool"
-                ref={searchButton}
-                aria-label={WORDS.search}
-                title={`${WORDS.search} (⌘K)`}
-                onClick={() => go({ name: "search" })}
-              >
-                <Icon name="search" />
-              </button>
-              <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
-              <button
-                type="button"
-                className="tool"
-                aria-label={WORDS.width(DOCK_WORDS[dock])}
-                title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
-                onClick={widen}
-              >
-                <Icon
-                  name={dock === "panel" ? "dock" : dock === "wide" ? "dock-wide" : "dock-full"}
-                />
-              </button>
-              <button
-                type="button"
-                className="tool"
-                aria-label={WORDS.close}
-                title={`${WORDS.close} (⌥E)`}
-                onClick={onClose}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          </header>
-          {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
-          <div
-            className="screen"
-            data-screen={screen.name}
-            {...(dock === "full" && row && { "data-split": "" })}
-            key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+      <ChangedContext value={changed}>
+        <ChecksContext value={failed}>
+          <Outline target={target} />
+          {peeking ? (
+            <button
+              type="button"
+              className="panel-back"
+              ref={backButton}
+              onClick={() => setPanelAside(false)}
+            >
+              <Icon name="dock" />
+              <span>{WORDS.backToPanel}</span>
+            </button>
+          ) : null}
+          <section
+            className="panel"
+            aria-label={WORDS.name}
+            data-dock={dock}
+            style={{ width }}
+            hidden={peeking}
           >
-            <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
-          </div>
-          <footer className="foot">
-            {problem ? (
-              <output className="status" data-status="refused">
-                <Icon name="alert" />
-                <span>{WORDS.refused(problem.text)}</span>
-              </output>
-            ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
-              <output className="status" data-status="refused">
-                <Icon name="alert" />
-                <span>{WORDS.unsaved(unsavedCount)}</span>
-              </output>
-            ) : (
-              <output className="status" data-status={status.kind}>
-                {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
-                {status.kind === "failed" || status.kind === "clash" ? <Icon name="alert" /> : null}
-                <span>{statusWords(status)}</span>
-              </output>
-            )}
-            {feet.length > 0 ? (
-              <div className="foot-parts">
-                {feet.map(({ id, Part }) => (
-                  <Part key={id} address={address} page={shown} go={go} changed={changed} />
-                ))}
+            <header className="head">
+              <p className="crumbs" title={crumbs.join(" / ")}>
+                {crumbs.map((c, i) =>
+                  i === crumbs.length - 1 ? (
+                    <b key={c}>{c}</b>
+                  ) : (
+                    <Fragment key={c}>
+                      <span className="crumb">{c}</span>
+                      <span className="crumb-sep" aria-hidden="true">
+                        /
+                      </span>
+                    </Fragment>
+                  ),
+                )}
+              </p>
+              <div className="head-tools">
+                <button
+                  type="button"
+                  className="tool"
+                  ref={searchButton}
+                  aria-label={WORDS.search}
+                  title={`${WORDS.search} (⌘K)`}
+                  onClick={() => go({ name: "search" })}
+                >
+                  <Icon name="search" />
+                </button>
+                <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+                {crowded ? (
+                  <button
+                    type="button"
+                    className="tool"
+                    ref={seeButton}
+                    aria-label={WORDS.seeSite}
+                    title={WORDS.seeSite}
+                    onClick={() => setPanelAside(true)}
+                  >
+                    <Icon name="eye" />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={WORDS.width(DOCK_WORDS[dock])}
+                  title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                  onClick={widen}
+                >
+                  <Icon
+                    name={dock === "panel" ? "dock" : dock === "wide" ? "dock-wide" : "dock-full"}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={WORDS.close}
+                  title={`${WORDS.close} (⌥E)`}
+                  onClick={onClose}
+                >
+                  <Icon name="close" />
+                </button>
               </div>
-            ) : null}
-          </footer>
-        </section>
-      </ChecksContext>
+            </header>
+            {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
+            <div
+              className="screen"
+              data-screen={screen.name}
+              {...(dock === "full" && row && { "data-split": "" })}
+              key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+            >
+              <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
+            </div>
+            <footer className="foot">
+              {problem ? (
+                <output className="status" data-status="refused">
+                  <Icon name="alert" />
+                  <span>{WORDS.refused(problem.text)}</span>
+                </output>
+              ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
+                <output className="status" data-status="refused">
+                  <Icon name="alert" />
+                  <span>{WORDS.unsaved(unsavedCount)}</span>
+                </output>
+              ) : (
+                <output className="status" data-status={status.kind}>
+                  {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
+                  {status.kind === "failed" || status.kind === "clash" ? (
+                    <Icon name="alert" />
+                  ) : null}
+                  <span>{statusWords(status)}</span>
+                </output>
+              )}
+              {feet.length > 0 ? (
+                <div className="foot-parts">
+                  {feet.map(({ id, Part }) => (
+                    <Part key={id} address={address} page={shown} go={go} changed={changed} />
+                  ))}
+                </div>
+              ) : null}
+            </footer>
+          </section>
+        </ChecksContext>
+      </ChangedContext>
     </DockContext>
   );
 };

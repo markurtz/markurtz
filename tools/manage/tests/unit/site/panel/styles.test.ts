@@ -19,6 +19,9 @@ const SHEETS = [
   "changed.css",
 ];
 
+/** Every sheet, the kit's and the screens' own included, for the kit's classes. */
+const ALL = [...SHEETS, "kit/kit.css", "structure/sections.css", "places/time.css"];
+
 /** One rule: its selectors, its declarations, and the at-rule it sits in, if any. */
 interface Rule {
   readonly sheet: string;
@@ -53,12 +56,16 @@ const rulesOf = (sheet: string, css: string, within?: string): Rule[] => {
   return rules;
 };
 
-const RULES = SHEETS.flatMap((sheet) => rulesOf(sheet, readFileSync(join(PANEL, sheet), "utf8")));
+const rulesIn = (sheets: readonly string[]): Rule[] =>
+  sheets.flatMap((sheet) => rulesOf(sheet, readFileSync(join(PANEL, sheet), "utf8")));
+const RULES = rulesIn(SHEETS);
 const PLAIN = RULES.filter((r) => !r.within);
+const EVERY = rulesIn(ALL).filter((r) => !r.within);
 
 /** The value a rule of this selector gives the property, from the last such rule. */
-const valueOf = (selector: string, property: string): string | undefined =>
-  PLAIN.filter((r) => r.selectors.includes(selector))
+const valueOf = (selector: string, property: string, rules = PLAIN): string | undefined =>
+  rules
+    .filter((r) => r.selectors.includes(selector))
     .flatMap((r) =>
       Array.from(r.body.matchAll(new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+)`, "g"))),
     )
@@ -69,16 +76,22 @@ const valueOf = (selector: string, property: string): string | undefined =>
 const holding = (selector: string): string[] =>
   PLAIN.filter((r) => r.selectors.includes(selector)).map((r) => r.sheet);
 
+/** The classes on their own that more than one of these sheets draws. */
+const drawnTwice = (rules: readonly Rule[]): string[] => {
+  const sheetsOf = new Map<string, Set<string>>();
+  for (const rule of rules) {
+    for (const selector of rule.selectors.filter((s) => /^\.[\w-]+$/.test(s))) {
+      sheetsOf.set(selector, (sheetsOf.get(selector) ?? new Set()).add(rule.sheet));
+    }
+  }
+  return [...sheetsOf].filter(([, sheets]) => sheets.size > 1).map(([s]) => s);
+};
+
 describe("the panel's style sheets", { tags: ["regression"] }, () => {
   test("a class on its own is drawn by one sheet only", () => {
-    const sheetsOf = new Map<string, Set<string>>();
-    for (const rule of PLAIN) {
-      for (const selector of rule.selectors.filter((s) => /^\.[\w-]+$/.test(s))) {
-        sheetsOf.set(selector, (sheetsOf.get(selector) ?? new Set()).add(rule.sheet));
-      }
-    }
-    const twice = [...sheetsOf].filter(([, sheets]) => sheets.size > 1).map(([s]) => s);
-    expect(twice).toEqual([]);
+    expect(drawnTwice(PLAIN)).toEqual([]);
+    // No screen's sheet draws a class of the kit's again.
+    expect(drawnTwice(EVERY).filter((s) => s.startsWith(".k-"))).toEqual([]);
   });
 
   test("the hidden words, the chip and the switches each have one rule of their own", () => {
@@ -91,8 +104,42 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(holding(".field-switch label")).toEqual(["fields/fields.css"]);
   });
 
+  test("a field's name is as tall as an info mark, so names with and without one line up", () => {
+    expect(valueOf(".field-head", "min-height")).toBe(valueOf(".k-tip", "height", EVERY));
+  });
+
   test("a chip keeps the panel's target size", () => {
     expect(valueOf(".chip", "min-height")).toBe("var(--target)");
+  });
+
+  test("a picture's and a day's select circle sit in the kit's 24px target", () => {
+    expect(valueOf(".pw-select", "width")).toBe("var(--k-target)");
+    expect(valueOf(".pw-select", "height")).toBe("var(--k-target)");
+    // A small thumbnail moves the label, never shrinks it.
+    expect(valueOf(".pw-thumb.sm .pw-select", "width")).toBeUndefined();
+  });
+
+  test("a list entry's marks take a line under its title, which keeps the row's width", () => {
+    expect(valueOf(".entry-rows .k-row", "flex-wrap")).toBe("wrap");
+    expect(valueOf(".entry-rows .k-row-marks", "flex-basis")).toBe("100%");
+    // The year and place drop under the title rather than being cut, in line with it.
+    expect(valueOf(".entry-rows .k-row-preview", "flex")).toBe("1 0 auto");
+    expect(valueOf(".entry-rows .k-row-preview", "max-width")).toBe("100%");
+    expect(valueOf(".entry-rows .k-row > .ic:first-child", "position")).toBe("absolute");
+  });
+
+  test("the head's menu drops over every bar a screen pins, so each item can be pressed", () => {
+    const menu = Number(valueOf(".menu", "z-index"));
+    const pinned = EVERY.filter((r) => r.sheet !== "panel.css").flatMap((r) =>
+      Array.from(r.body.matchAll(/(?:^|;|\s)z-index:\s*(\d+)/g), (m) => Number(m[1])),
+    );
+    expect(pinned.length).toBeGreaterThan(0);
+    expect(menu).toBeGreaterThan(Math.max(...pinned));
+  });
+
+  test("a guess's Keep is a whole target, not a line of small text", () => {
+    expect(valueOf(".fill-keep", "min-height")).toBe("var(--k-target)");
+    expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
   });
 
   test("a failing count is written in the warning fill's own text color", () => {

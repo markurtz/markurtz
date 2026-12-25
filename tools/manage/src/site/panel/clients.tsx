@@ -267,6 +267,8 @@ export const linkLine = (l: LinkRow): string =>
     W.made(l.made),
     l.state === "revoked" ? "" : l.ends ? W.ends(l.ends, l.state === "expired") : W.endless,
     l.download ? W.downloads : W.viewOnly,
+    W.sharing(l.shareOne, l.shareSets),
+    l.state === "live" ? W.opened(l.opened) : "",
     l.shares.length ? W.shares(l.shares.length) : "",
   ]
     .filter(Boolean)
@@ -282,7 +284,14 @@ const Links = ({ id }: { readonly id: string }) => {
   const formId = useId();
   const head = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  // Opened, the new link's form takes the focus on its first choice.
+  const newLinkForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (adding) newLinkForm.current?.querySelector("input")?.focus();
+  }, [adding]);
   const [download, setDownload] = useState(false);
+  const [shareOne, setShareOne] = useState(true);
+  const [shareSets, setShareSets] = useState(true);
   const [days, setDays] = useState("");
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<
@@ -308,6 +317,8 @@ const Links = ({ id }: { readonly id: string }) => {
       const look = await media<Looked & { link: NewLink }>("/links/new", {
         path,
         download,
+        shareOne,
+        shareSets,
         ...(days ? { days: Number(days) } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
@@ -325,12 +336,22 @@ const Links = ({ id }: { readonly id: string }) => {
       <Group
         label={W.links}
         action={
-          ask || adding ? undefined : <Add label={W.addLink} onClick={() => setAdding(true)} />
+          ask || adding || links.value?.length === 0 ? undefined : (
+            <Add label={W.addLink} onClick={() => setAdding(true)} />
+          )
         }
       >
         {links.error ? <p role="alert">{links.error}</p> : null}
         {links.value === undefined && !links.error ? <p className="quiet">{W.reading}</p> : null}
-        {links.value?.length === 0 && !adding ? <p className="quiet">{W.noLinks}</p> : null}
+        {/* Sent, with no link yet: the next step is a link, offered as the way on. */}
+        {links.value?.length === 0 && !adding && !ask ? (
+          <p className="cl-made">
+            <span className="row-detail">{W.noLinks}</span>
+            <button type="button" className="action" data-primary onClick={() => setAdding(true)}>
+              {W.addLink}
+            </button>
+          </p>
+        ) : null}
         {links.value?.length ? (
           <ul className="k-links" aria-label={W.links}>
             {links.value.map((l) => (
@@ -347,6 +368,29 @@ const Links = ({ id }: { readonly id: string }) => {
                 </span>
                 {l.url ? (
                   <span className="k-link-do">
+                    <button
+                      type="button"
+                      className="k-icon-button"
+                      disabled={busy}
+                      aria-label={W.showAsOf(l.note ?? l.id)}
+                      title={W.showAs}
+                      onClick={() =>
+                        void doing(async () => {
+                          const { url } = await media<{ url: string }>("/clients/preview", {
+                            gallery: id,
+                            as: {
+                              download: l.download,
+                              shareOne: l.shareOne,
+                              shareSets: l.shareSets,
+                            },
+                          });
+                          sessionStorage.setItem(SHOWN_KEY, id);
+                          site.show(url);
+                        })
+                      }
+                    >
+                      <Icon name="eye" />
+                    </button>
                     <button
                       type="button"
                       className="k-icon-button"
@@ -401,7 +445,7 @@ const Links = ({ id }: { readonly id: string }) => {
         ) : null}
         {ask?.kind === "new" ? (
           <Ask
-            says={`${W.newSays(ask.look.link.download, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
+            says={`${W.newSays(ask.look.link, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
             label={W.makeLink}
             busy={busy}
             onNo={() => {
@@ -417,6 +461,8 @@ const Links = ({ id }: { readonly id: string }) => {
                 setNote("");
                 setDays("");
                 setDownload(false);
+                setShareOne(true);
+                setShareSets(true);
                 setAdding(false);
                 links.again();
               })
@@ -433,7 +479,7 @@ const Links = ({ id }: { readonly id: string }) => {
         ) : null}
         {said ? <Said key={said} text={said} /> : null}
         {ask || !adding ? null : (
-          <form className="cl-form" aria-label={W.newLink} onSubmit={make}>
+          <form className="cl-form" aria-label={W.newLink} onSubmit={make} ref={newLinkForm}>
             <label className="cl-check">
               <input
                 type="checkbox"
@@ -441,6 +487,22 @@ const Links = ({ id }: { readonly id: string }) => {
                 onChange={(e) => setDownload(e.target.checked)}
               />
               {W.allowDownloads}
+            </label>
+            <label className="cl-check">
+              <input
+                type="checkbox"
+                checked={shareOne}
+                onChange={(e) => setShareOne(e.target.checked)}
+              />
+              {W.allowShareOne}
+            </label>
+            <label className="cl-check">
+              <input
+                type="checkbox"
+                checked={shareSets}
+                onChange={(e) => setShareSets(e.target.checked)}
+              />
+              {W.allowShareSets}
             </label>
             <div className="field">
               <label htmlFor={`${formId}-d`}>{W.days}</label>
@@ -588,8 +650,8 @@ const One = ({
         <button
           type="button"
           className="action"
-          disabled={busy || row.empty === true}
-          title={row.empty ? W.sendFirst : W.showHelp}
+          disabled={busy || (row.empty === true && row.folders === 0)}
+          title={row.empty ? W.showDraft : W.showHelp}
           onClick={() =>
             void doing(async () => {
               const { url } = await media<{ url: string }>("/clients/preview", { gallery: id });
@@ -707,9 +769,12 @@ const One = ({
 const New = ({
   onBack,
   onMade,
+  inPanel,
 }: {
   readonly onBack: () => void;
   readonly onMade: (id: string) => void;
+  /** In the panel, whose own Back steps back to the galleries: then it has none of its own. */
+  readonly inPanel?: boolean;
 }) => {
   const id = useId();
   const [title, setTitle] = useState("");
@@ -719,6 +784,11 @@ const New = ({
   const [error, setError] = useState<string>();
   const [look, setLook] = useState<Looked & { made: MadeAlbum }>();
   const head = useRef<HTMLHeadingElement>(null);
+  // A refusal takes the focus, so it is heard and never missed.
+  const refused = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) refused.current?.focus();
+  }, [error]);
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setError(undefined);
@@ -738,20 +808,27 @@ const New = ({
           kind: "gallery",
           title,
           ...(name.trim() ? { name: name.trim() } : {}),
-          folders: [{ path: folder as string }],
+          folders: [{ path: (folder as string).trim() }],
         }),
       );
     });
   };
   return (
     <section className="cl-new" aria-label={W.newGallery}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
+      {inPanel ? null : (
+        <button type="button" className="action" onClick={onBack}>
+          {W.back}
+        </button>
+      )}
       <ScreenHead text={W.newGallery} at={head} />
       {look ? (
         <Ask
-          says={W.newGallerySays(look.made.path, look.made.folders, look.made.titled)}
+          says={W.newGallerySays(
+            look.made.path,
+            look.made.folders,
+            look.made.titled,
+            look.made.found,
+          )}
           label={W.makeIt}
           busy={busy}
           onNo={() => {
@@ -781,7 +858,18 @@ const New = ({
             />
             <p className="field-help">{W.shortNameHelp}</p>
           </div>
-          <p className="quiet">{folder ?? W.noFolder}</p>
+          <div className="field">
+            <label htmlFor={`${id}-f`}>{W.folder}</label>
+            {/* Off a Mac, or where the folder picker can't open, its path is pasted here. */}
+            <input
+              id={`${id}-f`}
+              value={folder ?? ""}
+              placeholder={W.folderHelp}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => setFolder(e.target.value || undefined)}
+            />
+          </div>
           <div className="pic-actions">
             <button
               type="button"
@@ -800,14 +888,18 @@ const New = ({
               type="submit"
               className="action"
               data-primary
-              disabled={busy || !title.trim() || !folder}
+              disabled={busy || !title.trim() || !folder?.trim()}
             >
               {W.lookFirst}
             </button>
           </div>
         </form>
       )}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <p role="alert" ref={refused} tabIndex={-1}>
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 };
@@ -880,10 +972,11 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
     if (!inner) return;
     // The photos set the panel's Back themselves.
     if (photosId !== undefined) return;
-    if (!oneOpen) inner(undefined);
+    if (view.name === "new") inner({ to: W.galleries, back: toList });
+    else if (!oneOpen) inner(undefined);
     else if (rowBack) inner({ to: rowBack.title, back: rowBack.back });
     else inner({ to: W.galleries, back: toList });
-  }, [inner, oneOpen, rowBack, toList, photosId]);
+  }, [inner, oneOpen, rowBack, toList, photosId, view.name]);
   useEffect(() => () => inner?.(undefined), [inner]);
   // A gallery open, or its photos: the foot's Publish is its Send, which opens the photos at Send.
   const openId = view.name === "one" || view.name === "photos" ? view.id : undefined;
@@ -918,6 +1011,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
   if (view.name === "new")
     return (
       <New
+        inPanel={inner !== undefined}
         onBack={toList}
         onMade={(id) => {
           list.again();

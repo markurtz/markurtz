@@ -3,12 +3,21 @@
 
 // The panel's routes for Changes, Undo, Publish and History, on a scratch repository with a
 // stand-in gh: each answers as the panel reads it, and an Undo over a changed file is a 409.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
 import { stampOf } from "../../../src/site/document.ts";
+import { tickedDir } from "../../../src/sync/ticked.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
@@ -81,6 +90,63 @@ const settled = async (): Promise<Record<string, unknown>> => {
 };
 
 describe("the panel's live routes", { tags: ["smoke"] }, () => {
+  test("a page made and a Publish taken back go in Activity, in words", async () => {
+    const made = await call("/new", {
+      kind: "talk",
+      title: "Fresh notes",
+      facts: { date: "2026-11" },
+    });
+    expect(made.body).toMatchObject({ ok: true });
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    git(repo.root, "commit", "--quiet", "-am", "content: update About");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    const merged = git(repo.root, "rev-parse", "HEAD").trim();
+    repo.answer((args) => {
+      if (args[1] === "view")
+        return {
+          out: JSON.stringify({
+            state: "MERGED",
+            title: "content: update About",
+            mergeCommit: { oid: merged },
+          }),
+        };
+      if (args[1] === "list") return { out: "[]" };
+      if (args[1] === "create") return { out: "https://github.com/markurtz/markurtz/pull/11\n" };
+      return undefined;
+    });
+    // What goes back is read first, sending nothing; a number that isn't one is refused.
+    expect((await call("/publish/take-back/9")).body).toEqual({
+      number: 9,
+      title: "content: update About",
+      files: [{ file: "about/page.yaml", added: false }],
+    });
+    expect((await call("/publish/take-back/x")).status).toBe(400);
+    expect((await call("/publish/take-back", { number: 9 })).body).toMatchObject({ number: 11 });
+    const seen = (await call("/activity")).body as unknown as { kind: string; what: string }[];
+    expect(seen.slice(0, 2).map((h) => [h.kind, h.what])).toEqual([
+      ["took back", "Take back: content: update About"],
+      ["made", "Fresh notes"],
+    ]);
+  });
+
+  test("Needs you's pages with pictures to read; a line's undo needs its stamp", async () => {
+    expect((await call("/needs/pages")).body).toEqual(expect.any(Array));
+    const undo = await call("/changes/undo", {
+      file: "media.yaml",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect([undo.status, undo.body["error"]]).toEqual([
+      400,
+      "a change's undo needs the file's stamp",
+    ]);
+    const late = await call("/changes/undo", {
+      file: "about/media.yaml",
+      stamp: "old",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect(late.status).toBe(409);
+  });
+
   test("Changes lists what differs, with its checks and what's staged; Undo puts it back", async () => {
     expect((await call("/changes")).body).toMatchObject({
       changes: [],
@@ -155,6 +221,9 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     // Settings changed too: every page is checked.
     write(repo.content, { "site.yaml": `${START["site.yaml"]}  places: []\n` });
     expect((await call("/changes")).body).toMatchObject({ staged: 1, failed: [] });
+    // The talk's picture waits for Publish; a page with none staged, or none named, has none.
+    expect((await call(`/staged?page=${TALK}`)).body).toEqual({ numbers: [1] });
+    expect((await call("/staged")).body).toEqual({ numbers: [] });
     write(repo.content, { "site.yaml": START["site.yaml"] });
     // What the panel showed, then moved: refused, and nothing sent.
     await call("/publish", { files: [{ file: "site.yaml", stamp: "old" }] });
@@ -297,6 +366,41 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
     });
     expect(readFileSync(join(repo.content, "lab/new/page.yaml"), "utf8")).toBe("title: Again\n");
     expect((await deleted())[0]?.trash).toBe(line?.trash);
+  });
+
+  test("a record put back as live has it starts its ticked list again from it", async () => {
+    const list = join(tickedDir(), `${encodeURIComponent(TALK)}.json`);
+    const tick = (): void => {
+      mkdirSync(tickedDir(), { recursive: true });
+      writeFileSync(list, JSON.stringify({ stamp: "s", ticked: [{ name: "new.jpg" }] }));
+    };
+    // A picture staged since: the record has it, the list ticks it.
+    for (const undo of [
+      (stamp: string) => call("/changes/undo", { file: `${TALK}/media.yaml`, stamp }),
+      (stamp: string) =>
+        call("/changes/undo-all", { files: [{ file: `${TALK}/media.yaml`, stamp }] }),
+    ]) {
+      write(repo.content, { [`${TALK}/media.yaml`]: RECORD(1) });
+      tick();
+      // oxlint-disable-next-line no-await-in-loop -- one undo at a time
+      expect((await undo(stampOf(RECORD(1)))).status).toBe(200);
+      expect(readFileSync(join(repo.content, TALK, "media.yaml"), "utf8")).toBe(RECORD(0));
+      // The list is gone, so the next read starts it from the page as live has it.
+      expect(existsSync(list)).toBe(false);
+    }
+    // Another file's undo leaves the list alone.
+    tick();
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    await call("/changes/undo", { file: "about/page.yaml", stamp: stampOf("title: About me\n") });
+    expect(existsSync(list)).toBe(true);
+    // A file of a record's name that is no item's has no list to start again.
+    write(repo.content, { "about/media.yaml": "kind: talk\n" });
+    const stray = await call("/changes/undo", {
+      file: "about/media.yaml",
+      stamp: stampOf("kind: talk\n"),
+    });
+    expect(stray.status).toBe(200);
+    expect(existsSync(list)).toBe(true);
   });
 
   test("Undo and Undo all keep a new file in the trash too", async () => {

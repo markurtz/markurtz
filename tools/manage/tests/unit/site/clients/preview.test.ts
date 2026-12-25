@@ -143,6 +143,20 @@ const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Respon
   );
 
 describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
+  test("seen as one client link, the page gets only what that link allows", async () => {
+    const { p } = await preview();
+    const url = await p.link(GALLERY.id, { download: false, shareOne: true, shareSets: false });
+    const res = await session(p, url.slice(url.indexOf("#") + 1));
+    const { link } = (await res.json()) as { link: Record<string, unknown> };
+    expect(link).toMatchObject({ download: false, shareOne: true, shareSets: false });
+    // As Mark sees it: everything.
+    const all = await p.link(GALLERY.id);
+    const mine = (await (await session(p, all.slice(all.indexOf("#") + 1))).json()) as {
+      link: Record<string, unknown>;
+    };
+    expect(mine.link).toMatchObject({ download: true, shareOne: true, shareSets: true });
+  });
+
   test("a preview link opens the gallery and its photos, and writes nothing", async () => {
     const { p, writes, deletes, site } = await preview();
     const url = await p.link(GALLERY.id);
@@ -186,7 +200,14 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   test("a link signed with any other secret opens nothing", async () => {
     const { p } = await preview();
     const token = await signToken(
-      { id: newLinkId(), gallery: GALLERY.id, kind: "client", download: true },
+      {
+        id: newLinkId(),
+        gallery: GALLERY.id,
+        kind: "client",
+        download: true,
+        shareOne: true,
+        shareSets: true,
+      },
       await importSecret("some-other-secret-long-enough-to-sign-with"),
     );
     expect((await session(p, token)).status).toBe(403);
@@ -220,6 +241,40 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   test("a gallery with nothing sent has no preview", async () => {
     const { p } = await preview();
     await expect(p.link("nobody")).rejects.toBeInstanceOf(NotSent);
+  });
+
+  test("a gallery not sent yet shows from its draft, which the client storage never sees", async () => {
+    const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+    const draftStore = await sent();
+    const writes = vi.spyOn(storage, "put");
+    const draft = vi.fn<NonNullable<Parameters<typeof previewOf>[0]["draft"]>>(async () =>
+      readingOf(draftStore),
+    );
+    const p = previewOf({ storage: () => readingOf(storage), site: blank, secret: SECRET, draft });
+    const url = await p.link(GALLERY.id, undefined, { by: "test" });
+    expect(draft).toHaveBeenCalledWith(GALLERY.id, { by: "test" });
+    const res = await session(p, url.slice(url.indexOf("#") + 1));
+    expect(((await res.json()) as { gallery: Gallery }).gallery.title).toBe("Alex and Sam");
+    expect(writes).not.toHaveBeenCalled();
+    // Once sent, it shows as sent: the draft is let go and not made again.
+    const real = { ...GALLERY, title: "Alex and Sam, sent" };
+    await storage.put(keys.gallery(GALLERY.id), Buffer.from(JSON.stringify(real)), "");
+    const again = await p.link(GALLERY.id);
+    const shown = await session(p, again.slice(again.indexOf("#") + 1));
+    expect(((await shown.json()) as { gallery: Gallery }).gallery.title).toBe("Alex and Sam, sent");
+    expect(draft).toHaveBeenCalledTimes(1);
+  });
+
+  test("a gallery with nothing to draft has no preview, and says why", async () => {
+    const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+    const empty = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+    for (const draft of [async () => undefined, async () => readingOf(empty)]) {
+      const p = previewOf({ storage: () => readingOf(storage), site: blank, draft });
+      // oxlint-disable-next-line no-await-in-loop -- one draft maker at a time
+      await expect(p.link("lee")).rejects.toThrow(
+        "lee has no photos to show yet: tick some in its folder",
+      );
+    }
   });
 
   test("a share page asks the dev site for the page's shell", async () => {

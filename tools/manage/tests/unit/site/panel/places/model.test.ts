@@ -16,6 +16,7 @@ import {
   spanOf,
   spotOf,
   timeEdits,
+  timeSetEdits,
   timeText,
   townSet,
   townText,
@@ -85,11 +86,14 @@ describe("a place", { tags: ["smoke"] }, () => {
   test("sets every place fact it names and clears the rest", () => {
     expect(townSet({ lat: 1, lon: 2, town: "X", state: "" })).toEqual({
       set: { lat: "1", lon: "2", town: "X" },
-      clear: ["state", "country", "countryCode"],
+      clear: ["location", "state", "country", "countryCode"],
     });
     expect(townText({ town: "Ushuaia", country: "Argentina" })).toBe("Ushuaia, Argentina");
-    expect(townText({ lat: 1, lon: 2 })).toBe("1, 2");
-    expect(townText({})).toBe("0, 0");
+    expect(townText({ lat: 1, lon: 2 })).toBe("1.00°N 2.00°E");
+    expect(townText({ location: "Neko Harbor", country: "Antarctica" })).toBe(
+      "Neko Harbor, Antarctica",
+    );
+    expect(townText({})).toBe("No place");
   });
 
   test("as one edit for all the pictures with files here", () => {
@@ -98,14 +102,15 @@ describe("a place", { tags: ["smoke"] }, () => {
     const [edit] = placeEdits([spotOf(pic("a")), spotOf(cloud("c"))], town);
     expect(edit?.title).toBe("Place X, S, C: 1 picture");
     expect(edit?.edit.files).toEqual(["/p/a", "/p/a.xmp"]);
-    expect(edit?.edit).not.toHaveProperty("clear");
+    // A new place's names stand in for the old: a named place it had goes.
+    expect(edit?.edit.clear).toEqual(["location"]);
     expect(placeEdits([spotOf(pic("a")), spotOf(pic("b"))], { lat: 1, lon: 2 })[0]).toMatchObject({
-      title: "Place 1, 2: 2 pictures",
-      edit: { clear: ["town", "state", "country", "countryCode"] },
+      title: "Place 1.00°N 2.00°E: 2 pictures",
+      edit: { clear: ["location", "town", "state", "country", "countryCode"] },
     });
   });
 
-  test("a group's town keeps each picture's own GPS point; one picked alone takes the town's", () => {
+  test("a picture keeps its own GPS point, alone or not, unless Replace says to move it", () => {
     const town = { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "Argentina" };
     const gps = (name: string) => {
       const p = pic(name, { lat: -54.79, lon: -68.29 });
@@ -116,13 +121,32 @@ describe("a place", { tags: ["smoke"] }, () => {
       ["/p/a", { lat: "-54.8", lon: "-68.3", town: "Ushuaia", country: "Argentina" }],
       ["/p/g", { town: "Ushuaia", country: "Argentina" }],
     ]);
-    expect(placeEdits([spotOf(gps("g"))], town)[0]?.edit.set).toMatchObject({ lat: "-54.8" });
+    expect(placeEdits([spotOf(gps("g"))], town)[0]?.edit.set).not.toHaveProperty("lat");
+    expect(placeEdits([spotOf(gps("g"))], town, { replace: true })[0]?.edit.set).toMatchObject({
+      lat: "-54.8",
+    });
+    // A named place with no town: its name, and no town is asked for.
+    expect(
+      placeEdits([spotOf(pic("a"))], { lat: -64.84, lon: -62.53, location: "Neko Harbor" })[0]
+        ?.edit,
+    ).toMatchObject({ set: { location: "Neko Harbor", lat: "-64.84" } });
   });
 });
 
 describe("a time", { tags: ["smoke"] }, () => {
   const at = spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" }));
   const bare = spotOf(pic("b", { taken: "2024-12-24 10:00:00" }));
+
+  test("a time of its own: one edit, none when nothing changes or nothing can be written", () => {
+    expect(timeSetEdits(at, "2024-12-24 11:00:00")).toEqual([
+      {
+        title: "Time set for a",
+        edit: { files: ["/p/a", "/p/a.xmp"], set: { taken: "2024-12-24 11:00:00" } },
+      },
+    ]);
+    expect(timeSetEdits(at, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
+    expect(timeSetEdits({ ...at, files: [] }, "2024-12-24 11:00:00")).toEqual([]);
+  });
 
   test("shifted, or given a zone keeping the moment or the clock reading", () => {
     expect(movedOf(spotOf(pic("n")), { kind: "shift", ms: 1 })).toBeUndefined();

@@ -190,10 +190,15 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("alert").textContent).toBe("Give the ingredient's name.");
     fireEvent.change(name, { target: { value: " Sugar " } });
     fireEvent.click(add);
-    expect(screen.getByRole("alert").textContent).toBe("Give the grams in one cup, such as 120.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Give the grams in one cup as a number above 0, such as 120.",
+    );
+    // A bad number says why, and its box takes the focus.
     fireEvent.change(grams, { target: { value: "x" } });
     fireEvent.click(add);
     expect(api.writeSettings).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(grams);
+    expect(grams.getAttribute("aria-invalid")).toBe("true");
     // One already listed is never written over: it says so, and its row takes the focus.
     fireEvent.change(name, { target: { value: "Flour" } });
     fireEvent.change(grams, { target: { value: "100" } });
@@ -202,7 +207,15 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
       "flour is already here, at 120 g: take it out first to change it.",
     );
     expect(document.activeElement).toBe(within(table).getByRole("rowheader", { name: "flour" }));
-    expect(api.writeSettings).not.toHaveBeenCalled();
+    expect(grams.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.change(name, { target: { value: " Sugar " } });
+    fireEvent.change(grams, { target: { value: "200,5" } });
+    fireEvent.click(add);
+    await waitFor(() =>
+      expect(api.writeSettings).toHaveBeenLastCalledWith("s1", [
+        { path: ["weights", "sugar"], value: 200.5 },
+      ]),
+    );
     fireEvent.change(name, { target: { value: " Sugar " } });
     fireEvent.change(grams, { target: { value: "200" } });
     fireEvent.click(add);
@@ -237,6 +250,29 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("Settings' sections", { tags: ["smoke"] }, () => {
+  test("name each list by its form field, and leave out Pictures with nothing in it", async () => {
+    vi.mocked(api.readLabels).mockResolvedValue({
+      stamp: "s1",
+      lists: [
+        { list: "software.lang", field: "Languages", values: [] },
+        { list: "orgs", field: "Organization", values: [] },
+        ...LABELS.lists,
+      ],
+    });
+    render(createElement(Settings, { changed: 0, go }));
+    await screen.findByRole("heading", { name: "Site labels" });
+    const lists = screen.getAllByRole("button", { expanded: false }).map((b) => b.textContent);
+    expect(lists).toEqual(["Software: Languages 0", "Organization 0", "Software kind 3"]);
+    const index = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(index)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Site labels", "Recipes"]);
+  });
+});
+
 describe("Settings read", { tags: ["smoke"] }, () => {
   test("say why they can't be, read again as the site changes, and nothing once gone", async () => {
     vi.mocked(api.readLabels).mockRejectedValueOnce(new Error("down"));
@@ -246,7 +282,7 @@ describe("Settings read", { tags: ["smoke"] }, () => {
     view.rerender(createElement(Settings, { changed: 1, go }));
     expect(await screen.findByText("odd")).toBeTruthy();
     view.rerender(createElement(Settings, { changed: 2, go }));
-    expect(await screen.findByText("Labels")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Site labels" })).toBeTruthy();
     cleanup();
     const late = Promise.withResolvers<api.Labels>();
     vi.mocked(api.readLabels).mockReturnValueOnce(late.promise);
@@ -274,7 +310,18 @@ describe("Settings' other screens", { tags: ["smoke"] }, () => {
     });
     addScreen({ id: "library", name: "Library", order: 10, menu: false, settings: true, Screen });
     render(createElement(Settings, { changed: 0, go }));
-    const more = await screen.findByRole("list", { name: "More settings" });
+    // Pictures comes first, in the index and on the page.
+    const index = await screen.findByRole("navigation", { name: "On this page" });
+    expect(
+      within(index)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Pictures", "Site labels", "Recipes"]);
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Pictures", "Site labels", "Recipes"]);
+    fireEvent.click(within(index).getByRole("button", { name: "Recipes" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Recipes" }));
+    const more = screen.getByRole("region", { name: "Pictures" });
     const rows = within(more).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual(["Library", "Client pages"]);
     fireEvent.click(rows[1] as HTMLElement);

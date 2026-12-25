@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Settings' library screens: where writes go (Production or Dev), and Storage, the media hosts'
+ * Settings' library screens: where writes go (Production or Dev), RAW files, and Storage, the media hosts'
  * upkeep for every album at once: Verify uploads, Delete old copies and Repair site data. Each
  * looks first and changes nothing until confirmed.
  *
@@ -13,37 +13,41 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
-/** Production or Dev, as the tool holds it now. */
-const useMode = (): {
-  readonly dev: boolean | undefined;
-  readonly set: (dev: boolean) => Promise<void>;
+/** One on-or-off setting the tool holds: read from one route, written to another, under a key. */
+const useSwitch = <K extends string>(
+  read: string,
+  write: string,
+  key: K,
+): {
+  readonly on: boolean | undefined;
+  readonly set: (on: boolean) => Promise<void>;
   readonly error: string | undefined;
 } => {
-  const [dev, setDev] = useState<boolean>();
+  const [on, setOn] = useState<boolean>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let live = true;
-    media<{ dev: boolean }>("/mode", undefined)
-      .then((got) => live && setDev(got.dev))
+    media<Record<K, boolean>>(read, undefined)
+      .then((got) => live && setOn(got[key]))
       .catch((e: unknown) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, []);
+  }, [read, key]);
   const set = async (next: boolean): Promise<void> => {
     setError(undefined);
     try {
-      setDev((await media<{ dev: boolean }>("/dev", { dev: next }, "PUT")).dev);
+      setOn((await media<Record<K, boolean>>(write, { [key]: next }, "PUT"))[key]);
     } catch (e) {
       setError((e as Error).message);
     }
   };
-  return { dev, set, error };
+  return { on, set, error };
 };
 
 /** Settings' Writes go to: Production or Dev. */
 export const WritesTo = () => {
-  const { dev, set, error } = useMode();
+  const { on: dev, set, error } = useSwitch("/mode", "/dev", "dev");
   const name = useId();
   return (
     <div className="up">
@@ -57,6 +61,30 @@ export const WritesTo = () => {
         ))}
       </fieldset>
       <p className="quiet">{W.writesHelp}</p>
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  );
+};
+
+/** Settings' RAW files: whether edits are written into RAW files too, off until turned on. */
+export const RawFiles = () => {
+  const { on, set, error } = useSwitch("/raw-writes", "/raw-writes", "writeRaw");
+  const help = useId();
+  return (
+    <div className="up">
+      <label className="pic-check">
+        <input
+          type="checkbox"
+          checked={on === true}
+          disabled={on === undefined}
+          aria-describedby={help}
+          onChange={(e) => void set(e.target.checked)}
+        />
+        {W.rawWrite}
+      </label>
+      <p className="quiet" id={help}>
+        {W.rawHelp}
+      </p>
       {error ? <p role="alert">{error}</p> : null}
     </div>
   );
@@ -240,7 +268,7 @@ export const lookFill = async (): Promise<Found> => {
 
 /** Settings' Storage. */
 export const Storage = () => {
-  const { dev } = useMode();
+  const { on: dev } = useSwitch("/mode", "/dev", "dev");
   // The public storage and the site's records have no dev copies: with Dev on, these wait.
   const off = dev !== false;
   return (
