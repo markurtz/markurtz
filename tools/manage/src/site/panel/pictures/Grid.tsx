@@ -113,12 +113,14 @@ const Line = memo(
   ({
     item,
     selected,
+    cover,
     ticks,
     calls,
     dated,
   }: {
     readonly item: Item;
     readonly selected: boolean;
+    readonly cover: boolean;
     readonly ticks: boolean;
     readonly calls: Calls;
     readonly dated: boolean;
@@ -145,6 +147,12 @@ const Line = memo(
             <b className="pw-file">{nameOf(p)}</b>
             <Where at={item.state.lives} />
             <Marks state={item.state} choose />
+            {cover ? (
+              <span className="pw-line-cover" title={W.cover}>
+                <Icon name="star" />
+                <span className="vh">{W.cover}</span>
+              </span>
+            ) : null}
             <span className="pw-bar-gap" />
             <small>{timeOf(p, dated ? "whole" : "short")}</small>
           </span>
@@ -213,6 +221,7 @@ export const ChooseView = ({
                       key={x.picture.id}
                       item={x}
                       selected={props.selected.has(x.picture.id)}
+                      cover={isCover(x.picture, props.covers)}
                       ticks={props.ticks}
                       calls={props.calls}
                       dated={props.dated}

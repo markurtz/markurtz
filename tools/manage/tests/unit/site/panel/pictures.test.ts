@@ -791,8 +791,11 @@ describe("the bar", { tags: ["smoke"] }, () => {
     draw();
     await grid();
     expect(document.querySelectorAll(".pw-tile")).toHaveLength(5);
+    // The cover wears its star in the grid and in the list alike.
+    expect(document.querySelectorAll(".pw-tile-cover")).toHaveLength(1);
     fireEvent.click(within(views()).getByRole("radio", { name: "List" }));
     expect(document.querySelectorAll(".pw-tile")).toHaveLength(0);
+    expect(document.querySelectorAll(".pw-line-cover")).toHaveLength(1);
     // Choose's List ticks a row as its Grid ticks a tile.
     fireEvent.click(tick("d.jpg"));
     await waitFor(() => expect(heard("POST /albums/ticked")).toHaveLength(1));
@@ -977,6 +980,41 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Fill in b.jpg" }));
     // At Panel, its own screen.
     expect(await screen.findByRole("heading", { name: "b.jpg" })).toBeTruthy();
+  });
+
+  test("with nothing blocked, what goes up takes Check's whole width", async () => {
+    tool.media = { ...MEDIA, pictures: [PICTURES[0] as Picture] };
+    drawIn("check", [1], PAGE, "wide");
+    await screen.findByRole("region", { name: "Check" });
+    const one = document.querySelector(".pw-check-grid") as HTMLElement;
+    expect(one.dataset["one"]).toBe("");
+    expect(one.children).toHaveLength(1);
+    cleanup();
+    forgetKept();
+    // A blocked picture has the column beside it.
+    tool.media = MEDIA;
+    drawIn("check", [1], PAGE, "wide");
+    await screen.findByRole("region", { name: "Blocked" });
+    const two = document.querySelector(".pw-check-grid") as HTMLElement;
+    expect(two.dataset["one"]).toBeUndefined();
+    expect(two.children).toHaveLength(2);
+  });
+
+  test("a picture with no gear has no empty Gear heading; one with gear names it", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p, i) =>
+        p.stack ? { ...p, stack: { ...p.stack, gear: i === 0 ? cameraGear("R8") : [] } } : p,
+      ) as Picture[],
+    };
+    drawIn("fill");
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
+    const first = await screen.findByRole("region", { name: "a.jpg" });
+    expect(within(first).getByText("Gear")).toBeTruthy();
+    fireEvent.click(within(first).getByRole("button", { name: "Next" }));
+    const next = await screen.findByRole("region", { name: "b.jpg" });
+    expect(within(next).queryByText("Gear")).toBeNull();
   });
 
   test("a picture whose web copies wait for Publish still goes up", async () => {
@@ -1551,6 +1589,39 @@ describe("choosing", { tags: ["smoke"] }, () => {
     const posts = heard("POST /albums/ticked");
     expect(posts).toHaveLength(2);
     expect(posts[0]?.body).toMatchObject({ stamp: "t2" });
+  });
+
+  test("a list changed again and again by other windows is tried five times, then says so", async () => {
+    tool.tickConflict = 3;
+    draw();
+    await grid();
+    fireEvent.click(tick("d.jpg"));
+    expect(await screen.findByText("1 picture ticked")).toBeTruthy();
+    expect(heard("POST /albums/ticked")).toHaveLength(4);
+    cleanup();
+    forgetKept();
+    // Refused every time: it stops at the fifth.
+    tool.calls = [];
+    tool.tickConflict = 9;
+    draw();
+    await grid();
+    fireEvent.click(tick("d.jpg"));
+    await waitFor(() => expect(tool.tickConflict).toBe(4));
+    await idle();
+    expect(heard("POST /albums/ticked")).toHaveLength(5);
+  });
+
+  test("Tab out of a small editor closes it; a move inside it or back to its button doesn't", async () => {
+    drawIn("fill");
+    await grid();
+    const box = picker("b.jpg");
+    const opener = within(rowOf("b.jpg")).getByRole("button", { name: "Add a tag to b.jpg" });
+    fireEvent.focusOut(box, { relatedTarget: screen.getByRole("radio", { name: "Scene" }) });
+    fireEvent.focusOut(box, { relatedTarget: opener });
+    fireEvent.focusOut(box, { relatedTarget: null });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.focusOut(box, { relatedTarget: rowOf("a.jpg") });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("web copies that can't be made say why", async () => {
@@ -2442,6 +2513,27 @@ describe("the room the list has", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(rowOf("b.jpg"));
     wide(900);
     expect(screen.queryByRole("columnheader", { name: "Gear" })).toBeNull();
+  });
+
+  test("a row's thumbnail closes the picture it opened in place, as a table's line does", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const size = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 700 } as DOMRect);
+    drawIn("fill", [1], PAGE, "wide");
+    await grid();
+    size.mockRestore();
+    expect(rowOf("b.jpg").tagName).toBe("LI");
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull());
   });
 });
 

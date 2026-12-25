@@ -20,7 +20,15 @@ import type { Editors } from "./editors.tsx";
 import { type OnEdit, Field, GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
 import { coversWith, nameOf, numberOf, thumbOf } from "./model.ts";
 import { isCover, type Item, Marks, PictureTick, Stars } from "./parts.tsx";
-import { cameraOf, type Guess, type Guesses, keywordsOf, timeOf, wordsOf } from "./shape.ts";
+import {
+  cameraOf,
+  gearOf,
+  type Guess,
+  type Guesses,
+  keywordsOf,
+  timeOf,
+  wordsOf,
+} from "./shape.ts";
 import { KeywordChip } from "./Tags.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
@@ -305,9 +313,11 @@ export const One = ({
                 </span>
               </Field>
             ) : null}
-            <Field label={W.gear} how={W.gearHow}>
-              <GearCell picture={p} />
-            </Field>
+            {gearOf(p) ? (
+              <Field label={W.gear} how={W.gearHow}>
+                <GearCell picture={p} />
+              </Field>
+            ) : null}
             {page && n !== undefined ? null : used.length ? (
               <Field label={W.usedIn}>
                 <span className="pw-used">{used.join(" · ")}</span>

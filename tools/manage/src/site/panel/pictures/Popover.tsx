@@ -60,6 +60,8 @@ export const Popover = ({
         width: window.innerWidth,
         height: floor,
       });
+      // No taller than the room above the foot: a tall form (a place's map) scrolls inside itself.
+      el.style.setProperty("--pw-pop-max", `${Math.max(0, floor - 2 * EDGE)}px`);
       el.style.top = `${Math.max(EDGE, Math.min(p.top, floor - EDGE - size.height))}px`;
       el.style.left = `${p.left}px`;
     };
@@ -104,11 +106,20 @@ export const Popover = ({
       close.current(true);
       anchor.current?.focus({ preventScroll: true });
     };
+    // Tab out of it closes it: the focus never sits behind a form still open. A move into
+    // another form (one it opened) or back to its anchor leaves it be.
+    const left = (e: FocusEvent): void => {
+      const to = e.relatedTarget as Element | null;
+      if (!to || el.contains(to) || to === anchor.current || to.closest(".pw-popover")) return;
+      close.current(false);
+    };
     document.addEventListener("pointerdown", away, true);
     el.addEventListener("keydown", key);
+    el.addEventListener("focusout", left);
     return () => {
       document.removeEventListener("pointerdown", away, true);
       el.removeEventListener("keydown", key);
+      el.removeEventListener("focusout", left);
     };
   }, [anchor]);
   const done = (): void => {

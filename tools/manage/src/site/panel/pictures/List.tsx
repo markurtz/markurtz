@@ -99,7 +99,12 @@ const Row = memo(({ item, selected, open, guess, calls, editors, wantsAlt }: Row
       data-open={open || undefined}
       {...rowPick(p.id, calls)}
     >
-      <Thumbnail picture={p} className="sm" selected={selected} onOpen={() => calls.onOpen(p.id)} />
+      <Thumbnail
+        picture={p}
+        className="sm"
+        selected={selected}
+        onOpen={() => calls.onOpen(open ? undefined : p.id)}
+      />
       <div className="pw-row-body">
         <div className="pw-row-top">
           <Name item={item} />

@@ -994,8 +994,14 @@ textarea.pw-words {
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 50%));
 }
 
-.pw-tile-cover .ic {
+.pw-tile-cover .ic,
+.pw-line-cover .ic {
   fill: currentColor;
+}
+
+.pw-line-cover {
+  display: inline-flex;
+  color: var(--k-accent);
 }
 
 .pw-tile[data-open] .pw-thumb-open {
@@ -1272,6 +1278,7 @@ textarea.pw-words {
 
 @media (forced-colors: active) {
   .pw-select input:checked + span,
+  .pw-select input:indeterminate + span,
   .pw-choices label.on {
     color: HighlightText;
     background: Highlight;
@@ -1556,7 +1563,7 @@ textarea.pw-words {
   position: fixed;
   inset: auto;
   max-width: min(26rem, calc(100vw - 16px));
-  max-height: min(32rem, calc(100vh - 16px));
+  max-height: min(32rem, var(--pw-pop-max, calc(100vh - 16px)));
   margin: 0;
   padding: 10px;
   overflow: auto;
@@ -1607,6 +1614,10 @@ textarea.pw-words {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-3);
+}
+
+.pw-check-grid[data-one] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pw-check-grid > div {

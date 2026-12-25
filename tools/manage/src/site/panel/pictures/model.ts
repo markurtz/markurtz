@@ -664,8 +664,12 @@ export const tickPictures = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ album, stamp: over, ...(on ? { on: refs } : { off: refs }) }),
     });
+  // Another tab's tick in between is joined by sending again over its stamp, as many times as
+  // an edit's write tries.
   let res = await send(stamp);
-  if (res.status === 409) res = await send(((await res.json()) as TickRefused).stamp);
+  for (let n = 1; res.status === 409 && n < TRIES; n += 1)
+    // oxlint-disable-next-line no-await-in-loop -- each try goes over the last answer's stamp
+    res = await send(((await res.json()) as TickRefused).stamp);
   if (!res.ok) throw new Error(await reasonOf(res));
   return ((await res.json()) as { stamp: string }).stamp;
 };

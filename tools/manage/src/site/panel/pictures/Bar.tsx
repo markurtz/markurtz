@@ -319,6 +319,17 @@ const Counted = <T extends string>({
 const STARS = [5, 4, 3, 2, 1, 0] as const;
 
 /** A stored tag (`what|Animals|Penguins`) as a filter says it: `Animals › Penguins`. */
+/**
+ * A folder as its filter names it: its own name, with the folder it is in where another attached
+ * folder has the same name (`DriveA/Day1` beside `DriveB/Day1`).
+ */
+export const folderWords = (folder: string, all: readonly string[]): string => {
+  const parts = folder.split("/").filter(Boolean);
+  const name = parts.at(-1) ?? folder;
+  const twin = all.some((f) => f !== folder && f.split("/").findLast(Boolean) === name);
+  return twin && parts.length > 1 ? parts.slice(-2).join("/") : name;
+};
+
 const tagWords = (tag: string): string => tag.split("|").slice(1).join(" \u203a ");
 
 /** Choose's bar. */
@@ -425,9 +436,9 @@ export const ChooseBarView = ({
             label={W.folder}
             any={W.anyFolder}
             value={bar.folder}
-            options={folders.map((f) => [f, f.split("/").at(-1) || f])}
+            options={folders.map((f) => [f, folderWords(f, folders)])}
             onPick={(v) => set("folder", v)}
-            wordsOf={(f) => f.split("/").at(-1) || f}
+            wordsOf={(f) => folderWords(f, folders)}
           />
         ) : null}
       </div>
