@@ -12,6 +12,27 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Fixed
+
+- a second Publish on the same day keeps the pages the day's open pull request already holds, and names them all in its title and list; a page put back here leaves it. A file main changed since it went into the pull request is refused, with what to do, and nothing is sent when what the pull request holds can't be told
+- Publish sends each file exactly as its checks read it: one that changes while Publish runs stops it before anything is uploaded
+- Publish first writes the picture edits waiting on the pages going, after listing the photos, and stops with the edits still waiting if one can't be written; a page with only edits waiting no longer reads as nothing to publish, and Undo all is offered only when a file differs
+- a Publish already running is followed in a second window, a second press starts nothing, a failed read of its progress is said and tried again, and a Publish that History couldn't note says so
+- Add a link never takes an existing link's place, and two links on a page can't share a label
+- facts that only pass together (a repository or an account, a date and its end) are written together, and the Site manager refuses a page write the site would refuse
+- deleting a page from its menu keeps it in the trash, and Activity puts it back; a page's ticked pictures and waiting picture edits follow a rename and go with a delete; a rename or delete that fails partway puts back every file it changed; a folder or hidden file inside a page no longer stops Rename, Delete or Duplicate
+- a file dropped on a page that the page refuses is not left ticked
+- a client link reads "Couldn't check if revoked", with no address to copy, when the revoked list can't be read, where it read as live
+- a write that fails keeps saying so in the foot until that field is written, and a title or summary the file doesn't hold counts as not saved
+- Search says why the pages couldn't be read, and how many it shows of those it found
+- an album in a folder that can't be written (a read-only card, a full disk) is read uncached, with its thumbnails kept in the system's scratch folder
+- a library folder that is away at launch, or can't be watched, is looked for again every few seconds and watched once it is back, and no longer stops the others being watched
+- a location history file that can't be read is refused with its reason, Fill uses the files that do read and names the rest, and a read under way is not reused once the file changed
+- a launch key with an accented character is refused, where it gave a server error
+- the running jobs at the foot show when the panel part starts after the news stream opened, a jobs list that was refused is asked for again, news that arrives while the list is read is kept, and Stop pressed twice asks once
+- in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colours
+- copying a client link says it couldn't when the browser has no clipboard
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
