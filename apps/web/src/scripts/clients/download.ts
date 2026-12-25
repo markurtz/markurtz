@@ -31,6 +31,9 @@ const GAP = 8;
 /** What a pick does while the menu is open for a set; nothing while it is open for one photo. */
 let picked: ((d: Download) => void) | undefined;
 
+/** The button the open menu belongs to, which takes the keyboard back when the menu closes. */
+let opener: HTMLElement | undefined;
+
 /** The downloads a set's menu offers: Share and Screen, and Print when every photo has one. */
 export const setChoices = (
   photos: readonly Photo[],
@@ -138,6 +141,7 @@ const show = (p: Portal, menu: HTMLElement, button: HTMLElement): void => {
     home.append(menu);
     viewer?.addEventListener("close", () => p.root.append(menu), { once: true });
   }
+  opener = button;
   menu.showPopover();
   const at = menuAt(button.getBoundingClientRect(), menu.getBoundingClientRect(), {
     width: innerWidth,
@@ -198,6 +202,16 @@ export const initDownloads = (): void => {
     }
     menu.hidePopover();
     pick?.(a.dataset["dl"] as Download);
+  });
+  // Closed without a pick (Escape, or a press elsewhere): the set's pick is dropped, and the
+  // keyboard goes back to the button when the close left it nowhere or on a choice now hidden.
+  menu?.addEventListener("toggle", (e) => {
+    if ((e as ToggleEvent).newState !== "closed") return;
+    picked = undefined;
+    const on = document.activeElement;
+    if (opener?.isConnected && (on === null || on === document.body || menu.contains(on)))
+      opener.focus();
+    opener = undefined;
   });
   menu?.addEventListener("keydown", (e) => {
     const step = STEPS[e.key];

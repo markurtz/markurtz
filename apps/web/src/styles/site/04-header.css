@@ -317,8 +317,14 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
 .search-field input::-webkit-search-cancel-button {
   display: none;
 }
+/* The box's focus shows as a line under its row; the transparent outline is what a forced-colors
+   theme draws, since it drops shadows. */
 .search-field input:focus {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+.search-top:has(input:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--color-mark);
 }
 .search-field:focus-within {
   color: var(--color-mark);
