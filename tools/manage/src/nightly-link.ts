@@ -13,7 +13,6 @@
  * @module
  */
 
-import { pathToFileURL } from "node:url";
 import { GALLERY_ID, importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
 
 /** Dev's address, and the sample gallery's id. */
@@ -46,7 +45,7 @@ export const nightlyLink = async (
 };
 
 /* v8 ignore if -- runs only as a command; the nightly workflow runs it that way */
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (import.meta.main) {
   const secret = process.env["CLIENT_SIGNING_SECRET_DEV"];
   if (!secret) {
     console.error("nightly-link: set CLIENT_SIGNING_SECRET_DEV");

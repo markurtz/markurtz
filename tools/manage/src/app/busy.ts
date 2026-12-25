@@ -12,12 +12,17 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline/promises";
+import { BASE } from "../site/integration.ts";
 import { writingElsewhere } from "./history/log.ts";
+import { MANAGE_HEADER } from "./server.ts";
 
 /** Who holds a port: nobody, an earlier launch of the Site manager, or some other program. */
 export type Holder = "free" | "manage" | "other";
 
-/** What the app's server says to a browser with no key: how a launch knows an earlier one. */
+/**
+ * What an older launch's server says to a browser with no key. A launch now says who it is by a
+ * header, so its words can change; the words are still read for a launch from before that.
+ */
 const MANAGE_ANSWER = /Site manager/;
 
 /** How long an earlier launch has to answer the keyless call, in ms. */
@@ -40,10 +45,11 @@ export const holderOf = async (
   if (await free(port)) return "free";
   try {
     // A program that takes the call and never answers is another program, not a wait.
-    const answer = await get(`http://127.0.0.1:${port}/_manage/`, {
+    const answer = await get(`http://127.0.0.1:${port}${BASE}/`, {
       redirect: "manual",
       signal: AbortSignal.timeout(ANSWER_MS),
     });
+    if (answer.headers.get(MANAGE_HEADER) !== null) return "manage";
     return MANAGE_ANSWER.test(await answer.text()) ? "manage" : "other";
   } catch {
     return "other";

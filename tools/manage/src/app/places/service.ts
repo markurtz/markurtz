@@ -8,12 +8,11 @@
  * @module
  */
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { GeoNamesService } from "../../meta/online.ts";
 import { Gazetteer } from "../../meta/places.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { readLocal } from "../albums/local.ts";
-import { placesDir } from "./routes.ts";
 
 /** How long the account name read from the settings is trusted: Settings may change it. */
 export const ACCOUNT_MS = 3000;
@@ -38,6 +37,9 @@ export const accountOf = (
     return read.account || undefined;
   };
 };
+
+/** The folder the places kept on this machine live in: beside the settings, never committed. */
+export const placesDir = (localFile: string): string => join(dirname(localFile), "places");
 
 /**
  * The gazetteer, its answers kept beside the settings so a launch starts with the places it knew,

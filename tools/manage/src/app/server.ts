@@ -207,6 +207,9 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
+/** The header every answer of the app carries: how a later launch knows this one holds the port. */
+export const MANAGE_HEADER = "X-Site-Manager";
+
 /** Headers every answer carries. */
 export const SAFE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
@@ -219,6 +222,7 @@ export const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
+    c.header(MANAGE_HEADER, "1");
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The Site manager answers only at 127.0.0.1.", 403);

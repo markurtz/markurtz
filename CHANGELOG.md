@@ -218,6 +218,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - place names looked up in the last second before the Site manager stops are written as it stops, with the credits they cost; a search for nothing asks nothing, a search with another limit is its own question, only the newest searches are kept, and a lookup that waits its turn is handed the place of the one that ends
 - a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
 - a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
+- a second launch knows a running Site manager by a header on its answers, not by their wording; a history entry's id names its process, so two launches writing in the same millisecond never share one; a location history file with no timed point says so
 
 ## [0.5.0] - 2026-12-25
 

@@ -11,7 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { instant, offsetAt, offsetIn } from "../../meta/times.ts";
@@ -25,11 +25,9 @@ import { waitingMove } from "../albums/migrate.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type Path, pathOf } from "./history.ts";
+import { placesDir } from "./service.ts";
 import { tracksBeside } from "./track.ts";
 import { PlaceSearch } from "./search.ts";
-
-/** The folder the places kept on this machine live in: beside the settings, never committed. */
-export const placesDir = (localFile: string): string => join(dirname(localFile), "places");
 
 /** A UTC offset as a picture's zone holds it. */
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
@@ -45,8 +43,8 @@ export const countriesOf = (outlines: readonly Outline[]) => ({
       coordinates: o.p.map((ring) => {
         const first = ring[0];
         const last = ring.at(-1);
-        const closed = first && last && (first[0] !== last[0] || first[1] !== last[1]);
-        return [closed ? [...ring, first] : [...ring]];
+        const open = first && last && (first[0] !== last[0] || first[1] !== last[1]);
+        return [open ? [...ring, first] : [...ring]];
       }),
     },
   })),

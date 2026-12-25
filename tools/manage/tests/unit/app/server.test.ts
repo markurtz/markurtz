@@ -12,6 +12,7 @@ import {
   type AppContext,
   inFolders,
   KEY_COOKIE,
+  MANAGE_HEADER,
   MOST_STREAMS,
   ownPage,
   PICK_SCRIPT,
@@ -113,6 +114,7 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     const ok = await ask("/api/mode");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("x-frame-options")).toBe("DENY");
+    expect(ok.headers.get(MANAGE_HEADER)).toBe("1");
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
   });
 

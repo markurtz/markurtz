@@ -134,6 +134,8 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       "Rename changed the media records too, so it can't be undone here: change the tags back",
     );
     expect(logTo(file, [], { title: "Nowhere", files: 0, undo: [], wrote: [] })).toBeUndefined();
+    // An id names its process, so two launches writing in one millisecond never share one.
+    expect(records?.id.endsWith(`-${process.pid}`)).toBe(true);
   });
 
   test("reads no history before there is any", () => {

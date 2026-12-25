@@ -76,13 +76,12 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
-  if (!(await claimPort(launch.port, thisMachine(process.env["MEDIA_LOCAL"] ?? LOCAL_FILE))))
-    process.exit(1);
-  const key = randomBytes(24).toString("base64url");
   // The end-to-end test points the app at local settings of its own; only the real file is ever
   // moved from .env.
   const own = process.env["MEDIA_LOCAL"];
   const localFile = own ?? LOCAL_FILE;
+  if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
+  const key = randomBytes(24).toString("base64url");
   const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
   if (moved?.moved === false)
     console.log(
