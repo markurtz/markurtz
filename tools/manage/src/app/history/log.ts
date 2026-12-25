@@ -100,8 +100,9 @@ export const albumsOf = (local: Local, file: string): AlbumId[] => {
     .flat()
     .map((f) => f.path)
     .filter((m) => isIn(at, realOf(m)))
+    // The nearest by where each folder really is: a short link to a deep folder is the deep one.
     .reduce<string | undefined>(
-      (a, m) => (a === undefined || m.length > a.length ? m : a),
+      (a, m) => (a === undefined || realOf(m).length > realOf(a).length ? m : a),
       undefined,
     );
   if (nearest === undefined) return [];

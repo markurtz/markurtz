@@ -14,7 +14,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn, linkGallery, listLinks, revokeLink } from "../../catalog/links.ts";
-import { allRecords } from "../../catalog/records.ts";
+import { readableRecords, recordsBeside } from "../../catalog/records.ts";
 import { NEW_KINDS } from "../../catalog/new.ts";
 import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
@@ -95,7 +95,8 @@ export const syncApiOf = (ctx: AppContext) => {
           waiting: readWaiting(ctx.localFile, album),
         };
         const local = readLocal(ctx.localFile);
-        const side = { records: allRecords(), gallery: ctx.scanner.gallery };
+        // A broken record of another album stops only that album's sync, never this one's.
+        const side = { records: recordsBeside(album), gallery: ctx.scanner.gallery };
         const {
           id: kept,
           title,
@@ -131,13 +132,16 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const asked = c.req.valid("json");
-        const taken = asked.kind === "gallery" ? await galleries() : [];
+        // The galleries there are now, at the preview and again at the run: one made in between
+        // is not written over.
+        const taken = async (): Promise<string[]> =>
+          asked.kind === "gallery" ? await galleries() : [];
         const { found, ...head } = await preview(
           c.req.raw.signal,
           `New ${asked.kind === "gallery" ? "client gallery" : asked.kind}: ${asked.title.trim()}`,
-          (job) => newAlbum(asked, ctx.localFile, taken, job),
+          async (job) => newAlbum(asked, ctx.localFile, await taken(), job),
           async (job) => {
-            const made = await newAlbum(asked, ctx.localFile, taken, job);
+            const made = await newAlbum(asked, ctx.localFile, await taken(), job);
             told();
             return made;
           },
@@ -178,16 +182,23 @@ export const syncApiOf = (ctx: AppContext) => {
       const album = c.req.valid("json").id;
       const local = readLocal(ctx.localFile);
       const gallery = album.startsWith("studio/clients/");
-      const cloud = gallery
-        ? (await galleries()).includes(album.slice("studio/clients/".length))
-        : allRecords().some((r) => r.path === album);
-      if (!cloud && !local.albums[album]) throw new InputError(`${album} is no album`);
+      // Whether it is on the site, asked at the preview and again at the run. A record that can't
+      // be read is still one to delete; another album's broken record is none of this one's.
+      const onSite = async (): Promise<boolean> => {
+        if (gallery) return (await galleries()).includes(album.slice("studio/clients/".length));
+        const { records, broken } = readableRecords();
+        return [...records, ...broken].some((r) => r.path === album);
+      };
+      if (!(await onSite()) && !local.albums[album]) throw new InputError(`${album} is no album`);
       const { found, ...head } = await preview(
         c.req.raw.signal,
         `Delete ${album}`,
-        (job) => deleteAlbum(album, cloud, ctx.localFile, job),
+        async (job) => deleteAlbum(album, await onSite(), ctx.localFile, job),
         async (job) => {
-          const gone = await deleteAlbum(album, cloud, ctx.localFile, { ...job, confirm: [album] });
+          const gone = await deleteAlbum(album, await onSite(), ctx.localFile, {
+            ...job,
+            confirm: [album],
+          });
           told();
           return gone;
         },

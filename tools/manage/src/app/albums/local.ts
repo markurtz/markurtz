@@ -333,7 +333,8 @@ export const realOf = (path: string, hops = 0): string => {
  */
 export const known = (local: Local, path: string): string => {
   const at = resolve(path);
-  if (!foldersOf(local).some((f) => isIn(realOf(at), realOf(f))))
+  const real = realOf(at);
+  if (!foldersOf(local).some((f) => isIn(real, realOf(f))))
     throw new InputError(`${at} is in no folder the media app reads`);
   // As asked, not as resolved: the library names its files by the folders as written.
   return at;

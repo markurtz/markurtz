@@ -213,6 +213,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a named place cleared in a cloud edit leaves the web copies too, as do usage terms taken away: the restamp clears every tag the writer may set, from one shared list that the client clean-up reads as well
 - an empty recipe file is refused as the note beside it says, taking one item out of a list is checked against the list, a page whose `page.yaml` can't be read no longer fails Changes, and a `gallery.yaml` that is a list or a word is said on the read and refused on the write
 - a gallery shown as its client sees it reads each file from disk, not into memory: a file is saved once and kept a short while, so a long film's size, parts and tag cost no memory, the page's many requests share one read of the gallery, an original downloads with its own type, and a word that is no gallery's id is refused before anything is read
+- one picture record that can't be read no longer stops Sync, a gallery draft or an album delete for every other album: only its own album's sync stops, naming the file and what is wrong, and it can still be deleted
+- a new album or gallery and an album delete look again at what is on the site when they run, so one made in another window since the preview is not written over; a write is filed under the nearest folder by where each folder really is, a short link to a deep folder included
 
 ## [0.5.0] - 2026-12-25
 

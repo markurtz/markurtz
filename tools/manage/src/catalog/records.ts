@@ -459,6 +459,19 @@ export const readableRecords = (): {
   return { records, broken };
 };
 
+/**
+ * Every record that can be read, for work on one item: a broken record of another item is left
+ * out, so it stops only its own item's work, and the item's own record is read as it is.
+ *
+ * @throws When the item's own record can't be read, with why.
+ */
+export const recordsBeside = (own?: string): { path: string; record: MediaRecord }[] => {
+  const { records, broken } = readableRecords();
+  const mine = broken.find((b) => b.path === own);
+  if (mine) throw new InputError(`${mine.path}'s media.yaml can't be read: ${mine.reason}`);
+  return records;
+};
+
 /** A new record for an item with no files yet. */
 export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
   kind,
