@@ -172,7 +172,11 @@ describe("write", { tags: ["sanity"] }, () => {
       new Set<Fact>(["taken"]),
     );
     expect(bare.file.filter((a) => a.includes("SubSec"))).toEqual([]);
-    const fine = writesFor(info("/a.jpg", "image", ["ExifIFD:CreateDate"]), facts, new Set<Fact>(["taken"]));
+    const fine = writesFor(
+      info("/a.jpg", "image", ["ExifIFD:CreateDate"]),
+      facts,
+      new Set<Fact>(["taken"]),
+    );
     expect(fine.file).toEqual(
       expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal=25", "-ExifIFD:SubSecTimeDigitized=25"]),
     );

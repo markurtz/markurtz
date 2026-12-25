@@ -35,6 +35,7 @@ import {
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
 import type { Change } from "../meta/engine.ts";
 import type { FixResult } from "../meta/fix.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import {
   type LogEntry,
@@ -364,6 +365,8 @@ export const editApiOf = (ctx: AppContext) => {
                 throw new InputError(
                   "the media records changed since the preview: preview it again",
                 );
+              // Refused before a file is written: the records couldn't follow the files.
+              if (now?.items.length) refuseInDev(`writing ${now.items[0]?.path}'s record`);
               return write(preview.title, preview.plan, job, {
                 after: () => recordChange(input, job),
                 begin,

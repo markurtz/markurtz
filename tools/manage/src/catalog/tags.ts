@@ -21,6 +21,7 @@ import {
   type TagGroup,
 } from "@markurtz/media-contract/records";
 import { isUnder, levelsOf, tagLeaf, unreleased } from "@markurtz/media-contract/tags";
+import { refuseInDev } from "../shared/dev.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
 import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
@@ -171,18 +172,27 @@ const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: 
   });
   if (job.dryRun === true) return result(false);
   const note = `tags: ${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;
-  // The list first: a record keeps only the tags the site's lists hold.
-  lists[group] = movedAll(lists[group], from, into);
+  // Refused before anything is written: the lists are no use changed with the records as they were.
+  if (changed.length) refuseInDev(`writing ${(changed[0] as { path: string }).path}'s record`);
+  const next = changed.map(({ path, record }) => ({
+    path,
+    record,
+    swapped: record.files.map((f) => swap(f, from, into)),
+  }));
+  // The list first: a record keeps only the tags the site's lists hold. A tag that was only on
+  // files, never in the list, is listed under its new name, with each path below it the files
+  // still carry: left out, the write would take it off them.
+  const listed = movedAll(lists[group], from, into);
+  for (const { record, swapped } of next)
+    for (const [i, f] of swapped.entries()) {
+      const had = record.files[i]?.tags?.[group] ?? [];
+      for (const t of f.tags?.[group] ?? [])
+        if (!had.includes(t) && !listed.some((x) => same(x, t))) listed.push(t);
+    }
+  lists[group] = listed;
   writeTagLists(lists);
-  for (const { path, record } of changed)
-    writeRecord(
-      path,
-      withRun(
-        { ...record, files: record.files.map((f) => swap(f, from, into)) },
-        byOf(job, `tags ${verb}`),
-        [note],
-      ),
-    );
+  for (const { path, record, swapped } of next)
+    writeRecord(path, withRun({ ...record, files: swapped }, byOf(job, `tags ${verb}`), [note]));
   return result(true);
 };
 

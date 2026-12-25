@@ -19,6 +19,7 @@ import {
 import { gather, kindOf } from "../meta/files.ts";
 import { readFiles } from "../meta/engine.ts";
 import type { Read } from "../meta/facts.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
 import { existing, withExifTool } from "../shared/run.ts";
@@ -316,6 +317,8 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     made: done,
   });
   if (job.dryRun === true) return made(false);
+  // Refused before the page is written: a page with no record is no item.
+  refuseInDev(`writing ${path}'s record`);
   if (itemFacts && file) writeItemFile(file, itemFacts);
   writeRecord(
     path,

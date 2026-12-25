@@ -11,6 +11,7 @@ import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels
 import { allRecords, readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
+import { followDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
 import { content, imageEntry, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
@@ -329,6 +330,42 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a change that is refused leaves nothing written", async () => {
+    const lists = () => content(site, "site.yaml");
+    const before = lists();
+    // A page folder already under the new name refuses before the title is written.
+    putRecord(site, ANT, { kind: "album" });
+    const page = content(site, `${ANT}/page.yaml`);
+    mkdirSync(join(site, "src/content/studio/albums/taken"));
+    expect(refusal(() => setItem(ANT, { name: "taken", title: "Somewhere else" }))).toContain(
+      "taken is there already",
+    );
+    expect(content(site, `${ANT}/page.yaml`)).toBe(page);
+    // A bad name refuses the whole change: its new tag isn't learned.
+    antarctica();
+    expect(
+      refusal(() => setItem(ANT, { numbers: [1], tags: "what|Krill", name: "Bad Name" })),
+    ).toContain("is not a short name");
+    expect(lists()).toBe(before);
+    // With Dev on, a tag isn't learned, a title isn't written, the tag lists stay, no page is made.
+    const off = followDev(() => true);
+    try {
+      expect(refusal(() => setItem(ANT, { numbers: [1], tags: "what|Krill" }))).toContain(
+        "Dev is on",
+      );
+      expect(refusal(() => setItem(ANT, { title: "Somewhere else" }))).toContain("Dev is on");
+      expect(refusal(() => renameTag("what|penguin", "Penguin"))).toContain("Dev is on");
+      await expect(
+        newItem({ kind: "project", name: "desk", title: "Desk", type: "woodworking" }),
+      ).rejects.toThrow("Dev is on");
+    } finally {
+      off();
+    }
+    expect(lists()).toBe(before);
+    expect(content(site, `${ANT}/page.yaml`)).toBe(page);
+    expect(existsSync(join(site, "src/content/lab/projects/desk"))).toBe(false);
+  });
+
   test("refuses what it can't change", () => {
     antarctica();
     putRecord(site, "lab/recipes/chili", { kind: "recipe" });
@@ -531,7 +568,13 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(refusal(() => retireTags(["penguin"]))).toBe(says);
     expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["penguin"] } });
     // A tag no rule names, or one in another group, changes as before.
+    // One that is only on files, in no list, keeps its place on them under its new name.
+    const whats = () =>
+      record(ANT).files.flatMap((f) => (f["tags"] as { what?: string[] } | undefined)?.what ?? []);
+    expect(whats()).toContain("penguins");
     expect(renameTag("what|penguins", "Flock").written).toBe(true);
+    expect(whats()).toContain("Flock");
+    expect(whats()).not.toContain("penguins");
     expect(retireTags(["scene|Wildlife"]).written).toBe(true);
   });
 

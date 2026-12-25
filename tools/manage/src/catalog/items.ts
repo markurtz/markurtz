@@ -373,6 +373,17 @@ export const keepCover = (
   return shown;
 };
 
+/** The folder an item's page moves to under a new short name. */
+export const renamedFolder = (item: Item, slug: string): string => {
+  const at = dirname(itemFileOf(item) as string);
+  // A post keeps its month in front of the new name.
+  const name = basename(at);
+  return join(
+    dirname(at),
+    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
+  );
+};
+
 /**
  * Moves an item's page folder, with everything in it, to its new short name.
  *
@@ -380,12 +391,7 @@ export const keepCover = (
  */
 export const renameItemFile = (item: Item, slug: string): string => {
   const at = dirname(itemFileOf(item) as string);
-  // A post keeps its month in front of the new name.
-  const name = basename(at);
-  const moveTo = join(
-    dirname(at),
-    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
-  );
+  const moveTo = renamedFolder(item, slug);
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
   renameSync(at, moveTo);
   return join(moveTo, PAGE_NAME);

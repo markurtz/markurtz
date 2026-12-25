@@ -179,7 +179,6 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "XMP-dc:Title",
       );
       expect(readFileSync(cr3).equals(bytes)).toBe(true);
-
     });
   });
 
