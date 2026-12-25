@@ -21,6 +21,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
 - the kinds table says how each page's body is laid out, what a list page lists and which kinds Home shows, so the row rules no longer keep their own lists of kind names and folders; a path's slashes, a slug, a page address and a dated post folder are each one rule shared by the content package and the media records
 - the page document's schemas are in two files, a client gallery's half and the site's, so the client Worker and the short form's reader no longer load the site's own blocks; `@markurtz/content/schema` exports what it did
+- three design tokens nothing used are gone: the `h4` text size, the largest space (`--space-9`) and the in-out easing
 
 ### Fixed
 
