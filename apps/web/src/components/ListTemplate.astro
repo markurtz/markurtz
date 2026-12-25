@@ -144,7 +144,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
     data-even={even ? "" : undefined}
     data-sorts={JSON.stringify(sortData)}
   >
-    <div class="toolbar">
+    <div class="toolbar" data-pagefind-ignore="all">
       <form class="search-box tb-search" data-search role="search" method="get">
         <label class="vh" for="q">
           {fill("list.search", { noun })}
@@ -189,7 +189,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
       <slot name="tools" />
     </div>
     {groups.length > 0 && (
-      <div class="filter-panel" id="list-filters" data-filters hidden>
+      <div class="filter-panel" id="list-filters" data-filters data-pagefind-ignore="all" hidden>
         <div class="fp-groups">
           {groups.map((g) => (
             <fieldset class="fp-group">
@@ -290,7 +290,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
       ))}
     </div>
     <slot name="results" />
-    <div class="empty-state" data-empty hidden>
+    <div class="empty-state" data-empty data-pagefind-ignore="all" hidden>
       {icon && <Icon name={icon} />}
       <p class="empty-state-h">{fill("list.none", { noun })}</p>
       <button class="link-btn empty-state-a" type="button" data-clear>

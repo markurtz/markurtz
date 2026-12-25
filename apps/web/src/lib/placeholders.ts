@@ -37,7 +37,8 @@ const DIR = "src/assets/placeholders";
  * or the design for a project with only a design; anything else is an album photo.
  */
 export const placeholderKind = (key: string): PlaceholderKind => {
-  if (/\/film(?:-poster)?$/.test(key)) return "film";
+  // A film's key is its file's number in its record, like a photo's, so the films list says.
+  if (content.media.films.some((f) => f.key === key || `${f.key}-poster` === key)) return "film";
   if (key.startsWith("lab/recipes/")) return "recipe";
   const project = /^lab\/projects\/([^/]+)\//.exec(key)?.[1];
   if (project === undefined) return "album";

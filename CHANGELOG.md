@@ -18,6 +18,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A film that has no file yet is told from its record, not its key, so a film in an album gets the film placeholder; its tile opens no viewer, links to its page when it has one, and its poster's description carries no held marks.
+- Site search no longer finds a page by its controls: the Share menu, the cook dock, filter panels, the Toolkit's hidden banners, Studio's saved galleries, the blog strip and the "Studio /" parent link are kept out of the index.
+- A printed list page keeps its year and group headings; only the Professional page's year rail is left out of print.
+- A click beside a photo in the viewer closes it: the photo is as large as it shows, not the whole frame.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
 - `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue

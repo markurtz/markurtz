@@ -33,6 +33,16 @@ test.describe("print", { tag: "@sanity" }, () => {
     await expect(page.locator(".jump").first()).toBeHidden();
   });
 
+  test("a list's year headings print, and only the résumé's year rail is left out", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ media: "print" });
+    await page.goto("./professional/research/");
+    await expect(page.locator(".list-groups .rail-y").first()).toBeVisible();
+    await page.goto("./professional/");
+    await expect(page.locator(".roles .rail-y").first()).toBeHidden();
+  });
+
   for (const [name, path, title, gone] of [
     ["a recipe", "./lab/recipes/biscuits/", ".ph-title", ".dv-acts"],
     ["an album", "./studio/albums/antarctica/", "h1", ".dv-acts"],

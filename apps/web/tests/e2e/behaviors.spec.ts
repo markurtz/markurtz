@@ -232,6 +232,37 @@ test(
 );
 
 test(
+  "a click beside the photo in the viewer closes it, and a click on the photo doesn't",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./studio/albums/antarctica/");
+    await page.locator("[data-lightbox]").first().click();
+    const viewer = page.locator("dialog.pv");
+    const photo = viewer.locator(".pv-frame.on img");
+    await expect
+      .poll(() => photo.evaluate((i: HTMLImageElement) => i.naturalWidth))
+      .toBeGreaterThan(0);
+    const frame = (await viewer.locator(".pv-frame.on").boundingBox())!;
+    const shown = (await photo.boundingBox())!;
+    // The photo is as large as it shows, so the frame has room beside it or above it.
+    const beside = shown.x - frame.x;
+    const above = shown.y - frame.y;
+    expect(Math.max(beside, above)).toBeGreaterThan(8);
+    await page.mouse.click(shown.x + shown.width / 2, shown.y + shown.height / 2);
+    await expect(viewer).toBeVisible();
+    const [x, y] =
+      beside > above
+        ? [shown.x - 4, shown.y + shown.height / 3]
+        : [shown.x + shown.width / 3, shown.y - 4];
+    expect(
+      await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.className, [x, y]),
+    ).toContain("pv-frame");
+    await page.mouse.click(x, y);
+    await expect(viewer).toBeHidden();
+  },
+);
+
+test(
   "the theme button cycles System, Light and Dark and remembers it",
   { tag: "@sanity" },
   async ({ page }) => {

@@ -511,7 +511,13 @@
   visibility: visible;
   transition: opacity var(--duration-base);
 }
-.pv-frame img:not(:where(.pic img)),
+/* A photo is only as large as it shows, so a click beside it lands on the frame and closes. */
+.pv-frame img:not(:where(.pic img)) {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
 .pv-frame span:where(.pic),
 .pv-frame .art.page-art {
   width: 100%;

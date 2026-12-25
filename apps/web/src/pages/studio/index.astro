@@ -102,6 +102,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       slot="before"
       class="section saved-gals"
       aria-labelledby="saved-h"
+      data-pagefind-ignore="all"
       data-saved-gals
       data-one={s["onePhoto"]}
       data-many={s["photos"]}
@@ -161,7 +162,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       </div>
     </section>
     <div class="frame">
-      <p class="saved-none" data-saved-none tabindex="-1">
+      <p class="saved-none" data-saved-none data-pagefind-ignore="all" tabindex="-1">
         <Icon name="lock" />
         {s["clientsLine"]}
       </p>
