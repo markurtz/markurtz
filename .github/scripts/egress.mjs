@@ -47,7 +47,7 @@ const HOST = /^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
  * @param {string} text The file's text.
  * @returns {Entry[]}
  */
-export const parseHosts = (text) => {
+const parseHosts = (text) => {
   /** @type {Entry[]} */
   const entries = [];
   const seen = new Map();
@@ -134,7 +134,7 @@ const MODES = ["block", "audit"];
  * @param {string} allow The firewall action's `allow` input.
  * @param {string[]} [groups] The job's groups: the setup action's unless named.
  */
-export const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
+const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
   ...groupHosts(entries, site === "true" ? [...groups, "site"] : groups),
   ...allow
     .split("\n")

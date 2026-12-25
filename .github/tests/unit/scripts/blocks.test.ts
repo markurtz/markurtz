@@ -4,21 +4,13 @@
 // The stage lists ci.yml runs: which changed blocks each stage job fans out over, from the change
 // filters that matched and the tasks each block has.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { chmodSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import {
-  CONTENT_SKIPS,
-  E2E_BUILDS,
-  JOBS,
-  SKIPS,
-  blockOf,
-  main,
-  readBlocks,
-  stageLines,
-} from "../../../scripts/blocks.mjs";
+import { CONTENT_SKIPS, E2E_BUILDS, JOBS, main } from "../../../scripts/blocks.mjs";
 import { captureConsole } from "@markurtz/testing/console";
-import { tempDir } from "@markurtz/testing/fs";
+import { withEnv } from "@markurtz/testing/env";
+import { inDir, repoFile, tempDir } from "@markurtz/testing/fs";
 
 /** A task list as `mise tasks ls --json --all --hidden` gives it. */
 const TASKS = [
@@ -45,77 +37,62 @@ const TASKS = [
   },
 ];
 
-/** Task files: web's lint calls the node toolchain through its run line; the packages' through the
- * shared script; docs' doesn't. */
+/**
+ * The files the tasks above run. Web's lint calls the node toolchain through its run line, and
+ * the packages' through the shared script; docs' only imports a node builtin, which calls no
+ * toolchain. The site, infra and the joined tests have end-to-end folders; the Worker has none.
+ */
 const FILES: Record<string, string> = {
   "repo/lint": "lychee",
   "repo/test": "vitest",
-  "run: bash lint.sh": "run: bash lint.sh",
+  "lint.sh": "mise run //:node:lint",
   ".mise/lib/ts/lint.sh": "mise run //:node:lint",
   "web/scan": "",
   "apps/web/.mise/tasks/test": "",
+  "apps/api/.mise/tasks/build": "",
   "web/build": "mise run //:node:lint",
-  // A script that imports a node builtin calls no toolchain.
-  "docs/lint": 'markdownlint\nimport { readFileSync } from "node:fs";\nconst at = { node: 1 };',
+  "node/lint": "",
+  "docs/lint": 'markdownlint\nimport { chmodSync } from "node:fs";\nconst at = { node: 1 };',
+  "infra/lint": "",
+  "infra/.mise/tasks/test": "",
+  "infra/build": "",
+  "tests/.mise/tasks/test": "",
+  "apps/web/tests/e2e/.keep": "",
+  "infra/tests/e2e/.keep": "",
+  "tests/e2e/.keep": "",
 };
-const read = (file: string): string => FILES[file] ?? "";
-/** The end-to-end folders: the site's, infra's and the joined tests'; the Worker has none. */
-const E2E = new Set(["apps/web/tests/e2e", "infra/tests/e2e", "tests/e2e"]);
-const exists = (dir: string): boolean => E2E.has(dir);
 
-const lines = (args: string[]): Record<string, string[]> =>
-  Object.fromEntries(
-    stageLines(readBlocks(TASKS, exists), args, read).map((line) => {
+/** A repo holding those files, and a `mise` that lists the tasks given; the test runs inside it. */
+const repoOf = (tasks: readonly object[]): void => {
+  const dir = tempDir({
+    ...FILES,
+    "tasks.json": JSON.stringify(tasks),
+    "bin/mise": '#!/bin/sh\ncat "$(dirname "$0")/../tasks.json"\n',
+  });
+  chmodSync(join(dir, "bin/mise"), 0o755);
+  withEnv({ PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}` });
+  inDir(dir);
+};
+
+/** What the command line prints for the arguments, as each stage job's list. */
+const printedBy = (args: string[]): Record<string, string[]> => {
+  const printed = captureConsole();
+  main(args);
+  return Object.fromEntries(
+    printed.log.map((line) => {
       const [job = "", list = "[]"] = line.split("=");
       return [job, JSON.parse(list) as string[]];
     }),
   );
+};
 
-describe("blockOf", { tags: ["sanity"] }, () => {
-  test.each([
-    ["//apps/web:lint", { block: "web", verb: "lint" }],
-    ["//infra:plan", { block: "infra", verb: "plan" }],
-    ["//packages/tokens:test", { block: "packages", verb: "test" }],
-    ["//:repo:lint", { block: "repo", verb: "lint" }],
-    ["//:node:lint", { block: "node", verb: "lint" }],
-    ["//:lint", undefined],
-    ["lint", undefined],
-  ])("%s", (name, owner) => {
-    expect(blockOf(name)).toEqual(owner);
-  });
-});
+/** The same, in a repo with the tasks above. Each call starts from a clean capture. */
+const lines = (args: string[]): Record<string, string[]> => {
+  repoOf(TASKS);
+  return printedBy(args);
+};
 
-describe("readBlocks", { tags: ["sanity"] }, () => {
-  test("groups tasks by block, keeping hidden verbs out and what each task runs in", () => {
-    const blocks = readBlocks(TASKS, exists);
-    expect([...blocks.keys()]).toEqual([
-      "repo",
-      "web",
-      "api",
-      "node",
-      "docs",
-      "infra",
-      "tests",
-      "packages",
-    ]);
-    expect(blocks.get("node")).toEqual({ verbs: new Set(), files: ["node/lint"] });
-    expect(blocks.get("web")?.verbs).toEqual(new Set(["lint", "scan", "test", "e2e", "build"]));
-    expect(blocks.get("api")?.verbs).toEqual(new Set(["test", "build"]));
-    expect(blocks.get("tests")?.verbs).toEqual(new Set(["test", "e2e"]));
-    expect(blocks.get("web")?.files).toEqual([
-      "run: bash lint.sh",
-      "web/scan",
-      "apps/web/.mise/tasks/test",
-      "web/build",
-    ]);
-    expect(blocks.get("packages")?.files).toEqual([
-      'run: bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"',
-      ".mise/lib/ts/lint.sh",
-    ]);
-  });
-});
-
-describe("stageLines", { tags: ["sanity"] }, () => {
+describe("the stage lines", { tags: ["sanity"] }, () => {
   test("one line per stage job, in order", () => {
     expect(Object.keys(lines([]))).toEqual(Object.keys(JOBS));
   });
@@ -145,7 +122,7 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     expect(lines(['["tests"]'])).toMatchObject({ build: ["web"], e2e: ["tests"] });
     expect(lines(['["tests", "web"]'])).toMatchObject({ build: ["web"], e2e: ["tests", "web"] });
     // ci.yml's e2e job downloads that build for the block: the two must agree.
-    const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+    const ci = repoFile(".github/workflows/ci.yml");
     const download =
       /download-artifact@[^\n]+\n\s+if: \$\{\{ ([^\n]+) \}\}\n\s+with:\n\s+name: (\S+)/.exec(ci);
     for (const [block, build] of Object.entries(E2E_BUILDS)) {
@@ -176,7 +153,7 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     expect(CONTENT_SKIPS["manage"]?.({ job: "e2e", clients: true })).toBe(true);
     expect(CONTENT_SKIPS["manage"]?.({ job: "test", clients: false })).toBe(false);
     // Each block it names is one the filters list knows.
-    const filters = readFileSync(".github/filters.yml", "utf8");
+    const filters = repoFile(".github/filters.yml");
     for (const block of Object.keys(CONTENT_SKIPS)) expect(filters).toContain(`\n${block}:\n`);
   });
 
@@ -196,7 +173,7 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     expect(lines(['["node"]']).quality).toEqual(["packages", "web"]);
     expect(lines(["[]"]).quality).toEqual([]);
     // docs' lint only imports a node: builtin, which is no call of the node toolchain.
-    expect(read("docs/lint")).toContain("node:");
+    expect(FILES["docs/lint"]).toContain("node:");
     expect(lines(['["node"]']).quality).not.toContain("docs");
   });
 
@@ -214,19 +191,31 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     expect(lines(['["infra"]']).e2e).toEqual([]);
   });
 
-  test("every skip names a stage job", () => {
-    for (const job of Object.keys(SKIPS)) expect(Object.keys(JOBS)).toContain(job);
+  test("a task set in a config file is read by its run line, and a hidden task makes no block run", () => {
+    repoOf([
+      { name: "//a:lint", hide: false, source: "repo/lint" },
+      { name: "//b:lint", hide: false, source: "web/build" },
+      { name: "//c:lint", hide: false, source: "c.toml", run: ["mise run //:node:lint"] },
+      { name: "//:node:lint", hide: true, source: "node/lint" },
+      { name: "//:lint", hide: false, source: "config.toml" },
+      { name: "lint", hide: false, source: "config.toml" },
+    ]);
+    expect(printedBy(['["node"]']).quality).toEqual(["b", "c"]);
   });
 
-  test("reads task files from disk by default, and a run line as it is", () => {
-    const dir = tempDir({ "a/lint": "mise run //:t:lint\n", "b/lint": "none\n" });
-    const blocks = readBlocks([
-      { name: "//a:lint", hide: false, source: join(dir, "a/lint") },
-      { name: "//b:lint", hide: false, source: join(dir, "b/lint") },
-      { name: "//c:lint", hide: false, source: "c.toml", run: ["mise run //:t:lint"] },
-      { name: "//:t:lint", hide: true, source: join(dir, "b/lint") },
+  test("the packages run as one block, and a task for a block-only step adds no stage", () => {
+    repoOf([
+      { name: "//packages/tokens:test", hide: false, source: "repo/test" },
+      { name: "//packages/icons:test", hide: false, source: "repo/test" },
+      { name: "//infra:plan", hide: false, source: "infra/lint" },
     ]);
-    expect(stageLines(blocks, ['["t"]'])[0]).toBe('quality=["a","c"]');
+    expect(printedBy(["--all"])).toEqual({
+      quality: [],
+      security: [],
+      test: ["packages"],
+      build: [],
+      e2e: [],
+    });
   });
 });
 

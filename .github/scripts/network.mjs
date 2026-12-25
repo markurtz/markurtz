@@ -47,8 +47,7 @@ export const USAGE = [
 /** The most process names kept per host. */
 const MAX_PROCESSES = 5;
 /** What the report says when the job has no firewall log. */
-export const NO_LOG =
-  "No firewall log: the firewall didn't run in this job (act, or a job without it).";
+const NO_LOG = "No firewall log: the firewall didn't run in this job (act, or a job without it).";
 /** An IPv4 or IPv6 literal. */
 const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
 
@@ -64,7 +63,7 @@ const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
  *
  * @param {unknown} text
  */
-export const escapeData = (text) =>
+const escapeData = (text) =>
   String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 
 /**
@@ -81,7 +80,7 @@ const command = (kind, title, message) => `::${kind} title=${title}::${escapeDat
  *
  * @param {unknown} domain
  */
-export const hostName = (domain) => {
+const hostName = (domain) => {
   const name = String(domain ?? "")
     .trim()
     .toLowerCase()
@@ -95,7 +94,7 @@ export const hostName = (domain) => {
  * @param {string} text The log's text.
  * @returns {Connection[]}
  */
-export const parseLog = (text) =>
+const parseLog = (text) =>
   text.split("\n").flatMap((line) => {
     let record;
     try {
@@ -129,7 +128,7 @@ const readText = (file) => {
  * @param {string} dir The egress folder.
  * @returns {Egress}
  */
-export const readEgress = (dir) => {
+const readEgress = (dir) => {
   const found = existsSync(dir);
   const allowed = (readText(join(dir, "allowed")) ?? "")
     .split("\n")
@@ -148,7 +147,7 @@ export const readEgress = (dir) => {
  * @param {import("./egress.mjs").Entry[]} entries The parsed host list.
  * @returns {Host[]}
  */
-export const findUnlisted = (connections, allowed, entries) => {
+const findUnlisted = (connections, allowed, entries) => {
   const unneeded = entries.filter((e) => e.group === UNNEEDED);
   const listed = entries.filter((e) => e.group !== UNNEEDED);
   const hosts = new Map();
@@ -173,7 +172,7 @@ export const findUnlisted = (connections, allowed, entries) => {
  * @param {string} host
  * @param {string | null} known The list's group for it, when it has one.
  */
-export const advice = (host, known) => {
+const advice = (host, known) => {
   if (known === RUNNER)
     return "it is one of GitHub's own runner services ([runner]): main's firewall blocks it and jobs pass without it, so add it nowhere unless a job on main fails for it";
   if (known === "site") return "it is in [site]: set the setup action's `site: true`";
@@ -205,7 +204,7 @@ const sentence = (host, known) => {
  * @param {Report} report
  * @returns {string[]}
  */
-export const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
+const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
   const lines = [];
   // GitHub's runner hosts are blocked on every job, passing or not: never the failure's cause.
   const blocked = hosts.filter((h) => h.known !== RUNNER);
@@ -257,7 +256,7 @@ export const reportAnnotations = ({ mode, status, installFailed, hosts }) => {
  * @param {boolean} found Whether the setup action's egress folder was there.
  * @returns {string[]}
  */
-export const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
+const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
   const lines = ["### Network", ""];
   lines.push(
     `${job}: firewall mode \`${mode}\`${mode === "audit" ? " (logs only; main's jobs block)" : ""}.`,
@@ -346,7 +345,7 @@ const report = ({ dir, log, job, status, out }, env) => {
  * @param {(Omit<Partial<Report>, "hosts"> & { job: string, mode: string, hosts?: (Partial<Host> & { host: string })[] })[]} reports
  * @returns {Merged[]}
  */
-export const mergeReports = (reports) => {
+const mergeReports = (reports) => {
   const hosts = new Map();
   for (const r of reports)
     for (const h of r.hosts ?? []) {
@@ -387,7 +386,7 @@ const cell = (items) => items.join(", ").replaceAll("|", "\\|");
  * @param {Merged[]} hosts
  * @returns {string[]}
  */
-export const checkSummary = (hosts) => {
+const checkSummary = (hosts) => {
   const lines = ["### Network check", ""];
   if (!hosts.length) return [...lines, "Every job reached only listed hosts."];
   lines.push(
@@ -423,7 +422,7 @@ export const checkSummary = (hosts) => {
  *
  * @param {Merged[]} hosts
  */
-export const checkAnnotations = (hosts) =>
+const checkAnnotations = (hosts) =>
   hosts
     .filter((h) => h.modes.includes("audit"))
     .map((h) =>
