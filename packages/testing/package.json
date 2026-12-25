@@ -8,8 +8,9 @@
   "exports": {
     "./*": "./src/*.ts"
   },
-  "devDependencies": {
+  "dependencies": {
     "msw": "catalog:",
+    "smol-toml": "catalog:",
     "vitest": "catalog:"
   }
 }

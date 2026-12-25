@@ -75,29 +75,48 @@ export const tempRepo = (files: Readonly<Record<string, string | Uint8Array>> = 
   return dir;
 };
 
+/** One entry of the workspace's list: `- folder`, quoted or not, with or without a comment after. */
+const ENTRY = /^\s*-\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))\s*(?:#.*)?$/;
+
 /**
- * The workspace's folders, as pnpm-workspace.yaml lists them (a trailing `/*` is each folder in
- * that group), with the root first.
+ * The workspace's folders, as pnpm-workspace.yaml lists them under `packages:`, one `- folder` a
+ * line (a trailing `/*` is each folder in that group; a `!folder` entry leaves that folder out),
+ * with the root first. A file with no `packages:` lists the root alone.
+ *
+ * @throws When `packages:` is there but nothing under it can be read (a list on one line, a
+ *   pattern other than a trailing `/*`): a copy would otherwise get no packages, and its
+ *   commands would fail far from the cause.
  */
 const workspaceDirs = (root: string): string[] => {
-  const block = /^packages:\n((?:[ \t#].*\n|\n)*)/m.exec(
-    readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
-  )?.[1];
-  const listed = [...(block ?? "").matchAll(/^\s*-\s*["']?([^"'\s#]+)["']?\s*$/gm)].map(
-    (m) => m[1] as string,
-  );
-  return [
-    ".",
-    ...listed
-      .filter((entry) => entry !== ".")
-      .flatMap((entry) =>
-        entry.endsWith("/*")
-          ? readdirSync(join(root, entry.slice(0, -2))).map((name) =>
-              join(entry.slice(0, -2), name),
-            )
-          : [entry],
-      ),
-  ];
+  const file = join(root, "pnpm-workspace.yaml");
+  const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith("packages:"));
+  if (start < 0) return ["."];
+  const listed: string[] = [];
+  if (/^packages:\s*(#.*)?$/.test(lines[start] as string))
+    for (const line of lines.slice(start + 1)) {
+      // The next key ends the list; blank lines and comments sit inside it.
+      if (/^[^\s#]/.test(line)) break;
+      const entry = ENTRY.exec(line);
+      if (entry) listed.push((entry[1] ?? entry[2] ?? entry[3]) as string);
+    }
+  if (listed.length === 0)
+    throw new Error(`${file}: packages lists no folders, one "- folder" a line, that this reads`);
+  const left = new Set(listed.filter((entry) => entry.startsWith("!")).map((e) => e.slice(1)));
+  const dirs = listed
+    .filter((entry) => entry !== "." && !entry.startsWith("!"))
+    .flatMap((entry) => {
+      if (!entry.includes("*")) return [entry];
+      const group = entry.slice(0, -2);
+      if (!entry.endsWith("/*") || group.includes("*"))
+        throw new Error(`${file}: "${entry}" is not a folder or a folder's /*, all this reads`);
+      // A group whose folder isn't there yet has no projects.
+      if (!existsSync(join(root, group))) return [];
+      return readdirSync(join(root, group), { withFileTypes: true })
+        .filter((inside) => inside.isDirectory())
+        .map((inside) => join(group, inside.name));
+    });
+  return [".", ...dirs.filter((dir) => !left.has(dir))];
 };
 
 /**
@@ -110,7 +129,8 @@ const workspaceDirs = (root: string): string[] => {
  * folder that is then removed.
  */
 const linkPackages = (from: string, to: string): void => {
-  mkdirSync(to);
+  // A project none of whose files are tracked has no folder in the copy yet.
+  mkdirSync(to, { recursive: true });
   for (const entry of readdirSync(from, { withFileTypes: true })) {
     const name = entry.name;
     if (name.startsWith(".") && name !== ".bin") continue;
@@ -126,7 +146,8 @@ const linkPackages = (from: string, to: string): void => {
  * A temp copy of a repo's tracked files (this one's unless told), with each project's installed
  * packages reachable from a node_modules of the copy's own (linkPackages), for running the mise
  * helpers as real commands. A tracked file missing from the working tree is left out, and a link
- * is copied as a link. Removed when the test finishes.
+ * is copied as a link. The copy is a git repo with every file staged and no commit, so `HEAD`
+ * names nothing there: a test that needs a commit makes one. Removed when the test finishes.
  *
  * @param root The repo to copy.
  * @returns The copy's absolute path.

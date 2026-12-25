@@ -4,6 +4,6 @@
 // Setup for a project whose code works from the repo's root, as the media tools do: the tools
 // read and write the site's content by its path from there, and their tasks run them there. Each
 // test file starts in the root, wherever Vitest was started.
-import { REPO } from "./fs";
+import { REPO } from "./fs.ts";
 
 process.chdir(REPO);
