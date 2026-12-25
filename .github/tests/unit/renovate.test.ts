@@ -16,38 +16,108 @@ interface Rule {
 }
 
 /**
- * The config, read whole: JSON5 without its comment lines is YAML (unquoted keys and trailing
- * commas included), so no layout or indentation is assumed.
+ * JSON5 without its comments: `//` to the end of a line and `/* … *\/`, wherever they sit, but
+ * never inside a string, where an address has `//` of its own.
  */
+const withoutComments = (text: string): string => {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const [here, next] = [text[i] as string, text[i + 1]];
+    if (quote) {
+      out += here;
+      if (here === "\\") out += text[++i] ?? "";
+      else if (here === quote) quote = "";
+    } else if (here === '"' || here === "'") {
+      quote = here;
+      out += here;
+    } else if (here === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+    } else if (here === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else out += here;
+  }
+  return out;
+};
+
+/**
+ * A config, read whole: JSON5 without its comments is YAML (unquoted keys and trailing commas
+ * included), so no layout or indentation is assumed.
+ */
+const read = (text: string): unknown => parse(withoutComments(text));
+
 const config = (): {
   mise: { managerFilePatterns: string[] };
   packageRules: Rule[];
   postUpdateOptions?: string[];
-} =>
-  parse(
-    readFileSync(".github/renovate.json5", "utf8")
-      .split("\n")
-      .filter((line) => !/^\s*\/\//.test(line))
-      .join("\n"),
-  );
+} => read(readFileSync(".github/renovate.json5", "utf8")) as ReturnType<typeof config>;
+
+/**
+ * Where a config turns auto-merge on: `automerge: true` at any depth (the top level, a package
+ * rule, vulnerabilityAlerts, lockFileMaintenance and the like), and a preset in any `extends`
+ * that does it, such as `:automergeMinor`. The platform keys only say how a merge would be
+ * made once something turns it on, so these are what must stay out.
+ */
+const automergeIn = (value: unknown, at = ""): string[] => {
+  if (Array.isArray(value)) return value.flatMap((item, i) => automergeIn(item, `${at}[${i}]`));
+  if (value === null || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, inner]) => {
+    const path = at ? `${at}.${key}` : key;
+    if (key === "automerge" && inner === true) return [path];
+    if (key === "extends" && Array.isArray(inner))
+      return inner
+        .filter((preset) => /automerge/i.test(String(preset)))
+        .map((preset) => `${path}: ${String(preset)}`);
+    return automergeIn(inner, path);
+  });
+};
 
 describe("the Renovate config", { tags: ["smoke"] }, () => {
   test("turns auto-merge on nowhere", () => {
-    const text = readFileSync(".github/renovate.json5", "utf8");
-    expect(text.split("\n").filter((line) => /^\s*automerge:\s*true\b/.test(line))).toEqual([]);
-    expect(config().packageRules.filter((r) => r.automerge === true)).toEqual([]);
+    expect(automergeIn(config())).toEqual([]);
+  });
+
+  test("auto-merge is found wherever a config could turn it on", () => {
+    const on = `{
+      // automerge: true in a comment is nothing
+      $schema: "https://docs.renovatebot.com/renovate-schema.json", // an address keeps its //
+      extends: ["config:recommended", ":automergeMinor"],
+      "automerge": true, /* quoted, at the top */
+      vulnerabilityAlerts: { automerge: true },
+      lockFileMaintenance: { enabled: true, automerge: true },
+      packageRules: [
+        { matchUpdateTypes: ["patch"], automerge: true }, { extends: [":automergeDigest"] },
+        { automerge: false, automergeType: "pr" },
+      ],
+    }`;
+    expect((read(on) as { $schema: string }).$schema).toBe(
+      "https://docs.renovatebot.com/renovate-schema.json",
+    );
+    expect(automergeIn(read(on))).toEqual([
+      "extends: :automergeMinor",
+      "automerge",
+      "vulnerabilityAlerts.automerge",
+      "lockFileMaintenance.automerge",
+      "packageRules[0].automerge",
+      "packageRules[1].extends: :automergeDigest",
+    ]);
   });
 });
 
 describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
-  test("reads every tool pin file in .mise/conf.d/", () => {
+  test("reads every tool pin file in every .mise/conf.d/", () => {
     const patterns = config().mise.managerFilePatterns.map(
       (p) => new RegExp(p.replace(/^\/(.*)\/$/, "$1")),
     );
-    const pins = execFileSync("git", ["ls-files", ".mise/conf.d/"], { encoding: "utf8" })
+    // The root's and every project's: each has a .mise/ of its own.
+    const pins = execFileSync("git", ["ls-files", ".mise/conf.d/*.toml", "*/.mise/conf.d/*.toml"], {
+      encoding: "utf8",
+    })
       .split("\n")
-      .filter((f) => f.endsWith(".toml"));
-    expect(pins.length).toBeGreaterThan(0);
+      .filter(Boolean);
+    expect(pins.some((file) => file.startsWith(".mise/conf.d/"))).toBe(true);
     expect(pins.filter((file) => !patterns.some((p) => p.test(file)))).toEqual([]);
     expect(patterns.some((p) => p.test("tools/manage/.mise/conf.d/media.toml"))).toBe(true);
     expect(patterns.some((p) => p.test(".mise/config.toml"))).toBe(false);
