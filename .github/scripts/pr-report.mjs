@@ -66,6 +66,7 @@ export const upsertReport = async ({ github, context }, { number, conclusion, ru
       })
     : [];
   const body = reportBody({ conclusion, runUrl, content: contentLine(jobs) });
+  /** @type {{ id: number, body?: string, user?: { type?: string } | null }[]} */
   const comments = await github.paginate(github.rest.issues.listComments, {
     owner,
     repo,
@@ -117,6 +118,7 @@ export const readFilters = (text) => {
  *
  * @param {string} path A changed file.
  * @param {string} pattern One of a block's patterns.
+ * @returns {boolean}
  */
 export const matchesFilter = (path, pattern) => {
   if (pattern.startsWith("!")) return !matchesFilter(path, pattern.slice(1));
@@ -163,6 +165,7 @@ export const blockLabels = (filters, files) =>
  */
 export const syncLabels = async ({ github, context }, { number, filters }) => {
   const { owner, repo } = context.repo;
+  /** @type {{ filename: string, previous_filename?: string }[]} */
   const files = await github.paginate(github.rest.pulls.listFiles, {
     owner,
     repo,
@@ -170,8 +173,11 @@ export const syncLabels = async ({ github, context }, { number, filters }) => {
     per_page: 100,
   });
   // A rename changes the folder it left as well as the one it went to.
-  const paths = files.flatMap((file) => [file.filename, file.previous_filename].filter(Boolean));
+  const paths = files.flatMap((file) =>
+    file.previous_filename ? [file.filename, file.previous_filename] : [file.filename],
+  );
   const wanted = blockLabels(readFilters(filters), paths);
+  /** @type {{ name: string }[]} */
   const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
     owner,
     repo,

@@ -70,7 +70,8 @@ export const plan = async ({ github, context, core }, { input = "", schedule = "
 };
 
 /** A day as YYYY-MM-DD. */
-const dayOf = (time) => new Date(time).toISOString().slice(0, 10);
+const dayOf = (/** @type {string | number | Date} */ time) =>
+  new Date(time).toISOString().slice(0, 10);
 
 /**
  * The issue's line for a run that failed to start.
@@ -92,6 +93,7 @@ export const runLine = (run) =>
 export const reportStartupFailures = async ({ github, context }, { now = Date.now() } = {}) => {
   const { owner, repo } = context.repo;
   const since = dayOf(now - LOOKBACK_DAYS * DAY_MS);
+  /** @type {{ conclusion: string | null, html_url: string, name: string, path: string, created_at: string }[]} */
   const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
     owner,
     repo,
@@ -107,6 +109,7 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
     return 0;
   }
   const title = STARTUP_TITLE;
+  /** @type {{ number: number, title: string, body?: string | null, html_url: string, pull_request?: object }[]} */
   const open = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
@@ -116,6 +119,7 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
   });
   const issue = open.find((item) => item.title === title && !item.pull_request);
   if (issue) {
+    /** @type {{ body?: string | null }[]} */
     const comments = await github.paginate(github.rest.issues.listComments, {
       owner,
       repo,

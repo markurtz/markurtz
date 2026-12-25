@@ -427,7 +427,7 @@ export const changedPages = (dist, files, exists = () => true) => {
  * @property {boolean} fresh Whether the site is to be deployed with the run's own content.
  * @property {string} [content] The commit whose content the build has, or, when nothing is
  *   deployed, the one that waits.
- * @property {Waiting} [waiting] Why the run's content waits, when it does; the site may still
+ * @property {Waiting | undefined} [waiting] Why the run's content waits, when it does; the site may still
  *   deploy, with the live content.
  * @property {{ path: string, title: string }[]} pages The pages whose content changed.
  */
@@ -448,7 +448,7 @@ export const changedPages = (dist, files, exists = () => true) => {
  * tries again), as does a failed build with no other live content to try.
  *
  * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder,
- *   live?: string, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
+ *   live?: string | undefined, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
  *   commands run (a test passes a fake), the checkout, a scratch folder for the release's worktree
  *   (the system's temp folder when RUNNER_TEMP is unset), how the build is moved, the content live
  *   now, whether this deploys a content merge, whether content deploys are paused, and whether
@@ -617,7 +617,7 @@ export const buildRoot = ({
  * Whether a content merge has anything for production: its content differs from what is live,
  * and isn't older. With no live content known, whether the commit itself changed content.
  *
- * @param {{ run?: typeof sh, cwd?: string, live?: string }} [options] How commands run, the
+ * @param {{ run?: typeof sh, cwd?: string, live?: string | undefined }} [options] How commands run, the
  *   checkout (at the merge), and the content live now.
  * @returns {{ deploy: boolean, files: string[] }}
  */
@@ -713,7 +713,7 @@ export const checkLive = async (
   options = {},
 ) => {
   const problems = [];
-  const page = async (path) => {
+  const page = async (/** @type {string} */ path) => {
     const status = await tryPage(`${origin}${path}`, {}, (s) => s === 200, options);
     if (status !== 200) problems.push(`${origin}${path} answered ${status}, not 200`);
   };
@@ -782,6 +782,7 @@ export const waitingBody = (waiting, runUrl) => {
 export const notice = async ({ github, context }, { waiting, deployed }) => {
   const { owner, repo } = context.repo;
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+  /** @type {{ number: number, title: string, body?: string | null, html_url: string, pull_request?: object }[]} */
   const open = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,

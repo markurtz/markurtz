@@ -32,6 +32,8 @@ const CHECKED = /- \[[xX]\] /;
  * A body with its HTML comments removed. It repeats until nothing changes, since removing one
  * comment can join the pieces of another, and drops an unclosed comment to the end, which GitHub
  * hides too.
+ *
+ * @param {string} text
  */
 const stripComments = (text) => {
   let out = text;
@@ -42,15 +44,25 @@ const stripComments = (text) => {
   return out.replace(/<!--[\s\S]*$/, "");
 };
 
-/** A `## heading` section of a body, comments removed and trimmed, or "". */
+/**
+ * A `## heading` section of a body, comments removed and trimmed, or "".
+ *
+ * @param {string} body
+ * @param {string} heading
+ */
 export const section = (body, heading) => {
   const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`^##\\s+${escaped}\\s*\\r?\\n([\\s\\S]*?)(?=^##\\s+|(?![\\s\\S]))`, "m");
   const m = body.match(re);
-  return m ? stripComments(m[1]).trim() : "";
+  return m ? stripComments(m[1] ?? "").trim() : "";
 };
 
-/** A section's lines with empty bullets and labels-only bullets dropped. */
+/**
+ * A section's lines with empty bullets and labels-only bullets dropped.
+ *
+ * @param {string} text
+ * @param {RegExp} empty
+ */
 const filled = (text, empty) =>
   text
     .split(/\r?\n/)
@@ -91,7 +103,11 @@ export const titleError = (title, files) =>
     ? `A \`${CONTENT_TYPE}:\` title is for changes to ${CONTENT_PATHS.join(" and ")} alone; this one changes other files too, so use another type.`
     : "";
 
-/** Whether source files changed with no test change beside them. */
+/**
+ * Whether source files changed with no test change beside them.
+ *
+ * @param {{ filename: string }[]} files
+ */
 export const needsTestReminder = (files) =>
   files.some(
     (file) =>

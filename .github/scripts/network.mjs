@@ -59,14 +59,28 @@ const IP = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/;
  * @typedef {{ mode: string, allowed: string[], installFailed: boolean, found: boolean }} Egress
  */
 
-/** Escapes a workflow command's message: `%`, `\r` and `\n`. */
+/**
+ * Escapes a workflow command's message: `%`, `\r` and `\n`.
+ *
+ * @param {unknown} text
+ */
 export const escapeData = (text) =>
   String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 
-/** A workflow command line, its message escaped. */
+/**
+ * A workflow command line, its message escaped.
+ *
+ * @param {string} kind
+ * @param {string} title
+ * @param {string} message
+ */
 const command = (kind, title, message) => `::${kind} title=${title}::${escapeData(message)}`;
 
-/** A host name as the list spells it: lower-case, no trailing dot; "" for no name or an IP. */
+/**
+ * A host name as the list spells it: lower-case, no trailing dot; "" for no name or an IP.
+ *
+ * @param {unknown} domain
+ */
 export const hostName = (domain) => {
   const name = String(domain ?? "")
     .trim()
@@ -95,7 +109,11 @@ export const parseLog = (text) =>
     return [{ domain: hostName(record.domain), process }];
   });
 
-/** Reads a file, or returns undefined when it can't. */
+/**
+ * Reads a file, or returns undefined when it can't.
+ *
+ * @param {string} file
+ */
 const readText = (file) => {
   try {
     return readFileSync(file, "utf8");
@@ -149,7 +167,12 @@ export const findUnlisted = (connections, allowed, entries) => {
     .toSorted((a, b) => a.host.localeCompare(b.host));
 };
 
-/** What to do about a host: the setup input for one the list has, else the line to add. */
+/**
+ * What to do about a host: the setup input for one the list has, else the line to add.
+ *
+ * @param {string} host
+ * @param {string | null} known The list's group for it, when it has one.
+ */
 export const advice = (host, known) => {
   if (known === RUNNER)
     return "it is one of GitHub's own runner services ([runner]): main's firewall blocks it and jobs pass without it, so add it nowhere unless a job on main fails for it";
@@ -158,10 +181,19 @@ export const advice = (host, known) => {
   return `add this line to ${HOSTS_FILE}: ${lineFor(host)}`;
 };
 
-/** A host and the processes that reached it. */
+/**
+ * A host and the processes that reached it.
+ *
+ * @param {Pick<Host, "host" | "processes">} h
+ */
 const who = (h) => `${h.host} (${h.processes.join(", ")})`;
 
-/** A host's advice as a sentence, for an annotation. */
+/**
+ * A host's advice as a sentence, for an annotation.
+ *
+ * @param {string} host
+ * @param {string | null} known
+ */
 const sentence = (host, known) => {
   const text = advice(host, known);
   return `${text[0]?.toUpperCase()}${text.slice(1)}`;
@@ -246,7 +278,12 @@ export const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
   return lines;
 };
 
-/** Appends lines to the job summary, when there is one. */
+/**
+ * Appends lines to the job summary, when there is one.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {string[]} lines
+ */
 const summarize = (env, lines) => {
   if (env.GITHUB_STEP_SUMMARY)
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`, "utf8");
@@ -265,7 +302,12 @@ const readEntries = () => {
   }
 };
 
-/** `report`: one job's unlisted hosts. */
+/**
+ * `report`: one job's unlisted hosts.
+ *
+ * @param {{ dir: string, log: string, job: string, status: string, out: string }} flags
+ * @param {Record<string, string | undefined>} env
+ */
 const report = ({ dir, log, job, status, out }, env) => {
   const egress = readEgress(dir);
   const text = readText(log);
@@ -332,7 +374,11 @@ export const mergeReports = (reports) => {
     .toSorted((a, b) => a.host.localeCompare(b.host));
 };
 
-/** A markdown table cell. */
+/**
+ * A markdown table cell.
+ *
+ * @param {string[]} items
+ */
 const cell = (items) => items.join(", ").replaceAll("|", "\\|");
 
 /**
@@ -372,7 +418,11 @@ export const checkSummary = (hosts) => {
   return lines;
 };
 
-/** One error per host an audit-mode job reached; a warning for one under [runner]. */
+/**
+ * One error per host an audit-mode job reached; a warning for one under [runner].
+ *
+ * @param {Merged[]} hosts
+ */
 export const checkAnnotations = (hosts) =>
   hosts
     .filter((h) => h.modes.includes("audit"))
@@ -384,7 +434,11 @@ export const checkAnnotations = (hosts) =>
       ),
     );
 
-/** Every network.json under `dir`. */
+/**
+ * Every network.json under `dir`.
+ *
+ * @param {string} dir
+ */
 const findReports = (dir) => {
   let names;
   try {
@@ -409,7 +463,12 @@ const findReports = (dir) => {
     });
 };
 
-/** `check`: every job's unlisted hosts. */
+/**
+ * `check`: every job's unlisted hosts.
+ *
+ * @param {{ dir: string }} flags
+ * @param {Record<string, string | undefined>} env
+ */
 const check = ({ dir }, env) => {
   const reports = findReports(dir);
   if (!reports.length) {
@@ -431,7 +490,11 @@ const check = ({ dir }, env) => {
   return hosts.some((h) => h.modes.includes("audit") && h.known !== RUNNER) ? 1 : 0;
 };
 
-/** The flags each subcommand needs. */
+/**
+ * The flags each subcommand needs.
+ *
+ * @type {Record<string, string[]>}
+ */
 const FLAGS = { report: ["dir", "log", "job", "status", "out"], check: ["dir"] };
 
 /**
@@ -443,21 +506,26 @@ const FLAGS = { report: ["dir", "log", "job", "status", "out"], check: ["dir"] }
 export const main = (argv, env = process.env) => {
   const [sub = "", ...rest] = argv;
   const flags = Object.hasOwn(FLAGS, sub) ? FLAGS[sub] : undefined;
-  let values;
+  /** @type {Record<string, string>} */
+  const values = {};
   try {
     if (!flags) throw new Error(`unknown command "${sub}"`);
-    ({ values } = parseArgs({
+    const parsed = parseArgs({
       args: rest,
-      options: Object.fromEntries(flags.map((f) => [f, { type: "string" }])),
+      options: Object.fromEntries(flags.map((f) => [f, { type: /** @type {const} */ ("string") }])),
       strict: true,
-    }));
+    }).values;
+    for (const f of flags) if (typeof parsed[f] === "string") values[f] = parsed[f];
     const missing = flags.filter((f) => values[f] === undefined);
     if (missing.length) throw new Error(`missing ${missing.map((f) => `--${f}`).join(", ")}`);
   } catch (error) {
-    console.error(`${error.message}\n${USAGE}`);
+    console.error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
     return 2;
   }
-  return sub === "report" ? report(values, env) : check(values, env);
+  // Every flag of the subcommand is there: the check above refused a missing one.
+  return sub === "report"
+    ? report(/** @type {Parameters<typeof report>[0]} */ (values), env)
+    : check(/** @type {Parameters<typeof check>[0]} */ (values), env);
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)

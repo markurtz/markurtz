@@ -72,6 +72,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
 - a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
 - GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
+- the workflow scripts in `.github/scripts/` are type-checked by `mise run lint`: every one is in the root type check with JavaScript checking on, and the gaps it found are typed (a release command given no version or commit says what it needs)
+- browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
 
 ## [0.5.0] - 2026-12-25
 

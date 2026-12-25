@@ -152,15 +152,15 @@ export const stageLines = (blocks, args, read = readTask) => {
   );
   for (const toolchain of toolchains.filter((t) => filters.has(t)))
     for (const app of apps)
-      if (blocks.get(app).files.some((file) => read(file).includes(`//:${toolchain}:`)))
+      if (blocks.get(app)?.files.some((file) => read(file).includes(`//:${toolchain}:`)))
         changed.add(app);
   /** @type {Record<string, string[]>} */
   const lists = Object.fromEntries(
     Object.entries(JOBS).map(([job, verbs]) => {
       /** @type {Record<string, (level: string) => boolean>} */
-      const skips = SKIPS[job] ?? {};
+      const skips = SKIPS[/** @type {keyof typeof SKIPS} */ (job)] ?? {};
       const list = [...changed]
-        .filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v)))
+        .filter((b) => verbs.every((v) => blocks.get(b)?.verbs.has(v)))
         .filter((b) => !skips[b]?.(level))
         .filter((b) => !(contentOnly && CONTENT_SKIPS[b]?.({ job, clients })));
       return [job, list];

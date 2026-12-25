@@ -41,7 +41,10 @@ export const readLabels = async ({ github, context, core }, { event, number }) =
         per_page: 100,
         issue_number: number,
       });
-  const outputs = decide({ event, labels: labels.map((l) => l.name) });
+  const outputs = decide({
+    event,
+    labels: labels.map((/** @type {{ name: string }} */ l) => l.name),
+  });
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
 };

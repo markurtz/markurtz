@@ -11,7 +11,7 @@
 import { addSummary } from "./summary.mjs";
 
 /** The review issue's title for a year. */
-export const titleFor = (year) => `Yearly policy review ${year}`;
+export const titleFor = (/** @type {string | number} */ year) => `Yearly policy review ${year}`;
 
 /**
  * The review issue's checklist.
@@ -43,6 +43,7 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
   const title = titleFor(today.slice(0, 4));
   // Only what changed this year: the year's own issue was opened in it, and the rest of the
   // repo's issues and pull requests need not be read.
+  /** @type {{ title: string, pull_request?: object }[]} */
   const issues = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
