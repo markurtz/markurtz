@@ -27,7 +27,28 @@ export const OUTPUT_TS = "packages/tokens/src/index.ts";
 /** The browser's root font size, for px to rem. */
 export const ROOT_PX = 16;
 
-export type Hex = { colorSpace: string; hex: string };
+export type Hex = { colorSpace: string; components?: readonly number[]; hex: string };
+
+/**
+ * A palette color's hex, uppercase, once its components agree with it: the token format's color is
+ * its `components` (each channel from 0 to 1), and `hex` is the fallback, so one that drifted from
+ * the other would give two colors.
+ *
+ * @param name The palette color's name, for the error.
+ * @param token The palette color.
+ * @returns Its hex.
+ */
+export const paletteHex = (name: string, token: Token): string => {
+  const { components, hex } = token.$value as Hex;
+  const channels = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const same =
+    components?.length === 3 && components.every((c, i) => Math.round(c * 255) === channels[i]);
+  if (!same)
+    throw new Error(
+      `color.palette.${name}: components must be the three channels of ${hex}, each from 0 to 1`,
+    );
+  return hex.toUpperCase();
+};
 export type Token = { $type?: string; $value: unknown; $description?: string };
 export type Group = { [key: string]: Group | Token | unknown };
 
@@ -96,7 +117,7 @@ export const render = (tokens: Record<string, Group>): string => {
   const font = tokens["font"] as Group;
   const lines: string[] = [];
   for (const [name, token] of entries(color["palette"])) {
-    const hex = (token.$value as Hex).hex.toUpperCase();
+    const hex = paletteHex(name, token);
     lines.push(`  --palette-${name}: ${hex}; /* ${oklch(hex)} */`);
   }
   const theme = (mode: string): string[] =>
@@ -189,10 +210,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 export const renderTs = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const palette = Object.fromEntries(
-    entries(color["palette"]).map(([name, token]) => [
-      name,
-      (token.$value as Hex).hex.toUpperCase(),
-    ]),
+    entries(color["palette"]).map(([name, token]) => [name, paletteHex(name, token)]),
   );
   const roles = (mode: string): string =>
     entries(color[mode])

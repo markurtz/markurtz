@@ -40,6 +40,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the running jobs at the foot show when the panel part starts after the news stream opened, a jobs list that was refused is asked for again, news that arrives while the list is read is kept, and Stop pressed twice asks once
 - in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colours
 - copying a client link says it couldn't when the browser has no clipboard
+- the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
+- the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
+- pão de queijo's blending step and broccoli rabe's ice bath have timers
+- the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
+- every palette color in `tokens.json` has the `components` the token format asks for, and the generator stops on one that disagrees with its hex
+- the Site manager says "an album's", not "a album's", when a name is another kind's page path
+- DEVELOPING.md describes the Site manager as it is (ticked pictures, Show on the site, Settings then Faces, a record's last ten runs, a link's sharing rights), lists the environment variables it left out, and no longer carries the 0.1.0 launch checklist or the move from GitHub Pages; `infra/README.md` says how to make a meant change, handle drift, update the provider and rebuild a lost state
+- the Colophon names its heading face Inter, as it names the other two; NOTICE and the rights notice use US spelling
 
 ## [0.5.0] - 2026-12-25
 

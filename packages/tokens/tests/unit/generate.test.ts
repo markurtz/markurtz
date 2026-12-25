@@ -12,6 +12,7 @@ import {
   OUTPUT,
   OUTPUT_TS,
   oklch,
+  paletteHex,
   render,
   renderTs,
   SOURCE,
@@ -46,6 +47,34 @@ describe("oklch", { tags: ["sanity"] }, () => {
   test("a color has its chroma and a hue from 0 to 360", () => {
     expect(oklch("#FF0000")).toBe("oklch(62.8% 0.258 29.2)");
     expect(oklch("#0000FF")).toMatch(/^oklch\(45\.2% 0\.313 264\.\d\)$/);
+  });
+});
+
+/** A palette color, with the components given. */
+const color = (components: readonly number[] | undefined, hex: string) => ({
+  $type: "color",
+  $value: { colorSpace: "srgb", ...(components && { components }), hex },
+});
+
+describe("paletteHex", { tags: ["sanity"] }, () => {
+  test("a color whose components are its hex's channels gives the hex, uppercase", () => {
+    expect(paletteHex("teal", color([0.3137, 0.6863, 0.6667], "#50afaa"))).toBe("#50AFAA");
+  });
+
+  test.each([
+    ["none", undefined],
+    ["two channels", [0.3137, 0.6863]],
+    ["another color's", [0.3137, 0.6863, 0.5]],
+  ])("refuses components that aren't the hex's: %s", (_what, components) => {
+    expect(() => paletteHex("teal", color(components, "#50AFAA"))).toThrow(
+      "color.palette.teal: components must be the three channels of #50AFAA",
+    );
+  });
+
+  test("every palette color in the token file has components that match its hex", () => {
+    const palette = (tokens()["color"] as Group)["palette"] as Record<string, never>;
+    for (const [name, token] of Object.entries(palette))
+      expect(paletteHex(name, token)).toMatch(/^#[0-9A-F]{6}$/);
   });
 });
 

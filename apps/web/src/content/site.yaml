@@ -60,7 +60,7 @@ filters:
     slides: {name: Slides, values: {with-slides: With slides}}
   project:
     type: {name: Type, values: {woodworking: Woodworking, 3d-printing: 3D printing, electronics: Electronics}}
-    status: {name: Status, values: [In progress]}
+    status: {name: Status, values: [In progress, Coming soon, Done (for now)]}
     plans: {name: Plans, values: {with-plans: With plans}}
     tag: {name: Has, values: {video: Video}}
   recipe:

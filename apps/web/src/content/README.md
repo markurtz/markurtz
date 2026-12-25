@@ -299,7 +299,7 @@ A filter value is often a label, but its words are written only here, never in `
 | `talk` | `kind` | Kind | talk (Talks), webinar (Webinars), lecture (Lectures), podcast (Podcasts) |
 | `talk` | `slides` | Slides | with-slides (With slides) |
 | `project` | `type` | Type | woodworking (Woodworking), 3d-printing (3D printing), electronics (Electronics) |
-| `project` | `status` | Status | In progress |
+| `project` | `status` | Status | In progress, Coming soon, Done (for now) |
 | `project` | `plans` | Plans | with-plans (With plans) |
 | `project` | `tag` | Has | video (Video) |
 | `recipe` | `course` | Course | main (Mains), side (Sides), salad (Salads), bread (Breads), starter (Starters), sauce (Sauces), breakfast (Breakfast), dessert (Desserts), drink (Drinks) |

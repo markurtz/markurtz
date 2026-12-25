@@ -266,7 +266,7 @@ const movedOnly = (w: Checked): boolean =>
 
 /**
  * Names the place a moved picture is now at, as the fixer would: the place service's name for the
- * spot (a town within {@link TOWN_KM}, a harbour, a sea), offline a town within TOWN_KM, else the
+ * spot (a town within TOWN_KM of it, a harbour, a sea), offline a town within TOWN_KM, else the
  * country its outline gives; the old names go.
  *
  * @returns The facts it names, set or taken out.
