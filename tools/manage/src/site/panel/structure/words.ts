@@ -202,7 +202,7 @@ export const TOP = {
 /** The suggestions' words: what an album's pictures would add outside its page. */
 export const SUGGEST = {
   title: "Suggested",
-  why: "New tags and gear from these pictures. Nothing is added until you add it.",
+  why: "New tags and gear from these pictures. Nothing changes until you add one.",
   tags: "New tags",
   gear: "New gear",
   addList: "Add to the site's list",

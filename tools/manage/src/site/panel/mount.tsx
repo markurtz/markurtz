@@ -423,7 +423,7 @@ ${changedStyles}`;
     const note = doc.createElement("p");
     note.dataset["manageNote"] = "clients";
     note.style.cssText =
-      "display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin:1rem auto;padding:0.75rem 1rem;max-width:40rem;border:1px dashed currentColor;border-radius:8px;font:inherit";
+      "display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin:1rem max(1rem, calc(50% - 20rem));padding:0.75rem 1rem;border:1px dashed currentColor;border-radius:8px;font:inherit";
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = CLIENT_WORDS.pageOpen;
