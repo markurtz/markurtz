@@ -4,21 +4,15 @@
 /**
  * The production site's build, which workers.yml deploys to markurtz.com: the newest release's
  * code, built in its own worktree with its own Worker config, with main's content (content.mjs)
- * copied in, or main's own build while there is no release. Content goes live with no release:
+ * copied in. Content goes live with no release:
  * a content merge deploys production by itself, and a release deploys new code with the content
  * already on main. Content that has held facts, or that the released code can't build, waits; the
  * site keeps the content it has (a release still puts its code live with it), and workers.yml's
  * notice job keeps one issue saying why. Each deploy that puts content live notes the content's
  * commit on its GitHub deployment (`note`), and what is live is read from those notes alone.
  *
- * A release and main may lay the site out differently: the site's build is in out/ at the root up
- * to v0.2.0, and in apps/web/dist/ once the site lives in apps/web/, so each checkout's build is
- * looked for where its own layout puts it, and the release's lands where main's own layout puts
- * it. Only a release in apps/web/ gets main's content.
- *
  * `check` opens what workers.yml just deployed: the home page, each page whose content changed,
- * and with --client the client page (wherever the deployed build puts it) and the Worker's
- * refusal of a made-up link.
+ * and with --client the client page and the Worker's refusal of a made-up link.
  *
  * Usage: node .github/scripts/deploy.mjs root | changed | try | note <content commit>
  *        node .github/scripts/deploy.mjs check <origin> [--site[=true|false]] [--client[=true|false]]
@@ -44,23 +38,17 @@ import { CONTENT_PATHS } from "./content.mjs";
 import { heldIn } from "./release.mjs";
 import { addSummary } from "./summary.mjs";
 
-/** The site's build folder in the old layout and in apps/web/. */
-export const OUT = "out";
+/** The site's build folder, in every checkout. */
 export const WEB_DIST = "apps/web/dist";
 
-/** What a site build leaves in the new layout: its output and Astro's caches. */
+/** What a site build leaves: its output and Astro's caches. */
 const BUILD_LEFTOVERS = [WEB_DIST, "apps/web/.astro", "apps/web/node_modules/.astro"];
 
 /** The site's Worker config, which workers.yml deploys the site with. */
 export const SITE_CONFIG = "apps/web/wrangler.jsonc";
 
-/**
- * Where a checkout's site build goes: apps/web/dist/ once the site lives in apps/web/, else out/.
- *
- * @param {string} root The checkout.
- */
-export const siteBuild = (root) =>
-  existsSync(join(root, "apps", "web", "package.json")) ? WEB_DIST : OUT;
+/** The client page, in every build. */
+export const CLIENT_PAGE = "/studio/clients/";
 
 /**
  * The newest release tag, skipping prereleases (a `-` in the version), or undefined.
@@ -122,6 +110,21 @@ const tryGit = (run, cwd, args) => {
   }
 };
 
+/** main, as the checkout fetched it. */
+const MAIN = "refs/remotes/origin/main";
+
+/**
+ * Stops when the checkout doesn't have main: every "is it on main" answer would then be no, and
+ * a deploy would take the run's own content for live content it can't see.
+ *
+ * @param {typeof sh} run How commands run.
+ * @param {string} cwd The checkout.
+ */
+const needMain = (run, cwd) => {
+  if (tryGit(run, cwd, ["rev-parse", "--verify", "--quiet", `${MAIN}^{commit}`]) === undefined)
+    throw new Error(`The checkout has no ${MAIN}: fetch it in full (fetch-depth: 0)`);
+};
+
 /**
  * Whether commit `a` is `b` or one of its ancestors.
  *
@@ -143,10 +146,7 @@ const isAncestor = (run, cwd, a, b) =>
  *   checkout, and main's ref there.
  * @returns {string | undefined}
  */
-export const liveContent = (
-  shas,
-  { run = sh, cwd = process.cwd(), main = "refs/remotes/origin/main" } = {},
-) => {
+export const liveContent = (shas, { run = sh, cwd = process.cwd(), main = MAIN } = {}) => {
   const onMain = [...new Set(shas)].filter((sha) => isAncestor(run, cwd, sha, main));
   const count = (/** @type {string} */ sha) =>
     Number(tryGit(run, cwd, ["rev-list", "--count", sha]) ?? 0);
@@ -156,6 +156,32 @@ export const liveContent = (
 /** How many times a check or a note tries GitHub or a page, and how long it waits between tries, in ms. */
 const TRIES = 5;
 const WAIT_MS = 5_000;
+
+/**
+ * Tries something up to TRIES times, waiting between tries, until it gives an answer `done`
+ * accepts. Gives the last answer; a try that throws is tried again, and the last one's error is
+ * thrown, unless `final` says the error can't change (a refused token, a missing page).
+ *
+ * @template T
+ * @param {() => Promise<T>} attempt One try.
+ * @param {{ wait?: number, done?: (answer: T) => boolean, final?: (error: unknown) => boolean }}
+ *   [options] The wait between tries, which answer ends them (any, unless given), and which error
+ *   ends them at once.
+ * @returns {Promise<T>}
+ */
+const retry = async (attempt, { wait = WAIT_MS, done = () => true, final = () => false } = {}) => {
+  for (let i = 1; ; i++) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one try at a time
+      const answer = await attempt();
+      if (done(answer) || i === TRIES) return answer;
+    } catch (error) {
+      if (i === TRIES || final(error)) throw error;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- a wait between tries
+    await new Promise((next) => setTimeout(next, wait));
+  }
+};
 
 /** Production's GitHub environment, whose deploys say what is live. */
 export const PRODUCTION = "cloudflare-production";
@@ -179,8 +205,17 @@ export const liveNote = (content) => `Live content ${content}`;
 export const notedContent = (description) =>
   /^Live content ([0-9a-f]{40})$/.exec(typeof description === "string" ? description : "")?.[1];
 
-/** How many of production's deploys are read, newest first, to find the one live now. */
+/** How many of production's deploys are read, newest first, to find the one live now: one page. */
 export const MAX_DEPLOYS = 100;
+
+/**
+ * Whether GitHub refused a request for good: a token it doesn't take or a thing that isn't there
+ * answers the same however often it is asked. A rate limit (403 or 429) or a server error may pass.
+ *
+ * @param {unknown} error What a request threw.
+ */
+const refused = (error) =>
+  [400, 401, 404, 422].includes(/** @type {{ status?: number }} */ (error)?.status ?? 0);
 
 /**
  * Reads GitHub's REST API with the run's token. A request with a body sends it as JSON, and a
@@ -200,7 +235,10 @@ const githubApi =
       ...Object.fromEntries(new Headers(init.headers)),
     };
     const response = await get(url, { ...init, headers });
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    if (!response.ok)
+      throw Object.assign(new Error(`${url} answered ${response.status}`), {
+        status: response.status,
+      });
     return response.json();
   };
 
@@ -228,35 +266,21 @@ export const deployedShas = async ({
   const api = `https://api.github.com/repos/${repo}/deployments`;
   const once = githubApi(get, token);
   /** @param {string} url */
-  const read = async (url) => {
-    let wrong;
-    for (let i = 0; i < TRIES; i++) {
-      // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
-      if (i) await new Promise((done) => setTimeout(done, wait));
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- one try at a time
-        return await once(url);
-      } catch (error) {
-        wrong = error;
-      }
-    }
-    throw new Error(`Can't read production's deploys: ${String(wrong)}`, { cause: wrong });
-  };
+  const read = (url) =>
+    retry(() => once(url), { wait, final: refused }).catch((wrong) => {
+      throw new Error(`Can't read production's deploys: ${String(wrong)}`, { cause: wrong });
+    });
   /** @type {string[]} */
   const noted = [];
-  for (let page = 1; page <= MAX_DEPLOYS / 100; page++) {
-    // oxlint-disable-next-line no-await-in-loop -- a page at a time, until a deploy has the note
-    const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
-    for (const { id } of deploys) {
-      // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the note kept
-      const statuses = await read(`${api}/${id}/statuses?per_page=100`);
-      const content = statuses
-        .map((/** @type {{ description?: string }} */ s) => notedContent(s.description))
-        .find(Boolean);
-      if (content) noted.push(content);
-      if (content && keep(content)) return noted;
-    }
-    if (deploys.length < 100) break;
+  const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=${MAX_DEPLOYS}`);
+  for (const { id } of deploys) {
+    // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the note kept
+    const statuses = await read(`${api}/${id}/statuses?per_page=100`);
+    const content = statuses
+      .map((/** @type {{ description?: string }} */ s) => notedContent(s.description))
+      .find(Boolean);
+    if (content) noted.push(content);
+    if (content && keep(content)) return noted;
   }
   return noted;
 };
@@ -284,28 +308,19 @@ export const noteLive = async (
 ) => {
   const api = `https://api.github.com/repos/${repo}/deployments`;
   const read = githubApi(get, token);
-  let wrong = "";
-  for (let i = 0; i < TRIES; i++) {
-    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
-    if (i) await new Promise((done) => setTimeout(done, wait));
-    try {
-      // The job's own deployment: GitHub makes one for each job that names the environment.
-      // oxlint-disable-next-line no-await-in-loop -- one try at a time
-      const [deploy] = await read(`${api}?environment=${PRODUCTION}&sha=${sha}&per_page=1`);
-      if (!deploy) throw new Error(`production has no deployment for ${sha}`);
-      const body = JSON.stringify({
-        state: "in_progress",
-        description: liveNote(content),
-        log_url: runUrl,
-      });
-      // oxlint-disable-next-line no-await-in-loop -- one try at a time
-      await read(`${api}/${deploy.id}/statuses`, { method: "POST", body });
-      return "";
-    } catch (error) {
-      wrong = String(error);
-    }
-  }
-  return wrong;
+  const note = async () => {
+    // The job's own deployment: GitHub makes one for each job that names the environment.
+    const [deploy] = await read(`${api}?environment=${PRODUCTION}&sha=${sha}&per_page=1`);
+    if (!deploy) throw new Error(`production has no deployment for ${sha}`);
+    const body = JSON.stringify({
+      state: "in_progress",
+      description: liveNote(content),
+      log_url: runUrl,
+    });
+    await read(`${api}/${deploy.id}/statuses`, { method: "POST", body });
+    return "";
+  };
+  return retry(note, { wait, final: refused }).catch(String);
 };
 
 /**
@@ -412,8 +427,9 @@ export const changedPages = (dist, files, exists = () => true) => {
  * What buildRoot built.
  *
  * @typedef {object} Root
- * @property {string} root The code's release tag, or "main".
+ * @property {string} root The code's release tag.
  * @property {boolean} site Whether the site is to be deployed.
+ * @property {boolean} fresh Whether the site is to be deployed with the run's own content.
  * @property {string} [content] The commit whose content the build has, or, when nothing is
  *   deployed, the one that waits.
  * @property {Waiting} [waiting] Why the run's content waits, when it does; the site may still
@@ -458,13 +474,9 @@ export const buildRoot = ({
   const tag = newestRelease(
     run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
   );
-  if (!tag) {
-    console.log("No release yet: the root holds main's build.");
-    run("mise", ["run", "build", "--block", "web"], { cwd });
-    const head = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
-    addSummary([`- root: main (${head.slice(0, 7)})`]);
-    return { root: "main", site: true, content: head, pages: [] };
-  }
+  if (!tag)
+    throw new Error("The checkout has no release tag: fetch it with its tags (fetch-depth: 0)");
+  needMain(run, cwd);
   const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
   const behind = live !== undefined && live !== own && isAncestor(run, cwd, own, live);
   if (contentOnly && (paused || live === own || behind)) {
@@ -473,9 +485,15 @@ export const buildRoot = ({
       : `${live?.slice(0, 7)} is live, newer than or the same as ${own.slice(0, 7)}`;
     console.log(`::notice::Nothing to deploy: ${why}`);
     addSummary([`- root: skipped, ${why}`]);
-    return { root: tag, site: false, skipped: "older", pages: [] };
+    return { root: tag, site: false, fresh: false, skipped: "older", pages: [] };
   }
-  const offMain = !isAncestor(run, cwd, own, "refs/remotes/origin/main");
+  const offMain = !isAncestor(run, cwd, own, MAIN);
+  // A paused deploy and one off main keep what is live, so with nothing known to be live there is
+  // nothing they may deploy: the run's own content is the one thing they must not put live.
+  if (live === undefined && (paused || offMain) && place)
+    throw new Error(
+      `What is live can't be told, and ${paused ? "content deploys are paused (CONTENT_DEPLOYS)" : `${own.slice(0, 7)} is not on main`}: the run's own content may not go live`,
+    );
   const content = live !== undefined && (paused || behind || offMain) ? live : own;
   console.log(`The root holds ${tag}'s code with ${content.slice(0, 7)}'s content.`);
   const release = join(tmp, "release");
@@ -485,7 +503,6 @@ export const buildRoot = ({
     ["run", "setup", "--block", "repo", "--block", "web"],
   ])
     run("mise", args, { cwd: release });
-  const layout = siteBuild(release) === WEB_DIST;
   let tries = 0;
   /**
    * Builds the release's code with a commit's content: why it waits, or undefined once built. A
@@ -495,17 +512,16 @@ export const buildRoot = ({
    * @returns {{ reason: "held", marks: string[] } | { reason: "build", error: unknown } | undefined}
    */
   const attempt = (commit) => {
-    if (layout && tries++)
+    if (tries++)
       for (const dir of BUILD_LEFTOVERS)
         rmSync(join(release, dir), { recursive: true, force: true });
-    if (layout) overlayContent(run, cwd, release, commit);
-    const marks = layout ? heldIn(contentFiles(release), release) : [];
+    overlayContent(run, cwd, release, commit);
+    const marks = heldIn(contentFiles(release), release);
     if (marks.length) return { reason: "held", marks };
     try {
       run("mise", ["run", "build", "--block", "web"], { cwd: release });
       return undefined;
     } catch (error) {
-      if (!layout) throw error;
       return { reason: "build", error };
     }
   };
@@ -559,20 +575,27 @@ export const buildRoot = ({
   }
   if (!built) {
     addSummary(summary);
-    return { root: tag, site: false, content, waiting, pages: [] };
+    return { root: tag, site: false, fresh: false, content, waiting, pages: [] };
   }
-  if (!place) return { root: tag, site: true, content, pages: [] };
-  move(join(release, siteBuild(release)), join(cwd, siteBuild(cwd)));
+  if (!place) return { root: tag, site: true, fresh: true, content, pages: [] };
+  move(join(release, WEB_DIST), join(cwd, WEB_DIST));
   // The site's Worker config is the release's too, so an unreleased change to it on main never
   // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
   const config = join(release, SITE_CONFIG);
   if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
   const pages =
     built === content
-      ? changedPages(join(cwd, siteBuild(cwd)), files, (file) => existsSync(join(release, file)))
+      ? changedPages(join(cwd, WEB_DIST), files, (file) => existsSync(join(release, file)))
       : [];
   addSummary([...summary, ...pages.map((p) => `- changed page: ${p.path}`)]);
-  return { root: tag, site: true, content: built, ...(waiting && { waiting }), pages };
+  return {
+    root: tag,
+    site: true,
+    fresh: built === own,
+    content: built,
+    ...(waiting && { waiting }),
+    pages,
+  };
 };
 
 /**
@@ -610,7 +633,7 @@ export const tryContent = ({
     ? `goes live on merge with ${root.root}'s code`
     : root.waiting.reason === "held"
       ? `waits: ${root.waiting.marks.length} held facts in content`
-      : `waits for a release: it doesn't build with ${root.root}'s code`;
+      : `waits for a release, or the build itself is broken: it doesn't build with ${root.root}'s code (the run's log has the error)`;
   return { live: !root.waiting, why };
 };
 
@@ -623,61 +646,39 @@ export const tryContent = ({
  * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use and the wait.
  * @returns {Promise<number>} The last status.
  */
-const tryPage = async (url, init, ok, { get = fetch, wait = WAIT_MS } = {}) => {
-  let status = 0;
-  for (let i = 0; i < TRIES; i++) {
-    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
-    if (i) await new Promise((done) => setTimeout(done, wait));
-    // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
-    status = await get(url, init).then(
-      (r) => r.status,
-      () => 0,
-    );
-    if (ok(status)) return status;
-  }
-  return status;
-};
+const tryPage = (url, init, ok, { get = fetch, wait } = {}) =>
+  retry(
+    () =>
+      get(url, init).then(
+        (r) => r.status,
+        () => 0,
+      ),
+    { ...(wait !== undefined && { wait }), done: ok },
+  );
 
 /**
- * The client page's address in the build just deployed: under Studio from 0.3.0, at the root
- * before. Production deploys the newest release, so it keeps the old address until a release has
- * the new one.
- *
- * @param {string} cwd The checkout, whose site build folder holds what was deployed.
- * @returns {string}
- */
-export const clientPage = (cwd) =>
-  existsSync(join(cwd, siteBuild(cwd), "studio", "clients", "index.html"))
-    ? "/studio/clients/"
-    : "/clients/";
-
-/**
- * Whether a page answers 200 with its title, trying again while it doesn't.
+ * Whether a page answers 200 with its title, trying again while it doesn't. A page built with no
+ * title is only asked to answer.
  *
  * @param {string} url The page.
- * @param {string} title Its title, as its <title> holds it.
+ * @param {string} title Its title, as its <title> holds it, or "".
  * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use and the wait.
  * @returns {Promise<string>} What was wrong at the last try, or "".
  */
-const tryTitled = async (url, title, { get = fetch, wait = WAIT_MS } = {}) => {
-  let wrong = "";
-  for (let i = 0; i < TRIES; i++) {
-    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
-    if (i) await new Promise((done) => setTimeout(done, wait));
-    // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
-    wrong = await get(url).then(
-      async (r) =>
-        r.status !== 200
-          ? `answered ${r.status}, not 200`
-          : (await r.text()).includes(`<title>${title}</title>`)
-            ? ""
-            : `doesn't show its title, ${title}`,
-      () => "answered 0, not 200",
-    );
-    if (!wrong) return "";
-  }
-  return wrong;
-};
+const tryTitled = (url, title, { get = fetch, wait } = {}) =>
+  retry(
+    () =>
+      get(url).then(
+        async (r) =>
+          r.status !== 200
+            ? `answered ${r.status}, not 200`
+            : !title || (await r.text()).includes(`<title>${title}</title>`)
+              ? ""
+              : `doesn't show its title, ${title}`,
+        () => "answered 0, not 200",
+      ),
+    { ...(wait !== undefined && { wait }), done: (wrong) => !wrong },
+  );
 
 /**
  * Checks what was deployed: the home page answers, each changed page answers with its title, and
@@ -687,8 +688,8 @@ const tryTitled = async (url, title, { get = fetch, wait = WAIT_MS } = {}) => {
  * @param {string} origin Such as https://dev.markurtz.com.
  * @param {{ site?: boolean, client?: boolean, pages?: { path: string, title: string }[] }} parts
  *   What was deployed, and the pages whose content changed.
- * @param {{ get?: typeof fetch, wait?: number, cwd?: string }} [options] The fetch to use (a
- *   test's fake), the wait, and the checkout holding the build that was deployed.
+ * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use (a test's fake) and
+ *   the wait.
  * @returns {Promise<string[]>}
  */
 export const checkLive = async (
@@ -709,7 +710,7 @@ export const checkLive = async (
       if (wrong) problems.push(`${origin}${path} ${wrong}`);
     }
   if (client) {
-    await page(clientPage(options.cwd ?? process.cwd()));
+    await page(CLIENT_PAGE);
     const init = { method: "POST", headers: { authorization: "Bearer not-a-real-link" } };
     const status = await tryPage(`${origin}/clients/api/session`, init, (s) => s === 403, options);
     if (status !== 403)
@@ -826,7 +827,8 @@ const output = (outputs) => {
 const lookUpLive = async (options) => {
   const run = options.run ?? sh;
   const cwd = options.cwd ?? process.cwd();
-  const keep = (/** @type {string} */ sha) => isAncestor(run, cwd, sha, "refs/remotes/origin/main");
+  needMain(run, cwd);
+  const keep = (/** @type {string} */ sha) => isAncestor(run, cwd, sha, MAIN);
   const shas = await (options.deploys ?? deployedShas)({ keep });
   const noted = liveContent(shas, { run, cwd });
   if (noted) return noted;
@@ -884,14 +886,9 @@ export const main = async (argv, options = {}) => {
     const read = await readLive(options);
     if (!read) return 1;
     const root = buildRoot({ ...options, live: read.live, contentOnly, paused });
-    const run = options.run ?? sh;
-    const own = run("git", ["rev-parse", "HEAD"], {
-      cwd: options.cwd ?? process.cwd(),
-      capture: true,
-    });
     output({
       site: String(root.site),
-      fresh: String(root.site && root.content === own.trim()),
+      fresh: String(root.fresh),
       content: root.content ?? "",
       pages: JSON.stringify(root.pages),
       waiting: root.waiting ? JSON.stringify(root.waiting) : "",
@@ -930,7 +927,9 @@ export const main = async (argv, options = {}) => {
     const parts = { site: on("--site"), client: on("--client"), pages };
     const problems = await checkLive(argv[1].replace(/\/+$/, ""), parts, options);
     for (const problem of problems) console.error(`::error::${problem}`);
-    if (!problems.length) console.log(`${argv[1]}: what was deployed answers`);
+    if (!parts.site && !parts.client)
+      console.log(`${argv[1]}: nothing was deployed, so nothing to check`);
+    else if (!problems.length) console.log(`${argv[1]}: what was deployed answers`);
     return problems.length ? 1 : 0;
   }
   console.error(
