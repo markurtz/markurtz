@@ -16,6 +16,7 @@ import type { Gallery } from "@markurtz/media-contract/gallery";
 import { allLevels, TAG_GROUPS } from "@markurtz/media-contract/tags";
 import { unmatched, type ComposeItem } from "./compose.ts";
 import { galleryItem } from "./gallery.ts";
+import { allLinksIn, isDevSite, sitePath, siteSplit } from "./links.ts";
 import {
   galleryPageSchema,
   isFingerprint,
@@ -26,7 +27,7 @@ import {
   type Section,
 } from "./schema.ts";
 
-export { unmatched };
+export { isDevSite, sitePath, siteSplit, unmatched };
 
 /** What the checks know besides the document. */
 export interface Known {
@@ -44,82 +45,30 @@ export interface Known {
   readonly gallery?: boolean;
 }
 
-/** The links in some Markdown: inline links, reference definitions and HTML links. */
-const linksIn = (words: string | undefined): string[] =>
-  [
-    // No closing bracket needed: the address is read to its first `)`, space or `>`, with nothing
-    // after it to fail on, so long runs of `](` read in linear time.
-    ...(words ?? "").matchAll(/\]\(\s*<?([^)\s>]+)/g),
-    ...(words ?? "").matchAll(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
-    ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
-  ].map((m) => m[1] as string);
-
-/** The site's own hosts, and the dev site's, which no page links to. */
-const SITE_HOSTS = new Set(["markurtz.com", "www.markurtz.com"]);
-const DEV_HOST = "dev.markurtz.com";
-
-/**
- * An http(s) or `//` address's host as a browser reads it: lower case, with no login, port or trailing dot,
- * so `https://x@MARKURTZ.com.:443/` is markurtz.com. Undefined for a link with no host.
- */
-const hostOf = (href: string): string | undefined => {
-  if (!/^(?:https?:)?\/\//i.test(href)) return undefined;
-  try {
-    return new URL(href, "https://base.invalid").hostname.replace(/\.$/, "");
-  } catch {
-    return undefined;
+/** The words a block holds, each with where it is in the block: every string that takes Markdown. */
+const wordsOf = (block: Block): (readonly [where: string, words: string | undefined])[] => {
+  switch (block.type) {
+    case "text":
+    case "note":
+      return [["", block.text]];
+    case "media":
+      return [["", block.caption]];
+    case "cards":
+      return [
+        [" (more)", block.more],
+        ...(block.pick ?? []).map((p) => [` (${p.path})`, p.text] as const),
+      ];
+    case "gear":
+      return [
+        [" (summary)", block.summary],
+        ...[...block.groups.flatMap((g) => g.items), ...(block.past ?? [])].map(
+          (item) => [` (${item.name})`, item.why] as const,
+        ),
+      ];
+    default:
+      return [];
   }
 };
-
-/**
- * A link to this site split in two: what comes before its path (empty for a link from the root, or
- * the site's own `https://markurtz.com`) and its path from `/`. Undefined for any other link.
- */
-export const siteSplit = (href: string): readonly [origin: string, path: string] | undefined => {
-  if (href.startsWith("/") && !href.startsWith("//")) return ["", href];
-  const host = hostOf(href);
-  if (host === undefined || !SITE_HOSTS.has(host)) return undefined;
-  // A link with a host starts with `//` or a scheme and `//`: its origin runs to the first `/`, `?`
-  // or `#` after that.
-  const after = href.indexOf("//") + 2;
-  const rest = href.slice(after).search(/[/?#]/);
-  const cut = rest < 0 ? href.length : after + rest;
-  return [href.slice(0, cut), href.slice(cut) || "/"];
-};
-
-/** Whether a link goes to the dev site. */
-export const isDevSite = (href: string): boolean => hostOf(href) === DEV_HOST;
-
-/** A path without slashes at either end, trimmed without a regular expression. */
-const trimSlashes = (path: string): string => {
-  let start = 0;
-  let end = path.length;
-  while (start < end && path[start] === "/") start += 1;
-  while (end > start && path[end - 1] === "/") end -= 1;
-  return path.slice(start, end);
-};
-
-/**
- * A link's page on this site, without slashes at either end; undefined for any other link. A
- * link from the root (`/studio/…`) and one with the site's full address both count.
- */
-export const sitePath = (href: string): string | undefined => {
-  const host = hostOf(href);
-  if (host !== undefined)
-    return SITE_HOSTS.has(host)
-      ? trimSlashes(new URL(href, "https://base.invalid").pathname)
-      : undefined;
-  if (!href.startsWith("/") || href.startsWith("//")) return undefined;
-  return trimSlashes(href.split(/[?#]/, 1)[0] as string);
-};
-
-/** The words a block holds, if any. */
-const wordsOf = (block: Block): string | undefined =>
-  block.type === "text" || block.type === "note"
-    ? block.text
-    : block.type === "media"
-      ? block.caption
-      : undefined;
 
 /** Says which items a media record doesn't have. */
 const no = (refs: readonly ItemRef[]): string =>
@@ -132,6 +81,60 @@ const refsOf = (block: Block): ItemRef[] => {
     ...(at && "before" in at ? [at.before] : []),
     ...(at && "after" in at ? [at.after] : []),
     ...(block.type === "media" ? block.items : []),
+  ];
+};
+
+/** A link's problem, by what is wrong with it. */
+export type LinkProblem = "dev" | "gallery" | "missing";
+
+/** One link that fails a page: where it is, what is wrong, and the line that says so. */
+export interface LinkIssue {
+  readonly kind: LinkProblem;
+  readonly href: string;
+  readonly line: string;
+}
+
+/** The problems with the links in some words. */
+const linksWrong = (where: string, words: string | undefined, known: Known): LinkIssue[] =>
+  allLinksIn(words ?? "").flatMap(({ written: href }): LinkIssue[] => {
+    const found: LinkIssue[] = [];
+    const inGallery = `${where}: a client gallery links nowhere in the public or dev site (${href})`;
+    if (isDevSite(href))
+      found.push(
+        known.gallery
+          ? { kind: "gallery", href, line: inGallery }
+          : { kind: "dev", href, line: `${where}: the link ${href} goes to the dev site` },
+      );
+    const path = sitePath(href);
+    if (path === undefined) return found;
+    if (known.gallery) found.push({ kind: "gallery", href, line: inGallery });
+    else if (known.pageExists && !known.pageExists(path))
+      found.push({
+        kind: "missing",
+        href,
+        line: `${where}: the link ${href} goes to no page of the site`,
+      });
+    return found;
+  });
+
+/**
+ * The problems with a page's links, each with its kind, so a caller picks the ones it wants (the
+ * links to no page, say) without reading the words of a message.
+ *
+ * @param doc The checked document.
+ * @param known The site's pages, and whether the page is a client gallery's.
+ */
+export const linkIssues = (
+  doc: Pick<PageLayout, "intro" | "sections" | "blocks">,
+  known: Pick<Known, "pageExists" | "gallery">,
+): LinkIssue[] => {
+  const all = { ...known, items: [] };
+  return [
+    ...linksWrong("intro", doc.intro, all),
+    ...doc.sections.flatMap((s) => linksWrong(`section "${s.id}"`, s.text, all)),
+    ...doc.blocks.flatMap((b) =>
+      wordsOf(b).flatMap(([part, words]) => linksWrong(`block "${b.id}"${part}`, words, all)),
+    ),
   ];
 };
 
@@ -158,20 +161,7 @@ export const pageIssues = (
     TAG_GROUPS.map((g) => [g, new Set(known.items.flatMap((i) => allLevels(i[g])))]),
   );
   const links = (where: string, words: string | undefined): void => {
-    for (const href of linksIn(words)) {
-      const path = sitePath(href);
-      if (isDevSite(href))
-        issues.push(
-          known.gallery
-            ? `${where}: a client gallery links nowhere in the public or dev site (${href})`
-            : `${where}: the link ${href} goes to the dev site`,
-        );
-      if (path === undefined) continue;
-      if (known.gallery)
-        issues.push(`${where}: a client gallery links nowhere in the public or dev site (${href})`);
-      else if (known.pageExists && !known.pageExists(path))
-        issues.push(`${where}: the link ${href} goes to no page of the site`);
-    }
+    for (const issue of linksWrong(where, words, known)) issues.push(issue.line);
   };
   links("intro", doc.intro);
   const places = new Set(
@@ -195,7 +185,7 @@ export const pageIssues = (
   for (const b of doc.blocks) {
     const refs = missing(refsOf(b));
     if (refs.length) issues.push(`block "${b.id}": ${no(refs)}`);
-    links(`block "${b.id}"`, wordsOf(b));
+    for (const [part, words] of wordsOf(b)) links(`block "${b.id}"${part}`, words);
   }
   return issues;
 };

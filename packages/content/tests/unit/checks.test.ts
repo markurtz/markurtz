@@ -3,7 +3,8 @@
 
 // The checks a page document must pass against its media record and the site.
 import { describe, expect, test } from "vitest";
-import { pageIssues, sitePath, unmatched } from "../../src/checks";
+import { linkIssues, pageIssues, sitePath, siteSplit, unmatched } from "../../src/checks";
+import { pageSchema } from "../../src/schema";
 import { galleryPageSchema, isFingerprint } from "../../src/schema";
 
 const known = {
@@ -141,17 +142,19 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
   test("a gallery link with a bracket in its address is still refused, and long runs read fast", () => {
     const doc = galleryPageSchema.parse({
       intro:
-        '[a](https://markurtz.com/studio/a_(b)) [c](</lab/> "t") [d](https://dev.markurtz.com/x',
+        '[a](https://markurtz.com/studio/a_(b)) [c](</lab/> "t") [d](https://dev.markurtz.com/x)',
     });
     expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
       "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com/studio/a_(b)",
       "intro: a client gallery links nowhere in the public or dev site (/lab/)",
       "intro: a client gallery links nowhere in the public or dev site (https://dev.markurtz.com/x)",
     ]);
-    const long = galleryPageSchema.parse({ intro: `](${"](!".repeat(100_000)}` });
-    const start = performance.now();
-    pageIssues(long, { items: known.items, gallery: true });
-    expect(performance.now() - start).toBeLessThan(5_000);
+    // A reader that took quadratic time on runs like these would not finish inside the test's own
+    // time limit: nothing here waits on a clock.
+    for (const run of ["](!", "[a](", "`a` ``", "<https://x", "href="]) {
+      const long = galleryPageSchema.parse({ intro: `](${run.repeat(100_000)}` });
+      expect(pageIssues(long, { items: known.items, gallery: true })).toEqual([]);
+    }
   });
 
   test("no page links to the dev site", () => {
@@ -199,5 +202,115 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com:443/studio/)",
       "intro: a client gallery links nowhere in the public or dev site (https://x@dev.markurtz.com./lab/)",
     ]);
+  });
+});
+
+/** A page of the site's own, with the blocks a client gallery doesn't take. */
+const sitePage = pageSchema({});
+
+describe("links in every kind of words", { tags: ["sanity"] }, () => {
+  const exists = { items: known.items, pageExists: known.pageExists };
+
+  test("a card's words and its more, and a run of gear's words, are checked like any text", () => {
+    const doc = sitePage.parse({
+      title: "T",
+      date: 2024,
+      flow: "written",
+      blocks: [
+        {
+          id: "c",
+          type: "cards",
+          pick: [{ path: "/studio", text: "See [gone](/studio/albums/gone)." }],
+          more: "[More](/nowhere)",
+        },
+        {
+          id: "g",
+          type: "gear",
+          name: "Cameras",
+          summary: "On [dev](https://dev.markurtz.com/toolkit).",
+          groups: [{ name: "Bodies", items: [{ name: "R8", why: "[why](/no-such-page)" }] }],
+          past: [{ name: "R6", why: "[old](/also-missing)" }],
+        },
+      ],
+    });
+    expect(pageIssues(doc, exists)).toEqual([
+      'block "c" (more): the link /nowhere goes to no page of the site',
+      'block "c" (/studio): the link /studio/albums/gone goes to no page of the site',
+      'block "g" (summary): the link https://dev.markurtz.com/toolkit goes to the dev site',
+      'block "g" (R8): the link /no-such-page goes to no page of the site',
+      'block "g" (R6): the link /also-missing goes to no page of the site',
+    ]);
+  });
+
+  test("an autolink and an href with no quotes are links, in a client gallery too", () => {
+    const doc = galleryPageSchema.parse({
+      intro:
+        "<https://markurtz.com/studio> <a href=https://dev.markurtz.com/lab>x</a> <https://example.com>",
+    });
+    expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public or dev site (https://dev.markurtz.com/lab)",
+      "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com/studio)",
+    ]);
+    const missing = galleryPageSchema.parse({ intro: "<https://markurtz.com/studio/albums/gone>" });
+    expect(pageIssues(missing, exists)).toEqual([
+      "intro: the link https://markurtz.com/studio/albums/gone goes to no page of the site",
+    ]);
+  });
+
+  test("words inside a code block or a code span are not links", () => {
+    const doc = galleryPageSchema.parse({
+      intro: [
+        'Write `[a](/nowhere)` or ``<a href="/nowhere">`` to link.',
+        "```md",
+        "[b](/nowhere)",
+        "```",
+        "~~~",
+        "[c](https://dev.markurtz.com/x)",
+        "~~~",
+        "[real](/really-nowhere)",
+      ].join("\n"),
+    });
+    expect(pageIssues(doc, exists)).toEqual([
+      "intro: the link /really-nowhere goes to no page of the site",
+    ]);
+  });
+
+  test("a link's problem comes with its kind, so no caller reads a message's words", () => {
+    const doc = galleryPageSchema.parse({
+      intro: "[a](/nowhere) [b](https://dev.markurtz.com/x)",
+      sections: [
+        { id: "s", text: "[c](/studio/albums/iceland) [d](/gone)", rule: { kind: "film" } },
+      ],
+      blocks: [{ id: "n", type: "note", text: "[e](/lost)", at: { start: "s" } }],
+    });
+    const found = linkIssues(doc, { pageExists: known.pageExists });
+    expect(found.map((i) => [i.kind, i.href])).toEqual([
+      ["missing", "/nowhere"],
+      ["dev", "https://dev.markurtz.com/x"],
+      ["missing", "/gone"],
+      ["missing", "/lost"],
+    ]);
+    expect(found.map((i) => i.line)).toEqual(
+      pageIssues(doc, exists).filter((line) => line.includes("link")),
+    );
+    expect(linkIssues(doc, { gallery: true }).map((i) => i.kind)).toEqual(
+      Array.from({ length: 5 }, () => "gallery"),
+    );
+  });
+});
+
+describe("siteSplit", { tags: ["smoke"] }, () => {
+  test("splits a link to the site into what comes before its path, and its path from the root", () => {
+    expect(siteSplit("/studio/#top")).toEqual(["", "/studio/#top"]);
+    expect(siteSplit("https://markurtz.com/lab?x=1")).toEqual(["https://markurtz.com", "/lab?x=1"]);
+    expect(siteSplit("//www.markurtz.com")).toEqual(["//www.markurtz.com", "/"]);
+    expect(siteSplit("https://example.com/")).toBeUndefined();
+    expect(siteSplit("//cdn.example.com/x")).toBeUndefined();
+    expect(siteSplit("studio")).toBeUndefined();
+  });
+
+  test("the site's address with only a query or a part after it is the root", () => {
+    expect(siteSplit("https://markurtz.com?x=1")).toEqual(["https://markurtz.com", "/?x=1"]);
+    expect(siteSplit("https://markurtz.com#top")).toEqual(["https://markurtz.com", "/#top"]);
   });
 });

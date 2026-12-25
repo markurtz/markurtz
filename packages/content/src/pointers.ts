@@ -24,14 +24,25 @@
  * @module
  */
 
-import { siteSplit } from "./checks.ts";
+import {
+  allLinksIn,
+  AUTOLINK,
+  HREF,
+  HREF_BARE,
+  inProse,
+  LINK,
+  pageOf,
+  REFERENCE,
+  siteSplit,
+  type LinkHow,
+  type LinkIn,
+} from "./links.ts";
 import { ADDRESS_LISTS, addressOf, folderOf } from "./kinds.ts";
 
 /** How a page names another. */
 export type PointerForm = "card" | "list" | "link" | "cook";
 
-/** A link that isn't written `[words](address)`: a reference's definition, or HTML. */
-export type LinkHow = "reference" | "html";
+export type { LinkHow, LinkIn };
 
 /** One place a page names another. */
 export interface Pointer {
@@ -48,7 +59,8 @@ export interface Pointer {
   /** For a card written `/address: words`, the address is the item's key, not its value. */
   readonly key?: true;
   /**
-   * For a link that isn't a Markdown link of its own: a reference's definition or HTML's `href`.
+   * For a link that isn't a Markdown link of its own: a reference's definition, an autolink or
+   * HTML's `href`.
    * It moves with a rename like any link; a delete leaves it as written, to change by hand.
    */
   readonly how?: LinkHow;
@@ -64,26 +76,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * A Markdown link: `[words](address)` or `[words](address "title")`, its words and its address.
- * Each part is bounded, so a line of many `[` or `](` costs linear time, not quadratic.
- */
-const LINK =
-  /\[((?:[^\]\\]|\\.){0,1000})\]\(\s{0,40}(<?)([^)\s>]{1,2000})(>?(?:\s{1,40}(?:"[^"]{0,500}"|'[^']{0,500}'|\([^)]{0,500}\)))?\s{0,40})\)/g;
-/** A reference's definition: `[more]: /address`. */
-const REFERENCE = /^( {0,3}\[[^\]]+\]:\s*<?)([^\s>]+)/gm;
-/** An HTML link's address: `href="/address"`. */
-const HREF = /(\bhref\s*=\s*["'])([^"']+)(["'])/gi;
-
-/**
  * A recipe named in Cooklang: `@./slug` with any of Cooklang's marks between them (`@?./slug` is
  * optional), followed by its amount in braces. Marks and amount are bounded, so a long run of them
  * costs linear time, not quadratic.
  */
 const COOK = /@([@&?+-]{0,8})\.\/([a-z0-9]+(?:-[a-z0-9]+)*)\{([^}]{0,200})\}/g;
-
-/** An address's page, from the root: without the site's full address, its `#part` or `?query`. */
-const pageOf = (written: string): string =>
-  (siteSplit(written)?.[1] ?? written).split(/[#?]/)[0] as string;
 
 /** The folder an address names, among the folders there are. */
 export const pointedAt = (written: string, folders: readonly string[]): string | undefined =>
@@ -98,22 +95,9 @@ const sectionsOf = (body: readonly unknown[]): (string | undefined)[] => {
   });
 };
 
-/** One link to a page of the site in some words: its address as written, and how it is written. */
-export interface LinkIn {
-  readonly written: string;
-  readonly how?: LinkHow;
-}
-
-/** Every link to a page of the site in some words, as written: Markdown's, references' and HTML's. */
+/** Every link to a page of the site in some words, as written: Markdown's, references', autolinks and HTML's. */
 export const linksIn = (words: string): LinkIn[] =>
-  [
-    ...[...words.matchAll(LINK)].map((m) => ({ written: m[3] as string })),
-    ...[...words.matchAll(REFERENCE)].map((m) => ({
-      written: m[2] as string,
-      how: "reference" as const,
-    })),
-    ...[...words.matchAll(HREF)].map((m) => ({ written: m[2] as string, how: "html" as const })),
-  ].filter((l) => siteSplit(l.written) !== undefined);
+  allLinksIn(words).filter((l) => siteSplit(l.written) !== undefined);
 
 /**
  * Every place a page names another.
@@ -181,7 +165,7 @@ export const pointersIn = (
   const base = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
   for (const [file, text] of Object.entries(cook))
     for (const m of text.matchAll(COOK)) {
-      const folder = `${base}/${m[2] as string}`;
+      const folder = base ? `${base}/${m[2] as string}` : (m[2] as string);
       found.push({
         from,
         file,
@@ -200,12 +184,17 @@ const namesOf = (folder: string): string[] => [
   ...new Set([`/${folder}`, addressOf(folder)].toSorted((a, b) => b.length - a.length)),
 ];
 
-/** Whether an address, as written, starts with a name of the folder, followed by nothing more of a slug. */
+/**
+ * What may follow a folder's name in an address that still names the folder: nothing, a closing
+ * slash, one picture's number, and a `?query` or `#part` after any of them. A deeper path names
+ * another page.
+ */
+const SAME_PAGE = /^(?:\/\d+)?\/?(?:[#?][\s\S]*)?$/;
+
+/** The name of the folder an address, as written, starts with, when it names that folder's page. */
 const startOf = (written: string, folder: string): string | undefined =>
   namesOf(folder).find(
-    (name) =>
-      written === name ||
-      (written.startsWith(name) && ["/", "#", "?"].includes(written[name.length] as string)),
+    (name) => written.startsWith(name) && SAME_PAGE.test(written.slice(name.length)),
   );
 
 /**
@@ -222,44 +211,85 @@ export const movedAddress = (written: string, was: string, now: string): string 
 };
 
 /** Some words with every link to one folder moved to another, however each is written. */
-export const moveLinks = (words: string, was: string, now: string): string =>
-  words
-    .replace(
-      LINK,
-      (_whole, text: string, lt: string, written: string, rest: string) =>
-        `[${text}](${lt}${movedAddress(written, was, now) ?? written}${rest})`,
-    )
-    .replace(
-      REFERENCE,
-      (_whole, lead: string, written: string) =>
-        `${lead}${movedAddress(written, was, now) ?? written}`,
-    )
-    .replace(
-      HREF,
-      (_whole, lead: string, written: string, end: string) =>
-        `${lead}${movedAddress(written, was, now) ?? written}${end}`,
-    );
+export const moveLinks = (words: string, was: string, now: string): string => {
+  const moved = (written: string): string => movedAddress(written, was, now) ?? written;
+  /** A link's address moved, between what is written before and after it. */
+  const between = (_whole: string, lead: string, written: string, end = ""): string =>
+    `${lead}${moved(written)}${end}`;
+  return inProse(words, (prose) =>
+    prose
+      .replace(
+        LINK,
+        (_whole, text: string, lt: string, written: string, rest: string) =>
+          `[${text}](${lt}${moved(written)}${rest})`,
+      )
+      .replace(REFERENCE, (whole, lead: string, written: string) => between(whole, lead, written))
+      .replace(HREF, between)
+      .replace(HREF_BARE, (whole, lead: string, written: string) => between(whole, lead, written))
+      .replace(AUTOLINK, between),
+  );
+};
 
 /**
  * Some words with every Markdown link to one folder taken out, leaving the link's words. A
- * reference's definition and HTML are left as written: there is no one way to take them out.
+ * picture (`![alt](address)`), a reference's definition, an autolink and HTML are left as
+ * written: there is no one way to take them out.
  */
 export const dropLinks = (words: string, folder: string): string =>
-  words.replace(LINK, (whole, text: string, _lt: string, written: string) =>
-    startOf(pageOf(written), folder) === undefined || siteSplit(written) === undefined
-      ? whole
-      : text,
+  inProse(words, (prose) =>
+    prose.replace(LINK, (whole, text: string, _lt: string, written: string, _rest, at: number) =>
+      prose[at - 1] === "!" ||
+      startOf(pageOf(written), folder) === undefined ||
+      siteSplit(written) === undefined
+        ? whole
+        : text,
+    ),
   );
 
-/** A Cooklang file's front matter, between its two `---` lines. */
-const FRONT = /^---\n([\s\S]*?)\n---(?=\n|$)/;
+/** A Cooklang file's front matter, between its two `---` lines, whichever line ends the file uses. */
+const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/;
 
 /** The front matter keys whose keys are ingredients: a swap's and a weight's. */
 const BY_INGREDIENT = new Set(["swaps", "weights"]);
 
+/** Words YAML reads as something other than text when they stand alone as a key. */
+const YAML_WORD = /^(?:true|false|null|yes|no|on|off|~)$/i;
+
 /** An ingredient's name as a front matter key: plain, or quoted where YAML needs it. */
 const keyOf = (name: string): string =>
-  /^[a-z0-9][a-z0-9 -]*$/i.test(name) ? name : JSON.stringify(name);
+  /^[a-z][a-z0-9 -]*$/i.test(name) && !YAML_WORD.test(name) ? name : JSON.stringify(name);
+
+/**
+ * A map written on one line (`{ rolls: 120, "sweet rolls": 90 }`) with one of its own keys
+ * renamed: only a key of the map itself, not one of a map inside it or words inside quotes.
+ */
+const renameInFlow = (flow: string, was: string, now: string): string => {
+  let depth = 0;
+  let quote: string | undefined;
+  let keyAt: number | undefined;
+  for (let i = 0; i < flow.length; i += 1) {
+    const c = flow[i] as string;
+    if (quote !== undefined) {
+      if (c === quote) quote = undefined;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    if (c === "{" || c === "[") depth += 1;
+    if (c === "}" || c === "]") depth -= 1;
+    // A key starts after the map's opening brace or a comma, and ends at its colon.
+    if (depth === 1 && (c === "{" || c === ",")) keyAt = i + 1;
+    else if (depth === 1 && c === ":" && keyAt !== undefined) {
+      const written = flow.slice(keyAt, i);
+      const name = written.trim().replace(/^(["'])(.*)\1$/, "$2");
+      if (name === was) {
+        const lead = written.slice(0, written.length - written.trimStart().length);
+        return `${flow.slice(0, keyAt)}${lead}${keyOf(now)}${flow.slice(i)}`;
+      }
+      keyAt = undefined;
+    }
+  }
+  return flow;
+};
 
 /** Cooklang whose front matter names one ingredient by another name, under swaps and weights. */
 const renameIngredient = (text: string, was: string, now: string): string => {
@@ -268,11 +298,14 @@ const renameIngredient = (text: string, was: string, now: string): string => {
   let under: string | undefined;
   let indent: string | undefined;
   const lines = (front[1] as string).split("\n").map((line) => {
-    const top = /^([^\s#][^:]*):/.exec(line);
+    const top = /^([^\s#][^:]*):(\s*)(\{.*)?/.exec(line);
     if (top) {
       under = top[1];
       indent = undefined;
-      return line;
+      // The whole map on the key's own line.
+      const flow = top[3];
+      if (flow === undefined || !BY_INGREDIENT.has(under as string)) return line;
+      return `${line.slice(0, line.length - flow.length)}${renameInFlow(flow, was, now)}`;
     }
     if (under === undefined || !BY_INGREDIENT.has(under)) return line;
     const child = /^(\s+)(["']?)([^"':#]+)\2:(.*)$/.exec(line);
@@ -282,7 +315,8 @@ const renameIngredient = (text: string, was: string, now: string): string => {
     if (child[1] !== indent || child[3] !== was) return line;
     return `${child[1]}${keyOf(now)}:${child[4] as string}`;
   });
-  return `---\n${lines.join("\n")}\n---${text.slice(front[0].length)}`;
+  const open = front[0].indexOf("\n") + 1;
+  return `${text.slice(0, open)}${lines.join("\n")}${text.slice(open + (front[1] as string).length)}`;
 };
 
 /** Cooklang with every use of one recipe moved to its new slug, its front matter's keys too. */

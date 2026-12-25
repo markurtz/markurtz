@@ -22,6 +22,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a patch release's changelog section is carried back to `main` once, in version order, and the changelog check allows a patch on an older line to be dated after a newer release
 - a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and a re-run of a pull request's checks is not cancelled by a new push's run
 - the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
+- a page's dates and a photo's capture time refuse a day the calendar doesn't have (`2023-02-30`), an hour past 23 and a minute or second past 59, with one message each; a film's length refuses seconds past 59
+- a page's links are found, checked, renamed and removed wherever Markdown puts them (reference links, `href`s with or without quotes, autolinks, and the text of cards and Toolkit items), and never inside code; removing a page keeps the pictures its links wrapped, and renaming one no longer rewrites links to pages whose address only starts the same
+- `page.yaml` refuses a fact the page makes itself (`intro`, `sections`), more than one of `after`, `before`, `time` and `end` on a row, and a section id a map already uses; a page saved after a section is removed no longer keeps places for it
+- a shared set of a client gallery keeps a timed note or place only when the part of the day it sits in is shared, and blocks with no time sort last instead of first
+- `site.yaml` refuses a label listed twice, and a renamed label is rewritten in one-line `swaps` and `weights` too
+- a client link is refused at signing when it could never open (a share with no parent, an expiry that is no whole number), and a signature is read in its one spelling only
+- a camera's first model is named without a Mark (`Canon EOS R5m1` is `Canon EOS R5`), a Toolkit address keeps accented letters as plain ones, and a download's name never ends in a dot
 
 ## [0.5.0] - 2026-12-25
 

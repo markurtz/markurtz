@@ -29,7 +29,9 @@
 
 import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
-import { DAY, firstDay, lastDay, realDay } from "./dates.ts";
+import { DAY, firstDay, lastDay, LOCAL_TIME, realDay, wallTime } from "./dates.ts";
+
+export { LOCAL_TIME };
 
 /** A Date as UTC ISO text, or undefined for one that holds no time (an invalid Date). */
 const isoOf = (v: Date): string | undefined =>
@@ -38,14 +40,27 @@ const isoOf = (v: Date): string | undefined =>
 /** What a date that has the shape of a day but no such day on the calendar is told. */
 const NO_SUCH_DAY = { error: "a day the calendar has, such as 2024-02-29" };
 
-/** A page's date as written: YYYY, YYYY-MM or YYYY-MM-DD. */
-export const daySchema = z.preprocess(
-  (v) => (v instanceof Date ? isoOf(v)?.slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z
+/**
+ * A date key's schema: the text as written, with YAML's reading of it taken back (a Date for an
+ * unquoted day, a number for an unquoted year), held to a pattern and to the calendar. Every date
+ * a page writes is built from it, so none passes a day that doesn't exist.
+ *
+ * @param takes What the key takes, in words, for the forms that read the schema.
+ */
+export const dateOf = (pattern: RegExp, message: string, takes?: string) => {
+  // One message a date: its shape first, and the calendar only for one that has the shape.
+  const day = z
     .string()
-    .regex(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23")
-    .refine(realDay, NO_SUCH_DAY),
-);
+    .regex(pattern, message)
+    .refine((value) => !pattern.test(value) || realDay(value), NO_SUCH_DAY);
+  return z.preprocess(
+    (v) => (v instanceof Date ? isoOf(v)?.slice(0, 10) : typeof v === "number" ? String(v) : v),
+    takes === undefined ? day : day.meta({ "x-takes": takes }),
+  );
+};
+
+/** A page's date as written: YYYY, YYYY-MM or YYYY-MM-DD. */
+export const daySchema = dateOf(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23");
 
 const text = z.string().trim().min(1);
 
@@ -82,9 +97,6 @@ export const FINGERPRINT = /^[0-9a-f]{64}$/;
 /** Whether a reference names a picture by its fingerprint, waiting for its number. */
 export const isFingerprint = (ref: ItemRef): ref is string =>
   typeof ref === "string" && FINGERPRINT.test(ref);
-
-/** A local time without an offset, to the minute or second: `2024-12-28T09:25`. */
-export const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
 /** A time as YAML may give it: a Date for an unquoted value, read back as written (UTC). */
 const localTime = z.preprocess(
@@ -424,6 +436,10 @@ const layoutIssues = (
   const seen = new Set<string>();
   const ids = [
     ...doc.sections.map((s, i) => ({ id: s.id, path: ["sections", i, "id"] })),
+    // A section with the map look shows a map of its own, under its id with -map after it.
+    ...doc.sections.flatMap((s, i) =>
+      s.look === "map" ? [{ id: `${s.id}-map`, path: ["sections", i, "look"] }] : [],
+    ),
     ...doc.blocks.map((b, i) => ({ id: b.id, path: ["blocks", i, "id"] })),
   ];
   for (const { id, path } of ids) {
@@ -447,8 +463,9 @@ const layoutIssues = (
       });
     const { from, to } = s.rule ?? {};
     if (from !== undefined && to !== undefined) {
-      const start = from.includes("T") ? from : firstDay(from);
-      const end = to.includes("T") ? to : `${lastDay(to)}T99`;
+      // To the second on both sides, so 10:00 and 10:00:00 are the same moment.
+      const start = from.includes("T") ? wallTime(from) : firstDay(from);
+      const end = to.includes("T") ? wallTime(to) : `${lastDay(to)}T99`;
       if (end < start)
         ctx.addIssue({
           code: "custom",

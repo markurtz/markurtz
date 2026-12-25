@@ -115,6 +115,61 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
     expect(instantOf("2024-12-24T10:00:00Z")).toBe(Date.UTC(2024, 11, 24, 10));
     expect(instantOf("2024-12-24T10:00:00")).toBe(Date.UTC(2024, 11, 24, 10));
     expect(instantOf(undefined)).toBe(0);
+    // Text that is no time is no instant, so an order by it never compares with NaN.
+    expect(instantOf("soon")).toBe(0);
+    expect(instantOf("2024-13-40T10:00:00")).toBe(0);
+  });
+
+  test.each([
+    "2024-12-28T09:25:01",
+    "2024-12-28T09:25:01Z",
+    "2024-12-28T23:59:59-03:00",
+    "2024-02-29T00:00:00+14:00",
+  ])("%s is a capture time", (taken) => {
+    expect(problems({ kind: "album", next: 2, files: [picture(1, { taken })] })).toEqual([]);
+  });
+
+  test.each([
+    ["2024-12-28T24:00:00", "an hour past 23"],
+    ["2024-12-28T09:60:00", "a minute past 59"],
+    ["2024-12-28T09:25:61", "a second past 59"],
+    ["2024-13-01T09:25:01", "a month past 12"],
+    ["2024-12-32T09:25:01", "a day past 31"],
+    ["2024-12-28T09:25:01+24:00", "an offset past 23 hours"],
+    ["2024-12-28T09:25:01-0300", "an offset with no colon"],
+  ])("%s is no capture time: %s", (taken) => {
+    expect(problems({ kind: "album", next: 2, files: [picture(1, { taken })] })).toEqual([
+      "files.0.taken: local time with its offset, such as 2024-12-28T09:25:01-03:00",
+    ]);
+  });
+
+  test("a capture time names a day the calendar has", () => {
+    expect(
+      problems({ kind: "album", next: 2, files: [picture(1, { taken: "2023-02-30T09:25:01" })] }),
+    ).toEqual(["files.0.taken: a day the calendar has, such as 2024-02-29"]);
+  });
+
+  test("a film's length is minutes and seconds below 60", () => {
+    const lengths = (duration: string) =>
+      problems({ kind: "album", next: 2, files: [film(1, { duration })] });
+    expect(lengths("0:07")).toEqual([]);
+    expect(lengths("125:59")).toEqual([]);
+    expect(lengths("1:60")).toEqual(["files.0.duration: a length as m:ss"]);
+    expect(lengths("1:5")).toEqual(["files.0.duration: a length as m:ss"]);
+  });
+
+  test("a run names when it ran and what it did, and nothing else", () => {
+    const run = { at: "2026-01-02T03:04:05Z", command: "catalog add" };
+    const runs = (extra: Record<string, unknown>) =>
+      problems({ kind: "album", next: 1, files: [], runs: [{ ...run, ...extra }] });
+    expect(runs({ counts: { new: 2 }, files: { "1": "new" }, notes: ["one line"] })).toEqual([]);
+    expect(runs({ at: "yesterday" })).toEqual(["runs.0.at: Invalid ISO datetime"]);
+    expect(runs({ counts: { new: 0 } })).toEqual([
+      "runs.0.counts.new: Too small: expected number to be >0",
+    ]);
+    expect(runs({ files: { one: "new" } })[0]).toMatch(/^runs\.0\.files\.one: /);
+    expect(runs({ files: { "1": "lost" } })[0]).toMatch(/^runs\.0\.files\.1: /);
+    expect(runs({ who: "me" })).toEqual(['runs.0: Unrecognized key: "who"']);
   });
 
   test("a preview is a small WebP data URI, as the site checks it too", () => {

@@ -15,8 +15,8 @@
 
 import { z } from "zod";
 import { ITEMS } from "@markurtz/media-contract/records";
-import { ID, pageSchema, type Layout } from "./schema.ts";
-import { DAY, realDay } from "./dates.ts";
+import { dateOf, ID, pageSchema, type Layout } from "./schema.ts";
+import { DAY, DAY_OR_MONTH, ONE_DAY } from "./dates.ts";
 import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
@@ -54,29 +54,18 @@ const gearName = text.meta({ "x-takes": "a name on Toolkit", "x-names": "toolkit
  * until the day is. Lists order by it, newest first, so a day orders it among the others it shares
  * a year or a month with.
  */
-const entryDate = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z
-    .string()
-    .regex(DAY, "a day, such as 2024-06-12, or a month or a year until the day is known")
-    .refine(realDay, "a day the calendar has")
-    .meta({ "x-takes": "a day, such as 2024-06-12, or a month or a year until the day is known" }),
+const entryDate = dateOf(
+  DAY,
+  "a day, such as 2024-06-12, or a month or a year until the day is known",
+  "a day, such as 2024-06-12, or a month or a year until the day is known",
 );
 /** One day, as YAML may give it (a Date for an unquoted day). */
-const oneDay = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "one day, such as 2025-06-20")
-    .meta({ "x-takes": "one day, such as 2025-06-20" }),
-);
+const oneDay = dateOf(ONE_DAY, "one day, such as 2025-06-20", "one day, such as 2025-06-20");
 /** A day or a month, for a post whose day isn't known. */
-const dayOrMonth = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}(?:-\d{2})?$/, "a day, or a month when the day isn't known")
-    .meta({ "x-takes": "a day, or a month when the day isn't known" }),
+const dayOrMonth = dateOf(
+  DAY_OR_MONTH,
+  "a day, or a month when the day isn't known",
+  "a day, or a month when the day isn't known",
 );
 
 /** What a kind calls its entries, for its list and its cards. */
@@ -505,7 +494,8 @@ export const KINDS: readonly Kind[] = [
       course: label("recipes.course"),
       group: label("recipes.group").optional(),
       tags: z.array(label("recipes.tag")).default([]),
-      video: text.optional(),
+      /** Its video on YouTube, by id. */
+      video: video.optional(),
       gear: z.array(gearName).default([]),
     }),
   }),
@@ -609,7 +599,7 @@ export const kindAt = (
     );
   });
   if (found.length > 1)
-    return found.find((k) => k.name === ("source" in facts ? "external" : "post"));
+    return found.find((k) => k.name === (facts["source"] === undefined ? "post" : "external"));
   return found[0];
 };
 
@@ -674,7 +664,10 @@ export const addressOf = (folder: string): string => {
 export const folderOf = (shown: string, folders: readonly string[]): string | undefined => {
   const at = trim(shown.split(/[?#]/)[0] as string);
   const found = folders.map(trim).find((f) => f === at || addressOf(f) === `/${at}`);
-  // A picture's own page (`/studio/albums/antarctica/12`) shows its page's folder.
+  if (found !== undefined) return found;
+  // A picture's own page (`/studio/albums/antarctica/12`) shows its page's folder: one number, no more.
   const picture = /^(.+)\/\d+$/.exec(at)?.[1];
-  return found ?? (picture === undefined ? undefined : folderOf(picture, folders));
+  return picture === undefined
+    ? undefined
+    : folders.map(trim).find((f) => f === picture || addressOf(f) === `/${picture}`);
 };

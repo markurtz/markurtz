@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Link tokens: what goes in comes back out, and an altered, expired or wrongly signed one is refused.
-import { describe, expect, it } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   claimsIn,
   fromBase64Url,
   importSecret,
   LINK_ID,
+  MAX_TOKEN_LENGTH,
   newLinkId,
   sharing,
   signToken,
@@ -19,8 +20,13 @@ import {
 /** A signing secret for tests only. */
 const SECRET = "test-secret-test-secret-test-secret-0123";
 
+/** Link ids the tests name, fixed so a failure reads the same on every run. */
+const CLIENT_ID = "client-link-0001";
+const SHARE_ID = "shared-link-0002";
+const OTHER_ID = "another-link-003";
+
 const claims: Claims = {
-  id: newLinkId(),
+  id: CLIENT_ID,
   gallery: "sample",
   kind: "client",
   download: true,
@@ -30,7 +36,7 @@ const claims: Claims = {
 
 /** A share link of the gallery, made from the client link. */
 const shareOf = (): Claims => ({
-  id: newLinkId(),
+  id: SHARE_ID,
   gallery: "sample",
   kind: "share",
   download: false,
@@ -45,22 +51,22 @@ const signedWire = async (key: CryptoKey, wire: Record<string, unknown>): Promis
 };
 
 describe("tokens", { tags: ["sanity"] }, () => {
-  it("round-trips claims", async () => {
+  test("round-trips claims", async () => {
     const key = await importSecret(SECRET);
     expect(await verifyToken(await signToken(claims, key), key)).toEqual(claims);
   });
 
-  it("makes ids of the expected shape", () => {
+  test("makes ids of the expected shape", () => {
     expect(newLinkId()).toMatch(LINK_ID);
     expect(newLinkId()).not.toBe(newLinkId());
   });
 
-  it("makes no id a command line would take for a flag", () => {
+  test("makes no id a command line would take for a flag", () => {
     const ids = Array.from({ length: 2000 }, newLinkId);
     expect(ids.filter((id) => id.startsWith("-"))).toEqual([]);
   });
 
-  it("refuses an altered token", async () => {
+  test("refuses an altered token", async () => {
     const key = await importSecret(SECRET);
     const token = await signToken(claims, key);
     const [body, sig] = token.split(".") as [string, string];
@@ -73,28 +79,65 @@ describe("tokens", { tags: ["sanity"] }, () => {
     expect(await verifyToken("nonsense", key)).toBeUndefined();
   });
 
-  it("refuses a token signed with another secret", async () => {
+  test("refuses a token signed with another secret", async () => {
     const token = await signToken(claims, await importSecret(`${SECRET}-other`));
     expect(await verifyToken(token, await importSecret(SECRET))).toBeUndefined();
   });
 
-  it("refuses an expired token", async () => {
+  test("refuses an expired token", async () => {
     const key = await importSecret(SECRET);
     const token = await signToken({ ...claims, expires: 1000 }, key);
     expect(await verifyToken(token, key, 999_000)).toMatchObject({ expires: 1000 });
     expect(await verifyToken(token, key, 1_000_000)).toBeUndefined();
   });
 
-  it("refuses a share without a parent, and a client link with one", async () => {
+  test("refuses a share without a parent, and a client link with one", async () => {
     const key = await importSecret(SECRET);
-    const { parent: _, ...orphan } = shareOf();
-    expect(await verifyToken(await signToken(orphan, key), key)).toBeUndefined();
-    expect(
-      await verifyToken(await signToken({ ...claims, parent: newLinkId() }, key), key),
-    ).toBeUndefined();
+    const share = { v: 2, i: SHARE_ID, g: "sample", k: "s", d: 0 };
+    expect(await verifyToken(await signedWire(key, share), key)).toBeUndefined();
+    const client = { v: 2, i: CLIENT_ID, g: "sample", k: "c", d: 1, o: 1, m: 1, p: OTHER_ID };
+    expect(await verifyToken(await signedWire(key, client), key)).toBeUndefined();
   });
 
-  it.each([
+  test("signs no claims a link couldn't open with", async () => {
+    const key = await importSecret(SECRET);
+    const { parent: _, ...orphan } = shareOf();
+    const refused = "these claims are not ones a link can hold";
+    await expect(signToken(orphan, key)).rejects.toThrow(refused);
+    await expect(signToken({ ...claims, parent: OTHER_ID }, key)).rejects.toThrow(refused);
+    await expect(signToken({ ...claims, expires: 1.5 }, key)).rejects.toThrow(refused);
+    await expect(signToken({ ...claims, expires: Number.NaN }, key)).rejects.toThrow(refused);
+    await expect(signToken({ ...claims, id: "short" }, key)).rejects.toThrow(refused);
+    await expect(signToken({ ...claims, gallery: "Not A Gallery" }, key)).rejects.toThrow(refused);
+  });
+
+  test("reads one spelling of a signature only, so a link has one address", async () => {
+    const key = await importSecret(SECRET);
+    const token = await signToken(claims, key);
+    // A SHA-256 signature is 43 letters whose last carries two spare bits: three other letters
+    // decode to the same bytes.
+    const last = token.at(-1) as string;
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const twins = [1, 2, 3].map((n) => letters[letters.indexOf(last) + n] as string);
+    expect(letters.indexOf(last) % 4).toBe(0);
+    for (const twin of twins)
+      // oxlint-disable-next-line no-await-in-loop -- one token at a time
+      expect(await verifyToken(token.slice(0, -1) + twin, key)).toBeUndefined();
+    expect(fromBase64Url("AA")).toEqual(new Uint8Array([0]));
+    expect(fromBase64Url("AB")).toBeUndefined();
+  });
+
+  test("reads the claims of a whole token only, before any signature is checked", async () => {
+    const key = await importSecret(SECRET);
+    const token = await signToken(claims, key);
+    expect(claimsIn(token)).toEqual(claims);
+    const [body] = token.split(".") as [string];
+    expect(claimsIn(body)).toBeUndefined();
+    expect(claimsIn(`${token}.x`)).toBeUndefined();
+    expect(claimsIn(`${body}.${"A".repeat(MAX_TOKEN_LENGTH)}`)).toBeUndefined();
+  });
+
+  test.each([
     ["not JSON", "nope"],
     ["not an object", "3"],
     ["null", "null"],
@@ -116,24 +159,24 @@ describe("tokens", { tags: ["sanity"] }, () => {
     expect(await verifyToken(`${body}.${toBase64Url(new Uint8Array(sig))}`, key)).toBeUndefined();
   });
 
-  it("carries a share's parent and a view-only right", async () => {
+  test("carries a share's parent and a view-only right", async () => {
     const key = await importSecret(SECRET);
     const share = shareOf();
     expect(await verifyToken(await signToken(share, key), key)).toEqual(share);
   });
 
-  it("refuses a token too long to be one, or with a part that isn't base64url", async () => {
+  test("refuses a token too long to be one, or with a part that isn't base64url", async () => {
     const key = await importSecret(SECRET);
     expect(await verifyToken(`${"a".repeat(600)}.ab`, key)).toBeUndefined();
     expect(await verifyToken("ab.+", key)).toBeUndefined();
     expect(await verifyToken("+.ab", key)).toBeUndefined();
   });
 
-  it("refuses a short secret", async () => {
+  test("refuses a short secret", async () => {
     await expect(importSecret("short")).rejects.toThrow(/at least/);
   });
 
-  it("decodes only base64url", () => {
+  test("decodes only base64url", () => {
     expect(fromBase64Url("a+b/")).toBeUndefined();
     // Allowed letters, but no bytes encode to one letter.
     expect(fromBase64Url("a")).toBeUndefined();
@@ -142,7 +185,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     );
   });
 
-  it("carries what a client link may share, and a share link shares nothing", async () => {
+  test("carries what a client link may share, and a share link shares nothing", async () => {
     const key = await importSecret(SECRET);
     const asked: Claims = { ...claims, shareOne: true, shareSets: false };
     const back = await verifyToken(await signToken(asked, key), key);
@@ -151,7 +194,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     expect(sharing(shareOf())).toEqual({ one: false, sets: false });
   });
 
-  it("makes every client link say what it may share, so none reads as a link sent before", async () => {
+  test("makes every client link say what it may share, so none reads as a link sent before", async () => {
     const key = await importSecret(SECRET);
     const { shareOne: _, ...half } = claims;
     await expect(signToken(half, key)).rejects.toThrow(
@@ -170,7 +213,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
       expect(await verifyToken(await signedWire(key, lost), key)).toBeUndefined();
   });
 
-  it("reads a client link sent before exactly as it was: its download, and every share", async () => {
+  test("reads a client link sent before exactly as it was: its download, and every share", async () => {
     const key = await importSecret(SECRET);
     const old = { v: 1, i: claims.id, g: "sample", k: "c" };
     // A view-only link stays view-only, and shares single photos and collections as it always did.
@@ -192,7 +235,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     });
   });
 
-  it("refuses sharing on a share link, or a sharing mark that isn't 0 or 1", async () => {
+  test("refuses sharing on a share link, or a sharing mark that isn't 0 or 1", async () => {
     const key = await importSecret(SECRET);
     const signed = (wire: Record<string, unknown>): Promise<string> => signedWire(key, wire);
     const base = { v: 2, i: claims.id, g: "sample", d: 0 };
@@ -208,7 +251,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     });
   });
 
-  it("reads back the claims of a token the tool made, unchecked", async () => {
+  test("reads back the claims of a token the tool made, unchecked", async () => {
     const key = await importSecret(SECRET);
     expect(claimsIn(await signToken(claims, key))).toEqual(claims);
     expect(claimsIn("+.x")).toBeUndefined();

@@ -3,8 +3,11 @@
 
 // Where a gallery's files live in the bucket, and the part of a gallery one link sees.
 import { describe, expect, test } from "vitest";
+import { FILM_COPIES } from "../../src/files";
+import { GALLERY_ID } from "../../src/token";
 import {
   DOWNLOADS,
+  GALLERY_FILM_COPIES,
   downloadKey,
   downloadName,
   downloadsOf,
@@ -74,6 +77,11 @@ describe("viewOf", { tags: ["sanity"] }, () => {
   test("the cover stays when the set has it, and a set with no photo left keeps the name of it", () => {
     expect(viewOf(GALLERY, ["p2", "p1"]).cover).toBe("p1");
     expect(viewOf(GALLERY, ["gone"])).toMatchObject({ cover: "p1", photos: [], parts: [] });
+  });
+
+  test("a cover the gallery no longer holds gives way to the first photo shown", () => {
+    const stale: Gallery = { ...GALLERY, cover: "gone" };
+    expect(viewOf(stale, ["gone", "p2"])).toMatchObject({ cover: "p2", photos: [{ id: "p2" }] });
   });
 
   test("a set keeps the pins of its own towns only", () => {
@@ -157,5 +165,17 @@ describe("films", { tags: ["sanity"] }, () => {
       "IMG_1.jpg",
       "IMG_1.tif",
     ]);
+  });
+
+  test("a download's name: no print file for a photo without one, and a dotfile keeps its name", () => {
+    expect(() => downloadName(still, "print")).toThrow(`photo ${still.id} has no print file`);
+    expect(downloadName({ ...still, file: ".hidden" }, "screen")).toBe(".hidden.jpg");
+    expect(downloadName({ ...still, file: "a.b.JPG" }, "share")).toBe("a.b-2048.jpg");
+    expect(downloadName({ ...still, file: "plain" }, "screen")).toBe("plain.jpg");
+  });
+
+  test("a gallery's film copies and ids follow the site's own rules", () => {
+    expect(GALLERY_FILM_COPIES).toBe(FILM_COPIES);
+    expect(PHOTO_ID).toBe(GALLERY_ID);
   });
 });

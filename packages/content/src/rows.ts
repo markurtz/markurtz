@@ -13,22 +13,10 @@
  */
 
 import { kindAt, type Kind } from "./kinds.ts";
+import { ROW_WORDS, rowWord, type RowWord } from "./short.ts";
 import type { Site } from "./site.ts";
 
-/** The words a body row starts with. */
-export const ROW_WORDS = [
-  "section",
-  "text",
-  "note",
-  "media",
-  "place",
-  "cards",
-  "gear",
-  "cook",
-] as const;
-
-/** What a body row is. */
-export type RowWord = (typeof ROW_WORDS)[number];
+export { ROW_WORDS, type RowWord };
 
 /**
  * How a page's body is laid out:
@@ -124,18 +112,18 @@ export const PICKED_WORDS = `${PICKED.slice(0, -1)
 export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =>
   PICKED.find((p) => address.startsWith(p.folder));
 
-/** Whether an address names a page of its own (a door), not an entry of a kind. */
-export const isDoor = (address: string): boolean => !kindAt(address)?.folder.includes("<slug>");
+/**
+ * Whether an address names a page of its own (a door), not an entry of a kind. An address that
+ * names no page is neither.
+ */
+export const isDoor = (address: string): boolean =>
+  kindAt(address)?.folder.includes("<slug>") === false;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A body row's word, if it starts with one. */
-export const wordOf = (row: unknown): RowWord | undefined => {
-  if (!isRecord(row)) return undefined;
-  const first = Object.keys(row)[0];
-  return ROW_WORDS.find((w) => w === first);
-};
+/** A body row's word, wherever the row writes it: the one the page's reader takes it by. */
+export const wordOf = rowWord;
 
 /** A row's value under its word. */
 const valueOf = (row: unknown): unknown => {
@@ -214,6 +202,14 @@ const slotRows = (kind: Kind, rows: readonly unknown[]): Set<number> => {
   return found;
 };
 
+/** Whether a row is the only one under its section (a heading's section aside). */
+const aloneUnder = (kind: Kind, rows: readonly unknown[], n: number): boolean => {
+  let head = n;
+  while (head >= 0 && wordOf(rows[head]) !== "section") head -= 1;
+  if (head < 0 || (kind.heading && head === 0)) return false;
+  return spanOf(rows, head) === 2;
+};
+
 /**
  * What a row of a page's body may do: move, be taken out. A row the page's form needs where it
  * is (a list page's list, a heading, a part's section, a Home section's cards) stays.
@@ -234,9 +230,12 @@ export const rulesOf = (kind: Kind, rows: readonly unknown[], n: number): RowRul
     case "lists":
       return { moves: word === "section", removes: false };
     case "parts":
-      return fixed;
+      // Toolkit's sections and gear are its own to order; the other pages draw their parts alone.
+      return kind.name === "toolkit" ? { moves: true, removes: true } : fixed;
     case "prose":
       if (slotRows(kind, rows).has(n)) return { moves: true, removes: false };
+      // A section's last row stays: emptied, the section would take a part meant for another.
+      if (kind.slots && word !== "section" && aloneUnder(kind, rows, n)) return fixed;
       return { moves: true, removes: true };
     default:
       return { moves: true, removes: true };
@@ -296,8 +295,10 @@ const sameWhere = (a: unknown, b: unknown): boolean =>
 const textOf = (row: unknown): unknown => (wordOf(row) === "text" ? valueOf(row) : undefined);
 
 /** Why a row can't be on a page of one of the fixed forms. */
-const elsewhere = (row: unknown): string =>
-  `a ${wordOf(row) ?? "row"} row has no place on this page`;
+const elsewhere = (row: unknown): string => {
+  const word = wordOf(row);
+  return word ? `a ${word} row has no place on this page` : "a row has no place on this page";
+};
 
 /**
  * Why a page's body doesn't fit its kind, one message per row that doesn't: what each form takes
@@ -454,7 +455,10 @@ export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): s
             issues.push("this page shows no words of its own: a text row has no place on it");
         } else if (word === "cards" && kind.name === "not found" && picksOf(row)) continue;
         else if (word === "gear" && gear) continue;
-        else issues.push(`${elsewhere(row)}, which shows words`);
+        else
+          issues.push(
+            `${elsewhere(row)}, which shows ${wordless ? "its own parts alone" : "words"}`,
+          );
       }
       const slots = slotRows(kind, rows);
       for (const run of sections) {

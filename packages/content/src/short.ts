@@ -149,8 +149,12 @@ export const headingId = (title: string): string =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "") || "section";
 
-/** An id the reader makes, kept clear of the layout's own: `section-` goes in front of one. */
-const safe = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
+/**
+ * An id the reader makes, kept clear of the layout's own: `section-` goes in front of one. With
+ * {@link headingId} it is the anchor the site gives a section's heading (before any number a
+ * second of the same words takes).
+ */
+export const safeId = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
 
 /** A path's parts, numbers kept as numbers. */
 const plain = (p: readonly PropertyKey[]): (string | number)[] =>
@@ -163,14 +167,31 @@ const POSITIONAL = /^[a-z0-9-]+-b\d+$/;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The word a row starts with, or the problem with it. */
-const wordOf = (row: Row): RowWord | string => {
+/**
+ * A row's word: the one of {@link ROW_WORDS} among its keys, wherever it is written. Undefined for
+ * a row with none or with more than one, which is no row the format takes.
+ */
+export const rowWord = (row: unknown): RowWord | undefined => {
+  if (!isObject(row)) return undefined;
   const words = ROW_WORDS.filter((w) => w in row);
-  if (words.length === 1) return words[0] as RowWord;
+  return words.length === 1 ? words[0] : undefined;
+};
+
+/** A row's word, or the problem with it. */
+const wordOf = (row: Row): RowWord | string => {
+  const word = rowWord(row);
+  if (word) return word;
+  const words = ROW_WORDS.filter((w) => w in row);
   return words.length === 0
     ? `a row starts with one of: ${ROW_WORDS.join(", ")}`
     : `a row has one word, not ${words.join(" and ")}`;
 };
+
+/** What the reader builds from the body: never written as keys, under facts or beside title. */
+const MODEL_KEYS = ["intro", "flow", "sections", "blocks"];
+
+/** The keys that say where a row sits: a row takes one of them at most. */
+const PLACINGS = ["after", "before", "time", "end"] as const;
 
 /** A run of gear as written: a name, `name: why`, or `name: { why, exif }`. */
 const gearItem = (item: unknown): GearItem | unknown => {
@@ -235,7 +256,16 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   const factKeys = new Set<string>();
   if (isObject(facts))
     for (const [key, value] of Object.entries(facts)) {
-      if (key in page || (PAGE_KEYS as readonly string[]).includes(key))
+      // A shared key under facts would be lifted onto the page, and a model key replaced unseen.
+      if (MODEL_KEYS.includes(key))
+        issues.push({
+          path: ["facts", key],
+          message: `"${key}" is made from the body, not a fact: leave it out`,
+        });
+      else if (
+        (SHARED_KEYS as readonly string[]).includes(key) ||
+        (PAGE_KEYS as readonly string[]).includes(key)
+      )
         issues.push({
           path: ["facts", key],
           message: `"${key}" is a page key, not a fact: write it beside title`,
@@ -271,8 +301,8 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
    * (`day-2`, `part-…`, `lead`, `rest`) takes `section-` in front.
    */
   const fresh = (base: string): string => {
-    let id = safe(base);
-    for (let k = 1; taken.has(id); k += 1) id = safe(`${base}-${k}`);
+    let id = safeId(base);
+    for (let k = 1; taken.has(id); k += 1) id = safeId(`${base}-${k}`);
     taken.add(id);
     return id;
   };
@@ -337,6 +367,17 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
           shape.flow === "time"
             ? "end: true puts a row after its section's pictures: this row is under no section"
             : "end: true is for a page laid out by time; on this page a row sits where it is written",
+      });
+    if (value["end"] !== undefined && value["end"] !== true)
+      issues.push({
+        path: ["body", r, "end"],
+        message: "end takes true alone: leave it out for a row that leads its section",
+      });
+    const placings = PLACINGS.filter((key) => value[key] !== undefined);
+    if (placings.length > 1)
+      issues.push({
+        path: ["body", r, placings[1] as string],
+        message: `a row sits in one place: it has ${placings.join(" and ")}`,
       });
     const at = (() => {
       for (const key of ["after", "before", "time"] as const)
@@ -446,7 +487,9 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
       if (key === undefined) return ["body", row];
       // A gear block's groups are written as a map by name.
       if (key === "groups" && typeof rest[0] === "number") {
-        const group = (blocks[i] as { groups?: { name?: unknown }[] }).groups?.[rest[0]];
+        const group = (blocks[i] as { groups?: { name?: unknown }[] } | undefined)?.groups?.[
+          rest[0]
+        ];
         return ["body", row, "groups", String(group?.name ?? rest[0]), ...plain(rest.slice(2))];
       }
       return ["body", row, String(rowKey(i, key)), ...plain(rest)];
@@ -525,6 +568,8 @@ const rowOf = (block: Block): Record<string, unknown> => {
  * @param page The page as the model holds it, checked.
  * @param shape How the page's kind lays it out.
  * @param own The kind's own keys, which go under `facts`; any other key is left out.
+ * @param was The page as it was written, if it was: a block tied to a picture or a time stays
+ *   under the section it was written under, and an id written by hand is written again.
  */
 export const writePage = (
   page: ModelPage,
@@ -552,6 +597,9 @@ export const writePage = (
     rows.push({ row: { text: intro } });
   }
   const homes = homesIn(was, shape);
+  // A section the old page had and this one doesn't is no home: its blocks would be written under
+  // nothing and lost.
+  const live = new Set(page.sections.map((s) => s.id));
   // Each block's section, or none for one that leads the page. A block tied to a picture or a
   // time sits anywhere: it stays under the section it was written under, else under the one its
   // id was made in, else beside the block before it.
@@ -564,7 +612,7 @@ export const writePage = (
       edge ??
       (Object.keys(tied).length === 0
         ? undefined
-        : homes.has(b.id)
+        : homes.has(b.id) && (homes.get(b.id) === undefined || live.has(homes.get(b.id) as string))
           ? homes.get(b.id)
           : (page.sections.find(
               (s) => b.id.startsWith(`${s.id}-b`) && /^\d+$/.test(b.id.slice(s.id.length + 2)),

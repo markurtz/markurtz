@@ -186,7 +186,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `course` | yes | one of the recipes.course labels | The course it's listed under on Recipes. |
 | `group` | no | one of the recipes.group labels | A smaller heading within its course, such as chicken. |
 | `tags` | no | a list of one of the recipes.tag labels | What it's about: its filters on the site. |
-| `video` | no | text | Its video's id. |
+| `video` | no | text matching `^[\w-]{11}$` | Its video on YouTube, by id. |
 | `gear` | no | a list of a name on Toolkit | The tools it uses, by their names on Toolkit. |
 
 ### experiment

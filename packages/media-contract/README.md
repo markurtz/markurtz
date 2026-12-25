@@ -25,6 +25,7 @@ Plain functions that run in a browser, a Worker and Node alike; only `records.ts
 | `src/gear.ts`    | Cameras' and lenses' names, so a photo's (`Canon EOS R5m2`) and Toolkit's (`EOS R5 Mark II`) match                                                                              |
 | `src/gallery.ts` | A client gallery's shape, its files' places in the private bucket, and the part of it one link sees                                                                             |
 | `src/token.ts`   | Signing and checking client and share links                                                                                                                                     |
+| `src/time.ts`    | Days and clock times as records and pages write them: each part's range, and whether a day is one the calendar has                                                              |
 | `src/tags.ts`    | Tags as Lightroom keeps them (Who, What and Scene paths split by `\|`), the public part of a path, pets, and model releases                                                     |
 | `src/records.ts` | Items' media records (`src/content/<page folder>/media.yaml`): page paths, folders, file numbers and keys, the record's schema, and the order an item's page shows its files in |
 | `tests/`         | Each file's tests                                                                                                                                                               |

@@ -18,7 +18,7 @@
  */
 
 import { allLevels } from "@markurtz/media-contract/tags";
-import { firstDay, lastDay } from "./dates.ts";
+import { firstDay, lastDay, wallTime } from "./dates.ts";
 import type { At, Block, ItemRef, MediaKind, PageLayout, Rule, Section, Width } from "./schema.ts";
 
 /** One picture or film as compose() needs it. */
@@ -124,11 +124,7 @@ export interface Composed {
   readonly flat: boolean;
 }
 
-/** A capture time as local wall time, `YYYY-MM-DDTHH:MM:SS`, its offset dropped. */
-export const wallTime = (taken: string): string => {
-  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?/.exec(taken);
-  return m ? `${m[1]}${m[2] ?? ":00"}` : taken;
-};
+export { wallTime };
 
 /** A local day `YYYY-MM-DD` as a count of days. */
 const dayNumber = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
@@ -143,18 +139,23 @@ export const valuesOf = (item: ComposeItem, facet: Facet): string[] => {
   return allLevels(item[facet]);
 };
 
-/** Whether an item passes the filters and the search. */
-export const passes = (item: ComposeItem, filters: Filters = {}, words = ""): boolean => {
-  const on = FACETS.every((facet) => {
+/** A search as the words each item must hold, in lower case: read once for a whole list. */
+const searchOf = (words: string): readonly string[] => {
+  const search = words.trim().toLowerCase();
+  return search === "" ? [] : search.split(/\s+/);
+};
+
+/** Whether an item passes the filters and the words of a search. */
+const passesAll = (item: ComposeItem, filters: Filters, search: readonly string[]): boolean =>
+  FACETS.every((facet) => {
     const want = filters[facet] ?? [];
     return want.length === 0 || valuesOf(item, facet).some((v) => want.includes(v));
-  });
-  const search = words.trim().toLowerCase();
-  return (
-    on &&
-    (search === "" || search.split(/\s+/).every((w) => (item.text ?? "").toLowerCase().includes(w)))
-  );
-};
+  }) &&
+  (search.length === 0 || search.every((w) => (item.text ?? "").toLowerCase().includes(w)));
+
+/** Whether an item passes the filters and the search. */
+export const passes = (item: ComposeItem, filters: Filters = {}, words = ""): boolean =>
+  passesAll(item, filters, searchOf(words));
 
 /** The start of a rule's `from` and the end of its `to`, as wall times. */
 const bounds = (rule: Rule): { from?: string; to?: string } => ({
@@ -246,8 +247,11 @@ export const mapBlockOf = (section: Section): Block => ({
 /** A block's width: its own, else the whole row. */
 export const blockWidth = (block: Block): Width => block.width ?? 3;
 
+/** What an order by time reads of an item. */
+type Timed = Pick<ComposeItem, "id" | "taken">;
+
 /** Orders items oldest first: by time taken, those with none last, then by number. */
-const byTime = (a: ComposeItem, b: ComposeItem): number => {
+export const byTime = (a: Timed, b: Timed): number => {
   if (Boolean(a.taken) !== Boolean(b.taken)) return a.taken ? -1 : 1;
   const ta = a.taken ? wallTime(a.taken) : "";
   const tb = b.taken ? wallTime(b.taken) : "";
@@ -256,6 +260,31 @@ const byTime = (a: ComposeItem, b: ComposeItem): number => {
     : ta > tb
       ? 1
       : String(a.id).localeCompare(String(b.id), "en", { numeric: true });
+};
+
+/**
+ * A list in oldest-first order turned newest first: the timed ones reversed, those with no time
+ * still last, so a picture with no time never leads a page.
+ */
+const newestFirst = <T extends Timed>(oldest: readonly T[]): T[] => [
+  ...oldest.filter((i) => i.taken).toReversed(),
+  ...oldest.filter((i) => !i.taken),
+];
+
+/**
+ * The picture a block at a time sits by, in a timeline ordered by {@link byTime}: its own day's
+ * picture taken last by then, else that day's first; on a day with no picture, the last picture
+ * taken by then, else the first one. The page and a share of some of its photos both place a
+ * timed block by it.
+ *
+ * @param time The block's time, as a wall time.
+ */
+export const anchorOf = <T extends Timed>(timeline: readonly T[], time: string): T | undefined => {
+  const sameDay = timeline.filter(
+    (i) => i.taken !== undefined && wallTime(i.taken).slice(0, 10) === time.slice(0, 10),
+  );
+  const before = (i: T): boolean => i.taken !== undefined && wallTime(i.taken) <= time;
+  return sameDay.findLast(before) ?? sameDay[0] ?? timeline.findLast(before) ?? timeline[0];
 };
 
 /** Orders items A to Z by name, then by number. */
@@ -285,14 +314,15 @@ export const compose = (
   view: View = {},
 ): Composed => {
   const sort = view.sort ?? "oldest";
+  const search = searchOf(view.words ?? "");
   const kept = items.filter(
-    (i) => passes(i, view.filters, view.words) && (view.only?.has(i.id) ?? true),
+    (i) => passesAll(i, view.filters ?? {}, search) && (view.only?.has(i.id) ?? true),
   );
   const ordered =
     sort === "az"
       ? kept.toSorted(byName)
       : sort === "newest"
-        ? kept.toSorted(byTime).toReversed()
+        ? newestFirst(kept.toSorted(byTime))
         : kept.toSorted(byTime);
   const base = { items: ordered, shown: ordered.length, total: items.length };
   if (view.tab === "map") return { ...base, rows: [], flat: false };
@@ -355,7 +385,9 @@ const blocksAlone = (layout: PageLayout, view: View, sort: Sort): Row[] => {
   const days = new Map<number, Cell[]>();
   for (const { block, at } of timed) {
     const day = dayNumber(at.slice(0, 10)) - first + 1;
-    days.set(day, [...(days.get(day) ?? []), { kind: "block", block, width: blockWidth(block) }]);
+    const cells = days.get(day) ?? [];
+    cells.push({ kind: "block", block, width: blockWidth(block) });
+    days.set(day, cells);
   }
   const rows: Row[] = [...days].map(([day, cells]) => ({
     kind: "group",
@@ -378,11 +410,12 @@ const byTimeRows = (
   const days = timeline.flatMap((i) => (i.taken ? [wallTime(i.taken).slice(0, 10)] : []));
   const first = days.length ? dayNumber(days[0] as string) : 0;
   const owner = sectionOf(layout.sections, timeline);
+  const sections = new Map(layout.sections.map((s) => [s.id, s]));
   // Every row the page has, filters aside, so a block keeps its place when its row narrows.
   const drafts = new Map<string, Draft>();
   for (const item of timeline) {
     const sectionId = owner.get(item.id);
-    const section = layout.sections.find((s) => s.id === sectionId);
+    const section = sectionId === undefined ? undefined : sections.get(sectionId);
     const { id, group } = section ? { id: section.id, group: null } : groupOf(item, rail, first);
     const row = drafts.get(id) ?? { id, group, items: [], ...(section && { section }) };
     row.items.push(item);
@@ -410,17 +443,14 @@ const byTimeRows = (
       edges.set(id, edge);
     } else {
       const time = wallTime(at.time);
-      // The row of its own day's picture taken last by then, else of that day's first; on a day
-      // with no picture, the row of the last picture taken by then, else of the first one.
-      const sameDay = timeline.filter(
-        (i) => i.taken !== undefined && wallTime(i.taken).slice(0, 10) === time.slice(0, 10),
-      );
-      const before = (i: ComposeItem): boolean =>
-        i.taken !== undefined && wallTime(i.taken) <= time;
-      const anchor =
-        sameDay.findLast(before) ?? sameDay[0] ?? timeline.findLast(before) ?? timeline[0];
+      // The row of the picture it sits by.
+      const anchor = anchorOf(timeline, time);
       const row = anchor && rowOfItem.get(anchor.id);
-      if (row) timed.set(row, [...(timed.get(row) ?? []), { block, at: time }]);
+      if (row) {
+        const blocks = timed.get(row) ?? [];
+        blocks.push({ block, at: time });
+        timed.set(row, blocks);
+      }
     }
   }
 
@@ -442,7 +472,12 @@ const byTimeRows = (
       return ta < tb ? -1 : ta > tb ? 1 : Number("block" in a) - Number("block" in b);
     });
     const cells: Cell[] = [];
-    for (const entry of newest ? entries.toReversed() : entries) {
+    // Newest first turns the timed ones round; a picture with no time stays last.
+    const timeless = (e: (typeof entries)[number]): boolean => "item" in e && !e.item.taken;
+    const inOrder = newest
+      ? [...entries.filter((e) => !timeless(e)).toReversed(), ...entries.filter(timeless)]
+      : entries;
+    for (const entry of inOrder) {
       if ("block" in entry) {
         cells.push({ kind: "block", block: entry.block, width: blockWidth(entry.block) });
         continue;
@@ -535,11 +570,12 @@ const written = (
   sort: Sort,
 ): Row[] => {
   const byId = new Map(all.map((i) => [i.id, i]));
+  const sections = new Map(layout.sections.map((s) => [s.id, s]));
   const named = new Set<ItemRef>();
   const sectionOfBlock = (block: Block): Section | undefined => {
     const at = block.at;
     const id = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
-    return layout.sections.find((sec) => sec.id === id);
+    return id === undefined ? undefined : sections.get(id);
   };
   /** The items of some refs that show, each named. */
   const shownOf = (refs: readonly ItemRef[]): ComposeItem[] =>
@@ -565,7 +601,9 @@ const written = (
   const starts = new Map<string, Cell[]>();
   const ends = new Map<string, Cell[]>();
   const add = (to: Map<string, Cell[]>, id: string, cells: Cell[]): void => {
-    to.set(id, [...(to.get(id) ?? []), ...cells]);
+    const held = to.get(id) ?? [];
+    held.push(...cells);
+    to.set(id, held);
   };
   const maps = layout.sections.filter((sec) => sec.look === "map").map(mapBlockOf);
   for (const block of [...maps, ...layout.blocks]) {
@@ -585,7 +623,7 @@ const written = (
     const cells = [
       ...(starts.get(section.id) ?? []),
       ...(ends.get(section.id) ?? []),
-      ...(sort === "newest" ? picks.toReversed() : picks).map((item): Cell => ({
+      ...(sort === "newest" ? newestFirst(picks) : picks).map((item): Cell => ({
         kind: "item",
         item,
         width: widthIn(item, section),
@@ -604,7 +642,7 @@ const written = (
       kind: "group",
       id: "rest",
       group: null,
-      cells: (sort === "newest" ? rest.toReversed() : rest).map((item) => ({
+      cells: (sort === "newest" ? newestFirst(rest) : rest).map((item) => ({
         kind: "item",
         item,
         width: itemWidth(item),

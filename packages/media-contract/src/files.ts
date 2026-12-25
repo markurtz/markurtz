@@ -51,7 +51,8 @@ export const posterFile = (key: string, version: string): string => `${key}/post
 
 /**
  * A download's name as it sits on the host: lower case, with anything but letters, digits, dots
- * and hyphens turned into hyphens (`Bench Plans.PDF` is `bench-plans.pdf`).
+ * and hyphens turned into hyphens (`Bench Plans.PDF` is `bench-plans.pdf`), and none left at
+ * either end.
  */
 export const downloadName = (name: string): string =>
   name
@@ -59,7 +60,7 @@ export const downloadName = (name: string): string =>
     .replace(/[^a-z0-9.-]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/-\./g, ".")
-    .replace(/^[-.]+|-+$/g, "") || "file";
+    .replace(/^[-.]+|[-.]+$/g, "") || "file";
 
 /**
  * A PDF or other download, under its version so a new edition gets a new address, keeping its own
