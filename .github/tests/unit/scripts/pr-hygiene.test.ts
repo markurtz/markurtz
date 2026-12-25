@@ -13,8 +13,7 @@ import {
   section,
   titleError,
 } from "../../../scripts/pr-hygiene.mjs";
-import { withEnv } from "@markurtz/testing/env";
-import { readIn, tempDir } from "@markurtz/testing/fs";
+import { fakeScript } from "../../helpers/github-script";
 
 const GOOD = [
   "## Description",
@@ -34,26 +33,14 @@ const GOOD = [
   "- **Task:** the issue it fixes",
 ].join("\n");
 
-/** A fake github-script API holding one pull request, and what the check reported. */
+/** The shared fake holding one pull request and its files, and what the check reported. */
 const fake = (
   pr: Record<string, unknown>,
   files: { filename: string; patch?: string }[] = [],
   event = "pull_request",
 ) => {
-  const seen = { failed: [] as string[], notices: [] as string[], info: [] as string[] };
-  const api = {
-    github: {
-      rest: { pulls: { get: async () => ({ data: pr }), listFiles: () => undefined } },
-      paginate: async () => files,
-    },
-    context: { repo: { owner: "o", repo: "r" }, eventName: event },
-    core: {
-      setFailed: (m: string) => void seen.failed.push(m),
-      notice: (m: string) => void seen.notices.push(m),
-      info: (m: string) => void seen.info.push(m),
-    },
-  };
-  return { api, seen };
+  const script = fakeScript({ pull: pr, lists: { "pulls.listFiles": files }, eventName: event });
+  return { ...script, seen: script };
 };
 
 describe("the release titles", { tags: ["sanity"] }, () => {
@@ -140,8 +127,6 @@ describe("check", { tags: ["sanity"] }, () => {
   });
 
   test("a human pull request fails on its body and gets the test reminder", async () => {
-    const out = tempDir();
-    withEnv({ GITHUB_STEP_SUMMARY: `${out}/s.md` });
     const f = fake({ title: "feat: a", body: null, user: { login: "someone" } }, [
       { filename: "apps/web/src/a.ts" },
     ]);
@@ -150,14 +135,15 @@ describe("check", { tags: ["sanity"] }, () => {
       /^PR template hygiene check failed:\n- Fill in the `## Description`/,
     );
     expect(f.seen.notices).toHaveLength(1);
-    expect(readIn(out, "s.md")).toContain("### PR test coverage reminder");
-    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    expect(f.summary()).toContain("### PR test coverage reminder");
     const good = fake({ title: "feat: a", body: GOOD, user: { login: "renovate[bot]" } });
     await check(good.api, 1);
     expect(good.seen.info).toHaveLength(1);
     const quiet = fake({ title: "feat: a", body: GOOD }, [{ filename: "apps/web/src/a.ts" }]);
     await check(quiet.api, 1);
-    expect(quiet.seen).toEqual({ failed: [], notices: [expect.any(String)], info: [] });
+    expect(quiet.seen).toMatchObject({ failed: [], notices: [expect.any(String)], info: [] });
+    // The check asks for the pull request and its files, and nothing else.
+    expect(quiet.reads.map(([name]) => name)).toEqual(["pulls.get", "pulls.listFiles"]);
   });
 
   test("a content title fails when the change reaches past content", async () => {
