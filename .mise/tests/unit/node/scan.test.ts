@@ -101,13 +101,22 @@ describe("main", { tags: ["regression"] }, () => {
   });
 
   test("every workspace package's real runtime dependencies pass", { tags: ["on_main"] }, () => {
-    // The root has no runtime dependencies, so each package with some is scanned by name, as
-    // its own scan task does, and each must have had packages to check.
+    // The root has no runtime dependencies, so each package with some from outside the
+    // workspace is scanned by name, as its own scan task does, and each must have had packages
+    // to check. A package that needs only its neighbors brings nothing of its own.
     const named = execFileSync("git", ["ls-files", "*/package.json"], { encoding: "utf8" })
       .split("\n")
       .filter(Boolean)
-      .map((f) => JSON.parse(readFileSync(f, "utf8")) as { name: string; dependencies?: object })
-      .filter((pkg) => Object.keys(pkg.dependencies ?? {}).length > 0)
+      .map(
+        (f) =>
+          JSON.parse(readFileSync(f, "utf8")) as {
+            name: string;
+            dependencies?: Record<string, string>;
+          },
+      )
+      .filter((pkg) =>
+        Object.values(pkg.dependencies ?? {}).some((range) => !range.startsWith("workspace:")),
+      )
       .map((pkg) => pkg.name);
     expect(named).toEqual(expect.arrayContaining(["@markurtz/web", "@markurtz/api"]));
     for (const name of named) {
