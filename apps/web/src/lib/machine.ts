@@ -9,6 +9,7 @@
  * @module
  */
 
+import { HSTS } from "@markurtz/media-contract/headers";
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
@@ -181,8 +182,8 @@ Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 `;
 };
 
-/** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
-export const HSTS = "max-age=31536000; includeSubDomains";
+// HSTS, the same value the client Worker sends on its own answers.
+export { HSTS };
 
 /** The folder the build puts its hash-named files in, and how long a copy of one stays good. */
 export const BUNDLED = "_astro";

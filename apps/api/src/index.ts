@@ -43,6 +43,7 @@ import {
 import { readGalleryPage } from "@markurtz/content/checks";
 import { pageForPhotos } from "@markurtz/content/gallery";
 import type { GalleryPage } from "@markurtz/content/schema";
+import { HSTS } from "@markurtz/media-contract/headers";
 import {
   importSecret,
   LINK_ID,
@@ -112,8 +113,6 @@ const secureCookie = (url: string): boolean => {
 const REVALIDATE = "private, no-cache";
 /** Everything else, originals, zips and share previews included: never kept anywhere. */
 const NO_STORE = "private, no-store";
-/** The site's HSTS, for the Worker's own answers. */
-const HSTS = "max-age=31536000; includeSubDomains";
 /** How long an isolate keeps a gallery.json it read, in ms. */
 const GALLERY_TTL_MS = 60_000;
 /** What a client sees after asking too much at once. */
