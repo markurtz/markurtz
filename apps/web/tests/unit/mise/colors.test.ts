@@ -12,6 +12,12 @@ import { REPO, repoFile, tempRepo } from "@markurtz/testing/fs";
 
 const tokens = tokenColors(repoFile("packages/tokens/tokens.json"));
 
+/** A data URI holding an SVG with one hex color. */
+const uri = (hex: string): string => `url("data:image/svg+xml,%3Csvg stroke='%23${hex}'/%3E")`;
+
+/** An SVG file with a style block. */
+const svg = (css: string): string => `<svg>\n<style>${css}</style>\n</svg>`;
+
 describe("the color check", { tags: ["sanity"] }, () => {
   test("a color literal in CSS fails, naming the file, line and value", () => {
     const problems = checkFile("src/styles/site/x.css", ".a {\n  color: #123456;\n}\n", tokens);
@@ -49,6 +55,43 @@ describe("the color check", { tags: ["sanity"] }, () => {
     expect(checkFile("src/components/X.astro", astro, tokens)).toEqual([
       expect.objectContaining({ line: 4, value: "#0b1220" }),
     ]);
+  });
+
+  test("a named color in a custom property or a background image fails", () => {
+    const css = ".a {\n  --mk: white;\n  background-image: linear-gradient(red, blue);\n}\n";
+    expect(checkFile("src/styles/x.css", css, tokens).map((p) => [p.line, p.value])).toEqual([
+      [2, "white"],
+      [3, "red"],
+      [3, "blue"],
+    ]);
+    const fine = ".a { --ease: linear; --mk: var(--palette-white); --gap: 4px; }";
+    expect(checkFile("src/styles/x.css", fine, tokens)).toEqual([]);
+  });
+
+  test("a color() literal fails in CSS", () => {
+    const css = ".a { color: color(display-p3 1 0 0); }";
+    expect(checkFile("src/styles/x.css", css, tokens)).toEqual([
+      expect.objectContaining({ value: "color(display-p3 1 0 0)" }),
+    ]);
+    expect(checkFile("src/x.ts", "const c = color(a, b);", tokens)).toEqual([]);
+  });
+
+  test("a hex color inside a data URI fails in CSS, and must be a token elsewhere", () => {
+    expect(
+      checkFile("src/styles/x.css", `.a { background-image: ${uri("64748B")}; }`, tokens),
+    ).toEqual([expect.objectContaining({ value: "%2364748B" })]);
+    expect(checkFile("src/x.ts", `const a = \`${uri("50AFAA")}\`;`, tokens)).toEqual([]);
+    expect(checkFile("src/x.ts", `const a = \`${uri("50AFAB")}\`;`, tokens)).toHaveLength(1);
+  });
+
+  test("a style block in an SVG file keeps token colors and refuses named ones", () => {
+    expect(checkFile("src/assets/x.svg", svg("path { fill: #50AFAA; }"), tokens)).toEqual([]);
+    expect(checkFile("src/assets/x.svg", svg("path { fill: #50AFAB; }"), tokens)).toHaveLength(1);
+    expect(checkFile("src/assets/x.svg", svg("path { fill: white; }"), tokens)).toEqual([
+      expect.objectContaining({ line: 2, value: "white" }),
+    ]);
+    const commented = "<svg><!-- <style>path { fill: white; }</style> --></svg>";
+    expect(checkFile("src/assets/x.svg", commented, tokens)).toEqual([]);
   });
 
   test("prose such as a podcast number isn't read as a color", () => {

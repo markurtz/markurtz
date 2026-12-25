@@ -16,6 +16,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 
 ### Fixed
 
@@ -108,6 +109,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery's details and layout no longer refuse each other's edits as changed outside
 - a lens for the smaller EF-M mount files under APS-C, and an extender under no focal length; a Timeline's long stay is found after shorter ones; a branch and a tag of one name are compared apart
 - the Pictures screens draw the cover star, group headings, long cell values, Discard and the folders list as designed
+- the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and counts a class as used only where code names one (a class value, a `classList` call, a selector), not because its name is a word in page text or in some other string; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
+- the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme
+- a Studio card carries its title and link once, and the link on the photo keeps what the framed one has; an album with no photos yet says so on its Timeline, and the tab counts only photos the timeline shows; a guide's tool links in the Build dock work from any page; a page with two maps no longer shares their shape ids; a new drawing with no group draws on the plain field instead of failing
+- a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
+- a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
+- an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
 
 ## [0.5.0] - 2026-12-25
 

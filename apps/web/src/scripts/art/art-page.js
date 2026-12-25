@@ -102,7 +102,7 @@ function mkStage(host,k){
   const inP=mk(),outP=mk();svg.insertBefore(lg,svg.firstChild);svg.insertBefore(bg,svg.firstChild);
   const mid=document.createElementNS(SVGNS,"path");mid.setAttribute("fill","none");mid.setAttribute("stroke","none");svg.appendChild(mid);
   tip.setAttribute("class","tip");tip.setAttribute("stroke-width",f1(M[k].U*1.2));svg.appendChild(tip);
-  bg.innerHTML=Field2.build(vb,cfg.env?Object.assign({},M[k],{pts:M[k].pts.concat(cfg.env)}):M[k],{motif:MOTIF[k]});
+  bg.innerHTML=Field2.build(vb,cfg.env?Object.assign({},M[k],{pts:M[k].pts.concat(cfg.env)}):M[k],{motif:MOTIF[k]||"none"});
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
   if(cfg.jout)M[k].jout=cfg.jout;if(cfg.jin)M[k].jin=cfg.jin;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);

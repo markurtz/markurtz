@@ -17,6 +17,16 @@ import { uiText } from "./strings";
 import type { CookRecipe, Swap } from "../lib/cook-data";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 
+/**
+ * A path from the site's root as an address on this page, wherever the page sits. A link the dock
+ * kept from an earlier version, written from its guide's own page, lands at the same place.
+ */
+const fromRoot = (path: string): string =>
+  new URL(
+    path.replace(/^(?:\.\.\/)+/, ""),
+    new URL(document.body.dataset["root"] ?? "/", location.href),
+  ).href;
+
 export type { CookIngredient, CookPart, CookRecipe, Swap } from "../lib/cook-data";
 
 /* ---------- what the dock keeps ---------- */
@@ -850,7 +860,10 @@ export const initDock = (): Dock | undefined => {
           `${uiText("build.tools")} `,
           ...tools.flatMap((t, i) => {
             const name: Node = t.href
-              ? Object.assign(document.createElement("a"), { href: t.href, textContent: t.name })
+              ? Object.assign(document.createElement("a"), {
+                  href: fromRoot(t.href),
+                  textContent: t.name,
+                })
               : document.createTextNode(t.name);
             return i === 0 ? [name] : [", ", name];
           }),

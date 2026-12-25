@@ -7,12 +7,17 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readExperiments, type Experiment } from "../../../src/lib/content/experiments";
+import {
+  readExperiments,
+  withPictures,
+  type Experiment,
+} from "../../../src/lib/content/experiments";
 import { ContentError } from "../../../src/lib/content/load";
 import { experimentChips, relatedCards } from "../../../src/lib/experiments";
 import { pageContext } from "../../../src/lib/html";
 import { experimentItems } from "../../../src/lib/items";
 import { tempDir } from "@markurtz/testing/fs";
+import { buildRecord, buildRecordFile } from "../../helpers/builders";
 
 /** A copy of src/content/ with these experiments, by slug, each its page.yaml. */
 const withExperiments = (pages: Record<string, string>): string => {
@@ -62,6 +67,53 @@ const experiment = (more: Partial<Experiment> = {}): Experiment => ({
   related: [],
   layout: { flow: "written", sections: [], blocks: [] },
   ...more,
+});
+
+/** An experiment's record with two pictures. */
+const two = buildRecord({
+  kind: "experiment",
+  files: [buildRecordFile({ n: 1 }), buildRecordFile({ n: 2 })],
+});
+const none = { records: new Map(), drafts: new Set<string>() };
+/** withPictures with a stray experiment record, live or draft. */
+const stray = (live: boolean) => () =>
+  withPictures([experiment()], {
+    records: new Map(live ? [["lab/experiments/nowhere", two]] : []),
+    drafts: new Set(live ? [] : ["lab/experiments/nowhere"]),
+  });
+/** An experiment whose page names these covers. */
+const covered = (covers?: [number, ...number[]]): Experiment =>
+  experiment({
+    layout: { flow: "written", sections: [], blocks: [], ...(covers && { top: { covers } }) },
+  });
+/** withPictures for a page whose cover its record lacks. */
+const lostCover = () =>
+  withPictures([covered([9])], {
+    records: new Map([["lab/experiments/x", two]]),
+    drafts: new Set(),
+  });
+
+describe("withPictures", { tags: ["sanity"] }, () => {
+  test("an experiment with a media record takes its photo: its first cover, else its first picture", () => {
+    const records = new Map([["lab/experiments/x", two]]);
+    const at = (covers?: [number, ...number[]]): string | undefined =>
+      withPictures([covered(covers)], { records, drafts: new Set() })[0]?.image;
+    expect([at([2]), at()]).toEqual(["lab/experiments/x/02", "lab/experiments/x/01"]);
+    // One with no record has no photo, and is no problem.
+    expect(withPictures([experiment()], none)).toEqual([experiment()]);
+  });
+
+  test("a record for an experiment the site doesn't have fails, live or draft", () => {
+    for (const run of [stray(true), stray(false)]) {
+      expect(run).toThrow(ContentError);
+      expect(run).toThrow('lab/experiments/nowhere/media.yaml: no experiment "nowhere"');
+    }
+  });
+
+  test("a page's cover must be a picture its record has", () => {
+    expect(lostCover).toThrow(ContentError);
+    expect(lostCover).toThrow(/lab\/experiments\/x/);
+  });
 });
 
 describe("readExperiments", { tags: ["sanity"] }, () => {

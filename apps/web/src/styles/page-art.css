@@ -33,8 +33,7 @@
   stroke: var(--mk);
   stroke-linejoin: round;
 }
-:root[data-theme="light"] .page-art,
-.light .page-art {
+:root[data-theme="light"] .page-art {
   --plate-ink: var(--palette-art-mark-light);
   --plate-line: var(--palette-art-line-light);
   --mk: var(--palette-art-mark-light);

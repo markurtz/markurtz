@@ -4,7 +4,7 @@
 // The shared list template: the toolbar (search, Sort menu, Filters button and panel), the count,
 // the jump row, groups down a rail under the opening sort, priority timelines with sub-groups,
 // and the empty views.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 import { buildPost } from "../../helpers/builders";
@@ -249,5 +249,25 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
       null,
       "Beef",
     ]);
+  });
+
+  test("an item a group helper copied stops the build, instead of drawing a card that sorts last", async () => {
+    vi.resetModules();
+    vi.doMock("../../../src/lib/list", async (original) => {
+      const real = await original<typeof import("../../../src/lib/list")>();
+      const copied: typeof real.sortGroups = (...given) =>
+        real
+          .sortGroups(...given)
+          .map((g) => Object.assign({}, g, { items: structuredClone(g.items) }));
+      return { ...real, sortGroups: copied };
+    });
+    onTestFinished(() => {
+      vi.doUnmock("../../../src/lib/list");
+      vi.resetModules();
+    });
+    const fresh = await import("../../helpers/components");
+    await expect(fresh.mountSample("ListTemplate.astro", { items: four })).rejects.toThrow(
+      "an item lost its sort keys",
+    );
   });
 });

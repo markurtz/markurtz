@@ -68,6 +68,21 @@ export const openSession = async (token: string): Promise<Session | undefined> =
   return (await res.json()) as Session;
 };
 
+/**
+ * Whether a token's link still works, asked in the way that opens nothing: the Worker sets no
+ * cookie, sends no gallery and notes no visit. Only a plain no (403) is a no; any other answer
+ * that isn't a yes throws, so the caller keeps what it has.
+ */
+export const linkAlive = async (token: string): Promise<boolean> => {
+  const res = await fetch(`${API}alive`, {
+    headers: { authorization: `Bearer ${token}` },
+    credentials: "omit",
+  });
+  if (res.status === 403) return false;
+  if (!res.ok) throw new Error(`alive: ${res.status}`);
+  return true;
+};
+
 /** Each gallery's fingerprints by photo id, made once per gallery the Worker sent. */
 const prints = new WeakMap<Session["gallery"], Map<string, string | undefined>>();
 const fpOf = (s: Session, id: string): string | undefined => {

@@ -128,12 +128,6 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       /^studio\/clients\/a-wedding\/media\.yaml: client galleries' records live in the private bucket$/,
     ],
     [
-      "a Lab experiment's record",
-      record("lab/experiments/a-test", { kind: "experiment" }),
-      "src/content/",
-      /^lab\/experiments\/a-test\/media\.yaml: Lab experiments have no pages yet$/,
-    ],
-    [
       "a record for an album the site doesn't have",
       record("studio/albums/nowhere"),
       "src/content/",
@@ -267,6 +261,12 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
     expect(found.issues).toEqual([expect.stringMatching(issue)]);
+  });
+
+  test("a Lab experiment's record is no problem here: the experiments check it against their own list", () => {
+    expect(() =>
+      assemble({ ...REAL, ...record("lab/experiments/a-test", { kind: "experiment" }) }),
+    ).not.toThrow();
   });
 
   test("given somewhere to report, every problem is handed on with its collection, and none thrown", () => {

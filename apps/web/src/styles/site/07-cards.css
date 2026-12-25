@@ -50,26 +50,6 @@
 .view--grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
-.view--talks-lg {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 28px;
-}
-.view--rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-.view--rows > li {
-  display: block;
-}
-.view--rows.view--pinned {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-  gap: 20px;
-}
-.view--rows.view--pinned > li {
-  display: flex;
-}
 
 /* Row card: one base for roles, software, papers and patents, and posts. Same padding, title size
    and order inside: facts line, title (the link the whole card follows), one line of description,
