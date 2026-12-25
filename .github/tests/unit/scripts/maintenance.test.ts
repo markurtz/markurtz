@@ -15,7 +15,11 @@ describe("openPolicyReview", { tags: ["sanity"] }, () => {
     });
     expect(await openPolicyReview(fake.api, { now: NOW })).toBe(true);
     expect(fake.reads).toEqual([
-      ["issues.listForRepo", { owner: "o", repo: "r", state: "all", per_page: 100 }],
+      // Only issues touched this year are read, not the repo's whole history.
+      [
+        "issues.listForRepo",
+        { owner: "o", repo: "r", state: "all", since: "2027-01-01T00:00:00Z", per_page: 100 },
+      ],
     ]);
     expect(fake.writes).toEqual([
       [

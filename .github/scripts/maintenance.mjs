@@ -41,10 +41,13 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
   const { owner, repo } = context.repo;
   const today = new Date(now).toISOString().slice(0, 10);
   const title = titleFor(today.slice(0, 4));
+  // Only what changed this year: the year's own issue was opened in it, and the rest of the
+  // repo's issues and pull requests need not be read.
   const issues = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
     state: "all",
+    since: `${today.slice(0, 4)}-01-01T00:00:00Z`,
     per_page: 100,
   });
   if (issues.some((issue) => issue.title === title && !issue.pull_request)) {

@@ -72,6 +72,11 @@ export const report = async (
     per_page: 100,
   });
   const issue = open.find((item) => item.title === title && !item.pull_request);
+  if (status !== "failure" && !issue) {
+    summary(["No open `ci-failure` issue for this workflow."]);
+    return;
+  }
+  // Only now: a passing run with no issue to close has no use for its jobs.
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
     owner,
     repo,
@@ -79,10 +84,6 @@ export const report = async (
     per_page: 100,
   });
   if (status !== "failure") {
-    if (!issue) {
-      summary(["No open `ci-failure` issue for this workflow."]);
-      return;
-    }
     const keep = async () => {
       if (!allowClose) return "one or more jobs in this run were skipped";
       const comments = await github.paginate(github.rest.issues.listComments, {

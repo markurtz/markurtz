@@ -45,6 +45,15 @@ defaults:
   run:
     shell: bash
 
+# One deploy at a time for each site, and every one waits its turn: with one going and one
+# waiting, a third would otherwise replace the one waiting, and a release's production deploy
+# could be dropped for a later merge's. Production's queue is its own, so it never waits behind
+# dev's. A dry run deploys nothing, so it neither waits nor holds a deploy up.
+concurrency:
+  group: deploy-${{ inputs.environment }}${{ inputs.dry_run && format('-dry-run-{0}', github.run_id) || '' }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Deploy

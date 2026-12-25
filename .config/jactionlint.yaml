@@ -17,3 +17,8 @@ ignores:
   - rule: concurrency-limits
     file: .github/workflows/maintenance.yml
     reason: The cleanup and yearly policy review jobs must not share or cancel a single workflow-wide concurrency group.
+  # deploy.yml only calls workers.yml once for each site, and workers.yml holds that site's
+  # queue. A group here would put both sites behind one queue again.
+  - rule: concurrency-limits
+    file: .github/workflows/deploy.yml
+    reason: Each site's deploys queue in workers.yml; a group here would make production wait behind dev.

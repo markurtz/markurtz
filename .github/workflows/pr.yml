@@ -27,7 +27,7 @@ cache-mode: read
 # A re-run (run_attempt > 1) gets its own group, so it never cancels the
 # newest push's run, and a new push still cancels the first attempt.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.run_attempt == 1 && github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.run_attempt == 1 && (github.event.pull_request.number || github.ref_name) || github.sha }}
   cancel-in-progress: true
 
 jobs:

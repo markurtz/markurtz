@@ -47,7 +47,7 @@ jobs:
   # dev.markurtz.com, and markurtz.com's site too when the content job found content for it: the
   # newest release's code with the tested commit's content. Content that waits (held facts, or
   # content the released code can't build) leaves markurtz.com as it is, and workers.yml keeps the
-  # "Content waiting on a release" issue. One call for both, so the two never queue apart.
+  # "Content waiting on a release" issue. One call for both; each site then waits in its own queue.
   deploy:
     name: Deploy
     needs: [ci, content]
@@ -191,9 +191,11 @@ jobs:
     needs: [ci, content, deploy, infra]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
+    # One notice at a time per workflow, so two failed runs never open two issues; each waits
+    # its turn, so none is dropped.
     concurrency:
       group: ci-failure-${{ github.workflow }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read

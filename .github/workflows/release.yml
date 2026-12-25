@@ -49,8 +49,12 @@ permissions: {}
 
 cache-mode: none
 
+# Every push waits its turn, and none is dropped: with one run going and one waiting, a third
+# push would otherwise replace the one waiting, and when that was a release's merge, nothing
+# would tag, release or deploy it, and nothing would say so. A dry run has a queue of its own.
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ github.ref_name }}${{ inputs.dry_run && '-dry-run' || '' }}
+  queue: max
   cancel-in-progress: false
 
 defaults:
@@ -321,9 +325,11 @@ jobs:
     needs: [check, cut, pr, publish, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
+    # One notice at a time per workflow, so two failed runs never open two issues; each waits
+    # its turn, so none is dropped.
     concurrency:
       group: ci-failure-${{ github.workflow }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read

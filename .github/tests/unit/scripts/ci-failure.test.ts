@@ -31,6 +31,8 @@ const fake = ({
   const writes: [string, Record<string, unknown>][] = [];
   const notices: string[] = [];
   const lists = new Map<unknown, unknown[]>();
+  /** The lists asked for, by name. */
+  const listed: string[] = [];
   const rest = {
     issues: {
       listForRepo: () => undefined,
@@ -55,7 +57,19 @@ const fake = ({
   lists.set(rest.issues.listComments, comments);
   lists.set(rest.actions.listJobsForWorkflowRun, jobs);
   const api = {
-    github: { rest, paginate: async (fn: unknown) => lists.get(fn) ?? [] },
+    github: {
+      rest,
+      paginate: async (fn: unknown) => {
+        listed.push(
+          fn === rest.issues.listForRepo
+            ? "issues"
+            : fn === rest.issues.listComments
+              ? "comments"
+              : "jobs",
+        );
+        return lists.get(fn) ?? [];
+      },
+    },
     context: {
       repo: { owner: "o", repo: "r" },
       workflow: "main",
@@ -70,7 +84,7 @@ const fake = ({
   };
   const out = tempDir();
   withEnv({ GITHUB_STEP_SUMMARY: `${out}/summary.md` });
-  return { api, writes, notices, branches, summary: () => readIn(out, "summary.md") };
+  return { api, writes, notices, branches, listed, summary: () => readIn(out, "summary.md") };
 };
 
 const ISSUE: Issue = {
@@ -197,6 +211,9 @@ describe("report", { tags: ["sanity"] }, () => {
     const none = fake();
     await report(none.api, { status: "success" });
     expect(none.summary()).toContain("No open `ci-failure` issue for this workflow.");
+    // A passing run with no issue to close reads the open issues and nothing else.
+    expect(none.listed).toEqual(["issues"]);
+    expect(schedule.listed).toEqual(["issues", "jobs", "comments"]);
   });
 
   test("without a summary file it writes nothing there", async () => {

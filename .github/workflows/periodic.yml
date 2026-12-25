@@ -45,8 +45,10 @@ defaults:
     shell: bash
 
 concurrency:
-  # A dry run never waits behind, or holds up, a real run.
+  # A dry run never waits behind, or holds up, a real run. Every run waits its turn: a run by
+  # hand never replaces a scheduled one that is waiting.
   group: periodic${{ inputs.dry_run && format('-dry-run-{0}', github.ref) || '' }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -166,10 +168,12 @@ jobs:
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
 
+  # After the nightly's CI passed, as main's and Sunday's deploys wait for theirs. It waits in
+  # dev's deploy queue (workers.yml), so it never runs beside main's own dev deploy.
   dev:
     name: Dev
-    needs: [plan]
-    if: ${{ needs.plan.outputs.level == 'nightly' && needs.plan.outputs.run == 'true' && !inputs.dry_run }}
+    needs: [plan, ci]
+    if: ${{ needs.plan.outputs.level == 'nightly' && needs.plan.outputs.run == 'true' && needs.ci.result == 'success' && !inputs.dry_run }}
     uses: ./.github/workflows/workers.yml
     # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
     # environment, empty while no caller passed secrets on. The repository has no
@@ -190,7 +194,7 @@ jobs:
   dev-check:
     name: Dev check
     needs: [plan, dev, deploy]
-    if: ${{ always() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
+    if: ${{ !cancelled() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -274,9 +278,11 @@ jobs:
     needs: [plan, ci, settings, deploy, dev, dev-check, drift, startup-failures]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
+    # One notice at a time per workflow, so two failed runs never open two issues; each waits
+    # its turn, so none is dropped.
     concurrency:
       group: ci-failure-${{ github.workflow }}
+      queue: max
       cancel-in-progress: false
     permissions:
       contents: read
