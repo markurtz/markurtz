@@ -127,7 +127,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
 - a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
 
-
 ## [0.5.0] - 2026-12-25
 
 ### Added
