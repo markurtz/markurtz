@@ -18,6 +18,7 @@ import { extname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
+import { ownPage, rangeOf, SAFE_HEADERS } from "../app/server.ts";
 import { KEY_COOKIE, sameSecret } from "../shared/key.ts";
 import { REAL_BASE } from "../shared/site.ts";
 
@@ -87,16 +88,24 @@ export interface MediaContext {
 /** The media routes, under /_manage/media. */
 export const mediaApiOf = (ctx: MediaContext) =>
   new Hono().get("/*", (c) => {
+    // The dev site's pages show it; no other site may load it, an answer that sends it on included.
+    for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
+    c.header("Cross-Origin-Resource-Policy", "same-origin");
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The Site manager answers only at 127.0.0.1.", 403);
     // A staged copy is not on the media host yet: only this launch's own pages may see it.
     if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
       return c.text("Open the address the Site manager printed when it started.", 403);
+    // The cookie is sent from any page on this machine, whatever its port: only this one may ask.
+    if (!ownPage(c.req.header(), ctx.port))
+      return c.text("Only the Site manager's own page may ask that.", 403);
     const path = new URL(c.req.url).pathname;
+    const at = path.indexOf("/media/");
+    if (at === -1) return c.text("Not found", 404);
     let key: string;
     try {
-      key = decodeURIComponent(path.slice(path.indexOf("/media/") + "/media/".length));
+      key = decodeURIComponent(path.slice(at + "/media/".length));
     } catch {
       return c.text("Bad address", 400);
     }
@@ -108,12 +117,20 @@ export const mediaApiOf = (ctx: MediaContext) =>
       return c.redirect(`${ctx.host}${parts.map(encodeURIComponent).join("/")}`, 302);
     // A link in the staging folder is served only if it stays inside it.
     if (!within(realpathSync(ctx.staged), realpathSync(file))) return c.text("Not found", 404);
-    return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
-      "Content-Type": typeOf(file),
-      "Content-Length": String(size.size),
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      // The dev site's pages show it; no other site may load it.
-      "Cross-Origin-Resource-Policy": "same-origin",
-    });
+    // A film asks for the part it plays or seeks to.
+    const range = rangeOf(c.req.header("range"), size.size);
+    if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size.size}` });
+    const { start, end, partial } = range;
+    const head = { "Content-Type": typeOf(file), "Cache-Control": "no-store" };
+    if (size.size === 0) return c.body(null, 200, { ...head, "Content-Length": "0" });
+    return c.body(
+      Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
+      partial ? 206 : 200,
+      {
+        ...head,
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(end - start + 1),
+        ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size.size}` } : {}),
+      },
+    );
   });

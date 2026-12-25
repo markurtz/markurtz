@@ -147,10 +147,12 @@ const happenedOf = (lines: readonly Logged[]): Happened[] => {
     }
     const fields = [...new Set(l.fields.map((f) => wordsOf(l.folder, f)))].join(", ");
     const was = last.get(l.folder);
-    if (was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS)
-      out[was.n] = { at: l.at, kind: "save", what: fields, folder: l.folder };
+    // A save joined to the one before it keeps that line's place: the list stays in the order
+    // things first happened, and the next join finds its own line, not the newest one.
+    const joined = was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS;
+    if (joined) out[was.n] = { at: l.at, kind: "save", what: fields, folder: l.folder };
     else out.push({ at: l.at, kind: "save", what: fields, folder: l.folder });
-    last.set(l.folder, { at: l.at, fields, n: out.length - 1 });
+    last.set(l.folder, { at: l.at, fields, n: joined ? was.n : out.length - 1 });
   }
   return out.toReversed();
 };

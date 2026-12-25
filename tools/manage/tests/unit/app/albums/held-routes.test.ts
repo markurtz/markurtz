@@ -97,7 +97,7 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
       { title: "No edit" },
       { title: "Not an edit", edit: "words" },
       { title: "No files", edit: { set: { alt: "Ice" } } },
-      { title: "An unknown fact", edit: { files: ["/f/a.jpg"], set: { colour: "blue" } } },
+      { title: "An unknown fact", edit: { files: ["/f/a.jpg"], set: { shade: "blue" } } },
       { title: "A fact that is no words", edit: { files: ["/f/a.jpg"], set: { alt: 3 } } },
     ])
       // oxlint-disable-next-line no-await-in-loop -- one request after another

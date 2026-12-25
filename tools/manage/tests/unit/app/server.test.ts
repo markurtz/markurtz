@@ -152,25 +152,28 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
 
   test("with Dev on, Publish and Stage are refused, saying why, and nothing is staged", async () => {
     await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
-    expect(isDev()).toBe(true);
-    const published = await ask("/api/site/publish", { method: "POST", body: "{}" });
-    expect(published.status).toBe(400);
-    expect(((await published.json()) as { error: string }).error).toBe(
-      "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
-    );
-    expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
-    const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
-    const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
-      method: "POST",
-      body: new Uint8Array([1]),
-      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
-    });
-    expect(staged.status).toBe(400);
-    expect(((await staged.json()) as { error: string }).error).toContain(
-      "Dev is on, and staging a picture would change the live site",
-    );
-    expect(existsSync(join(dirname(local), "staged"))).toBe(false);
-    await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: false }) });
+    try {
+      expect(isDev()).toBe(true);
+      const published = await ask("/api/site/publish", { method: "POST", body: "{}" });
+      expect(published.status).toBe(400);
+      expect(((await published.json()) as { error: string }).error).toBe(
+        "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
+      );
+      expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
+      const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
+      const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
+        method: "POST",
+        body: new Uint8Array([1]),
+        headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+      });
+      expect(staged.status).toBe(400);
+      expect(((await staged.json()) as { error: string }).error).toContain(
+        "Dev is on, and staging a picture would change the live site",
+      );
+      expect(existsSync(join(dirname(local), "staged"))).toBe(false);
+    } finally {
+      await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: false }) });
+    }
     expect(isDev()).toBe(false);
   });
 

@@ -207,6 +207,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - an album named with a slash at either end is the same album on every route, and a name that is no page is refused instead of read as an empty album.
 - an album whose site copy could not be read says why instead of failing the whole album read.
 - the online setting is not saved while the old folder settings in `.env` still wait to move.
+- a staged picture or film is shown only to the Site manager's own page (not to another site open on this machine), a staged film answers the part a player asks for so it plays and seeks, and an answer that sends the browser on to the media host carries the same headers as one that serves
+- Activity no longer writes a third save of one page over another page's line
+- a test that switches Dev on no longer leaves it on for the tests after it
 
 ## [0.5.0] - 2026-12-25
 

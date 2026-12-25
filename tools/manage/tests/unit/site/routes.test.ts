@@ -258,6 +258,12 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(
       await json(post("/delete", { address: "/lab/recipes/buns/", stamp: gone.stamp })),
     ).toMatchObject({ next: "/lab/recipes/" });
+    // A page this machine keeps nothing for is renamed with no settings written.
+    const chili = (await json(call("/rename?address=%2Flab%2Frecipes%2Fchili%2F&slug=stew"))) as {
+      stamp: string;
+    };
+    await post("/rename", { address: "/lab/recipes/chili/", slug: "stew", stamp: chili.stamp });
+    expect(readLocal(settings).albums).toEqual({});
     // Deleted, its folders are attached to nothing and no edit waits for it; its history stays.
     expect(readLocal(settings).albums).toEqual({});
     expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(false);

@@ -19,8 +19,6 @@
 interface Chain {
   /** How many requests wait. */
   waiting: number;
-  /** Set once the answer is given: a request that leaves after it stops nothing. */
-  settled: boolean;
   /** Stops the read under way now. */
   stop: AbortController;
 }
@@ -79,7 +77,7 @@ export const sharedReads = <T>() => {
         (error: unknown) => passed || reject(error),
       );
       // The requests waiting on the read this one replaces wait on this one now.
-      const chain = was?.chain ?? { waiting: 0, settled: false, stop };
+      const chain = was?.chain ?? { waiting: 0, stop };
       chain.stop = stop;
       now = { inputs, stop, answer, pass, chain };
       running.set(album, now);
@@ -98,12 +96,10 @@ export const sharedReads = <T>() => {
     // A request that leaves takes its place in the count with it, once, and only while the
     // read it waits for is still under way: a request that ends later stops no newer read.
     const leave = (): void => {
-      if (chain.settled) return;
       chain.waiting -= 1;
       if (chain.waiting <= 0) chain.stop.abort(signal?.reason);
     };
     const finish = (): void => {
-      chain.settled = true;
       signal?.removeEventListener("abort", leave);
     };
     signal?.addEventListener("abort", leave, { once: true });

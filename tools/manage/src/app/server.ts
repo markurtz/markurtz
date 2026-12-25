@@ -402,7 +402,7 @@ const apiOf = (ctx: AppContext) => {
         stream.onAbort(() => gone.resolve());
         // A line that can't be written means the page has gone: the stream ends.
         const write = (event: string, data: string): void => {
-          stream.writeSSE({ event, data }).catch(() => gone.resolve());
+          stream.writeSSE({ event, data }).catch(gone.resolve);
         };
         const stop = ctx.jobs.listen((news: News) => write(news.type, JSON.stringify(news)));
         // A line now and then keeps the stream open through quiet spells, and finds a page gone.
