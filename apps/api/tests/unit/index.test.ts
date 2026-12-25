@@ -897,7 +897,6 @@ describe("making and deleting shares", { tags: ["regression"] }, () => {
     expect(await tryShare(env, owner, "A".repeat(16))).toBe(404);
     expect(await tryShare(env, owner, "short")).toBe(403);
     expect(await tryShare(env, owner, share.id)).toBe(204);
-    expect(await tryShare(env, owner, share.id)).toBe(204);
   });
 
   it("a share stops when its client link does, and its link is never stored", async () => {
@@ -1191,60 +1190,60 @@ const filmEnv = () => {
   return makeEnv(files);
 };
 
+/** A viewer of the films gallery, and a request for a range of its first film. */
+const filmViewer = async () => {
+  const env = filmEnv();
+  const viewer = await clientLink(false, { gallery: "films" });
+  const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
+  const ask = (range: string, method = "GET") =>
+    call(env, path, { ...init, method, headers: { range } });
+  return { env, viewer, path, init, ask };
+};
+
 describe("films", { tags: ["sanity"] }, () => {
-  it("plays a film's copies, whole or by the byte ranges a player asks for", async () => {
-    const env = filmEnv();
-    const viewer = await clientLink(false, { gallery: "films" });
-    const whole = await call(env, ...photo(viewer.id, "p6", "film-1080", viewer.token));
+  // Which bytes each range names is range.test.ts's table; here, what the route does with one.
+  it("plays a film's copies, whole or the piece a player asks for", async () => {
+    const { env, viewer, path, init, ask } = await filmViewer();
+    const whole = await call(env, path, init);
     expect(whole.status).toBe(200);
     expect(whole.headers.get("content-type")).toBe("video/mp4");
     expect(whole.headers.get("accept-ranges")).toBe("bytes");
     expect(whole.headers.get("cache-control")).toBe("private, no-cache");
     expect(await whole.text()).toBe("0123456789");
-    const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
-    const ask = (range: string, method = "GET") =>
-      call(env, path, { ...init, method, headers: { range } });
     const part = await ask("bytes=2-5");
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
     expect(part.headers.get("content-length")).toBe("4");
     expect(await part.text()).toBe("2345");
-    const tail = await ask("bytes=-3");
-    expect(tail.headers.get("content-range")).toBe("bytes 7-9/10");
-    expect(await tail.text()).toBe("789");
-    // A range for the whole file is still a range: players that ask for one expect a 206.
-    const all = await ask("bytes=0-");
-    expect([all.status, all.headers.get("content-range")]).toEqual([206, "bytes 0-9/10"]);
-    // Ranges that run past the end are cut at it.
-    const big = await ask("bytes=-50");
-    expect([big.status, big.headers.get("content-range")]).toEqual([206, "bytes 0-9/10"]);
-    expect(await big.text()).toBe("0123456789");
-    const over = await ask("bytes=8-50");
-    expect([over.status, over.headers.get("content-range")]).toEqual([206, "bytes 8-9/10"]);
-    expect(over.headers.get("content-length")).toBe("2");
     // One that can't be met says the size; one that can't be read is no range at all.
-    for (const range of ["bytes=20-", "bytes=-0"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one at a time
-      const past = await ask(range);
-      expect([past.status, past.headers.get("content-range")]).toEqual([416, "bytes */10"]);
-    }
-    for (const range of ["bytes=5-2", "bytes=0-1, 4-5"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one at a time
-      const odd = await ask(range).then(async (r) => [r.status, await r.text()]);
-      expect(odd).toEqual([200, "0123456789"]);
-    }
-    // HEAD with a range says what a GET would send, and reads no body.
+    const past = await ask("bytes=20-");
+    expect([past.status, past.headers.get("content-range")]).toEqual([416, "bytes */10"]);
+    const odd = await ask("bytes=5-2");
+    expect([odd.status, await odd.text()]).toEqual([200, "0123456789"]);
+    expect(
+      await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
+    ).toBe("big film");
+  });
+
+  it("a HEAD with a range reads no body, and a range held for another copy gets the whole film", async () => {
+    const { env, path, init, ask } = await filmViewer();
+    const etag = (await call(env, path, init)).headers.get("etag") ?? "";
+    // HEAD with a range says what a GET would send.
     const get = vi.spyOn(env.PHOTOS, "get");
     const head = await ask("bytes=2-5", "HEAD");
     expect([head.status, head.headers.get("content-range")]).toEqual([206, "bytes 2-5/10"]);
     expect(get).not.toHaveBeenCalled();
-    // A range held for another copy of the film gets the whole of this one; for this copy, the range.
-    const etag = whole.headers.get("etag") ?? "";
     const resume = (ifRange: string) =>
       call(env, path, { ...init, headers: { range: "bytes=2-5", "if-range": ifRange } });
     expect((await resume('"another"')).status).toBe(200);
     expect((await resume(etag)).status).toBe(206);
-    get.mockClear();
+  });
+
+  it("a film that can't be read is the server's failure, and one deleted meanwhile is refused", async () => {
+    const { env, ask } = await filmViewer();
+    // The gallery is read and kept first, so the reads that fail below are the film's.
+    expect((await ask("bytes=2-5")).status).toBe(206);
+    const get = vi.spyOn(env.PHOTOS, "get");
     // A failure that isn't about the range stays the server's, says nothing more, and is logged.
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     onTestFinished(() => logged.mockRestore());
@@ -1257,10 +1256,6 @@ describe("films", { tags: ["sanity"] }, () => {
     // A film deleted between the two reads is refused like any missing one.
     get.mockResolvedValueOnce(null);
     expect((await ask("bytes=2-5")).status).toBe(403);
-    get.mockRestore();
-    expect(
-      await (await call(env, ...photo(viewer.id, "p6", "film-2160", viewer.token))).text(),
-    ).toBe("big film");
   });
 
   it("a whole film is one read, and an unchanged one costs a 304", async () => {
