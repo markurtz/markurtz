@@ -185,8 +185,8 @@ export const pairUp = (reads: readonly Read[]): { units: Unit[]; unsure: string[
     const exp = exportOf(eg);
     const t = timeKey(exp);
     const matches = (t ? (byTime.get(t) ?? []) : []).filter(([ok, og]) => {
-      if (TIME_SCOPE === "nested" && !nested(folderOf(ok), folderOf(ek))) return false;
-      return sameHundredth(exp, rawOf(og)) && sameCamera(exp, rawOf(og));
+      const inScope = TIME_SCOPE !== "nested" || nested(folderOf(ok), folderOf(ek));
+      return inScope && sameHundredth(exp, rawOf(og)) && sameCamera(exp, rawOf(og));
     });
     if (matches.length > 1) {
       unsure.push(

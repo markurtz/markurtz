@@ -21,6 +21,7 @@ import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
 import {
   albumOf,
+  carriedFor,
   coversWith,
   forgetKept,
   heldFor,
@@ -528,6 +529,12 @@ const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
 const front = () => act(() => document.dispatchEvent(new Event("visibilitychange")));
 
 describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
+  test("asking what an album's web copies carry reads its edits, where they aren't read yet", async () => {
+    const before = reads();
+    expect(carriedFor("studio/albums/never-opened")).toEqual([]);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
   test("outlast a closed tab, show in another, and go once discarded", async () => {
     drawIn("fill");
     await grid();
