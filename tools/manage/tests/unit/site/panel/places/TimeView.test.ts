@@ -13,7 +13,7 @@ import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.t
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
 import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
-import { TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
+import { forgetAside, TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
@@ -59,6 +59,7 @@ beforeEach(() => {
   historyFails = false;
   forgetMaps();
   forgetNames();
+  forgetAside();
   calls = [];
   vi.stubGlobal(
     "ResizeObserver",
@@ -97,6 +98,24 @@ const settle = () =>
     await new Promise((done) => setTimeout(done, GUESS_WAIT + 50));
   });
 
+/** The view at Panel width, for these pictures, with nothing heard. */
+const view = (pictures: readonly Picture[]) =>
+  createElement(
+    DockContext.Provider,
+    { value: "panel" as Dock },
+    createElement(TimeView, {
+      pictures,
+      onHold: () => undefined,
+      selected: new Set<string>(),
+      onSelect: () => undefined,
+      onOpen: () => undefined,
+    }),
+  );
+
+/** The second camera's column head, as it reads. */
+const head = (): string =>
+  within(screen.getByRole("table")).getAllByRole("columnheader")[2]?.textContent ?? "";
+
 /** Draws the view at a width, once its asks have answered; what it held, selected and opened. */
 const draw = async (
   dock: Dock,
@@ -110,7 +129,7 @@ const draw = async (
     createElement(
       DockContext.Provider,
       { value: dock },
-      createElement(TimeView, { pictures, held: [], onHold, selected, onSelect, onOpen }),
+      createElement(TimeView, { pictures, onHold, selected, onSelect, onOpen }),
     ),
   );
   await settle();
@@ -146,10 +165,32 @@ describe("Wide", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("Not now drops the fix", async () => {
+  test("Not now sets the fix aside, says so, and keeps it aside when the view is opened again", async () => {
     await draw("wide");
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(head()).toContain("Fix set aside");
+    expect(head()).not.toContain("nothing to compare");
+    cleanup();
+    await draw("wide");
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(head()).toContain("Fix set aside");
+  });
+
+  test("Apply with every picture's time far off holds nothing and says so", async () => {
+    // Read from 2020, every picture of 2024 is in the future: none of them is shifted.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2020, 0, 1) });
+    try {
+      const { onHold } = await draw("wide");
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      const [edits, words] = onHold.mock.calls[0] ?? [];
+      expect(edits).toHaveLength(0);
+      expect(words).toBe(
+        "GoPro HERO12: no time shifted. Its pictures' times are far off and need a look first.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a picture selects on a click and opens on Enter or a double click; a head picks its camera", async () => {
@@ -201,6 +242,19 @@ describe("Wide", { tags: ["smoke"] }, () => {
 });
 
 describe("Panel", { tags: ["smoke"] }, () => {
+  test("a camera a filter takes away gives its column to the first one left", async () => {
+    const drawn = render(view(PICTURES));
+    await settle();
+    fireEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name: /GoPro/ }));
+    expect(screen.getAllByRole("columnheader")[1]?.textContent).toContain("GoPro HERO12");
+    // Filtered to the R8's pictures alone: its column shows, not an empty table.
+    drawn.rerender(view(PICTURES.filter((p) => !p.id.includes("GX_"))));
+    await settle();
+    const heads = screen.getAllByRole("columnheader");
+    expect(heads).toHaveLength(2);
+    expect(heads[1]?.textContent).toContain("Canon EOS R8");
+  });
+
   test("one column at a time, its own hours only, with a switch", async () => {
     await draw("panel");
     const switcher = screen.getByRole("toolbar");
@@ -260,7 +314,6 @@ describe("Full", { tags: ["smoke"] }, () => {
     render(
       createElement(TimeView, {
         pictures: [],
-        held: [],
         onHold: () => undefined,
         selected: new Set<string>(),
         onSelect: () => undefined,

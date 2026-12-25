@@ -734,7 +734,6 @@ export const PictureWorkspace = ({
             ) : bar.view === "time" ? (
               <TimeView
                 pictures={shownItems.map((x) => x.picture)}
-                held={held}
                 onHold={onHold}
                 selected={selected}
                 onSelect={setSelected}

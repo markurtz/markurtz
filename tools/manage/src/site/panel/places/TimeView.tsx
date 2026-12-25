@@ -42,7 +42,6 @@ import { dayText, pointIn, type Row, rowsOf, rowsZone } from "./rows.ts";
 export interface TimeViewProps {
   /** The pictures shown, filtered, with the edits waiting applied. */
   readonly pictures: readonly Picture[];
-  readonly held: readonly Held[];
   readonly onHold: (edits: readonly Held[], words: string) => void;
   readonly selected: ReadonlySet<string>;
   readonly onSelect: (next: ReadonlySet<string>) => void;
@@ -139,10 +138,13 @@ const Head = ({
   stream,
   onApply,
   onDismiss,
+  aside,
   allOn,
   onAll,
 }: {
   readonly stream: Stream;
+  /** Its fix was set aside with Not now: said so, not as a clock with nothing to compare. */
+  readonly aside: boolean;
   readonly onApply: (fix: ClockFix) => void;
   readonly onDismiss: (fix: ClockFix) => void;
   readonly allOn: boolean;
@@ -161,8 +163,9 @@ const Head = ({
         ].join(" ")
     : undefined;
   // How its clock stands, in words, when it isn't off.
-  const state =
-    stream.clock === "agrees"
+  const state = aside
+    ? W.clockAside
+    : stream.clock === "agrees"
       ? W.clockAgrees
       : stream.clock === "ref"
         ? W.clockRef
@@ -368,10 +371,13 @@ const Columns = ({
   onOpen,
   onApply,
   onDismiss,
+  aside,
   onHold,
   allSpots,
 }: {
   readonly streams: readonly Stream[];
+  /** The cameras whose fix was set aside, by key. */
+  readonly aside: ReadonlySet<string>;
   readonly rows: readonly Row[];
   readonly zone: string;
   readonly path: PathAnswer | undefined;
@@ -484,6 +490,7 @@ const Columns = ({
                 onAll={(on) => setAll(s, on)}
                 onApply={(fix) => onApply(s, fix)}
                 onDismiss={(fix) => onDismiss(s, fix)}
+                aside={aside.has(s.key)}
               />
             ))}
             {location ? (
@@ -572,21 +579,35 @@ const Columns = ({
   );
 };
 
+/**
+ * The fixes set aside with Not now, by camera and size, for the page's life: leaving the view and
+ * coming back doesn't offer them again.
+ */
+const setAside = new Set<string>();
+
+/** Forgets the fixes set aside, for the tests. */
+export const forgetAside = (): void => setAside.clear();
+
 /** Time and place. */
 export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeViewProps) => {
   const dock = useDock();
   const spots = useMemo(() => pictures.map(spotOf), [pictures]);
   const guesses = useGuesses(pictures);
   const path = usePath(spots);
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set(setAside));
+  const found = useMemo(() => streamsOf(spots, W.noCamera, path?.points ?? []), [spots, path]);
+  // The cameras whose fix was set aside: each stands without it.
+  const asideKeys = new Set(
+    found.flatMap((s) => (s.fix && dismissed.has(`${s.key} ${s.fix.ms}`) ? [s.key] : [])),
+  );
   const streams = useMemo(
     () =>
-      streamsOf(spots, W.noCamera, path?.points ?? []).map((s): Stream => {
+      found.map((s): Stream => {
         if (!s.fix || !dismissed.has(`${s.key} ${s.fix.ms}`)) return s;
         const { fix: _, ...rest } = s;
         return Object.assign(rest, { clock: "unknown" as const });
       }),
-    [spots, dismissed, path],
+    [found, dismissed],
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
   const odd = useMemo(() => oddTimes(spots), [spots]);
@@ -597,7 +618,9 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   // Panel: one column at a time. Wide: every column, the map on Map. Full: the map beside.
   const [one, setOne] = useState<string>();
   const [mapOn, setMapOn] = useState<boolean>();
-  const shownOne = one ?? timed[0]?.key ?? LOCATION;
+  // A camera a filter took away is no column to stay on: the first one there is, then.
+  const stays = one === LOCATION || one === MAP || timed.some((s) => s.key === one);
+  const shownOne = (stays ? one : undefined) ?? timed[0]?.key ?? LOCATION;
   const map = dock === "panel" ? shownOne === MAP : (mapOn ?? dock === "full");
 
   // Both are offered only beside a fix.
@@ -611,10 +634,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
         ...(fix.zone ? { zone: fix.zone } : {}),
       },
     );
-    onHold(edits, W.clockApplied(s.name, edits.length));
+    // Every picture's time far off leaves nothing to shift: said, and nothing held.
+    onHold(edits, edits.length ? W.clockApplied(s.name, edits.length) : W.clockNone(s.name));
   };
   const dismiss = (s: Stream, fix: ClockFix): void => {
-    setDismissed(new Set([...dismissed, `${s.key} ${fix.ms}`]));
+    setAside.add(`${s.key} ${fix.ms}`);
+    setDismissed(new Set(setAside));
   };
 
   const cols =
@@ -644,6 +669,7 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
       onOpen={onOpen}
       onApply={apply}
       onDismiss={dismiss}
+      aside={asideKeys}
       onHold={onHold}
       allSpots={spots}
     />

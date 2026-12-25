@@ -787,6 +787,9 @@ export const TIME_WORDS = {
   fromPictures: "from the pictures",
   clockApplied: (camera: string, n: number): string =>
     `${camera} clock shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  clockNone: (camera: string): string =>
+    `${camera}: no time shifted. Its pictures' times are far off and need a look first.`,
+  clockAside: "Fix set aside",
   clockOffShort: "Clock looks off",
   noTimeCount: (n: number): string => `${n} without a time`,
   summary: (pictures: number, cameras: number): string =>

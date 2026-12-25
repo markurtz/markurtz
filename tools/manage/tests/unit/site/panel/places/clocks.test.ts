@@ -204,6 +204,20 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(rowsZone([])).toBe("+00:00");
   });
 
+  test("an hour starts where the rows' zone starts it, half-hour zones too", () => {
+    const streams = streamsOf(
+      [pic("k", "R8", { taken: "2024-12-24 10:40:00", zone: "+05:30" })].map(spotOf),
+      "?",
+    );
+    const { rows } = rowsOf(streams, "+05:30");
+    expect(rows[0]?.key).toBe("2024-12-24 10");
+    // 10:00 at +05:30 is 04:30 UTC, not UTC's own hour start of 05:00.
+    expect(rows[0]?.from).toBe(Date.UTC(2024, 11, 24, 4, 30));
+    // The location history's point of that hour is one from 10:00 to 11:00 there.
+    const inHour = Date.UTC(2024, 11, 24, 4, 40);
+    expect(pointIn([[inHour, 1, 2]], rows[0]?.from as number)).toEqual({ lat: 1, lon: 2 });
+  });
+
   test("the zone most pictures keep wins, for a stream and for the rows", () => {
     const streams = streamsOf(
       [

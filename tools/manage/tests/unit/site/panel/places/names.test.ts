@@ -4,11 +4,12 @@
 
 // Place names for points: a named place or town, else its region, else degrees; never how far a
 // town is. Each spot asked once.
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   degrees,
   forgetNames,
+  NAMES_AT_ONCE,
   nameOf,
   placeName,
   spotKey,
@@ -64,6 +65,32 @@ describe("asking for names", { tags: ["smoke"] }, () => {
     fail = false;
     expect(await placeName({ lat: 1, lon: 2 })).toBe("Port Lockroy");
     expect(asked).toHaveLength(2);
+  });
+
+  test("a few at a time, each name shown as it comes", async () => {
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      await new Promise<void>((go) => {
+        waiting.push(go);
+      });
+      return Response.json({ name: { location: `Spot ${asked.indexOf(url)}` }, town: null });
+    });
+    const points = Array.from({ length: 6 }, (_, i) => ({ lat: i, lon: 0 }));
+    const { result } = renderHook(() => usePlaceNames(points));
+    // Four are asked; the other two wait their turn.
+    await waitFor(() => expect(asked).toHaveLength(NAMES_AT_ONCE));
+    // One answers: its name shows though the rest are still out, and the next is asked.
+    act(() => waiting[0]?.());
+    await waitFor(() => expect(result.current({ lat: 0, lon: 0 })).toBe("Spot 0"));
+    expect(result.current({ lat: 1, lon: 0 })).toBe("1.00°N 0.00°E");
+    await waitFor(() => expect(asked).toHaveLength(NAMES_AT_ONCE + 1));
+    for (let i = 1; i < 6; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- each answer lets the next be asked
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(i));
+      act(() => waiting[i]?.());
+    }
+    await waitFor(() => expect(result.current({ lat: 5, lon: 0 })).toBe("Spot 5"));
   });
 
   test("the hook gives degrees until a name is known", async () => {
