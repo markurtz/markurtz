@@ -69,7 +69,10 @@ export const startPortal = async (site: string): Promise<Portal> => {
     harness,
     async link(gallery, download) {
       const id = newLinkId();
-      const token = await signToken({ id, gallery, kind: "client", download }, key);
+      const token = await signToken(
+        { id, gallery, kind: "client", download, shareOne: true, shareSets: true },
+        key,
+      );
       return { id, token, href: new URL(`/studio/clients/#${token}`, url).href };
     },
   };
