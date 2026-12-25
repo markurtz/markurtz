@@ -20,6 +20,18 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- on Home, a run of cards by rule with no limit is said and picked as the three the site shows ("Up to 3 of the …", "Left empty, Home shows the newest 3."), a single page card reads "1 page", and a new section says it needs pictures when none on the site has a place or tag
+- in the Site manager, quick changes to a page one after another are each made from the page as the change before left it: two covers ticked, two pictures ticked into a section, a rule added then one taken off, words added inside a section, a split of Everything else and a new part of the page no longer drop or misplace the one before
+- a section's From and To are checked as typed (a real day, month, year or time, the end not before the start) and said beside the boxes, instead of written and refused later; a count of cards that is no whole number above zero is said and left unwritten, as are a "more" link's words or address the link can't hold
+- a section renamed in the Site manager takes the rows placed by its id along, in the same write
+- a new section on a page laid out by time picks its pictures by a day, place or tag they have (a client gallery's too), instead of a Scene guessed from its title that no photo had, which stopped the next Send; places and tags to pick come only from pictures on the site
+- a section's rule by place counts a picture's own place name and its camera, and reads held edits everywhere a rule, a sort or a suggestion reads a picture
+- a page's pictures that can't be read say so with Try again, on Layout and cover, a section's screen and a new section, instead of "Reading the pictures…" forever; they are read once for the page, and again when pictures change
+- on a page laid out by time a section's card no longer offers Move, as its screen already didn't: its pictures' time is its place
+- a list of entries in the Site manager is read again when its filter changes or content changes, drops an answer that came late, keeps its search, filter, sort and open entry across the site's reload, and is named for a screen reader by its kind's label (Projects, Posts); "Not found" no longer flashes before the pages are read
+- a run of cards by rule can't be switched to a rule with no kind, shows "Up to N" when it has a limit, and its door's words are written to the door they were typed for
+- a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
+- the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
