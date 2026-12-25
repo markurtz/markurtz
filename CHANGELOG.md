@@ -74,6 +74,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
 - the workflow scripts in `.github/scripts/` are type-checked by `mise run lint`: every one is in the root type check with JavaScript checking on, and the gaps it found are typed (a release command given no version or commit says what it needs)
 - browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
+- `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
 
 ## [0.5.0] - 2026-12-25
 
