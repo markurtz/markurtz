@@ -14,7 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
-- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads, and hands the keyboard on after a Forget
+- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 
 ### Fixed
 

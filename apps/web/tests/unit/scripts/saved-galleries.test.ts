@@ -6,7 +6,7 @@
 // gallery whose link no longer opens dropped, and nothing at all when none is saved.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoute } from "../../helpers/pages";
-import { CHECK_MS, CHECKED, initSavedGalleries } from "../../../src/scripts/saved-galleries";
+import { initSavedGalleries } from "../../../src/scripts/saved-galleries";
 import { save, type Saved } from "../../../src/scripts/clients/store";
 import { savedGallery } from "../../helpers/portal";
 
@@ -138,20 +138,41 @@ describe("Your client galleries", { tags: ["sanity"] }, () => {
     expect(JSON.parse(localStorage.getItem("clients.galleries") ?? "[]")).toHaveLength(1);
   });
 
-  test("a link is asked about once an hour at most, and a link that gives no answer stays", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+  test("each load asks about each link again, so a link revoked since the last load drops out", async () => {
     save(savedGallery("a"));
     const opens = vi.fn<(s: Saved) => Promise<boolean>>(allOpen);
     await mountStudio(opens);
     await mountStudio(opens);
-    expect(opens).toHaveBeenCalledOnce();
-    expect(Object.keys(JSON.parse(sessionStorage.getItem(CHECKED) ?? "{}"))).toEqual(["a"]);
-    vi.setSystemTime(Date.now() + CHECK_MS);
-    await mountStudio(opens);
     expect(opens).toHaveBeenCalledTimes(2);
-    // The client server itself: no answer at all keeps the gallery.
-    sessionStorage.clear();
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new Error("offline")));
+    expect(cards()).toHaveLength(1);
+    opens.mockResolvedValue(false);
+    await mountStudio(opens);
+    expect(cards()).toEqual([]);
+  });
+
+  test("asking opens nothing: one GET to the light route, with no cookie sent", async () => {
+    save(savedGallery("a"));
+    const fetched = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetched);
+    await mountStudio("server");
+    vi.unstubAllGlobals();
+    expect(fetched).toHaveBeenCalledOnce();
+    const [url, init] = fetched.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/clients\/api\/alive$/);
+    expect(init.method).toBeUndefined();
+    expect(init.credentials).toBe("omit");
+    expect(new Headers(init.headers).get("authorization")).toMatch(/^Bearer /);
+    expect(cards()).toHaveLength(1);
+  });
+
+  test.each([
+    ["no answer at all", () => Promise.reject(new Error("offline"))],
+    ["too many tries", async () => new Response(null, { status: 429 })],
+    ["a server that has no such route yet", async () => new Response(null, { status: 404 })],
+    ["a server in trouble", async () => new Response(null, { status: 500 })],
+  ])("a link stays when the client server gives %s", async (_, answer) => {
+    save(savedGallery("a"));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(answer));
     await mountStudio("server");
     vi.unstubAllGlobals();
     expect(cards()).toHaveLength(1);

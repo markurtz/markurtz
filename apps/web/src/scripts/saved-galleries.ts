@@ -7,39 +7,24 @@
  * Forget; the line under the heading forgets them all. The page holds nothing private; the cards
  * are drawn here from local storage, and their covers come from the client server, as on the
  * gallery itself. The theme script has already held their space (`data-galleries` on the root).
- * A gallery whose link has expired or was revoked leaves the block: each link is asked about when
- * the page loads, at most once an hour.
+ * A gallery whose link has expired or was revoked leaves the block: each link is asked about each
+ * time the page loads, in a way that opens nothing (no visit is noted for it).
  *
  * @module
  */
 
 import { $, $$ } from "./dom";
 import { shortDay } from "../lib/dates";
-import { API, openSession } from "./clients/session";
+import { API, linkAlive } from "./clients/session";
 import { forget, loadSaved, type Saved } from "./clients/store";
-
-/** Session storage's key for when each gallery's link was last asked about. */
-export const CHECKED = "clients.checked";
-/** How long a link that answered is trusted before it is asked about again, in ms. */
-export const CHECK_MS = 60 * 60 * 1000;
 
 /** Whether a saved link still opens its gallery. An answer that isn't a plain no counts as yes. */
 const stillOpens = async (s: Saved): Promise<boolean> => {
   try {
-    return (await openSession(s.token)) !== undefined;
+    return await linkAlive(s.token);
   } catch {
-    // No answer, or too many tries: nothing is known, so the gallery stays.
+    // No answer, too many tries, or a server that can't say: nothing is known, so the gallery stays.
     return true;
-  }
-};
-
-/** When each gallery was last asked about, this visit; nothing when storage is off or garbled. */
-const lastChecked = (): Record<string, number> => {
-  try {
-    const seen = JSON.parse(sessionStorage.getItem(CHECKED) ?? "{}") as unknown;
-    return typeof seen === "object" && seen !== null ? (seen as Record<string, number>) : {};
-  } catch {
-    return {};
   }
 };
 
@@ -50,28 +35,10 @@ const lastChecked = (): Record<string, number> => {
  * @returns Whether any was forgotten.
  */
 const dropExpired = async (opens: (s: Saved) => Promise<boolean>): Promise<boolean> => {
-  const seen = lastChecked();
-  const due = loadSaved().filter((s) => Date.now() - (seen[s.gallery] ?? 0) >= CHECK_MS);
   const gone = (
-    await Promise.all(due.map(async (s) => ((await opens(s)) ? undefined : s.gallery)))
+    await Promise.all(loadSaved().map(async (s) => ((await opens(s)) ? undefined : s.gallery)))
   ).filter((gallery) => gallery !== undefined);
   for (const gallery of gone) forget(gallery);
-  const kept = new Set(loadSaved().map((s) => s.gallery));
-  try {
-    sessionStorage.setItem(
-      CHECKED,
-      JSON.stringify(
-        Object.fromEntries(
-          [...kept].map((gallery) => [
-            gallery,
-            due.some((s) => s.gallery === gallery) ? Date.now() : (seen[gallery] ?? 0),
-          ]),
-        ),
-      ),
-    );
-  } catch {
-    // Storage off: each load asks again.
-  }
   return gone.length > 0;
 };
 
