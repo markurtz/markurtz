@@ -8,7 +8,8 @@
  *   lacks, which a sync puts back, and each stray file no record, recent deploy or recent release
  *   uses, deleted only when asked.
  * - The clean-up deletes old web copies once no deploy of markurtz.com in the last 30 days used
- *   them.
+ *   them. Nothing written to the host in the last 30 days is taken away, used here or not: it may
+ *   be another clone's work, not published yet.
  * - The fill adds the small details a record lacks and can get without the originals: blurred
  *   previews (from the host's copies), map pins (from the town) and licenses.
  *
@@ -45,7 +46,7 @@ import { byOf, confirmed, InputError, type Job, noDevHost, stepper } from "../sh
 import { pool } from "../shared/pool.ts";
 import { withExifTool } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
-import { storageFromEnv, type Storage } from "../storage.ts";
+import { agedOf, storageFromEnv, type Storage } from "../storage.ts";
 import { makePreview } from "../sync/make/image.ts";
 import { copiesOf } from "../sync/match.ts";
 import { licenseFor } from "../sync/record.ts";
@@ -346,11 +347,21 @@ export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
   }
 };
 
-/** Every public file on the host, in the item folders only. */
-const publicFiles = async (storage: Storage, path?: string): Promise<string[]> =>
+/** Every public file on the host, in the item folders only, with when it was last written. */
+const publicFiles = async (
+  storage: Storage,
+  path?: string,
+): Promise<{ readonly key: string; readonly at: number }[]> =>
   path === undefined
-    ? (await Promise.all(PUBLIC_FOLDERS.map((f) => storage.list(f)))).flat()
-    : storage.list(`${path}/`);
+    ? (await Promise.all(PUBLIC_FOLDERS.map((f) => agedOf(storage, f)))).flat()
+    : agedOf(storage, `${path}/`);
+
+/**
+ * Whether a file on the host is old enough to take away when nothing here uses it: written over
+ * {@link GRACE_DAYS} ago. "In use" is this clone's records and origin's, so a newer file may be
+ * another clone's work not yet published; a file whose age the host can't tell is never old.
+ */
+const oldEnough = (at: number, now: number): boolean => now - at >= GRACE_DAYS * DAY_MS;
 
 /** A gallery's files that its gallery.json doesn't name. */
 const galleryStrays = (gallery: Gallery, files: readonly string[]): string[] => {
@@ -432,7 +443,9 @@ export const checkHosts = async (
   const storage = storageFromEnv();
   const records = allRecords().filter((r) => item === undefined || r.path === item.path);
   if (item !== undefined && !records.length) throw new InputError(`${item.path} has no record`);
-  const hosted = new Set(await publicFiles(storage, item?.path));
+  const listed = await publicFiles(storage, item?.path);
+  const hosted = new Set(listed.map((o) => o.key));
+  const young = new Set(listed.filter((o) => !oldEnough(o.at, now)).map((o) => o.key));
   const missing: HostCheck["missing"][number][] = [];
   for (const { path: p, record } of records)
     for (const f of record.files) {
@@ -441,7 +454,10 @@ export const checkHosts = async (
     }
   const use = inUse(git, now, gh);
   const current = keysOf(records);
-  const strays = [...hosted].filter((k) => !current.has(k) && !("keys" in use && use.keys.has(k)));
+  // A file written lately is no stray yet: another clone's unpublished work may name it.
+  const strays = [...hosted].filter(
+    (k) => !current.has(k) && !young.has(k) && !("keys" in use && use.keys.has(k)),
+  );
   let deleted = 0;
   // A look lists them, and says why none can be deleted when what is in use is unknown.
   if (strays.length && deleteStray && job.dryRun !== true) {
@@ -487,7 +503,10 @@ export const cleanHosts = async (
   const storage = storageFromEnv();
   const use = inUse(git, now, gh);
   if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
-  const old = (await publicFiles(storage)).filter((k) => !use.keys.has(k));
+  // Written lately, a file stays: another clone's unpublished work may name it.
+  const old = (await publicFiles(storage))
+    .filter((o) => oldEnough(o.at, now) && !use.keys.has(o.key))
+    .map((o) => o.key);
   if (!old.length || job.dryRun === true) return { host: storage.name, old, deleted: 0 };
   confirmed(job, old, true);
   await pool(old, 4, (k) => storage.delete(k));

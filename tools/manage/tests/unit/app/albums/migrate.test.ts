@@ -49,7 +49,7 @@ const old = (dir: string, text: string): void => {
 };
 
 describe("moving the old settings", { tags: ["smoke"] }, () => {
-  test("carries each folder's items, rule and skip list, then takes the lines out of .env", () => {
+  test("carries each folder's items, leaving its old rule and skip list, then takes the lines out of .env", () => {
     const d = scratch();
     const pics = join(d, "Pictures");
     const ant = join(pics, "Antarctica");
@@ -64,7 +64,7 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     const moved = moveOldSettings(env, file);
     if (!moved?.moved) throw new Error("not moved");
     expect(moved.local).toEqual({
-      albums: { [ANT]: [{ path: ant, select: "4+ stars", skip: ["a.jpg"] }] },
+      albums: { [ANT]: [{ path: ant }] },
       timeline: [join(d, "Timeline.json")],
     });
     // A library folder with nothing attached at or beneath it is said, to attach by hand.
@@ -87,15 +87,15 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     const trip = join(d, "Trip");
     old(trip, `to:\n  - item: ${ANT}\n`);
     old(join(trip, "Party"), `to:\n  - item: ${LEE}\n`);
-    // Beneath, a folder of the same album with a rule of its own: kept, the nearer rule holds.
+    // Beneath, a folder of the same album that had a rule of its own: kept, the nearer holds.
     old(join(trip, "Best"), `to:\n  - item: ${ANT}\n    select: 4+ stars\n`);
     const file = join(d, "settings.yaml");
     const moved = moveOldSettings(envWith(d, [d]), file);
     if (!moved?.moved) throw new Error("not moved");
     const routes = routesOf(moved.local);
-    expect(routes(join(trip, "Party", "x"))).toEqual([{ item: LEE, skip: [] }]);
-    expect(routes(join(trip, "Best"))).toEqual([{ item: ANT, select: "4+ stars", skip: [] }]);
-    expect(routes(join(trip, "Day 1"))).toEqual([{ item: ANT, skip: [] }]);
+    expect(routes(join(trip, "Party", "x"))).toEqual([{ item: LEE }]);
+    expect(routes(join(trip, "Best"))).toEqual([{ item: ANT }]);
+    expect(routes(join(trip, "Day 1"))).toEqual([{ item: ANT }]);
     expect(moved.dropped).toEqual([]);
   });
 
@@ -126,7 +126,7 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
       "No item",
     ];
     // Each now goes with the folder it is in.
-    expect(routesOf(moved.local)(at("Skip only"))).toEqual([{ item: ANT, skip: [] }]);
+    expect(routesOf(moved.local)(at("Skip only"))).toEqual([{ item: ANT }]);
     expect(moved.dropped).toHaveLength(15);
     expect(moved.dropped).toEqual(
       expect.arrayContaining([
@@ -147,7 +147,7 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     expect(readFileSync(moved.report, "utf8")).toContain("Not kept whole:");
   });
 
-  test("a folder with a bad rule is left out alone; its album keeps the others", () => {
+  test("a folder's old rule isn't checked or kept: the folder is attached all the same", () => {
     const d = scratch();
     const good = join(d, "Good");
     const bad = join(d, "Bad");
@@ -155,11 +155,8 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     old(bad, `to:\n  - item: ${ANT}\n    select: lots of stars\n`);
     const moved = moveOldSettings(envWith(d, [good, bad]), join(d, "settings.yaml"));
     if (!moved?.moved) throw new Error("not moved");
-    expect(moved.local.albums).toEqual({ [ANT]: [{ path: good, skip: [] }] });
-    expect(moved.dropped).toEqual([
-      expect.stringMatching(/^\/.+\/Bad for studio\/albums\/antarctica: .+not a rule/),
-      `${bad}: is attached to no album; attach it to one to sync it`,
-    ]);
+    expect(moved.local.albums).toEqual({ [ANT]: [{ path: good }, { path: bad }] });
+    expect(moved.dropped).toEqual([]);
   });
 
   test("an item written with a slash at an end is the same item, once a folder", () => {
@@ -172,10 +169,7 @@ describe("moving the old settings", { tags: ["smoke"] }, () => {
     if (!moved?.moved) throw new Error("not moved");
     expect(moved.dropped).toEqual([]);
     expect(moved.local.albums).toEqual({
-      [ANT]: [
-        { path: one, skip: [] },
-        { path: two, select: "4+ stars", skip: [] },
-      ],
+      [ANT]: [{ path: one }, { path: two }],
     });
   });
 

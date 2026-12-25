@@ -14,6 +14,8 @@ import { vi } from "vitest";
 export const seen = {
   maps: [] as FakeMap[],
   hits: [] as unknown[],
+  /** What a cluster holds, as a source's getClusterLeaves answers. */
+  leaves: [] as unknown[],
   workerUrl: undefined as string | undefined,
   /** Whether making a map fails, as with no WebGL. */
   noWebGl: false,
@@ -23,13 +25,21 @@ export const seen = {
 export const forgetMaps = (): void => {
   seen.maps = [];
   seen.hits = [];
+  seen.leaves = [];
   seen.noWebGl = false;
 };
 
 /** A stand-in for MapLibre's map: it keeps its sources and handlers, and fires them on asking. */
 export class FakeMap {
   readonly options: Record<string, unknown>;
-  readonly sources: Record<string, { data: unknown; setData: (d: unknown) => void }> = {};
+  readonly sources: Record<
+    string,
+    {
+      data: unknown;
+      setData: (d: unknown) => void;
+      getClusterLeaves: (id: number, n: number, from: number) => Promise<unknown[]>;
+    }
+  > = {};
   readonly layers: { id: string; before?: string | undefined }[] = [];
   readonly images = new Map<string, unknown>();
   readonly handlers = new Map<string, ((e: unknown) => void)[]>();
@@ -86,6 +96,9 @@ export class FakeMap {
       setData: vi.fn<(d: unknown) => void>((d) => {
         own.data = d;
       }),
+      getClusterLeaves: vi.fn<(id: number, n: number, from: number) => Promise<unknown[]>>(
+        async () => seen.leaves,
+      ),
     };
     this.sources[id] = own;
   }

@@ -66,7 +66,7 @@
 
 .pw-stages li:not(:last-child)::after {
   flex: 1;
-  min-width: 12px;
+  min-width: 6px;
   height: 1px;
   background: var(--k-line);
   content: "";
@@ -74,8 +74,9 @@
 
 .pw-stages button {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 0;
   gap: 7px;
   min-height: 32px;
   padding: 2px 8px 2px 2px;
@@ -93,8 +94,19 @@
   background: var(--k-hover);
 }
 
+/* A stage's name and what it says: on one line, or the second under the first where it is narrow. */
+.pw-stage-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  min-width: 0;
+  text-align: left;
+}
+
 .pw-stages b {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -132,10 +144,6 @@
   border-color: var(--k-accent);
 }
 
-.pw-root[data-dock="panel"] .pw-stages small {
-  display: none;
-}
-
 .pw-choose {
   display: flex;
   align-items: center;
@@ -144,56 +152,53 @@
 
 /* ---------- The views' bar ---------- */
 
-.pw-bar {
+/* The bars stick to the top of the screen, over its padding too, so no row shows above them. */
+.pw-bars {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--space-4));
   z-index: 3;
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 0;
+  flex-direction: column;
+  margin-top: calc(-1 * var(--space-4));
+  padding-top: var(--space-4);
   background: var(--color-surface-raised);
   border-bottom: 1px solid var(--k-line);
 }
 
-.pw-switch {
-  display: inline-flex;
-  padding: 2px;
-  background: var(--k-sunken);
-  border-radius: 7px;
-}
-
-.pw-switch label {
-  position: relative;
-  display: inline-flex;
+.pw-bar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 9px;
-  color: var(--k-muted);
-  font-size: 0.8rem;
-  border-radius: 5px;
-  cursor: pointer;
+  gap: 2px 4px;
+  min-width: 0;
+  padding: 4px 0;
 }
 
-.pw-switch label.on {
-  color: var(--k-ink);
-  font-weight: 500;
-  background: var(--color-surface-raised);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--k-ink) 12%, transparent);
+.pw-bar-first {
+  padding-top: 0;
 }
 
-.pw-switch label:has(:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.pw-switch input {
+/* At the Panel width the views show as icons; their words stay for a screen reader. */
+.pw-root[data-dock="panel"] .pw-bar .k-seg-words {
   position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pw-bar-search {
+  padding-bottom: 6px;
+}
+
+/* A filter shows its words only while it is set; the menu's own label names it. */
+.pw-filter[data-on] {
+  color: var(--k-ink);
+}
+
+.pw-filter .ic {
+  flex: none;
 }
 
 .pw-tool {
@@ -260,11 +265,10 @@
   border: 0;
 }
 
-.pw-choices legend,
-.pw-pick label {
+.pw-choices legend {
   padding: 4px 8px;
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -300,34 +304,6 @@
   inset: 0;
   margin: 0;
   opacity: 0;
-}
-
-.pw-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-}
-
-.pw-pick {
-  display: flex;
-  flex-direction: column;
-}
-
-.pw-pick select {
-  min-height: 30px;
-  margin: 0 6px 4px;
-  font: inherit;
-  font-size: 0.85rem;
-}
-
-.pw-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 0 8px;
-  font-size: 0.85rem;
 }
 
 .pw-link {
@@ -429,13 +405,17 @@
 
 /* ---------- Select marks ---------- */
 
+/* The circle draws at 16 px; the label round it is the kit's 24 px target, its margin keeping the
+   room it took at 18 px. */
 .pw-select {
   position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: var(--k-target);
+  height: var(--k-target);
+  min-height: 0;
+  margin: -3px;
 }
 
 .pw-select input {
@@ -525,10 +505,8 @@
 
 /* A small thumbnail keeps most of itself for opening: its select circle is smaller. */
 .pw-thumb.sm .pw-select {
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
+  top: 0;
+  left: 0;
 }
 
 .pw-thumb.sm .pw-select span {
@@ -580,26 +558,6 @@
   font-size: 0.72rem;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.pw-blocked {
-  color: var(--k-red);
-}
-
-/* A blocked picture's words take the line below the name, whole, wherever the row is narrow. */
-.pw-name:has(.pw-blocked) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-.pw-name:has(.pw-blocked) small {
-  flex-basis: 100%;
-  white-space: normal;
-}
-
-.pw-name .pw-blocked {
-  overflow: visible;
-  white-space: normal;
 }
 
 /* ---------- Words and tags ---------- */
@@ -662,30 +620,6 @@ textarea.pw-words {
   border-radius: 4px;
 }
 
-.pw-tag button {
-  display: none;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-right: -4px;
-  padding: 0;
-  color: var(--k-muted);
-  background: none;
-  border: 0;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.pw-tag:hover button,
-.pw-tag button:focus-visible {
-  display: inline-grid;
-}
-
-.pw-tag button .ic {
-  width: 10px;
-  height: 10px;
-}
-
 .pw-more {
   color: var(--k-faint);
   font-size: 0.72rem;
@@ -713,17 +647,6 @@ textarea.pw-words {
 .pw-tag-add:focus-visible {
   color: var(--k-accent);
   border-color: var(--k-line);
-}
-
-.pw-tag-in {
-  width: 8em;
-  min-height: 22px;
-  padding: 0 6px;
-  font: inherit;
-  font-size: 0.76rem;
-  border: 1px solid var(--k-accent);
-  border-radius: 4px;
-  outline: none;
 }
 
 /* ---------- List: rows at the Panel width ---------- */
@@ -781,11 +704,6 @@ textarea.pw-words {
   margin-left: -6px;
 }
 
-.pw-row[data-selected],
-.pw-line[data-selected] {
-  background: color-mix(in srgb, var(--k-accent) 6%, transparent);
-}
-
 .pw-row[data-off],
 .pw-line[data-off] {
   color: var(--k-muted);
@@ -808,12 +726,12 @@ textarea.pw-words {
 
 .pw-table thead th {
   position: sticky;
-  top: 43px;
+  top: var(--pw-bars, 0px);
   z-index: 2;
   padding: 4px 6px;
   background: var(--color-surface-raised);
   color: var(--k-muted);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-align: left;
@@ -836,66 +754,110 @@ textarea.pw-words {
   border-bottom: 1px solid var(--k-line);
 }
 
-.pw-table .pw-c-tick {
-  width: 52px;
-}
-
-.pw-table .pw-c-thumb {
-  width: 48px;
-  padding-right: 0;
-  padding-left: 0;
-}
-
 .pw-table .pw-thumb.sm {
   width: 40px;
   height: 40px;
 }
 
+/*
+ * Widths: every column holds at least 12 characters of its value, words or wrapped onto a
+ * second line rather than cut; Words takes what is left.
+ */
 .pw-table .pw-c-name {
-  width: 17%;
+  width: 12rem;
 }
 
-/* The name and its state icons on one line, the camera under them. */
+/* The name over its marks; a long name wraps rather than being cut. */
 .pw-table .pw-c-name .pw-name {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) auto;
-  justify-content: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   column-gap: 6px;
+}
+
+.pw-table .pw-c-name .pw-name b {
+  min-width: 0;
+}
+
+.pw-table .pw-c-name .pw-name b {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The line under the name takes the room the name leaves, never widening the name's column. */
 .pw-table .pw-c-name small {
-  grid-column: 1 / -1;
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  overflow: visible;
+  white-space: normal;
   contain: inline-size;
 }
 
-.pw-table .pw-c-words {
-  width: 25%;
+/* What follows a name's marks keeps to one line: beside them where it fits, else under them. */
+.pw-name-more {
+  flex: 1 1 8ch;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .pw-table .pw-c-place {
-  width: 15%;
+  width: 10.5rem;
 }
 
 .pw-table .pw-c-time {
-  width: 16%;
+  width: 8.5rem;
 }
 
-.pw-table.full .pw-c-words {
-  width: 21%;
+/* A place or a time too long for its column takes a second line rather than being cut. */
+.pw-table .pw-cell-edit > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pw-table .pw-c-tags {
+  width: 8.5rem;
+}
+
+.pw-table.full .pw-c-place {
+  width: 10rem;
 }
 
 .pw-table.full .pw-c-tags {
-  width: 9%;
+  width: 5.25rem;
+}
+
+.pw-table.full .pw-c-time {
+  width: 8.5rem;
 }
 
 .pw-table.full .pw-c-gear {
-  width: 11%;
+  width: 6rem;
 }
 
 .pw-table .pw-c-tags .pw-tags {
-  flex-wrap: nowrap;
-  overflow: hidden;
+  flex-wrap: wrap;
+}
+
+.pw-table .pw-c-gear,
+.pw-table .pw-c-gear * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* At Full a smaller thumbnail leaves the name its 12 characters. */
+.pw-table.full .pw-thumb.sm {
+  width: 32px;
+  height: 32px;
+}
+
+.pw-table.full .pw-c-pic {
+  gap: 6px;
 }
 
 .pw-line:hover {
@@ -929,12 +891,73 @@ textarea.pw-words {
 
 .pw-tile {
   position: relative;
-  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 8px;
 }
 
 .pw-thumb.tile {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  grid-area: 1 / 1;
+  aspect-ratio: 1;
+}
+
+.pw-tile[data-selected] {
+  background: color-mix(in srgb, var(--k-accent) 12%, transparent);
+}
+
+/* The name shows over the picture's foot on hover or focus. */
+.pw-tile-name {
+  grid-area: 1 / 1;
+  align-self: end;
+  margin: 0 0 30px;
+  padding: 2px 6px;
+  overflow: hidden;
+  color: var(--color-surface-raised);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--k-ink) 72%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pw-tile:hover .pw-tile-name,
+.pw-tile:focus-within .pw-tile-name {
+  opacity: 1;
+}
+
+.pw-tile-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 18px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.pw-tile-camera {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--k-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pw-tile-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.pw-tile-marks:empty {
+  display: none;
 }
 
 .pw-thumb.tile .pw-select {
@@ -945,41 +968,8 @@ textarea.pw-words {
 
 .pw-tile-tick {
   position: absolute;
-  top: 5px;
-  left: 5px;
-}
-
-.pw-tile-states {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 1px 3px;
-  background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
-  border-radius: 4px;
-}
-
-/* A blocked picture's few words, kept inside its own tile and under its controls. */
-.pw-tile-blocked {
-  position: absolute;
-  right: 3px;
-  bottom: 5px;
-  left: 3px;
-  overflow: hidden;
-  padding: 1px 4px;
-  color: var(--k-red);
-  font-size: 0.66rem;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  background: color-mix(in srgb, var(--color-surface-raised) 90%, transparent);
-  border-radius: 4px;
-  pointer-events: none;
-}
-
-.pw-tile:has(.pw-tile-cover) .pw-tile-blocked {
-  right: 24px;
+  top: 8px;
+  left: 8px;
 }
 
 /* One picture's reasons, whole, on lines of their own under its head. */
@@ -993,25 +983,14 @@ textarea.pw-words {
 
 .pw-tile-cover {
   position: absolute;
-  right: 5px;
-  bottom: 7px;
+  top: 8px;
+  right: 8px;
   color: var(--color-surface-raised);
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 50%));
 }
 
 .pw-tile-cover .ic {
   fill: currentColor;
-}
-
-.pw-tile-need {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--k-red);
-  border-radius: 0 0 5px 5px;
-  pointer-events: none;
 }
 
 .pw-tile[data-open] .pw-thumb-open {
@@ -1025,6 +1004,8 @@ textarea.pw-words {
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  /* Brought into view clear of the pinned bars and the table's head above, and the foot's bar below. */
+  scroll-margin: calc(var(--pw-bars, 0px) + 40px) 0 72px;
 }
 
 .pw-one.inline {
@@ -1033,8 +1014,8 @@ textarea.pw-words {
 
 .pw-drawer {
   position: sticky;
-  top: 48px;
-  max-height: calc(100vh - 160px);
+  top: calc(var(--pw-bars, 0px) + 8px);
+  max-height: calc(100vh - var(--pw-bars, 0px) - 176px);
   padding: var(--space-3);
   overflow: auto;
   border: 1px solid var(--k-line);
@@ -1277,19 +1258,6 @@ textarea.pw-words {
   cursor: default;
 }
 
-/* ---------- Publish stage ---------- */
-
-.pw-publish {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.pw-publish-line {
-  margin: 0;
-  font-size: 0.88rem;
-}
-
 .pw-go {
   display: flex;
   flex-wrap: wrap;
@@ -1299,13 +1267,19 @@ textarea.pw-words {
 
 @media (forced-colors: active) {
   .pw-select input:checked + span,
-  .pw-switch label.on {
+  .pw-choices label.on {
     color: HighlightText;
     background: Highlight;
   }
 
-  .pw-tile-need {
-    background: Mark;
+  .pw-mark {
+    border: 1px solid CanvasText;
+  }
+
+  .pw-line[data-selected],
+  .pw-row[data-selected],
+  .pw-tile[data-selected] {
+    outline: 2px solid Highlight;
   }
 }
 
@@ -1331,19 +1305,6 @@ textarea.pw-words {
   height: 24px;
 }
 
-.pw-tick-why .k-hint-button {
-  display: inline-grid;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  color: var(--k-faint);
-}
-
-.pw-tick-why .ic {
-  width: 12px;
-  height: 12px;
-}
-
 .pw-filled .k-accept {
   flex: none;
   width: 24px;
@@ -1363,4 +1324,579 @@ textarea.pw-words {
   float: left;
   padding: 0;
   color: var(--k-muted);
+}
+
+/* ---------- Rows: focus, marks, stars ---------- */
+
+/* A row is one tab stop; the arrows move inside it. */
+[data-row]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.pw-tile[data-row]:focus-visible {
+  outline-offset: 0;
+}
+
+/* Only blocked and guessed states read at a glance: a color and a short word. */
+.pw-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 999px;
+}
+
+.pw-mark .ic {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* A mark is a few words on one line; one with more to say is a button, laid out the same. */
+.pw-mark > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pw-mark span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pw-mark.blocked {
+  color: var(--k-red);
+  background: var(--k-red-soft);
+}
+
+.pw-mark.warn {
+  color: color-mix(in srgb, var(--k-amber) 75%, var(--k-ink));
+  background: var(--k-amber-soft);
+}
+
+.pw-release {
+  color: var(--k-muted);
+}
+
+.pw-stars {
+  flex: none;
+  color: var(--k-amber);
+  font-size: 0.72rem;
+  letter-spacing: -0.05em;
+}
+
+.pw-stars-off {
+  color: color-mix(in srgb, var(--k-muted) 35%, transparent);
+}
+
+.pw-tag-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.pw-tag-count .ic {
+  width: 12px;
+  height: 12px;
+}
+
+.pw-row[data-selected],
+.pw-line[data-selected] {
+  background: color-mix(in srgb, var(--k-accent) 12%, transparent);
+}
+
+/* ---------- Lists: the head, Choose's lines ---------- */
+
+/* Select all shown: its box shows at rest. */
+.pw-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px;
+  color: var(--k-muted);
+  font-size: 0.78rem;
+  border-bottom: 1px solid var(--k-line);
+}
+
+.pw-list-head .pw-select {
+  opacity: 1;
+}
+
+.pw-choose-list .pw-rows,
+.pw-grid-view .pw-tiles {
+  margin-top: 4px;
+}
+
+.pw-pick-row {
+  align-items: center;
+  cursor: default;
+}
+
+.pw-pick-row .pw-row-top {
+  flex-wrap: wrap;
+}
+
+/* A row's marks take their own line under its name, whole. */
+.pw-row .pw-name {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.pw-row .pw-name small {
+  flex-basis: 100%;
+  overflow: visible;
+  white-space: normal;
+}
+
+.pw-row .pw-name small:has(.pw-mark) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pw-file {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A page far from the screen: an empty row as tall as it was. */
+.pw-page-stand > td {
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- The table's cells ---------- */
+
+.pw-table .pw-c-menu {
+  width: 36px;
+  padding-inline: 2px;
+  text-align: center;
+}
+
+.pw-table .pw-c-pic {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pw-table .pw-c-pic .pw-name {
+  min-width: 0;
+}
+
+/* A value opens its editor; an empty one offers to add it. */
+.pw-cell-edit,
+.pw-cell-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: var(--k-target);
+  padding: 0 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.pw-cell-edit > span {
+  min-width: 12ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pw-cell-add {
+  color: var(--k-accent);
+}
+
+.pw-cell-edit:hover,
+.pw-cell-add:hover,
+.pw-cell-edit[aria-expanded="true"] {
+  background: var(--k-hover);
+}
+
+.pw-cell-edit:focus-visible,
+.pw-cell-add:focus-visible {
+  outline: var(--focus-ring);
+}
+
+/* ---------- A form opened from a cell ---------- */
+
+.pw-popover {
+  position: fixed;
+  inset: auto;
+  max-width: min(26rem, calc(100vw - 16px));
+  max-height: min(32rem, calc(100vh - 16px));
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  color: var(--k-ink);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--k-ink) 18%, transparent);
+}
+
+/* Where the browser has no top layer the form sits in the page, under its cell. */
+.pw-popover:not(:popover-open) {
+  position: static;
+}
+
+/* ---------- One picture: its marks ---------- */
+
+.pw-one-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.pw-one-marks:empty {
+  display: none;
+}
+
+/* ---------- Check ---------- */
+
+.pw-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pw-check-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.pw-check-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.pw-check-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pw-check-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.pw-check-box.warn {
+  border-color: color-mix(in srgb, var(--k-red) 45%, var(--k-line));
+}
+
+.pw-check-box h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--k-muted);
+}
+
+.pw-check-box h3 small {
+  color: var(--k-ink);
+  font-size: 0.82rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pw-check-box.warn h3 small {
+  color: var(--k-red);
+}
+
+.pw-check-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pw-check-lines > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 5px 0;
+  font-size: 0.82rem;
+  border-top: 1px solid var(--k-line);
+}
+
+.pw-check-lines > li:first-child {
+  border-top: 0;
+}
+
+.pw-check-lines b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pw-check-lines small {
+  color: var(--k-muted);
+}
+
+.pw-check-lines .pw-link {
+  margin-left: auto;
+}
+
+.pw-check-thumb {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  background: var(--k-sunken) center / cover;
+  border-radius: 4px;
+}
+
+.pw-check-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Save originals: grouped by what changes ---------- */
+
+.pw-save-groups > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pw-save-groups ul {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--k-muted);
+  font-size: 0.8rem;
+}
+
+/* ---------- The bulk bar, pinned to the panel's foot ---------- */
+
+/* Flush with the foot's Changes and Publish row: it covers the screen's bottom padding too. */
+.pw-bulk {
+  bottom: calc(-1 * var(--space-4));
+  margin-bottom: calc(-1 * var(--space-4));
+  padding-bottom: var(--space-2);
+  background: var(--color-surface-raised);
+}
+
+.pw-row-top > :not(.pw-name, .pw-bar-gap) {
+  flex: none;
+}
+
+/* A row's time is never cut: its name gives way first. */
+.pw-row-top .k-fill {
+  flex: none;
+}
+
+.pw-row-top .k-fill-value {
+  overflow: visible;
+}
+
+/* Why a tick can't change: an info mark beside it. */
+.pw-tick-why {
+  color: var(--k-muted);
+}
+
+.pw-tick-why .ic {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- The tag picker, and a tag's menu ---------- */
+
+.pw-tag-pop {
+  width: min(320px, calc(100vw - 24px));
+}
+
+.pw-tagpick {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pw-tagpick-in {
+  width: 100%;
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: inherit;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.pw-tagpick-in:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tagpick-list {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.pw-tagpick-list:empty {
+  display: none;
+}
+
+.pw-tagpick-list > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pw-tagpick-list > div > b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pw-tagpick-list > div > small {
+  flex: none;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-tagpick-list > div:hover,
+.pw-tagpick-list > div[aria-selected="true"] {
+  background: var(--k-hover);
+}
+
+.pw-tagpick-list > .new {
+  color: var(--k-accent);
+}
+
+.pw-tagpick-list .ic {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.pw-tagpick-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.pw-tagpick-label {
+  width: 100%;
+  color: var(--k-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* A tag that can change is a button; a plain keyword is drawn quieter, outlined. */
+button.pw-tag {
+  min-height: 24px;
+  font: inherit;
+  font-size: 0.74rem;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+
+button.pw-tag:hover,
+button.pw-tag[aria-expanded="true"] {
+  background: var(--k-hover);
+}
+
+button.pw-tag:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tag.keyword {
+  color: var(--k-muted);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--k-line);
+}
+
+.pw-tag-menu {
+  display: grid;
+  gap: 2px;
+}
+
+.pw-tag-menu > b {
+  padding: 2px 8px 4px;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.pw-tag-menu > button {
+  min-height: var(--k-target);
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 0.82rem;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pw-tag-menu > button:hover {
+  background: var(--k-hover);
+}
+
+.pw-tag-menu > button:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.pw-tag-menu > button[data-danger] {
+  color: var(--k-red);
 }

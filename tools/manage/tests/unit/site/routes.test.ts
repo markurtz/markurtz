@@ -16,7 +16,7 @@ import { stampOf } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { scratch } from "../../helpers/media.ts";
+import { picture, scratch } from "../../helpers/media.ts";
 
 vi.mock("../../../src/site/stage.ts", async (real) => ({
   ...(await real<typeof stage>()),
@@ -163,8 +163,21 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
       kind: "recipe",
       usedBy: [{ address: "/lab/recipes/chili/", form: "cook" }],
     });
-    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["course", "servings"] });
+    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["servings"] });
     expect((await call("/life?address=%2Fnowhere%2F")).status).toBe(400);
+  });
+
+  test("read what a new album's folder holds, or say there is no such folder", async () => {
+    const dir = scratch();
+    await picture(dir, "a.jpg", {
+      "ExifIFD:DateTimeOriginal": "2025:01:04 10:00:00",
+      "IFD0:Model": "Canon EOS R8",
+    });
+    expect(await json(post("/new/folder", { path: dir }))).toMatchObject({
+      found: { files: 1, first: "2025-01-04 10:00:00" },
+      facts: { date: "2025-01-04", camera: expect.stringContaining("EOS R8") },
+    });
+    expect((await post("/new/folder", { path: join(dir, "gone") })).status).toBe(400);
   });
 
   test("make and copy an entry, and copy a row", async () => {
@@ -348,13 +361,14 @@ describe("the labels routes", { tags: ["smoke"] }, () => {
   });
 });
 
-/** Sends a dropped picture as the panel does: a form with the page's address and the file. */
-const drop = (fields: Record<string, string | File>) => {
-  const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return app.request("/api/site/stage", {
+/** Sends a dropped picture as the panel does: the file as the body, its page and name in the address. */
+const drop = (fields: { address?: string; file?: File }) => {
+  const q = new URLSearchParams();
+  if (fields.address !== undefined) q.set("address", fields.address);
+  if (fields.file) q.set("name", fields.file.name);
+  return app.request(`/api/site/stage?${q}`, {
     method: "POST",
-    body: form,
+    ...(fields.file ? { body: fields.file } : {}),
     headers: {
       host: `127.0.0.1:${PORT}`,
       cookie: `${KEY_COOKIE}=${KEY}`,
@@ -367,7 +381,7 @@ const drop = (fields: Record<string, string | File>) => {
 const sentAs = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
 
 describe("what can't be read is refused, not a fault", { tags: ["smoke"] }, () => {
-  test("a body that isn't JSON or a form answers 400", async () => {
+  test("a body that isn't JSON answers 400", async () => {
     const bad = await Promise.all(
       ["/page", "/labels"].map(async (path) => {
         const res = await call(path, { method: "PUT", body: "{not json" });
@@ -378,17 +392,6 @@ describe("what can't be read is refused, not a fault", { tags: ["smoke"] }, () =
       ["/page", 400],
       ["/labels", 400],
     ]);
-    const form = await app.request("/api/site/stage", {
-      method: "POST",
-      body: "not a form",
-      headers: {
-        host: `127.0.0.1:${PORT}`,
-        cookie: `${KEY_COOKIE}=${KEY}`,
-        "sec-fetch-site": "same-origin",
-        "content-type": "multipart/form-data; boundary=x",
-      },
-    });
-    expect(form.status).toBe(400);
     const kind = await call("/entries?kinds=nothing");
     expect(kind.status).toBe(400);
     expect(await kind.json()).toEqual({ error: 'no kind "nothing"' });
@@ -425,8 +428,10 @@ describe("the stage route", { tags: ["smoke"] }, () => {
     expect((await sentAs("b.jpg")).status).toBe(500);
   });
 
-  test("is refused with no file, or for an address with no page", async () => {
+  test("is refused with no file, no name, or for an address with no page", async () => {
     expect((await drop({ address: "/about/" })).status).toBe(400);
+    expect((await drop({ address: "/about/", file: new File(["x"], "..") })).status).toBe(400);
+    expect((await drop({ file: new File(["x"], "a.jpg") })).status).toBe(400);
     expect((await drop({ address: "/nowhere/", file: new File(["x"], "a.jpg") })).status).toBe(400);
   });
 });

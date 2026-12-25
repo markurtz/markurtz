@@ -88,9 +88,10 @@
 
 /* ---------- The columns ---------- */
 
+/* One scroll, the panel's: the table clips to its corners but doesn't scroll on its own, so the
+   camera headers stick to the top of the panel as it scrolls. */
 .tp-scroll {
-  overflow: auto;
-  max-height: calc(100vh - 220px);
+  overflow: clip;
   border: 1px solid var(--k-line);
   border-radius: var(--k-radius);
 }
@@ -180,11 +181,12 @@ label.tp-all {
   cursor: pointer;
 }
 
+/* A camera's whole name, wrapped in a narrow column rather than cut. */
 .tp-all b {
-  overflow: hidden;
+  min-width: 0;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .tp-all input {
@@ -254,8 +256,8 @@ label.tp-all {
 }
 
 .tp-fix .k-icon-button {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 .tp-fix .k-icon-button .ic {
@@ -338,14 +340,46 @@ label.tp-all {
 
 /* ---------- The map ---------- */
 
+.pl-map {
+  position: relative;
+}
+
+.tp-group,
+.tp-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  font-size: 0.74rem;
+  background: var(--k-sunken);
+  border-radius: 7px;
+}
+
+.tp-group-names {
+  flex-basis: 100%;
+  color: var(--k-muted);
+  overflow-wrap: anywhere;
+}
+
+.tp-group .pl-pick {
+  flex-basis: 100%;
+}
+
 .tp-map {
   position: relative;
   min-width: 0;
 }
 
+/* Short enough that its foot, with the map's credit, stays above the panel's own foot. */
 .tp-map .pl-map-box {
-  height: clamp(240px, calc(100vh - 260px), 640px);
+  height: clamp(220px, calc(100vh - 400px), 640px);
   border-radius: var(--k-radius);
+}
+
+.tp[data-dock="panel"] .tp-map .pl-map-box {
+  height: clamp(220px, calc(100vh - 460px), 640px);
 }
 
 .tp-split .tp-map {
@@ -353,9 +387,25 @@ label.tp-all {
   top: 0;
 }
 
+/* At Wide the columns need the panel's whole width for each camera's name and the places: the
+   map sits above them, short, rather than beside them. */
+.tp[data-dock="wide"] .tp-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tp[data-dock="wide"] .tp-split .tp-map {
+  position: relative;
+  order: -1;
+}
+
+.tp[data-dock="wide"] .tp-map .pl-map-box {
+  height: clamp(200px, 32vh, 320px);
+}
+
+/* At the map's top, clear of its credit, which takes the foot and wraps in a narrow panel. */
 .tp-map-chip {
   position: absolute;
-  bottom: 10px;
+  top: 10px;
   left: 10px;
   display: inline-flex;
   align-items: center;
@@ -577,4 +627,354 @@ label.tp-all {
 .tp-btn .ic {
   width: 13px;
   height: 13px;
+}
+
+/* ---------- The place picker ---------- */
+
+.tp-act.pl-pick {
+  width: min(380px, 100%);
+}
+
+.pl-now,
+.pl-choice,
+.pl-replace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+}
+
+.pl-now-k,
+.pl-src-words,
+.pl-offer-k,
+.pl-replace small {
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.pl-replace label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* A checkbox, whatever box the picker is drawn in (the bulk bar sizes its fields wide). */
+.manage .pl-replace input {
+  flex: none;
+  width: 16px;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--k-accent);
+}
+
+.pl-replace small {
+  flex-basis: 100%;
+}
+
+.pl-offer-k {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+.pl-looking {
+  padding-right: 6px;
+  color: var(--k-faint);
+  font-size: 0.7rem;
+}
+
+.pl-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+}
+
+.manage .pl-results button {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--k-target);
+  padding: 4px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.pl-results button span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pl-results small {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.pl-results .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--k-muted);
+}
+
+.manage .pl-results li.active button,
+.manage .pl-results button:hover {
+  background: var(--k-hover);
+}
+
+.manage .pl-results button[aria-pressed="true"] {
+  background: var(--k-accent-soft);
+}
+
+.pl-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pl-credit {
+  margin: 0;
+  color: var(--k-faint);
+  font-size: 0.66rem;
+  text-align: right;
+}
+
+/* A place's line: names bold, the point apart, the spark or ? first. */
+.pl-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.pl-line b {
+  font-weight: 600;
+}
+
+.pl-pt {
+  color: var(--k-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-src .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-muted);
+}
+
+.pl-line.guess,
+.pl-q {
+  color: var(--k-amber);
+}
+
+.pl-q {
+  font-weight: 700;
+}
+
+/* The mini map. */
+.pl-mini {
+  position: relative;
+  height: 160px;
+  overflow: hidden;
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+}
+
+.pl-mini-box {
+  position: absolute;
+  inset: 0;
+}
+
+.pl-mini.editable .pl-mini-box {
+  cursor: crosshair;
+}
+
+.pl-mini-zoom {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-mini-zoom .k-icon-button {
+  background: var(--color-surface-raised);
+}
+
+/* ---------- A picture's time fields ---------- */
+
+.tf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  border: 0;
+}
+
+.tf legend {
+  margin-bottom: 4px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.tf label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tf label span {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.manage .tf input {
+  min-height: var(--k-target);
+  padding: 2px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.tf-nudge {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tf-nudge .tp-btn {
+  min-width: var(--k-target);
+  min-height: var(--k-target);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tf .tp-error {
+  flex-basis: 100%;
+}
+
+/* A day's heading, with its menu. */
+.tp-day-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-day-head .k-menu {
+  margin-left: auto;
+  text-transform: none;
+}
+
+.tp-day-tool td {
+  padding: 8px;
+  background: var(--k-sunken);
+}
+
+/* The time a picture shows now, under it, in a column whose clock is off. */
+.tp-th-time {
+  display: block;
+  color: var(--k-amber);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tp-loc-name .k-hint-button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-th.timed {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: auto;
+  min-width: 30px;
+  height: auto;
+  background: none;
+}
+
+.tp-th.timed .tp-img,
+.tp-th.timed > .ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+}
+
+/* Clocks far off read at a glance. */
+.tp-chip.odd .k-chip {
+  color: var(--k-amber);
+  border-color: color-mix(in srgb, var(--k-amber) 60%, transparent);
+}
+
+/* Looking places up online, as a setting. */
+.pl-online {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  border: 0;
+}
+
+.pl-online-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-online-account {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-online-account span,
+.pl-online small {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.manage .pl-online-account input {
+  min-height: var(--k-target);
+  padding: 2px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.pl-online .pl-limit {
+  color: var(--k-amber);
 }

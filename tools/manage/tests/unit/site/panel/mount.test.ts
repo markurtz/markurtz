@@ -144,6 +144,9 @@ describe("the keys", { tags: ["smoke"] }, () => {
   });
 });
 
+/** The screen kept for the panel to open on. */
+const kept = () => JSON.parse(sessionStorage.getItem("manage:place") ?? "null") as unknown;
+
 describe("the mounted panel", { tags: ["smoke"] }, () => {
   test("brings its styles, and is light or dark as the site is", async () => {
     document.documentElement.dataset["theme"] = "dark";
@@ -180,6 +183,39 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     const again = host();
     again.mounted.start();
     expect(again.host.toggle).toHaveBeenCalledWith(true);
+  });
+
+  test("on the client page, a note of the Site manager's own opens the galleries' list", async () => {
+    // Any other page gets no note.
+    host().mounted.start();
+    expect(document.querySelector("[data-manage-note]")).toBeNull();
+    const main = document.createElement("main");
+    document.body.append(main);
+    history.pushState({}, "", "/studio/clients/");
+    const { host: h, mounted, shadow } = host();
+    mounted.start();
+    mounted.start();
+    const notes = main.querySelectorAll("[data-manage-note]");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.textContent).toBe(
+      "Client galleries are made and sent in the Site manager.Open client galleries",
+    );
+    const open = main.querySelector("button") as HTMLButtonElement;
+    const list = { address: "/studio/clients/", screen: { name: "row", row: "galleries" } };
+    open.click();
+    expect(kept()).toEqual(list);
+    expect(h.toggle).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(shadow.querySelector(".panel")).toBeTruthy());
+    // Open already: the panel is drawn again on the list, not closed.
+    sessionStorage.removeItem("manage:place");
+    const calls = vi.mocked(h.toggle).mock.calls.length;
+    draw(() => open.click());
+    expect(kept()).toEqual(list);
+    expect(h.toggle).toHaveBeenCalledTimes(calls);
+    await waitFor(() => expect(shadow.querySelector(".panel")).toBeTruthy());
+    history.pushState({}, "", "/");
+    main.remove();
+    sessionStorage.removeItem("manage:place");
   });
 
   test("gives the focus back to what had it on the page, though Astro hides the panel first", async () => {

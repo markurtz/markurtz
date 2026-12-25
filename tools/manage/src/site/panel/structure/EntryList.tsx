@@ -30,7 +30,7 @@ import type { Screen } from "../state.ts";
 import { type Entries, type Entry, readEntries } from "./api.ts";
 import { ENTRY } from "./entry-words.ts";
 import { EntryForm } from "./EntryScreen.tsx";
-import { columnsOf, EntryTable, labelWords, yearsOf } from "./Table.tsx";
+import { columnsOf, EntryTable, labelWords, StateMark, yearsOf } from "./Table.tsx";
 import { STRUCTURE } from "./words.ts";
 
 /** The screen of a card-only entry's details, by its folder. */
@@ -82,9 +82,10 @@ export const useSite = (): Site | undefined => {
   return site;
 };
 
-/** Marks beside an entry's title: Draft, pinned. */
+/** Marks beside an entry's title: how it stands, Draft, pinned. */
 export const Marks = ({ entry }: { readonly entry: Entry }) => (
   <>
+    <StateMark entry={entry} />
     {entry.draft ? <span className="tag draft">{STRUCTURE.draft}</span> : null}
     {entry.pin ? (
       <span className="entry-pin" title={ENTRY.pinned}>
@@ -114,8 +115,17 @@ export const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => 
   );
 };
 
-/** A filter over the list: everything, the pinned ones, the drafts, or one value of a label. */
-export type ListFilter = "" | "pinned" | "draft" | `${string}=${string}`;
+/** How an entry stands on its list. */
+type State = NonNullable<Entry["state"]>;
+
+/** The states, in the order the filter offers those the list's entries take. */
+const STATES: readonly State[] = ["no pictures", "to check", "ready"];
+
+/**
+ * A filter over the list: everything, the pinned ones, the drafts, those that stand one way, or
+ * one value of a label.
+ */
+export type ListFilter = "" | "pinned" | "draft" | `state:${State}` | `${string}=${string}`;
 
 /** The entries a filter keeps. */
 export const filterEntries = (
@@ -126,6 +136,7 @@ export const filterEntries = (
   if (filter === "") return [...list];
   if (filter === "pinned") return list.filter((e) => e.pin === true);
   if (filter === "draft") return list.filter((e) => e.draft === true);
+  if (filter.startsWith("state:")) return list.filter((e) => `state:${e.state}` === filter);
   const [id, value] = filter.split("=") as [string, string];
   const spec = columns.find((c) => c.id === id);
   const key = spec?.path.at(-1) ?? "";
@@ -142,10 +153,11 @@ export const searchEntries = (list: readonly Entry[], query: string): Entry[] =>
   });
 };
 
-/** What a row says of an entry, after its title: its years and its first labels. */
+/** What a row says of an entry, after its title: its years, its pictures and its first labels. */
 export const entryLine = (entry: Entry, columns: readonly FieldSpec[], n = 2): string =>
   [
     yearsOf(entry.date, entry.until),
+    entry.pictures ? ENTRY.pictures(entry.pictures) : undefined,
     ...columns.slice(0, n).map((c) => labelWords(c, entry.facts[c.path.at(-1) ?? ""])),
   ]
     .filter(Boolean)
@@ -161,6 +173,7 @@ const ListBar = ({
   sort,
   onSort,
   columns,
+  states,
   go,
   onSettings,
 }: {
@@ -172,6 +185,8 @@ const ListBar = ({
   readonly sort: ListSort;
   readonly onSort: (s: ListSort) => void;
   readonly columns: readonly FieldSpec[];
+  /** The ways the list's entries stand: a recipe list, which counts no pictures, never offers it. */
+  readonly states: readonly State[];
   readonly go: (screen: Screen) => void;
   readonly onSettings?: (() => void) | undefined;
 }) => {
@@ -195,6 +210,15 @@ const ListBar = ({
           <option value="">{ENTRY.everything}</option>
           <option value="pinned">{ENTRY.pinned}</option>
           <option value="draft">{STRUCTURE.draft}</option>
+          {states.length ? (
+            <optgroup label={ENTRY.stateFilter}>
+              {states.map((st) => (
+                <option key={st} value={`state:${st}`}>
+                  {ENTRY.states[st]}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
           {columns.map((c) => (
             <optgroup key={c.id} label={c.label}>
               {(c.choices ?? []).map((ch) => (
@@ -307,6 +331,7 @@ export const EntryList = ({
       sort={sort}
       onSort={setSort}
       columns={columns}
+      states={STATES.filter((st) => entries.entries.some((e) => e.state === st))}
       go={go}
       onSettings={onTable}
     />
@@ -329,7 +354,11 @@ export const EntryList = ({
                 icon="stack"
                 label={entry.title}
                 preview={entryLine(entry, columns)}
-                marks={entry.pin || entry.draft ? <Marks entry={entry} /> : undefined}
+                marks={
+                  entry.pin || entry.draft || (entry.state && entry.state !== "ready") ? (
+                    <Marks entry={entry} />
+                  ) : undefined
+                }
                 sub
                 current={entry.folder === back}
                 {...(entry.page
@@ -348,8 +377,8 @@ export const EntryList = ({
       open={dock === "full" ? opened?.folder : undefined}
       onOpen={openEntry}
       label={kinds.join(", ")}
-      // At Wide the site is beside the panel: an entry with a page of its own goes there.
-      linksOut={dock === "wide"}
+      // At Full an entry opens beside the table; elsewhere one with a page of its own goes there.
+      opensBeside={dock === "full"}
     />
   );
   return (

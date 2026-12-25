@@ -22,7 +22,15 @@ import type { Facts, Read } from "../../meta/facts.ts";
 import type { Track } from "../../meta/timeline.ts";
 
 /** The facts a place or a time is, as one. */
-export const PLACE_FACTS = ["lat", "lon", "town", "state", "country", "countryCode"] as const;
+export const PLACE_FACTS = [
+  "lat",
+  "lon",
+  "location",
+  "town",
+  "state",
+  "country",
+  "countryCode",
+] as const;
 export const TIME_FACTS = ["taken", "zone"] as const;
 
 /** The missing facts each fill looks for, as the fixer names its gaps. */

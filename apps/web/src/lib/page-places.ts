@@ -25,7 +25,7 @@ const townsOf = (items: readonly PageItem[]): BlockPlace[] => {
   const seen = new Map<string, BlockPlace>();
   const timed = items.toSorted((a, b) => (a.taken ?? "\uffff").localeCompare(b.taken ?? "\uffff"));
   for (const i of timed) {
-    const name = i.place?.town ?? i.place?.state ?? i.place?.country;
+    const name = i.place?.name ?? i.place?.town ?? i.place?.state ?? i.place?.country;
     if (!name) continue;
     const key = `${name}\u0000${i.place?.country ?? ""}`;
     if (!seen.has(key))

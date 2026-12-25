@@ -20,33 +20,13 @@
  */
 
 import { createContext, useContext, useEffect } from "react";
+import { DOCK_KEY, DOCKS, type Dock } from "../../docked.ts";
 
-/** The panel's widths, narrowest first. */
-export const DOCKS = ["panel", "wide", "full"] as const;
-
-/** One of the panel's widths. */
-export type Dock = (typeof DOCKS)[number];
-
-/** The narrowest the panel goes at its Panel width, in pixels. */
-export const MIN_PANEL = 360;
-
-/** The least room the site keeps beside the panel at Wide, in pixels. */
-export const MIN_SITE = 320;
-
-/** The panel's width in pixels at a dock width, in a window this wide. */
-export const dockWidth = (dock: Dock, view: number): number => {
-  if (dock === "full") return view;
-  const want =
-    dock === "panel" ? Math.max(MIN_PANEL, Math.round(view / 3)) : Math.round((view * 2) / 3);
-  // A window too narrow for the site beside it gives the panel all of it.
-  return want > view - MIN_SITE ? view : want;
-};
+export { DOCK_KEY, DOCKS, type Dock, dockWidth, MIN_PANEL, MIN_SITE } from "../../docked.ts";
 
 /** The next width, as the width button steps through them: Panel, Wide, Full, Panel. */
 export const nextDock = (dock: Dock): Dock =>
   DOCKS[(DOCKS.indexOf(dock) + 1) % DOCKS.length] as Dock;
-
-const DOCK_KEY = "manage:dock";
 
 /** The width the panel had last, Panel at first. */
 export const readDock = (store: Storage = localStorage): Dock => {

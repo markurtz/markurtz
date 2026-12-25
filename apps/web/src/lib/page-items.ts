@@ -43,6 +43,7 @@ const itemOf = (path: string, f: ReturnType<typeof shownFiles>[number]): PageIte
     f.headline,
     f.caption,
     f.alt,
+    f.place?.name,
     f.place?.town,
     f.place?.state,
     f.place?.country,
@@ -57,7 +58,12 @@ const itemOf = (path: string, f: ReturnType<typeof shownFiles>[number]): PageIte
     ...(f.taken && { taken: f.taken }),
     name: f.title ?? f.headline ?? f.name,
     ...(f.place && {
-      place: { town: f.place.town, state: f.place.state, country: f.place.country },
+      place: {
+        name: f.place.name,
+        town: f.place.town,
+        state: f.place.state,
+        country: f.place.country,
+      },
     }),
     ...tags,
     ...(f.place?.pin && { pin: f.place.pin }),

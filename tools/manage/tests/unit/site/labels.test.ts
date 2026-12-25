@@ -88,6 +88,38 @@ describe("the site's labels", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("name the form field that takes each list, and read slugs as words", () => {
+    const at = content();
+    writeFileSync(
+      join(at, "site.yaml"),
+      `${SITE}  project:
+    type: { name: Type, values: { one-pan: One pan } }
+`.replace("  spare:\n    list: [a]\n", "  orgs: [red-hat, washu]\n  spare:\n    list: [a]\n"),
+    );
+    // An org whose experience page is gone reads as itself.
+    mkdirSync(join(at, "professional/experience/red-hat"), { recursive: true });
+    writeFileSync(join(at, "professional/experience/red-hat/page.yaml"), "title: Red Hat\n");
+    writeFileSync(
+      join(at, "site.yaml"),
+      readFileSync(join(at, "site.yaml"), "utf8").replace(
+        "tag: [furniture, storage, rig]",
+        "tag: [furniture, storage, rig, one-pan]",
+      ),
+    );
+    const { lists } = labelsIn(at);
+    const of = (list: string) => lists.find((l) => l.list === list);
+    expect(of("software.kind")?.field).toBeTruthy();
+    expect(of("spare.list")).not.toHaveProperty("field");
+    expect(of("orgs")?.values.map((v) => v.words)).toEqual(["Red Hat", "washu"]);
+    // A slug a filter of a kind that takes it names reads as its words; other values as they are.
+    expect(of("projects.tag")?.values.map((v) => v.words)).toEqual([
+      "furniture",
+      "storage",
+      "rig",
+      "One pan",
+    ]);
+  });
+
   test("are read with no site.yaml as none", () => {
     expect(labelsIn(scratch()).lists).toEqual([]);
   });

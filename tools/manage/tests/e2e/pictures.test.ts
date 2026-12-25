@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // An album's pictures end to end, on a copy of the site in its own dev server, with a folder of
-// photos attached: tick a picture, give pictures tags, reload the page and open a second window on
-// the same album in the middle, then Save edits. Every edit made in either window is kept on this
-// machine, each window sees the other's, and Save edits writes them all into the photo files.
+// photos attached: Choose (tick the pictures), Fill in (give them words), then Check, with a reload
+// and a second window on the same album in the middle. The ticks and every edit made in either
+// window are kept on this machine, each window sees the other's, and Check's Save originals
+// writes them all into the photo files.
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -124,19 +125,22 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
         .getByRole("button", { name: /Pictures/ })
         .first()
         .click();
-      // Each ticked picture gets a web copy, so the dev site shows it.
+      // Choose: nothing goes up until it is ticked. A day's tick takes all three.
+      await panel.getByRole("button", { name: "Choose: 0 ticked" }).waitFor({
+        timeout: 30_000,
+      });
       await panel
-        .getByRole("button", { name: /^Choose: 3 · 3 ticked/ })
-        .waitFor({ timeout: 30_000 });
+        .getByRole("checkbox", { name: /^Tick Day 1/ })
+        .first()
+        .click({ force: true });
+      await panel.getByRole("button", { name: "Choose: 3 ticked" }).waitFor({ timeout: 30_000 });
+      // Fill in: the ticked pictures, each with what it still needs.
+      await panel.getByRole("button", { name: /^Fill in: 3 need you/ }).click();
       await say(one, "a.jpg", "Gentoo on the ice");
       await expect.poll(kept, { timeout: 15_000 }).toEqual(["Words of a.jpg"]);
-      await panel
-        .getByRole("listitem")
-        .filter({ hasText: "a.jpg" })
-        .getByRole("button", { name: "On this Mac and the site" })
-        .waitFor({ timeout: 30_000 });
+      await panel.getByRole("button", { name: /^Fill in: 2 need you/ }).waitFor();
 
-      // A reload loses nothing: the words come back from this machine, not the tab.
+      // A reload loses nothing: the stage, the ticks and the words come back, not from the tab.
       await one.reload();
       const again = one.getByRole("region", { name: "Site manager" });
       await expect
@@ -152,6 +156,9 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
         .getByRole("button", { name: /Pictures/ })
         .first()
         .click();
+      // It starts on Choose, with the first window's ticks.
+      await other.getByRole("button", { name: "Choose: 3 ticked" }).waitFor({ timeout: 60_000 });
+      await other.getByRole("button", { name: /^Fill in: 2 need you/ }).click();
       await expect
         .poll(() => other.getByRole("textbox", { name: "Words for a.jpg" }).inputValue(), {
           timeout: 60_000,
@@ -172,17 +179,17 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
         .poll(kept, { timeout: 15_000 })
         .toEqual(["Words of a.jpg", "Words of b.jpg", "Words of c.jpg"]);
 
-      // Save edits lists every edit, from both windows, and writes each into its photo file.
-      await again.getByRole("button", { name: /^Publish: 3 changes/ }).click();
+      // Check: all three go up, nothing is blocked; Save originals lists every edit, from both
+      // windows, and writes each into its photo file.
+      await again
+        .getByRole("button", { name: /^Fill in: All filled/ })
+        .waitFor({ timeout: 30_000 });
+      await again.getByRole("button", { name: /^Check: / }).click();
       await again.getByRole("button", { name: "Save originals only" }).click();
       const save = again.getByRole("region", { name: "Save edits" });
-      for (const line of [
-        "Alt text of a.jpg: nothing → Gentoo on the ice",
-        "Alt text of b.jpg: nothing → Seal on a floe",
-        "Alt text of c.jpg: nothing → Ice in the bay",
-      ])
+      for (const words of ["Gentoo on the ice", "Seal on a floe", "Ice in the bay"])
         // oxlint-disable-next-line no-await-in-loop -- each line in turn, as the list shows them
-        await save.getByText(line).waitFor({ timeout: 30_000 });
+        await save.getByText(words, { exact: false }).first().waitFor({ timeout: 30_000 });
       await save.getByRole("button", { name: "Write into 3 files" }).click();
       await expect.poll(() => altOf("c.jpg"), { timeout: 60_000 }).toBe("Ice in the bay");
       expect(altOf("a.jpg")).toBe("Gentoo on the ice");

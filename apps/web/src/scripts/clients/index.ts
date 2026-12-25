@@ -24,7 +24,7 @@ import { anyOn, shown, type Filters } from "./filter";
 import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
-import { isToken, openSession, type Session } from "./session";
+import { canShare, isToken, openSession, type Session } from "./session";
 import { initDownloads, openDownloads } from "./download";
 import { downloadSelected, downloadShown, makeSheet, type Sheet } from "./share";
 import { forget, loadSaved, save, type Saved } from "./store";
@@ -90,6 +90,9 @@ const open = async (
   showTabs(p, s);
   grid.layOut(s);
   if (first) p.toast(p.t("stored"));
+  // Links you've made, for a link that may make some.
+  const links = $<HTMLElement>("[data-open-links]", p.root);
+  if (links) links.hidden = !canShare(s, 1) && !canShare(s, null);
   void countLinks(p, s);
 };
 

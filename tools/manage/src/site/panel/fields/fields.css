@@ -155,6 +155,44 @@ fieldset.field.group > legend {
   gap: var(--space-1);
 }
 
+/* A date: typed, with a calendar button at its end. */
+.field-date {
+  position: relative;
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.field-date > input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The calendar the button opens: under the button, never seen or reached itself. */
+.field-date-calendar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A page's tags: chips, then the finder or its add button, wrapping. */
+.field-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.field-tags-find {
+  flex-basis: 100%;
+}
+
 .field-switch label {
   display: flex;
   gap: var(--space-2);
@@ -162,7 +200,9 @@ fieldset.field.group > legend {
 }
 
 .field-switch input {
-  width: auto;
+  flex: none;
+  width: 18px;
+  height: 18px;
   accent-color: var(--color-mark);
 }
 
@@ -530,6 +570,8 @@ table.weights td:last-child {
   align-items: center;
   gap: 2px;
   min-width: 0;
+  /* As tall as an info mark, so a name with one lines up with its neighbor's. */
+  min-height: 24px;
 }
 
 .field-head .k-tip,
@@ -590,6 +632,7 @@ fieldset.field > legend .k-tip,
 
 .list-search input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   padding: 0;
   color: var(--k-ink);
@@ -628,6 +671,7 @@ fieldset.field > legend .k-tip,
 }
 
 .list-pick select {
+  align-self: stretch;
   max-width: 0;
   padding: 0;
   color: inherit;
@@ -767,6 +811,7 @@ fieldset.field > legend .k-tip,
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 24px;
   max-width: 22em;
   padding: 0;
   color: inherit;
@@ -920,6 +965,29 @@ fieldset.field > legend .k-tip,
   gap: 5px;
   color: var(--k-muted);
   font-size: var(--text-sm);
+}
+
+/* The other way, looked at before it is chosen: what it would show, then its button. */
+.cards-instead {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cards-would {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--k-muted);
+  list-style: none;
+  border: 1px dashed var(--k-line);
+  border-radius: 6px;
+}
+
+.cards-choose {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .cards-value {
@@ -1177,12 +1245,45 @@ fieldset.field > legend .k-tip,
   white-space: nowrap;
 }
 
+/* Beside the title while it fits whole, else on its own line under it; cut only past the row. */
 .entry-rows .k-row-preview {
   display: block;
-  flex: 1 1 0;
-  min-width: 4.5em;
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Its marks (how it stands, a draft, a pin) take a line of their own under the title, so the
+   title keeps the row's width at Panel. */
+.entry-rows .k-row {
+  position: relative;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-right: calc(6px + 13px + 9px);
+  padding-left: calc(6px + 15px + 9px);
+}
+
+/* The two icons stand at the first line's ends, so every line wraps in line with the title. */
+.entry-rows .k-row > .ic:first-child,
+.entry-rows .k-row > .ic:last-child {
+  position: absolute;
+  top: 9px;
+}
+
+.entry-rows .k-row > .ic:first-child {
+  left: 6px;
+}
+
+.entry-rows .k-row > .ic:last-child {
+  top: 10px;
+  right: 6px;
+}
+
+.entry-rows .k-row-marks {
+  flex-basis: 100%;
+  order: 1;
 }
 
 /* Beside the open entry on a narrower screen, the table keeps its first three columns. */
@@ -1195,4 +1296,44 @@ fieldset.field > legend .k-tip,
 /* A segmented choice wraps in a narrow column rather than running past it. */
 .field .k-seg {
   flex-wrap: wrap;
+}
+
+/* A new draft's fact still to fill in, or a guess to keep: the word stands above its field. */
+.fill-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.fill-mark {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.fill-word {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.fill-keep {
+  min-width: var(--k-target);
+  min-height: var(--k-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fill-line {
+  margin: 0 0 var(--space-2);
+  color: var(--color-warning);
+  font-size: var(--text-sm);
 }

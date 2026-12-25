@@ -44,6 +44,14 @@ export const yearsOf = (date: unknown, until: unknown): string | undefined => {
   return to && to !== from ? ENTRY.span(from, to) : from;
 };
 
+/** How an entry stands, as a word in its color; nothing while it is ready or unread. */
+export const StateMark = ({ entry }: { readonly entry: Entry }) =>
+  entry.state && entry.state !== "ready" ? (
+    <span className={`tag state-${entry.state.replace(" ", "-")}`}>
+      {ENTRY.states[entry.state]}
+    </span>
+  ) : null;
+
 /** A label's words for a value: its words in site.yaml, else the value as written. */
 export const labelWords = (spec: FieldSpec, value: unknown): string =>
   value === undefined || value === ""
@@ -56,7 +64,7 @@ export const EntryTable = ({
   open,
   onOpen,
   label,
-  linksOut,
+  opensBeside,
 }: {
   readonly entries: readonly Entry[];
   readonly columns: readonly FieldSpec[];
@@ -65,64 +73,98 @@ export const EntryTable = ({
   readonly onOpen: (entry: Entry) => void;
   /** What the table lists, for a screen reader. */
   readonly label: string;
-  /** An entry with a page of its own is a link the site goes to, not a line that opens. */
-  readonly linksOut?: boolean;
-}) => (
-  <div className="entry-table-box">
-    <table className="entry-table" aria-label={label}>
-      <thead>
-        <tr>
-          <th scope="col">{ENTRY.tableTitle}</th>
-          <th scope="col">{ENTRY.tableYears}</th>
-          {columns.map((c, i) => (
-            <th key={c.id} scope="col" data-col={i}>
-              {ENTRY.columns[c.path.at(-1) ?? ""] ?? c.label}
-            </th>
-          ))}
-          <th scope="col" className="entry-table-mark">
-            <Icon name="star" />
-            <span className="vh">{ENTRY.pinned}</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {entries.map((e) => (
-          <tr key={e.folder} aria-current={e.folder === open || undefined}>
-            <th scope="row">
-              {linksOut && e.page ? (
-                <a className="entry-table-open" href={`${e.address}/`} data-entry={e.folder}>
-                  <span>{e.title}</span>
-                  <Icon name="external" />
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="entry-table-open"
-                  data-entry={e.folder}
-                  onClick={() => onOpen(e)}
-                >
-                  <span>{e.title}</span>
-                </button>
-              )}
-              {e.draft ? <span className="tag draft">{ENTRY.draft}</span> : null}
-            </th>
-            <td className="entry-table-years">{yearsOf(e.date, e.until) ?? ""}</td>
+  /**
+   * An entry with a page of its own is a link to it at every width; where the entry opens beside the
+   * table (Full), a plain click opens it there, and a link's own ways (a new tab) still go to it.
+   */
+  readonly opensBeside?: boolean;
+}) => {
+  // A list whose entries keep pictures says how many each has.
+  const counted = entries.some((e) => e.pictures !== undefined);
+  return (
+    <div className="entry-table-box">
+      <table className="entry-table" aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">{ENTRY.tableTitle}</th>
+            <th scope="col">{ENTRY.tableYears}</th>
+            {counted ? <th scope="col">{ENTRY.tablePictures}</th> : null}
+            <th scope="col">{ENTRY.tableState}</th>
             {columns.map((c, i) => (
-              <td key={c.id} data-col={i}>
-                {labelWords(c, e.facts[c.path.at(-1) ?? ""])}
-              </td>
+              <th key={c.id} scope="col" data-col={i}>
+                {ENTRY.columns[c.path.at(-1) ?? ""] ?? c.label}
+              </th>
             ))}
-            <td className="entry-table-mark">
-              {e.pin ? (
-                <span className="entry-pin" title={ENTRY.pinned}>
-                  <Icon name="star" />
-                  <span className="vh">{ENTRY.pinned}</span>
-                </span>
-              ) : null}
-            </td>
+            <th scope="col" className="entry-table-mark">
+              <Icon name="star" />
+              <span className="vh">{ENTRY.pinned}</span>
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+        </thead>
+        <tbody>
+          {entries.map((e) => (
+            <tr key={e.folder} aria-current={e.folder === open || undefined}>
+              <th scope="row">
+                {e.page ? (
+                  <a
+                    className="entry-table-open"
+                    href={`${e.address}/`}
+                    data-entry={e.folder}
+                    onClick={(click) => {
+                      const plain =
+                        click.button === 0 &&
+                        !click.metaKey &&
+                        !click.ctrlKey &&
+                        !click.shiftKey &&
+                        !click.altKey;
+                      if (!opensBeside || !plain) return;
+                      click.preventDefault();
+                      onOpen(e);
+                    }}
+                  >
+                    <span>{e.title}</span>
+                    {opensBeside ? null : <Icon name="external" />}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="entry-table-open"
+                    data-entry={e.folder}
+                    onClick={() => onOpen(e)}
+                  >
+                    <span>{e.title}</span>
+                  </button>
+                )}
+                {e.draft ? <span className="tag draft">{ENTRY.draft}</span> : null}
+              </th>
+              <td className="entry-table-years">{yearsOf(e.date, e.until) ?? ""}</td>
+              {counted ? <td className="entry-table-count">{e.pictures ?? ""}</td> : null}
+              <td className="entry-table-state">
+                {e.state && e.state !== "ready" ? (
+                  <StateMark entry={e} />
+                ) : e.state ? (
+                  ENTRY.states.ready
+                ) : (
+                  ""
+                )}
+              </td>
+              {columns.map((c, i) => (
+                <td key={c.id} data-col={i}>
+                  {labelWords(c, e.facts[c.path.at(-1) ?? ""])}
+                </td>
+              ))}
+              <td className="entry-table-mark">
+                {e.pin ? (
+                  <span className="entry-pin" title={ENTRY.pinned}>
+                    <Icon name="star" />
+                    <span className="vh">{ENTRY.pinned}</span>
+                  </span>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};

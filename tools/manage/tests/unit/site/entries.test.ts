@@ -57,6 +57,22 @@ describe("a kind's entries", { tags: ["smoke"] }, () => {
       facts: { owner: "me" },
     });
     expect(read.entries[3]?.draft).toBe(true);
+    // How each stands, as Needs you judges it: a draft has something to check.
+    expect(read.entries[3]?.state).toBe("to check");
+  });
+
+  test("an album says how many pictures it has, and stands as no pictures with none", () => {
+    const dir = content({
+      "studio/page.yaml": "title: Studio\nbody:\n  - cards: album\n",
+      "studio/albums/ice/page.yaml": "title: Ice\ndate: 2024-12-24\n",
+      "studio/albums/ice/media.yaml": `${JSON.stringify({ kind: "album", next: 3, files: [{ n: 1 }, { n: 2 }] })}\n`,
+      "studio/albums/bare/page.yaml": "title: Bare\ndate: 2024-11-01\n",
+    });
+    const read = readEntries(dir, ["album"]);
+    expect(read.entries.map((e) => [e.title, e.pictures, e.state])).toEqual([
+      ["Ice", 2, expect.stringMatching(/ready|to check/)],
+      ["Bare", undefined, "no pictures"],
+    ]);
   });
 
   test("posts newest first; a narrowed list; a span still going first; a day as YAML reads it", () => {

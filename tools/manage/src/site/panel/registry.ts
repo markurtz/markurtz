@@ -43,6 +43,11 @@ export interface EditorProps {
    * screen.
    */
   readonly inner?: (back: InnerBack | undefined) => void;
+  /**
+   * Reads the page again: something outside its file changed what its rows show, such as which
+   * of its pictures are ticked.
+   */
+  readonly again?: () => void;
 }
 
 /** Where the panel's Back goes from a screen inside a row's editor. */
@@ -209,7 +214,7 @@ export interface BodyPartProps {
 }
 
 /**
- * A part of the first screen's Body after its sections' cards, before "Add a row", such as the
+ * A part of the first screen's Body after its sections' cards, before "Add a section", such as the
  * closing card that takes every picture no section did. It draws nothing on a page it isn't for.
  */
 export type BodyPart = Placed<BodyPartProps>;
@@ -259,11 +264,14 @@ export const searchPartsOf = searches.list;
 
 export type { Failed } from "../document.ts";
 
+/** A count that moves as anything is written, so what reads Changes reads it again. */
+export const ChangedContext = createContext(0);
+
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);
 
 /** Why a row's checks fail, each a line to show on its screen; none when they pass. */
 export const useRowChecks = (row: string): readonly string[] =>
   useContext(ChecksContext)
-    .filter((f) => f.row === row)
+    .filter((f) => f.row === row && !f.fill)
     .map((f) => f.message);

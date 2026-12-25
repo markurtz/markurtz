@@ -4,6 +4,7 @@
 
 // The panel's three widths: Panel, Wide and Full, and the site beside them.
 import { afterEach, describe, expect, test } from "vitest";
+import { DOCKED_SCRIPT } from "../../../../src/site/docked.ts";
 import {
   dockWidth,
   keepDock,
@@ -13,7 +14,21 @@ import {
   toolbarCss,
 } from "../../../../src/site/panel/kit/dock.ts";
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  document.head.replaceChildren();
+  const root = document.documentElement;
+  root.className = "";
+  delete root.dataset["manageDock"];
+  root.style.removeProperty("--manage-dock");
+});
+
+/** Runs the script the dev server puts first in a page's head. */
+const runHead = (): void => {
+  // oxlint-disable-next-line no-new-func -- the script is the integration's own, run as the page would
+  new Function(DOCKED_SCRIPT)();
+};
 
 describe("the panel's widths", { tags: ["smoke"] }, () => {
   test("Panel is a third, never under its narrowest; Wide two thirds; Full the window", () => {
@@ -46,5 +61,41 @@ describe("the panel's widths", { tags: ["smoke"] }, () => {
   test("Astro's toolbar sits in the site's room, and is gone at Full", () => {
     expect(toolbarCss("panel")).toContain("--manage-dock");
     expect(toolbarCss("full")).toContain("display: none");
+  });
+});
+
+describe("the site's room before the panel draws", { tags: ["smoke"] }, () => {
+  test("a page opened with the panel open is narrowed at once, as the panel will narrow it", () => {
+    sessionStorage.setItem("manage:open", "true");
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    runHead();
+    const root = document.documentElement;
+    expect(document.head.querySelector('style[data-manage="docked"]')).toBeTruthy();
+    expect(root.classList.contains("manage-docked")).toBe(true);
+    expect(root.dataset["manageDock"]).toBe("wide");
+    expect(root.style.getPropertyValue("--manage-dock")).toBe(
+      `${dockWidth("wide", globalThis.innerWidth)}px`,
+    );
+  });
+
+  test("works out every width as the panel does, a broken one at Panel", () => {
+    sessionStorage.setItem("manage:open", "true");
+    for (const [kept, dock] of [
+      ['"panel"', "panel"],
+      ['"full"', "full"],
+      ["{", "panel"],
+    ] as const) {
+      localStorage.setItem("manage:dock", kept);
+      runHead();
+      expect(document.documentElement.style.getPropertyValue("--manage-dock")).toBe(
+        `${dockWidth(dock, globalThis.innerWidth)}px`,
+      );
+    }
+  });
+
+  test("a page opened with the panel closed keeps the whole window", () => {
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    runHead();
+    expect(document.documentElement.classList.contains("manage-docked")).toBe(false);
   });
 });

@@ -181,8 +181,8 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
         .toBe("Shared on stage and on air: more");
 
-      // + Add a row: a section of albums, the newest three.
-      await panel.getByRole("button", { name: "Add a row" }).click();
+      // + Add a section: a section of albums, the newest three.
+      await panel.getByRole("button", { name: "Add a section" }).click();
       // The choices are chips: the label is what takes the click.
       await panel.locator("label", { hasText: "Section of albums" }).click();
       await expect

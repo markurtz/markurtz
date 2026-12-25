@@ -23,7 +23,16 @@ import { fieldName } from "./names.ts";
 export interface Happened {
   /** When, as an ISO time. */
   readonly at: string;
-  readonly kind: "save" | "sync" | "commit" | "publish" | "deleted";
+  readonly kind:
+    | "save"
+    | "sync"
+    | "sent"
+    | "commit"
+    | "publish"
+    | "took back"
+    | "made"
+    | "linked"
+    | "deleted";
   /** What happened: the fields saved, a run's command, a commit's subject, a pull request's title. */
   readonly what: string;
   /** The page's folder, in Activity. */
@@ -73,7 +82,21 @@ type Logged =
       /** Its copy in the trash, by the trash's folder for it. */
       readonly trash: string;
     }
-  | { readonly at: string; readonly kind: "put back"; readonly trash: string };
+  | { readonly at: string; readonly kind: "put back"; readonly trash: string }
+  | {
+      readonly at: string;
+      readonly kind: "took back";
+      readonly folders: readonly string[];
+      readonly title: string;
+      readonly url: string;
+    }
+  /** A page made, new or a copy; a client's link made, by whom it is for. */
+  | {
+      readonly at: string;
+      readonly kind: "made" | "linked";
+      readonly folder: string;
+      readonly title: string;
+    };
 
 /** The log's lines, oldest first; a line it can't read is left out. */
 const linesOf = (file: string): Logged[] =>
@@ -108,7 +131,10 @@ const happenedOf = (lines: readonly Logged[]): Happened[] => {
   );
   for (const l of lines) {
     if ("kind" in l) {
-      if (l.kind === "publish") out.push({ at: l.at, kind: "publish", what: l.title, url: l.url });
+      if (l.kind === "publish" || l.kind === "took back")
+        out.push({ at: l.at, kind: l.kind, what: l.title, url: l.url });
+      else if (l.kind === "made" || l.kind === "linked")
+        out.push({ at: l.at, kind: l.kind, what: l.title, folder: l.folder });
       else if (l.kind === "deleted")
         out.push({
           at: l.at,
@@ -167,6 +193,15 @@ export const saveLog = (file: string, most = MOST_LINES) => {
     /** Notes a page deleted from this machine, its files kept in the trash. */
     deleted: (folder: string, title: string, trash: string, at: Date = new Date()): void =>
       append({ at: at.toISOString(), kind: "deleted", folder, title, trash }),
+    /** Notes a Publish taken back: the pull request that puts the pages back as they were. */
+    tookBack: (folders: readonly string[], title: string, url: string, at: Date = new Date()) =>
+      append({ at: at.toISOString(), kind: "took back", folders, title, url }),
+    /** Notes a page made, new or as a copy. */
+    made: (folder: string, title: string, at: Date = new Date()): void =>
+      append({ at: at.toISOString(), kind: "made", folder, title }),
+    /** Notes a client's link made: the gallery's folder, and who it is for. */
+    linked: (folder: string, who: string, at: Date = new Date()): void =>
+      append({ at: at.toISOString(), kind: "linked", folder, title: who }),
     /** Notes a deleted page put back from the trash. */
     putBack: (trash: string, at: Date = new Date()): void =>
       append({ at: at.toISOString(), kind: "put back", trash }),
@@ -182,7 +217,7 @@ export const saveLog = (file: string, most = MOST_LINES) => {
       happenedOf(
         // A put back line stays: it says the page's deleted line can't be put back again.
         linesOf(file).filter((l) =>
-          !("kind" in l) || l.kind === "deleted"
+          !("kind" in l) || "folder" in l
             ? l.folder === folder
             : l.kind === "put back" || l.folders.includes(folder),
         ),
@@ -192,17 +227,43 @@ export const saveLog = (file: string, most = MOST_LINES) => {
   };
 };
 
-/** A page's media record's runs. */
+/** A run as its record keeps it. */
+interface Run {
+  readonly at: string;
+  readonly command: string;
+  readonly counts?: Readonly<Record<string, number>>;
+}
+
+/** What a run did to the files, in words: each outcome but the files left as they were. */
+const countsWords = (counts: Run["counts"]): string =>
+  Object.entries(counts ?? {})
+    .filter(([how, n]) => how !== "same" && n > 0)
+    .map(([how, n]) => `${n} ${how}`)
+    .join(", ");
+
+/** What a run was, in words, never as the command typed: none for a Sync, which its counts say. */
+const runWords = (command: string): string | undefined => {
+  if (/\bby hand\b/.test(command)) return "Written by hand";
+  if (/\bcatalog new\b/.test(command)) return "Record made";
+  if (/\bremove\b/.test(command)) return "Pictures removed";
+  if (/\bcatalog\b/.test(command)) return "Details set";
+  return undefined;
+};
+
+/** A client gallery's folder: its Sync is a Send to the client. */
+const GALLERIES = "studio/clients/";
+
+/** A page's media record's runs, each in words. */
 const runsOf = (content: string, folder: string): Happened[] => {
   const file = join(content, folder, RECORD_NAME);
   if (!existsSync(file)) return [];
   try {
-    const record = parse(readFileSync(file, "utf8")) as {
-      runs?: { at: string; command: string }[];
-    };
-    return (record.runs ?? [])
-      .slice(0, KEEP)
-      .map((r) => ({ at: r.at, kind: "sync", what: r.command }));
+    const record = parse(readFileSync(file, "utf8")) as { runs?: Run[] };
+    const sent = folder.startsWith(GALLERIES);
+    return (record.runs ?? []).slice(0, KEEP).map((r) => {
+      const what = [runWords(r.command), countsWords(r.counts)].filter(Boolean).join(" · ");
+      return { at: r.at, kind: sent ? "sent" : "sync", what: what || "Nothing changed" };
+    });
   } catch {
     return [];
   }

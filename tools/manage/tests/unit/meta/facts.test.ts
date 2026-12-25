@@ -13,7 +13,9 @@ import {
   opt,
   bitsOf,
   rangeOf,
+  makerOf,
   readRow,
+  startOf,
   same,
 } from "../../../src/meta/facts.ts";
 
@@ -135,6 +137,46 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(
       readRow({ SourceFile: "/v.mp4", "QuickTime:CreateDate": "0000:00:00 00:00:00" }).info.utc,
     ).toBeUndefined();
+  });
+
+  test("a video names its camera in its own keys, and a Pixel's name holds its start", () => {
+    const pixel = readRow({
+      SourceFile: "/v/PXL_20241222_210841882.mp4",
+      "Keys:AndroidModel": "Pixel 8 Pro",
+      "QuickTime:CreateDate": "2024:12:22 21:08:50",
+    });
+    expect(pixel.info).toMatchObject({
+      make: "Google",
+      model: "Pixel 8 Pro",
+      utc: "2024-12-22 21:08:41",
+    });
+    expect(
+      readRow({ SourceFile: "/v.mov", "Keys:Make": "Apple", "Keys:Model": "iPhone 15 Pro" }).info,
+    ).toMatchObject({ make: "Apple", model: "iPhone 15 Pro" });
+    expect(
+      readRow({ SourceFile: "/GX010001.MP4", "GoPro:Model": "HERO12 Black" }).info,
+    ).toMatchObject({ make: "GoPro", model: "HERO12 Black" });
+    expect(
+      readRow({
+        SourceFile: "/v.mp4",
+        "Keys:AndroidMake": "samsung",
+        "Keys:AndroidModel": "SM-S918B",
+      }).info,
+    ).toMatchObject({ make: "samsung", model: "SM-S918B" });
+    // A model its maker can't be told from keeps no maker; EXIF leads where a file has both.
+    expect(readRow({ SourceFile: "/v.mp4", "UserData:Model": "X100" }).info.make).toBeUndefined();
+    expect(
+      readRow({ SourceFile: "/v.mp4", "IFD0:Model": "EOS R8", "Keys:Model": "Other" }).info.model,
+    ).toBe("EOS R8");
+    expect(makerOf("Pixel 8 Pro")).toBe("Google");
+    // A name's time after the container's, or far before it, is not the start: a renamed file.
+    expect(startOf("/v/PXL_20241222_210841882.mp4", "2024-12-22 21:08:00")).toBe(
+      "2024-12-22 21:08:00",
+    );
+    expect(startOf("/v/PXL_20241220_210841882.mp4", "2024-12-22 21:08:50")).toBe(
+      "2024-12-22 21:08:50",
+    );
+    expect(startOf("/v/clip.mp4", "2024-12-22 21:08:50")).toBe("2024-12-22 21:08:50");
   });
 
   test("an XMP time keeps its zone over a bad EXIF offset", () => {

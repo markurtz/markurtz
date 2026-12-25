@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { AlbumSync } from "../../../../../src/app/sync/plan.ts";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { besidesOf, cloudChanges } from "../../../../../src/site/panel/pictures/model.ts";
-import { parseTag } from "../../../../../src/site/panel/pictures/Cells.tsx";
+import {
+  besidesOf,
+  cloudChanges,
+  tickPictures,
+} from "../../../../../src/site/panel/pictures/model.ts";
 import {
   camerasOf,
   gearOf,
@@ -68,14 +71,6 @@ describe("what a run changes besides the pictures", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("a tag typed", { tags: ["smoke"] }, () => {
-  test("in its group, or the one typed in front; nothing for nothing", () => {
-    expect(parseTag("  ", "what")).toBeUndefined();
-    expect(parseTag("Ice", "what")).toBe("what|Ice");
-    expect(parseTag("who: Ana", "what")).toBe("who|Ana");
-  });
-});
-
 describe("cameras and gear", { tags: ["smoke"] }, () => {
   test("cameras most pictures first; gear by Toolkit's names; a day headed by its most place", () => {
     const pictures = [
@@ -106,9 +101,47 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(P.offline(["/Volumes/A"])).toContain("/Volumes/A");
     expect(P.heldEdit("Words")).toBe("Words: waiting for Save edits.");
     const W = WORKSPACE_WORDS;
-    expect(W.shownOf(2, 5)).toContain("2");
+    expect(W.picturesN(2)).toContain("2");
     expect(W.newN(2)).toBe("2 new");
     expect(W.changedN(1)).toBe("1 changed");
     expect(W.written(2)).toBe("Written into 2 files");
+  });
+});
+
+describe("a tick as the list is told it", { tags: ["smoke"] }, () => {
+  test("a file edited since it went up goes with the site's copy of it", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return Promise.resolve(Response.json({ stamp: "next" }));
+    });
+    const file = { file: "/shots/a.jpg", name: "a.jpg", kind: "image" };
+    const edited = {
+      fingerprint: "b".repeat(64),
+      stack: { files: [file, { ...file, file: "/shots/a.cr3", kind: "source" }] },
+      cloud: { name: "a.jpg", fingerprint: "a".repeat(64) },
+    } as unknown as Picture;
+    const same = { ...edited, fingerprint: "a".repeat(64) } as Picture;
+    // One only the site has is known by the site's name.
+    const sites = { id: "antarctica#4", cloud: { name: "d.jpg" } } as unknown as Picture;
+    try {
+      expect(
+        await tickPictures("studio/albums/antarctica", "was", [edited, same, sites], false),
+      ).toBe("next");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent).toEqual([
+      {
+        album: "studio/albums/antarctica",
+        stamp: "was",
+        off: [
+          { fingerprint: "b".repeat(64), name: "a.jpg", file: "/shots/a.jpg" },
+          { fingerprint: "a".repeat(64), name: "a.jpg" },
+          { fingerprint: "a".repeat(64), name: "a.jpg", file: "/shots/a.jpg" },
+          { name: "d.jpg" },
+        ],
+      },
+    ]);
   });
 });

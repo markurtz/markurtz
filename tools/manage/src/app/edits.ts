@@ -70,7 +70,7 @@ export const editSchema = z.strictObject({
 
 /** A change of tags, as the page sends it. */
 const tagSchema = z.strictObject({
-  verb: z.enum(["rename", "merge", "retire"]),
+  verb: z.enum(["rename", "merge", "retire", "file"]),
   tags: z.array(z.string()).min(1),
   into: z.string().optional(),
 });
@@ -106,6 +106,7 @@ type Kept =
 const LINKED: Readonly<Record<string, string>> = {
   lat: "place",
   lon: "place",
+  location: "place",
   town: "place",
   state: "place",
   country: "place",
@@ -216,6 +217,8 @@ export const undoNow = (
 
 /** Runs a catalog tag change, or nothing when the records don't have its tags. */
 const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined => {
+  // Filed keywords were never in a record: a Sync takes the new tags to the site.
+  if (input.verb === "file") return undefined;
   try {
     if (input.verb === "rename")
       return renameTag(input.tags[0] as string, input.into as string, job);
@@ -252,7 +255,10 @@ export const editApiOf = (ctx: AppContext) => {
     const writing = startWriting(ctx.localFile, title);
     let done: Awaited<ReturnType<typeof writeEdits>>;
     try {
-      done = await writeEdits(tool, plan, job, writing.add);
+      // A RAW is written only when the settings ask: its edits go to the sidecar beside it.
+      done = await writeEdits(tool, plan, job, writing.add, {
+        raw: readLocal(ctx.localFile).writeRaw === true,
+      });
     } catch (error) {
       // Refused before a file was written, or cut off by a fault: what it wrote is listed now.
       writing.settle();

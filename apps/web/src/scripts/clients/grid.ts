@@ -35,7 +35,7 @@ import { anyOn, drawMenu, shown } from "./filter";
 import type { Jump, Toolbar } from "../toolbar";
 import { shortDay } from "../../lib/dates";
 import { clock, image, type Portal } from "./page";
-import { photoUrl, type Session } from "./session";
+import { canShare, photoUrl, type Session } from "./session";
 import { paragraphs } from "./words";
 
 /** Wiggle room, in px, between the sticky line and the part it marks as in view. */
@@ -105,7 +105,7 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   pick.hidden = p.isShare && !p.canDownload();
   pick.setAttribute("aria-label", p.t(film ? "pickFilm" : "pick", { n }));
   const share = $<HTMLButtonElement>("[data-photo-share]", li) as HTMLButtonElement;
-  share.hidden = p.isShare;
+  share.hidden = !canShare(p.state.session, 1);
   share.dataset["photo"] = photo.id;
   share.setAttribute("aria-label", p.t(film ? "shareFilm" : "sharePhoto"));
   // A photo's opens its menu of downloads; a film's downloads it as it is.
@@ -387,7 +387,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const shareView = $("[data-share-view]", root);
     if (shareView) {
       p.el("[data-share-label]").textContent = on ? p.t("shareThese", { n }) : p.t("share");
-      shareView.hidden = n === 0;
+      shareView.hidden = n === 0 || !canShare(state.session, on ? n : null);
     }
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
     // A view-only share link has no ticks to show, so no Select either.
@@ -399,6 +399,9 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     document.documentElement.classList.toggle("has-dock", selected.size > 0);
     p.el("[data-sel-count]").textContent = p.t("selected", { n: selected.size });
     p.el("[data-sel-download]").hidden = !p.canDownload();
+    // A share link's page has no Share.
+    const selShare = $("[data-sel-share]");
+    if (selShare) selShare.hidden = !canShare(state.session, selected.size);
     p.el("[data-sel-download-label]").textContent = downloadLabel(selected.size);
     measure();
     onScroll();

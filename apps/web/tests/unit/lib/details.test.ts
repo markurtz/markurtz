@@ -85,7 +85,18 @@ describe("albumChips", { tags: ["sanity"] }, () => {
     expect(texts(chips)).toEqual(["Naples, Italy", "Rome, Italy"]);
     expect(chips[0]?.href).toMatch(/studio\/places\/italy\/naples\/$/);
     const jordan = content.studio.find((s) => s.slug === "jordan-2026") as Work;
-    expect(albumChips(ctx, jordan)[0]?.text).toBe("Jordan");
+    expect(texts(albumChips(ctx, jordan).slice(0, 2))).toEqual([jordan.place, "Jordan"]);
+  });
+
+  test("the place the album names leads, and its pictures' places never replace it", () => {
+    withPlaces();
+    const italy = content.studio.find((s) => s.slug === "italy-2023") as Work;
+    const chips = albumChips(ctx, italy);
+    expect(chips[0]).toEqual({ text: italy.place, icon: "pin" });
+    expect(texts(chips.filter((c) => c.href?.startsWith("studio/places/")))).toEqual([
+      "Naples, Italy",
+      "Rome, Italy",
+    ]);
   });
 });
 

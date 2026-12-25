@@ -10,8 +10,9 @@ import { dirname, join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import type { MediaRecord } from "@markurtz/media-contract/records";
 import { localStorage, type Storage } from "../../../src/storage.ts";
-import { stagedIn, stageFile, uploadStaged } from "../../../src/site/stage.ts";
+import { stagedIn, stagedNumbers, stageFile, uploadStaged } from "../../../src/site/stage.ts";
 import { planSync, sendSync } from "../../../src/sync/send.ts";
+import { readTicked } from "../../../src/sync/ticked.ts";
 
 // The Sync itself is tested with it; here only what stageFile makes of its plan.
 vi.mock(import("../../../src/sync/send.ts"), async (real) => ({
@@ -108,6 +109,17 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
     ).rejects.toThrow(/abort/i);
     expect(await stagedIn(dir)).toEqual(KEPT);
   });
+
+  test("a page's pictures whose copies wait are named by their numbers, once each", async () => {
+    const dir = staging([
+      "studio/albums/a/02/480-0a1b2c3d.webp",
+      "studio/albums/a/02/960-0a1b2c3d.webp",
+      "studio/albums/a/01/480-0a1b2c3d.webp",
+      "studio/albums/ab/07/480-0a1b2c3d.webp",
+    ]);
+    expect(await stagedNumbers(dir, "studio/albums/a")).toEqual([1, 2]);
+    expect(await stagedNumbers(dir, "studio/albums/none")).toEqual([]);
+  });
 });
 
 /** A plan of one item, as planSync gives it, with these steps, gaps and reasons. */
@@ -131,9 +143,11 @@ describe("staging one file on its place", { tags: ["smoke"] }, () => {
     });
     expect(planSync).toHaveBeenLastCalledWith(
       ["/x/hall.jpg"],
-      { to: "professional/speaking/a", select: "every file", allowGaps: true, added: true },
+      { to: "professional/speaking/a", allowGaps: true, added: true },
       {},
     );
+    // Dropped on its place, it was picked by hand: it is ticked there.
+    expect(readTicked("professional/speaking/a").ticked).toEqual([{ name: "hall.jpg" }]);
     expect(sendSync).toHaveBeenCalledTimes(1);
     vi.mocked(planSync).mockResolvedValueOnce(
       planned({ kind: "item", steps: [{ name: "b.jpg", n: 4 }], kept: [], held: [], gaps: {} }),

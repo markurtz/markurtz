@@ -2,20 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Place names for points, so no screen shows raw coordinates: the town nearest a point, from the
- * places routes, asked once for each spot about a kilometer across and kept for the session. A
- * point with no town near says how far the nearest one is; with none known, it reads as degrees
- * such as `64.8°S 63.5°W`.
+ * Place names for points: the named place or town at a point, from the places routes, asked once
+ * for each spot about a kilometer across and kept for the session. A point with no town within
+ * 25 km takes the region it is in; with none known, it reads as degrees such as `64.82°S 63.49°W`.
  *
  * @module
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { media } from "../pictures/model.ts";
-import type { Town } from "./model.ts";
-
-/** How close a town must be to name a point by itself, in km. */
-export const NAMED_KM = 25;
 
 /** A point. */
 export interface LatLon {
@@ -30,12 +25,20 @@ export const spotKey = (p: LatLon): string => `${p.lat.toFixed(2)},${p.lon.toFix
 export const degrees = (p: LatLon): string =>
   `${Math.abs(p.lat).toFixed(2)}°${p.lat < 0 ? "S" : "N"} ${Math.abs(p.lon).toFixed(2)}°${p.lon < 0 ? "W" : "E"}`;
 
-/** The nearest town as a point's name: the town, or how far it is, or the degrees. */
-export const nameOf = (town: (Town & { km?: number }) | undefined, p: LatLon): string => {
-  if (!town?.town) return town?.country ?? degrees(p);
-  if (town.km === undefined || town.km <= NAMED_KM) return town.town;
-  return `${Math.round(town.km)} km from ${town.town}`;
-};
+/** A point's name as the places routes give it: a named place, a town or a region. */
+export interface NearName {
+  readonly location?: string;
+  readonly town?: string;
+  readonly state?: string;
+  readonly country?: string;
+}
+
+/**
+ * A point's name: the named place or town the routes found for it (a town only within 25 km),
+ * else the country or region it is in, else its degrees. Never how far it is from a town.
+ */
+export const nameOf = (name: NearName | null | undefined, p: LatLon): string =>
+  name?.location ?? name?.town ?? name?.state ?? name?.country ?? degrees(p);
 
 /** The names asked for so far, by spot: each asked once, even while it is being asked. */
 const asked = new Map<string, Promise<string>>();
@@ -48,11 +51,11 @@ export const placeName = (p: LatLon): Promise<string> => {
   const key = spotKey(p);
   let name = asked.get(key);
   if (!name) {
-    name = media<{ town: (Town & { km?: number }) | null }>(
+    name = media<{ name: NearName | null }>(
       `/places/near?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`,
       undefined,
     )
-      .then((got) => nameOf(got.town ?? undefined, p))
+      .then((got) => nameOf(got.name, p))
       // A name that can't be asked reads as degrees, and is asked again next time.
       .catch(() => {
         asked.delete(key);

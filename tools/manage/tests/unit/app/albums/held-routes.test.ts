@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The held edits' routes, as the panel asks them: one album's, written over its version, and how
+// many each album holds.
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import { Jobs } from "../../../../src/app/jobs.ts";
+import { appOf, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { galleryReader } from "../../../../src/app/status.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { scratch } from "../../../helpers/media.ts";
+import { siteCopy } from "../../../helpers/site.ts";
+
+const KEY = "launch-key";
+const PORT = 5197;
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const ALBUM = "studio/albums/antarctica";
+const EDIT = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };
+
+let app: ReturnType<typeof appOf>;
+
+beforeEach(() => {
+  vi.stubEnv("MEDIA_SITE", siteCopy());
+  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  const local = join(scratch(), "settings.yaml");
+  saveLocal(EMPTY, local);
+  app = appOf({
+    key: KEY,
+    port: PORT,
+    mode: { dev: false },
+    localFile: local,
+    jobs: new Jobs(),
+    scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** Asks the app as the panel does. */
+const ask = async (path: string, method = "GET", body?: unknown) => {
+  const res = await app.request(`/api${path}`, {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: {
+      host: `127.0.0.1:${PORT}`,
+      cookie: `${KEY_COOKIE}=${KEY}`,
+      "content-type": "application/json",
+    },
+  });
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+};
+
+describe("held edits' routes", { tags: ["sanity"] }, () => {
+  test("kept over their version, refused over an older one, and counted by album", async () => {
+    expect((await ask("/held/all")).json).toEqual({});
+    const first = await ask("/held", "PUT", { album: ALBUM, held: [EDIT], carried: [], over: "" });
+    expect(first).toMatchObject({ status: 200, json: { kept: true } });
+    const late = await ask("/held", "PUT", { album: ALBUM, held: [], carried: [], over: "" });
+    expect(late).toMatchObject({ status: 409, json: { held: [EDIT] } });
+    expect((await ask(`/held?album=${encodeURIComponent(ALBUM)}`)).json).toMatchObject({
+      held: [EDIT],
+    });
+    expect((await ask("/held/all")).json).toEqual({ [ALBUM]: 1 });
+  });
+});

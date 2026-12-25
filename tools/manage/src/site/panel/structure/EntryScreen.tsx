@@ -116,6 +116,7 @@ const CardWords = ({
       </div>
       <Typed
         id={id}
+        name={name}
         field={name}
         value={value}
         rows={rows}

@@ -31,11 +31,13 @@ import { Details } from "./Details.tsx";
 import { addJobs } from "./jobs.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
-import { Galleries } from "./clients.tsx";
+import { CLIENT_PAGE, Galleries, GalleriesDoor, GALLERIES_PLACE } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
+import { PlacesOnline } from "./places/OnlineSetting.tsx";
+import { PICK_WORDS } from "./places/words.ts";
 import { Faces, Tags } from "./library.tsx";
-import { Storage, WritesTo } from "./upkeep.tsx";
-import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
+import { RawFiles, Storage, WritesTo } from "./upkeep.tsx";
+import { CLIENT_WORDS, HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
@@ -60,7 +62,7 @@ import {
   readField,
   takeHeld,
 } from "./reload.ts";
-import { keepOpen, readOpen } from "./state.ts";
+import { keepOpen, keepPlace, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
 export const CHANGED_EVENT = "manage:changed";
@@ -138,7 +140,13 @@ registerLife();
 addJobs();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
-// The library's own screens, listed in Settings.
+addScreen({
+  id: "client-galleries",
+  name: CLIENT_WORDS.galleries,
+  order: 3.5,
+  Screen: GalleriesDoor,
+});
+// The library's own screens, listed under Pictures in Settings, in the order they show.
 addScreen({
   id: "location-history",
   name: HISTORY_WORDS.name,
@@ -148,17 +156,33 @@ addScreen({
   Screen: LocationHistory,
 });
 addScreen({
+  id: "places-online",
+  name: PICK_WORDS.onlineName,
+  order: 10.5,
+  menu: false,
+  settings: true,
+  Screen: PlacesOnline,
+});
+addScreen({
   id: "writes-to",
   name: UPKEEP_WORDS.writesName,
-  order: 11,
+  order: 13,
   menu: false,
   settings: true,
   Screen: WritesTo,
 });
 addScreen({
+  id: "raw-files",
+  name: UPKEEP_WORDS.rawName,
+  order: 13.5,
+  menu: false,
+  settings: true,
+  Screen: RawFiles,
+});
+addScreen({
   id: "storage",
   name: UPKEEP_WORDS.storageName,
-  order: 12,
+  order: 14,
   menu: false,
   settings: true,
   Screen: Storage,
@@ -166,7 +190,7 @@ addScreen({
 addScreen({
   id: "faces",
   name: LIBRARY_WORDS.facesName,
-  order: 13,
+  order: 11,
   menu: false,
   settings: true,
   Screen: Faces,
@@ -174,7 +198,7 @@ addScreen({
 addScreen({
   id: "tags",
   name: LIBRARY_WORDS.tagsName,
-  order: 14,
+  order: 12,
   menu: false,
   settings: true,
   Screen: Tags,
@@ -283,6 +307,7 @@ ${changedStyles}`;
     if (open && isField(canvas.activeElement) && !failed(doc)) {
       waitingToLeave = true;
       await redraws.redraw(location.href);
+      noteClients();
       return;
     }
     reloading = false;
@@ -389,6 +414,34 @@ ${changedStyles}`;
     );
   };
 
+  /**
+   * On the client page, which says only what a client without a link reads: a note, drawn by the
+   * Site manager alone, that galleries are in the panel, with a button that opens their list.
+   */
+  const noteClients = (): void => {
+    if (location.pathname !== CLIENT_PAGE || doc.querySelector("[data-manage-note]")) return;
+    const note = doc.createElement("p");
+    note.dataset["manageNote"] = "clients";
+    note.style.cssText =
+      "display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;margin:1rem max(1rem, calc(50% - 20rem));padding:0.75rem 1rem;border:1px dashed currentColor;border-radius:8px;font:inherit";
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.textContent = CLIENT_WORDS.pageOpen;
+    button.style.cssText =
+      "min-height:44px;padding:0 1rem;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer";
+    button.addEventListener("click", () => {
+      keepPlace(GALLERIES_PLACE);
+      // Open already: drawn again, on the list.
+      if (open) {
+        root?.unmount();
+        root = undefined;
+        toggled(true);
+      } else host.toggle(true);
+    });
+    note.append(CLIENT_WORDS.pageNote, button);
+    (doc.querySelector("main") ?? doc.body).prepend(note);
+  };
+
   doc.addEventListener("keydown", (e) => {
     lastKey = Date.now();
     stayed();
@@ -427,6 +480,7 @@ ${changedStyles}`;
   return {
     toggled,
     start: () => {
+      noteClients();
       const back = readField(location.pathname);
       keepField(undefined);
       if (readOpen()) host.toggle(true);

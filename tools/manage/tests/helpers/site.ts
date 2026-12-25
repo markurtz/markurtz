@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { Document } from "yaml";
+import { Document, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
 
@@ -100,6 +100,21 @@ export const putRecord = (site: string, path: string, record: Record<string, unk
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, quoteAmbiguous(new Document(record)).toString());
   return file;
+};
+
+/**
+ * Puts tags on a scratch site's lists in site.yaml, as accepting them does, so a picture's file
+ * may bring them onto its record.
+ */
+export const listTags = (
+  site: string,
+  lists: Partial<Record<"who" | "what" | "scene", string[]>>,
+) => {
+  const file = join(site, "src/content/site.yaml");
+  const doc = parseDocument(readFileSync(file, "utf8"));
+  for (const [group, names] of Object.entries(lists))
+    doc.setIn(["labels", "media", group], doc.createNode(names));
+  writeFileSync(file, doc.toString());
 };
 
 /** A file in the scratch site's content, as text. */

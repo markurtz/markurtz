@@ -15,6 +15,7 @@ import {
   addDetailsPart,
   addFoot,
   addRowCardPart,
+  addListPart,
   addSectionPart,
   addRowTool,
   addScreen,
@@ -315,6 +316,36 @@ describe("Search", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
   });
 
+  test("by keyboard: ↓ steps into the results, ↑ back to the box, Enter opens the first", async () => {
+    serve(PAGE);
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    act(() => keys.search());
+    const links = await screen.findAllByRole("link");
+    const box = screen.getByRole("searchbox", { name: "Go to a page" });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[0]);
+    fireEvent.keyDown(links[0] as HTMLElement, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[1]);
+    fireEvent.keyDown(links[1] as HTMLElement, { key: "ArrowDown" });
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[2]);
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "x" });
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "ArrowUp" });
+    fireEvent.keyDown(links[1] as HTMLElement, { key: "ArrowUp" });
+    fireEvent.keyDown(links[0] as HTMLElement, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(box);
+    const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
+    links[0]?.addEventListener("click", opened);
+    fireEvent.keyDown(box, { key: "x" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(opened).toHaveBeenCalledTimes(1);
+    // With nothing found, the keys do nothing.
+    fireEvent.change(box, { target: { value: "zzz" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   test("opens from the head, and a failed list reads as none", async () => {
     const site = serve(PAGE);
     site.pagesFail = true;
@@ -372,6 +403,54 @@ describe("the head and the width", { tags: ["smoke"] }, () => {
     view.unmount();
     expect(document.documentElement.classList.contains("manage-docked")).toBe(false);
     expect(document.documentElement.style.getPropertyValue("--manage-dock")).toBe("");
+  });
+
+  test("a window too narrow for the site beside it can set the panel aside, kept, and back", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("600px");
+    fireEvent.click(screen.getByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    fireEvent.click(screen.getByRole("button", { name: "See the site" }));
+    // The panel is out of sight, the site has the window, and the way back has the focus.
+    expect(screen.queryByRole("region", { name: "Site manager" })).toBeNull();
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("0px");
+    const back = screen.getByRole("button", { name: "Back to the panel" });
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
+    // Back on the same screen, which was never left.
+    expect(region()).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Pictures" })).toBeTruthy();
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("600px");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
+  });
+
+  test("Escape with the panel set aside brings it back on the same screen, not closed", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    serve(PAGE);
+    const { keys, props } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    fireEvent.click(screen.getByRole("button", { name: "See the site" }));
+    let back = false;
+    act(() => {
+      back = keys.back();
+    });
+    expect(back).toBe(true);
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Pictures" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
+  });
+
+  test("a window with room for the site beside the panel offers no way to set it aside", async () => {
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(screen.queryByRole("button", { name: "See the site" })).toBeNull();
   });
 });
 
@@ -639,6 +718,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       failed: [
         { row: "details", message: "a page needs a title" },
         { row: "details", message: "a held mark", warn: true },
+        { row: "details", message: "Course is still to fill in", warn: true, fill: true },
         { row: "body.0", message: "other" },
       ],
     });
@@ -651,7 +731,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     expect(details.hasAttribute("data-failed")).toBe(true);
     expect(details.textContent).toContain("Check fails");
     fireEvent.click(details);
-    // Its screen lists why, a held mark apart; its editor reads them too.
+    // Its screen lists why, a held mark apart, and not a fact to fill in (its field says so).
     const checks = await screen.findByRole("list", { name: "Checks on this part" });
     expect(
       [...checks.querySelectorAll("li")].map((l) => [l.textContent, l.hasAttribute("data-warn")]),
@@ -867,6 +947,19 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     expect(screen.getByText("body part")).toBeTruthy();
     const recipe = screen.getByRole("article", { name: "Recipe" });
     expect(within(recipe).getByText("cook part cook")).toBeTruthy();
+  });
+
+  test("at Full, the page opens as its outline beside its first row, with no Back", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    addListPart({ id: "t-list", order: 1, Part: () => createElement("p", null, "list part") });
+    serve(PAGE);
+    open();
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(outline.querySelector("[data-open]")?.textContent).toContain("Details");
+    // What stands above a page's rows stands above its outline.
+    expect(within(outline).getByText("list part")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
   });
 
   test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {

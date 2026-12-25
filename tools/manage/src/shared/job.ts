@@ -9,6 +9,8 @@
  * @module
  */
 
+import type { Client } from "./client.ts";
+
 /** How one job runs. */
 export interface Job {
   /** Only work out what would change, and change nothing. */
@@ -32,6 +34,12 @@ export interface Job {
    * can't be met by running its preview again, which would do part of it twice.
    */
   readonly begin?: () => void;
+  /**
+   * Where a client gallery goes instead of the one the environment names: the preview's own
+   * folder, for a gallery shown on the dev site before its first Send. Its galleries make no
+   * "Download all" zips.
+   */
+  readonly client?: Client;
 }
 
 /** What a job is recorded as when it doesn't say. */

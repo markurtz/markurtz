@@ -58,10 +58,21 @@ const caretAtEnd = (field: Locator): Promise<void> =>
     text.setSelectionRange(text.value.length, text.value.length);
   });
 
+/**
+ * Brings the page's title and summary into view: an entry's own page opens on them, another page
+ * shows them under Details.
+ */
+const toTitle = async (panel: Locator): Promise<void> => {
+  const title = panel.getByRole("textbox", { name: "Title" });
+  const details = panel.getByRole("button", { name: /^Details/ });
+  await details.or(title).first().waitFor({ timeout: 30_000 });
+  if (!(await title.isVisible())) await details.click();
+};
+
 /** Types into Summary with pauses about as long as the panel waits, then leaves the field. */
 const typeThrough = async (page: Page, file: string): Promise<string> => {
   const panel = page.getByRole("region", { name: "Site manager" });
-  await panel.getByRole("button", { name: /^Details/ }).click();
+  await toTitle(panel);
   const summary = panel.getByRole("textbox", { name: "Summary" });
   await summary.focus();
   await caretAtEnd(summary);
@@ -192,7 +203,7 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
     async () => {
       const page = await opened(RECIPE);
       const panel = page.getByRole("region", { name: "Site manager" });
-      await panel.getByRole("button", { name: /^Details/ }).click();
+      await toTitle(panel);
       const title = panel.getByRole("textbox", { name: "Title" });
       await title.focus();
       await caretAtEnd(title);
@@ -229,7 +240,7 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
     async () => {
       const page = await opened(PROJECT);
       const panel = page.getByRole("region", { name: "Site manager" });
-      await panel.getByRole("button", { name: /^Details/ }).click();
+      await toTitle(panel);
       const title = panel.getByRole("textbox", { name: "Title" });
       await title.waitFor();
       const file = join(site, PROJECT_FILE);
@@ -250,8 +261,10 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
         await page.reload();
         await panel.waitFor({ timeout: 60_000 });
         await expect
-          .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
-          .toContain("no-such-page");
+          .poll(() => panel.getByRole("status").filter({ hasText: "no-such-page" }).count(), {
+            timeout: 15_000,
+          })
+          .toBeGreaterThan(0);
         // Put right while a field of the panel's has the focus: the page comes back by itself.
         // The panel's first screen is drawn first: the page's rows, or Details again.
         const details = panel.getByRole("button", { name: /^Details/ });
@@ -278,7 +291,7 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
     async () => {
       const page = await opened(PROJECT);
       const panel = page.getByRole("region", { name: "Site manager" });
-      await panel.getByRole("button", { name: /^Details/ }).click();
+      await toTitle(panel);
       await panel.getByRole("textbox", { name: "Title" }).waitFor();
       const faults: string[] = [];
       page.on("pageerror", (e) => faults.push(e.message));
@@ -295,9 +308,15 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       await page.evaluate(MARK);
       try {
         await write(["No such saw"]);
+        // An entry's screen has statuses of its own: the site's problem is one of them.
         await expect
-          .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
-          .toContain(`"No such saw" isn't in Toolkit`);
+          .poll(() => panel.getByRole("status").filter({ hasText: "No such saw" }).count(), {
+            timeout: 15_000,
+          })
+          .toBeGreaterThan(0);
+        expect(
+          await panel.getByRole("status").filter({ hasText: "No such saw" }).first().textContent(),
+        ).toContain(`"No such saw" isn't in Toolkit`);
         // Not reloaded onto the error page: the page and the panel are as they were.
         expect(await page.evaluate<boolean>(MARKED)).toBe(true);
         expect(await page.getByRole("heading", { level: 1 }).textContent()).toContain(
@@ -309,15 +328,23 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
         await page.reload();
         await panel.waitFor({ timeout: 60_000 });
         expect(await page.getByRole("heading", { level: 1 }).count()).toBe(0);
+        // An entry's screen has statuses of its own: the site's problem is one of them.
         await expect
-          .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
-          .toContain(`"No such saw" isn't in Toolkit`);
+          .poll(() => panel.getByRole("status").filter({ hasText: "No such saw" }).count(), {
+            timeout: 15_000,
+          })
+          .toBeGreaterThan(0);
+        expect(
+          await panel.getByRole("status").filter({ hasText: "No such saw" }).first().textContent(),
+        ).toContain(`"No such saw" isn't in Toolkit`);
         // Put right, the page is drawn again.
         await write(undefined);
         await expect
           .poll(() => page.getByRole("heading", { level: 1 }).textContent(), { timeout: 15_000 })
           .toContain("Coffee table");
-        await expect.poll(() => panel.getByRole("status").textContent()).not.toContain("Toolkit");
+        await expect
+          .poll(() => panel.getByRole("status").filter({ hasText: "Toolkit" }).count())
+          .toBe(0);
       } finally {
         // Put back whatever happened, so a later case starts on a page that draws.
         await write(undefined);

@@ -384,3 +384,30 @@ const sharesAsIs = (own: Stream, ref: Stream): boolean => {
     .toSorted((a, b) => a[0] - b[0]);
   return momentsAt(own.spots, refAt, 0, own.zone ?? ref.zone, MATCH_MS).length >= FEWEST_MOMENTS;
 };
+
+/** The earliest year a picture's clock is believed: before it, a clock was never set. */
+export const EARLIEST_YEAR = 1990;
+
+/** How far a picture's time may be from the middle of the rest before it is flagged. */
+export const FAR_MS = 400 * 86_400_000;
+
+/**
+ * The pictures whose clock reads far off: before 1990 (a clock never set, such as 1970), in the
+ * future, or more than about a year from the middle of the rest (the middle of those that could
+ * be right, so a camera never set doesn't move it). They are flagged so their clock is put right.
+ */
+export const oddTimes = (spots: readonly Spot[], now = Date.now()): Spot[] => {
+  const timed = spots.flatMap((s) => (s.taken ? [[wallMs(s.taken), s] as const] : []));
+  const earliest = Date.UTC(EARLIEST_YEAR, 0, 1);
+  // A day's grace for the zones: a wall time can read up to 14 hours ahead of UTC.
+  const latest = now + 86_400_000;
+  const sorted = timed
+    .map(([at]) => at)
+    .filter((at) => at >= earliest && at <= latest)
+    .toSorted((a, b) => a - b);
+  const mid = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  if (!sorted.length) return timed.map(([, s]) => s);
+  return timed
+    .filter(([at]) => at < earliest || at > latest || Math.abs(at - mid) > FAR_MS)
+    .map(([, s]) => s);
+};

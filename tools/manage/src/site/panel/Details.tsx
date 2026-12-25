@@ -9,6 +9,7 @@
  */
 
 import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Tip } from "./kit/parts.tsx";
 import { detailsPartsOf, type EditorProps } from "./registry.ts";
 import type { Typing } from "./state.ts";
 import { SUMMARY_SHOWN, WORDS } from "./words.ts";
@@ -23,6 +24,7 @@ const TopField = ({
   help,
   value,
   multiline,
+  long,
   save,
   typing,
   onTyping,
@@ -32,6 +34,8 @@ const TopField = ({
   readonly help?: string;
   readonly value: string;
   readonly multiline?: boolean;
+  /** Says when the words run past what a card holds: the title's. */
+  readonly long?: boolean;
 } & Pick<EditorProps, "save" | "typing" | "onTyping">) => {
   const id = useId();
   const mine = typing?.field === name ? typing : undefined;
@@ -104,17 +108,28 @@ const TopField = ({
     value: text,
     onChange: change,
     onBlur: flush,
-    ...(help ? { "aria-describedby": `${id}-help` } : {}),
+    ...(help || isLong(long, text)
+      ? {
+          "aria-describedby": [help && `${id}-help`, isLong(long, text) && `${id}-long`]
+            .filter(Boolean)
+            .join(" "),
+        }
+      : {}),
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {help ? <Tip text={help} /> : null}
+      </div>
       {multiline ? <textarea rows={3} {...shared} /> : <input type="text" {...shared} />}
+      {/* What it takes is the info icon's hover, and the field's description. */}
       {help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {help}
-        </p>
+        </span>
       ) : null}
+      {long ? <LongTitle id={`${id}-long`} title={text} /> : null}
     </div>
   );
 };
@@ -130,6 +145,20 @@ export const summaryHelpOf = (kind: string | undefined, summary: string): string
   return summary ? WORDS.summaryNowhere : undefined;
 };
 
+/** The most a title holds before a card's two lines cut it short, at four cards across. */
+export const LONG_TITLE = 70;
+
+/** Whether a title, one that says so, runs past what a card holds. */
+const isLong = (long: boolean | undefined, title: string): boolean =>
+  long === true && title.trim().length > LONG_TITLE;
+
+/** Under a title past what a card holds: amber words, read out as they show. */
+export const LongTitle = ({ id, title }: { readonly id: string; readonly title: string }) => (
+  <output className="field-help field-long" id={id}>
+    {title.trim().length > LONG_TITLE ? WORDS.longTitle(title.trim().length) : null}
+  </output>
+);
+
 export const Details = (props: EditorProps) => {
   const { page, save, typing, onTyping } = props;
   const summaryHelp = summaryHelpOf(page.kind, page.summary);
@@ -139,6 +168,7 @@ export const Details = (props: EditorProps) => {
         <TopField
           name="title"
           label={WORDS.title}
+          long
           value={page.title}
           save={save}
           typing={typing}

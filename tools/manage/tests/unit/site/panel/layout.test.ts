@@ -54,7 +54,7 @@ beforeEach(() => {
   folder = join(d, "Lee wedding");
   file = join(folder, "gallery.yaml");
   mkdirSync(folder);
-  saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder, skip: [] }] } }, local);
+  saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder }] } }, local);
   failing = new Set();
   const app = appOf({
     key: KEY,
@@ -117,10 +117,10 @@ const settled = async (): Promise<void> => {
 
 const region = (): HTMLElement => screen.getByRole("region", { name: "Page of Lee wedding" });
 
-/** Adds a row with the page's Add a row form. */
+/** Adds a row with the page's Add a section form. */
 const add = (kind: string, field: string, value: string): void => {
-  fireEvent.click(within(region()).getByRole("button", { name: "Add a row" }));
-  const form = within(region()).getByRole("form", { name: "Add a row" });
+  fireEvent.click(within(region()).getByRole("button", { name: "Add a section" }));
+  const form = within(region()).getByRole("form", { name: "Add a section" });
   fireEvent.click(within(form).getByRole("radio", { name: kind }));
   fireEvent.change(within(form).getByLabelText(field), { target: { value } });
   fireEvent.click(within(form).getByRole("button", { name: kind }));
@@ -147,7 +147,7 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect(heard.back).toEqual(["back"]);
   });
 
-  test("Add a row adds a section, by its Scene on a page by time, and words", async () => {
+  test("Add a section adds one by its Scene on a page by time, and words", async () => {
     writeFileSync(file, "body:\n  - text: Welcome!\n");
     await draw();
     add("Section", "Title", "Cake");
@@ -192,12 +192,9 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect(within(region()).getByRole("button", { name: /^Layout and cover/ })).toBeTruthy();
     expect(region().querySelector("[data-card='rest']")?.textContent).toContain("Everything else");
     cleanup();
-    writeFileSync(
-      file,
-      "flow: written\nbody:\n  - section: A\n  - place: { section: a }\n    id: map\n",
-    );
+    writeFileSync(file, "flow: written\nbody:\n  - section: A\n  - media: [1]\n    id: run\n");
     await draw();
-    fireEvent.click(within(region()).getByRole("button", { name: /^(Map|Place)/ }));
+    fireEvent.click(within(region()).getByRole("button", { name: /^(Pictures|Media|Run)/ }));
     expect(
       await screen.findByText("This part is edited in a later version of the panel."),
     ).toBeTruthy();
@@ -208,10 +205,7 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await draw();
     expect(within(region()).getByRole("alert").textContent).toContain("gallery.yaml can't be read");
     cleanup();
-    saveLocal(
-      { ...NO_LOCAL, albums: { [LEE]: [{ path: join(folder, "gone"), skip: [] }] } },
-      local,
-    );
+    saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: join(folder, "gone") }] } }, local);
     await draw();
     expect(region().textContent).toContain("isn't plugged in");
     cleanup();
@@ -229,7 +223,7 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
     expect(part.textContent).toContain("lays its page out the old way");
     expect(part.textContent).toContain(join(folder, "gallery.old.yaml"));
     expect(region().textContent).toContain("The page as Convert leaves it:");
-    expect(within(region()).queryByRole("button", { name: /Add a row/ })).toBeNull();
+    expect(within(region()).queryByRole("button", { name: /Add a section/ })).toBeNull();
     expect(readFileSync(file, "utf8")).toBe(LONG);
     fireEvent.click(within(part).getByRole("button", { name: "Convert" }));
     expect(await screen.findByText("Converted. The page can be edited here now.")).toBeTruthy();

@@ -5,7 +5,13 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { formatYaml, writeWhole, writeYaml } from "../../../src/shared/yaml.ts";
+import {
+  formatYaml,
+  formatYamlAsync,
+  writeWhole,
+  writeYaml,
+  writeYamlAsync,
+} from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
 
 const LONG = `title: X
@@ -117,6 +123,82 @@ describe("writeYaml", { tags: ["smoke"] }, () => {
   test("writes the formatted text and gives it back", () => {
     const file = join(scratch(), "page.yaml");
     const out = writeYaml(file, "facts: { a: 1 }\n");
+    expect(readFileSync(file, "utf8")).toBe(out);
+    expect(out).toBe("facts: {a: 1}\n");
+  });
+});
+
+describe("formatYamlAsync", { tags: ["smoke"] }, () => {
+  test("lays out text as formatYaml does, and refuses what it refuses, saying why", async () => {
+    expect(await formatYamlAsync("page.yaml", LONG)).toBe(LONG);
+    expect(await formatYamlAsync("page.yaml", "a: { b: 1 }\nc:\n    - d\n")).toBe(
+      "a: {b: 1}\nc:\n  - d\n",
+    );
+    await expect(formatYamlAsync("page.yaml", "a: [b\n")).rejects.toThrow(
+      /couldn't format page.yaml: yaml:/,
+    );
+    await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, "no-such-yamlfmt")).rejects.toThrow(
+      "couldn't format page.yaml: no-such-yamlfmt isn't installed; run mise install",
+    );
+    await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, "false")).rejects.toThrow(
+      "couldn't format page.yaml: it stopped with 1",
+    );
+    const slow = join(scratch(), "slow");
+    writeFileSync(slow, "#!/bin/sh\nsleep 5\n");
+    chmodSync(slow, 0o755);
+    await expect(formatYamlAsync("page.yaml", "a: 1\n", 50, slow)).rejects.toThrow(
+      "formatting page.yaml took over 50 ms",
+    );
+  });
+
+  test("keeps the server answering while it formats a big file", async () => {
+    const big = `list:\n${"  - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n".repeat(40_000)}`;
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+    }, 1);
+    try {
+      expect(await formatYamlAsync("media.yaml", big)).toBe(big);
+    } finally {
+      clearInterval(timer);
+    }
+    // The event loop ran while yamlfmt worked: a blocking run would leave none.
+    expect(ticks).toBeGreaterThan(0);
+  });
+});
+
+describe("formatYamlAsync with a formatter that misbehaves", { tags: ["sanity"] }, () => {
+  test("one that quits, is killed, leaves input unread or never stops is refused", async () => {
+    const unread = `a: "${"x".repeat(256 * 1024)}"\n`;
+    const quitter = join(scratch(), "quitter");
+    writeFileSync(quitter, "#!/bin/sh\necho 'bad flag -conf' >&2\nexit 3\n");
+    chmodSync(quitter, 0o755);
+    await expect(formatYamlAsync("media.yaml", unread, 10_000, quitter)).rejects.toThrow(
+      "couldn't format media.yaml: bad flag -conf",
+    );
+    const killed = join(scratch(), "killed");
+    writeFileSync(killed, "#!/bin/sh\nprintf partial\nkill -9 $$\n");
+    chmodSync(killed, 0o755);
+    await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, killed)).rejects.toThrow(
+      "couldn't format page.yaml: it was stopped by SIGKILL",
+    );
+    const deaf = join(scratch(), "deaf");
+    writeFileSync(deaf, "#!/bin/sh\nprintf 'a: 1'\n");
+    chmodSync(deaf, 0o755);
+    await expect(formatYamlAsync("page.yaml", unread, 10_000, deaf)).rejects.toThrow(/EPIPE/);
+    const talker = join(scratch(), "talker");
+    writeFileSync(talker, "#!/bin/sh\nexec yes\n");
+    chmodSync(talker, 0o755);
+    await expect(formatYamlAsync("media.yaml", "a: 1\n", 10_000, talker)).rejects.toThrow(
+      /couldn't format media.yaml: .*ENOBUFS/,
+    );
+  });
+});
+
+describe("writeYamlAsync", { tags: ["smoke"] }, () => {
+  test("writes the formatted text and gives it back", async () => {
+    const file = join(scratch(), "page.yaml");
+    const out = await writeYamlAsync(file, "facts: { a: 1 }\n");
     expect(readFileSync(file, "utf8")).toBe(out);
     expect(out).toBe("facts: {a: 1}\n");
   });
