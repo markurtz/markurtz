@@ -1289,6 +1289,31 @@ describe("films", { tags: ["sanity"] }, () => {
     expect((await call(env, path, { ...init, headers: { range: "bytes=1-2" } })).status).toBe(403);
   });
 
+  it("describes the whole film for a HEAD whose range is no range, and refuses a piece of a film that is gone", async () => {
+    const env = filmEnv();
+    const viewer = await clientLink(false, { gallery: "films" });
+    const [path, init] = photo(viewer.id, "p6", "film-1080", viewer.token);
+    expect((await call(env, path, init)).status).toBe(200);
+    const get = vi.spyOn(env.PHOTOS, "get");
+    const head = await call(env, path, {
+      ...init,
+      method: "HEAD",
+      headers: { range: "bytes=5-2" },
+    });
+    expect([head.status, head.headers.get("content-range"), await head.text()]).toEqual([
+      200,
+      null,
+      "",
+    ]);
+    expect(head.headers.get("accept-ranges")).toBe("bytes");
+    expect(get).not.toHaveBeenCalled();
+    // The gallery lists the film, but its file has left the bucket.
+    vi.spyOn(env.PHOTOS, "head").mockResolvedValueOnce(null);
+    const gone = await call(env, path, { ...init, headers: { range: "bytes=2-5" } });
+    expect(gone.status).toBe(403);
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("refuses a copy the film doesn't have, and a film address for a photo", async () => {
     const env = filmEnv();
     const viewer = await clientLink(false, { gallery: "films" });
