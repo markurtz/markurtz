@@ -145,8 +145,8 @@ export const Check = ({
   readonly held: readonly Held[];
   /** Edits made on the site that wait for their pictures' folders. */
   readonly away: number;
-  /** The edits still waiting, once a write has taken some off. */
-  readonly onHeld: (left: readonly Held[]) => void;
+  /** Changes the edits waiting, from what they are now: a write takes off what it wrote. */
+  readonly onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void;
   readonly onSaid: (words: string) => void;
   readonly onDiscard: () => void;
   /** Opens Fill in on the blocked pictures, or on one of them. */
@@ -182,7 +182,7 @@ export const Check = ({
           onBack={() => setSaving(false)}
           onHeld={onHeld}
           onDone={(words) => {
-            onHeld([]);
+            // Save took off what it wrote: an edit that joined meanwhile still waits.
             onSaid(words);
             setSaving(false);
           }}

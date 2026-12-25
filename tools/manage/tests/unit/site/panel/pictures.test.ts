@@ -164,6 +164,8 @@ interface Tool {
   tickConflict: number;
   /** The edits held for Publish, as this machine keeps them. */
   disk: { held: unknown; carried: unknown; version?: string };
+  /** What the site answers a run of its own edits with. */
+  ran: unknown;
   /** What a read of the edits held waits for before it answers, with what it read at the start. */
   late: Promise<void> | null;
 }
@@ -192,6 +194,7 @@ beforeEach(() => {
     tickConflict: 0,
     disk: { held: [], carried: [] },
     late: null,
+    ran: {},
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -261,6 +264,7 @@ beforeEach(() => {
         id: "ce1",
         pictures: [{ entry: "2", name: "c.jpg", changes: [{ field: "alt", from: "", to: "Ice" }] }],
       });
+    if (path === "/cloud-edit/ce1/run") return Response.json(tool.ran);
     return Response.json({});
   });
 });
@@ -1054,6 +1058,72 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(within(alert).getByText("b.xmp: Can't write the sidecar")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Check" }));
     expect(await screen.findByText("1 edit to write into 1 file")).toBeTruthy();
+  });
+
+  test("an edit that joins while Save originals is open is not written, and still waits", async () => {
+    drawIn("fill");
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    toStage("Check");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    const write = await screen.findByRole("button", { name: "Write into 1 file" });
+    // Another window's edit joins the list after the write was looked at.
+    act(() => keep(ALBUM, (k) => ({ ...k, held: [...k.held, MINE] })));
+    fireEvent.click(write);
+    expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
+    expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg"]));
+  });
+
+  test("the site failing after the files were written brings no written edit back", async () => {
+    tool.waiting = [waiting("w1", "1", { alt: "Berg" })];
+    drawIn("fill");
+    await grid();
+    await screen.findByDisplayValue("Berg");
+    wordsOf("c.jpg", "Ice floe");
+    toStage("Check");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    tool.fail.add("POST /cloud-edit/ce1/run");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
+    );
+    expect(await screen.findByText("POST /cloud-edit/ce1/run refused")).toBeTruthy();
+    // The edit in the files came off the site's waiting list before the site was written.
+    expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
+    await waitFor(() => expect(kept()).toEqual(["Words of c.jpg"]));
+  });
+
+  test("web copies the site couldn't stamp are named, not reported as saved", async () => {
+    tool.ran = { failed: ["a/2-800.webp: it isn't on the host"] };
+    drawIn("fill");
+    await grid();
+    wordsOf("c.jpg", "Ice floe");
+    tool.changes = [];
+    toStage("Check");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Write on the site for 1" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "The site has the edits, but 1 web copy keeps the old facts until the next Publish:",
+    );
+    expect(within(alert).getByText("a/2-800.webp: it isn't on the host")).toBeTruthy();
+    await waitFor(() => expect(kept()).toEqual([]));
+  });
+
+  test("edits that change nothing say so, and can be cleared", async () => {
+    drawIn("fill");
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    tool.changes = [];
+    toStage("Check");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    expect(
+      await screen.findByText("These edits change nothing: the files already say the same."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Write/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear these edits" }));
+    expect(await screen.findByText("Edits that changed nothing cleared.")).toBeTruthy();
+    await waitFor(() => expect(kept()).toEqual([]));
   });
 
   test("edits that set a fact back and forth are named before the write", async () => {

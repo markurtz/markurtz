@@ -466,6 +466,11 @@ export const PICTURE_WORDS = {
   failedHead: (failed: number, written: number): string =>
     `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
+  siteFailedHead: (n: number): string =>
+    `The site has the edits, but ${n} web ${n === 1 ? "copy keeps" : "copies keep"} the old facts until the next Publish:`,
+  saveNothing: "These edits change nothing: the files already say the same.",
+  saveClear: "Clear these edits",
+  saveCleared: "Edits that changed nothing cleared.",
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
   saveOnSiteThen: (gallery: boolean): string =>

@@ -812,6 +812,20 @@ export const heldAfter = (
     return [{ ...h, edit: cloud.length ? { ...edit, files, cloud } : { ...edit, files } }];
   });
 
+/**
+ * The edits waiting once some of them were written: those written go, what is left of them
+ * (the files that failed) stays, and so does every edit that joined the list since they were
+ * looked at, from another window or from the site.
+ */
+export const heldWithout = (
+  now: readonly Held[],
+  written: readonly Held[],
+  left: readonly Held[],
+): Held[] => {
+  const gone = new Set(written.map(keyOf));
+  return [...left, ...now.filter((h) => !gone.has(keyOf(h)))];
+};
+
 /** A value in a Save edits preview, in words. */
 export const shownValue = (v: unknown): string =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)

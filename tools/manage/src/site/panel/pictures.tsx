@@ -790,7 +790,7 @@ export const PictureWorkspace = ({
               items={items}
               held={held}
               away={away}
-              onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
+              onHeld={(change) => keep(album, (k) => ({ ...k, held: change(k.held) }))}
               onSaid={(words) => {
                 say(words);
                 copies.again();
