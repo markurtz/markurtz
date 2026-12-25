@@ -20,12 +20,12 @@ import { allLinksIn, isDevSite, sitePath } from "./links.ts";
 import {
   galleryPageSchema,
   isFingerprint,
-  type Block,
   type GalleryPage,
   type ItemRef,
   type PageLayout,
   type Section,
-} from "./schema.ts";
+} from "./gallery-schema.ts";
+import type { Block } from "./schema.ts";
 
 export { unmatched };
 
