@@ -75,4 +75,24 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     });
     expect((await ask("/held/all")).json).toEqual({ [ALBUM]: 1 });
   });
+
+  test("an edit a sync couldn't read, or a page that is none, is refused and nothing is kept", async () => {
+    const put = (held: unknown[], album = ALBUM) =>
+      ask("/held", "PUT", { album, held, carried: [], over: "" });
+    for (const bad of [
+      { title: "No edit" },
+      { title: "Not an edit", edit: "words" },
+      { title: "No files", edit: { set: { alt: "Ice" } } },
+      { title: "An unknown fact", edit: { files: ["/f/a.jpg"], set: { colour: "blue" } } },
+      { title: "A fact that is no words", edit: { files: ["/f/a.jpg"], set: { alt: 3 } } },
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one request after another
+      expect((await put([bad])).status).toBe(400);
+    expect((await put([EDIT], "../outside")).status).toBe(400);
+    expect((await ask(`/held?album=${encodeURIComponent("../outside")}`)).status).toBe(400);
+    expect((await ask("/held/all")).json).toEqual({});
+    // What the page keeps beside the edit passes: an edit made on the site, waiting, has no files.
+    const waiting = { title: "Waiting", waiting: "w1", edit: { files: [], cloud: { alt: "Ice" } } };
+    expect((await put([EDIT, waiting])).status).toBe(200);
+  });
 });

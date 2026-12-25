@@ -306,6 +306,15 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     leave.abort();
     await reader.cancel();
     await Promise.all(more.map((r) => r.body?.cancel()));
+    // A page that left before its stream began holds no place either.
+    await Promise.all(
+      Array.from({ length: MOST_STREAMS + 2 }, async () => {
+        const left = await ask("/api/events", { signal: AbortSignal.abort() }).catch(
+          () => undefined,
+        );
+        await left?.body?.cancel().catch(() => undefined);
+      }),
+    );
     // Let go, they make room again.
     await vi.waitFor(async () => {
       const again = await ask("/api/events", { signal: AbortSignal.timeout(50) });

@@ -126,6 +126,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
 - a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
 - a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
+- a request that has already gone no longer leaves its job or its album read running, a request that ends late no longer stops a newer read of the same album, one listener that breaks keeps the news from no one else, and the news stream always gives its place back
+- held picture edits are checked when they are kept (an edit a sync couldn't read is refused), and one that is already bad in the file is passed over instead of stopping the album from opening
 
 ## [0.5.0] - 2026-12-25
 

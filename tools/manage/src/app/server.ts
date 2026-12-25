@@ -365,20 +365,23 @@ const apiOf = (ctx: AppContext) => {
         return c.json({ error: `${MOST_STREAMS} pages are hearing the news already` }, 429);
       streams.set(ctx.jobs, open + 1);
       return streamSSE(c, async (stream) => {
-        const send = (news: News): void => {
-          void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
+        const gone = Promise.withResolvers<void>();
+        stream.onAbort(() => gone.resolve());
+        // A line that can't be written means the page has gone: the stream ends.
+        const write = (event: string, data: string): void => {
+          stream.writeSSE({ event, data }).catch(() => gone.resolve());
         };
-        const stop = ctx.jobs.listen(send);
+        const stop = ctx.jobs.listen((news: News) => write(news.type, JSON.stringify(news)));
         // A line now and then keeps the stream open through quiet spells, and finds a page gone.
-        const beat = setInterval(() => {
-          void stream.writeSSE({ event: "beat", data: "" });
-        }, ctx.heartbeat ?? HEARTBEAT_MS);
-        await new Promise<void>((done) => {
-          stream.onAbort(() => done());
-        });
-        clearInterval(beat);
-        stop();
-        streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+        const beat = setInterval(() => write("beat", ""), ctx.heartbeat ?? HEARTBEAT_MS);
+        try {
+          // A page that left before this point is never waited for.
+          if (!stream.aborted) await gone.promise;
+        } finally {
+          clearInterval(beat);
+          stop();
+          streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+        }
       });
     });
 };

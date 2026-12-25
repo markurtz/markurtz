@@ -15,6 +15,16 @@
  * @module
  */
 
+/** The requests waiting on an album's read, through every read that took another's place. */
+interface Chain {
+  /** How many requests wait. */
+  waiting: number;
+  /** Set once the answer is given: a request that leaves after it stops nothing. */
+  settled: boolean;
+  /** Stops the read under way now. */
+  stop: AbortController;
+}
+
 /** A read under way, and who waits on it. */
 interface Running<T> {
   /** What it read from, each compared by identity. */
@@ -24,8 +34,8 @@ interface Running<T> {
   readonly answer: Promise<T>;
   /** Hands its waiters the answer of the read that took its place. */
   readonly pass: (next: Promise<T>) => void;
-  /** How many requests wait on it, and on the reads before it that it took the place of. */
-  waiting: number;
+  /** Who waits on it, and on the reads before it that it took the place of. */
+  readonly chain: Chain;
 }
 
 /** Starts a read; it stops when `signal` aborts. */
@@ -45,6 +55,8 @@ export const sharedReads = <T>() => {
     start: StartRead<T>,
     signal?: AbortSignal,
   ): Promise<T> => {
+    // A request that has already gone joins nothing and starts nothing.
+    if (signal?.aborted) return Promise.reject(signal.reason as Error);
     const was = running.get(album);
     const same =
       was !== undefined &&
@@ -66,7 +78,10 @@ export const sharedReads = <T>() => {
         (got) => passed || resolve(got),
         (error: unknown) => passed || reject(error),
       );
-      now = { inputs, stop, answer, pass, waiting: was?.waiting ?? 0 };
+      // The requests waiting on the read this one replaces wait on this one now.
+      const chain = was?.chain ?? { waiting: 0, settled: false, stop };
+      chain.stop = stop;
+      now = { inputs, stop, answer, pass, chain };
       running.set(album, now);
       const mine = now;
       const forget = (): void => {
@@ -78,17 +93,21 @@ export const sharedReads = <T>() => {
         was.stop.abort(new Error("read again"));
       }
     }
-    now.waiting += 1;
-    const current = (): Running<T> => running.get(album) ?? now;
-    signal?.addEventListener(
-      "abort",
-      () => {
-        const at = current();
-        at.waiting -= 1;
-        if (at.waiting <= 0) at.stop.abort(signal.reason);
-      },
-      { once: true },
-    );
+    const { chain } = now;
+    chain.waiting += 1;
+    // A request that leaves takes its place in the count with it, once, and only while the
+    // read it waits for is still under way: a request that ends later stops no newer read.
+    const leave = (): void => {
+      if (chain.settled) return;
+      chain.waiting -= 1;
+      if (chain.waiting <= 0) chain.stop.abort(signal?.reason);
+    };
+    const done = (): void => {
+      chain.settled = true;
+      signal?.removeEventListener("abort", leave);
+    };
+    signal?.addEventListener("abort", leave, { once: true });
+    now.answer.then(done, done);
     return now.answer;
   };
 };

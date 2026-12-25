@@ -31,7 +31,7 @@ import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { heldCounts, heldEditsOf, readHeld, writeHeld } from "./held.ts";
+import { heldCounts, heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -283,16 +283,19 @@ export const albumApiOf = (ctx: AppContext) => {
       )
       // How many edits each album holds, as the site's Changes counts them.
       .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
-      .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
-        c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
-      )
+      .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) => {
+        const { album } = c.req.valid("query");
+        itemOf(album);
+        return c.json(readHeld(ctx.localFile, album));
+      })
       .put(
         "/held",
         checked(
           "json",
           z.strictObject({
             album: z.string().min(1),
-            held: z.array(z.record(z.string(), z.unknown())).max(5000),
+            // Each edit as a sync will read it: one it couldn't read is refused here, not kept.
+            held: z.array(z.looseObject({ edit: heldEditSchema })).max(5000),
             carried: z.array(z.record(z.string(), z.unknown())).max(5000),
             // The version the edits were made over: another tab's write since is a 409.
             over: z.string(),
@@ -300,6 +303,7 @@ export const albumApiOf = (ctx: AppContext) => {
         ),
         (c) => {
           const { album, held, carried, over } = c.req.valid("json");
+          itemOf(album);
           const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
           return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
         },
