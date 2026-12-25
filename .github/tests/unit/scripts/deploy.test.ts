@@ -2,12 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The production site's build: the newest release's code with main's content, in its own worktree,
-// or main's while there is no release, in the checkout's own build folder, with either checkout in
-// the old layout (out/) or the new one (apps/web/dist/). What is live, from production's deploys;
+// placed in the checkout's own build folder. What is live, from production's deploys;
 // content that waits (held facts, or a build the released code can't make); the changed pages and
 // the check of what workers.yml deployed; the waiting issue.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
@@ -15,7 +14,7 @@ import {
   changedContent,
   changedPages,
   checkLive,
-  clientPage,
+  CLIENT_PAGE,
   contentChange,
   deployedShas,
   liveContent,
@@ -30,7 +29,6 @@ import {
   notice,
   overlayContent,
   sh,
-  siteBuild,
   tryContent,
   WAITING_TITLE,
   waitingBody,
@@ -38,44 +36,6 @@ import {
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
-
-/**
- * A fake command runner: records each call, answers git, and "builds" by writing index.html into
- * the folder's site build: out/, or apps/web/dist/ where apps/web/package.json exists. With
- * `newLayout`, the release's worktree is in the new layout. Every commit is on main.
- */
-const runner = (tags: string, { newLayout = false } = {}) => {
-  const calls: string[] = [];
-  const run = (
-    cmd: string,
-    args: string[],
-    { cwd }: { cwd: string; capture?: boolean },
-  ): string => {
-    calls.push(`${cwd.split("/").pop()}: ${cmd} ${args.join(" ")}`);
-    if (cmd === "git" && args[0] === "tag") return tags;
-    if (cmd === "git" && args[0] === "rev-parse") return "abc1234\n";
-    if (cmd === "git" && args[0] === "worktree") {
-      mkdirSync(args[3] as string, { recursive: true });
-      if (newLayout) mkdirSync(join(args[3] as string, "apps", "web"), { recursive: true });
-      if (newLayout) writeFileSync(join(args[3] as string, "apps", "web", "package.json"), "{}");
-    }
-    if (args.join(" ") === "run build --block web") {
-      const out = join(cwd, siteBuild(cwd));
-      mkdirSync(out, { recursive: true });
-      writeFileSync(join(out, "index.html"), cwd);
-    }
-    return "";
-  };
-  return { run, calls };
-};
-
-/** A checkout, and a scratch folder. */
-const workspace = () => {
-  const cwd = tempDir();
-  const tmp = tempDir();
-  withEnv({ GITHUB_STEP_SUMMARY: join(tmp, "summary.md"), GITHUB_OUTPUT: undefined });
-  return { cwd, tmp };
-};
 
 /** A rename that fails with this error code. */
 const failing = (code: string) => (): never => {
@@ -87,129 +47,6 @@ describe("newestRelease", { tags: ["sanity"] }, () => {
     expect(newestRelease("v2.0.0-rc.1\nv1.2.0\nv1.1.0\n")).toBe("v1.2.0");
     expect(newestRelease("v1.0.0-beta\n")).toBeUndefined();
     expect(newestRelease("")).toBeUndefined();
-  });
-});
-
-describe("buildRoot", { tags: ["sanity"] }, () => {
-  test("builds the newest release in its own worktree for the root", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    const { run, calls } = runner("v1.1.0-rc.1\nv1.0.0\n");
-    expect(buildRoot({ run, cwd, tmp })).toEqual({
-      root: "v1.0.0",
-      site: true,
-      content: "abc1234",
-      pages: [],
-    });
-    const here = cwd.split("/").pop();
-    expect(calls).toEqual([
-      `${here}: git tag --list v* --sort=-v:refname`,
-      `${here}: git rev-parse HEAD`,
-      `${here}: git merge-base --is-ancestor abc1234 refs/remotes/origin/main`,
-      `${here}: git worktree add --detach ${join(tmp, "release")} v1.0.0`,
-      "release: mise trust --yes",
-      "release: mise run setup --block repo --block web",
-      `${here}: git diff --name-only abc1234^ abc1234 -- apps/web/src/content`,
-      "release: mise run build --block web",
-    ]);
-    expect(readIn(cwd, "out/index.html")).toBe(join(tmp, "release"));
-    expect(readIn(tmp, "summary.md")).toBe("- root: v1.0.0's code, abc1234's content\n");
-  });
-
-  test("the release's own Worker config replaces main's", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    mkdirSync(join(cwd, "apps/web"), { recursive: true });
-    writeFileSync(join(cwd, "apps/web/package.json"), "{}");
-    writeFileSync(join(cwd, "apps/web/wrangler.jsonc"), "main's");
-    const { run } = runner("v1.0.0\n", { newLayout: true });
-    const withConfig: typeof run = (cmd, args, opts) => {
-      const out = run(cmd, args, opts);
-      if (args[0] === "worktree")
-        writeFileSync(join(args[3] as string, "apps/web/wrangler.jsonc"), "the release's");
-      return out;
-    };
-    buildRoot({ run: withConfig, cwd, tmp });
-    expect(readIn(cwd, "apps/web/wrangler.jsonc")).toBe("the release's");
-    expect(readIn(cwd, "apps/web/dist/index.html")).toBe(join(tmp, "release"));
-  });
-
-  test("with no release yet, the root is main's own build", () => {
-    const printed = captureConsole();
-    const { cwd, tmp } = workspace();
-    const { run, calls } = runner("");
-    expect(buildRoot({ run, cwd, tmp })).toEqual({
-      root: "main",
-      site: true,
-      content: "abc1234",
-      pages: [],
-    });
-    expect(calls.filter((c) => c.includes("mise"))).toEqual([
-      `${cwd.split("/").pop()}: mise run build --block web`,
-    ]);
-    expect(readIn(cwd, "out/index.html")).toBe(cwd);
-    expect(existsSync(join(tmp, "release"))).toBe(false);
-    expect(printed.log.join("\n")).toContain("No release yet");
-    expect(readIn(tmp, "summary.md")).toBe("- root: main (abc1234)\n");
-  });
-
-  test("a setup that fails stops the deploy, in either layout", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    const { run } = runner("v1.0.0\n");
-    const broken: typeof run = (cmd, args, opts) => {
-      if (args[1] === "setup") throw new Error("offline");
-      return run(cmd, args, opts);
-    };
-    expect(() => buildRoot({ run: broken, cwd, tmp })).toThrow("offline");
-  });
-
-  test("an old-layout release's failed build stops the deploy: it has no content of main's", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    const { run } = runner("v0.2.0\n");
-    const broken: typeof run = (cmd, args, opts) => {
-      if (args[1] === "build") throw new Error("build failed");
-      return run(cmd, args, opts);
-    };
-    expect(() => buildRoot({ run: broken, cwd, tmp })).toThrow("build failed");
-  });
-});
-
-describe("siteBuild", { tags: ["sanity"] }, () => {
-  test("out/ in the old layout, apps/web/dist/ once the site lives in apps/web/", () => {
-    expect(siteBuild(tempDir())).toBe("out");
-    expect(siteBuild(tempDir({ "apps/web/package.json": "{}" }))).toBe("apps/web/dist");
-  });
-});
-
-describe("buildRoot across layouts", { tags: ["sanity"] }, () => {
-  test("an old-layout release's out/ lands in a new-layout main's apps/web/dist/", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    mkdirSync(join(cwd, "apps", "web"), { recursive: true });
-    writeFileSync(join(cwd, "apps", "web", "package.json"), "{}");
-    const { run } = runner("v0.2.0\n");
-    expect(buildRoot({ run, cwd, tmp }).root).toBe("v0.2.0");
-    expect(readIn(cwd, "apps/web/dist/index.html")).toBe(join(tmp, "release"));
-  });
-
-  test("a new-layout release's apps/web/dist/ lands in an old-layout main's out/", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    const { run } = runner("v0.3.0\n", { newLayout: true });
-    expect(buildRoot({ run, cwd, tmp }).root).toBe("v0.3.0");
-    expect(readIn(cwd, "out/index.html")).toBe(join(tmp, "release"));
-  });
-
-  test("with no release, main's new-layout build is the root", () => {
-    captureConsole();
-    const { cwd, tmp } = workspace();
-    mkdirSync(join(cwd, "apps", "web"), { recursive: true });
-    writeFileSync(join(cwd, "apps", "web", "package.json"), "{}");
-    const { run } = runner("");
-    expect(buildRoot({ run, cwd, tmp }).root).toBe("main");
-    expect(readIn(cwd, "apps/web/dist/index.html")).toBe(cwd);
   });
 });
 
@@ -281,6 +118,88 @@ const brokenTools: typeof sh = (cmd, args, opts) => {
   return cmd === "mise" ? "" : sh(cmd, args, { ...opts, capture: opts.capture ?? false });
 };
 
+/** A runner that also records each command, with the last part of the folder it ran in. */
+const recording = (run: typeof sh) => {
+  const calls: string[] = [];
+  const recorded: typeof sh = (cmd, args, opts) => {
+    calls.push(`${opts.cwd.split("/").pop()}: ${cmd} ${args.join(" ")}`);
+    return run(cmd, args, opts);
+  };
+  return { run: recorded, calls };
+};
+
+describe("buildRoot", { tags: ["sanity"] }, () => {
+  test("builds the newest release in its own worktree, set up there, and says so", () => {
+    captureConsole();
+    const { cwd, tmp, run: real, release, head } = site();
+    withEnv({ GITHUB_STEP_SUMMARY: join(tmp, "summary.md") });
+    git(cwd, "tag", "v1.1.0-rc.1");
+    const { run, calls } = recording(real);
+    expect(buildRoot({ run, cwd, tmp, live: release }).root).toBe("v1.0.0");
+    expect(calls.filter((c) => /worktree|mise/.test(c))).toEqual([
+      `${cwd.split("/").pop()}: git worktree add --detach ${join(tmp, "release")} v1.0.0`,
+      "release: mise trust --yes",
+      "release: mise run setup --block repo --block web",
+      "release: mise run build --block web",
+    ]);
+    expect(readIn(tmp, "summary.md")).toBe(
+      `- root: v1.0.0's code, ${head.slice(0, 7)}'s content\n- changed page: /speaking/genai/\n`,
+    );
+  });
+
+  test("the release's own Worker config replaces main's", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run: real, release } = site();
+    writeIn(cwd, "apps/web/wrangler.jsonc", "main's");
+    const run: typeof sh = (cmd, args, opts) => {
+      const out = real(cmd, args, opts);
+      if (args[0] === "worktree") writeIn(args[3] as string, "apps/web/wrangler.jsonc", "v1's");
+      return out;
+    };
+    buildRoot({ run, cwd, tmp, live: release });
+    expect(readIn(cwd, "apps/web/wrangler.jsonc")).toBe("v1's");
+  });
+
+  test("a checkout with no release tag stops the deploy, saying how to fetch it", () => {
+    captureConsole();
+    const { cwd, tmp, run, built, release } = site();
+    git(cwd, "tag", "-d", "v1.0.0");
+    git(cwd, "tag", "v1.0.0-rc.1", release);
+    expect(() => buildRoot({ run, cwd, tmp, live: release })).toThrow(
+      "The checkout has no release tag: fetch it with its tags (fetch-depth: 0)",
+    );
+    expect(built).toEqual([]);
+  });
+
+  test("a setup that fails stops the deploy", () => {
+    captureConsole();
+    const { cwd, tmp, run, release } = site();
+    const broken: typeof sh = (cmd, args, opts) => {
+      if (args[1] === "setup") throw new Error("offline");
+      return run(cmd, args, opts);
+    };
+    expect(() => buildRoot({ run: broken, cwd, tmp, live: release })).toThrow("offline");
+  });
+
+  test("with nothing known to be live, a paused deploy and one off main stop", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built } = site();
+    expect(() => buildRoot({ run, cwd, tmp, paused: true })).toThrow(
+      "What is live can't be told, and content deploys are paused (CONTENT_DEPLOYS)",
+    );
+    writeIn(cwd, TALK, "title: Off main\n");
+    const off = commitAll(cwd, "content: off main");
+    expect(() => buildRoot({ run, cwd, tmp })).toThrow(
+      `What is live can't be told, and ${off.slice(0, 7)} is not on main: the run's own content may not go live`,
+    );
+    expect(built).toEqual([]);
+    // A pull request's try places nothing, so it may build its own content.
+    expect(buildRoot({ run, cwd, tmp, place: false }).site).toBe(true);
+  });
+});
+
 describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
   test("builds the release's code with the run's content, and lists the pages it changed", () => {
     captureConsole();
@@ -291,6 +210,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     expect(root).toEqual({
       root: "v1.0.0",
       site: true,
+      fresh: true,
       content: head,
       pages: [{ path: "/speaking/genai/", title: "Second" }],
     });
@@ -346,6 +266,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     expect(root).toEqual({
       root: "v1.0.0",
       site: false,
+      fresh: false,
       content: head,
       waiting: {
         reason: "held",
@@ -507,7 +428,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     commitAll(cwd, "content: x");
     expect(tryContent({ run, cwd, tmp: tempDir() })).toEqual({
       live: false,
-      why: "waits for a release: it doesn't build with v1.0.0's code",
+      why: "waits for a release, or the build itself is broken: it doesn't build with v1.0.0's code (the run's log has the error)",
     });
     writeIn(cwd, TALK, "title: [confirm the year]\n");
     commitAll(cwd, "content: y");
@@ -621,10 +542,20 @@ const fakeGithub = (answers: Record<string, unknown>) => {
   return { get, asked };
 };
 
+/** A GitHub that answers every request with one status, and counts the requests. */
+const answering = (status: number) => {
+  let count = 0;
+  const get = (async () => {
+    count++;
+    return new Response(null, { status });
+  }) as unknown as typeof fetch;
+  return { get, asked: () => count };
+};
+
 describe("deployedShas", { tags: ["sanity"] }, () => {
   test("gives the content the newest deploy with a live note put live, skipping the rest", async () => {
     const { get, asked } = fakeGithub({
-      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [
+      [`GET ${API}?environment=cloudflare-production&per_page=100`]: [
         { id: 4, sha: sha("d") },
         { id: 3, sha: sha("c") },
         { id: 2, sha: sha("b") },
@@ -640,29 +571,25 @@ describe("deployedShas", { tags: ["sanity"] }, () => {
     });
     expect(await deployedShas({ get, token: "t", repo: "o/r" })).toEqual([sha("1")]);
     expect(asked).toHaveLength(3);
-    expect(asked[0]).toBe(
-      `GET ${API}?environment=cloudflare-production&per_page=100&page=1 Bearer t`,
-    );
+    expect(asked[0]).toBe(`GET ${API}?environment=cloudflare-production&per_page=100 Bearer t`);
   });
 
-  test("gives none when no deploy has a note, reading at most MAX_DEPLOYS", async () => {
-    const page = Array.from({ length: 100 }, (_, i) => ({ id: i, sha: sha("e") }));
-    const answers: Record<string, unknown> = {};
-    for (let p = 1; p <= MAX_DEPLOYS / 100 + 1; p++)
-      answers[`GET ${API}?environment=cloudflare-production&per_page=100&page=${p}`] = page;
-    for (let i = 0; i < 100; i++)
+  test("gives none when no deploy has a note, reading the newest MAX_DEPLOYS in one page", async () => {
+    const list = `GET ${API}?environment=cloudflare-production&per_page=${MAX_DEPLOYS}`;
+    const answers: Record<string, unknown> = {
+      [list]: Array.from({ length: MAX_DEPLOYS }, (_, i) => ({ id: i, sha: sha("e") })),
+    };
+    for (let i = 0; i < MAX_DEPLOYS; i++)
       answers[`GET ${API}/${i}/statuses?per_page=100`] = [{ description: "Deployed" }];
     const { get, asked } = fakeGithub(answers);
     expect(await deployedShas({ get, token: "t", repo: "o/r" })).toEqual([]);
-    expect(asked.filter((a) => a.includes("&page="))).toHaveLength(MAX_DEPLOYS / 100);
-    const short = fakeGithub({
-      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [],
-    });
+    expect(asked.filter((a) => a.startsWith(list))).toHaveLength(1);
+    const short = fakeGithub({ [list]: [] });
     expect(await deployedShas({ get: short.get, token: "t", repo: "o/r" })).toEqual([]);
   });
 
   test("tries each read again, and throws when the history still can't be read", async () => {
-    const list = `GET ${API}?environment=cloudflare-production&per_page=100&page=1`;
+    const list = `GET ${API}?environment=cloudflare-production&per_page=100`;
     let fails = 2;
     const { get: answer } = fakeGithub({
       [list]: [{ id: 1, sha: sha("a") }],
@@ -673,16 +600,29 @@ describe("deployedShas", { tags: ["sanity"] }, () => {
     expect(await deployedShas({ get: flaky, token: "t", repo: "o/r", wait: 0 })).toEqual([
       sha("1"),
     ]);
+    const down = answering(502);
+    await expect(deployedShas({ get: down.get, token: "t", repo: "o/r", wait: 0 })).rejects.toThrow(
+      /Can't read production's deploys: .*answered 502/,
+    );
+    expect(down.asked()).toBe(5);
+  });
+
+  test("an answer that another try can't change is asked for once", async () => {
     const { get, asked } = fakeGithub({});
     await expect(deployedShas({ get, token: "t", repo: "o/r", wait: 0 })).rejects.toThrow(
       /Can't read production's deploys: .*answered 404/,
     );
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(1);
+    const denied = answering(401);
+    await expect(
+      deployedShas({ get: denied.get, token: "t", repo: "o/r", wait: 0 }),
+    ).rejects.toThrow(/answered 401/);
+    expect(denied.asked()).toBe(1);
   });
 
   test("reads past a note that `keep` refuses, to the one it keeps", async () => {
     const { get } = fakeGithub({
-      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [
+      [`GET ${API}?environment=cloudflare-production&per_page=100`]: [
         { id: 3, sha: sha("c") },
         { id: 2, sha: sha("b") },
         { id: 1, sha: sha("a") },
@@ -708,6 +648,16 @@ describe("deployedShas", { tags: ["sanity"] }, () => {
     expect(notedContent(`${liveNote(sha("a"))} more`)).toBeUndefined();
     expect(notedContent("Live content abc")).toBeUndefined();
     expect(notedContent(undefined)).toBeUndefined();
+  });
+
+  test("the Site manager reads the note in the form it is written", () => {
+    const read = ["tools/manage/src/catalog/upkeep.ts", "tools/manage/src/site/publish.ts"].map(
+      (file) => {
+        const form = /\/(\^Live content [^/]+\$)\//.exec(readFileSync(resolve(file), "utf8"))?.[1];
+        return form ? new RegExp(form).exec(liveNote(sha("a")))?.[1] : `${file} reads no note`;
+      },
+    );
+    expect(read).toEqual([sha("a"), sha("a")]);
   });
 });
 
@@ -912,43 +862,18 @@ const fakeFetch = (answers: Record<string, number[]>) => {
 };
 const ORIGIN = "https://dev.markurtz.com";
 
-/** A checkout in apps/web/ whose build has the client page under Studio. */
-const studioBuild = (): string => {
-  const cwd = tempDir();
-  mkdirSync(join(cwd, "apps", "web", "dist", "studio", "clients"), { recursive: true });
-  writeFileSync(join(cwd, "apps", "web", "package.json"), "{}");
-  writeFileSync(join(cwd, "apps", "web", "dist", "studio", "clients", "index.html"), "");
-  return cwd;
-};
-
 describe("checkLive", { tags: ["sanity"] }, () => {
   test("passes when the home page, the client page and the Worker's refusal answer", async () => {
     const { get, asked } = fakeFetch({
       [`GET ${ORIGIN}/`]: [200],
-      [`GET ${ORIGIN}/clients/`]: [200],
+      [`GET ${ORIGIN}${CLIENT_PAGE}`]: [200],
       [`POST ${ORIGIN}/clients/api/session`]: [403],
     });
-    expect(
-      await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0, cwd: tempDir() }),
-    ).toEqual([]);
+    expect(await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0 })).toEqual([]);
     expect(asked).toHaveLength(3);
   });
 
-  test("asks for the client page where the deployed build puts it", async () => {
-    const { get, asked } = fakeFetch({
-      [`GET ${ORIGIN}/studio/clients/`]: [200],
-      [`POST ${ORIGIN}/clients/api/session`]: [403],
-    });
-    expect(await checkLive(ORIGIN, { client: true }, { get, wait: 0, cwd: studioBuild() })).toEqual(
-      [],
-    );
-    expect(asked[0]).toBe(`GET ${ORIGIN}/studio/clients/`);
-    expect(clientPage(tempDir())).toBe("/clients/");
-  });
-
-  test("looks in the working folder by default", async () => {
-    inDir(studioBuild());
-    expect(clientPage(process.cwd())).toBe("/studio/clients/");
+  test("asks for the client page under Studio, where the site has it", async () => {
     const { get, asked } = fakeFetch({
       [`GET ${ORIGIN}/studio/clients/`]: [200],
       [`POST ${ORIGIN}/clients/api/session`]: [403],
@@ -959,20 +884,18 @@ describe("checkLive", { tags: ["sanity"] }, () => {
 
   test("tries again while a page is still on its way", async () => {
     const { get, asked } = fakeFetch({ [`GET ${ORIGIN}/`]: [503, 503, 200] });
-    expect(await checkLive(ORIGIN, { site: true }, { get, wait: 0, cwd: tempDir() })).toEqual([]);
+    expect(await checkLive(ORIGIN, { site: true }, { get, wait: 0 })).toEqual([]);
     expect(asked).toHaveLength(3);
   });
 
   test("names each part that doesn't answer as it should, after five tries", async () => {
     const { get, asked } = fakeFetch({
-      [`GET ${ORIGIN}/clients/`]: [404],
+      [`GET ${ORIGIN}${CLIENT_PAGE}`]: [404],
       [`POST ${ORIGIN}/clients/api/session`]: [200],
     });
-    expect(
-      await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0, cwd: tempDir() }),
-    ).toEqual([
+    expect(await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0 })).toEqual([
       `${ORIGIN}/ answered 0, not 200`,
-      `${ORIGIN}/clients/ answered 404, not 200`,
+      `${ORIGIN}${CLIENT_PAGE} answered 404, not 200`,
       "the client Worker answered a made-up link with 200, not 403",
     ]);
     expect(asked).toHaveLength(15);
@@ -998,21 +921,33 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       { path: "/c/", title: "C" },
       { path: "/d/", title: "D" },
     ];
-    expect(
-      await checkLive(ORIGIN, { site: true, pages }, { get, wait: 0, cwd: tempDir() }),
-    ).toEqual([
+    expect(await checkLive(ORIGIN, { site: true, pages }, { get, wait: 0 })).toEqual([
       `${ORIGIN}/b/ doesn't show its title, B`,
       `${ORIGIN}/c/ answered 404, not 200`,
       `${ORIGIN}/d/ answered 0, not 200`,
     ]);
     expect(asked.filter((u) => u.endsWith("/a/"))).toHaveLength(1);
     expect(asked.filter((u) => u.endsWith("/b/"))).toHaveLength(5);
-    expect(await checkLive(ORIGIN, { pages }, { get, wait: 0, cwd: tempDir() })).toEqual([]);
+    expect(await checkLive(ORIGIN, { pages }, { get, wait: 0 })).toEqual([]);
+  });
+
+  test("a changed page built with no title only has to answer", async () => {
+    const get = (async (url: string) =>
+      new Response("<title></title>", {
+        status: String(url).endsWith("/gone/") ? 404 : 200,
+      })) as typeof fetch;
+    const pages = [
+      { path: "/untitled/", title: "" },
+      { path: "/gone/", title: "" },
+    ];
+    expect(await checkLive(ORIGIN, { site: true, pages }, { get, wait: 0 })).toEqual([
+      `${ORIGIN}/gone/ answered 404, not 200`,
+    ]);
   });
 
   test("checks nothing when nothing was deployed", async () => {
     const { get, asked } = fakeFetch({});
-    expect(await checkLive(ORIGIN, {}, { get, wait: 0, cwd: tempDir() })).toEqual([]);
+    expect(await checkLive(ORIGIN, {}, { get, wait: 0 })).toEqual([]);
     expect(asked).toEqual([]);
   });
 
@@ -1022,7 +957,7 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       vi.useRealTimers();
     });
     const { get } = fakeFetch({ [`GET ${ORIGIN}/`]: [503, 200] });
-    const done = checkLive(ORIGIN, { site: true }, { get, cwd: tempDir() });
+    const done = checkLive(ORIGIN, { site: true }, { get });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await done).toEqual([]);
   });
@@ -1041,23 +976,21 @@ describe("sh", { tags: ["sanity"] }, () => {
 describe("buildRoot's defaults", { tags: ["sanity"] }, () => {
   test("builds in the working folder, with the release worktree under RUNNER_TEMP", () => {
     captureConsole();
-    const { cwd, tmp } = workspace();
+    const { cwd, tmp, run, built, release } = site();
     inDir(cwd);
-    withEnv({ RUNNER_TEMP: tmp });
-    const { run, calls } = runner("v1.0.0\n");
-    buildRoot({ run });
-    expect(calls).toContain("release: mise run build --block web");
-    expect(existsSync(join(realpathSync(cwd), "out", "index.html"))).toBe(true);
+    withEnv({ RUNNER_TEMP: tmp, GITHUB_STEP_SUMMARY: undefined });
+    buildRoot({ run, live: release });
+    expect(built).toEqual(["export const code = 1; Second"]);
+    expect(existsSync(join(tmp, "release", TALK))).toBe(true);
+    expect(existsSync(join(cwd, "apps/web/dist/index.html"))).toBe(true);
   });
 
   test("with no RUNNER_TEMP, the worktree goes in the system's temp folder, not the checkout", () => {
     captureConsole();
-    const { cwd } = workspace();
-    withEnv({ RUNNER_TEMP: "", TMPDIR: tempDir() });
-    const { run, calls } = runner("v1.0.0\n");
-    buildRoot({ run, cwd });
-    const worktree = calls.find((c) => c.includes("worktree")) ?? "";
-    expect(worktree).toContain(join(process.env["TMPDIR"] as string, "release"));
+    const { cwd, run, release } = site();
+    withEnv({ RUNNER_TEMP: "", TMPDIR: tempDir(), GITHUB_STEP_SUMMARY: undefined });
+    buildRoot({ run, cwd, live: release });
+    expect(existsSync(join(process.env["TMPDIR"] as string, "release", TALK))).toBe(true);
   });
 });
 
@@ -1096,12 +1029,17 @@ const unreadable = async (): Promise<string[]> => {
 describe("main", { tags: ["sanity"] }, () => {
   test("root builds the root and writes its outputs", async () => {
     captureConsole();
-    const { cwd, tmp } = workspace();
-    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt") });
-    expect(await main(["root"], { run: runner("").run, cwd, tmp, deploys: noDeploys })).toBe(0);
-    expect(existsSync(join(cwd, "out", "index.html"))).toBe(true);
+    const { cwd, tmp, run, head } = site();
+    withEnv({
+      GITHUB_OUTPUT: join(tmp, "out.txt"),
+      GITHUB_STEP_SUMMARY: undefined,
+      CONTENT_ONLY: "",
+      CONTENT_DEPLOYS: "",
+    });
+    expect(await main(["root"], { run, cwd, tmp, deploys: noDeploys })).toBe(0);
+    expect(existsSync(join(cwd, "apps/web/dist/index.html"))).toBe(true);
     expect(readIn(tmp, "out.txt")).toBe(
-      "site=true\nfresh=true\ncontent=abc1234\npages=[]\nwaiting=\n",
+      `site=true\nfresh=true\ncontent=${head}\npages=[{"path":"/speaking/genai/","title":"Second"}]\nwaiting=\n`,
     );
   });
 
@@ -1179,9 +1117,22 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(await main(["changed"], { cwd, deploys: async () => [] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\n");
     const untagged = tempRepo({ [TALK]: "title: A\n" });
-    commitAll(untagged, "content: a");
+    git(untagged, "update-ref", "refs/remotes/origin/main", commitAll(untagged, "content: a"));
     expect(await main(["changed"], { cwd: untagged, deploys: async () => [] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\ndeploy=false\n");
+  });
+
+  test("a checkout fetched without main stops root and changed, saying how to fetch it", async () => {
+    const printed = captureConsole();
+    const { cwd, tmp, run, built, release } = site();
+    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), GITHUB_STEP_SUMMARY: undefined });
+    git(cwd, "update-ref", "-d", "refs/remotes/origin/main");
+    expect(await main(["changed"], { cwd, deploys: async () => [release] })).toBe(1);
+    expect(await main(["root"], { run, cwd, tmp, deploys: async () => [release] })).toBe(1);
+    expect(() => buildRoot({ run, cwd, tmp, live: release })).toThrow("fetch-depth: 0");
+    expect(built).toEqual([]);
+    expect(existsSync(join(tmp, "out.txt"))).toBe(false);
+    expect(printed.error[0]).toMatch(/^::error::.*origin\/main.*fetch-depth: 0/);
   });
 
   test("changed writes no outputs outside a run", async () => {
@@ -1208,7 +1159,7 @@ describe("main", { tags: ["sanity"] }, () => {
     captureConsole();
     const { get, asked } = fakeFetch({ [`GET ${ORIGIN}/`]: [200], [`GET ${ORIGIN}/a/`]: [404] });
     withEnv({ PAGES: '[{"path":"/a/","title":"A"}]' });
-    expect(await main(["check", ORIGIN, "--site"], { get, wait: 0, cwd: tempDir() })).toBe(1);
+    expect(await main(["check", ORIGIN, "--site"], { get, wait: 0 })).toBe(1);
     expect(asked).toContain(`GET ${ORIGIN}/a/`);
     withEnv({ PAGES: undefined });
   });
@@ -1217,14 +1168,23 @@ describe("main", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     const { get } = fakeFetch({ [`GET ${ORIGIN}/`]: [200] });
     const argv = ["check", `${ORIGIN}/`, "--site=true", "--client=false"];
-    expect(await main(argv, { get, wait: 0, cwd: tempDir() })).toBe(0);
+    expect(await main(argv, { get, wait: 0 })).toBe(0);
     expect(printed.log.join("\n")).toContain("what was deployed answers");
+  });
+
+  test("check says so when nothing was deployed, instead of that it answers", async () => {
+    const printed = captureConsole();
+    const { get, asked } = fakeFetch({});
+    expect(await main(["check", ORIGIN, "--site=false"], { get, wait: 0 })).toBe(0);
+    expect(asked).toEqual([]);
+    expect(printed.log.join("\n")).toContain("nothing was deployed, so nothing to check");
+    expect(printed.log.join("\n")).not.toContain("answers");
   });
 
   test("check fails with an error line for each problem", async () => {
     const printed = captureConsole();
-    const { get } = fakeFetch({ [`GET ${ORIGIN}/clients/`]: [500] });
-    expect(await main(["check", ORIGIN, "--client"], { get, wait: 0, cwd: tempDir() })).toBe(1);
+    const { get } = fakeFetch({ [`GET ${ORIGIN}${CLIENT_PAGE}`]: [500] });
+    expect(await main(["check", ORIGIN, "--client"], { get, wait: 0 })).toBe(1);
     expect(printed.error[0]).toMatch(/^::error::.*clients\/ answered 500/);
   });
 

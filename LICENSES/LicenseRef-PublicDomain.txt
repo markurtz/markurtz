@@ -1,0 +1,13 @@
+Public domain.
+
+The files in this repository and on markurtz.com that are marked with the
+identifier LicenseRef-PublicDomain are in the public domain: their makers
+gave up their rights in them, so anyone may copy, change and share them for
+any purpose, without permission and without credit.
+
+They are the country and region outlines of the site's maps
+(apps/web/src/assets/map/), cut down from Natural Earth's map data
+(https://www.naturalearthdata.com/). Natural Earth's terms of use
+(https://www.naturalearthdata.com/about/terms-of-use/) place all of its
+raster and vector map data in the public domain. Mark Kurtz claims no rights
+in these files.

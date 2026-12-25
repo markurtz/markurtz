@@ -50,6 +50,9 @@ export const layoutProblem = (file: string): string | undefined => {
     return /\.[cm]?[jt]s$/.test(rest)
       ? "is code in tests/fixtures/, which holds only recorded data"
       : undefined;
+  // Playwright runs a project's browser tests; Vitest drives a tool's own app.
+  if (tier === "e2e" && owner.startsWith("tools/"))
+    return rest.endsWith(".test.ts") ? undefined : "is not a .test.ts file (Vitest)";
   if (tier === "e2e")
     return rest.endsWith(".spec.ts") ? undefined : "is not a .spec.ts file (Playwright)";
   // OpenTofu's own tests, which `tofu test` runs.
@@ -71,8 +74,9 @@ const withEnds = (base: string, exts: string[]): string[] => exts.map((ext) => `
  * The source files a unit test may mirror:
  *
  * - a project's `tests/unit/lib/html.test.ts` → its `src/lib/html.ts`, and its
- *   `tests/unit/mise/colors.test.ts` → its `.mise/lib/colors.ts` (infra's TypeScript tests sit in
- *   `tests/unit/ts/`, as OpenTofu's own tests copy the rest of that folder);
+ *   `tests/unit/mise/colors.test.ts` → its `.mise/lib/colors.ts` or its task `.mise/tasks/colors`
+ *   (infra's TypeScript tests sit in `tests/unit/ts/`, as OpenTofu's own tests copy the rest of
+ *   that folder);
  * - `.github/tests/unit/scripts/x.test.ts` → `.github/scripts/x.mjs`;
  * - `.mise/tests/unit/lib/x.test.ts` → `.mise/lib/x.ts` (or `x.sh`), and
  *   `.mise/tests/unit/repo/y.test.ts` → the task `.mise/tasks/repo/y`.
@@ -100,7 +104,9 @@ export const mirrorsOf = (file: string): string[] | undefined => {
   if (owner === "infra/" && path.startsWith("ts/"))
     return withEnds(`infra/.mise/lib/${path.slice("ts/".length)}`, SCRIPT);
   if (path.startsWith("mise/"))
-    return withEnds(`${owner}.mise/lib/${path.slice("mise/".length)}`, SCRIPT);
+    return ["lib", "tasks"].flatMap((folder) =>
+      withEnds(`${owner}.mise/${folder}/${path.slice("mise/".length)}`, SCRIPT),
+    );
   return withEnds(`${owner}src/${path}`, CODE);
 };
 
@@ -111,12 +117,13 @@ export const HEADER_LINE = "// SPDX-License-Identifier: Apache-2.0\n";
 
 /**
  * Content written by hand instead of by a builder in apps/web/tests/helpers/builders.ts: an object
- * literal that opens with an entry's id and data, or a record's slug and title. A literal passed
- * straight to a call, such as a builder's overrides, opens after `(` and doesn't count.
+ * literal that opens with an entry's id and data, or a record's slug and title, on one line or
+ * several. A literal passed straight to a call, such as a builder's overrides, opens after `(`
+ * (on the same line or the next) and doesn't count.
  */
 const HAND_BUILT = [
-  /(?:^|[^(\s])\s*\{\s*\n\s*id: "[^"]+",\s*\n\s*data: \{/m,
-  /(?:^|[^(\s])\s*\{\s*\n\s*slug: "[^"]+",\s*\n\s*title: "/m,
+  /(?<!\(\s*)\{\s*id: "[^"]+",\s*data: \{/,
+  /(?<!\(\s*)\{\s*slug: "[^"]+",\s*title: "/,
 ];
 
 /** The problem with a test file's text, or nothing. */

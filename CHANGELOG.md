@@ -48,6 +48,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager says "an album's", not "a album's", when a name is another kind's page path
 - DEVELOPING.md describes the Site manager as it is (ticked pictures, Show on the site, Settings then Faces, a record's last ten runs, a link's sharing rights), lists the environment variables it left out, and no longer carries the 0.1.0 launch checklist or the move from GitHub Pages; `infra/README.md` says how to make a meant change, handle drift, update the provider and rebuild a lost state
 - the Colophon names its heading face Inter, as it names the other two; NOTICE and the rights notice use US spelling
+- the repo's rule tests read every project's files: the test layout, the import rule and the client script check matched no file under `apps/`, `packages/` or `tools/`, and a tracked file deleted but not yet staged no longer crashes them
+- the dry-run rule sees a workflow step that writes through a function of `.github/scripts/`, and `deploy.mjs note`
+- formatting or linting a folder by path (`mise run //:node:format apps/web/src/`) leaves the vendored art scripts alone, and `--changed` holds when paths are given
+- the nightly check of dev's client portal makes its link in a job that keeps no sudo and no cache, and opens it, sealed, in the job that runs the browsers, which holds neither the deploy token nor the signing secret. **Set `DEV_LINK_KEY` in the `cloudflare-dev` and `dev-check` environments** ([.github/SECRETS.md](.github/SECRETS.md))
+- the Playwright browsers have a cache key of their own, by the set a job installs, so a browser job no longer downloads them on every run after a lockfile change and other jobs no longer unpack them
+- the map's country and region outlines are recorded as Natural Earth's public domain data, not as the project's Apache-2.0 work, and `NOTICE` names Natural Earth and no longer cites the MIT License, which covers nothing it lists
+- a production deploy stops when its checkout has no release tag or no `origin/main`, and when it is paused or off `main` with nothing known to be live, instead of building `main`'s own content as the site
+- the deploy script no longer supports a release in the site's first layout (`out/`): every release it can build has the site in `apps/web/`
+- a deploy read or note that GitHub refuses (400, 401, 404, 422) fails at once instead of after five tries, a changed page with no title is only asked to answer, and the check after a deploy says when nothing was deployed
 
 ## [0.5.0] - 2026-12-25
 

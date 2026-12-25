@@ -17,7 +17,7 @@ import {
   RUNNER,
   UNNEEDED,
 } from "../../scripts/egress.mjs";
-import { readAction, where, workflows, type Step } from "../helpers/workflows";
+import { readAction, where, workflows, type Data, type Job, type Step } from "../helpers/workflows";
 
 const SETUP = ".github/actions/setup/action.yml";
 const BULLFROG = "bullfrogsec/bullfrog@";
@@ -133,6 +133,71 @@ describe("every job's firewall", { tags: ["smoke"] }, () => {
     expect(e2e?.with["enable-sudo"]).toBe(
       "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}",
     );
+  });
+});
+
+/** A job's environment by name, or nothing. */
+const environmentOf = (job: Job): string | undefined => {
+  const environment = job.data["environment"];
+  if (typeof environment === "string") return environment;
+  const name = (environment as Data | undefined)?.["name"];
+  return typeof name === "string" ? name : undefined;
+};
+
+/** The secrets a job reads, by name. */
+const secretsOf = (job: Job | undefined): string[] =>
+  [...JSON.stringify(job?.data ?? {}).matchAll(/secrets\.([A-Z0-9_]+)/g)].map(
+    (m) => m[1] as string,
+  );
+
+describe("a job in an environment", { tags: ["smoke"] }, () => {
+  /**
+   * Environments whose job may keep sudo and read the cache, each with why. Every other one holds
+   * a deploy, plan, apply or signing secret, which sudo could read from the runner's memory and a
+   * poisoned cache could send away.
+   */
+  const LOW_VALUE: Readonly<Record<string, string>> = {
+    "dev-check": "only the key to a sealed link that stops working in two hours",
+  };
+  const held = workflows().flatMap((w) =>
+    w.jobs
+      .filter((job) => environmentOf(job) !== undefined && job.steps.length > 0)
+      .map((job) => ({ w, job, environment: environmentOf(job) as string })),
+  );
+
+  test("keeps no sudo, and neither restores nor saves a cache", () => {
+    expect(held.length).toBeGreaterThan(5);
+    const problems = held
+      .filter(({ environment }) => !(environment in LOW_VALUE))
+      .flatMap(({ w, job }) => {
+        const setup = job.steps.find((s) => s.uses === SETUP_USES);
+        const mode = job.data["cache-mode"] ?? w.data["cache-mode"];
+        return [
+          ...(mode === "none" ? [] : ["has no cache-mode: none"]),
+          ...(setup && setup.with["cache"] !== "none" ? ["sets up with a cache"] : []),
+          ...(setup?.with["enable-sudo"] === undefined ? [] : ["asks to keep sudo"]),
+        ].map((problem) => `${where(job)} ${problem}`);
+      });
+    expect(problems).toEqual([]);
+  });
+
+  test("an environment that may keep sudo is named in a job, and holds one low-value secret", () => {
+    expect(
+      Object.keys(LOW_VALUE).filter((name) => !held.some((h) => h.environment === name)),
+    ).toEqual([]);
+    const rows = readFileSync(".github/SECRETS.md", "utf8")
+      .split("\n")
+      .filter((row) => /^\| `[A-Z0-9_]+` \| secret \|/.test(row) && row.includes("`dev-check`"));
+    expect(rows.map((row) => /^\| `([A-Z0-9_]+)`/.exec(row)?.[1])).toEqual(["DEV_LINK_KEY"]);
+  });
+
+  test("the nightly link is made where the dev secrets are, and opened where the browsers run", () => {
+    const jobs = workflows().find((w) => w.file.endsWith("/periodic.yml"))?.jobs ?? [];
+    const link = jobs.find((job) => job.id === "dev-link");
+    const check = jobs.find((job) => job.id === "dev-check");
+    expect(secretsOf(link).toSorted()).toEqual(["CLIENT_SIGNING_SECRET_DEV", "DEV_LINK_KEY"]);
+    expect(secretsOf(check)).toEqual(["DEV_LINK_KEY"]);
+    expect(check?.needs).toEqual(["dev-link"]);
   });
 });
 

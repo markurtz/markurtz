@@ -242,6 +242,8 @@ jobs:
           egress: ${{ env.EGRESS }}
           # The site's browser-mode unit tests install Chromium's system packages.
           enable-sudo: ${{ matrix.block == 'web' }}
+          # Their Chromium comes from the browser cache; no other block's unit tests run a browser.
+          browsers: ${{ matrix.block == 'web' && 'chromium' || '' }}
       # Unit and integration tests at the caller's level; coverage on pull
       # requests and main (sanity and regression).
       - run: |
@@ -372,6 +374,9 @@ jobs:
           # The site's, the joined tests' and the Site manager's e2e install their browsers' system
           # packages; no other block's e2e installs a browser, so none other keeps sudo.
           enable-sudo: ${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}
+          # The browser cache by the set a level installs: the site's and the joined tests' add
+          # Firefox and WebKit from nightly on; the Site manager's run in Chromium at every level.
+          browsers: ${{ (matrix.block == 'web' || matrix.block == 'tests') && ((needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly') && 'all' || 'chromium') || matrix.block == 'manage' && 'chromium' || '' }}
           # infra's live checks ask dev.markurtz.com for its answer too.
           allow: ${{ matrix.block == 'infra' && 'dev.markurtz.com' || '' }}
       # What the build stage made, back in its dist/ and tested as is: no rebuild. The site's

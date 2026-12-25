@@ -3,10 +3,14 @@
 
 // The mise tasks run as a person runs them, in a temp copy of the repo with one commit: the list
 // of tasks is the agreed one, a verb reaches its projects with its flags and paths, --changed takes
-// only the files that differ, and a project's failure fails the verb.
+// only the files that differ, and a project's failure fails the verb. The tests share one copy
+// and remove what they add; only the --changed test, which commits, has a copy of its own.
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import { describe, expect, test } from "vitest";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
 import { readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
 
 /** The nine verbs, at the root. */
@@ -41,8 +45,8 @@ const MESSY = "export   const a = {b:1}\n";
 const TIDY = "export const a = { b: 1 };\n";
 
 /** A copy of the repo with everything committed, and mise run in it. */
-const taskRepo = () => {
-  const dir = repoCopy();
+const taskRepo = (into?: string) => {
+  const dir = repoCopy(undefined, into);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
   const mise = (...args: string[]) => {
@@ -63,8 +67,20 @@ const taskRepo = () => {
 };
 
 describe("the mise tasks", { tags: ["sanity"] }, () => {
+  let shared = undefined as unknown as ReturnType<typeof taskRepo>;
+  beforeAll(() => {
+    shared = taskRepo(realpathSync(mkdtempSync(join(tmpdir(), "markurtz-test-"))));
+  });
+  afterAll(() => rmSync(shared.dir, { recursive: true, force: true }));
+
+  /** Writes a file into the shared copy for one test. */
+  const add = (path: string, text: string): void => {
+    writeIn(shared.dir, path, text);
+    onTestFinished(() => rmSync(join(shared.dir, path), { force: true }));
+  };
+
   test("are the agreed list, no more and no less", () => {
-    const { mise } = taskRepo();
+    const { mise } = shared;
     const listed = mise("tasks", "ls", "--all", "--hidden", "--no-header")
       .out.split("\n")
       .map((line) => line.split(/\s/)[0] as string)
@@ -95,21 +111,21 @@ describe("the mise tasks", { tags: ["sanity"] }, () => {
   });
 
   test("lint fails on a broken file, and passes once it is fixed", () => {
-    const { dir, mise } = taskRepo();
+    const { mise } = shared;
     const broken = "export const f = (): number => {\n  debugger;\n  return 1;\n};\n";
-    writeIn(dir, "packages/tokens/src/broken.ts", broken);
+    add("packages/tokens/src/broken.ts", broken);
     const lint = () => mise("run", "lint", "--block", "tokens", "packages/tokens/src/broken.ts");
     const bad = lint();
     expect(bad).toMatchObject({ status: 1 });
     expect(bad.text).toContain("no-debugger");
-    writeIn(dir, "packages/tokens/src/broken.ts", broken.replace("  debugger;\n", ""));
+    add("packages/tokens/src/broken.ts", broken.replace("  debugger;\n", ""));
     const good = lint();
     expect(good).toMatchObject({ status: 0 });
   });
 
   test("one project's failure fails the verb, and the next project still runs", () => {
-    const { dir, mise } = taskRepo();
-    writeIn(dir, "packages/tokens/src/messy.ts", MESSY);
+    const { mise } = shared;
+    add("packages/tokens/src/messy.ts", MESSY);
     const run = mise(
       "run",
       "format",
