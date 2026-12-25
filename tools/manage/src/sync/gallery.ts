@@ -451,9 +451,15 @@ export const pinsOf = async (
  */
 export const plainProblem = (line: string, titles: ReadonlyMap<string, string>): string => {
   const named = /^(section|block) "([^"]+)": (.*)$/u.exec(line);
-  if (!named) return line;
-  const [, what, id = "", rest = ""] = named;
-  const who = what === "section" ? `Section “${titles.get(id) ?? id}”` : `The words “${id}”`;
+  const cover = /^top\.covers: (.*)$/u.exec(line);
+  if (!named && !cover) return line;
+  const [, what, id = "", said = ""] = named ?? [];
+  const rest = cover?.[1] ?? said;
+  const who = cover
+    ? "The cover"
+    : what === "section"
+      ? `Section “${titles.get(id) ?? id}”`
+      : `The words “${id}”`;
   const tag = /^no picture or film has the (\w+) tag "(.*)"$/u.exec(rest);
   if (tag)
     return `${who}: no photo has the ${tag[1]} tag “${tag[2]}” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.`;
@@ -462,7 +468,10 @@ export const plainProblem = (line: string, titles: ReadonlyMap<string, string>):
   const camera = /^no picture or film was taken with "(.*)"$/u.exec(rest);
   if (camera)
     return `${who}: a client gallery's photos name no camera, so “${camera[1]}” matches none. Take it out of gallery.yaml.`;
-  const missing = /^media\.yaml has no items? (.*)$/u.exec(rest);
+  // A gallery has no media.yaml: its photos are the gallery's own.
+  const missing = /^(?:media\.yaml|the gallery|gallery) has no (?:items?|photos?) (.*)$/u.exec(
+    rest,
+  );
   if (missing) return `${who}: the gallery has no photo ${missing[1]}.`;
   return `${who}: ${rest}`;
 };

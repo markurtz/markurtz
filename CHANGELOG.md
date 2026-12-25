@@ -123,6 +123,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a picture with a damaged colour profile sends (its profile just has no name), and one with a grey profile is no longer treated as wide colour; a film whose container states no length gets its poster and a record that passes its check; an exposure value that rounds to zero is left out of the record, and a country code that isn't two letters is left out of it too (typed in a cloud edit, it is refused with words that say so)
 - a second export of one name beside the first (`a.png` beside `a.jpg`) is listed among the files that stay, with the file that goes up
 - removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
+- a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
+- a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
 
 
 ## [0.5.0] - 2026-12-25

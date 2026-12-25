@@ -49,6 +49,7 @@ import {
   sendGallery,
   sentFile,
 } from "../../../src/sync/gallery.ts";
+import { readGalleryPage } from "@markurtz/content/checks";
 import { localDay } from "../../../src/shared/words.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
@@ -1972,6 +1973,37 @@ describe("a page problem, in a client gallery's words", { tags: ["smoke"] }, () 
     expect(plainProblem('block "hi": a client gallery links nowhere', titles)).toBe(
       "The words “hi”: a client gallery links nowhere",
     );
-    expect(plainProblem("top.covers: odd", titles)).toBe("top.covers: odd");
+    expect(plainProblem("top.covers: odd", titles)).toBe("The cover: odd");
+    expect(plainProblem("top.covers: media.yaml has no item p9", titles)).toBe(
+      "The cover: the gallery has no photo p9.",
+    );
+    expect(plainProblem("flow: odd", titles)).toBe("flow: odd");
+  });
+
+  test("every problem the page check words today is said in the gallery's words", () => {
+    const { issues = [] } = readGalleryPage({
+      photos: [],
+      page: {
+        top: { covers: ["p9"] },
+        sections: [
+          {
+            id: "hill",
+            title: "On the hill",
+            rule: { items: ["p8"], places: ["Lyon"], camera: ["R8"], what: ["cake"] },
+          },
+        ],
+        blocks: [{ id: "then", type: "note", text: "Then", at: { after: "p7" } }],
+      },
+    } as never);
+    const said = issues.map((line) => plainProblem(line, new Map([["hill", "On the hill"]])));
+    // A change of the check's wording shows here: none is passed on as the check words it.
+    expect(said).toEqual([
+      "The cover: the gallery has no photo p9.",
+      "Section “On the hill”: the gallery has no photo p8.",
+      "Section “On the hill”: no photo has the what tag “cake” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.",
+      "Section “On the hill”: no photo was taken in Lyon yet.",
+      "Section “On the hill”: a client gallery's photos name no camera, so “R8” matches none. Take it out of gallery.yaml.",
+      "The words “then”: the gallery has no photo p7.",
+    ]);
   });
 });
