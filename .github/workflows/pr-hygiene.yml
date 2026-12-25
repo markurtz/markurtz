@@ -12,7 +12,6 @@ name: PR Hygiene
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
-  merge_group:
   workflow_dispatch:
     inputs:
       pr:
@@ -31,8 +30,6 @@ concurrency:
 jobs:
   pr-hygiene:
     name: Title and template
-    # Skipped (which counts as passing) in a merge queue: checked on the PR.
-    if: github.event_name != 'merge_group'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

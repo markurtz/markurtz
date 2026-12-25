@@ -11,8 +11,8 @@
  * @module
  */
 
-import { appendFileSync } from "node:fs";
 import { CONTENT_PATHS, CONTENT_TYPE, contentOnly } from "./content.mjs";
+import { addSummary } from "./summary.mjs";
 
 const VERSION = String.raw`v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 /** The titles of the pull requests the release workflow opens. */
@@ -154,11 +154,7 @@ export const check = async ({ github, context, core }, number) => {
     const msg =
       "Production source files changed without accompanying test updates; verify coverage on changed lines.";
     core.notice(msg);
-    if (process.env.GITHUB_STEP_SUMMARY)
-      appendFileSync(
-        process.env.GITHUB_STEP_SUMMARY,
-        `### PR test coverage reminder\n\n- ${msg}\n`,
-      );
+    addSummary(["### PR test coverage reminder", "", `- ${msg}`]);
   }
   if (errors.length) core.setFailed(`PR template hygiene check failed:\n- ${errors.join("\n- ")}`);
 };

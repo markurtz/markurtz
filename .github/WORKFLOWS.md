@@ -21,9 +21,9 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit to dev, and to production too when its content changed; an infra plan applied when it has anything to apply |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
-| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
+| `pr-hygiene.yml` | Pull request; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
 | `pr-report.yml` | After `PR` | Labels the PR by path and keeps one report comment current, saying whether a change to content goes live on merge |
-| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
+| `pr.yml` | Pull request; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
 | `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers (the client Worker only with the site), notes on production's deployment the content it put live, then checks its live pages; keeps production's "Content waiting on a release" issue |

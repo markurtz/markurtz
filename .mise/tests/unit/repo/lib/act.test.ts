@@ -169,8 +169,8 @@ describe("readFixture and eventsOf", { tags: ["sanity"] }, () => {
       touch: ["a"],
       blocks: BLOCKS,
     });
-    expect(readFixture("merge_group.json", "{}")).toMatchObject({
-      event: "merge_group",
+    expect(readFixture("push.json", "{}")).toMatchObject({
+      event: "push",
       touch: [],
     });
   });
