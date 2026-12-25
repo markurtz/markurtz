@@ -41,12 +41,20 @@ describe("About panel", { tags: ["sanity"] }, () => {
   test("a click beside the panel closes it; one inside does not, even on its empty space", () => {
     // The panel down the right side of a 1280 by 800 window.
     dlg.getBoundingClientRect = () => new DOMRect(900, 0, 380, 800);
-    const at = (clientX: number, clientY: number) =>
-      dlg.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
+    const on = (type: string, clientX: number, clientY: number) =>
+      dlg.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY }));
+    const at = (x: number, y: number) => {
+      on("pointerdown", x, y);
+      on("click", x, y);
+    };
     open.click();
     (dlg.querySelector(".about-cap") as HTMLElement).click();
     expect(dlg.open).toBe(true);
     at(1000, 700);
+    expect(dlg.open).toBe(true);
+    // Words selected in the panel, with the pointer let go beside it: the panel stays.
+    on("pointerdown", 1000, 700);
+    on("click", 400, 300);
     expect(dlg.open).toBe(true);
     at(400, 300);
     expect(dlg.open).toBe(false);
@@ -64,7 +72,8 @@ describe("About panel", { tags: ["sanity"] }, () => {
       const own = body.querySelector("dialog") as HTMLDialogElement;
       own.getBoundingClientRect = () => new DOMRect(900, 0, 380, 800);
       (body.querySelector("[data-about-open]") as HTMLButtonElement).click();
-      own.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 400, clientY: 300 }));
+      for (const type of ["pointerdown", "click"])
+        own.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 400, clientY: 300 }));
       expect(own.open).toBe(true);
     } finally {
       delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;

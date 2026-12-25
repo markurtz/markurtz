@@ -173,7 +173,7 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
     expect(q("[data-intro]").hidden).toBe(true);
   });
 
-  test("several covers cross-fade in turn, and the welcome note shows under the top", async () => {
+  test("several covers take turns over the first once, then stop, and the welcome note shows under the top", async () => {
     motion(false);
     const timers: (() => void)[] = [];
     vi.spyOn(globalThis, "setInterval").mockImplementation(((fn: () => void) => {
@@ -191,11 +191,19 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
     ]);
     // The first cover is the picture the saved galleries show.
     expect(loadSaved()[0]?.cover).toBe("p3");
+    // The first stays on underneath; the next shows over it for its turn, then leaves it showing.
     expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([true, false]);
     timers.at(-1)?.();
-    expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([false, true]);
+    expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([true, true]);
+    // It waits while the gallery is put away for Links you've made.
+    q("[data-view='gallery']").hidden = true;
+    timers.at(-1)?.();
+    expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([true, true]);
+    q("[data-view='gallery']").hidden = false;
+    const cleared = vi.spyOn(globalThis, "clearInterval");
     timers.at(-1)?.();
     expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([true, false]);
+    expect(cleared).toHaveBeenCalled();
     expect(q("[data-intro]").hidden).toBe(false);
     expect([...q("[data-intro-words]").querySelectorAll("p")].map((x) => x.textContent)).toEqual([
       "Hi both!",
@@ -449,6 +457,39 @@ describe("places", { tags: ["sanity"] }, () => {
     expect(q("[data-cg-tabs]").hidden).toBe(true);
     expect(q("#timeline").hidden).toBe(false);
     expect(q("[data-map-panel]").hidden).toBe(true);
+  });
+
+  test("a gallery with no map puts the tabs back on Timeline, so they agree when one with a map opens next", async () => {
+    await openPortal(fakeWorker(), { hash: "" });
+    initDetailTabs();
+    // The Map tab was the one picked for the gallery before.
+    q("#map-tab").setAttribute("aria-selected", "true");
+    q("#timeline-tab").setAttribute("aria-selected", "false");
+    q("#timeline-tab").tabIndex = -1;
+    location.hash = "#client.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(q("[data-cg-tabs]").hidden).toBe(true);
+    expect(q("#timeline-tab").getAttribute("aria-selected")).toBe("true");
+    expect(q("#timeline-tab").tabIndex).toBe(0);
+    expect(q("#map-tab").getAttribute("aria-selected")).toBe("false");
+    expect(q("#map-tab").tabIndex).toBe(-1);
+  });
+
+  test("a page loaded with the map showing has no Sort, as after a switch to the map", async () => {
+    const worker = fakeWorker({
+      gallery: withPage(undefined, { places: PLACES }),
+      countries: COUNTRIES,
+    });
+    await openPortal(worker, { hash: "" });
+    // The address named the map, so the page's tabs showed it before the gallery came.
+    q("#timeline").hidden = true;
+    q("[data-map-panel]").hidden = false;
+    await flush();
+    location.hash = "#client.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(q("[data-tb-sort-box]").hidden).toBe(true);
   });
 
   test("a gallery with a pinned town shows the tabs", async () => {

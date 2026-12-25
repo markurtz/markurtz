@@ -274,7 +274,8 @@
 }
 .search-box input:focus,
 .select select:focus {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--color-mark);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent);
 }
@@ -409,7 +410,7 @@
   font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
   font-weight: 700;
   letter-spacing: -0.03em;
-  color: color-mix(in srgb, var(--color-ink) 50%, var(--color-bg));
+  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-bg));
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 900px) {
@@ -642,7 +643,7 @@
   text-decoration-color: var(--color-mark);
 }
 .tl-links a.is-off {
-  opacity: 0.35;
+  opacity: 0.65;
 }
 .ptl > .tl-row {
   margin-bottom: 8px;

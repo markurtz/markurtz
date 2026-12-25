@@ -47,8 +47,13 @@ export const downloadAll = async (
   await from(0);
 };
 
+/** Ends the last page's listener on the document, so a page brought in doesn't add a second. */
+let outside: AbortController | undefined;
+
 /** Wires every Download button on the page. */
 export const initDownloads = (root: ParentNode = document): void => {
+  outside?.abort();
+  outside = new AbortController();
   const all = $$<HTMLDetailsElement>("details[data-download]", root);
   for (const box of all) {
     const summary = $<HTMLElement>("summary", box);
@@ -73,7 +78,11 @@ export const initDownloads = (root: ParentNode = document): void => {
     }
   }
   if (all.length === 0) return;
-  document.addEventListener("click", (e) => {
-    for (const box of all) if (box.open && !box.contains(e.target as Node)) box.open = false;
-  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      for (const box of all) if (box.open && !box.contains(e.target as Node)) box.open = false;
+    },
+    { signal: outside.signal },
+  );
 };

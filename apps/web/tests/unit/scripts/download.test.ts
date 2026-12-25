@@ -46,6 +46,19 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     expect(box.open).toBe(false);
   });
 
+  test("a page brought in ends the last page's watch for clicks elsewhere", async () => {
+    const heard = vi.spyOn(document, "addEventListener");
+    await wired();
+    const first = (heard.mock.calls.at(-1)?.[2] as AddEventListenerOptions | undefined)?.signal;
+    expect(first?.aborted).toBe(false);
+    const box = await wired();
+    expect(first?.aborted).toBe(true);
+    heard.mockRestore();
+    box.open = true;
+    document.body.click();
+    expect(box.open).toBe(false);
+  });
+
   test("Download all shows once wired, closes the list, says how many and downloads each", async () => {
     const box = await wired();
     const all = box.querySelector("[data-dl-all]") as HTMLButtonElement;

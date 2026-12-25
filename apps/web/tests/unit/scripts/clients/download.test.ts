@@ -115,6 +115,30 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     expect(shown).toEqual([]);
   });
 
+  test("closed without a pick, the keyboard goes back to the button that opened it", async () => {
+    await openPortal(fakeWorker());
+    const button = q('[data-photo-dl][data-photo="p1"]');
+    button.click();
+    const menu = q("[data-dl-menu]");
+    // The close leaves the keyboard nowhere: on the page's body.
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    // Escape, or a press elsewhere, closes the popover; the browser says so with a toggle event.
+    menu.dispatchEvent(Object.assign(new Event("toggle"), { newState: "closed" }));
+    expect(document.activeElement).toBe(button);
+  });
+
+  test("a close that put the keyboard somewhere else on the page leaves it there", async () => {
+    await openPortal(fakeWorker());
+    q('[data-photo-dl][data-photo="p1"]').click();
+    const other = q('[data-photo-dl][data-photo="p2"]');
+    other.focus();
+    const menu = q("[data-dl-menu]");
+    menu.dispatchEvent(Object.assign(new Event("toggle"), { newState: "open" }));
+    menu.dispatchEvent(Object.assign(new Event("toggle"), { newState: "closed" }));
+    expect(document.activeElement).toBe(other);
+  });
+
   test("a press on the menu outside its choices keeps it open", async () => {
     await openPortal(fakeWorker());
     q('[data-photo-dl][data-photo="p1"]').click();

@@ -66,6 +66,35 @@ export const everyPage = (init: () => void): void => {
   document.addEventListener("astro:after-swap", init);
 };
 
+/**
+ * Closes a dialog on a press beside it, where the browser doesn't do that itself
+ * (`closedby="any"`). The press has to start and end outside the dialog's box: a click on the
+ * dialog's own padding stays, and so does a drag that selects its words and ends beside it.
+ *
+ * @param dlg The dialog.
+ */
+export const closeOnBackdrop = (dlg: HTMLDialogElement): void => {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+  const outside = (e: MouseEvent): boolean => {
+    const box = dlg.getBoundingClientRect();
+    return (
+      e.target === dlg &&
+      (e.clientX < box.left ||
+        e.clientX > box.right ||
+        e.clientY < box.top ||
+        e.clientY > box.bottom)
+    );
+  };
+  let began = false;
+  dlg.addEventListener("pointerdown", (e) => {
+    began = outside(e);
+  });
+  dlg.addEventListener("click", (e) => {
+    if (began && outside(e)) dlg.close();
+    began = false;
+  });
+};
+
 /** True when the visitor asked for less motion. */
 export const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 

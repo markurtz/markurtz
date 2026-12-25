@@ -121,7 +121,8 @@ a.chip--link:hover {
   color: var(--color-link);
 }
 a.chip--link:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--color-mark);
   box-shadow: 0 0 0 2px var(--color-mark);
 }
@@ -240,6 +241,13 @@ a.chip--link:focus-visible {
   height: 8px;
   border-radius: 50%;
   background: currentColor;
+}
+/* A forced-colors theme drops fills: the dot keeps its shape as a ring. */
+@media (forced-colors: active) {
+  .status::before,
+  .dot {
+    border: 1px solid CanvasText;
+  }
 }
 .status--active {
   color: var(--color-success);

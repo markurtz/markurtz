@@ -4,7 +4,7 @@
 // A gallery on its timeline: one row per part with photos, numbered tiles with their times, the
 // hero's line, selection, and the sticky line's stops. A page document's sections and blocks are in
 // layout.test.ts.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
 
 const pick = (id: string): HTMLButtonElement => q(`[data-photo="${id}"] .pick`);
@@ -29,6 +29,15 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     expect(tile.querySelector(".cg-num")?.textContent).toBe("03");
     expect(tile.querySelector(".cg-time")?.textContent).toBe("4:03 PM");
     expect(tile.querySelector("img")?.alt).toBe("Photo 3 of Alex and Sam");
+  });
+
+  test("a resize keeps room for the selection's bar as it wraps", async () => {
+    await openPortal(fakeWorker());
+    pick("p1").click();
+    const bar = q("[data-dock='pick']").firstElementChild as HTMLElement;
+    Object.defineProperty(bar, "offsetHeight", { value: 120, configurable: true });
+    dispatchEvent(new Event("resize"));
+    expect(document.documentElement.style.getPropertyValue("--dock-room")).toBe("120px");
   });
 
   test("names every place in a part, and one photo's time alone", async () => {
@@ -99,6 +108,24 @@ describe("selecting", { tags: ["regression"] }, () => {
     expect(document.documentElement).not.toHaveClass("has-dock");
   });
 
+  test("a tick marks its photo and the selection's bar without laying the gallery out again", async () => {
+    await openPortal(fakeWorker());
+    const row = q("#row-part-a");
+    const drawn = vi.fn<() => void>();
+    q("[data-portal]").addEventListener("cg:drawn", drawn);
+    q('[data-photo="p1"] .pick').click();
+    expect(q('[data-photo="p1"]')).toHaveClass("is-sel");
+    expect(q('[data-photo="p1"] .pick').getAttribute("aria-pressed")).toBe("true");
+    expect(q("[data-dock='pick']").hidden).toBe(false);
+    expect(q("[data-sel-count]").textContent).toBe("1 selected");
+    q("[data-sel-clear]").click();
+    expect(q('[data-photo="p1"]')).not.toHaveClass("is-sel");
+    expect(q("[data-dock='pick']").hidden).toBe(true);
+    // The rows are the ones drawn when the gallery opened.
+    expect(q("#row-part-a")).toBe(row);
+    expect(drawn).not.toHaveBeenCalled();
+  });
+
   test("Select shows every photo's tick until pressed again", async () => {
     await openPortal(fakeWorker());
     const select = q("[data-select]");
@@ -133,15 +160,29 @@ describe("the sticky line", { tags: ["regression"] }, () => {
     head.className = "site-head";
     head.style.position = "sticky";
     document.body.prepend(head);
+    // The scroll is followed in the next frame, once for all the scroll events before it.
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => frames.push(fn));
+    const frame = (): void => {
+      for (const fn of frames.splice(0)) fn();
+    };
     q("#row-part-b").getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
     dispatchEvent(new Event("resize"));
+    q('[data-jump="row-part-a"]').removeAttribute("aria-current");
     dispatchEvent(new Event("scroll"));
+    dispatchEvent(new Event("scroll"));
+    dispatchEvent(new Event("scroll"));
+    expect(frames).toHaveLength(1);
+    expect(q('[data-jump="row-part-a"]').hasAttribute("aria-current")).toBe(false);
+    frame();
     expect(q('[data-jump="row-part-a"]').getAttribute("aria-current")).toBe("true");
     expect(q('[data-jump="row-part-b"]').hasAttribute("aria-current")).toBe(false);
     q("[data-open-links]").click();
     q("#row-part-b").getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
     dispatchEvent(new Event("scroll"));
+    frame();
     expect(q('[data-jump="row-part-b"]').hasAttribute("aria-current")).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 

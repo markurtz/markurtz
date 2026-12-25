@@ -130,12 +130,14 @@ export const markPictures = (root: ParentNode = document): void => {
     }
 };
 
-/** Wires the viewer on pages with galleries. */
+/**
+ * Wires the viewer once, for this page and every page a tab band brings in: its listeners are on
+ * the document, and its dialog joins the page each time it opens, since a page brought in replaces
+ * the body the dialog was in.
+ */
 export const initViewer = (): void => {
-  if (!$(`[data-gallery], [data-lightbox], ${PROSE_PIC}`)) return;
   const dlg = document.createElement("dialog");
   dlg.className = "pv";
-  document.body.append(dlg);
   let frames: HTMLElement[] = [];
   let thumbs: HTMLElement[] = [];
   let items: ViewItem[] = [];
@@ -262,6 +264,7 @@ export const initViewer = (): void => {
           ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>`
           : ""
       }</button></li>`;
+    if (!dlg.isConnected) document.body.append(dlg);
     dlg.setAttribute("aria-label", uiText("viewer.label"));
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
@@ -288,8 +291,6 @@ export const initViewer = (): void => {
     const h = pic.getAttribute("height");
     open([{ kind: "photo", src, thumb: src, alt: pic.alt, w, h, acts: null }], 0, pic.alt);
   };
-  markPictures();
-
   document.addEventListener("click", (e) => {
     if (ownClick(e)) return;
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");

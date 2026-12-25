@@ -28,6 +28,10 @@
     --color-on-band: var(--palette-slate-100);
     --color-on-accent: var(--palette-white);
     --color-accent-fill: var(--palette-teal-600);
+    --color-success: var(--palette-green-600);
+    --color-warning: var(--palette-amber-700);
+    --color-on-warning: var(--palette-white);
+    --color-danger: var(--palette-red-600);
     color-scheme: light;
   }
   .site-head,
@@ -50,8 +54,40 @@
   .skip-map,
   .cg-toolbar,
   .cg-acts,
-  .cg-toast {
+  .cg-toast,
+  .dv-acts,
+  .dv-cover,
+  .dv-art,
+  .media-hero > img,
+  .media-hero > .pic,
+  .media-hero > .art,
+  .section:has(#more-h) {
     display: none !important;
+  }
+  /* A top with its cover behind the title is white words on a dark plate, and paper has no
+     plate: backgrounds stay off it. The plate, its cover and its shade go, and the words take
+     the page's ink. */
+  .dv--behind,
+  .media-hero,
+  .cin {
+    min-height: 0;
+    background: none;
+    color: var(--color-ink);
+  }
+  .dv--behind::after,
+  .media-hero::after {
+    content: none;
+  }
+  .dv--behind .ph-title,
+  .media-hero .h1,
+  .wk-title {
+    color: var(--color-ink);
+  }
+  .dv--behind .ph-up,
+  .dv--behind .ph-sep,
+  .dv-line,
+  .media-hero-meta {
+    color: var(--color-ink-muted);
   }
   body {
     background: var(--palette-white);

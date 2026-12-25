@@ -77,6 +77,8 @@
   border-radius: calc(var(--radius-md) - 2px);
   border: 1px solid var(--color-line);
   margin-bottom: 6px;
+  /* The swatch is the color it names, in a forced-colors theme too. */
+  forced-color-adjust: none;
 }
 .colo-chip--teal-500 {
   background: var(--palette-teal-500);

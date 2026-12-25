@@ -64,8 +64,13 @@ const copyPick = async (share: HTMLElement, pick: HTMLElement): Promise<void> =>
   );
 };
 
+/** Ends the last page's listener on the document, so a page brought in doesn't add a second. */
+let outside: AbortController | undefined;
+
 /** Wires every Share on the page. */
 export const initShare = (root: ParentNode = document): void => {
+  outside?.abort();
+  outside = new AbortController();
   const shares = $$("[data-share]", root);
   for (const share of shares) {
     share.hidden = false;
@@ -104,7 +109,11 @@ export const initShare = (root: ParentNode = document): void => {
       void copyPick(share, pick);
     });
   }
-  document.addEventListener("click", (e) => {
-    for (const share of shares) if (!share.contains(e.target as Node)) setOpen(share, false);
-  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      for (const share of shares) if (!share.contains(e.target as Node)) setOpen(share, false);
+    },
+    { signal: outside.signal },
+  );
 };
