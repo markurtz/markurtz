@@ -3,10 +3,10 @@
 
 // A real git repo for the node tasks' tests, with the tools they run faked: site scripts, a
 // vendored one marked skip-checks, a stylesheet and a guide, everything committed.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { readIn, tempDir, writeIn } from "@markurtz/testing/fs";
+import { gitIn, readIn, tempDir, writeIn } from "@markurtz/testing/fs";
 
 /** The repo, and a way to run a node task in it as mise does. */
 export const nodeTaskRepo = () => {
@@ -29,7 +29,7 @@ export const nodeTaskRepo = () => {
     writeIn(dir, `bin/${tool}`, `#!/bin/bash\nprintf '%s\\n' "$*" >> "${dir}/${tool}.log"\n`);
     chmodSync(join(dir, "bin", tool), 0o755);
   }
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const git = (...args: string[]) => gitIn(dir, ...args);
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "start");

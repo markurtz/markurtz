@@ -4,10 +4,10 @@
 // A real git repo for a task's tests: the task and the shared helpers copied in, the files
 // given committed, and each tool the task runs faked, so git picks the task's files as it does
 // in the repo and the test reads what each tool was asked to do.
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { readIn, tempDir, writeIn } from "@markurtz/testing/fs";
+import { gitIn, readIn, tempDir, writeIn } from "@markurtz/testing/fs";
 
 /**
  * The repo, a way to run the task in it as mise does, and what a tool was asked.
@@ -34,7 +34,7 @@ export const taskRepo = (
     );
     chmodSync(join(dir, "bin", tool), 0o755);
   }
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const git = (...args: string[]) => gitIn(dir, ...args);
   git("init", "-q");
   // The fakes and their logs are the test's, not the repo's files.
   writeIn(dir, ".git/info/exclude", "bin/\n*.log\n");

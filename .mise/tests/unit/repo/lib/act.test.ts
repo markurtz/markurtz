@@ -31,7 +31,7 @@ const [PLAN_LIMIT_MS, RUN_LIMIT_MS, FULL_LIMIT_MS] = [10 * 60_000, 20 * 60_000, 
 type StartProxy = NonNullable<Parameters<typeof main>[4]>;
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
-import { tempDir } from "@markurtz/testing/fs";
+import { gitIn, tempDir } from "@markurtz/testing/fs";
 
 /** A stage list for every stage. */
 const BLOCKS = { quality: ["repo"], test: ["repo"] };
@@ -257,10 +257,6 @@ describe("the stage lists a changes job prints", { tags: ["sanity"] }, () => {
     ]);
   });
 });
-
-/** Runs git in a folder and gives what it prints. */
-const gitIn = (dir: string, ...args: string[]): string =>
-  execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 
 /**
  * A Run that looks at the repo copy each time act starts, before the run ends and the copy is
