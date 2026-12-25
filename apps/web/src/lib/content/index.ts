@@ -20,7 +20,7 @@ import { PAGE_DIRS } from "./pages";
 import { DOCUMENTS } from "./schema";
 import { readGuides, type Guide } from "./guides";
 import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
-import { readExperiments, withPictures } from "./experiments";
+import { draftExperiments, readExperiments, withPictures } from "./experiments";
 import { DEV_SERVER } from "../env";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
@@ -134,7 +134,11 @@ export const recipes = withPhotos(
 );
 
 /** Every experiment, newest first (src/content/lab/experiments/). */
-export const experiments = withPictures(readExperiments(CONTENT_DIR), content);
+export const experiments = withPictures(
+  readExperiments(CONTENT_DIR),
+  content,
+  draftExperiments(CONTENT_DIR),
+);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = readGuides(

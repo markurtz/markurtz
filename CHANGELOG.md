@@ -18,6 +18,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.
 - A recipe finds an ingredient's cup weight whatever the case of its name, so "Flour" in a step uses a weight saved as "flour".
