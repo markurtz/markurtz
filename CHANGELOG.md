@@ -116,6 +116,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
 - Recipe Import marks an ingredient only where a step names it as a word of its own (not "oil" in "boil" or "salt" in "unsalted"), the longest name first, and keeps a step that says how much it makes; a cup counts as unweighed wherever the ingredient is used, a weight is found whatever the case of its name, and a recipe's own weights read past a blank line, a comment and a quoted name
+- opening an album no longer writes its ticked list: the first list is made in memory and saved with the first tick, a list that can't be read is set aside under another name (and the page told once) instead of being replaced, and a picture ticked by its file is no longer unticked by a site picture of the same name whose pixels are another's
 
 
 ## [0.5.0] - 2026-12-25
