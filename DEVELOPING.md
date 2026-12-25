@@ -70,7 +70,7 @@ Key locations:
 - `<project>/.mise/config.toml`: a project's tools and tasks, such as `apps/web/.mise/config.toml`; its scripts are in `tasks/` and their helpers in `lib/` beside it.
 - `.mise/tasks/repo/` and `.mise/tasks/node/`: the repo's own tasks and the node tasks, one file each. The node tasks set `#MISE hide=true`.
 - `.mise/lib/` holds what every project's tasks share: `task.sh` (`step` runs and labels one check, `select_files` picks the files a task works on), `verb.sh` (the root verbs) and the TypeScript tasks' scripts in `ts/`. For `repo:format`, `packages/tokens/src/generate.ts` writes the brand tokens, `.mise/tasks/repo/lib/readme.ts` the README's site blocks and, through `content-guide.ts`, `apps/web/src/content/README.md`, `readmes.ts` the folder READMEs' file tables, and `devcontainer.ts` the dev container's VS Code settings.
-- `.mise/tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`.
+- `.mise/tasks/repo/lib/settings.ts` checks `.github/settings.toml` in `repo:lint`, compares it with GitHub in `scan --settings` and applies it in `setup --settings`. `setup --settings` fails when GitHub refused any write. A label, ruleset or environment on GitHub that the file does not name counts as drift, and `setup --settings` never removes one: take it off on GitHub, or add it to the file.
 - `.mise/conf.d/`: the root's tool pins (`repo.toml`, `node.toml`); `mise.lock` pins every project's.
 - `.config/`: each tool's configuration.
 

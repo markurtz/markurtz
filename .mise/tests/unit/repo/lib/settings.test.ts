@@ -18,8 +18,11 @@ import {
   Forbidden,
   hidden,
   main,
+  RENOVATE_BOT,
   RENOVATE_HINT,
+  renovateActive,
   rulesetBody,
+  type Ruleset,
   type Settings,
   token,
 } from "../../../../tasks/repo/lib/settings";
@@ -43,6 +46,7 @@ describe("check", { tags: ["smoke"] }, () => {
     s.environments = {
       prod: { wait: 1 } as never,
       dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" } as never,
+      none: { branches: [] },
     };
     s.rulesets = {
       bad: {
@@ -51,30 +55,89 @@ describe("check", { tags: ["smoke"] }, () => {
         bypass: ["anyone" as "admin"],
         rules: ["merge"],
       },
-      bare: { target: "tag", include: ["v*"], bypass: [], rules: [] } as never,
+      bare: { target: "tag", include: ["v*"] },
+      loose: {
+        target: "tag",
+        include: ["v*"],
+        exclude: "v0" as never,
+        rules: "update" as never,
+        bypass: "admin" as never,
+        required_status_checks: [1] as never,
+        strict: "no" as never,
+        pull_request: ["review"] as never,
+      },
     };
-    s.repository = { topics: ["Has Caps"] };
+    s.repository = {
+      topics: ["Has Caps"],
+      security_and_analysis: { secret_scanning: "on" as never },
+    };
+    s.actions = { selected: "all" as never, retention: { days: "14" as never } };
     s.labels = [
       { name: "a", color: "FFF", description: "x" },
-      { name: "a", color: "ffffff" } as never,
+      { name: "A", color: "ffffff" } as never,
+      { color: "ffffff", description: "x" } as never,
     ];
     expect(check(s)).toEqual([
       "unknown section [extra]",
       'repo must be "owner/name"',
+      'repository.security_and_analysis.secret_scanning must be "enabled" or "disabled"',
       "security.vulnerability_alerts must be true or false",
+      "[actions.selected] must be a table",
+      "actions.retention.days must be a whole number of days",
       "environments.prod.wait is unknown",
       "environments.dev.branches must be a list of branch names",
       "environments.dev.reviewers must be a list of logins",
       "environments.dev.prevent_self_review must be true or false",
+      "environments.none.branches lists no branch, so nothing could deploy: name the branches, or leave it out to allow every branch",
       "rulesets.bad.target must be branch or tag",
       "rulesets.bad.include must list refs",
       'rulesets.bad: unknown rule "merge"',
       'rulesets.bad: bypass may only be "admin"',
+      "rulesets.loose.exclude must be a list of refs",
+      "rulesets.loose.rules must be a list of rule names",
+      "rulesets.loose.bypass must be a list",
+      "rulesets.loose.required_status_checks must be a list of check names",
+      "rulesets.loose.strict must be true or false",
+      "rulesets.loose.pull_request must be a table",
       "repository.topics must be lowercase words joined by hyphens",
       'label "a": color must be six lowercase hex digits',
-      'label "a" appears twice',
-      'label "a" needs a description',
+      'label "A" appears twice',
+      'label "A" needs a description',
+      "a label has no name",
     ]);
+  });
+
+  test("a topic that is not text is refused, though it would read as a word", () => {
+    const s = settings();
+    s.repository = { topics: [2026 as never] };
+    expect(check(s)).toEqual(["repository.topics must be lowercase words joined by hyphens"]);
+  });
+
+  test("a section of the wrong kind is named, and nothing inside it is read", () => {
+    const s = {
+      repo: "o/r",
+      repository: "mine",
+      security: [true],
+      actions: 1,
+      environments: [],
+      rulesets: "none",
+      labels: { name: "a" },
+    } as unknown as Settings;
+    expect(check(s)).toEqual([
+      "[repository] must be a table",
+      "[security] must be a table",
+      "[actions] must be a table",
+      "[environments] must be a table",
+      "[rulesets] must be a table",
+      "labels must be a list of [[labels]] tables",
+    ]);
+    expect(
+      check({
+        repo: "o/r",
+        environments: { dev: 1 },
+        rulesets: { main: [] },
+      } as unknown as Settings),
+    ).toEqual(["[environments.dev] must be a table", "[rulesets.main] must be a table"]);
   });
 
   test("an empty file has only the missing repo to name", () => {
@@ -84,7 +147,7 @@ describe("check", { tags: ["smoke"] }, () => {
 
 describe("rulesetBody", { tags: ["sanity"] }, () => {
   test("adds the required checks and pull-request rule, and lets admins bypass by PR", () => {
-    const body = rulesetBody("main", settings().rulesets["main"] as Settings["rulesets"][string]);
+    const body = rulesetBody("main", settings().rulesets?.["main"] as Ruleset);
     expect(body["bypass_actors"]).toEqual([
       { actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
     ]);
@@ -102,6 +165,12 @@ describe("rulesetBody", { tags: ["sanity"] }, () => {
     expect(body["rules"]).toEqual([{ type: "update" }]);
     expect(body["conditions"]).toEqual({ ref_name: { include: ["v*"], exclude: [] } });
     expect((body["bypass_actors"] as { bypass_mode: string }[])[0]?.bypass_mode).toBe("always");
+  });
+
+  test("a ruleset with no rules or bypass list has none, rather than stopping the run", () => {
+    const body = rulesetBody("bare", { target: "tag", include: ["v*"] });
+    expect(body["rules"]).toEqual([]);
+    expect(body["bypass_actors"]).toEqual([]);
   });
 });
 
@@ -137,6 +206,18 @@ describe("hidden", { tags: ["sanity"] }, () => {
     [{ a: { b: 1 } }, { a: [1] }, []],
     [{ r: [{ a: 1, b: 2 }] }, { r: [{ a: 1 }] }, ["r[0].b"]],
     [{ r: [{ a: 1 }, { a: 2 }] }, { r: [{ a: 1 }] }, []],
+    // Rules are matched by their type, in whatever order GitHub lists them.
+    [
+      { rules: [{ type: "a" }, { type: "b", parameters: { x: 1 } }] },
+      { rules: [{ type: "b", parameters: { x: 1 } }, { type: "a" }] },
+      [],
+    ],
+    [
+      { rules: [{ type: "a" }, { type: "b", parameters: { x: 1 } }] },
+      { rules: [{ type: "b" }, { type: "a" }] },
+      ["rules[1].parameters"],
+    ],
+    [{ rules: [{ type: "a", x: 1 }] }, { rules: [{ type: "c" }] }, []],
   ])("want %j, live %j", (want, live, found) => {
     expect(hidden(want, live as never)).toEqual(found);
   });
@@ -171,6 +252,54 @@ describe("token", { tags: ["sanity"] }, () => {
 });
 
 describe("api", { tags: ["sanity"] }, () => {
+  test("a write that gets a 404 fails, saying nothing was written", async () => {
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.missing.add("/repos/o/gone");
+    expect(await api("GET", "/repos/o/gone/labels/a")).toBeUndefined();
+    await Promise.all(
+      ["PUT", "PATCH", "POST", "DELETE"].map((method) =>
+        expect(api(method, "/repos/o/gone/labels", {})).rejects.toThrow(
+          `${method} /repos/o/gone/labels: 404: nothing was written`,
+        ),
+      ),
+    );
+  });
+
+  test("a rate limit is a failure, never a setting the token may not touch", async () => {
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub();
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    const limited = (path: string, status: number, headers: Record<string, string>, text = "") =>
+      server.use(
+        http.get(
+          `https://api.github.com${path}`,
+          () => new HttpResponse(text, { status, headers }),
+        ),
+      );
+    limited("/primary", 403, { "x-ratelimit-remaining": "0" });
+    limited("/secondary", 403, { "retry-after": "60" });
+    limited("/worded", 403, {}, "You have exceeded a secondary rate limit.");
+    limited("/too-many", 429, {});
+    limited("/refused", 403, { "x-ratelimit-remaining": "4999" }, "Resource not accessible");
+    const failures = await Promise.all(
+      ["/primary", "/worded", "/too-many"].map((path) =>
+        api("GET", path).catch((error: unknown) => error),
+      ),
+    );
+    for (const failed of failures) {
+      expect(failed).not.toBeInstanceOf(Forbidden);
+      expect((failed as Error).message).toMatch(
+        /^GET \/[a-z-]+: 4\d\d: GitHub's rate limit was reached; try again later$/,
+      );
+    }
+    await expect(api("GET", "/secondary")).rejects.toThrow(
+      "GET /secondary: 403: GitHub's rate limit was reached; try again in 60 s",
+    );
+    await expect(api("GET", "/refused")).rejects.toBeInstanceOf(Forbidden);
+  });
+
   test("is undefined for a 404, null for a 204, and the JSON otherwise", async () => {
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
@@ -232,16 +361,179 @@ describe("main", { tags: ["regression"] }, () => {
     expect(gh.calls.slice(before).filter((c) => c.method === "POST")).toEqual([]);
   });
 
-  test("a setting the token may not read or write is skipped, not drift", async () => {
+  test("a setting the token may not read is skipped, not drift; one it may not write fails apply", async () => {
     const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
     gh.issues.push("Configure Renovate");
+    expect(await main("apply")).toBe(0);
     gh.forbidden.add("/repos/markurtz/markurtz/actions/permissions/workflow");
-    await main("apply");
+    printed.log.length = 0;
+    expect(await main("apply")).toBe(1);
     expect(printed.log).toContain("skipped actions.workflow: the token may not write it");
-    await main("drift");
+    expect(printed.log).not.toContain("applied actions.workflow");
+    expect(printed.error.at(-1)).toMatch(
+      /^settings: 1 of \d+ settings were not applied: the token may not write them$/,
+    );
+    expect(await main("drift")).toBe(0);
     expect(printed.log).toContain("skipped actions.workflow: the token may not read it");
+  });
+
+  test("apply to a repository GitHub does not show this token fails, and says applied of nothing", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().missing.add("/repos/markurtz/markurtz");
+    await expect(main("apply")).rejects.toThrow(
+      "PATCH /repos/markurtz/markurtz: 404: nothing was written",
+    );
+    expect(printed.log.filter((line) => line.startsWith("applied"))).toEqual([]);
+    expect(await cli("apply")).toBe(1);
+  });
+
+  test("a rate limit while comparing stops the run, rather than passing with settings uncompared", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get(
+        "https://api.github.com/repos/markurtz/markurtz/actions/permissions/workflow",
+        () => new HttpResponse("", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
+      ),
+    );
+    await expect(main("drift")).rejects.toThrow(/permissions\/workflow: 403: GitHub's rate limit/);
+  });
+
+  test("a label, ruleset or environment only GitHub has is drift, and apply leaves it there", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    expect(await main("drift")).toBe(0);
+    const repo = "/repos/markurtz/markurtz";
+    gh.store.set(`${repo}/labels/Wontfix`, { name: "Wontfix" });
+    // A file's label in other letters is the same label to GitHub.
+    gh.store.set(`${repo}/labels/DEPS`, gh.store.get(`${repo}/labels/deps`));
+    gh.store.delete(`${repo}/labels/deps`);
+    gh.store.set(`${repo}/rulesets/99`, { id: 99, name: "by-hand" });
+    gh.store.set(`${repo}/environments/staging`, { protection_rules: [] });
+    expect(await main("drift")).toBe(1);
+    const why = `on GitHub but not in ${FILE}: add it to the file, or remove it on GitHub`;
+    expect(printed.error.filter((line) => line.includes("on GitHub but not"))).toEqual([
+      `drift: label Wontfix: ${why}`,
+      `drift: ruleset by-hand: ${why}`,
+      `drift: environment staging: ${why}`,
+    ]);
+    expect(await main("apply")).toBe(0);
+    expect(gh.store.has(`${repo}/labels/Wontfix`)).toBe(true);
+    expect(gh.store.has(`${repo}/rulesets/99`)).toBe(true);
+  });
+
+  test("more labels than one page holds are all read", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    server.use(
+      http.get("https://api.github.com/repos/markurtz/markurtz/labels", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json(
+          page === 1
+            ? Array.from({ length: 100 }, () => ({ name: "deps" }))
+            : page === 2
+              ? [{ name: "late" }]
+              : [],
+        );
+      }),
+    );
+    expect(await main("drift")).toBe(1);
+    expect(printed.error.join("\n")).toContain("drift: label late: on GitHub but not");
+  });
+
+  test("a security setting the token cannot see is skipped, not read as off", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    gh.missing.add("/repos/markurtz/markurtz/private-vulnerability-reporting");
+    expect(await main("drift")).toBe(0);
+    expect(printed.log).toContain(
+      "skipped security.private_vulnerability_reporting: the token may not read it",
+    );
+    expect(printed.error.join("\n")).not.toContain("private_vulnerability_reporting");
+  });
+
+  test("every branch and no branch are told apart, and so are protected branches", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const env = "/repos/markurtz/markurtz/environments";
+    // infra-plan names no branches: every branch may deploy. Its policy set to custom with no
+    // branch named lets none.
+    gh.store.set(`${env}/infra-plan`, {
+      protection_rules: [],
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+    });
+    expect(await main("drift")).toBe(1);
+    expect(printed.error).toContain("drift: environments.infra-plan: branches: [] → null");
+    printed.error.length = 0;
+    gh.store.set(`${env}/infra-plan`, {
+      protection_rules: [],
+      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+    });
+    expect(await main("drift")).toBe(1);
+    expect(printed.error).toContain(
+      'drift: environments.infra-plan: branches: "protected branches" → null',
+    );
+  });
+
+  test("a file with only a repo and one section reads and applies, with nothing else touched", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    const file = join(
+      tempDir({
+        "s.toml": 'repo = "o/r"\n[rulesets.tags]\ntarget = "tag"\ninclude = ["v*"]\n',
+      }),
+      "s.toml",
+    );
+    expect(await main("check", file)).toBe(0);
+    expect(await main("apply", file)).toBe(0);
+    expect(printed.log).toEqual(["applied rulesets.tags"]);
+    expect(gh.calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /repos/o/r/rulesets",
+    ]);
+    expect(await main("drift", file)).toBe(0);
+  });
+
+  test("only Renovate's own issues count as Renovate being there", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    const gh = fakeGitHub();
+    gh.issues.push("Dependency Dashboard");
+    const { server } = await import("@markurtz/testing/setup-node");
+    const { http, HttpResponse } = await import("msw");
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get("https://api.github.com/repos/o/r/issues", ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("creator"));
+        return HttpResponse.json([]);
+      }),
+    );
+    expect(await renovateActive("o/r")).toBe(false);
+    expect(asked).toEqual([RENOVATE_BOT]);
+    expect(await renovateActive("markurtz/markurtz")).toBe(true);
   });
 
   test("any other failure on one setting stops the run", async () => {
@@ -388,8 +680,8 @@ describe("drift fixes", { tags: ["regression"] }, () => {
 
   test("the file asks for no code-owner review, and commit messages in squashes", () => {
     const s = settings();
-    expect(s.repository["squash_merge_commit_message"]).toBe("PR_BODY");
-    for (const r of Object.values(s.rulesets).filter((x) => x.pull_request))
+    expect(s.repository?.["squash_merge_commit_message"]).toBe("PR_BODY");
+    for (const r of Object.values(s.rulesets ?? {}).filter((x) => x.pull_request))
       expect(r.pull_request?.["require_code_owner_review"]).toBe(false);
   });
 });

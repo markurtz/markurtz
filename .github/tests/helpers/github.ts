@@ -3,8 +3,10 @@
 
 // A fake GitHub REST API on MSW, for the settings script: no test calls GitHub.
 // It keeps what is written and answers reads the way GitHub does for the endpoints the script
-// uses: a 404 for what doesn't exist, topics as `{ names }`, environments with their rules and
-// branch policies, and a new Pages site that ignores all but how it builds.
+// uses: a 404 for what doesn't exist (and for every call to a repository the token may not see),
+// topics as `{ names }`, environments with their rules and branch policies, the lists of labels,
+// rulesets and environments, Renovate's own issues, and a new Pages site that ignores all but how
+// it builds.
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { server } from "@markurtz/testing/setup-node";
 
@@ -24,7 +26,9 @@ export interface FakeGitHub {
   readonly calls: Call[];
   /** Paths that answer 403, as for a token without the scope. */
   readonly forbidden: Set<string>;
-  /** Open issue titles, for the Renovate check. */
+  /** Paths that answer 404 to every call, reads and writes, and so does anything under them. */
+  readonly missing: Set<string>;
+  /** Renovate's open issue titles, for the Renovate check. */
   issues: string[];
 }
 
@@ -34,7 +38,18 @@ const json = (value: unknown): Response => HttpResponse.json(value as Json);
 
 /** Starts a fake GitHub for the rest of the test. */
 export const fakeGitHub = (): FakeGitHub => {
-  const gh: FakeGitHub = { store: new Map(), calls: [], forbidden: new Set(), issues: [] };
+  const gh: FakeGitHub = {
+    store: new Map(),
+    calls: [],
+    forbidden: new Set(),
+    missing: new Set(),
+    issues: [],
+  };
+  /** What is stored one level under a path, such as each label under /labels. */
+  const under = (folder: string): Table[] =>
+    [...gh.store]
+      .filter(([p]) => p.startsWith(`${folder}/`) && !p.slice(folder.length + 1).includes("/"))
+      .map(([, v]) => v as Table);
   let nextId = 1;
   const rulesets = (repo: string): Table[] =>
     [...gh.store].filter(([p]) => p.startsWith(`${repo}/rulesets/`)).map(([, v]) => v as Table);
@@ -48,18 +63,41 @@ export const fakeGitHub = (): FakeGitHub => {
           : await request.json().catch(() => undefined);
       gh.calls.push({ method: request.method, path, ...(body === undefined ? {} : { body }) });
       if (gh.forbidden.has(path)) return new HttpResponse(null, { status: 403 });
+      if ([...gh.missing].some((gone) => path === gone || path.startsWith(`${gone}/`)))
+        return new HttpResponse(null, { status: 404 });
       const repo = /^\/repos\/[^/]+\/[^/]+/.exec(path)?.[0] ?? "";
       if (request.method === "GET") {
         if (path.startsWith("/users/")) {
           const id = USERS[path.slice(7)];
           return id ? json({ id }) : new HttpResponse(null, { status: 404 });
         }
-        if (path === `${repo}/issues`) return json(gh.issues.map((title) => ({ title })));
+        // Only Renovate's own issues are kept, so a read that names no author finds none.
+        if (path === `${repo}/issues`)
+          return json(
+            url.searchParams.get("creator") === "renovate[bot]"
+              ? gh.issues.map((title) => ({ title }))
+              : [],
+          );
+        if (path === `${repo}/labels`) return json(under(path));
+        if (path === `${repo}/environments`)
+          return json({
+            environments: [...gh.store.keys()]
+              .filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"))
+              .map((p) => ({ name: p.slice(path.length + 1) })),
+          });
         if (path === `${repo}/rulesets`)
           return json(rulesets(repo).map((r) => ({ id: r["id"], name: r["name"] })));
         if (path.endsWith("/deployment-branch-policies"))
           return json({ branch_policies: (gh.store.get(path) as Table[] | undefined) ?? [] });
         const found = gh.store.get(path);
+        // These answer whether they are on, never a 404, to a token that may see them.
+        if (
+          found === undefined &&
+          /\/(automated-security-fixes|private-vulnerability-reporting|immutable-releases)$/.test(
+            path,
+          )
+        )
+          return json({ enabled: false });
         if (found === undefined) return new HttpResponse(null, { status: 404 });
         return found === null ? new HttpResponse(null, { status: 204 }) : json(found);
       }
@@ -108,7 +146,10 @@ export const fakeGitHub = (): FakeGitHub => {
         const reviewers = ((b["reviewers"] as Table[] | undefined) ?? []).map((r) => ({
           reviewer: { login: logins[Number(r["id"])] },
         }));
-        gh.store.set(path, { protection_rules: reviewers.length ? [{ reviewers }] : [] });
+        gh.store.set(path, {
+          protection_rules: reviewers.length ? [{ reviewers }] : [],
+          deployment_branch_policy: b["deployment_branch_policy"] ?? null,
+        });
       } else if (path.includes("/labels/"))
         gh.store.set(path, {
           name: b["new_name"],

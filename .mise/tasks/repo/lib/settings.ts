@@ -5,9 +5,11 @@
  * Repository settings as code: reads `.github/settings.toml` and checks, compares or applies it.
  *
  * - `check`: the file's shape, offline (`repo:lint`).
- * - `drift`: what differs on GitHub, printed and failing (`repo:scan --settings`). Settings the
- *   token may not read are listed as skipped, not as drift.
- * - `apply`: writes the file to GitHub (`repo:setup --settings`); safe to rerun.
+ * - `drift`: what differs on GitHub, printed and failing (`repo:scan --settings`): a setting
+ *   the file sets, and a label, ruleset or environment GitHub has that the file does not name.
+ *   Settings the token may not read are listed as skipped, not as drift.
+ * - `apply`: writes the file to GitHub (`repo:setup --settings`); safe to rerun. It fails when
+ *   GitHub refused any write, so "applied" is only ever said of what was written.
  *
  * `drift` and `apply` also say when Renovate (Mend's app) is not installed. They call the REST API
  * with GH_TOKEN, GITHUB_TOKEN or `gh auth token`; `apply` needs an admin.
@@ -39,8 +41,8 @@ export interface Ruleset {
   target: "branch" | "tag";
   include: string[];
   exclude?: string[];
-  bypass: "admin"[];
-  rules: string[];
+  bypass?: "admin"[];
+  rules?: string[];
   required_status_checks?: string[];
   strict?: boolean;
   pull_request?: Table;
@@ -55,14 +57,15 @@ export interface Label {
   color: string;
   description: string;
 }
+/** The file. Only `repo` is needed: a section left out is not managed. */
 export interface Settings {
   repo: string;
-  repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
-  security: Record<string, boolean>;
-  actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
-  environments: Record<string, Environment>;
-  rulesets: Record<string, Ruleset>;
-  labels: Label[];
+  repository?: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
+  security?: Record<string, boolean>;
+  actions?: Table & { selected?: Table; workflow?: Table; retention?: { days: number } };
+  environments?: Record<string, Environment>;
+  rulesets?: Record<string, Ruleset>;
+  labels?: Label[];
 }
 
 // ------------------------------------------------------------------ check
@@ -71,7 +74,15 @@ export interface Settings {
 const strings = (v: unknown): boolean =>
   v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
 
-/** Lists what is wrong with the file's shape: unknown sections, wrong types, bad values. */
+/** Whether a value is missing or a table (not a list). */
+const table = (v: unknown): boolean =>
+  v === undefined || (v !== null && typeof v === "object" && !Array.isArray(v));
+
+/**
+ * Lists what is wrong with the file's shape: unknown sections, wrong types, bad values. Whatever
+ * `sections` reads is checked here first, so a file that passes is one `drift` and `apply` can
+ * read.
+ */
 export const check = (s: Settings): string[] => {
   const found: string[] = [];
   const want = (ok: boolean, message: string): void => {
@@ -88,15 +99,53 @@ export const check = (s: Settings): string[] => {
   ]);
   for (const key of Object.keys(s)) want(known.has(key), `unknown section [${key}]`);
   want(/^[\w.-]+\/[\w.-]+$/.test(s.repo ?? ""), `repo must be "owner/name"`);
+  // A section of the wrong kind is named once, and nothing inside it is read.
+  const tables = ["repository", "security", "actions", "environments", "rulesets"] as const;
+  for (const key of tables) want(table(s[key]), `[${key}] must be a table`);
+  const labels = s.labels as unknown;
+  want(
+    labels === undefined || (Array.isArray(labels) && labels.every((l) => l && table(l))),
+    "labels must be a list of [[labels]] tables",
+  );
+  if (found.some((message) => / must be a (?:table|list)/.test(message))) return found;
+
+  want(
+    table(s.repository?.security_and_analysis),
+    "[repository.security_and_analysis] must be a table",
+  );
+  for (const [key, value] of Object.entries(s.repository?.security_and_analysis ?? {}))
+    want(
+      value === "enabled" || value === "disabled",
+      `repository.security_and_analysis.${key} must be "enabled" or "disabled"`,
+    );
   for (const [key, value] of Object.entries(s.security ?? {}))
     want(typeof value === "boolean", `security.${key} must be true or false`);
+  for (const key of ["selected", "workflow", "retention"] as const)
+    want(
+      s.actions?.[key] === undefined || table(s.actions[key]),
+      `[actions.${key}] must be a table`,
+    );
+  const retention = s.actions?.retention as unknown;
+  want(
+    retention === undefined || !table(retention) || Number.isInteger((retention as Table)["days"]),
+    "actions.retention.days must be a whole number of days",
+  );
   for (const [name, env] of Object.entries(s.environments ?? {})) {
+    if (!env || !table(env)) {
+      want(false, `[environments.${name}] must be a table`);
+      continue;
+    }
     for (const key of Object.keys(env))
       want(
         ["branches", "reviewers", "prevent_self_review"].includes(key),
         `environments.${name}.${key} is unknown`,
       );
     want(strings(env.branches), `environments.${name}.branches must be a list of branch names`);
+    // No list lets every branch deploy; an empty one would let none, which no one means.
+    want(
+      !Array.isArray(env.branches) || env.branches.length > 0,
+      `environments.${name}.branches lists no branch, so nothing could deploy: name the branches, or leave it out to allow every branch`,
+    );
     want(strings(env.reviewers), `environments.${name}.reviewers must be a list of logins`);
     want(
       env.prevent_self_review === undefined || typeof env.prevent_self_review === "boolean",
@@ -111,26 +160,48 @@ export const check = (s: Settings): string[] => {
     "required_linear_history",
   ]);
   for (const [name, r] of Object.entries(s.rulesets ?? {})) {
+    if (!r || !table(r)) {
+      want(false, `[rulesets.${name}] must be a table`);
+      continue;
+    }
     want(["branch", "tag"].includes(r.target), `rulesets.${name}.target must be branch or tag`);
     want(
-      Array.isArray(r.include) && r.include.length > 0,
+      Array.isArray(r.include) && r.include.length > 0 && strings(r.include),
       `rulesets.${name}.include must list refs`,
     );
-    for (const rule of r.rules ?? [])
+    want(strings(r.exclude), `rulesets.${name}.exclude must be a list of refs`);
+    want(strings(r.rules), `rulesets.${name}.rules must be a list of rule names`);
+    want(strings(r.bypass), `rulesets.${name}.bypass must be a list`);
+    for (const rule of strings(r.rules) ? (r.rules ?? []) : [])
       want(rules.has(rule), `rulesets.${name}: unknown rule "${rule}"`);
-    for (const actor of r.bypass ?? [])
+    for (const actor of strings(r.bypass) ? (r.bypass ?? []) : [])
       want(actor === "admin", `rulesets.${name}: bypass may only be "admin"`);
+    want(
+      strings(r.required_status_checks),
+      `rulesets.${name}.required_status_checks must be a list of check names`,
+    );
+    want(
+      r.strict === undefined || typeof r.strict === "boolean",
+      `rulesets.${name}.strict must be true or false`,
+    );
+    want(table(r.pull_request), `rulesets.${name}.pull_request must be a table`);
   }
   const topics = s.repository?.["topics"];
   want(
     topics === undefined ||
-      (Array.isArray(topics) && topics.every((t) => /^[a-z0-9][a-z0-9-]{0,49}$/.test(String(t)))),
+      (Array.isArray(topics) &&
+        topics.every((t) => typeof t === "string" && /^[a-z0-9][a-z0-9-]{0,49}$/.test(t))),
     "repository.topics must be lowercase words joined by hyphens",
   );
+  // GitHub's label names ignore case: "Bug" and "bug" are one label.
   const names = new Set<string>();
   for (const l of s.labels ?? []) {
-    want(!names.has(l.name), `label "${l.name}" appears twice`);
-    names.add(l.name);
+    if (typeof l.name !== "string" || l.name === "") {
+      want(false, "a label has no name");
+      continue;
+    }
+    want(!names.has(l.name.toLowerCase()), `label "${l.name}" appears twice`);
+    names.add(l.name.toLowerCase());
     want(
       /^[0-9a-f]{6}$/.test(l.color ?? ""),
       `label "${l.name}": color must be six lowercase hex digits`,
@@ -159,10 +230,20 @@ export const token = (): string => {
 };
 
 /**
- * One REST call. Returns undefined for 404, and throws Forbidden for 403 (this token may not
- * touch it). A 401 is no such skip: the token itself is refused, so every call would be.
+ * One REST call. A read returns undefined for 404 (it does not exist yet); a write that gets a
+ * 404 throws, since GitHub answers 404 for a repository or setting the token may not see, and
+ * nothing was written. Throws Forbidden for 403 (this token may not touch it), unless the 403
+ * is a rate limit, which is a failure like a 429. A 401 is no such skip: the token itself is
+ * refused, so every call would be.
  */
 export class Forbidden extends Error {}
+
+/** Whether a 403 or 429 is GitHub's rate limit rather than a missing permission. */
+const rateLimited = (response: Response, text: string): boolean =>
+  response.status === 429 ||
+  response.headers.get("x-ratelimit-remaining") === "0" ||
+  response.headers.has("retry-after") ||
+  /rate limit/i.test(text);
 export const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
   const response = await fetch(`${API}${path}`, {
     method,
@@ -174,12 +255,27 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (response.status === 404) return undefined;
+  if (response.status === 404) {
+    if (method === "GET") return undefined;
+    throw new Error(
+      `${method} ${path}: 404: nothing was written: GitHub has no such repository or setting, or this token may not see it`,
+    );
+  }
   if (response.status === 401)
     throw new Error(
       `${method} ${path}: 401: GitHub refused the token (expired or revoked?); renew it, or run gh auth login`,
     );
-  if (response.status === 403) throw new Forbidden(`${method} ${path}`);
+  if (response.status === 403 || response.status === 429) {
+    const text = await response.text();
+    if (rateLimited(response, text)) {
+      const wait = response.headers.get("retry-after");
+      throw new Error(
+        `${method} ${path}: ${response.status}: GitHub's rate limit was reached${wait ? `; try again in ${wait} s` : "; try again later"}`,
+      );
+    }
+    if (response.status === 403) throw new Forbidden(`${method} ${path}`);
+    throw new Error(`${method} ${path}: ${response.status} ${text}`);
+  }
   if (!response.ok)
     throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
   return response.status === 204 ? null : ((await response.json()) as Json);
@@ -187,7 +283,7 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
 
 /** The REST body for one ruleset. */
 export const rulesetBody = (name: string, r: Ruleset): Table => {
-  const rules: Json[] = r.rules.map((type) => ({ type }));
+  const rules: Json[] = (r.rules ?? []).map((type) => ({ type }));
   if (r.required_status_checks)
     rules.push({
       type: "required_status_checks",
@@ -215,7 +311,7 @@ export const rulesetBody = (name: string, r: Ruleset): Table => {
     target: r.target,
     enforcement: "active",
     conditions: { ref_name: { include: r.include, exclude: r.exclude ?? [] } },
-    bypass_actors: r.bypass.map(() => ({
+    bypass_actors: (r.bypass ?? []).map(() => ({
       actor_id: ADMIN_ROLE,
       actor_type: "RepositoryRole",
       bypass_mode: r.target === "branch" ? "pull_request" : "always",
@@ -237,9 +333,10 @@ export interface Section {
 
 export const sections = async (s: Settings): Promise<Section[]> => {
   const r = `/repos/${s.repo}`;
-  const { security_and_analysis: analysis = {}, topics, ...general } = s.repository;
-  const list: Section[] = [
-    {
+  const { security_and_analysis: analysis = {}, topics, ...general } = s.repository ?? {};
+  const list: Section[] = [];
+  if (s.repository)
+    list.push({
       name: "repository",
       want: {
         ...general,
@@ -255,8 +352,7 @@ export const sections = async (s: Settings): Promise<Section[]> => {
             Object.entries(analysis).map(([k, status]) => [k, { status }]),
           ),
         }),
-    },
-  ];
+    });
   // Topics have their own endpoint; GitHub keeps them sorted.
   if (Array.isArray(topics)) {
     const names = (topics as string[]).toSorted();
@@ -267,8 +363,9 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       write: () => api("PUT", `${r}/topics`, { names }),
     });
   }
-  // vulnerability-alerts answers 204 or 404; the others answer { enabled }.
-  for (const [key, on] of Object.entries(s.security)) {
+  // vulnerability-alerts answers 204 or 404; the others answer { enabled }, so a 404 from one
+  // of them is a setting this token may not see, not one that is off.
+  for (const [key, on] of Object.entries(s.security ?? {})) {
     const path = `${r}/${key.replace(/_/g, "-")}`;
     list.push({
       name: `security.${key}`,
@@ -276,18 +373,20 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       read: async () => {
         const live = await api("GET", path);
         if (key === "vulnerability_alerts") return live !== undefined;
-        return (live as Table | undefined)?.["enabled"] ?? false;
+        if (live === undefined) throw new Forbidden(`GET ${path}`);
+        return (live as Table)["enabled"] ?? false;
       },
       write: () => api(on ? "PUT" : "DELETE", path),
     });
   }
-  const { selected, workflow, retention, ...permissions } = s.actions;
+  const { selected, workflow, retention, ...permissions } = s.actions ?? {};
   for (const [name, path, want] of [
-    ["actions", "permissions", permissions],
+    ["actions", "permissions", s.actions && permissions],
     ["actions.selected", "permissions/selected-actions", selected],
     ["actions.workflow", "permissions/workflow", workflow],
     ["actions.retention", "permissions/artifact-and-log-retention", retention],
   ] as const) {
+    if (want === undefined) continue;
     list.push({
       name,
       want: want as Json,
@@ -295,14 +394,15 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       write: () => api("PUT", `${r}/actions/${path}`, want as Json),
     });
   }
-  for (const [name, env] of Object.entries(s.environments)) {
+  for (const [name, env] of Object.entries(s.environments ?? {})) {
     const path = `${r}/environments/${encodeURIComponent(name)}`;
     const reviewers = env.reviewers ?? [];
     list.push({
       name: `environments.${name}`,
       want: {
         reviewers: [...reviewers].toSorted(),
-        branches: [...(env.branches ?? [])].toSorted(),
+        // No list is every branch (null), which is not the same as a list that names none.
+        branches: env.branches ? [...env.branches].toSorted() : null,
         prevent_self_review: env.prevent_self_review ?? false,
       },
       read: async () => {
@@ -313,11 +413,22 @@ export const sections = async (s: Settings): Promise<Section[]> => {
         const policies = (await api("GET", `${path}/deployment-branch-policies`)) as
           | Table
           | undefined;
+        const policy = live["deployment_branch_policy"] as Table | null | undefined;
+        const named = ((policies?.["branch_policies"] as Table[] | undefined) ?? [])
+          .map((p) => p["name"] as string)
+          .toSorted();
         return {
           reviewers: people.map((p) => (p["reviewer"] as Table)["login"] as string).toSorted(),
-          branches: ((policies?.["branch_policies"] as Table[] | undefined) ?? [])
-            .map((p) => p["name"] as string)
-            .toSorted(),
+          // Every branch, only protected ones, or the ones named (an older answer without the
+          // policy is read from the names alone).
+          branches:
+            policy === null
+              ? null
+              : policy?.["protected_branches"] === true
+                ? "protected branches"
+                : policy === undefined && named.length === 0
+                  ? null
+                  : named,
           prevent_self_review: rules.some((rule) => rule["prevent_self_review"] === true),
         };
       },
@@ -368,7 +479,7 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       throw error;
     }
   };
-  for (const [name, ruleset] of Object.entries(s.rulesets)) {
+  for (const [name, ruleset] of Object.entries(s.rulesets ?? {})) {
     const want = rulesetBody(name, ruleset);
     list.push({
       name: `rulesets.${name}`,
@@ -385,7 +496,7 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       },
     });
   }
-  for (const label of s.labels) {
+  for (const label of s.labels ?? []) {
     const path = `${r}/labels/${encodeURIComponent(label.name)}`;
     list.push({
       name: `label ${label.name}`,
@@ -411,11 +522,20 @@ export const sections = async (s: Settings): Promise<Section[]> => {
 export const hidden = (want: Json, live: Json | undefined, at = ""): string[] => {
   if (want === null || typeof want !== "object") return [];
   if (live === null || typeof live !== "object") return [];
-  // A list's entries are matched by place, such as a ruleset's rules or its bypass list.
-  if (Array.isArray(want) || Array.isArray(live))
-    return Array.isArray(want) && Array.isArray(live) && want.length === live.length
-      ? want.flatMap((value, i) => hidden(value, live[i] as Json, `${at}[${i}]`))
-      : [];
+  // A list's entries that have a type, such as a ruleset's rules, are matched by it, since
+  // GitHub lists them in its own order; the rest by place, such as a bypass list.
+  if (Array.isArray(want) || Array.isArray(live)) {
+    if (!Array.isArray(want) || !Array.isArray(live) || want.length !== live.length) return [];
+    const typeOf = (value: Json | undefined): Json | undefined =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? value["type"]
+        : undefined;
+    return want.flatMap((value, i) => {
+      const type = typeOf(value);
+      const match = type === undefined ? live[i] : live.find((item) => typeOf(item) === type);
+      return match === undefined ? [] : hidden(value, match, `${at}[${i}]`);
+    });
+  }
   return Object.entries(want).flatMap(([key, value]) => {
     const path = at ? `${at}.${key}` : key;
     const inner = (live as Table)[key];
@@ -456,14 +576,93 @@ export const differences = (want: Json, live: Json | undefined, at = ""): string
   return JSON.stringify(want) === JSON.stringify(live) ? [] : changed();
 };
 
-/** Whether Renovate has opened its dashboard issue or onboarding PR. */
+/** Renovate's app, as the author of its issues and pull requests. */
+export const RENOVATE_BOT = "renovate[bot]";
+
+/**
+ * Whether Renovate has opened its dashboard issue or onboarding PR. Only its own open issues
+ * are asked for, so another author's issue with the same title does not count, and the first
+ * page holds them however many issues the repo has.
+ */
 export const renovateActive = async (repo: string): Promise<boolean> => {
   const open =
-    ((await api("GET", `/repos/${repo}/issues?state=open&per_page=100`)) as Table[] | undefined) ??
-    [];
+    ((await api(
+      "GET",
+      `/repos/${repo}/issues?state=open&creator=${encodeURIComponent(RENOVATE_BOT)}&per_page=100`,
+    )) as Table[] | undefined) ?? [];
   return open.some((i) =>
     ["Dependency Dashboard", "Configure Renovate"].includes(String(i["title"])),
   );
+};
+
+/** Every page of a list, 100 at a time. `pick` takes the list out of an answer that wraps it. */
+const everyPage = async (
+  path: string,
+  pick: (page: Json) => Json | undefined = (page) => page,
+): Promise<Table[]> => {
+  const all: Table[] = [];
+  /* oxlint-disable no-await-in-loop -- a page at a time: the next is asked for only if this one was full */
+  for (let page = 1; ; page += 1) {
+    const answer = await api(
+      "GET",
+      `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`,
+    );
+    const items = (answer === undefined ? [] : (pick(answer) ?? [])) as Table[];
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+  /* oxlint-enable no-await-in-loop */
+};
+
+/** The names in a live list that the file does not hold; `fold` compares them without case. */
+const beyond = (live: Table[], mine: string[], fold = false): string[] => {
+  const key = (name: string): string => (fold ? name.toLowerCase() : name);
+  const have = new Set(mine.map(key));
+  return live.map((item) => String(item["name"])).filter((name) => !have.has(key(name)));
+};
+
+/** A kind of thing GitHub may hold that the file does not name, for `drift`. */
+export interface Extras {
+  name: string;
+  /** The names on GitHub that the file leaves out. */
+  read: () => Promise<string[]>;
+}
+
+/**
+ * The labels, rulesets and environments on GitHub that the file does not name: `sections`
+ * compares only what the file sets, so one added by hand would otherwise never show. Label names
+ * are compared without case, as GitHub does.
+ */
+export const extras = (s: Settings): Extras[] => {
+  const r = `/repos/${s.repo}`;
+  return [
+    {
+      name: "label",
+      read: async () =>
+        beyond(
+          await everyPage(`${r}/labels`),
+          (s.labels ?? []).map((l) => l.name),
+          true,
+        ),
+    },
+    {
+      name: "ruleset",
+      // Only this repository's own: one from the organization is not the file's to name.
+      read: async () =>
+        beyond(
+          await everyPage(`${r}/rulesets?includes_parents=false`),
+          Object.keys(s.rulesets ?? {}),
+        ),
+    },
+    {
+      name: "environment",
+      read: async () =>
+        beyond(
+          await everyPage(`${r}/environments`, (page) => (page as Table)["environments"]),
+          Object.keys(s.environments ?? {}),
+        ),
+    },
+  ];
 };
 
 // ------------------------------------------------------------------ main
@@ -510,6 +709,24 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
     );
     return 1;
   }
+  // What GitHub holds that the file does not name is drift too. apply never removes it: a label
+  // or ruleset is taken off by hand, or added to the file.
+  if (mode === "drift")
+    /* oxlint-disable no-await-in-loop */
+    for (const kind of extras(settings)) {
+      try {
+        for (const name of await kind.read()) {
+          console.error(
+            `drift: ${kind.name} ${name}: on GitHub but not in ${file}: add it to the file, or remove it on GitHub`,
+          );
+          drift += 1;
+        }
+      } catch (error) {
+        if (!(error instanceof Forbidden)) throw error;
+        console.log(`skipped the ${kind.name}s on GitHub: the token may not list them`);
+      }
+    }
+  /* oxlint-enable no-await-in-loop */
   try {
     if (!(await renovateActive(settings.repo))) {
       console.error(mode === "apply" ? RENOVATE_HINT : `drift: ${RENOVATE_HINT}`);
@@ -520,6 +737,13 @@ export const main = async (mode: string, file: string = FILE): Promise<number> =
     console.log("skipped the Renovate check: the token may not read issues");
   }
   if (mode === "drift") console.log(`${drift} difference(s) from ${file}`);
+  // A partly applied file is no success: what was refused is still as it was on GitHub.
+  if (mode === "apply" && skipped > 0) {
+    console.error(
+      `settings: ${skipped} of ${all.length} settings were not applied: the token may not write them`,
+    );
+    return 1;
+  }
   return drift > 0 ? 1 : 0;
 };
 

@@ -149,23 +149,23 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("task.sh vitest_listed", { tags: ["sanity"] }, () => {
-  /** Runs the probe's listing with a pnpm that prints the text and exits with the code given. */
-  const listed = (out: string, code: number) => {
-    const { dir, probe } = projectRepo();
-    writeIn(
-      dir,
-      "bin/pnpm",
-      `#!/usr/bin/env bash\necho "$*" > "${dir}/pnpm.log"\nprintf '%s' '${out}'\necho broken >&2\nexit ${code}\n`,
-    );
-    chmodSync(join(dir, "bin/pnpm"), 0o755);
-    const run = probe(".", {
-      PROBE_LIST: "1",
-      PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
-    });
-    return { ...run, asked: execFileSync("cat", [join(dir, "pnpm.log")], { encoding: "utf8" }) };
-  };
+/** Runs the probe's listing with a pnpm that prints the text and exits with the code given. */
+const listed = (out: string, code: number) => {
+  const { dir, probe } = projectRepo();
+  writeIn(
+    dir,
+    "bin/pnpm",
+    `#!/usr/bin/env bash\necho "$*" > "${dir}/pnpm.log"\nprintf '%s' '${out}'\necho broken >&2\nexit ${code}\n`,
+  );
+  chmodSync(join(dir, "bin/pnpm"), 0o755);
+  const run = probe(".", {
+    PROBE_LIST: "1",
+    PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
+  });
+  return { ...run, asked: execFileSync("cat", [join(dir, "pnpm.log")], { encoding: "utf8" }) };
+};
 
+describe("task.sh vitest_listed", { tags: ["sanity"] }, () => {
   test("lists the level's tests, and an empty list is not a failure", () => {
     const some = listed("a.test.ts > one", 0);
     expect(some.out).toBe("listed: a.test.ts > one\n");
