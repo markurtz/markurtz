@@ -89,8 +89,8 @@ describe("pairs", { tags: ["sanity"] }, () => {
     const t = "2024-12-24 10:00:00.25";
     const { units, unsure } = pairUp([
       read("/raw/IMG_1.CR3", { taken: "2024-12-24 09:00:00.00", serial: "S" }),
-      read("/out/IMG_1.jpg"),
-      read("/web/IMG_1.jpg"),
+      read("/raw/out/IMG_1.jpg", { taken: "2024-12-24 09:00:00", serial: "S" }),
+      read("/raw/out/web/IMG_1.jpg", { taken: "2024-12-24 09:00:01", model: "R8" }),
       read("/raw/IMG_2.CR3", { taken: t, serial: "S" }),
       read("/out/Trip-2.jpg", { taken: "2024-12-24 10:00:00", model: "R8" }),
       read("/raw/IMG_3.CR3", { taken: "2024-12-24 11:00:00.10", serial: "S" }),
@@ -105,8 +105,8 @@ describe("pairs", { tags: ["sanity"] }, () => {
     ]);
     const lead = (f: string) => units.find((u) => files(u).includes(f));
     expect(files(lead("/raw/IMG_1.CR3") as never)).toEqual([
-      "/out/IMG_1.jpg",
-      "/web/IMG_1.jpg",
+      "/raw/out/IMG_1.jpg",
+      "/raw/out/web/IMG_1.jpg",
       "/raw/IMG_1.CR3",
     ]);
     expect(lead("/raw/IMG_1.CR3")?.why).toEqual([
@@ -133,5 +133,80 @@ describe("pairs", { tags: ["sanity"] }, () => {
     ]);
     expect(units).toHaveLength(3);
     expect(unsure[0]).toMatch(/^\/out\/Trip\.jpg: taken at 2024-12-24 10:00:00 like 2 originals/);
+  });
+
+  test("two shoots that share a file name stay two pictures", () => {
+    const iceland = { taken: "2019-06-01 12:00:00", serial: "A" };
+    const antarctica = { taken: "2024-12-24 10:00:00", serial: "B" };
+    const { units, unsure } = pairUp([
+      read("/lib/2019-iceland/IMG_0001.CR3", iceland),
+      read("/lib/2024-antarctica/IMG_0001.jpg", antarctica),
+      read("/lib/2022-utah/img_0001.JPG", { taken: "2022-03-01 08:00:00", serial: "C" }),
+    ]);
+    expect(units.map(files)).toEqual([
+      ["/lib/2019-iceland/IMG_0001.CR3"],
+      ["/lib/2022-utah/img_0001.JPG"],
+      ["/lib/2024-antarctica/IMG_0001.jpg"],
+    ]);
+    // Sibling folders are never compared by name, so nothing is unsure either.
+    expect(unsure).toEqual([]);
+    // The same time and camera in a sibling folder is not a name match (the time step owns it).
+    const beside = pairUp([
+      read("/lib/a/IMG_1.CR3", iceland),
+      read("/lib/ab/IMG_1.jpg", iceland),
+    ]).units;
+    expect(beside[0]?.why).toEqual(["RAW original taken at the same time by the same camera"]);
+  });
+
+  test("a name pairs in a nested folder only when time and camera agree", () => {
+    const at = { taken: "2024-12-24 10:00:00.25", serial: "S" };
+    const pair = (exp: Parameters<typeof read>[1], raw = at, folder = "/shoot/exports") =>
+      pairUp([read("/shoot/IMG_1.CR3", raw), read(`${folder}/IMG_1.jpg`, exp)]);
+    // The export nested under the RAW, and the RAW nested under the export.
+    expect(pair(at).units.map(files)).toEqual([["/shoot/exports/IMG_1.jpg", "/shoot/IMG_1.CR3"]]);
+    expect(pair(at, at, "/").units).toHaveLength(1);
+    expect(pair(at).units[0]?.why).toEqual(["RAW original of the same name"]);
+    // Within a second counts; two seconds, another serial or another model doesn't.
+    expect(pair({ taken: "2024-12-24 10:00:01", serial: "S" }).units).toHaveLength(1);
+    for (const other of [
+      { taken: "2024-12-24 10:00:02.50", serial: "S" },
+      { taken: at.taken, serial: "T" },
+      { taken: at.taken, model: "R6" },
+    ]) {
+      const { units, unsure } = pair(other, { ...at, model: "R8" });
+      expect(units).toHaveLength(2);
+      expect(unsure).toEqual([
+        "/shoot/exports/IMG_1.jpg: /shoot/IMG_1.CR3 has its name, but they don't share a capture time and camera; left as a picture of its own",
+      ]);
+    }
+    // No capture time on either side is not agreement.
+    expect(pair({}).units).toHaveLength(2);
+    expect(pair(at, {} as never).unsure).toHaveLength(1);
+    expect(pair({ taken: "not a time" }).units).toHaveLength(2);
+  });
+
+  test("an export two originals could own pairs with neither", () => {
+    const at = { taken: "2024-12-24 10:00:00", serial: "S" };
+    const { units, unsure } = pairUp([
+      read("/shoot/IMG_1.CR3", at),
+      read("/shoot/day/IMG_1.CR3", at),
+      read("/shoot/day/out/IMG_1.jpg", at),
+    ]);
+    expect(units).toHaveLength(3);
+    expect(unsure).toEqual([
+      "/shoot/day/out/IMG_1.jpg: 2 originals have its name (/shoot/IMG_1.CR3, /shoot/day/IMG_1.CR3); left as a picture of its own",
+    ]);
+  });
+
+  test("beside each other, a RAW from another shoot is a picture of its own", () => {
+    const { units, unsure } = pairUp([
+      read("/a/IMG_1.CR3", { taken: "2019-06-01 12:00:00", serial: "A" }),
+      read("/a/IMG_1.jpg", { taken: "2024-12-24 10:00:00", serial: "B" }),
+      read("/a/IMG_1.tif"),
+    ]);
+    expect(units.map(files)).toEqual([["/a/IMG_1.CR3"], ["/a/IMG_1.jpg", "/a/IMG_1.tif"]]);
+    expect(unsure).toEqual([
+      "/a/IMG_1.jpg: /a/IMG_1.CR3 has its name but another time or camera; left as a picture of its own",
+    ]);
   });
 });
