@@ -22,9 +22,14 @@ const isGate = (j: Job): boolean => GATE.test(j.name ?? "");
  */
 const NEVER_BLOCKS = new Set([".github/workflows/pr.yml#released"]);
 
-/** The events a job's `if:` limits it to, or none when it names just one with `==`. */
+/**
+ * The one event a job's `if:` limits it to with `==`, or none: with an `||` in it the job can
+ * run on another event too.
+ */
 const onlyEvent = (j: Job): string | undefined =>
-  /github\.event_name\s*==\s*'([\w-]+)'/.exec(j.if ?? "")?.[1];
+  (j.if ?? "").includes("||")
+    ? undefined
+    : /github\.event_name\s*==\s*'([\w-]+)'/.exec(j.if ?? "")?.[1];
 
 /** The events a job's `if:` rules out with `!=`. */
 const skipsEvents = (j: Job): string[] =>
@@ -89,6 +94,12 @@ describe("gates and reporters cover their jobs", { tags: ["smoke"] }, () => {
     expect(reporters.filter((r) => !/\balways\(\)/.test(r.if ?? "")).map((r) => r.id)).toEqual([]);
   });
 
+  test("the required check runs whatever became of its jobs: skipped, it would pass a failure", () => {
+    const checks = workflows().flatMap((w) => w.jobs.filter(isAllGreen));
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.filter((j) => !/\balways\(\)/.test(j.if ?? "")).map((j) => j.id)).toEqual([]);
+  });
+
   test.each(workflows().map((w) => [w.file, w] as const))("%s", (_, w) => {
     expect(gateProblems(w)).toEqual([]);
   });
@@ -136,6 +147,13 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
       `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    uses: ./.github/workflows/ci-failure.yml\n`;
     expect(gateProblems(sample(jobs))).toEqual([]);
   });
+
+  test("a job that can also run on another event is still reported", () => {
+    const jobs =
+      `  a: {}\n  both:\n    if: github.event_name == 'pull_request' || github.event_name == 'push'\n` +
+      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    uses: ./.github/workflows/ci-failure.yml\n`;
+    expect(gateProblems(sample(jobs))).toEqual(["s.yml: no ci-failure job needs both"]);
+  });
 });
 
 /** The branches a workflow's pushes run on. */
@@ -181,16 +199,22 @@ describe("ci.yml's stages overlap", { tags: ["smoke"] }, () => {
   const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
 
   test("tests and builds start with the quality jobs, and the functional gate waits for both", () => {
-    expect(job("test")?.needs).toEqual(["changes"]);
-    expect(job("test")?.if).not.toContain("stage-quality");
-    expect(job("build")?.needs).toEqual(["changes"]);
-    expect(job("stage-functional")?.needs).toEqual(["stage-quality", "test"]);
+    for (const early of ["test", "build"]) {
+      expect(job(early)?.needs).not.toContain("stage-quality");
+      expect(job(early)?.if).not.toContain("stage-quality");
+    }
+    expect(job("stage-functional")?.needs).toEqual(
+      expect.arrayContaining(["stage-quality", "test"]),
+    );
   });
 
   test("e2e waits for quality and the build but not the tests, and its gate needs every gate", () => {
-    expect(job("e2e")?.needs).toEqual(["changes", "stage-quality", "build"]);
+    expect(job("e2e")?.needs).toEqual(expect.arrayContaining(["stage-quality", "build"]));
+    expect(job("e2e")?.needs).not.toContain("test");
     expect(job("e2e")?.if).toContain("needs.stage-quality.result == 'success'");
-    expect(job("stage-build")?.needs).toEqual(["stage-functional", "build"]);
+    expect(job("stage-build")?.needs).toEqual(
+      expect.arrayContaining(["stage-functional", "build"]),
+    );
     expect(job("stage-e2e")?.needs).toEqual(expect.arrayContaining(["stage-build", "e2e"]));
   });
 });

@@ -767,6 +767,19 @@ describe("openRelease", { tags: ["sanity"] }, () => {
     ]);
     expect(printed.log.at(-1)).toContain("-f pr=new");
   });
+
+  test("a dry run with nothing to release leaves the open PR open, and says what it would close", () => {
+    const dir = releaseRepo({ "pr list": JSON.stringify({ number: 4, body: "" }) });
+    withEnv({ DRY_RUN: "true" });
+    git("tag", "v0.1.0");
+    commit("docs: words");
+    const printed = captureConsole();
+    expect(openRelease("main")).toBe("");
+    expect(ghCalls(dir).map((call) => call.slice(0, 2))).toEqual([["pr", "list"]]);
+    expect(printed.log).toContain(
+      "dry run, would run: gh pr close 4 --delete-branch --comment Nothing to release.",
+    );
+  });
 });
 
 describe("publish", { tags: ["sanity"] }, () => {
@@ -891,6 +904,17 @@ describe("syncBack", { tags: ["sanity"] }, () => {
     expect(printed.log).toContain("main's CHANGELOG.md already has v0.1.1: nothing to carry back.");
     expect(ghCalls(dir)).toEqual([]);
     expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe("");
+  });
+
+  test("a dry run pushes no branch and opens no pull request", () => {
+    const dir = shipped({});
+    withEnv({ DRY_RUN: "true" });
+    const printed = captureConsole();
+    syncBack("0.1.1", "release/v0.1");
+    expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe("");
+    expect(ghCalls(dir).map((call) => call.slice(0, 2))).toEqual([["pr", "list"]]);
+    expect(printed.log.filter((line) => line.startsWith("dry run, would run: ")).length).toBe(4);
+    expect(printed.log.join("\n")).toContain("gh pr create --head release-sync/v0.1.1");
   });
 
   test("a rerun edits the open PR instead of failing", () => {

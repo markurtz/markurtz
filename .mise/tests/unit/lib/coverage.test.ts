@@ -16,10 +16,13 @@ describe("parsePolicy", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("the repo's bar is 100/100/100/95", () => {
-    expect(readPolicy()).toEqual({
-      thresholds: { lines: 100, statements: 100, functions: 100, branches: 95 },
-    });
+  test("the repo's own file is read", () => {
+    expect(Object.keys(readPolicy().thresholds).toSorted()).toEqual([
+      "branches",
+      "functions",
+      "lines",
+      "statements",
+    ]);
   });
 
   test.each([

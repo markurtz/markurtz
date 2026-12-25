@@ -13,6 +13,7 @@ import { describe, expect, test } from "vitest";
 import {
   inputsOf,
   type Job,
+  localPath,
   readWorkflow,
   type Step,
   where,
@@ -131,7 +132,7 @@ const dryRunProblems = (
   ...w.jobs
     .filter(
       (j) =>
-        j.uses && takesDryRun(j.uses.slice(2)) && !PASSED_ON.test(String(j.with["dry_run"] ?? "")),
+        takesDryRun(localPath(j.uses) ?? "") && !PASSED_ON.test(String(j.with["dry_run"] ?? "")),
     )
     .map(
       (j) => `${where(j)}: ${j.uses} takes dry_run; pass dry_run: \${{ inputs.dry_run == true }}`,

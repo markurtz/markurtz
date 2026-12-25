@@ -18,14 +18,32 @@ interface Task {
 /** mise's own flags, which come before the task name or apply to any task. */
 const MISE_FLAGS = new Set(["--quiet", "-q", "--silent", "-s", "--yes", "-y"]);
 
-/** Each `mise run` in a shell text: the task and the flags given to it. */
-const runsOf = (code: string): { task: string; flags: string[] }[] =>
-  [...code.matchAll(/\bmise run((?:\s+-{1,2}[\w-]+)*)\s+([\w:/-]+)([^\n;&|)]*)/g)].map((m) => ({
-    task: m[2] ?? "",
-    flags: [...(m[3] ?? "").split(/\s--\s/)[0]!.matchAll(/(?:^|\s)(--?[\w-]+)/g)]
-      .map((f) => f[1] ?? "")
-      .filter((f) => !MISE_FLAGS.has(f)),
-  }));
+/** The flags written out in a text: `--name` or `-n`, each a word of its own. */
+const flagsIn = (text: string): string[] =>
+  [...text.matchAll(/(?:^|\s)(--?[\w-]+)(?=\s|$)/g)].map((f) => f[1] ?? "");
+
+/**
+ * Each `mise run` in a shell text: the task and the flags given to it, those of an array it
+ * expands (`args=(--unit)`, `args+=(--cov)`, then `"\${args[@]}"`) among them.
+ */
+const runsOf = (script: string): { task: string; flags: string[] }[] => {
+  // A command carried over lines with a trailing backslash is one command.
+  const code = script.replaceAll(/\\\n\s*/g, " ");
+  return [...code.matchAll(/\bmise run((?:\s+-{1,2}[\w-]+)*)\s+([\w:/-]+)([^\n;&|)]*)/g)].map(
+    (m) => {
+      const given = (m[3] ?? "").split(/\s--\s/)[0] ?? "";
+      const arrays = [...given.matchAll(/\$\{(\w+)\[@\]\}/g)].flatMap((a) =>
+        [...code.matchAll(new RegExp(String.raw`\b${a[1]}\+?=\(([^)]*)\)`, "g"))].map(
+          (filled) => filled[1] ?? "",
+        ),
+      );
+      return {
+        task: m[2] ?? "",
+        flags: [...flagsIn(given), ...arrays.flatMap(flagsIn)].filter((f) => !MISE_FLAGS.has(f)),
+      };
+    },
+  );
+};
 
 /** What's wrong with one `mise run`, or nothing. */
 const runProblem = (
@@ -48,6 +66,9 @@ describe("workflows run tasks that exist", { tags: ["smoke"] }, () => {
     const tasks = JSON.parse(
       execFileSync("mise", ["tasks", "ls", "--json", "--all", "--hidden"], { encoding: "utf8" }),
     ) as Task[];
+    expect(tasks.length).toBeGreaterThan(20);
+    const runs = allSteps().flatMap((s) => runsOf(s.run ?? "").map((r) => [s, r] as const));
+    expect(runs.length).toBeGreaterThan(10);
     const problems = allSteps().flatMap((s) =>
       runsOf(s.run ?? "").flatMap((r) => {
         const problem = runProblem(r, tasks);
@@ -70,6 +91,21 @@ describe("runsOf and runProblem", { tags: ["sanity"] }, () => {
     ).toEqual([
       { task: "build", flags: ["--target"] },
       { task: "lint", flags: ["--block"] },
+    ]);
+  });
+
+  test("the flags of an array the command expands are read", () => {
+    const code =
+      'args=(--unit --int --block "$BLOCK" "--$LEVEL")\nif x; then args+=(--cov); fi\nmise run test "${args[@]}"';
+    expect(runsOf(code)).toEqual([
+      { task: "test", flags: ["--unit", "--int", "--block", "--cov"] },
+    ]);
+  });
+
+  test("a command carried over lines keeps its later flags", () => {
+    expect(runsOf("mise run test --unit \\\n  --block web \\\n  --nope\nmise run lint")).toEqual([
+      { task: "test", flags: ["--unit", "--block", "--nope"] },
+      { task: "lint", flags: [] },
     ]);
   });
 

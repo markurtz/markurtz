@@ -398,7 +398,10 @@ const findReports = (dir) => {
     .toSorted()
     .flatMap((name) => {
       try {
-        return [JSON.parse(readFileSync(join(dir, name), "utf8"))];
+        const read = JSON.parse(readFileSync(join(dir, name), "utf8"));
+        // JSON that is no object, such as null, is no report either.
+        if (!read || typeof read !== "object") throw new Error("not an object");
+        return [read];
       } catch {
         console.error(`Skipping ${join(dir, name)}: not a network report.`);
         return [];

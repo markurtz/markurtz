@@ -7,7 +7,9 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
-  enabledManagers: ["mise", "github-actions", "npm", "pre-commit"],
+  // terraform reads infra/versions.tf, so the Cloudflare provider's pin gets updates and
+  // advisories; custom.regex is the mise version below.
+  enabledManagers: ["mise", "github-actions", "npm", "pre-commit", "terraform", "custom.regex"],
   // An update leaves a package that already sat on an older version where it was, so two copies
   // of one package can stay (Astro kept Vite 8.4.2 beside the catalog's 8.4.4, and its config's
   // types no longer matched Vitest's). Deduping after each update keeps one copy.
@@ -17,6 +19,17 @@
   mise: {
     managerFilePatterns: ["/(^|/)\\.mise/conf\\.d/[^/]+\\.toml$/"],
   },
+  // The setup action installs one named mise, which no manager reads by itself.
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/actions/setup/action\\.yml$/"],
+      matchStrings: ["\\n\\s+version: (?<currentValue>\\d+\\.\\d+\\.\\d+)\\n"],
+      depNameTemplate: "jdx/mise",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
   timezone: "UTC",
   schedule: ["before 6am on monday"],
   labels: ["deps"],
@@ -28,8 +41,6 @@
   minimumReleaseAgeBehaviour: "timestamp-optional",
   minimumReleaseAgePackageManagerSync: true,
   internalChecksFilter: "strict",
-  platformAutomerge: true,
-  automergeType: "pr",
   rangeStrategy: "auto",
   osvVulnerabilityAlerts: true,
   vulnerabilityAlerts: {
@@ -66,9 +77,16 @@
       groupName: "toolchain",
     },
     {
-      description: "Actions change protected .github/ files: a person merges.",
-      matchManagers: ["github-actions"],
-      automerge: false,
+      description: "The mise version joins the toolchain group.",
+      matchManagers: ["custom.regex"],
+      matchPackageNames: ["jdx/mise"],
+      groupName: "toolchain",
+    },
+    {
+      description: "required_version in infra/versions.tf is OpenTofu's, which the mise manager moves; this manager would look up Terraform's releases for it.",
+      matchManagers: ["terraform"],
+      matchDepTypes: ["required_version"],
+      enabled: false,
     },
     {
       description: "mise lockfile sidecars belong only to the mise manager.",

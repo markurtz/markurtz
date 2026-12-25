@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node } from "yaml";
 
 /** Where the workflows and actions live, from the repo root. */
-export const GITHUB = ".github";
+const GITHUB = ".github";
 
 /** A YAML mapping, as plain data. */
 export type Data = Readonly<Record<string, unknown>>;
@@ -76,7 +76,6 @@ export interface Action {
   /** The folder a `uses: ./` names, such as `.github/actions/setup`. */
   readonly dir: string;
   readonly text: string;
-  readonly data: Data;
   readonly inputs: Data;
   readonly steps: readonly Step[];
 }
@@ -182,8 +181,7 @@ export const readWorkflow = (file: string, text = readFileSync(file, "utf8")): W
       data: j,
     };
   });
-  // YAML 1.1 reads a bare `on:` key as true; this parser keeps it as "on".
-  return { file, text, data, on: asData(data["on"] ?? data["true"]), jobs };
+  return { file, text, data, on: asData(data["on"]), jobs };
 };
 
 /**
@@ -198,29 +196,69 @@ export const readAction = (file: string, text = readFileSync(file, "utf8")): Act
     file,
     dir: file.replace(/\/action\.ya?ml$/, ""),
     text,
-    data,
     inputs: asData(data["inputs"]),
     steps: stepsOf(file, "runs", runs["steps"], child(child(root, "runs"), "steps"), text, lines),
   };
 };
 
-/** Every workflow under .github/workflows/. */
-export const workflows = (): Workflow[] =>
-  files(join(GITHUB, "workflows"), /\.ya?ml$/).map((f) => readWorkflow(f));
+let everyWorkflow: readonly Workflow[] | undefined;
+let everyAction: readonly Action[] | undefined;
 
-/** Every local action under .github/actions/. */
-export const actions = (): Action[] =>
-  readdirSync(join(GITHUB, "actions"))
+/** Every workflow under .github/workflows/, read once: the files don't change under a run. */
+export const workflows = (): readonly Workflow[] =>
+  (everyWorkflow ??= files(join(GITHUB, "workflows"), /\.ya?ml$/).map((f) => readWorkflow(f)));
+
+/** Every local action under .github/actions/, read once. */
+export const actions = (): readonly Action[] =>
+  (everyAction ??= readdirSync(join(GITHUB, "actions"))
     .toSorted()
     .flatMap((dir) =>
       files(join(GITHUB, "actions", dir), /^action\.ya?ml$/).map((f) => readAction(f)),
-    );
+    ));
+
+/** Every step of every workflow job. */
+export const jobSteps = (): Step[] => workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps));
 
 /** Every step in every workflow job and every composite action. */
-export const allSteps = (): Step[] => [
-  ...workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps)),
-  ...actions().flatMap((a) => a.steps),
-];
+export const allSteps = (): Step[] => [...jobSteps(), ...actions().flatMap((a) => a.steps)];
+
+/** The repo path a local `uses:` names: a called workflow's file or an action's folder. */
+export const localPath = (uses: string | undefined): string | undefined =>
+  uses?.startsWith("./") ? uses.slice(2) : undefined;
+
+/**
+ * The workflow files tied to a set by calls: with `calls`, those the set calls, however far down;
+ * with `callers`, those that call into it, however far up. The set itself is included.
+ */
+export const reachable = (
+  all: readonly Workflow[],
+  seed: Iterable<string>,
+  through: "calls" | "callers",
+): Set<string> => {
+  const found = new Set(seed);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const w of all)
+      for (const job of w.jobs) {
+        const called = localPath(job.uses);
+        if (!called) continue;
+        const [from, to] = through === "calls" ? [w.file, called] : [called, w.file];
+        if (found.has(from) && !found.has(to)) {
+          found.add(to);
+          grew = true;
+        }
+      }
+  }
+  return found;
+};
+
+/** A workflow's text without its comments, for a rule that reads names out of it. */
+export const uncommented = (text: string): string =>
+  text
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .map((line) => line.replace(/\s+#\s.*$/, ""))
+    .join("\n");
 
 /** Where a step or job is, for a failure message. */
 export const where = (at: {

@@ -7,14 +7,16 @@
 // stale and a workflow that starts reading a name is said.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { actions, workflows } from "../helpers/workflows";
+import { actions, uncommented, workflows } from "../helpers/workflows";
 
 const SECRETS = ".github/SECRETS.md";
 const BUILT_IN = new Set(["GITHUB_TOKEN"]);
 
-/** Every vars.X and secrets.X in a text. */
+/** Every vars.X and secrets.X a text reads; one named in a comment is no read. */
 const readsOf = (text: string): string[] =>
-  [...text.matchAll(/\b(?:vars|secrets)\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1] ?? "");
+  [...uncommented(text).matchAll(/\b(?:vars|secrets)\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+    (m) => m[1] ?? "",
+  );
 
 /** The names SECRETS.md's table lists. */
 const documented = (text: string): Set<string> =>

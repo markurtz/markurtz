@@ -230,10 +230,6 @@ describe("stageLines", { tags: ["sanity"] }, () => {
   });
 });
 
-/** Whether a block's end-to-end tests run only by hand, skipped even weekly. */
-const byHand = (block = ""): boolean =>
-  SKIPS.e2e[block as keyof typeof SKIPS.e2e]?.("weekly") ?? false;
-
 describe("the command line", { tags: ["sanity"] }, () => {
   test("prints each stage's line for this repo's tasks", () => {
     const printed = captureConsole();
@@ -241,7 +237,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
     expect(printed.log.map((l) => l.split("=")[0])).toEqual(Object.keys(JOBS));
     expect(printed.log[0]).toMatch(/^quality=\[.*"repo".*\]$/);
   });
-  test("every end-to-end folder in the repo has an e2e job, unless it runs only by hand", () => {
+  test("every end-to-end folder in the repo has an e2e job by the nightly run", () => {
     const printed = captureConsole();
     main(["--all", "--level=nightly"]);
     const e2e = JSON.parse(printed.log.find((l) => l.startsWith("e2e="))?.slice(4) ?? "[]");
@@ -256,7 +252,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
         .split("/")
         .at(-1),
     );
-    expect(e2e.toSorted()).toEqual([...new Set(blocks)].filter((b) => !byHand(b)).toSorted());
+    expect(e2e.toSorted()).toEqual([...new Set(blocks)].toSorted());
   });
 
   test("runs its command line when node runs it as a script", async () => {

@@ -151,6 +151,12 @@ export const check = (s: Settings): string[] => {
       env.prevent_self_review === undefined || typeof env.prevent_self_review === "boolean",
       `environments.${name}.prevent_self_review must be true or false`,
     );
+    // GitHub answers it back only inside the reviewers rule, so alone it would read as drift
+    // after every apply.
+    want(
+      env.prevent_self_review !== true || (env.reviewers ?? []).length > 0,
+      `environments.${name}.prevent_self_review needs a reviewer: GitHub keeps it only as part of the reviewers rule`,
+    );
   }
   const rules = new Set([
     "creation",

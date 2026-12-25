@@ -56,6 +56,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `mise run test` with two level flags stops instead of taking the first, and `--changed` works before the first commit
 - the scan task reads its reports with a typed Node helper, so it needs no Python; the license scan fails with one line when pnpm prints no JSON, and says when a filter had nothing to check
 - the tooling README's recipes name the lock run, the host list and the task list test, and the task comments no longer describe MDX posts
+- Renovate reads the Cloudflare provider's pin in `infra/versions.tf` and the mise version the setup action installs, and its config no longer carries auto-merge keys that nothing turned on
+- an environment's `prevent_self_review` without a reviewer is refused by the settings check: GitHub keeps it only inside the reviewers rule, so it read as drift after every apply
+- a network report that is JSON but no object is skipped with its name instead of stopping the check
 
 ## [0.5.0] - 2026-12-25
 

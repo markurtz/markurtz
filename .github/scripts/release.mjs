@@ -50,7 +50,7 @@ const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
-const SECTIONS = {
+export const SECTIONS = {
   feat: "Added",
   fix: "Fixed",
   perf: "Changed",

@@ -435,12 +435,15 @@ describe("main check", { tags: ["sanity"] }, () => {
       "b/c/network.json": report("block", []),
       "b/other.json": "{}",
       "bad/network.json": "{",
+      "null/network.json": "null",
     });
     const env = { GITHUB_STEP_SUMMARY: join(dir, "summary.md") };
     expect(main(["check", "--dir", dir], env)).toBe(1);
     expect(readIn(dir, "summary.md")).toContain("| `x.com` | job-audit | curl | audit |");
     expect(printed.log.at(-1)).toMatch(/^::error title=Network::x\.com/);
-    expect(printed.error[0]).toMatch(/^Skipping .*bad\/network\.json/);
+    expect(
+      printed.error.map((line) => /^Skipping .*?(\w+)\/network\.json/.exec(line)?.[1]),
+    ).toEqual(["bad", "null"]);
   });
 
   test("passes when only block jobs reached unlisted hosts, or none did", () => {
