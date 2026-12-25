@@ -1258,13 +1258,19 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1, 2] }]);
     // The site reloads with the page's new covers: the picture stays open.
     const again = reload([1, 2]);
-    fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
+    // The cover's star is a round button with no words in it, pressed while it is a cover.
+    const star = await screen.findByRole("button", { name: "Take off as cover" });
+    expect([star.getAttribute("aria-pressed"), star.textContent]).toEqual(["true", ""]);
+    fireEvent.click(star);
     expect(again.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1] }]);
     const last = reload([2]);
     fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
     // The last cover off takes the list off: an empty one isn't a page's covers.
     expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"] }]);
     const none = reload([]);
+    expect(
+      (await screen.findByRole("button", { name: "Set as cover" })).getAttribute("aria-pressed"),
+    ).toBe("false");
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
     expect(coversWith([3, 2], 2, "first")).toEqual([2, 3]);
@@ -1275,6 +1281,9 @@ describe("one picture", { tags: ["smoke"] }, () => {
     drawIn("fill", [1], PAGE, "wide");
     await grid();
     expect(document.querySelector("table.pw-table")).toBeTruthy();
+    // As the sheet draws them: a cell's value is a span in its button, a group's heading an h3.
+    expect(document.querySelector(".pw-cell-edit > span")).toBeTruthy();
+    expect(document.querySelector(".pw-group-head h4")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     const inline = await screen.findByRole("region", { name: "b.jpg" });
     // One picture has room for its reasons whole, on a line of their own.

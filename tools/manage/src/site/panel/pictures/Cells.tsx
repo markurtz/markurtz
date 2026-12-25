@@ -305,7 +305,7 @@ const filledOf = ({
         aria-expanded={edit.open}
         onClick={edit.onOpen}
       >
-        {words}
+        <span>{words}</span>
       </button>
     ) : (
       words

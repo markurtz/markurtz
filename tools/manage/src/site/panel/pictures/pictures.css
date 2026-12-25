@@ -323,6 +323,11 @@
   background: var(--k-hover);
 }
 
+/* One that can't be taken back, such as Discard. */
+.pw-link.danger {
+  color: var(--k-red);
+}
+
 .pw-search {
   display: inline-flex;
   align-items: center;
@@ -380,7 +385,7 @@
   margin-bottom: 2px;
 }
 
-.pw-group-head h4 {
+.pw-group-head h3 {
   margin: 0;
   overflow: hidden;
   font-size: 0.85rem;
@@ -1318,6 +1323,10 @@ textarea.pw-words {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .pw-sure legend {
