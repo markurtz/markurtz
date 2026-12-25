@@ -99,6 +99,15 @@ describe("lastTag and commits", { tags: ["sanity"] }, () => {
     expect(lastTag()).toBe("v0.3.0");
   });
 
+  test("only a version is a release: a tag such as vnext sorts first and is not one", () => {
+    repo();
+    git("tag", "vnext");
+    git("tag", "v1.2");
+    expect(lastTag()).toBe("");
+    git("tag", "v0.3.0-rc.1");
+    expect(lastTag()).toBe("v0.3.0-rc.1");
+  });
+
   test("only a BREAKING CHANGE footer breaks: not the words in a description or a code block", () => {
     expect(breakingFooter("Body.\n\nBREAKING CHANGE: drops x")).toBe(true);
     expect(breakingFooter("BREAKING-CHANGE: drops x\n\nCo-authored-by: A <a@b.c>")).toBe(true);
@@ -638,6 +647,10 @@ describe("mayRelease and forcedVersion", { tags: ["sanity"] }, () => {
     expect(mayRelease("old", owners)).toBe(false);
     expect(mayRelease("", owners)).toBe(false);
     expect(mayRelease("all", "* @all\n")).toBe(false);
+    // A team is a name, not its members: its people are listed beside it.
+    const team = "/CHANGELOG.md @org/release-managers\n";
+    expect(mayRelease("alice", team)).toBe(false);
+    expect(mayRelease("alice", "/CHANGELOG.md @org/release-managers @alice\n")).toBe(true);
   });
 
   test("reads the forced version from a body with either line ending", () => {

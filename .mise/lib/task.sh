@@ -21,8 +21,8 @@
 #       after it; nothing runs, and nothing prints, when no file is selected.
 #       With the regex "shell", select_shell picks the files.
 #   HELPER_SOURCES
-#       The regex of the repo's own JavaScript and TypeScript: the task helpers
-#       and the scripts and tests of .github/ and .mise/.
+#       The regex of the repo's own JavaScript and TypeScript: the task helpers,
+#       the scripts and tests of .github/ and .mise/, and the root's own files.
 #   select_files <regex>
 #       Sets FILES to the files the task works on: git's tracked and new (not
 #       ignored) files under PATHS, or only the files that differ from HEAD and
@@ -121,7 +121,7 @@ step() {
 }
 
 # shellcheck disable=SC2034 # read by the tasks that source this file
-HELPER_SOURCES='^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s$'
+HELPER_SOURCES='^((\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*|[^/]+)\.[cm]?[jt]s$'
 
 step_files() {
 	local label=$1 pattern=$2

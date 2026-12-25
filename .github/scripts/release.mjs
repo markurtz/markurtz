@@ -86,7 +86,7 @@ const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
-/** The newest v* tag reachable from HEAD, or "" before the first release. */
+/** The newest version tag (vX.Y.Z or vX.Y.Z-pre) reachable from HEAD, or "" before the first release. */
 export const lastTag = () => {
   try {
     // The highest version HEAD holds, a release before its own pre-releases, so two tags on one
@@ -107,7 +107,8 @@ export const lastTag = () => {
         { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
       )
         .split("\n")
-        .find(Boolean) ?? ""
+        // Only a version, a pre-release included: a tag such as vnext sorts first and is none.
+        .find((tag) => SEMVER.test(tag.slice(1))) ?? ""
     );
   } catch {
     return "";
@@ -531,7 +532,8 @@ const startChecks = (branch, number) => {
 
 /**
  * Whether `actor` is one of CHANGELOG.md's owners in CODEOWNERS (the last line for it wins),
- * matched exactly, since GitHub logins may contain hyphens.
+ * matched exactly, since GitHub logins may contain hyphens. A team (`@org/team`) is a name
+ * here, never its members: nobody is asked who is in it, so a team alone lets no one release.
  */
 export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS", "utf8")) => {
   const owners =

@@ -23,6 +23,17 @@ describe("checkout before a local action", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("a job that only runs the workflow scripts", { tags: ["smoke"] }, () => {
+  test("the pull request rules job checks out the scripts and nothing else", () => {
+    const rules = workflows()
+      .find((w) => w.file.endsWith("/pr-hygiene.yml"))
+      ?.jobs.flatMap((j) => j.steps)
+      .filter((s) => CHECKOUT.test(s.uses ?? ""));
+    expect(rules?.length).toBeGreaterThan(0);
+    expect(rules?.filter((s) => s.with["sparse-checkout"] !== ".github/scripts")).toEqual([]);
+  });
+});
+
 const READS_HISTORY = /deploy\.mjs (root|changed|try)\b/;
 
 /** The jobs that ask the deploy script about history from a checkout that has none. */

@@ -32,6 +32,13 @@ describe("satisfies", { tags: ["sanity"] }, () => {
     ["MIT OR", false],
     ["", false],
     ["Apache-2.0 WITH", false],
+    // A bracket or an operator where a name belongs is a broken expression, whatever the
+    // other side allows.
+    ["MIT OR )", false],
+    ["MIT OR OR", false],
+    ["MIT OR and", false],
+    ["MIT OR WITH", false],
+    ["Apache-2.0 WITH OR", false],
   ])("%j is %s", (expression, want) => {
     expect(satisfies(expression)).toBe(want);
   });
@@ -96,6 +103,13 @@ describe("main", { tags: ["regression"] }, () => {
     const printed = captureConsole();
     expect(main({ TASK_BLOCK: "web" }, () => "")).toBe(0);
     expect(printed.log).toEqual(["-- web: checked 0 runtime packages (0 outside the allowlist)"]);
+    // A refused license names it too, so a scan of several projects says which brought it in.
+    expect(main({ TASK_BLOCK: "web" }, () => JSON.stringify({ "GPL-3.0": [{ name: "b" }] }))).toBe(
+      1,
+    );
+    expect(printed.error).toEqual([
+      'error: web:scan: b@ uses "GPL-3.0", which is not on the allowlist',
+    ]);
   });
 
   test("fails on a disallowed license, with a CI annotation in CI", () => {

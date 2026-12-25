@@ -81,13 +81,22 @@ describe("task.sh step_files", { tags: ["sanity"] }, () => {
     )?.[1];
     const own = new RegExp(pattern ?? "nothing");
     expect(
-      [".mise/lib/coverage.ts", ".github/scripts/deploy.mjs", ".mise/tests/unit/a.test.ts"].filter(
-        (file) => !own.test(file),
-      ),
+      [
+        ".mise/lib/coverage.ts",
+        ".github/scripts/deploy.mjs",
+        ".mise/tests/unit/a.test.ts",
+        // The root's own, which no project's tasks reach.
+        "vitest.config.ts",
+      ].filter((file) => !own.test(file)),
     ).toEqual([]);
-    expect(["apps/web/src/a.ts", ".github/workflows/ci.yml"].filter((f) => own.test(f))).toEqual(
-      [],
-    );
+    expect(
+      [
+        "apps/web/src/a.ts",
+        "apps/web/vitest.config.ts",
+        ".github/workflows/ci.yml",
+        "README.md",
+      ].filter((f) => own.test(f)),
+    ).toEqual([]);
     for (const task of ["lint", "format"])
       expect(readFileSync(`.mise/tasks/repo/${task}`, "utf8")).toContain("$HELPER_SOURCES");
   });

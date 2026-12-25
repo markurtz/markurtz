@@ -324,6 +324,9 @@ describe("api", { tags: ["sanity"] }, () => {
     expect(await api("GET", "/repos/o/r/none")).toBeUndefined();
     expect(await api("GET", "/repos/o/r/b")).toBeNull();
     expect(await api("GET", "/repos/o/r/a")).toEqual({ x: 1 });
+    // A write that answers 200 with nothing in it reads as none, not as broken JSON.
+    server.use(http.put("https://api.github.com/empty", () => new HttpResponse("")));
+    expect(await api("PUT", "/empty", {})).toBeNull();
   });
 
   test("throws Forbidden for a 403, and an error naming the call for any other failure", async () => {

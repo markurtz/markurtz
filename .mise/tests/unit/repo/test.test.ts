@@ -98,6 +98,13 @@ describe("repo:test", { tags: ["sanity"] }, () => {
     workflow.run({ usage_int: "true", usage_changed: "true", CI: "" });
     expect(workflow.asked("node")).toEqual([ACT]);
     expect(workflow.asked("lychee")).toEqual([]);
+    // act runs through its three helpers, so a change to any of them runs it too.
+    for (const helper of ["act", "egress-proxy", "time-limit"]) {
+      const changed = taskRepo(TASK, FILES, TOOLS);
+      writeIn(changed.dir, `.mise/tasks/repo/lib/${helper}.ts`, "export {};\n");
+      changed.run({ usage_int: "true", usage_changed: "true", CI: "" });
+      expect({ helper, ran: changed.asked("node") }).toEqual({ helper, ran: [ACT] });
+    }
   });
 
   test("a failed step fails the task, after the steps behind it ran", () => {

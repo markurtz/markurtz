@@ -97,3 +97,28 @@ describe("secrets: inherit passes on nothing but environment secrets", { tags: [
     ).toEqual([]);
   });
 });
+
+/** The NAME=value lines of an env file. */
+const lines = (file: string): [string, string][] =>
+  readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => /^[A-Z0-9_]+=/.test(line))
+    .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]);
+
+describe("act's stand-ins for the variables", { tags: ["smoke"] }, () => {
+  test("each is a documented variable, and an address keeps its trailing slash", () => {
+    const vars = lines(".config/act/vars.env");
+    const listed = documented(readFileSync(SECRETS, "utf8"));
+    expect(vars.length).toBeGreaterThan(0);
+    expect(vars.filter(([name]) => !listed.has(name)).map(([name]) => name)).toEqual([]);
+    expect(
+      vars.filter(([, value]) => value.startsWith("https://") && !value.endsWith("/")),
+    ).toEqual([]);
+  });
+
+  test("no job act runs reads a secret, so none is listed and none of their switches is set", () => {
+    expect(lines(".config/act/secrets.env")).toEqual([]);
+    const set = new Set(lines(".config/act/vars.env").map(([name]) => name));
+    expect(["SITE_WORKERS", "CLIENT_WORKERS", "INFRA"].filter((name) => set.has(name))).toEqual([]);
+  });
+});

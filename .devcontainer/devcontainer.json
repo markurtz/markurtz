@@ -10,6 +10,15 @@
     "MISE_TRUSTED_CONFIG_PATHS": "${containerWorkspaceFolder}"
   },
   "updateContentCommand": "mise run setup",
+  "forwardPorts": [4321, 8787],
+  "portsAttributes": {
+    "4321": {
+      "label": "Site (mise run serve)"
+    },
+    "8787": {
+      "label": "Worker (mise run serve --block api)"
+    }
+  },
   "customizations": {
     "vscode": {
       "extensions": [
