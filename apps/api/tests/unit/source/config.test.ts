@@ -13,7 +13,7 @@ interface Kv {
   readonly id: string;
 }
 
-const FILE = resolve(import.meta.dirname, "../../wrangler.jsonc");
+const FILE = resolve(import.meta.dirname, "../../../wrangler.jsonc");
 
 const raw = experimental_readRawConfig({ config: FILE }).rawConfig as {
   kv_namespaces?: Kv[];

@@ -6,8 +6,8 @@
 // only what that file names.
 import { keys } from "@markurtz/media-contract/gallery";
 import { describe, expect, test } from "vitest";
-import app, { type Env } from "../../src/index";
-import type worker from "../../src/worker";
+import app, { type Env } from "../../../src/index";
+import type worker from "../../../src/worker";
 import type {
   WorkerBucket,
   WorkerEnv,
@@ -15,8 +15,8 @@ import type {
   WorkerKv,
   WorkerLimit,
   WorkerObject,
-} from "../../src/worker";
-import { clientLink, fakeKv, fakeLimiter, GALLERY, sampleFiles, SECRET } from "../helpers/fakes";
+} from "../../../src/worker";
+import { clientLink, fakeKv, fakeLimiter, GALLERY, sampleFiles, SECRET } from "../../helpers/fakes";
 
 /** Fails to compile unless every `Narrow` can be used where a `Wide` is asked for. */
 type Fits<Narrow extends Wide, Wide> = Narrow;
