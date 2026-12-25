@@ -67,7 +67,7 @@ export interface Readers {
   /** A whole file's fingerprint, for PDFs and downloads; the app's answers from its cache. */
   readonly hash?: (file: string) => Promise<string>;
   /**
-   * Whether a picture has an HDR gain map, and whether its colours are wider than sRGB: each a
+   * Whether a picture has an HDR gain map, and whether its colors are wider than sRGB: each a
    * read of the picture's pixels' header, which the app answers from its cache.
    */
   readonly hdr?: (file: string) => Promise<boolean>;

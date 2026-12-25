@@ -311,7 +311,7 @@
   font-size: var(--text-sm);
 }
 
-/* A title past what a card holds: the warning's colour, with its words. */
+/* A title past what a card holds: the warning's color, with its words. */
 .field-long {
   display: block;
   color: var(--color-warning);

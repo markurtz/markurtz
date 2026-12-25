@@ -6,7 +6,7 @@
  * day's row or the bulk bar. It shows what the pictures have now and where it came from, then:
  *
  * - Results as you type: the places used before and countries at once, and the place service's
- *   (towns, harbours, islands, seas) after a pause in typing. Arrows and Enter pick one.
+ *   (towns, harbors, islands, seas) after a pause in typing. Arrows and Enter pick one.
  * - The places this album uses, and those used before, for one click.
  * - A mini map: click it or drag its pin to move the point; "lat, lon" typed is a point too.
  * - "Use “Neko Harbor”": any name of your own, at the pin.

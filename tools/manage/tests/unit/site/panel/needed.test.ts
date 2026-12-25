@@ -67,7 +67,7 @@ describe("what the pictures need", { tags: ["smoke"] }, () => {
   });
 
   test("the best guesses still to check, counted once for the page", async () => {
-    // One guessed from a neighbour (to check), one from the track (sure, not counted).
+    // One guessed from a neighbor (to check), one from the track (sure, not counted).
     fills = [
       {
         target: 0,

@@ -44,7 +44,7 @@ export const yearsOf = (date: unknown, until: unknown): string | undefined => {
   return to && to !== from ? ENTRY.span(from, to) : from;
 };
 
-/** How an entry stands, as a word in its colour; nothing while it is ready or unread. */
+/** How an entry stands, as a word in its color; nothing while it is ready or unread. */
 export const StateMark = ({ entry }: { readonly entry: Entry }) =>
   entry.state && entry.state !== "ready" ? (
     <span className={`tag state-${entry.state.replace(" ", "-")}`}>

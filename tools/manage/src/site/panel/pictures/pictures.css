@@ -1338,7 +1338,7 @@ textarea.pw-words {
   outline-offset: 0;
 }
 
-/* Only blocked and guessed states read at a glance: a colour and a short word. */
+/* Only blocked and guessed states read at a glance: a color and a short word. */
 .pw-mark {
   display: inline-flex;
   flex: none;

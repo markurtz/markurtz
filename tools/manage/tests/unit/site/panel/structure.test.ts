@@ -117,10 +117,6 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-// Each draws the whole panel over the real site and walks several screens: a busy machine can
-// take more than the usual five seconds, which is no failure.
-vi.setConfig({ testTimeout: 20_000 });
-
 describe("helpers", { tags: ["smoke"] }, () => {
   test("an edit by place, made against the body the writes before left", () => {
     const shown = [{ section: "A" }, { text: "a" }, { section: "B" }, { section: "C" }];
@@ -696,7 +692,7 @@ describe("the table", { tags: ["sanity"] }, () => {
     const line = table.getByRole("button", { name: "guidellm" }).closest("tr") as HTMLElement;
     expect(line.textContent).toContain("2024");
     expect(within(line).getByText("Pinned")).toBeTruthy();
-    // How each stands, in a word: ready plain, else in its colour; the filter narrows to it.
+    // How each stands, in a word: ready plain, else in its color; the filter narrows to it.
     expect(table.getByRole("columnheader", { name: "State" })).toBeTruthy();
     const states = table
       .getAllByRole("row")
