@@ -4,7 +4,7 @@
 // The checks a page document must pass against its media record and the site.
 import { describe, expect, test } from "vitest";
 import { pageIssues, sitePath, unmatched } from "../../src/checks";
-import { galleryPageSchema } from "../../src/schema";
+import { galleryPageSchema, isFingerprint } from "../../src/schema";
 
 const known = {
   items: [
@@ -65,6 +65,28 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       'section "sea": no picture or film was taken with "GoPro"',
       'block "a": media.yaml has no item 9',
       'block "a": the link /studio/albums/gone/?x=1 goes to no page of the site',
+    ]);
+  });
+
+  test("a pick by fingerprint waits for its picture's number; a client gallery's is missing", () => {
+    const fp = "c".repeat(64);
+    const doc = galleryPageSchema.parse({
+      flow: "written",
+      top: { covers: [fp, 2] },
+      sections: [{ id: "sea", rule: { items: [fp] } }],
+      blocks: [{ id: "m", type: "media", items: [fp], caption: "x" }],
+    });
+    expect(isFingerprint(fp)).toBe(true);
+    expect([isFingerprint(2), isFingerprint("p1"), isFingerprint(fp.toUpperCase())]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(pageIssues(doc, { items: known.items })).toEqual([]);
+    expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
+      `top.covers: media.yaml has no item ${fp}`,
+      `section "sea": media.yaml has no item ${fp}`,
+      `block "m": media.yaml has no item ${fp}`,
     ]);
   });
 

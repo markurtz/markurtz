@@ -47,6 +47,7 @@ import {
   importSecret,
   LINK_ID,
   newLinkId,
+  sharing,
   signToken,
   verifyToken,
   type Claims,
@@ -56,6 +57,7 @@ import {
   liveRecord,
   listShares,
   LISTED_PHOTOS,
+  noteOpened,
   putShare,
   SHARES_PER_DAY,
   SHARES_PER_HOUR,
@@ -238,6 +240,8 @@ const sessionBody = (link: Link) => ({
     id: link.claims.id,
     kind: link.claims.kind,
     download: canDownload(link),
+    shareOne: sharing(link.claims).one,
+    shareSets: sharing(link.claims).sets,
     whole: link.record?.photos == null,
   },
   gallery: link.view,
@@ -410,6 +414,11 @@ app.post(`${API}/session`, async (c) => {
     sameSite: "Strict",
     maxAge: Math.max(0, Math.min(remaining, COOKIE_MAX_AGE)),
   });
+  // The day a client link was last opened, for Mark's list of links; a failed note never stops it.
+  if (link.claims.kind === "client")
+    await noteOpened(c.env.LINKS, link.claims.id, new Date().toISOString().slice(0, 10)).catch(
+      () => undefined,
+    );
   return c.json(sessionBody(link));
 });
 
@@ -531,6 +540,10 @@ app.post(`${API}/t/:id/shares`, async (c) => {
     photos = link.gallery.photos.filter((p) => asked.has(p.id)).map((p) => p.id);
     if (photos.length === 0) return c.json({ error: "Pick at least one photo." }, 400);
   }
+  // One photo is a single photo's share; more, or the whole gallery, a collection: each as the
+  // link allows.
+  const may = sharing(link.claims);
+  if (photos?.length === 1 ? !may.one : !may.sets) return refuse(c);
   const refused = await shareRefusal(c, link);
   if (refused) return refused;
   // A share never gets more than the link it came from.

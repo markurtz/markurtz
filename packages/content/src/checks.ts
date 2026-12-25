@@ -18,6 +18,7 @@ import { unmatched, type ComposeItem } from "./compose.ts";
 import { galleryItem } from "./gallery.ts";
 import {
   galleryPageSchema,
+  isFingerprint,
   type Block,
   type GalleryPage,
   type ItemRef,
@@ -147,7 +148,9 @@ export const pageIssues = (
 ): string[] => {
   const issues: string[] = [];
   const have = new Set(known.items.map((i) => i.id));
-  const missing = (refs: readonly ItemRef[]): ItemRef[] => refs.filter((r) => !have.has(r));
+  // A pick by fingerprint waits for its picture's number: until then the page leaves it out.
+  const missing = (refs: readonly ItemRef[]): ItemRef[] =>
+    refs.filter((r) => !have.has(r) && (known.gallery === true || !isFingerprint(r)));
   const covers = missing(doc.top?.covers ?? []);
   if (covers.length) issues.push(`top.covers: ${no(covers)}`);
 
@@ -173,7 +176,9 @@ export const pageIssues = (
   links("intro", doc.intro);
   const places = new Set(
     known.items.flatMap((i) =>
-      [i.place?.town, i.place?.state, i.place?.country].filter((v) => v !== undefined),
+      [i.place?.name, i.place?.town, i.place?.state, i.place?.country].filter(
+        (v) => v !== undefined,
+      ),
     ),
   );
   const cameras = new Set(known.items.flatMap((i) => (i.camera ? [i.camera] : [])));
