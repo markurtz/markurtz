@@ -31,7 +31,7 @@ The root's `.mise/` holds what the whole repo shares and the repo's own tasks. E
 2. **Projects and the repo** (`//apps/web:lint`, `//:repo:lint`) run their own tools and call the node tasks their files need. Inside a project's folder, `mise run lint` runs that project's alone.
 3. **The node tasks** (`//:node:*`) are hidden (`#MISE hide=true`) and run only when a project calls them or someone names them.
 
-`--block <name>` (repeatable) runs one project by its folder's name (`web`, `tokens`, `infra`, `tests`), the repo's own checks (`repo`) or a group (`apps`, `packages`), such as `mise run lint --block web`. Every task of a verb declares that verb's whole flag set and ignores flags that mean nothing to it; CI runs one job per block this way, with the packages as one job.
+`--block <name>` (repeatable) runs one project by its folder's name, the repo's own checks (`repo`) or a group (`apps`, `packages`, `tools`), such as `mise run lint --block web`; a wrong name lists the real ones. Every task of a verb declares that verb's whole flag set and ignores flags that mean nothing to it; CI runs one job per block this way, with the packages as one job.
 
 ## Recipes
 

@@ -32,7 +32,7 @@ export const SKIPPED = [
   },
   {
     why: "the GitHub API: labels, PR checks and comments, releases, failure issues",
-    uses: /^(actions\/(labeler|github-script)|amannn\/action-semantic-pull-request)@/,
+    uses: /^(actions\/github-script|amannn\/action-semantic-pull-request)@/,
     run: /\bgh (api|cache|issue|label|pr|release|run|workflow)\b|\brelease\.mjs (open-release|publish|sync-back)\b/,
   },
   {

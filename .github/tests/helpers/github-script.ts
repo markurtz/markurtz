@@ -59,6 +59,8 @@ export const fakeScript = ({
       create: write("issues.create", { number: 9, html_url: "https://example.test/9" }),
       createComment: write("issues.createComment"),
       updateComment: write("issues.updateComment"),
+      addLabels: write("issues.addLabels"),
+      removeLabel: write("issues.removeLabel"),
     },
     pulls: {},
     actions: {

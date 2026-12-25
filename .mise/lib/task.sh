@@ -16,6 +16,13 @@
 #       Prints "-- <block>: <label>" and runs the command. A failure sets STATUS
 #       and the task goes on, so one run reports every problem; end the task
 #       with `exit "$STATUS"`.
+#   step_files <label> <regex> <command> [args]...
+#       select_files <regex>, then step <label> with the command and the files
+#       after it; nothing runs, and nothing prints, when no file is selected.
+#       With the regex "shell", select_shell picks the files.
+#   HELPER_SOURCES
+#       The regex of the repo's own JavaScript and TypeScript: the task helpers
+#       and the scripts and tests of .github/ and .mise/.
 #   select_files <regex>
 #       Sets FILES to the files the task works on: git's tracked and new (not
 #       ignored) files under PATHS, or only the files that differ from HEAD and
@@ -104,6 +111,16 @@ step() {
 	shift
 	printf -- '-- %s: %s\n' "$BLOCK" "$label"
 	"$@" || STATUS=1
+}
+
+# shellcheck disable=SC2034 # read by the tasks that source this file
+HELPER_SOURCES='^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s$'
+
+step_files() {
+	local label=$1 pattern=$2
+	shift 2
+	if [ "$pattern" = "shell" ]; then select_shell; else select_files "$pattern"; fi
+	if [ -n "${FILES[*]:-}" ]; then step "$label" "$@" "${FILES[@]}"; fi
 }
 
 select_files() {

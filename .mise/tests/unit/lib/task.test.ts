@@ -7,7 +7,7 @@
 // project's own changes, by their path from there, and nothing outside it; the Playwright helpers
 // pick a level's browsers, tags and projects.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir, writeIn } from "@markurtz/testing/fs";
@@ -21,6 +21,7 @@ const PROBE = [
   'if [ -n "${PROBE_PATHS:-}" ]; then echo "$OUTSIDE" ${PATHS[@]+"${PATHS[@]}"}; exit 0; fi',
   'if [ -n "${PROBE_PW:-}" ]; then test_level; playwright_browsers; playwright_install "${BROWSERS[@]}"; playwright_run "${BROWSERS[@]}" phone; exit "$STATUS"; fi',
   'if [ -n "${PROBE_LIST:-}" ]; then if vitest_listed "tag" --project e2e; then echo "listed: $LISTED"; else echo "failed: $LISTED"; fi; exit 0; fi',
+  'if [ -n "${PROBE_STEP:-}" ]; then step_files "$PROBE_STEP" "$PROBE_PATTERN" echo ran; echo "helpers: $HELPER_SOURCES"; exit "$STATUS"; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -59,6 +60,51 @@ const projectRepo = () => {
   };
   return { dir, probe };
 };
+
+describe("task.sh step_files", { tags: ["sanity"] }, () => {
+  test("runs the step with the files the pattern selects, and nothing when it selects none", () => {
+    const { dir, probe } = projectRepo();
+    const some = probe("packages/icons", { PROBE_STEP: "markdown", PROBE_PATTERN: "\\.md$" });
+    expect(some.out.split("\n").slice(0, 2)).toEqual(["-- tokens: markdown", "ran README.md"]);
+    const none = probe(".", { PROBE_STEP: "toml", PROBE_PATTERN: "\\.toml$" });
+    expect(none.out).not.toContain("-- tokens: toml");
+    expect(none.code).toBe(0);
+    writeIn(dir, "bin/tool", "#!/usr/bin/env bash\n");
+    const shell = probe(".", { PROBE_STEP: "shell", PROBE_PATTERN: "shell" });
+    expect(shell.out).toContain("ran bin/tool probe.sh");
+  });
+
+  test("the repo's own scripts, helpers and tests are one pattern", () => {
+    const { probe } = projectRepo();
+    const pattern = /helpers: (.*)/.exec(
+      probe(".", { PROBE_STEP: "x", PROBE_PATTERN: "nothing" }).out,
+    )?.[1];
+    const own = new RegExp(pattern ?? "nothing");
+    expect(
+      [".mise/lib/coverage.ts", ".github/scripts/deploy.mjs", ".mise/tests/unit/a.test.ts"].filter(
+        (file) => !own.test(file),
+      ),
+    ).toEqual([]);
+    expect(["apps/web/src/a.ts", ".github/workflows/ci.yml"].filter((f) => own.test(f))).toEqual(
+      [],
+    );
+    for (const task of ["lint", "format"])
+      expect(readFileSync(`.mise/tasks/repo/${task}`, "utf8")).toContain("$HELPER_SOURCES");
+  });
+});
+
+describe("the --block flag's help", { tags: ["smoke"] }, () => {
+  test("is one text on every verb, and names no project by hand", () => {
+    const helps = [
+      ...readFileSync(".mise/config.toml", "utf8").matchAll(
+        /flag "--block <name>" help="(Only[^"]+)"/g,
+      ),
+    ].map((m) => m[1]);
+    expect(helps).toHaveLength(8);
+    expect(new Set(helps).size).toBe(1);
+    expect(helps[0]).not.toMatch(/\b(web|api|tests|manage|infra|tokens)\b/);
+  });
+});
 
 describe("task.sh paths", { tags: ["sanity"] }, () => {
   test("refuses a path that starts with a dash, as a mistyped flag", () => {

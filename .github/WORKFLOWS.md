@@ -82,7 +82,6 @@ Tools download once per run. The setup action installs them with a pinned mise, 
 | :--- | :--------- |
 | `settings.toml` | Repository settings as code: `mise run lint` checks it, `scan --settings` lists drift, `setup --settings` applies it |
 | `filters.yml` | The paths that mark each block changed, for `ci.yml` |
-| `labeler.yml` | The `block:*` labels `pr-report.yml` puts on PRs |
 | `renovate.json5` | Dependency updates by Mend's hosted Renovate app |
 | `CODEOWNERS` | Owners, and the release manager for `CHANGELOG.md` and `package.json` |
 | `SECRETS.md` | The variables the workflows read |

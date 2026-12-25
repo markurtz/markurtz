@@ -35,6 +35,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a workflow's failure notice is one called workflow, `ci-failure.yml`, on the small runner; the deploy's waiting notice and the `Network` check run there too
 - a pull request's `Infra plan` and `Released code` jobs start only when `infra/` or content changed: the paths are detected once in the first job, and the plan's environment is entered only for a trusted change
 - the build's upload takes the project's folder from the setup action, so a project outside `apps/` can build
+- a pull request's `block:*` labels come from `.github/filters.yml`, the list CI reads, through the report script; `.github/labeler.yml`, a hand-kept copy, and the `actions/labeler` action are gone
+- `--block`'s help no longer names projects by hand, which three places listed differently; a wrong name still prints the real ones
 
 ## [0.5.0] - 2026-12-25
 

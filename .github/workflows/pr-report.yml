@@ -46,12 +46,19 @@ jobs:
         uses: ./.github/actions/pr-info
         with:
           token: ${{ github.token }}
+      # The block labels, from the paths the PR changes and .github/filters.yml, the list CI reads
+      # too. The work is in .github/scripts/pr-report.mjs (syncLabels), with its tests.
       - name: Label by path
         if: ${{ !env.ACT && (steps.meta.outputs.number) }}
-        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ steps.meta.outputs.number }}
         with:
-          pr-number: ${{ steps.meta.outputs.number }}
-          sync-labels: true
+          script: |-
+            const { readFileSync } = await import("node:fs");
+            const { syncLabels } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-report.mjs`);
+            const filters = readFileSync(`${process.env.GITHUB_WORKSPACE}/.github/filters.yml`, "utf8");
+            await syncLabels({ github, context }, { number: Number(process.env.PR_NUMBER), filters });
       - name: Upsert the report comment
         if: ${{ !env.ACT && (steps.meta.outputs.number) }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
