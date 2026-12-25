@@ -284,13 +284,14 @@ const openGallery = async (name = "Alex and Sam") => {
   return screen.findByRole("region", { name: `Client gallery ${name}` });
 };
 
-describe("the menu's Client galleries", { tags: ["smoke"] }, () => {
-  const door = (address: string) => {
-    const go = vi.fn<(screen: unknown) => void>();
-    render(createElement(GalleriesDoor, { address, page: undefined, go, changed: 0 }));
-    return go;
-  };
+/** Draws the menu's Client galleries on a page; gives the panel's step it may take. */
+const door = (address: string) => {
+  const go = vi.fn<(screen: unknown) => void>();
+  render(createElement(GalleriesDoor, { address, page: undefined, go, changed: 0 }));
+  return go;
+};
 
+describe("the menu's Client galleries", { tags: ["smoke"] }, () => {
   test("on the client page, steps to the galleries' list", () => {
     const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
     const go = door("/studio/clients/");
