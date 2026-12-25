@@ -87,7 +87,7 @@ const git = (/** @type {string[]} */ ...args) =>
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
 /** The newest version tag (vX.Y.Z or vX.Y.Z-pre) reachable from HEAD, or "" before the first release. */
-export const lastTag = () => {
+const lastTag = () => {
   try {
     // The highest version HEAD holds, a release before its own pre-releases, so two tags on one
     // commit always give the same answer.
@@ -126,7 +126,7 @@ const FOOTER = /^(BREAKING[ -]CHANGE|[A-Za-z][\w-]*): \S/;
  *
  * @param {string} body The commit's body.
  */
-export const breakingFooter = (body) => {
+const breakingFooter = (body) => {
   const paragraphs = body
     .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
     .split(/\n\s*\n/)
@@ -137,7 +137,7 @@ export const breakingFooter = (body) => {
 };
 
 /** The Conventional Commits since `tag`: { type, breaking, subject }. */
-export const commits = (/** @type {string} */ tag) =>
+const commits = (/** @type {string} */ tag) =>
   git("log", "--format=%s%x1f%b%x1e", tag ? `${tag}..HEAD` : "HEAD")
     .split("\x1e")
     .map((entry) => entry.trim())
@@ -167,7 +167,7 @@ const parts = (/** @type {string} */ version) => {
  * @param {string} b The other.
  * @returns {number} Below zero when `a` is the older, above when the newer, zero when the same.
  */
-export const compareSemver = (a, b) => {
+const compareSemver = (a, b) => {
   const [x, y] = [parts(a), parts(b)];
   for (let i = 0; i < 3; i++) {
     const [c, d] = [x.core[i] ?? 0, y.core[i] ?? 0];
@@ -197,7 +197,7 @@ export const compareSemver = (a, b) => {
  */
 const releasable = (found) => found.filter((c) => c.type !== CONTENT_TYPE);
 
-export const next = (/** @type {string[]} */ args) => {
+const next = (/** @type {string[]} */ args) => {
   const forced = args[args.indexOf("--version") + 1];
   if (args.includes("--version") && forced) {
     if (!SEMVER.test(forced)) throw new Error(`--version ${forced} is not X.Y.Z or X.Y.Z-pre`);
@@ -235,7 +235,7 @@ const lineEnd = (/** @type {string} */ text, /** @type {number} */ start) => {
 };
 
 /** CHANGELOG.md split around its [Unreleased] section. */
-export const splitChangelog = (/** @type {string} */ text) => {
+const splitChangelog = (/** @type {string} */ text) => {
   const start = text.indexOf("## [Unreleased]");
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [Unreleased] section`);
   const rest = text.slice(lineEnd(text, start) + 1);
@@ -254,7 +254,7 @@ export const splitChangelog = (/** @type {string} */ text) => {
  * @param {{ content?: boolean, root?: string }} [options] Content rather than code, and the
  *   repository's root.
  */
-export const heldFacts = ({ content = false, root = "." } = {}) =>
+const heldFacts = ({ content = false, root = "." } = {}) =>
   heldIn(
     git("-C", root, "ls-files", "-z", "--", ...HELD_ROOTS)
       .split("\0")
@@ -295,7 +295,7 @@ export const heldIn = (files, root = ".") =>
  * Fails with every held fact's file and line while any remains in code, or with `content` in
  * content.
  */
-export const held = ({ content = false } = {}) => {
+const held = ({ content = false } = {}) => {
   const found = heldFacts({ content });
   if (found.length === 0) return;
   const before = content ? "content goes live" : "a release";
@@ -310,7 +310,7 @@ export const held = ({ content = false } = {}) => {
  * @param {{ type: string, subject: string }[]} found The commits since the last release, newest
  *   first, as `commits` gives them.
  */
-export const contentNotes = (found) => {
+const contentNotes = (found) => {
   const lines = found
     .filter((c) => c.type === CONTENT_TYPE)
     .toReversed()
@@ -318,7 +318,7 @@ export const contentNotes = (found) => {
   return lines.length ? `### Content\n\n${lines.join("\n")}` : "";
 };
 
-export const prepare = (version = "") => {
+const prepare = (version = "") => {
   if (!SEMVER.test(version)) throw new Error("prepare needs a version, such as 1.2.3");
   held();
   const tag = lastTag();
@@ -359,7 +359,7 @@ export const prepare = (version = "") => {
   writeFileSync(PACKAGE, `${JSON.stringify(pkg, null, 2)}\n`);
 };
 
-export const section = (/** @type {string} */ text, /** @type {string} */ version) => {
+const section = (/** @type {string} */ text, /** @type {string} */ version) => {
   const start = text.indexOf(`## [${version}]`);
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
   const rest = text.slice(lineEnd(text, start) + 1);
@@ -370,7 +370,7 @@ export const section = (/** @type {string} */ text, /** @type {string} */ versio
   };
 };
 
-export const notes = (/** @type {string} */ version) =>
+const notes = (/** @type {string} */ version) =>
   section(readFileSync(CHANGELOG, "utf8"), version).body;
 
 /** A link line at the foot of the CHANGELOG, such as `[0.5.1]: https://…`. */
@@ -407,7 +407,7 @@ const firstOlder = (lines, named, version) =>
     return other !== undefined && SEMVER.test(other) && compareSemver(other, version) < 0;
   });
 
-export const backport = (/** @type {string} */ version, /** @type {string} */ ref) => {
+const backport = (/** @type {string} */ version, /** @type {string} */ ref) => {
   const theirs = git("show", `${ref}:${CHANGELOG}`);
   const { header, body } = section(theirs, version);
   // A plain prefix match, not a pattern built from the command line (CodeQL js/regex-injection).
@@ -460,7 +460,7 @@ const dryRun = () => process.env.DRY_RUN === "true";
  *   extra environment.
  * @returns {string} What it printed, trimmed.
  */
-export const shell = (command, args, { writes = false, env = {} } = {}) => {
+const shell = (command, args, { writes = false, env = {} } = {}) => {
   if (writes && dryRun()) {
     console.log(`dry run, would run: ${[command, ...args].join(" ")}`);
     return "";
@@ -557,7 +557,7 @@ const startChecks = (/** @type {string} */ branch, /** @type {string} */ number)
  * matched exactly, since GitHub logins may contain hyphens. A team (`@org/team`) is a name
  * here, never its members: nobody is asked who is in it, so a team alone lets no one release.
  */
-export const mayRelease = (
+const mayRelease = (
   /** @type {string} */ actor,
   codeowners = readFileSync(".github/CODEOWNERS", "utf8"),
 ) => {
@@ -573,7 +573,7 @@ export const mayRelease = (
 };
 
 /** The forced version kept in a release PR's body, or "". */
-export const forcedVersion = (/** @type {string | null | undefined} */ body) =>
+const forcedVersion = (/** @type {string | null | undefined} */ body) =>
   FORCED_MARK.exec(body ?? "")?.[1] ?? "";
 
 /**
@@ -583,7 +583,7 @@ export const forcedVersion = (/** @type {string | null | undefined} */ body) =>
  *
  * @returns {string} The version, or "" when there is nothing to release.
  */
-export const openRelease = (/** @type {string} */ base, forced = "") => {
+const openRelease = (/** @type {string} */ base, forced = "") => {
   const head = `release-pr/${base}`;
   const open = openPull(head, base);
   const keep = forced || forcedVersion(open.body);
@@ -624,7 +624,7 @@ export const openRelease = (/** @type {string} */ base, forced = "") => {
  * Tags a merged release and creates its GitHub release. Safe to run again: a tag already on the
  * same commit and a release that already exists are kept, and a tag on another commit fails.
  */
-export const publish = (version = "", sha = "") => {
+const publish = (version = "", sha = "") => {
   if (!SEMVER.test(version) || !sha) throw new Error("publish needs a version and a commit");
   const tag = `v${version}`;
   // An annotated tag has an object of its own: its second line, ending ^{}, names the commit.
@@ -675,7 +675,7 @@ export const publish = (version = "", sha = "") => {
  * Carries a release branch's CHANGELOG section back to main in its own pull request, reusing an
  * open one, and starts its required checks.
  */
-export const syncBack = (/** @type {string} */ version, /** @type {string} */ ref) => {
+const syncBack = (/** @type {string} */ version, /** @type {string} */ ref) => {
   const branch = `release-sync/v${version}`;
   const title = `docs(release): add v${version} to the CHANGELOG`;
   git("switch", "-qC", branch, "origin/main");
