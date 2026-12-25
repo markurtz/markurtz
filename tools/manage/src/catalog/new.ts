@@ -194,12 +194,15 @@ const projectTags = (): string[] => labelValues("projects.tag");
 /** The kinds of making a project can be (its type), from the site's labels. */
 export const projectTypes = (): string[] => labelValues("projects.type");
 
+/** A kind with its article, as a message names it: "an album", "a project". */
+const aKind = (kind: string): string => `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;
+
 /** The short name an item gets: the one given (or a page path's), or its title's. */
 const slugFor = (kind: ItemKind, word: string | undefined, title: string): string => {
   if (word !== undefined) {
     const at = parseItemPath(word);
     if (at && at.kind !== kind)
-      throw new InputError(`${word} is a ${at.kind}'s page path, not a ${kind}'s`);
+      throw new InputError(`${word} is ${aKind(at.kind)}'s page path, not ${aKind(kind)}'s`);
     const slug = at?.slug ?? word;
     if (!SLUG.test(slug)) throw new InputError(`"${word}" is not a short name such as burning-man`);
     return slug;
@@ -285,7 +288,7 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
       `the files in ${input.from} have no capture times, which an album's dates come from: fix their times first`,
     );
   if (tags.length && kind !== "project")
-    throw new InputError(`tags are given for projects; a ${kind}'s tags come from its files`);
+    throw new InputError(`tags are given for projects; ${aKind(kind)}'s tags come from its files`);
   const allowed = kind === "project" ? projectTags() : [];
   const unknown = tags.filter((t) => !allowed.includes(t));
   if (unknown.length)
@@ -293,7 +296,7 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
       `unknown project tag ${unknown.map((t) => `"${t}"`).join(", ")}: use ${allowed.join(", ")}`,
     );
   if (input.type !== undefined && kind !== "project")
-    throw new InputError(`a type is given for projects, not a ${kind}`);
+    throw new InputError(`a type is given for projects, not ${aKind(kind)}`);
   const types = makes && kind === "project" ? projectTypes() : [];
   if (makes && kind === "project" && !types.includes(input.type ?? ""))
     throw new InputError(

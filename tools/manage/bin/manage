@@ -6,7 +6,8 @@
 #
 # mise exec loads .env over the caller's environment, so a MEDIA_DRIVER the caller set (even to
 # nothing) is passed on past it: `MEDIA_DRIVER= manage` tries the app against local folders even
-# when .env says r2.
+# when .env says r2. Every other setting is .env's: one the caller set for this run alone (MEDIA_LOCAL,
+# MEDIA_CLIENT_DIR, MEDIA_SITE) is replaced by .env's value where .env has one.
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 keep=()
