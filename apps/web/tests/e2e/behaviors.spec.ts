@@ -757,6 +757,7 @@ test.describe("downloading", () => {
         await page.getByRole("button", { name: "Download all" }).click();
         await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
         await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
+        await expect(summary).toBeFocused();
         await expect(rows.first()).toBeHidden();
         await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
       } finally {
