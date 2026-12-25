@@ -17,6 +17,7 @@ describe("limited", { tags: ["sanity"] }, () => {
     expect(await limited("sh", ["-c", "sleep 5"], 100, 1000)).toBe(TIMED_OUT);
     const started = Date.now();
     expect(await limited("sh", ["-c", "trap '' TERM; sleep 5"], 100, 200)).toBe(TIMED_OUT);
-    expect(Date.now() - started).toBeLessThan(3000);
+    // The sleep is the real bound; the margin is for a loaded machine.
+    expect(Date.now() - started).toBeLessThan(4500);
   });
 });

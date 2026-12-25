@@ -18,16 +18,8 @@ const beforeCheckout = (job: Job): string[] => {
 };
 
 describe("checkout before a local action", { tags: ["smoke"] }, () => {
-  test("every job checks out before it uses ./ (and $/, which has the same need under act)", () => {
-    const problems = workflows().flatMap((w) =>
-      w.jobs.flatMap((j) =>
-        beforeCheckout({
-          ...j,
-          steps: j.steps.map((s) => ({ ...s, uses: s.uses?.replace(/^\$\//, "./") })),
-        }),
-      ),
-    );
-    expect(problems).toEqual([]);
+  test("every job checks out before it uses ./", () => {
+    expect(workflows().flatMap((w) => w.jobs.flatMap(beforeCheckout))).toEqual([]);
   });
 });
 

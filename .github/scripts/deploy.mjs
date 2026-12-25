@@ -164,14 +164,14 @@ const WAIT_MS = 5_000;
  *   ends them at once.
  * @returns {Promise<T>}
  */
-const retry = async (attempt, { wait = WAIT_MS, done = () => true, final = () => false } = {}) => {
+const retry = async (attempt, { wait = WAIT_MS, done = () => true, final } = {}) => {
   for (let i = 1; ; i++) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- one try at a time
       const answer = await attempt();
       if (done(answer) || i === TRIES) return answer;
     } catch (error) {
-      if (i === TRIES || final(error)) throw error;
+      if (i === TRIES || final?.(error)) throw error;
     }
     // oxlint-disable-next-line no-await-in-loop -- a wait between tries
     await new Promise((next) => setTimeout(next, wait));

@@ -9,9 +9,6 @@
  * @module
  */
 
-/** The action's outputs when no open PR has the run's head commit. */
-export const NO_PR = Object.freeze({ number: "" });
-
 /**
  * The open PR whose head is this commit on this repository, or undefined.
  *
@@ -26,20 +23,22 @@ export const matchPr = (pulls, headSha, headRepo) =>
  * Looks up the run's PR and sets the action's output: its number.
  *
  * @param {{ github: any, context: any, core: any }} api What actions/github-script passes in.
- * @param {{ headSha: string, headRepo: string }} run The finished pr.yml run.
+ * @param {{ headSha: string, headRepo: string, headBranch: string }} run The finished pr.yml run:
+ *   its head commit, repository and branch. Only that branch's open PRs are listed.
  * @returns {Promise<Record<string, string>>} The outputs it set.
  */
-export const lookUp = async ({ github, context, core }, { headSha, headRepo }) => {
+export const lookUp = async ({ github, context, core }, { headSha, headRepo, headBranch }) => {
   const { owner, repo } = context.repo;
   const pulls = await github.paginate(github.rest.pulls.list, {
     owner,
     repo,
     state: "open",
+    head: `${headRepo.split("/")[0]}:${headBranch}`,
     per_page: 100,
   });
   const pr = matchPr(pulls, headSha, headRepo);
   if (!pr) core.notice(`No open PR has head ${headSha}; it was closed or has moved on`);
-  const outputs = pr ? { number: String(pr.number) } : { ...NO_PR };
+  const outputs = { number: pr ? String(pr.number) : "" };
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
 };

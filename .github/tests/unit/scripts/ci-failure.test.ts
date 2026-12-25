@@ -55,6 +55,11 @@ const ISSUE: Issue = {
   html_url: "https://example.test/3",
 };
 
+/** The reported job, passing. */
+const PASSED: Job[] = [{ name: "CI / Test (web)", conclusion: "success" }];
+/** What closing an issue writes. */
+const CLOSES = ["issues.createComment", "issues.update"];
+
 describe("reportedJobs and keepOpenReason", { tags: ["sanity"] }, () => {
   test("reads the failed jobs from the body and comments", () => {
     expect([
@@ -113,20 +118,35 @@ describe("report", { tags: ["sanity"] }, () => {
   });
 
   test("a passing run closes the issue when every reported job passed", async () => {
-    const f = fake({ issues: [ISSUE], jobs: [{ name: "CI / Test (web)", conclusion: "success" }] });
+    const f = fake({ issues: [ISSUE], jobs: PASSED });
     await report(f.api, { status: "success" });
-    expect(f.writes.map(([kind]) => kind)).toEqual(["issues.createComment", "issues.update"]);
+    expect(f.writes).toEqual([
+      ["issues.createComment", expect.objectContaining({ issue_number: 3 })],
+      [
+        "issues.update",
+        expect.objectContaining({ issue_number: 3, state: "closed", state_reason: "completed" }),
+      ],
+    ]);
     expect(f.summary()).toContain("Closed [#3]");
+    // Only this label's open issues are read.
+    expect(f.reads.find(([name]) => name === "issues.listForRepo")?.[1]).toMatchObject({
+      labels: "ci-failure",
+      state: "open",
+    });
+  });
+
+  test("a job that timed out is a failed one: listed when it fails, and reported after", async () => {
+    const f = fake({ jobs: [{ name: "CI / E2E (web)", conclusion: "timed_out", html_url: "u" }] });
+    await report(f.api, { status: "failure" });
+    expect(f.writes[0]?.[1]["body"]).toContain("- [CI / E2E (web)](u): timed_out");
+    expect([...reportedJobs(["- [CI / E2E (web)](u): timed_out"])]).toEqual(["CI / E2E (web)"]);
   });
 
   test("a run that skipped a reported job keeps the issue open", async () => {
     const f = fake({
       issues: [ISSUE],
       comments: [{ body: "- [Deploy / Pages](u): failure" }],
-      jobs: [
-        { name: "CI / Test (web)", conclusion: "success" },
-        { name: "Deploy / Pages", conclusion: "skipped" },
-      ],
+      jobs: [...PASSED, { name: "Deploy / Pages", conclusion: "skipped" }],
     });
     await report(f.api, { status: "success" });
     expect(f.writes).toEqual([]);
@@ -135,55 +155,56 @@ describe("report", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("allow-close off, or a push behind main, keeps it open; no issue is a no-op", async () => {
+  test("allow-close off keeps it open", async () => {
     const off = fake({ issues: [ISSUE] });
     await report(off.api, { status: "success", allowClose: false });
+    expect(off.writes).toEqual([]);
     expect(off.notices[0]).toBe("Kept #3 open: one or more jobs in this run were skipped.");
-    const behind = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      head: "b".repeat(40),
-    });
+  });
+
+  test("a push behind main keeps it open", async () => {
+    const behind = fake({ issues: [ISSUE], jobs: PASSED, head: "b".repeat(40) });
     await report(behind.api, { status: "success" });
+    expect(behind.writes).toEqual([]);
     expect(behind.notices[0]).toBe("Kept #3 open: aaaaaaa is behind main at bbbbbbb.");
-    // A release branch's push is checked against its own tip, and closes the issue there.
-    const release = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      ref: "refs/heads/release/0.4",
-    });
+  });
+
+  test("a release branch's push is checked against its own tip, and closes the issue there", async () => {
+    const release = fake({ issues: [ISSUE], jobs: PASSED, ref: "refs/heads/release/0.4" });
     await report(release.api, { status: "success" });
     expect(release.branches()).toEqual(["release/0.4"]);
-    expect(release.writes.map(([kind]) => kind)).toEqual(["issues.createComment", "issues.update"]);
-    // A tag's push has no branch: main's tip.
-    const tag = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      ref: "refs/tags/v1",
-    });
+    expect(release.writes.map(([kind]) => kind)).toEqual(CLOSES);
+  });
+
+  test("a tag's push has no branch, so it is checked against main's tip", async () => {
+    const tag = fake({ issues: [ISSUE], jobs: PASSED, ref: "refs/tags/v1" });
     await report(tag.api, { status: "success" });
     expect(tag.branches()).toEqual(["main"]);
+    expect(tag.writes.map(([kind]) => kind)).toEqual(CLOSES);
+  });
+
+  test("a scheduled run closes it whatever main's tip is, after reading the jobs and comments", async () => {
     const schedule = fake({
       issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
+      jobs: PASSED,
       event: "schedule",
       head: "b".repeat(40),
     });
     await report(schedule.api, { status: "success" });
-    expect(schedule.writes.map(([kind]) => kind)).toEqual([
-      "issues.createComment",
-      "issues.update",
-    ]);
-    const none = fake();
-    await report(none.api, { status: "success" });
-    expect(none.summary()).toContain("No open `ci-failure` issue for this workflow.");
-    // A passing run with no issue to close reads the open issues and nothing else.
-    expect(none.listed()).toEqual(["issues.listForRepo"]);
+    expect(schedule.writes.map(([kind]) => kind)).toEqual(CLOSES);
     expect(schedule.listed()).toEqual([
       "issues.listForRepo",
       "actions.listJobsForWorkflowRun",
       "issues.listComments",
     ]);
+  });
+
+  test("a passing run with no issue to close reads the open issues and nothing else", async () => {
+    const none = fake();
+    await report(none.api, { status: "success" });
+    expect(none.writes).toEqual([]);
+    expect(none.summary()).toContain("No open `ci-failure` issue for this workflow.");
+    expect(none.listed()).toEqual(["issues.listForRepo"]);
   });
 
   test("without a summary file it writes nothing there", async () => {

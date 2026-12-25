@@ -54,6 +54,7 @@ describe("repo:lint lockfiles", { tags: ["sanity"] }, () => {
 const TASK = ".mise/tasks/repo/lint";
 const FILES = {
   "README.md": "A guide.\n",
+  // Only Markdown has links to check: a file of another kind is left alone.
   "post.mdx": "A post.\n",
   "ci.yml": "a: 1\n",
   "config.toml": "a = 1\n",
@@ -79,7 +80,7 @@ describe("repo:lint in a repo", { tags: ["sanity"] }, () => {
       "--external-sources .mise/lib/task.sh .mise/tasks/repo/lint run.sh",
     ]);
     expect(asked("lychee")).toEqual([
-      "--config .config/lychee.toml --offline --no-progress README.md post.mdx",
+      "--config .config/lychee.toml --offline --no-progress README.md",
     ]);
     // The repo's own scripts: a project's sources are its own task's.
     expect(asked("mise")).toEqual([

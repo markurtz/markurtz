@@ -74,8 +74,6 @@ const LOG = [
 const host = (name: string, known: string | null = null, processes = ["curl"]) => ({
   host: name,
   processes,
-  count: 1,
-  decisions: ["blocked"],
   known,
 });
 
@@ -99,9 +97,9 @@ describe("parsing", { tags: ["sanity"] }, () => {
       ].join("\n"),
     );
     expect(log).toEqual([
-      { domain: "a.com", decision: "blocked", process: "curl" },
-      { domain: "b.com", decision: "blocked", process: "tool" },
-      { domain: "c.com", decision: "", process: "unknown process" },
+      { domain: "a.com", process: "curl" },
+      { domain: "b.com", process: "tool" },
+      { domain: "c.com", process: "unknown process" },
     ]);
   });
 
@@ -146,15 +144,11 @@ describe("findUnlisted", { tags: ["sanity"] }, () => {
       {
         host: "evil.example.com",
         processes: ["curl", "node"],
-        count: 2,
-        decisions: ["allowed", "blocked"],
         known: null,
       },
       {
         host: "markurtz.com",
         processes: ["curl"],
-        count: 1,
-        decisions: ["blocked"],
         known: "site",
       },
     ]);
@@ -166,7 +160,6 @@ describe("findUnlisted", { tags: ["sanity"] }, () => {
     );
     const log = ["api.github.com", "actions-proxy.github.com"].map((domain) => ({
       domain,
-      decision: "blocked",
       process: "pnpm",
     }));
     expect(findUnlisted(log, ["github.com"], entries).map((h) => [h.host, h.known])).toEqual([
@@ -175,16 +168,13 @@ describe("findUnlisted", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("keeps at most five processes and skips empty decisions", () => {
+  test("keeps at most five processes", () => {
     const log = ["a", "b", "c", "d", "e", "f"].map((p) => ({
       domain: "x.com",
-      decision: "",
       process: p,
     }));
     const [x] = findUnlisted(log, [], []);
     expect(x?.processes).toEqual(["a", "b", "c", "d", "e"]);
-    expect(x?.decisions).toEqual([]);
-    expect(x?.count).toBe(6);
   });
 });
 
@@ -379,8 +369,6 @@ describe("main report", { tags: ["sanity"] }, () => {
         {
           host: "evil.example.com",
           processes: ["curl"],
-          count: 1,
-          decisions: ["blocked"],
           known: null,
         },
       ],
@@ -406,6 +394,24 @@ describe("main report", { tags: ["sanity"] }, () => {
     expect(json()).toMatchObject({ hosts: [{ host: "markurtz.com", known: null }] });
     expect(printed.log.join("\n")).toContain("The setup action didn't run");
     expect(printed.log.at(-1)).toMatch(/^::error title=Network failure::The firewall blocked/);
+    // The unreadable list is said, since every host it lists now reads as new.
+    expect(printed.log[0]).toMatch(
+      /^::warning title=Network::Can't read \.github\/egress-hosts\.txt, so a host it already lists is reported as new: /,
+    );
+  });
+
+  test("a report it can't write warns, and never fails the job", () => {
+    const printed = captureConsole();
+    const { args } = job({ "connections.log": entry("markurtz.com") });
+    // Where the report should go is a file, so its folder can't be made.
+    const taken = join(tempDir({ "a-file": "" }), "a-file");
+    const given = args("success");
+    const blocked = [...given.slice(0, given.indexOf("--out") + 1), taken];
+    expect(blocked.at(-2)).toBe("--out");
+    expect(main(blocked, {})).toBe(0);
+    expect(
+      printed.log.some((line) => line.startsWith("::warning title=Network::Can't write")),
+    ).toBe(true);
   });
 
   test("reads this repo's host list by default", () => {
@@ -429,12 +435,15 @@ describe("main check", { tags: ["sanity"] }, () => {
       "b/c/network.json": report("block", []),
       "b/other.json": "{}",
       "bad/network.json": "{",
+      "null/network.json": "null",
     });
     const env = { GITHUB_STEP_SUMMARY: join(dir, "summary.md") };
     expect(main(["check", "--dir", dir], env)).toBe(1);
     expect(readIn(dir, "summary.md")).toContain("| `x.com` | job-audit | curl | audit |");
     expect(printed.log.at(-1)).toMatch(/^::error title=Network::x\.com/);
-    expect(printed.error[0]).toMatch(/^Skipping .*bad\/network\.json/);
+    expect(
+      printed.error.map((line) => /^Skipping .*?(\w+)\/network\.json/.exec(line)?.[1]),
+    ).toEqual(["bad", "null"]);
   });
 
   test("passes when only block jobs reached unlisted hosts, or none did", () => {

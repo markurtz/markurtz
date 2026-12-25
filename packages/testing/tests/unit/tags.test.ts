@@ -8,6 +8,7 @@ describe("tags", { tags: ["sanity"] }, () => {
   test.each([
     [["sanity"], undefined],
     [["regression", "on_nightly"], undefined],
+    [["smoke", "live"], undefined],
     [[], "needs exactly one intent tag (smoke, sanity, regression), has none"],
     [
       ["smoke", "sanity"],

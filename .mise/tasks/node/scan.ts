@@ -153,7 +153,19 @@ export const main = (
     }),
 ): number => {
   if (env["usage_settings"] === "true") return 0;
-  const { checked, messages } = problems(JSON.parse(list() || "{}") as Report);
+  const filter = env["usage_filter"];
+  let report: Report;
+  try {
+    report = JSON.parse(list() || "{}") as Report;
+  } catch {
+    console.error("error: pnpm licenses list printed no JSON, so no license was checked");
+    return 1;
+  }
+  const { checked, messages } = problems(report);
+  // A package with no runtime dependency and a filter that names no package both check nothing:
+  // pnpm prints the same for each, so say it, for the one who mistyped a name.
+  if (filter && checked === 0)
+    console.log(`warning: ${filter} has no runtime package to check; a wrong name reads the same`);
   for (const message of messages) {
     console.error(`error: ${message}`);
     if (env["CI"] === "true") console.log(`::error::${message}`);

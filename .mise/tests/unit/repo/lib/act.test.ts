@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   ACTRC,
+  bindAddress,
   blockProblems,
   eventsOf,
   EVENTS,
@@ -42,6 +43,7 @@ import {
 } from "../../../../tasks/repo/lib/act";
 import { TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
 import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
 import { tempDir } from "@markurtz/testing/fs";
 
 /** A stage list for every stage. */
@@ -68,12 +70,15 @@ const repo = (): string => {
   return dir;
 };
 
-/** Stands in for the egress proxy where a test isn't about it. */
 /** git as it runs, but a tag fails: a git step that stops the staging. */
 const refuse: Run = (cmd, args, opts) =>
   args[0] === "tag" ? { status: 128, stdout: "fatal: nope" } : shell(cmd, args, opts);
 
+/** Stands in for the egress proxy where a test isn't about it. */
 const start: StartProxy = async () => ({ port: 1, stop: () => {} });
+
+/** Docker's bridge, here on the loopback, so a run's cache port can be taken for real. */
+const BRIDGE = { "docker network inspect bridge": { status: 0, stdout: "127.0.0.1\n" } };
 
 /** A Run that stands in for docker and act and runs git for real; records every call. */
 const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: string[] } => {
@@ -82,10 +87,9 @@ const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: st
     const line = [cmd, ...args].join(" ");
     calls.push(line);
     if (cmd === "git") return shell(cmd, args, opts);
-    const answer = Object.entries(answers).find(([prefix]) => line.startsWith(prefix))?.[1] ?? {
-      status: 0,
-      stdout: "",
-    };
+    const answer = Object.entries({ ...answers, ...BRIDGE, ...answers }).find(([prefix]) =>
+      line.startsWith(prefix),
+    )?.[1] ?? { status: 0, stdout: "" };
     if (opts.log) execFileSync("sh", ["-c", `printf '%s' "$0" > "$1"`, answer.stdout, opts.log]);
     return answer;
   };
@@ -231,22 +235,20 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
   test("the copy has its own git identity for every command that writes a reflog", () => {
     // As on the CI runner: no identity in the environment or any config, so git would guess one
     // from the hostname, a lookup that stalls behind the egress firewall.
-    for (const name of [
-      "GIT_AUTHOR_NAME",
-      "GIT_AUTHOR_EMAIL",
-      "GIT_COMMITTER_NAME",
-      "GIT_COMMITTER_EMAIL",
-    ])
-      vi.stubEnv(name, undefined);
-    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
-    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    withEnv({
+      GIT_AUTHOR_NAME: undefined,
+      GIT_AUTHOR_EMAIL: undefined,
+      GIT_COMMITTER_NAME: undefined,
+      GIT_COMMITTER_EMAIL: undefined,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    });
     const dir = join(tempDir(), "repo");
     stage(repo(), dir, shell);
     prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/a.ts"] })), shell);
     prepare(dir, readFixture("push.json", event()), shell);
     const emails = execFileSync("git", ["reflog", "--format=%ge"], { cwd: dir, encoding: "utf8" });
     expect(new Set(emails.trim().split("\n"))).toEqual(new Set(["act@localhost"]));
-    vi.unstubAllEnvs();
   });
 
   test("a fixture that touches a missing file, or a git step that fails, stops with its name", () => {
@@ -386,7 +388,7 @@ describe("removeContainers", { tags: ["sanity"] }, () => {
 });
 
 describe("networkFlags", { tags: ["sanity"] }, () => {
-  const flags = networkFlags(8123, 9456, "run=1");
+  const flags = networkFlags(8123, 9456, "run=1", "172.17.0.1");
   /** The `--env` values, by name. */
   const env = Object.fromEntries(
     flags.flatMap((flag, i) =>
@@ -409,7 +411,7 @@ describe("networkFlags", { tags: ["sanity"] }, () => {
       "--container-options --add-host=host.docker.internal:host-gateway --label run=1",
     );
     expect(flags.join(" ")).toContain(
-      "--cache-server-addr 0.0.0.0 --cache-server-port 9456 " +
+      "--cache-server-addr 172.17.0.1 --cache-server-port 9456 " +
         "--cache-server-external-url http://host.docker.internal:9456",
     );
   });
@@ -489,7 +491,7 @@ describe("main and the proxy", { tags: ["sanity"] }, () => {
 describe("startProxy", { tags: ["sanity"] }, () => {
   test("starts the real proxy, which refuses and logs an unlisted host until it is stopped", async () => {
     const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
-    const { port, stop } = await startProxy(join(dir, "hosts"), join(dir, "log"));
+    const { port, stop } = await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
     onTestFinished(stop);
     const status = await new Promise((done, fail) => {
       get({ host: "127.0.0.1", port, path: "http://cdn.example.com/" }, (reply) => {
@@ -503,6 +505,66 @@ describe("startProxy", { tags: ["sanity"] }, () => {
 
   test("fails when the proxy exits before it listens", async () => {
     // No log path, so the proxy prints its usage and exits.
-    await expect(startProxy("hosts", "")).rejects.toThrow("egress proxy exited 2");
+    await expect(startProxy("hosts", "", "127.0.0.1")).rejects.toThrow("egress proxy exited 2");
+  });
+
+  test("a proxy that dies under a run is named; one stopped at the run's end is not", async () => {
+    const printed = captureConsole();
+    const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
+    await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
+    const pid = Number(
+      execFileSync("pgrep", ["-n", "-f", `egress-proxy.ts ${join(dir, "hosts")}`], {
+        encoding: "utf8",
+      }).trim(),
+    );
+    process.kill(pid);
+    await vi.waitFor(() => expect(printed.error).toHaveLength(1));
+    expect(printed.error[0]).toMatch(/^The egress proxy stopped \(exit .*\) while act was running/);
+    const stopped = await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
+    stopped.stop();
+    await new Promise((done) => setTimeout(done, 200));
+    expect(printed.error).toHaveLength(1);
+  });
+});
+
+/** A Run whose Docker bridge answers this. */
+const bridge = (stdout: string, status = 0): Run =>
+  fake({ "docker network inspect bridge": { status, stdout } });
+
+describe("bindAddress", { tags: ["sanity"] }, () => {
+  test("the loopback on macOS, the bridge's gateway on Linux, and the one named by hand", () => {
+    expect(bindAddress(bridge("172.17.0.1\n"), {}, "darwin")).toBe("127.0.0.1");
+    expect(bindAddress(bridge("172.17.0.1\n"), {}, "linux")).toBe("172.17.0.1");
+    expect(bindAddress(bridge("172.17.0.1\n"), { ACT_BIND_ADDRESS: "10.0.0.2" }, "linux")).toBe(
+      "10.0.0.2",
+    );
+  });
+
+  test("where the bridge can't be read it listens on every interface, and says so", () => {
+    const printed = captureConsole();
+    expect(bindAddress(bridge("", 1), {}, "linux")).toBe("0.0.0.0");
+    expect(bindAddress(bridge("<no value>\n"), {}, "linux")).toBe("0.0.0.0");
+    expect(printed.log[0]).toContain("set ACT_BIND_ADDRESS to name one");
+  });
+
+  test("a run passes the address to the proxy, the cache port and act's flags", async () => {
+    captureConsole();
+    const seen: string[] = [];
+    const recording: StartProxy = async (_hosts, _log, address) => {
+      seen.push(address);
+      return { port: 1, stop: () => {} };
+    };
+    const run = fake({
+      "act workflow_call": {
+        status: 0,
+        stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
+      },
+    });
+    expect(await main(["--full"], repo(), run, {}, recording)).toBe(0);
+    const address = "127.0.0.1";
+    expect(seen).toEqual([address]);
+    expect(run.calls.filter((call) => call.startsWith("act ")).join(" ")).toContain(
+      `--cache-server-addr ${address}`,
+    );
   });
 });

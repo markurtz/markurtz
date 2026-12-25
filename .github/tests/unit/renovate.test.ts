@@ -9,6 +9,8 @@ import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 
 interface Rule {
+  matchManagers?: string[];
+  matchDepTypes?: string[];
   matchPackageNames?: string[];
   matchUpdateTypes?: string[];
   enabled?: boolean;
@@ -51,6 +53,8 @@ const read = (text: string): unknown => parse(withoutComments(text));
 const config = (): {
   mise: { managerFilePatterns: string[] };
   packageRules: Rule[];
+  enabledManagers: string[];
+  customManagers: { managerFilePatterns: string[]; matchStrings: string[] }[];
   postUpdateOptions?: string[];
 } => read(readFileSync(".github/renovate.json5", "utf8")) as ReturnType<typeof config>;
 
@@ -106,7 +110,7 @@ describe("the Renovate config", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
+describe("the Renovate mise manager", { tags: ["smoke"] }, () => {
   test("reads every tool pin file in every .mise/conf.d/", () => {
     const patterns = config().mise.managerFilePatterns.map(
       (p) => new RegExp(p.replace(/^\/(.*)\/$/, "$1")),
@@ -124,13 +128,40 @@ describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("the lockfile after an update", { tags: ["sanity"] }, () => {
+describe("the pins no built-in manager reads", { tags: ["smoke"] }, () => {
+  test("the setup action's mise version is found by the custom manager, at every install", () => {
+    expect(config().enabledManagers).toContain("custom.regex");
+    const [manager] = config().customManagers;
+    const file = ".github/actions/setup/action.yml";
+    const patterns = (manager?.managerFilePatterns ?? []).map(
+      (p) => new RegExp(p.replace(/^\/(.*)\/$/, "$1")),
+    );
+    expect(patterns.some((p) => p.test(file))).toBe(true);
+    const text = readFileSync(file, "utf8");
+    const found = (manager?.matchStrings ?? []).flatMap((m) =>
+      Array.from(text.matchAll(new RegExp(m, "g"))),
+    );
+    const installs = text.split("jdx/mise-action@").length - 1;
+    expect(installs).toBeGreaterThan(0);
+    expect(found.map((m) => m.groups?.["currentValue"])).toHaveLength(installs);
+    expect(new Set(found.map((m) => m.groups?.["currentValue"])).size).toBe(1);
+  });
+
+  test("the Cloudflare provider's pin is read, and OpenTofu's own version is left to mise", () => {
+    expect(config().enabledManagers).toContain("terraform");
+    expect(readFileSync("infra/versions.tf", "utf8")).toMatch(/required_providers \{/);
+    const off = config().packageRules.find((r) => r.matchManagers?.includes("terraform"));
+    expect(off).toMatchObject({ matchDepTypes: ["required_version"], enabled: false });
+  });
+});
+
+describe("the lockfile after an update", { tags: ["smoke"] }, () => {
   test("is deduped, so no package keeps an older copy beside the catalog's", () => {
     expect(config().postUpdateOptions).toContain("pnpmDedupe");
   });
 });
 
-describe("the Cooklang parser's pin", { tags: ["sanity"] }, () => {
+describe("the Cooklang parser's pin", { tags: ["smoke"] }, () => {
   test("takes patches only: its minors and majors are turned off", () => {
     const rule = config().packageRules.find((r) =>
       r.matchPackageNames?.includes("@cooklang/cooklang"),

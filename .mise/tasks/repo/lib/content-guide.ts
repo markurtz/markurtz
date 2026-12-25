@@ -29,6 +29,7 @@ import {
   type RowWord,
   SHARED_KEYS,
 } from "../../../../packages/content/src/short.ts";
+import { escaped } from "./readmes.ts";
 import type { Site } from "../../../../packages/content/src/site.ts";
 
 /** The guide, relative to the repo. */
@@ -200,7 +201,7 @@ export const ROWS: Readonly<Record<RowWord, string>> = {
 };
 
 /** A cell's text, with pipes escaped. */
-const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cell = (text: string): string => escaped(text).replace(/\n/g, " ");
 
 /** What kind of value a field takes, in words. */
 export const kindOf = (node: Node): string => {

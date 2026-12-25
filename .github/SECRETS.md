@@ -14,7 +14,7 @@ Most workflows use the built-in token only. The Cloudflare deploys and the infra
 | `DEPENDENCY_REVIEW_ENABLED` | variable | repository | no | pr.yml: runs dependency review on a private repo, which needs GitHub Advanced Security; public repos always run it | `true` once the repo has GitHub Advanced Security; leave it unset otherwise |
 | `CF_ANALYTICS_TOKEN` | variable | repository | no | workers.yml: page counts in the root build only; unset, no beacon loads | In Cloudflare, Web Analytics → Add a site → "Sites not proxied through Cloudflare", then copy the token from the snippet. It ships in every page, so it isn't a secret |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | repository | for Cloudflare | workers.yml, pr.yml, main.yml, periodic.yml: the account the deploys and plans act on | The account id from the Cloudflare dashboard's overview. Not a secret |
-| `SITE_WORKERS` | variable | repository | no | workers.yml, main.yml: which site Workers deploy, `dev` and or `production`; a content merge deploys only with `production` in it | Add an environment once its first deploy is done ([DEVELOPING.md](../DEVELOPING.md#switch-on-domains-and-routes)) |
+| `SITE_WORKERS` | variable | repository | no | workers.yml, main.yml, periodic.yml: which site Workers deploy, `dev` and or `production`; a content merge deploys only with `production` in it, and the nightly dev check runs only with `dev` in it | Add an environment once its first deploy is done ([DEVELOPING.md](../DEVELOPING.md#switch-on-domains-and-routes)) |
 | `CLIENT_WORKERS` | variable | repository | no | workers.yml, periodic.yml: which client Workers deploy, and whether the nightly run tests dev | As `SITE_WORKERS`, once the environment's bucket, KV namespace and secret exist |
 | `CONTENT_DEPLOYS` | variable | repository | no | main.yml, workers.yml: `off` pauses content: a merge no longer deploys markurtz.com's content, and a release or the Sunday redeploy keeps the content that is live | Unset, content goes live with each merge. Set it to `off` to hold markurtz.com's content where it is while you sort out a problem, and delete it to go on ([DEVELOPING.md](../DEVELOPING.md#take-content-back)) |
 | `INFRA` | variable | repository | no | pr.yml, main.yml, periodic.yml: `on` plans infra/ changes on pull requests, applies them on merge and checks for drift on Sundays | `on` once the state bucket and tokens are set up ([DEVELOPING.md](../DEVELOPING.md#set-up-the-state-and-tokens-once)) |
@@ -28,7 +28,7 @@ Most workflows use the built-in token only. The Cloudflare deploys and the infra
 
 ## Bootstrap Checklist
 
-Once, when the repository is set up, and again whenever a maintainer joins:
+Once, when the repository is set up:
 
 - [ ] `mise run setup --settings` applies .github/settings.toml (an admin `gh auth login` or `GH_TOKEN`).
 - [ ] Install Renovate from <https://github.com/apps/renovate> (choose All repositories); `mise run scan --settings` reports it until its dashboard issue or onboarding PR appears.

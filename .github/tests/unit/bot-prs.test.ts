@@ -45,6 +45,8 @@ describe("pull requests the workflows open", { tags: ["smoke"] }, () => {
     const settings = parse(readFileSync(".github/settings.toml", "utf8")) as {
       actions: { workflow: { can_approve_pull_request_reviews: boolean } };
     };
+    // GitHub's one switch, "Allow GitHub Actions to create and approve pull requests", is this
+    // key in its API: there is none for creating alone.
     expect(settings.actions.workflow.can_approve_pull_request_reviews).toBe(true);
   });
 });
