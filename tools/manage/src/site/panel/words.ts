@@ -595,6 +595,7 @@ export const CLIENT_WORDS = {
     live: "Live",
     expired: "Expired",
     revoked: "Revoked",
+    unknown: "Couldn't check if revoked",
   },
   made: (day: string): string => `made ${day}`,
   ends: (day: string, gone: boolean): string => `${gone ? "ended" : "ends"} ${day}`,

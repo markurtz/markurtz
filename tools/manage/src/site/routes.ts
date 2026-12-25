@@ -13,15 +13,25 @@
  * @module
  */
 
-import { createWriteStream, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  createWriteStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Context, Hono } from "hono";
+import { parse } from "yaml";
 import { z } from "zod";
+import { dropHeld, moveHeld } from "../app/albums/held.ts";
 import { checked } from "../app/server.ts";
+import { localDir } from "../catalog/records.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
 import { readFolder } from "../catalog/new.ts";
 import { readCook, writeCook } from "./cook.ts";
@@ -83,8 +93,8 @@ import {
   takeBackPlan,
 } from "./publish.ts";
 import { stagedIn, stagedNumbers, stageFile } from "./stage.ts";
-import { dropTicked } from "../sync/ticked.ts";
-import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { dropTicked, moveTicked } from "../sync/ticked.ts";
+import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
 import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
@@ -168,6 +178,29 @@ const tickAsLive = (file: string): void => {
     dropTicked(dirname(file).split(sep).join("/"));
   } catch {
     // Not an item's record (a file of that name elsewhere): it has no list.
+  }
+};
+
+/** The local settings' place, which the held edits are kept beside. */
+const localFile = (): string => join(localDir(), "settings.yaml");
+
+/** A page's title as a folder's page.yaml has it, if it reads. */
+const titleIn = (dir: string): string | undefined => {
+  try {
+    const doc = parse(readFileSync(join(dir, "page.yaml"), "utf8")) as { title?: unknown } | null;
+    return typeof doc?.title === "string" ? doc.title : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Forgets what this machine keeps for a page that is gone: its ticked pictures, its held edits. */
+const forget = (folder: string): void => {
+  dropHeld(localFile(), pathOfFolder(folder));
+  try {
+    dropTicked(pathOfFolder(folder));
+  } catch {
+    // Not an item's folder: it has no ticked list.
   }
 };
 
@@ -273,7 +306,13 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         (c) => {
           const { address: at, slug, stamp } = c.req.valid("json");
-          return carriedOut(c, () => renameEntry(ctx.content, at, slug, stamp));
+          // Its ticked pictures and the edits it holds go with it to its new address.
+          return carriedOut(c, () =>
+            renameEntry(ctx.content, at, slug, stamp, (from, to) => {
+              moveTicked(pathOfFolder(from), pathOfFolder(to));
+              moveHeld(localFile(), pathOfFolder(from), pathOfFolder(to));
+            }),
+          );
         },
       )
       .get("/delete", checked("query", z.object({ address: siteAddress })), (c) =>
@@ -284,7 +323,15 @@ export const siteApiOf = (ctx: SiteContext) => {
         checked("json", z.strictObject({ address: siteAddress, stamp: z.string().min(1) })),
         (c) => {
           const { address: at, stamp } = c.req.valid("json");
-          return carriedOut(c, () => deleteEntry(ctx.content, at, stamp));
+          // Its folder goes into the trash first, with a line in Activity that puts it back, as
+          // a new page deleted from Changes does. The lists kept for it on this machine go too.
+          const name = trashName();
+          return carriedOut(c, () =>
+            deleteEntry(ctx.content, at, stamp, join(trash, name), (folder) => {
+              saves.deleted(folder, titleIn(join(trash, name, folder)) ?? folder, name);
+              forget(folder);
+            }),
+          );
         },
       )
       .post(
@@ -564,6 +611,7 @@ export const siteApiOf = (ctx: SiteContext) => {
           const name = trashName();
           await deletePage(site, folder, join(trash, name));
           saves.deleted(folder, page.title, name);
+          forget(folder);
           return c.json(await changesOf(site));
         },
       )

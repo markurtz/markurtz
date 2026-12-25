@@ -18,6 +18,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
 import { stampOf } from "../../../src/site/document.ts";
+import { heldDir } from "../../../src/app/albums/held.ts";
+import { localDir } from "../../../src/catalog/records.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -474,5 +476,57 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
       await call("/changes/put-back", { trash: l.trash });
     expect(readFileSync(join(repo.content, "lab/one/page.yaml"), "utf8")).toBe("title: One\n");
     expect(readFileSync(join(repo.content, "lab/two/page.yaml"), "utf8")).toBe("title: Two\n");
+  });
+});
+
+/** The ticked list and the held edits kept for a page, by its folder. */
+const kept = (folder: string): string[] => [
+  join(tickedDir(), `${encodeURIComponent(folder)}.json`),
+  join(heldDir(join(localDir(), "settings.yaml")), `${encodeURIComponent(folder)}.json`),
+];
+/** Keeps a ticked list and held edits for a page. */
+const keep = (folder: string): void => {
+  for (const file of kept(folder)) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ stamp: "s", ticked: [{ name: "a.jpg" }], held: [] }));
+  }
+};
+/** The stamp of a plan a route gives. */
+const planOf = async (path: string) => (await call(path)).body["stamp"] as string;
+
+describe("what this machine keeps for a page follows it", { tags: ["regression"] }, () => {
+  const address = `/${TALK}/`;
+
+  test("a rename moves its ticked list and held edits to the new address", async () => {
+    keep(TALK);
+    const stamp = await planOf(`/rename?address=${encodeURIComponent(address)}&slug=the-talk`);
+    expect((await call("/rename", { address, slug: "the-talk", stamp })).status).toBe(200);
+    const to = TALK.replace("a-talk", "the-talk");
+    expect(kept(TALK).map((f) => existsSync(f))).toEqual([false, false]);
+    expect(kept(to).map((f) => existsSync(f))).toEqual([true, true]);
+  });
+
+  test("a delete keeps the page in the trash, Activity puts it back, and its lists go", async () => {
+    keep(TALK);
+    const stamp = await planOf(`/delete?address=${encodeURIComponent(address)}`);
+    expect((await call("/delete", { address, stamp })).status).toBe(200);
+    expect(existsSync(join(repo.content, TALK))).toBe(false);
+    expect(kept(TALK).map((f) => existsSync(f))).toEqual([false, false]);
+    const [line] = await deleted();
+    expect(line).toMatchObject({ what: "A talk", trash: expect.any(String) });
+    expect((await call("/changes/put-back", { trash: line?.trash })).status).toBe(200);
+    expect(readFileSync(join(repo.content, TALK, "page.yaml"), "utf8")).toBe(
+      START[`${TALK}/page.yaml`],
+    );
+    expect(readFileSync(join(repo.content, TALK, "media.yaml"), "utf8")).toBe(RECORD(0));
+  });
+
+  test("a new page deleted in Changes takes its lists with it", async () => {
+    const folder = "lab/projects/new";
+    write(repo.content, { [`${folder}/page.yaml`]: "title: New\n" });
+    keep(folder);
+    const files = [{ file: `${folder}/page.yaml`, stamp: stampOf("title: New\n") }];
+    expect((await call("/changes/delete-page", { folder, files })).status).toBe(200);
+    expect(kept(folder).map((f) => existsSync(f))).toEqual([false, false]);
   });
 });

@@ -22,7 +22,7 @@ import { checkStop, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { localStorage, type Storage } from "../storage.ts";
 import { planSync, sendSync, UPLOADS } from "../sync/send.ts";
-import { readTicked, writeTicked } from "../sync/ticked.ts";
+import { dropTicked, readTicked, tickedStamp, writeTicked } from "../sync/ticked.ts";
 import { typeOf } from "./media.ts";
 
 /** The copies waiting in a staging folder, by their keys on the host. */
@@ -116,13 +116,27 @@ export const stageFile = async (
   const path = pathOfFolder(folder);
   const name = basename(file);
   // A file dropped on its place is ticked: it was picked by hand.
-  const { stamp } = readTicked(path);
-  writeTicked(path, { on: [{ name }] }, stamp);
-  const plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
+  const before = readTicked(path);
+  const kept = tickedStamp(path) !== "";
+  const had = before.ticked.some((e) => e.name === name);
+  writeTicked(path, { on: [{ name }] }, before.stamp);
+  /** Takes the tick back for a file that can't go: the list is as it was before the drop. */
+  const untick = (): void => {
+    if (!kept) dropTicked(path);
+    else if (!had) writeTicked(path, { off: [{ name }] }, readTicked(path).stamp);
+  };
+  let plan: Awaited<ReturnType<typeof planSync>>;
+  try {
+    plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
+  } catch (error) {
+    untick();
+    throw error;
+  }
   const [item] = plan.items;
   const step =
     item?.kind === "item" && !item.blocked ? item.steps.find((s) => s.name === name) : undefined;
   if (!step) {
+    untick();
     const why = item?.kind === "item" ? [...item.kept, ...item.held.flatMap((h) => h.why)] : [];
     throw new InputError(`${name} can't go on ${path}${why.length ? `: ${why.join("; ")}` : ""}`);
   }

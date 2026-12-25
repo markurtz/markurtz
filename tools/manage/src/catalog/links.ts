@@ -89,12 +89,18 @@ export const makeLink = async (
   return entry;
 };
 
-/** Whether a link is on the revoked list (wrangler prints "Value not found" when it isn't). */
-export const isRevoked = (client: Client, id: string): boolean => {
+/**
+ * The links on the revoked list, read in one listing; undefined when the list can't be read
+ * (offline, wrangler not signed in), so no link is called live on a guess.
+ */
+export const revokedIds = (client: Client): ReadonlySet<string> | undefined => {
   try {
-    return !/Value not found/i.test(client.kv(["get", `revoked:${id}`]));
+    const listed = JSON.parse(client.kv(["list", "--prefix", "revoked:"])) as {
+      readonly name: string;
+    }[];
+    return new Set(listed.map((k) => k.name.slice("revoked:".length)));
   } catch {
-    return false;
+    return undefined;
   }
 };
 
@@ -113,7 +119,8 @@ export interface LinkRow extends LinkRights {
   readonly opened?: string;
   /** The day it stops working, if it ever does. */
   readonly ends?: string;
-  readonly state: "live" | "expired" | "revoked";
+  /** `unknown` when the revoked list couldn't be read: it may be revoked, so it has no address. */
+  readonly state: "live" | "expired" | "revoked" | "unknown";
   readonly note?: string;
   readonly url?: string;
   readonly shares: readonly {
@@ -152,17 +159,28 @@ export const linksOf = async (
 ): Promise<LinkRow[]> => {
   const ledger = (await readJson<LedgerEntry[]>(client.storage, ledgerKey(gallery))) ?? [];
   const opened = ledger.length ? openedDays(client) : new Map<string, string>();
+  const revoked = ledger.length ? revokedIds(client) : new Set<string>();
+  // Every share of the gallery's links in one listing, by the link that made it.
+  const shared = Map.groupBy(
+    revoked && ledger.length
+      ? (JSON.parse(client.kv(["list", "--prefix", "share:"])) as ShareKey[])
+      : [],
+    (s) => s.name.split(":")[1] as string,
+  );
   return ledger.map((link) => {
     // What it allows is in its own token: one made before sharing was asked shares both.
     const may = sharing(claimsIn(link.token) ?? { ...link, gallery, kind: "client" });
-    const state = isRevoked(client, link.id)
-      ? "revoked"
-      : link.expires !== undefined && link.expires * 1000 < now
-        ? "expired"
-        : "live";
+    const state =
+      revoked === undefined
+        ? "unknown"
+        : revoked.has(link.id)
+          ? "revoked"
+          : link.expires !== undefined && link.expires * 1000 < now
+            ? "expired"
+            : "live";
     const shares =
       state === "live"
-        ? (JSON.parse(client.kv(["list", "--prefix", `share:${link.id}:`])) as ShareKey[])
+        ? (shared.get(link.id) ?? [])
             // A share the client deleted is gone within the hour.
             .filter((s) => s.metadata?.x === undefined)
             .map((s) => ({
