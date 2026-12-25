@@ -9,11 +9,11 @@ import { describe, expect, test } from "vitest";
 import { type Job, readWorkflow, type Workflow, workflows } from "../helpers/workflows";
 
 const ALLS_GREEN = /^re-actors\/alls-green@/;
-const REPORTER = /^(\.|\$)\/\.github\/actions\/ci-failure$/;
+const REPORTER = /^(\.|\$)\/\.github\/workflows\/ci-failure\.yml$/;
 const GATE = / gate$/;
 
 const isAllGreen = (j: Job): boolean => j.steps.some((s) => ALLS_GREEN.test(s.uses ?? ""));
-const isReporter = (j: Job): boolean => j.steps.some((s) => REPORTER.test(s.uses ?? ""));
+const isReporter = (j: Job): boolean => REPORTER.test(j.uses ?? "");
 const isGate = (j: Job): boolean => GATE.test(j.name ?? "");
 
 /**
@@ -73,6 +73,22 @@ const gateProblems = (w: Workflow): string[] => {
 };
 
 describe("gates and reporters cover their jobs", { tags: ["smoke"] }, () => {
+  test("the workflows that report their failures are the ones that run unwatched", () => {
+    expect(
+      workflows()
+        .filter((w) => w.jobs.some(isReporter))
+        .map((w) => w.file.split("/").pop()),
+    ).toEqual(["main.yml", "maintenance.yml", "periodic.yml", "release.yml", "security.yml"]);
+  });
+
+  test("a reporter passes on what became of its jobs, whatever that was", () => {
+    const reporters = workflows().flatMap((w) => w.jobs.filter(isReporter));
+    const status =
+      "${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}";
+    expect(reporters.filter((r) => r.with["status"] !== status).map((r) => r.id)).toEqual([]);
+    expect(reporters.filter((r) => !/\balways\(\)/.test(r.if ?? "")).map((r) => r.id)).toEqual([]);
+  });
+
   test.each(workflows().map((w) => [w.file, w] as const))("%s", (_, w) => {
     expect(gateProblems(w)).toEqual([]);
   });
@@ -83,7 +99,7 @@ const sample = (jobs: string): Workflow => readWorkflow("s.yml", `on: push\njobs
 
 /** A ci-failure job that needs these jobs. */
 const report = (needs: string): string =>
-  `    needs: [${needs}]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+  `    needs: [${needs}]\n    uses: ./.github/workflows/ci-failure.yml\n`;
 
 describe("gateProblems", { tags: ["sanity"] }, () => {
   const green = `    steps:\n      - uses: re-actors/alls-green@x\n`;
@@ -117,7 +133,7 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
   test("a job that only runs on an event the reporters skip needn't be reported", () => {
     const jobs =
       `  a: {}\n  pr:\n    if: github.event_name == 'pull_request'\n` +
-      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    steps:\n      - uses: ./.github/actions/ci-failure\n`;
+      `  r:\n    if: always() && github.event_name != 'pull_request'\n    needs: [a]\n    uses: ./.github/workflows/ci-failure.yml\n`;
     expect(gateProblems(sample(jobs))).toEqual([]);
   });
 });

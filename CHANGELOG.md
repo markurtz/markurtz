@@ -31,6 +31,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a production deploy stops when its checkout has no release tag or no `origin/main`, and when it is paused or off `main` with nothing known to be live, instead of building `main`'s own content as the site
 - the deploy script no longer supports a release in the site's first layout (`out/`): every release it can build has the site in `apps/web/`
 - a deploy read or note that GitHub refuses (400, 401, 404, 422) fails at once instead of after five tries, a changed page with no title is only asked to answer, and the check after a deploy says when nothing was deployed
+- the egress firewall starts through one action, first after checkout in every job on a runner of its own, with one retry rule (two tries, 15 seconds apart) and its hosts from `egress-hosts.txt`; fourteen pasted copies with two different rules are gone
+- a workflow's failure notice is one called workflow, `ci-failure.yml`, on the small runner; the deploy's waiting notice and the `Network` check run there too
+- a pull request's `Infra plan` and `Released code` jobs start only when `infra/` or content changed: the paths are detected once in the first job, and the plan's environment is entered only for a trusted change
+- the build's upload takes the project's folder from the setup action, so a project outside `apps/` can build
 
 ## [0.5.0] - 2026-12-25
 

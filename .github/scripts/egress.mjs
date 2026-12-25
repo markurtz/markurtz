@@ -9,10 +9,11 @@
  *
  * Usage:
  * - `node .github/scripts/egress.mjs hosts <group>...` prints the groups' hosts, one per line.
- * - `node .github/scripts/egress.mjs job <dir> <block|audit> <site> <allow>` is the setup action's:
- *   it writes the job's hosts (the setup groups, site's when `site` is "true", then `allow`'s
- *   lines) to `<dir>/allowed` and the mode to `<dir>/mode`, for the network report, and prints
- *   the hosts for the firewall, with no blank line.
+ * - `node .github/scripts/egress.mjs job <dir> <block|audit> <site> <allow> [<group>...]` is the
+ *   firewall action's: it writes the job's hosts (its groups, or the setup groups when it names
+ *   none, site's when `site` is "true", then `allow`'s lines) to `<dir>/allowed` and the mode to
+ *   `<dir>/mode`, for the network report, and prints the hosts for the firewall, with no blank
+ *   line.
  *
  * @module
  */
@@ -103,14 +104,15 @@ export const lineFor = (host, reason = "<why the job needs it>") => `${host.padE
 export const MODES = ["block", "audit"];
 
 /**
- * A job's hosts: the setup groups, site's when `site` is "true", then `allow`'s non-blank lines.
+ * A job's hosts: its groups', site's when `site` is "true", then `allow`'s non-blank lines.
  *
  * @param {Entry[]} entries The list.
- * @param {string} site The setup action's `site` input.
- * @param {string} allow The setup action's `allow` input.
+ * @param {string} site The firewall action's `site` input.
+ * @param {string} allow The firewall action's `allow` input.
+ * @param {string[]} [groups] The job's groups: the setup action's unless named.
  */
-export const jobHosts = (entries, site, allow) => [
-  ...groupHosts(entries, site === "true" ? [...SETUP_GROUPS, "site"] : SETUP_GROUPS),
+export const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
+  ...groupHosts(entries, site === "true" ? [...groups, "site"] : groups),
   ...allow
     .split("\n")
     .map((l) => l.trim())
@@ -120,13 +122,19 @@ export const jobHosts = (entries, site, allow) => [
 /** Runs the CLI; returns the exit status. */
 export const main = (argv, file = HOSTS_FILE) => {
   const [command, ...args] = argv;
-  if (command === "job" && args.length === 4) {
-    const [dir = "", mode = "", site = "", allow = ""] = args;
+  if (command === "job" && args.length >= 4) {
+    const [dir = "", mode = "", site = "", allow = "", ...named] = args;
     if (!MODES.includes(mode)) {
       console.error(`egress must be ${MODES.join(" or ")}, not ${mode}`);
       return 2;
     }
-    const hosts = jobHosts(readHosts(file), site, allow);
+    const entries = readHosts(file);
+    const unknown = named.filter((group) => !entries.some((e) => e.group === group));
+    if (unknown.length) {
+      console.error(`no such group in ${file}: ${unknown.join(", ")}`);
+      return 2;
+    }
+    const hosts = jobHosts(entries, site, allow, named.length ? named : SETUP_GROUPS);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "allowed"), `${hosts.join("\n")}\n`);
     writeFileSync(join(dir, "mode"), `${mode}\n`);
@@ -136,7 +144,7 @@ export const main = (argv, file = HOSTS_FILE) => {
   const groups = args;
   if (command !== "hosts" || !groups.length) {
     console.error(
-      "usage: egress.mjs hosts <group>... | egress.mjs job <dir> <block|audit> <site> <allow>",
+      "usage: egress.mjs hosts <group>... | egress.mjs job <dir> <block|audit> <site> <allow> [<group>...]",
     );
     return 2;
   }

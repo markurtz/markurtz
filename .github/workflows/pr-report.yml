@@ -33,57 +33,15 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT && (runner.os == 'Linux') }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          enable-sudo: false
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
+        with:
+          groups: github github-files mise
       - id: meta
         uses: ./.github/actions/pr-info
         with:

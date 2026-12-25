@@ -15,6 +15,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 
 | Workflow | Trigger | What it runs |
 | :--- | :--- | :--- |
+| `ci-failure.yml` | Called by other workflows | Opens, updates or closes one `ci-failure` issue per workflow, from what became of the caller's jobs |
 | `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `Quality gate`, `Functional gate`, `Build gate` and `E2E gate` jobs |
 | `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag's code with `main`'s content to `markurtz.com`, `main` to `dev.markurtz.com`, each checked live after it deploys |
 | `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit to dev, and to production too when its content changed; an infra plan applied when it has anything to apply |
@@ -37,12 +38,12 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 
 | Path | What it does |
 | :--- | :--- |
-| `actions/ci-failure` | Opens, updates or closes one `ci-failure` issue per workflow |
+| `actions/firewall` | Start the egress firewall with the job's hosts from .github/egress-hosts.txt |
 | `actions/network` | Report the hosts the job reached outside its list, and whether a failure was the network's |
 | `actions/pr-info` | Reads the PR's number from the API |
 | `actions/setup` | Egress firewall with the job's hosts, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
-| `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
+| `scripts/ci-failure.mjs` | The failure notice `ci-failure.yml` runs through actions/github-script |
 | `scripts/content.mjs` | What counts as content, which goes live without a release, and its `content:` commit type |
 | `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits, reading what is live from the notes deploys leave on production's deployments; checks what a Workers deploy put live |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
@@ -66,7 +67,7 @@ Dry runs happen locally, in act: `mise run test --int` plans every workflow and 
 
 ## Network access
 
-Every job that runs code starts the egress firewall (bullfrogsec/bullfrog). The hosts jobs may reach live in one file, `egress-hosts.txt`, in groups, each host with the reason a job needs it.
+Every job on a runner of its own starts the egress firewall (bullfrogsec/bullfrog) first after checkout, through one action, `actions/firewall`: the setup action runs it, and a job with no setup runs it itself with GitHub's hosts alone. A job that only calls GitHub's API runs on the small runner, holds no secret, and starts none. The hosts jobs may reach live in one file, `egress-hosts.txt`, in groups, each host with the reason a job needs it.
 
 - **Pull requests only log.** Their jobs hold no secrets and a read-only token, so the firewall records connections instead of blocking them. The `Network` job in `ci.yml` then lists every host any job reached outside its list, with the line to add, and fails, since `main` would block those hosts. Every other job blocks: `main`, the deploys, the releases, the periodic runs and the `Infra plan` job, which holds the plan token.
 - **Each job ends with a network report** (`actions/network`). When a job fails, it says which kind of failure it was: a `Network failure` names the blocked host, or a download host that failed every retry, and a `Code failure` notice says the firewall blocked nothing.

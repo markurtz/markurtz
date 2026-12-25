@@ -113,6 +113,18 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(printed.log).toEqual(["github.com", "*.ubuntu.com", "markurtz.com", "extra.org"]);
   });
 
+  test("job lets through only the groups it names, and refuses one the list doesn't have", () => {
+    const dir = tempDir({ "hosts.txt": LIST });
+    const printed = captureConsole();
+    const hosts = join(dir, "hosts.txt");
+    expect(main(["job", join(dir, "a"), "block", "false", "", "github"], hosts)).toBe(0);
+    expect(readIn(join(dir, "a"), "allowed")).toBe("github.com\n");
+    expect(main(["job", join(dir, "b"), "block", "true", "", "github"], hosts)).toBe(0);
+    expect(readIn(join(dir, "b"), "allowed")).toBe("github.com\nmarkurtz.com\n");
+    expect(main(["job", join(dir, "c"), "block", "false", "", "github", "nope"], hosts)).toBe(2);
+    expect(printed.error.join("\n")).toContain("no such group");
+  });
+
   test("job refuses a mode other than block or audit", () => {
     const printed = captureConsole();
     expect(main(["job", tempDir(), "log", "false", ""])).toBe(2);
