@@ -27,6 +27,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - formatting or linting a folder by path (`mise run //:node:format apps/web/src/`) leaves the vendored art scripts alone, and `--changed` holds when paths are given
 - the nightly check of dev's client portal makes its link in a job that keeps no sudo and no cache, and opens it, sealed, in the job that runs the browsers, which holds neither the deploy token nor the signing secret. **Set `DEV_LINK_KEY` in the `cloudflare-dev` and `dev-check` environments** ([.github/SECRETS.md](.github/SECRETS.md))
 - the Playwright browsers have a cache key of their own, by the set a job installs, so a browser job no longer downloads them on every run after a lockfile change and other jobs no longer unpack them
+- the map's country and region outlines are recorded as Natural Earth's public domain data, not as the project's Apache-2.0 work, and `NOTICE` names Natural Earth and no longer cites the MIT License, which covers nothing it lists
 
 ## [0.5.0] - 2026-12-25
 

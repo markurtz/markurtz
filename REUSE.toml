@@ -80,6 +80,14 @@ SPDX-FileCopyrightText = "Copyright the owners of each project"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
+# The map's country and region outlines, cut down from Natural Earth's data, which its makers
+# placed in the public domain. Not the project's work, though the JSON rule above would say so.
+path = ["apps/web/src/assets/map/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Made with Natural Earth (naturalearthdata.com), in the public domain"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
 # The content guide is documentation, like the other READMEs, though it sits with my
 # writing (generated from the content schema, so it has no header of its own).
 path = ["apps/web/src/content/README.md"]
