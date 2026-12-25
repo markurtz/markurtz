@@ -264,13 +264,31 @@ export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
 
 /**
  * Each renamed item's earlier addresses, from its media record's `names` (a rename keeps them):
- * the old page and everything under it go to the new one.
+ * the old page, with or without its last slash, and everything under it go to the new one.
  */
 export const renamed = (): readonly (readonly [from: string, to: string])[] =>
   [...content.records].flatMap(([path, r]) =>
-    (r.names ?? []).map((old) => [`/${old}/*`, `/${path}/:splat`] as const),
+    (r.names ?? []).flatMap(
+      (old) =>
+        [
+          [`/${old}`, `/${path}/`],
+          [`/${old}/*`, `/${path}/:splat`],
+        ] as const,
+    ),
   );
 
-/** `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. */
+/**
+ * `_redirects`, which Cloudflare reads when it serves the site's files: each one permanent. A rule
+ * matches its address exactly, and Cloudflare adds a last slash only where a page is, so each
+ * address with no page is written both ways.
+ */
 export const redirects = (): string =>
-  [...REDIRECTS, ...renamed()].map(([from, to]) => `${from} ${to} 301`).join("\n") + "\n";
+  [
+    ...REDIRECTS.flatMap(([from, to]) => [
+      [from.replace(/\/$/, ""), to] as const,
+      [from, to] as const,
+    ]),
+    ...renamed(),
+  ]
+    .map(([from, to]) => `${from} ${to} 301`)
+    .join("\n") + "\n";

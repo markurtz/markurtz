@@ -15,6 +15,9 @@ import { uiText } from "./strings";
 /** The time between two downloads that Download all starts, in ms. */
 export const DOWNLOAD_GAP_MS = 400;
 
+/** How long the line a screen reader hears after Download all stays, in ms. */
+export const LIVE_MS = 4000;
+
 /** Starts one file's download, through a hidden copy of its link. */
 const start = (a: HTMLAnchorElement): void => {
   const copy = document.createElement("a");
@@ -68,9 +71,16 @@ export const initDownloads = (root: ParentNode = document): void => {
       go.hidden = false;
       go.addEventListener("click", () => {
         const links = $$<HTMLAnchorElement>("[data-dl-file]", box);
-        const live = $<HTMLElement>("[data-dl-live]", box);
-        if (live) live.textContent = uiText("lab.downloading", { n: links.length });
+        // The line read out sits after the menu, not in it, and empties so the next press is
+        // read out too.
+        const live = box.nextElementSibling;
+        if (live instanceof HTMLElement && "dlLive" in live.dataset) {
+          live.textContent = uiText("lab.downloading", { n: links.length });
+          setTimeout(() => (live.textContent = ""), LIVE_MS);
+        }
+        // The pressed button hides with the menu: its own button takes the focus.
         box.open = false;
+        summary?.focus();
         // Off while the files start: a second press would start each one twice.
         go.disabled = true;
         void downloadAll(links).finally(() => (go.disabled = false));

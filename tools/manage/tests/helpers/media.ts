@@ -124,7 +124,7 @@ export const iccProfile = (
   const curve = Buffer.concat([
     Buffer.from("curv\0\0\0\0", "latin1"),
     u32(1),
-    // The gamma as a whole number of 256ths, so one just under a whole number never wraps.
+    // The gamma as a whole number in 256 parts, so one just under a whole number never wraps.
     u16(Math.round(gamma * 256)),
     Buffer.alloc(2),
   ]);

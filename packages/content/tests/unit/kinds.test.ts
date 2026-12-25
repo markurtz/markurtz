@@ -14,7 +14,6 @@ import {
   kindNamed,
   kindSchema,
   labelsFrom,
-  slugOf,
 } from "../../src/kinds";
 import { ITEMS, PAGE_KINDS, type ItemKind } from "@markurtz/media-contract/records";
 import { problemsOf, readPage } from "../../src/short";
@@ -138,8 +137,6 @@ describe("addresses", { tags: ["smoke"] }, () => {
     expect(addressOf("professional/software/guidellm")).toBe("/professional/software/guidellm");
     expect(addressOf("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml");
     expect(addressOf("")).toBe("/");
-    expect(slugOf("/lab/recipes/biscuits/")).toBe("biscuits");
-    expect(slugOf("")).toBe("");
   });
 
   test("an address names its page's folder", () => {

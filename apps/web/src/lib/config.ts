@@ -10,18 +10,9 @@
  */
 
 import { siteConfig } from "../site.config";
+import { env, folder } from "./env";
 
-/** Reads one build-time variable; Vite and Astro put them on import.meta.env. */
-const env = (name: string): string | undefined => {
-  const value =
-    (import.meta.env as Record<string, string | undefined>)[name] ??
-    /* v8 ignore next -- Vitest's import.meta.env is process.env; Astro's holds only PUBLIC_ names */
-    process.env[name];
-  return value && value.trim() ? value.trim() : undefined;
-};
-
-/** Adds a trailing slash, so relative URLs resolve inside the folder. */
-const folder = (value: string): string => (value.endsWith("/") ? value : `${value}/`);
+export { DEV_SERVER, MEDIA_BASE } from "./env";
 
 /**
  * The site's public address, with its sub-path: `siteConfig.url`, or SITE_URL for one build. Only
@@ -30,13 +21,6 @@ const folder = (value: string): string => (value.endsWith("/") ? value : `${valu
  */
 export const SITE_URL: string = folder(env("SITE_URL") ?? siteConfig.url);
 
-/**
- * Where photos and films are served from (the Cloudflare R2 bucket's public address). It is public,
- * so every build, tests included, loads the real photos from `siteConfig.media`; the deploy can
- * override it with the MEDIA_BASE repository variable, and PUBLIC_MEDIA_BASE does the same locally.
- */
-export const MEDIA_BASE: string = folder(env("PUBLIC_MEDIA_BASE") || siteConfig.media);
-
 /** A Cloudflare Web Analytics site token: 32 hex digits. It ships in the page, so it isn't a secret. */
 const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 
@@ -44,14 +28,7 @@ const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
  * Whether this build is a preview (WEB_PREVIEW=1, as dev.markurtz.com is built). Its pages carry
  * noindex and its sitemap is empty, so search engines keep to the release.
  */
-export const PREVIEW_BUILD: boolean = process.env["WEB_PREVIEW"] === "1";
-
-/**
- * Whether this is Astro's dev server (`mise run serve`). Vite serves styles there as inline style
- * elements, which the page's CSP blocks, so the dev server's pages carry no CSP. Builds, tests
- * included, always do.
- */
-export const DEV_SERVER: boolean = (import.meta.env as { MODE?: string }).MODE === "development";
+export const PREVIEW_BUILD: boolean = env("WEB_PREVIEW") === "1";
 
 /** Whether this is a production build of the release (not the dev server or a preview). */
 const productionRoot = (): boolean =>

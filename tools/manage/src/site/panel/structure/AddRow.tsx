@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * "+ Add a section", at the end of the page's list: the rows this page takes, each written with the
- * words typed for it, so no file ever holds words nobody wrote. Home adds a section of one kind's
- * cards, the newest three to start; a list page a section of words; a page of prose a section or
- * words; an entry's own page a section, words, a note or a run of cards picked by hand, starting
- * from its first pick. The new row goes at the end of the page, and the panel steps to it.
+ * The page's Add button, at the end of its list ("Add a section" where sections are all it adds,
+ * else "Add to the page"): the rows this page takes, each written with the words typed for it, so
+ * no file ever holds words nobody wrote. Home adds a section of one kind's cards, the newest three
+ * to start; a list page a section of words; a page of prose a section or words; an entry's own
+ * page a section, words, a note, a map or a run of cards picked by hand, starting from its first
+ * pick. On a page laid out by time a new section takes its pictures by a day, place or tag of
+ * theirs. The new row goes at the end of the page (a map before its first section, or at its
+ * time), and the panel steps to it.
  *
  * @module
  */
@@ -18,10 +21,11 @@ import { addAt, formOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import { Seg } from "../kit/parts.tsx";
 import type { Edit, PageView } from "../api.ts";
+import type { MakeEdits } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { Picker, useFound } from "./Cards.tsx";
-import { bodyOf } from "./PageRows.tsx";
-import { usePagePictures } from "./SectionCards.tsx";
+import { bodyOf, savingBy } from "./PageRows.tsx";
+import { Reading, usePagePictures, usePageRead } from "./SectionCards.tsx";
 import { daysOf, placesOf, tagsOf } from "./SectionScreen.tsx";
 import { hasPictures, refOf, sectionsOf, viewOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
@@ -71,14 +75,10 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
         },
       ];
     case "gallery":
-      // A gallery by time puts a section's photos by their Scene, its title.
+      // A gallery by time asks what its new section takes its photos by, as an album does: a rule
+      // guessed from its title would name a Scene no photo may carry, which stops the next Send.
       return [
-        {
-          id: "section",
-          name: STRUCTURE.addSection,
-          asks: "title",
-          rows: (t) => [{ section: t, ...(kind.shape.flow === "time" && { scene: [t] }) }],
-        },
+        { id: "section", name: STRUCTURE.addSection, asks: "title", rows: (t) => [{ section: t }] },
         { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
         { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
       ];
@@ -145,7 +145,8 @@ const SectionRule = ({
   readonly rule: NewRule | undefined;
   readonly onRule: (rule: NewRule | undefined) => void;
 }) => {
-  const pictures = usePagePictures(page);
+  const reading = usePageRead(page);
+  const pictures = reading.pictures;
   // The site's build refuses a place or tag no picture on the site has: those come from the
   // pictures there, a day from every picture going on the page.
   const onSite = pictures?.filter((p) => refOf(p) !== undefined);
@@ -165,8 +166,10 @@ const SectionRule = ({
   useEffect(() => {
     if ((rule === undefined || rule.by !== by) && start !== undefined) onRule({ by, value: start });
   }, [rule, by, start, onRule]);
-  if (!pictures) return <p className="quiet">{SECTION_SCREEN.reading}</p>;
-  if (!daysOf(pictures).length && !placesOf(pictures).length && !tagsOf(pictures).length)
+  if (!pictures) return <Reading read={reading} words={SECTION_SCREEN.reading} />;
+  // A place or tag is offered only from pictures on the site: with none of those and no day,
+  // there is nothing to go by yet.
+  if (!daysOf(pictures).length && !placesOf(onSite ?? []).length && !tagsOf(onSite ?? []).length)
     return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
   return (
     <>
@@ -223,16 +226,20 @@ export const AddRow = ({
   page,
   kind,
   save,
+  saveBy,
   go,
 }: {
   readonly page: PageView;
   readonly kind: Kind;
   readonly save: (edits: readonly Edit[]) => void;
+  /** Writes edits made from the page as the writes before left it (see EditorProps). */
+  readonly saveBy?: (make: MakeEdits) => void;
   readonly go: (screen: Screen) => void;
 }) => {
   // A map shows where the page's pictures were taken: only a page with pictures offers one, and
   // on a page by time, only once a picture has its time, which places the map among them.
-  const timed = (page.doc?.["flow"] ?? kind.shape.flow) === "time";
+  // The page's kind says how it is laid out (a client gallery's kind follows its own `flow`).
+  const timed = kind.shape.flow === "time";
   const pictures = usePagePictures(page);
   const first = timed ? firstTaken(pictures ?? []) : undefined;
   const choices = choicesOf(kind).filter(
@@ -248,7 +255,9 @@ export const AddRow = ({
   const choice = choices[Math.min(picked, choices.length - 1)];
   const asks = choice?.asks;
   // A section on a page by time is written with its first rule: a day, place or tag.
-  const byRule = choice?.id === "section" && formOf(kind) === "entry" && kind.shape.flow === "time";
+  const pageForm = formOf(kind);
+  const byRule =
+    choice?.id === "section" && (pageForm === "entry" || pageForm === "gallery") && timed;
   const [rule, setRule] = useState<NewRule>();
   // The form opens in sight, for typing: its first box takes the focus, and again when the choice
   // changes. It opens at the end of the page, often past the bottom of the panel.
@@ -280,6 +289,13 @@ export const AddRow = ({
     return () => el.removeEventListener("keydown", onKey);
   }, [open]);
   if (!choice) return null;
+  // What the button adds, said as it is: a section where that is all the page takes, else a part
+  // of the page (words, a note, cards, a map).
+  const addWords = choices.every(
+    (c) => c.id === "section" || c.asks === "title" || c.asks === "both",
+  )
+    ? STRUCTURE.add
+    : STRUCTURE.addPart;
   const close = (): void => {
     setOpen(false);
     setTitle("");
@@ -288,11 +304,13 @@ export const AddRow = ({
     button.current?.focus({ preventScroll: true });
   };
   const add = (pick?: string): void => {
-    const body = bodyOf(page);
-    // A row after a section's heading is that section's: a map of the whole page goes before the
-    // first one, a row of its own; on a page by time its time places it.
-    const lead = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
-    const at = choice.id === "map" && !timed && lead >= 0 ? lead : addAt(kind, body);
+    // Where the rows go, in a body: after its last row; a map of the whole page before its first
+    // section, a row of its own (a row after a section's heading is that section's), unless the
+    // page goes by time, where its time places it.
+    const placeIn = (body: readonly unknown[]): number => {
+      const lead = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
+      return choice.id === "map" && !timed && lead >= 0 ? lead : addAt(kind, body);
+    };
     const made = choice.rows(
       title.trim(),
       pick ?? (choice.id === "map" ? (first ?? "") : words.trim()),
@@ -301,12 +319,20 @@ export const AddRow = ({
       byRule && rule
         ? made.map((r, i) => (i === 0 ? { ...(r as object), ...ruleRow(rule) } : r))
         : made;
-    save([{ path: ["body", at], insert: rows }]);
+    // Placed in the body as the writes before left it, and the panel steps to where it lands.
+    savingBy(
+      page,
+      save,
+      saveBy,
+    )((now) => {
+      const at = placeIn(bodyOf(now));
+      go({ name: "row", row: `body.${at}` });
+      return [{ path: ["body", at], insert: rows }];
+    });
     setOpen(false);
     setTitle("");
     setWords("");
     setRule(undefined);
-    go({ name: "row", row: `body.${at}` });
   };
   return (
     <div className="add-row">
@@ -319,14 +345,14 @@ export const AddRow = ({
         onClick={() => (open ? close() : setOpen(true))}
       >
         <Icon name="plus" />
-        <span>{STRUCTURE.add}</span>
+        <span>{addWords}</span>
       </button>
       {open ? (
         <form
           ref={form}
           className="add-form fields"
           id={`${id}-form`}
-          aria-label={STRUCTURE.add}
+          aria-label={addWords}
           onSubmit={(e) => {
             e.preventDefault();
             if (ready(choice, title, words) && (!byRule || rule)) add();
@@ -334,14 +360,15 @@ export const AddRow = ({
         >
           {choices.length > 1 ? (
             <fieldset className="field">
-              <legend>{STRUCTURE.add}</legend>
+              <legend>{addWords}</legend>
               <div className="chips">
                 {choices.map((c, i) => (
                   <label key={c.id} className="chip">
                     <input
                       type="radio"
                       name={`${id}-kind`}
-                      checked={i === picked}
+                      // The choice in use: the one picked, or the last when the page offers fewer.
+                      checked={c === choice}
                       onChange={() => setPicked(i)}
                     />
                     <span>{c.name}</span>

@@ -19,7 +19,10 @@ let calls: [ToolbarChange, string, Record<string, string[]>, string][];
 
 const q = <T extends HTMLElement = HTMLElement>(sel: string): T => bar.querySelector(sel) as T;
 const chip = (v: string): HTMLButtonElement => q(`.cg-pop .chip[data-v="${v}"]`);
+/** What the page does on a change, when a test needs it to. */
+let after: (() => void) | undefined;
 const record = (s: ToolbarState, what: ToolbarChange): void => {
+  after?.();
   calls.push([
     what,
     s.words,
@@ -31,6 +34,7 @@ const record = (s: ToolbarState, what: ToolbarChange): void => {
 beforeEach(async () => {
   bar = (await mountSample("PageToolbar.astro")).querySelector("[data-toolbar]") as HTMLElement;
   calls = [];
+  after = undefined;
   toolbar = initToolbar(bar, record);
 });
 
@@ -95,6 +99,34 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     active.click();
     q("summary").click();
     expect(calls.map((c) => c[0])).toEqual(["filter", "filter"]);
+  });
+
+  test("a tag or Clear that goes away with its own press hands the keyboard to the filters", () => {
+    chip("Sam").click();
+    chip("Ali").click();
+    const active = q("[data-tb-active]");
+    const first = active.querySelector("button") as HTMLButtonElement;
+    const left = first.textContent === "Sam×" ? "Ali×" : "Sam×";
+    // The first of two active tags is taken off: the one left takes the focus.
+    first.focus();
+    first.click();
+    expect(document.activeElement).toBe(active.querySelector("button"));
+    expect(document.activeElement?.textContent).toBe(left);
+    // The last one is taken off: the Filter button takes it.
+    (document.activeElement as HTMLButtonElement).click();
+    expect(document.activeElement).toBe(q("[data-tb-filter] summary"));
+    // Clear in the no-match line hides with its press, as the page shows every photo again.
+    chip("Sam").click();
+    toolbar.show("0 of 5 photos", 0, []);
+    const clear = q("[data-tb-empty] [data-tb-clear]");
+    clear.focus();
+    after = () => toolbar.show("5 photos", 5, []);
+    clear.click();
+    expect(document.activeElement).toBe(q("[data-tb-filter] summary"));
+    // A press that leaves the focus where it was, as a tag in the open menu, moves nothing.
+    chip("Ali").focus();
+    chip("Ali").click();
+    expect(document.activeElement).toBe(chip("Ali"));
   });
 
   test("the count, the no-match line and the jump line from three stops", () => {

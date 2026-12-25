@@ -25,6 +25,7 @@ import { publicPaths, routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
 import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
+import { getCollection } from "../../helpers/astro-content";
 import { withCollections, withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
 
@@ -97,10 +98,16 @@ describe("machine files", { tags: ["sanity"] }, () => {
       for (const path of ["/studio/clients/", "/s/"]) expect(text).not.toContain(path);
   });
 
-  test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
-    expect(redirects()).toBe(
-      "/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n/lab/ /lab/projects/ 301\n",
-    );
+  test("_redirects sends each address with no page on, with or without its last slash, permanently, to a page the site builds", () => {
+    expect(redirects().trimEnd().split("\n")).toEqual([
+      "/studio/albums /studio/ 301",
+      "/studio/albums/ /studio/ 301",
+      "/studio/places /studio/map/ 301",
+      "/studio/places/ /studio/map/ 301",
+      "/lab /lab/projects/ 301",
+      "/lab/ /lab/projects/ 301",
+    ]);
+    expect(redirects().endsWith("\n")).toBe(true);
     const built = new Set(routes.map((r) => `/${r.path}`));
     for (const [from, to] of REDIRECTS) {
       expect(built.has(from)).toBe(false);
@@ -121,7 +128,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
       () => import("../../../src/lib/machine"),
     );
     expect(machine.redirects()).toContain(
-      "/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
+      "/studio/albums/brasil /studio/albums/brazil-2025/ 301\n/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
     );
   });
 
@@ -226,6 +233,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
 const archived = (id: string, title: string) =>
   buildPostEntry(id, { title, source: "Old blog", archived: true, date: "2020-01-01" });
 
+/** A feed's item or entry with this title. */
+const titled = (feed: Document, tag: "item" | "entry", title: string): Element | undefined =>
+  [...feed.querySelectorAll(tag)].find((i) => i.querySelector("title")?.textContent === title);
+
 describe("feeds with other posts", { tags: ["sanity"] }, () => {
   test("a hosted post links to its page here and names no source; an archived one links to the blog", async () => {
     const machine = await withRecords(
@@ -267,9 +278,8 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
   });
 
   test("each feed carries a post's summary, and escapes its category and words", async () => {
-    const machine = await withCollections(
+    const machine = await withRecords(
       {
-        hosted: [],
         posts: [
           buildPostEntry("2026-01-odd", {
             title: "Odd",
@@ -281,30 +291,35 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/machine"),
     );
-    const item = xml(machine.rss()).querySelector("item");
+    const item = titled(xml(machine.rss()), "item", "Odd");
     expect(item?.querySelector("category")?.textContent).toBe("professional/a&b");
     expect(item?.querySelector("description")?.textContent).toBe("Fish & <chips>.");
     expect(item?.querySelector("link")?.textContent).toBe("https://example.com/a?b=1&c=2");
-    const entry = xml(machine.atom()).querySelector("entry");
+    const entry = titled(xml(machine.atom()), "entry", "Odd");
     expect(entry?.querySelector("summary")?.textContent).toBe("Fish & <chips>.");
     expect(entry?.querySelector("category")?.getAttribute("term")).toBe("professional/a&b");
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { summary: string }[] };
-    expect(feed.items[0]?.summary).toBe("Fish & <chips>.");
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { title: string; summary: string }[] };
+    expect(feed.items.find((i) => i.title === "Odd")?.summary).toBe("Fish & <chips>.");
   });
 
   test("a post with no summary has none in any feed", async () => {
-    const machine = await withCollections(
-      { hosted: [], posts: [buildPostEntry("2026-01-bare", { url: "https://example.com/" })] },
+    const machine = await withRecords(
+      { posts: [buildPostEntry("2026-01-bare", { title: "Bare", url: "https://example.com/" })] },
       () => import("../../../src/lib/machine"),
     );
-    expect(xml(machine.rss()).querySelector("item > description")).toBeNull();
-    expect(xml(machine.atom()).querySelector("entry > summary")).toBeNull();
-    expect(JSON.parse(machine.jsonFeed()).items[0]).not.toHaveProperty("summary");
+    const item = titled(xml(machine.rss()), "item", "Bare");
+    expect(item).toBeDefined();
+    expect(item?.querySelector("description")).toBeNull();
+    expect(titled(xml(machine.atom()), "entry", "Bare")?.querySelector("summary")).toBeNull();
+    const feed = JSON.parse(machine.jsonFeed()) as { items: { title: string }[] };
+    expect(feed.items.find((i) => i.title === "Bare")).not.toHaveProperty("summary");
   });
 
   test("with no posts, the Atom feed's update time is the epoch", async () => {
+    // No post, and no post's media record either: a record with no page stops the build.
+    const media = (await getCollection("media")).filter((e) => !e.id.startsWith("blog/posts/"));
     const machine = await withCollections(
-      { posts: [], hosted: [] },
+      { posts: [], hosted: [], media },
       () => import("../../../src/lib/machine"),
     );
     expect(xml(machine.atom()).querySelector("feed > updated")?.textContent).toBe(

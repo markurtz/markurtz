@@ -10,6 +10,7 @@
     "./compose": "./src/compose.ts",
     "./dates": "./src/dates.ts",
     "./gallery": "./src/gallery.ts",
+    "./guards": "./src/guards.ts",
     "./kinds": "./src/kinds.ts",
     "./schema": "./src/schema.ts",
     "./pointers": "./src/pointers.ts",

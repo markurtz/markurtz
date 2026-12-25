@@ -9,9 +9,9 @@ const { ctx } = Astro.locals;
 const t = useTranslations();
 ---
 
-<a class="ph-up" href={ctx.href("studio/")}>
+<a class="ph-up" href={ctx.href("studio/")} data-pagefind-ignore>
   {t("nav.studio")}
 </a>
-<span class="ph-sep" aria-hidden="true">
+<span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
   /
 </span>

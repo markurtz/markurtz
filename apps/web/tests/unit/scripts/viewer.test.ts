@@ -4,6 +4,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
@@ -462,6 +463,35 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
   });
 
+  test("stepping tells the page, and a keyboard left in a closed menu goes to the next photo's More, or Close", () => {
+    const more = `<div class="tile-acts"><button class="tile-link" data-more>More</button></div>`;
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Menus"><li><a href="/media/m1.jpg" data-lightbox><img src="/t/m1.jpg" alt="M1"></a>${more}</li><li><a href="/media/m2.jpg" data-lightbox><img src="/t/m2.jpg" alt="M2"></a>${more}</li><li><a href="/media/m3.jpg" data-lightbox><img src="/t/m3.jpg" alt="M3"></a></li></ul>`,
+    );
+    const stepped = vi.fn<() => void>();
+    document.addEventListener(VIEWER_STEP, stepped);
+    press(document.querySelector('[data-caption="Menus"] a'));
+    stepped.mockClear();
+    // The More menu's entry has the keyboard, as when the menu is open inside the viewer.
+    dlg.insertAdjacentHTML(
+      "beforeend",
+      `<div class="tile-menu"><button role="menuitem">Copy credit line</button></div>`,
+    );
+    const entry = dlg.querySelector(".tile-menu button") as HTMLElement;
+    entry.focus();
+    keyOn(entry, "ArrowRight");
+    expect(stepped).toHaveBeenCalledOnce();
+    expect(pos()).toBe("2 / 3");
+    expect(document.activeElement).toBe(dlg.querySelector("[data-pv-acts] [data-more]"));
+    // The next photo has no buttons of its own.
+    entry.focus();
+    keyOn(entry, "ArrowRight");
+    expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
+    document.removeEventListener(VIEWER_STEP, stepped);
+    dlg.querySelector(".tile-menu")?.remove();
+  });
+
   test("a film whose buttons can't be found, or with no link, has none", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -585,6 +615,33 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       await tick();
       expect(button.hidden).toBe(true);
       dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("Back with a photo's About open closes the panel with the viewer", async () => {
+    album();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<() => Promise<{ ok: boolean; text: () => Promise<string> }>>(async () => ({
+        ok: true,
+        text: async () => ABOUT,
+      })),
+    );
+    vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      press(dlg.querySelector("[data-pv-about]"));
+      await tick();
+      await tick();
+      const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
+      expect(panel.open).toBe(true);
+      dispatchEvent(new PopStateEvent("popstate"));
+      expect(dlg.open).toBe(false);
+      expect(panel.open).toBe(false);
     } finally {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();

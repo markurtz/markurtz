@@ -79,4 +79,5 @@ Plain functions that run in a browser, a Worker and Node alike, with zod for the
 | `src/rows.ts`     | What each kind's body takes, row by row: the rows that can be added, moved or taken out       |
 | `src/pointers.ts` | Every place one page names another, for Rename, Delete and Used by, and the moves they make   |
 | `src/site.ts`     | `site.yaml`: labels, filter groups and recipe weights                                         |
+| `src/guards.ts`   | `isRecord`: the one check that a value read from YAML or JSON is a plain record               |
 | `tests/`          | Each file's tests                                                                             |

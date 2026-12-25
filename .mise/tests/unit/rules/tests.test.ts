@@ -187,8 +187,6 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "tools/manage/tests/unit/site/panel/pictures/tags.test.ts",
   "tools/manage/tests/unit/site/panel/places/gps-kept.test.ts",
   "tools/manage/tests/unit/site/panel/places/sample.test.ts",
-  "tools/manage/tests/unit/site/panel/sections.test.ts",
-  "tools/manage/tests/unit/site/panel/structure/entries.test.ts",
   "tools/manage/tests/unit/site/panel/styles.test.ts",
   "tools/manage/tests/unit/site/staging.test.ts",
   "tools/manage/tests/unit/sync/clean.test.ts",
@@ -249,10 +247,7 @@ describe("every test file", { tags: ["smoke"] }, () => {
 });
 
 /** The site's client scripts with no unit test yet; each leaves this list when it gets one. */
-const UNTESTED_YET: ReadonlySet<string> = new Set([
-  "apps/web/src/scripts/art/art-subjects.ts",
-  "apps/web/src/scripts/clients/map.ts",
-]);
+const UNTESTED_YET: ReadonlySet<string> = new Set(["apps/web/src/scripts/art/art-subjects.ts"]);
 
 /** Whether a client script has a unit test file, run in Node or in the browser. */
 const tested = (script: string): boolean => {

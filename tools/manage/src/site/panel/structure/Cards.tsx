@@ -12,18 +12,18 @@
  * @module
  */
 
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
 import { CARDS, keepsPicks, ruleWould } from "./entry-words.ts";
 import { type PageLink, type PageView, readPages } from "../api.ts";
-import type { EditorProps } from "../registry.ts";
+import type { EditorProps, MakeEdits } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import type { Entry } from "./api.ts";
 import { useEntries, useSite } from "./EntryList.tsx";
-import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, HOME_SHOWS, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
 import { useKept } from "./kept.ts";
 import { STRUCTURE } from "./words.ts";
@@ -60,6 +60,19 @@ const picksNow = (page: PageView, n: number): string[] => {
 export const linkOf = (more: unknown): { words: string; address: string } => {
   const m = typeof more === "string" ? /^\[([^\]]*)\]\(([^)\s]*)\)$/.exec(more.trim()) : null;
   return { words: m?.[1] ?? "", address: m?.[2] ?? "" };
+};
+
+/** A "see all" link as its row writes it. */
+const moreOf = (link: { readonly words: string; readonly address: string }): string =>
+  `[${link.words}](${link.address})`;
+
+/**
+ * Why a half of a "see all" link can't be written, in words; undefined when it can: the words
+ * and the address must read back as the link they were typed as.
+ */
+export const moreProblem = (half: "words" | "address", typed: string): string | undefined => {
+  if (half === "words") return typed.includes("]") ? STRUCTURE.moreWordsBad : undefined;
+  return /[)\s]/.test(typed.trim()) ? STRUCTURE.moreAddressBad : undefined;
 };
 
 /** The kinds a hand-picked run may add from: the kind its cards are, or any Home shows. */
@@ -155,20 +168,26 @@ export const Picker = ({
 
 /** Every page and every entry of some kinds, for the picker and the cards' titles. */
 export const useFound = (kinds: readonly string[]) => {
-  const { entries } = useEntries(kinds);
-  const [pages, setPages] = useState<readonly PageLink[]>([]);
+  const { entries, failed } = useEntries(kinds);
+  const [pages, setPages] = useState<readonly PageLink[]>();
   useEffect(() => {
     let live = true;
     void readPages()
       .then((p) => live && setPages(p))
-      .catch(() => undefined);
+      // Pages that can't be read count as read, with none: the entries still show.
+      .catch(() => live && setPages([]));
     return () => {
       live = false;
     };
   }, []);
   return useMemo(
-    () => ({ entries: newestFirst(entries?.entries ?? []), doors: doorsOf(pages) }),
-    [entries, pages],
+    () => ({
+      entries: newestFirst(entries?.entries ?? []),
+      doors: doorsOf(pages ?? []),
+      // Both lists are in (or can't be): only then is a card neither names known to be gone.
+      loaded: pages !== undefined && (entries !== undefined || failed !== undefined),
+    }),
+    [entries, failed, pages],
   );
 };
 
@@ -189,9 +208,7 @@ const Picks = (
   const picked = new Map(picks.map((p) => [p.path, p]));
   const pool = doors ? found.doors : found.entries;
   // Picked cards no page has any more stay in reach, to take off.
-  const gone = picks.filter(
-    (p) => !all.has(p.path) && (found.entries.length > 0 || found.doors.length > 0),
-  );
+  const gone = picks.filter((p) => found.loaded && !all.has(p.path));
   const q = query.trim().toLowerCase();
   const shown = pool.filter((f) => !q || f.title.toLowerCase().includes(q) || picked.has(f.path));
   const tick = (path: string, on: boolean): void =>
@@ -206,13 +223,21 @@ const Picks = (
       return i < 0 || at.length === 1 ? undefined : [{ path: ["body", n, "cards", i] }];
     });
   const more = linkOf(data["more"]);
-  const writeMore = (words: string, address: string): void =>
-    save([
-      {
-        path: ["body", n, "more"],
-        value: words.trim() && address.trim() ? `[${words.trim()}](${address.trim()})` : undefined,
-      },
-    ]);
+  // The half typed while the link has no other half yet: a link is written once it has both.
+  const halves = useRef<{ words?: string; address?: string }>({});
+  // Each half is written over the other as the writes before left it, so the words typed and then
+  // the address (or the other way round) never write an old half back.
+  const writeMore = (half: "words" | "address", typed: string): void => {
+    halves.current = { ...halves.current, [half]: typed.trim() };
+    saveNow((now) => {
+      const row = bodyOf(now)[n];
+      const was = linkOf(isRecord(row) ? row["more"] : undefined);
+      const next = { ...was, ...halves.current };
+      const whole = next.words !== "" && next.address !== "";
+      if (whole) halves.current = {};
+      return [{ path: ["body", n, "more"], value: whole ? moreOf(next) : undefined }];
+    });
+  };
   const searchId = useId();
   const home = props.page.address === "/";
   return (
@@ -277,7 +302,7 @@ const Picks = (
                   i={i}
                   pick={picked.get(f.path) as Pick}
                   title={f.title}
-                  save={save}
+                  saveNow={saveNow}
                 />
               ) : null}
             </li>
@@ -337,13 +362,14 @@ const DoorWords = ({
   i,
   pick,
   title,
-  save,
+  saveNow,
 }: {
   readonly n: number;
+  /** Its place among the cards as drawn, which names its field; it is written where it is now. */
   readonly i: number;
   readonly pick: Pick;
   readonly title: string;
-  readonly save: EditorProps["save"];
+  readonly saveNow: (make: MakeEdits) => void;
 }) => {
   const id = useId();
   return (
@@ -359,12 +385,18 @@ const DoorWords = ({
         value={pick.words ?? ""}
         aria-describedby={`${id}-help`}
         commit={(words) =>
-          save([
-            {
-              path: ["body", n, "cards", i],
-              value: words.trim() ? { [pick.path]: words.trim() } : pick.path,
-            },
-          ])
+          saveNow((now) => {
+            // The door's place as the writes before left it: a card taken off above it moves it.
+            const at = picksNow(now, n).indexOf(pick.path);
+            return at < 0
+              ? undefined
+              : [
+                  {
+                    path: ["body", n, "cards", at],
+                    value: words.trim() ? { [pick.path]: words.trim() } : pick.path,
+                  },
+                ];
+          })
         }
       />
       <span className="vh" id={`${id}-help`}>
@@ -380,11 +412,16 @@ const MoreLink = ({
   write,
 }: {
   readonly more: { words: string; address: string };
-  readonly write: (words: string, address: string) => void;
+  readonly write: (half: "words" | "address", typed: string) => void;
 }) => {
   const id = useId();
-  const [words, setWords] = useState(more.words);
-  const [address, setAddress] = useState(more.address);
+  const [problem, setProblem] = useState<string>();
+  /** Writes a half that reads back as typed; one that wouldn't is said, and stays unwritten. */
+  const commit = (half: "words" | "address", typed: string): void => {
+    const why = moreProblem(half, typed);
+    setProblem(why);
+    if (why === undefined) write(half, typed);
+  };
   return (
     <fieldset className="field group" aria-describedby={`${id}-help`}>
       <legend>
@@ -397,10 +434,7 @@ const MoreLink = ({
           id={`${id}-w`}
           field="more-words"
           value={more.words}
-          commit={(w) => {
-            setWords(w);
-            write(w, address);
-          }}
+          commit={(w) => commit("words", w)}
         />
       </div>
       <div className="field">
@@ -409,15 +443,13 @@ const MoreLink = ({
           id={`${id}-a`}
           field="more-address"
           value={more.address}
-          commit={(a) => {
-            setAddress(a);
-            write(words, a);
-          }}
+          commit={(a) => commit("address", a)}
         />
       </div>
       <span className="vh" id={`${id}-help`}>
         {STRUCTURE.moreHelp}
       </span>
+      {problem === undefined ? null : <p role="alert">{problem}</p>}
     </fieldset>
   );
 };
@@ -446,19 +478,23 @@ export const shownByRule = (list: readonly Entry[], limit: number): string[] =>
 /** An entry's level on Home: its priority, or 3 when pinned with none, else 1. */
 const level = (e: Entry): number => e.priority ?? (e.pin ? 3 : 1);
 
+/** The filters a list's row names, as written. */
+const filtersIn = (row: unknown): string[] =>
+  isRecord(row) && Array.isArray(row["filters"]) ? (row["filters"] as unknown[]).map(String) : [];
+
 /** A list page's own list: only the filters the site's list offers. */
 const ListSettings = ({
   n,
   data,
-  save,
+  saveNow,
 }: {
   readonly n: number;
   readonly data: Record<string, unknown>;
-  readonly save: EditorProps["save"];
+  readonly saveNow: (make: MakeEdits) => void;
 }) => {
   const kindName = String(data["cards"]);
   const site = useSite();
-  const filters = Array.isArray(data["filters"]) ? (data["filters"] as unknown[]).map(String) : [];
+  const filters = filtersIn(data);
   const groups = [...(site?.filters.get(kindName)?.entries() ?? [])];
   return (
     <>
@@ -476,12 +512,16 @@ const ListSettings = ({
                   type="checkbox"
                   checked={filters.includes(param)}
                   onChange={(e) => {
-                    const next = e.target.checked
-                      ? [...filters, param]
-                      : filters.filter((f) => f !== param);
-                    save([
-                      { path: ["body", n, "filters"], value: next.length > 0 ? next : undefined },
-                    ]);
+                    const on = e.target.checked;
+                    // Over the filters as the writes before left them: two quick ticks both land.
+                    saveNow((now) => {
+                      const was = filtersIn(bodyOf(now)[n]);
+                      if (was.includes(param) === on) return undefined;
+                      const next = on ? [...was, param] : was.filter((f) => f !== param);
+                      return [
+                        { path: ["body", n, "filters"], value: next.length > 0 ? next : undefined },
+                      ];
+                    });
                   }}
                 />
                 <span>{group.name}</span>
@@ -499,14 +539,18 @@ const Rule = ({
   n,
   data,
   save,
+  home,
 }: {
   readonly n: number;
   readonly data: Record<string, unknown>;
   readonly save: EditorProps["save"];
+  /** Whether the page is Home, which shows three where no limit is set. */
+  readonly home: boolean;
 }) => {
   const kindName = String(data["cards"]);
   const where = isRecord(data["where"]) ? data["where"] : undefined;
   const id = useId();
+  const [badLimit, setBadLimit] = useState(false);
   return (
     <div className="k-cols">
       <div className="field">
@@ -514,7 +558,9 @@ const Rule = ({
           <span className="field-label">{CARDS.kind}</span>
         </div>
         <p className="cards-value">
-          {STRUCTURE.ruleOf(nounsOf(kindName))}
+          {typeof data["limit"] === "number"
+            ? STRUCTURE.upTo(data["limit"], nounsOf(kindName))
+            : STRUCTURE.ruleOf(nounsOf(kindName))}
           {where
             ? ` · ${STRUCTURE.narrowed} ${Object.entries(where)
                 .map(([k, v]) => `${k}: ${String(v)}`)
@@ -525,7 +571,7 @@ const Rule = ({
       <div className="field">
         <div className="field-head">
           <label htmlFor={id}>{STRUCTURE.limit}</label>
-          <Tip text={STRUCTURE.limitHelp} />
+          <Tip text={home ? STRUCTURE.limitHelpHome : STRUCTURE.limitHelp} />
         </div>
         <Typed
           id={id}
@@ -533,16 +579,22 @@ const Rule = ({
           inputMode="numeric"
           className="cards-limit"
           value={data["limit"] === undefined ? "" : String(data["limit"])}
+          aria-invalid={badLimit || undefined}
+          aria-describedby={badLimit ? `${id}-bad` : undefined}
           commit={(w) => {
             const v = Number(w.trim());
-            save([
-              {
-                path: ["body", n, "limit"],
-                value: w.trim() && Number.isInteger(v) && v > 0 ? v : undefined,
-              },
-            ]);
+            // Left empty, every one shows; anything but a whole number above zero is said and
+            // left unwritten, so the row keeps the limit it had.
+            const bad = w.trim() !== "" && !(Number.isInteger(v) && v > 0);
+            setBadLimit(bad);
+            if (!bad) save([{ path: ["body", n, "limit"], value: w.trim() ? v : undefined }]);
           }}
         />
+        {badLimit ? (
+          <p id={`${id}-bad`} role="alert">
+            {STRUCTURE.limitBad}
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -564,13 +616,21 @@ const Which = (
   const kindName = hand
     ? (pickedOf(picks.find((p) => !isDoor(p.path))?.path ?? "")?.kinds[0] ?? "")
     : String(data["cards"]);
-  const { entries } = useEntries(kindName ? listedKinds(kindName) : []);
+  // A rule narrowed to some of its kind turns into hand picks of those, never of the whole kind.
+  const where = !hand && isRecord(data["where"]) ? data["where"] : undefined;
+  const { entries } = useEntries(kindName ? listedKinds(kindName) : [], where);
   const { cards: _, where: _w, limit: _l, filters: _f, ...keep } = data;
   const written = hand ? "hand" : "rule";
   // The way shown, kept across the site's reload; the row's own until the other is looked at.
   const [looked, setLooked] = useKept<"hand" | "rule" | "">(`${page.address}#cards:${n}`, "");
   const way = looked || written;
-  const limit = typeof data["limit"] === "number" ? data["limit"] : 3;
+  // The hand picks start from what the rule shows: with no limit, every entry, or Home's three.
+  const limit =
+    typeof data["limit"] === "number"
+      ? data["limit"]
+      : page.address === "/"
+        ? HOME_SHOWS
+        : Number.POSITIVE_INFINITY;
   const shown = shownByRule(entries?.entries ?? [], limit);
   const choose = (): void => {
     setLooked("");
@@ -581,7 +641,7 @@ const Which = (
   return (
     <>
       <div className="cards-which">
-        {doors ? null : (
+        {doors || (hand && !kindName) ? null : (
           <Seg
             label={CARDS.which}
             options={[
@@ -607,13 +667,13 @@ const Which = (
               : shown.map((path) => entries?.entries.find((e) => e.path === path)?.title ?? path)
           }
           keeps={way === "rule" ? keepsPicks(picks.length) : CARDS.keepsRule}
-          ready={way === "rule" || shown.length > 0}
+          ready={way === "rule" ? kindName !== "" : shown.length > 0}
           onChoose={choose}
         />
       ) : hand ? (
         <Picks {...props} n={n} data={data} />
       ) : (
-        <Rule n={n} data={data} save={save} />
+        <Rule n={n} data={data} save={save} home={page.address === "/"} />
       )}
     </>
   );
@@ -664,7 +724,11 @@ export const CardsEditor = (props: EditorProps) => {
     <TypingContext value={{ typing: props.typing, onTyping: props.onTyping }}>
       <div className="fields cards-screen">
         {list ? (
-          <ListSettings n={n} data={data} save={props.save} />
+          <ListSettings
+            n={n}
+            data={data}
+            saveNow={savingBy(props.page, props.save, props.saveBy)}
+          />
         ) : (
           <Which {...props} n={n} data={data} />
         )}

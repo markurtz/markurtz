@@ -66,7 +66,7 @@ const usedBy = (card: string, name: string): string =>
       </div>
     </div>
   </div>
-  <div class="frame tk-fors">
+  <div class="frame tk-fors" data-pagefind-ignore="all">
     {gearUses.map((u) => (
       <p class="tk-for" data-tk-for={keyOf(u.path)} tabindex="-1" hidden>
         <span class="tk-for-t">{fill("toolkit.showing", { title: u.title })}</span>
@@ -108,7 +108,7 @@ const usedBy = (card: string, name: string): string =>
                       >
                         <Chip sub={it.why}>{it.name}</Chip>
                         {usedBy(card.id, it.name) && (
-                          <span class="tk-used vh" hidden>
+                          <span class="tk-used vh" data-pagefind-ignore hidden>
                             {t("toolkit.used")}
                           </span>
                         )}

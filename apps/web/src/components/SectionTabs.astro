@@ -10,7 +10,7 @@ interface Props {
   section: Tabbed;
 }
 
-const { label, lead, tabs, art } = tabsOf(Astro.props.section);
+const { label, lead, tabs } = tabsOf(Astro.props.section);
 ---
 
-<TabBand label={label} lead={lead} tabs={tabs} art={art} />
+<TabBand label={label} lead={lead} tabs={tabs} />

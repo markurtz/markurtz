@@ -12,10 +12,11 @@
 import { defineMiddleware } from "astro:middleware";
 import { PROBLEM_ROUTE } from "./integrations/problem-page";
 import { issueAt } from "./lib/content/dev-issues";
+import { DEV_SERVER } from "./lib/env";
 import { withLicenses } from "./lib/licenses";
 
 export const onRequest = defineMiddleware(async ({ url, locals }, next) => {
-  const issue = import.meta.env.DEV ? issueAt(url.pathname) : undefined;
+  const issue = DEV_SERVER ? issueAt(url.pathname) : undefined;
   if (issue) locals.contentProblem = issue;
   // The problem page is drawn at the page's own address, as any page is, so the dev server's
   // scripts and toolbar load on it too.

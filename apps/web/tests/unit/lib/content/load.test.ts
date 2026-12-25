@@ -10,14 +10,25 @@ import { readCollections } from "../../../../src/lib/content/files";
 import {
   assemble,
   collectionPath,
+  collectionsOf,
   COMING_SOON,
   ContentError,
   hostedSlug,
   mergePosts,
+  PLAIN,
   type Collections,
   type Entry,
+  type Sources,
 } from "../../../../src/lib/content/load";
-import type { ExternalPost, HostedPost, Post } from "../../../../src/lib/content/schema";
+import {
+  DOCUMENTS,
+  RECORDS,
+  type ExternalPost,
+  type HostedPost,
+  type Post,
+} from "../../../../src/lib/content/schema";
+import { tempDir } from "@markurtz/testing/fs";
+import { withSamples } from "../../../helpers/astro-content";
 import type { PageOf } from "../../../../src/lib/content/pages";
 import {
   buildRecord,
@@ -25,6 +36,10 @@ import {
   buildWork,
   buildProjectRecord,
   buildHostedEntry,
+  buildPostEntry,
+  albumEntry,
+  filmRecord,
+  projectEntry,
 } from "../../../helpers/builders";
 
 const REAL = readCollections();
@@ -73,6 +88,58 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
   }
   throw new Error("expected a ContentError");
 };
+
+/** A reader that hands over one of everything, and notes what it was asked for. */
+const reader = (asked: string[]): Sources => ({
+  records: (name) => {
+    asked.push(name);
+    return name === "posts" ? [buildPostEntry("2026-01-out", { title: "Out" })] : [];
+  },
+  document: (name) => {
+    asked.push(name);
+    return { doc: name };
+  },
+  albums: [albumEntry("an-album")],
+  projects: [projectEntry("a-thing")],
+  hosted: [buildHostedEntry("2026-02-here", { title: "Here" })],
+  media: [filmRecord("an-album")],
+  root: tempDir({}),
+});
+
+describe("collectionsOf", { tags: ["sanity"] }, () => {
+  test("it asks the reader for each plain collection and document once, and builds the rest from pages", () => {
+    const asked: string[] = [];
+    const made = collectionsOf(reader(asked));
+    expect(asked.toSorted()).toEqual([...PLAIN, ...DOCUMENTS].toSorted());
+    expect(PLAIN).not.toContain("projects");
+    expect(PLAIN).not.toContain("studio");
+    expect(Object.keys(made).toSorted()).toEqual(
+      [...RECORDS, ...DOCUMENTS, "media", "pages", "drafts"].toSorted(),
+    );
+    expect(made.projects.map((p) => p.id)).toEqual(["a-thing"]);
+    expect(made.studio.map((w) => w.id)).toEqual(["an-album"]);
+    // The hosted post joins the posts written elsewhere, newest first.
+    expect(made.posts.map((p) => p.data.title)).toEqual(["Here", "Out"]);
+    expect(made.labels).toEqual({ doc: "labels" });
+    expect(made.pages?.map((p) => p.path).toSorted()).toEqual([
+      "blog/posts/here",
+      "lab/projects/a-thing",
+      "studio/albums/an-album",
+    ]);
+    expect(made.drafts).toEqual([]);
+  });
+
+  test("the files' reader and the build's give the same content", async () => {
+    const { content } = await import("../../../../src/lib/content");
+    // The tests' build reads the sample media records too, so the files' reader is given them.
+    const files = assemble(withSamples(readCollections())) as unknown as Record<string, unknown>;
+    const built = content as unknown as Record<string, unknown>;
+    const differs = Object.keys({ ...files, ...built }).filter(
+      (k) => JSON.stringify(files[k]) !== JSON.stringify(built[k]),
+    );
+    expect(differs).toEqual([]);
+  });
+});
 
 describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
