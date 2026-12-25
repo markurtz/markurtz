@@ -295,17 +295,26 @@ export const Name = ({
   );
 };
 
+/**
+ * A rating as whole stars from 0 to 5. A file can say anything: Lightroom writes -1 for a
+ * rejected photo, which is no stars here.
+ */
+export const starsOf = (n: number | undefined): number =>
+  Number.isFinite(n) ? Math.min(5, Math.max(0, Math.round(n as number))) : 0;
+
 /** A picture's stars, as five marks with the count for a screen reader. */
-export const Stars = ({ n }: { readonly n: number | undefined }) =>
-  n ? (
-    <span className="pw-stars" title={W.starsN(n)}>
-      <span aria-hidden="true">{"\u2605".repeat(n)}</span>
+export const Stars = ({ n }: { readonly n: number | undefined }) => {
+  const stars = starsOf(n);
+  return stars ? (
+    <span className="pw-stars" title={W.starsN(stars)}>
+      <span aria-hidden="true">{"\u2605".repeat(stars)}</span>
       <span className="pw-stars-off" aria-hidden="true">
-        {"\u2605".repeat(5 - n)}
+        {"\u2605".repeat(5 - stars)}
       </span>
-      <span className="vh">{W.starsN(n)}</span>
+      <span className="vh">{W.starsN(stars)}</span>
     </span>
   ) : null;
+};
 
 /** A picture's tick, as Choose draws it: off where it can't change, why it is off on hover. */
 export const PictureTick = ({
