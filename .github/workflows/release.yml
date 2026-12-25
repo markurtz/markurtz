@@ -231,4 +231,7 @@ jobs:
       issues: write
     uses: ./.github/workflows/ci-failure.yml
     with:
+      # A release branch's runs keep an issue of their own: a passing run on main never closes it,
+      # and a passing run there never closes main's.
+      key: ${{ startsWith(github.ref_name, 'release/') && github.ref_name || '' }}
       status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

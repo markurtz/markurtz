@@ -138,6 +138,44 @@ describe("gateProblems", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The branches a workflow's pushes run on. */
+const pushBranches = (w: Workflow): string[] =>
+  ((w.on["push"] as { branches?: string[] } | undefined)?.branches ?? []).map(String);
+
+/**
+ * A workflow whose pushes run on more than one branch reports each branch's failures apart: with
+ * one issue for all, a passing run on main would close a release branch's failure.
+ */
+const sharedIssueProblems = (w: Workflow): string[] =>
+  pushBranches(w).length > 1
+    ? w.jobs
+        .filter((j) => isReporter(j) && !/\bgithub\.ref_name\b/.test(String(j.with["key"] ?? "")))
+        .map((j) => `${w.file}: ${j.id} must key its issue by branch (github.ref_name)`)
+    : [];
+
+/** A sample workflow whose pushes run on these branches, with a ci-failure job. */
+const pushedOn = (branches: string, key: string): Workflow =>
+  readWorkflow(
+    "s.yml",
+    `on:\n  push:\n    branches: ${branches}\njobs:\n  a: {}\n  r:\n${report("a")}${key}`,
+  );
+
+describe("a failure issue belongs to one branch", { tags: ["smoke"] }, () => {
+  test("a workflow that runs on several branches keys its issue by branch", () => {
+    expect(workflows().flatMap(sharedIssueProblems)).toEqual([]);
+    expect(workflows().filter((w) => pushBranches(w).length > 1).length).toBeGreaterThan(0);
+  });
+
+  test("one branch needs no key; several need one that names the branch", () => {
+    expect(sharedIssueProblems(pushedOn("[main]", ""))).toEqual([]);
+    expect(sharedIssueProblems(pushedOn('[main, "release/*"]', ""))).toEqual([
+      "s.yml: r must key its issue by branch (github.ref_name)",
+    ]);
+    const keyed = "    with:\n      key: ${{ github.ref_name }}\n";
+    expect(sharedIssueProblems(pushedOn('[main, "release/*"]', keyed))).toEqual([]);
+  });
+});
+
 describe("ci.yml's stages overlap", { tags: ["smoke"] }, () => {
   const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
   const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);

@@ -37,6 +37,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the build's upload takes the project's folder from the setup action, so a project outside `apps/` can build
 - a pull request's `block:*` labels come from `.github/filters.yml`, the list CI reads, through the report script; `.github/labeler.yml`, a hand-kept copy, and the `actions/labeler` action are gone
 - `--block`'s help no longer names projects by hand, which three places listed differently; a wrong name still prints the real ones
+- a content deploy queued behind another builds nothing when its commit changes no content since what is live, a leftover `release` folder in the scratch folder no longer stops the next build, and a pull request's try build removes its worktree
+- only a version tag (`v1.2.3`) is a release to deploy: a tag such as `vnext` is never built for production
+- a failure on a release branch keeps an issue of its own, so a passing `Release` run on `main` no longer closes it
+- a release with nothing to note writes an empty section without extra blank lines
+- the security insights file lists trivy, which scans `infra/`, and a test now checks that every scanner a `scan` task runs is listed; `SECRETS.md` says `main.yml` reads `SITE_WORKERS`, and a test checks each row's workflows
+- deploy and maintenance summaries say "1 file", "1 held fact" and "already exists"
 
 ## [0.5.0] - 2026-12-25
 

@@ -23,10 +23,6 @@ export const SKIPPED = [
     uses: /^(actions\/dependency-review-action|github\/codeql-action\/[\w-]+)@/,
   },
   {
-    why: "the Pages upload and deploy: GitHub's Pages environment and its OIDC token",
-    uses: /^actions\/(upload-pages-artifact|deploy-pages)@/,
-  },
-  {
     why: "artifacts: act's artifact server can't take upload-artifact v7 (e2e builds the site itself there)",
     uses: /^actions\/(upload|download)-artifact@/,
   },
@@ -34,10 +30,6 @@ export const SKIPPED = [
     why: "the GitHub API: labels, PR checks and comments, releases, failure issues",
     uses: /^(actions\/github-script|amannn\/action-semantic-pull-request)@/,
     run: /\bgh (api|cache|issue|label|pr|release|run|workflow)\b|\brelease\.mjs (open-release|publish|sync-back)\b/,
-  },
-  {
-    why: "the deployed site's check: it fetches the address the Pages deploy returns",
-    run: /\$PAGE_URL\b/,
   },
 ] as const;
 
@@ -114,7 +106,7 @@ describe("guardProblem", { tags: ["sanity"] }, () => {
   test.each([
     ["      - uses: bullfrogsec/bullfrog@x\n"],
     ["      - uses: github/codeql-action/init@x\n"],
-    ["      - uses: actions/deploy-pages@x\n"],
+    ["      - uses: actions/upload-artifact@x\n"],
     ["      - uses: actions/github-script@x\n"],
     ["      - run: gh pr comment 1 --body hi\n"],
     ["      - run: echo $(gh api repos/x/y)\n"],

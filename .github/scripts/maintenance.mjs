@@ -51,7 +51,7 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
     per_page: 100,
   });
   if (issues.some((issue) => issue.title === title && !issue.pull_request)) {
-    addSummary([`- Policy review issue already open for \`${today.slice(0, 4)}\``]);
+    addSummary([`- Policy review issue already exists for \`${today.slice(0, 4)}\``]);
     return false;
   }
   await github.rest.issues.create({ owner, repo, title, body: reviewBody(today) });
