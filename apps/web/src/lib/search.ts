@@ -9,14 +9,13 @@
  *
  * @module
  */
+import { isPrivate } from "./private-paths";
 
 /** The sections results are grouped by, in order: the site's three, posts, then the rest. */
 export const SEARCH_GROUPS = ["professional", "lab", "studio", "blog", "site"] as const;
 /** One section of results. */
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
 
-/** The client portal (today's address and Studio's) and shared links: no search at all. */
-const PRIVATE_PAGE = /^studio\/clients\/|^s\//;
 /** A photo's or film's own page. */
 const PHOTO_PAGE = /^studio\/albums\/[^/]+\/(?:\d+|film)\/$/;
 
@@ -25,7 +24,7 @@ const PHOTO_PAGE = /^studio\/albums\/[^/]+\/(?:\d+|film)\/$/;
  *
  * @param path The page's path inside the site, such as `lab/recipes/`.
  */
-export const hasSearch = (path: string): boolean => !PRIVATE_PAGE.test(path);
+export const hasSearch = (path: string): boolean => !isPrivate(path);
 
 /**
  * Whether search covers a page.

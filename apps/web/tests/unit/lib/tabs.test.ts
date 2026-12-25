@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The tabbed sections: each one's tabs, counts and drawings, and which pages switch in place.
+// The tabbed sections: each one's tabs and counts, and which pages switch in place.
 import { describe, expect, test } from "vitest";
-import { CARD_ART } from "../../../src/lib/card-art";
-import { POST_ART } from "../../../src/lib/cards";
 import { content, labProjects, recipes } from "../../../src/lib/content";
-import { RECIPE_ART, postsIn } from "../../../src/lib/items";
+import { postsIn } from "../../../src/lib/items";
 import { TABBED, isTabbed, tabsOf } from "../../../src/lib/tabs";
 
 describe("tabsOf", { tags: ["sanity"] }, () => {
   test("Professional leads with its own page, then its three lists with their counts", () => {
-    const { lead, tabs, art } = tabsOf("professional");
+    const { lead, tabs } = tabsOf("professional");
     expect(lead?.path).toBe("professional/");
     expect(lead?.count).toBeUndefined();
     expect(tabs.map((t) => [t.path, t.count])).toEqual([
@@ -19,23 +17,12 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
       ["professional/research/", content.research.length],
       ["professional/speaking/", content.talks.length],
     ]);
-    expect(art).toEqual([
-      "professional",
-      "software",
-      "research",
-      "speaking",
-      ...POST_ART,
-      ...CARD_ART.talk,
-    ]);
   });
 
-  test("Lab's lists are equals, with no lead; its drawings include the recipe cards'", () => {
-    const { lead, tabs, art } = tabsOf("lab");
+  test("Lab's lists are equals, with no lead", () => {
+    const { lead, tabs } = tabsOf("lab");
     expect(lead).toBeUndefined();
     expect(tabs.map((t) => t.count)).toEqual([labProjects().length, recipes.length, 0]);
-    for (const k of Object.values(RECIPE_ART).flat()) expect(art).toContain(k);
-    for (const k of [...CARD_ART.woodworking, ...CARD_ART["3d-printing"], ...CARD_ART.electronics])
-      expect(art).toContain(k);
   });
 
   test("Studio's two views have no counts; Blog's three lists count their posts", () => {
@@ -43,7 +30,6 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
       ["studio/", undefined],
       ["studio/map/", undefined],
     ]);
-    expect(tabsOf("studio").art).toEqual(["studio"]);
     const blog = tabsOf("blog").tabs;
     expect(blog.map((t) => t.path)).toEqual(["blog/", "blog/explainers/", "blog/notes/"]);
     expect(blog[0]?.count).toBe(postsIn("posts").length);

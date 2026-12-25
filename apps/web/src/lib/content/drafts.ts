@@ -15,14 +15,13 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME, pathOfFolder } from "@markurtz/media-contract/records";
 import { pointedAt } from "@markurtz/content/pointers";
+import { DEV_SERVER } from "../env.ts";
 
 /**
  * Whether drafts are shown: on Astro's dev server only. Every build, the tests' included, and any
  * code run outside Astro leave them out.
  */
-export const DRAFTS_SHOWN: boolean =
-  // Read loosely: the Site manager's tools import this outside Vite, where there is no env.
-  (import.meta as { env?: { MODE?: string } }).env?.MODE === "development";
+export const DRAFTS_SHOWN: boolean = DEV_SERVER;
 
 /** Each content folder's drafts, read once per build (a build's files don't change under it). */
 const read = new Map<string, ReadonlySet<string>>();

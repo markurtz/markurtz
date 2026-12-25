@@ -20,11 +20,13 @@ import { Tip } from "../kit/parts.tsx";
 import { detailsPartsOf } from "../registry.ts";
 import type { Screen, Typing } from "../state.ts";
 import { ENTRY } from "./entry-words.ts";
+import { focusHeld } from "./kept.ts";
+import { takeMoved } from "./PageRows.tsx";
 import { isShort, yearsOf } from "./Table.tsx";
 
 /** The words of a fact on the card: a label's own words, else the value as written. */
 const wordsOf = (spec: FieldSpec, value: unknown): string | undefined => {
-  if (value === undefined || value === "" || value === false) return undefined;
+  if (value === undefined || value === null || value === "" || value === false) return undefined;
   if (spec.type === "switch") return value === true ? spec.label : undefined;
   const text = String(value);
   return spec.choices?.find((c) => c.value === text)?.words ?? text;
@@ -49,11 +51,14 @@ export const CardPreview = ({
   page,
   fields,
   heading,
+  takesFocus = true,
 }: {
   readonly page: PageView;
   readonly fields: readonly FieldSpec[];
   /** Its title is the screen's heading, which takes the focus as it is drawn. */
   readonly heading?: boolean | undefined;
+  /** Whether the heading takes the focus: not when a row stepped back from takes it instead. */
+  readonly takesFocus?: boolean | undefined;
 }) => {
   const meta = metaOf(page.doc, fields);
   const ref = useRef<HTMLHeadingElement>(null);
@@ -61,8 +66,12 @@ export const CardPreview = ({
     // Never from a field or a choice the focus came back to after the site's reload.
     const root = ref.current?.getRootNode();
     const at = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
-    if (heading && !at?.matches("input, textarea, select"))
+    // Nor from a control a kept focus is on its way to, or was just handed (a card's menu after a
+    // move, the row stepped back from).
+    const kept = focusHeld() || takeMoved(page.address) !== undefined;
+    if (heading && takesFocus && !kept && !at?.matches("input, textarea, select"))
       ref.current?.focus({ preventScroll: true });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- as the heading is drawn
   }, [heading]);
   return (
     <figure className="entry-card" aria-label={ENTRY.preview}>
@@ -84,7 +93,7 @@ export const CardPreview = ({
       )}
       {page.summary ? <span className="entry-card-summary">{page.summary}</span> : null}
       {page.doc["pin"] === true ? (
-        <span className="entry-card-pin" title={ENTRY.pinned}>
+        <span className="entry-card-pin">
           <Tip icon="star" text={ENTRY.pinned} />
         </span>
       ) : null}
@@ -193,6 +202,7 @@ export const EntryForm = ({
   onTyping,
   go,
   heading,
+  takesFocus,
   fallback,
 }: {
   readonly address: string;
@@ -201,6 +211,8 @@ export const EntryForm = ({
   readonly go: (screen: Screen) => void;
   /** The entry's title is the screen's heading. */
   readonly heading?: boolean;
+  /** Whether that heading takes the focus as it is drawn (it does unless said). */
+  readonly takesFocus?: boolean;
   /** What shows until the entry is read, or when it can't be. */
   readonly fallback?: ReactNode;
 }) => (
@@ -211,7 +223,9 @@ export const EntryForm = ({
     onTyping={onTyping}
     layout={(page, fields) => {
       return {
-        before: <CardPreview page={page} fields={fields} heading={heading} />,
+        before: (
+          <CardPreview page={page} fields={fields} heading={heading} takesFocus={takesFocus} />
+        ),
         groups: [
           {
             id: "card",

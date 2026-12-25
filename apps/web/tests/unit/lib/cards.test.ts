@@ -50,6 +50,9 @@ import { siteConfig } from "../../../src/site.config";
 
 const ctx = pageContext("");
 
+/** A photo the site has, for a post's picture: the build refuses a key no record holds. */
+const PHOTO = data.media.images[0]?.key as string;
+
 describe("fill", { tags: ["sanity"] }, () => {
   test("fills each {name}, and leaves one with no value as it is", () => {
     expect(fill("studio.photoOf", { title: "Ice", n: 2 })).toBe("Ice, photo 2 of {total}");
@@ -276,7 +279,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           buildHostedEntry("2026-01-hosted", {
             title: "Hosted",
             date: "2026-01-02",
-            img: "site/avatar",
+            img: PHOTO,
           }),
         ],
       },
@@ -306,7 +309,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     expect(card("post", "hosted")).toMatchObject({
       href: "blog/hosted/",
       external: false,
-      media: { img: "site/avatar" },
+      media: { img: PHOTO },
       tag: undefined,
     });
   });

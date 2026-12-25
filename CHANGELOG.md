@@ -27,7 +27,32 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- on Home, a run of cards by rule with no limit is said and picked as the three the site shows ("Up to 3 of the …", "Left empty, Home shows the newest 3."), a single page card reads "1 page", and a new section says it needs pictures when none on the site has a place or tag
+- in the Site manager, quick changes to a page one after another are each made from the page as the change before left it: two covers ticked, two pictures ticked into a section, a rule added then one taken off, words added inside a section, a split of Everything else and a new part of the page no longer drop or misplace the one before
+- a section's From and To are checked as typed (a real day, month, year or time, the end not before the start) and said beside the boxes, instead of written and refused later; a count of cards that is no whole number above zero is said and left unwritten, as are a "more" link's words or address the link can't hold
+- a section renamed in the Site manager takes the rows placed by its id along, in the same write
+- a new section on a page laid out by time picks its pictures by a day, place or tag they have (a client gallery's too), instead of a Scene guessed from its title that no photo had, which stopped the next Send; places and tags to pick come only from pictures on the site
+- a section's rule by place counts a picture's own place name and its camera, and reads held edits everywhere a rule, a sort or a suggestion reads a picture
+- a page's pictures that can't be read say so with Try again, on Layout and cover, a section's screen and a new section, instead of "Reading the pictures…" forever; they are read once for the page, and again when pictures change
+- on a page laid out by time a section's card no longer offers Move, as its screen already didn't: its pictures' time is its place
+- a list of entries in the Site manager is read again when its filter changes or content changes, drops an answer that came late, keeps its search, filter, sort and open entry across the site's reload, and is named for a screen reader by its kind's label (Projects, Posts); "Not found" no longer flashes before the pages are read
+- a run of cards by rule can't be switched to a rule with no kind, shows "Up to N" when it has a limit, and its door's words are written to the door they were typed for
+- a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
+- the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
+- A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
+- A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.
+- A recipe finds an ingredient's cup weight whatever the case of its name, so "Flour" in a step uses a weight saved as "flour".
+- `/lab`, `/studio/albums` and `/studio/places` without their last slash go on to their pages like the forms with it, where they gave a 404: `_redirects` lists each address both ways, a renamed item's old address too.
+- The recipe reader reports a YAML mistake as a content problem that names its file, skips hidden and stray folders, stops on a recipe folder that has only one of `page.yaml` and `recipe.cook`, and refuses a time with other words in it or of no length; a number in a step's words keeps the space before a unit that is a word ("30 minutes", where pages showed "30minutes").
+- The client page's map no longer leaves its old drawings listening after each filter change, and a drawing that was waiting on the country outlines can't come back over a newer one that found no towns.
+- An album or project page's toolbar works on a written page (it stopped the page's script before), gives each tile the width its new order calls for, keeps the Jump to line's mark on the part in view, and hands the keyboard to the next active filter, or the Filter button, when a filter or Clear goes away with its own press; the page's map groups and steps through only the places still showing.
+- Download all tells a screen reader how many files are coming each time it is pressed, and leaves the keyboard on the Download button.
+- The photo viewer closes a More or download menu left open as it moves to the next photo, and closes a photo's About panel with itself when Back closes it; a click outside the More menu no longer pulls the keyboard back to its button; a client's download menu closes from its own button instead of opening again, and a new-tab or middle press on a choice for a set of photos does nothing.
+- A film that has no file yet is told from its record, not its key, so a film in an album gets the film placeholder; its tile opens no viewer, links to its page when it has one, and its poster's description carries no held marks.
+- Site search no longer finds a page by its controls: the Share menu, the cook dock, filter panels, the Toolkit's hidden banners, Studio's saved galleries, the blog strip and the "Studio /" parent link are kept out of the index.
+- A printed list page keeps its year and group headings; only the Professional page's year rail is left out of print.
+- A click beside a photo in the viewer closes it: the photo is as large as it shows, not the whole frame.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
 - `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
@@ -103,6 +128,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
 - the client page: a second link pasted while the first loads is the one shown, and Retry opens the last link once; a tick no longer lays the whole gallery and map out again, the search waits for a pause in typing, and the scroll is followed once a frame; the covers play once and wait while the pointer or keyboard is on them, as an album's do; the tabs agree with the panels after a gallery with no map, and Sort is off on a page loaded at the map; Back to the gallery returns to where it was scrolled; Delete's question goes after a few seconds or when the button loses focus, and a second press sends no second delete
 - an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
+- `PUBLIC_MEDIA_BASE` in a local `.env` file moves download links (PDFs, slides, plans) to that host as it does photos: the site reads the media host in one place
+- the client portal and shared links allow no YouTube frames or thumbnails in their security policy, the embed pages' policy has no stray spaces, and the private pages are listed once for the search, the policies and the sitemap
+- the footer's license line finds a page's photos and films by the media contract's own file names, so a change to the names can't quietly drop "photos" from it
+- the list of what the site's content is made of is written once, for the build and for the tools that read the files, with a test that both give the same content; a photo's page no longer works out every album's tags again
+- the site's unit tests stop on a content problem as a build does, where they held it for a page as the dev server does; the dev server is told apart in one place
 - a test's copy of the repo reads `pnpm-workspace.yaml` with Windows line ends, comments and `!` exclusions, and fails by name on a `packages` list it can't read; a fake command is made in a folder that isn't there yet, and tests of the shell helpers no longer need the caller's git identity
 - the design tokens' generator refuses a color that is no six-digit hex and a space that isn't in pixels, checks that the palette colors its shadows and focus rings name exist, and `--check` formats with the repo's own settings in process, on any machine
 - `mise run build` never plans the Cloudflare account: infra's build only checks its files, offline, whatever credentials the shell holds; `mise run //infra:plan` and `apply` name every missing variable at once, refuse an account id that is no id, pass no other AWS setting of the shell to the state bucket, and never rewrite the provider lock; an applied plan is deleted
@@ -134,7 +164,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
 - a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
-- infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
 - a pull request that changes content alone no longer runs the Site manager's browser tests, or the joined tests unless the client pages' content changed, and its `Released code` job installs packages once, in the release's worktree
 - the release script reads `BREAKING CHANGE:` only from a commit's footers, so the words in a pull request's description or a code sample no longer bump the version; it keeps an annotated tag on a rerun, takes the highest version `HEAD` holds as the last release, restores a missing `[Unreleased]` link, and reads a heading on the file's last line whole
 - the weekly list of runs that failed to start is one issue: another run in the same week adds only the runs it doesn't list yet
@@ -174,6 +203,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
 - a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
 - a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
+- infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
 
 ## [0.5.0] - 2026-12-25
 

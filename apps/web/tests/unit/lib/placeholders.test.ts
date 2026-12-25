@@ -13,7 +13,7 @@ import {
   placeholderImage,
   placeholderKind,
 } from "../../../src/lib/placeholders";
-import { projectEntry } from "../../helpers/builders";
+import { buildFilm, projectEntry, withMedia } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 
 const KINDS = ["album", "film", "build", "design"] as const;
@@ -22,12 +22,19 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
   test.each([
     ["site/coming-soon", "album"],
     ["studio/an-album/02", "album"],
-    ["studio/albums/an-album/film", "film"],
-    ["studio/albums/an-album/film-poster", "film"],
     ["lab/projects/no-such-project/01", "build"],
     ["lab/recipes/chili/01", "recipe"],
   ])("%s shows the %s drawing", (key, kind) => {
     expect(placeholderKind(key)).toBe(kind);
+  });
+
+  test("a film and its poster show the film drawing, by the films list and not by the key's name", () => {
+    // A film's key is numbered like a photo's: `studio/albums/an-album/02`.
+    withMedia({ films: [buildFilm({ key: "studio/albums/an-album/02", placeholder: true })] });
+    expect(placeholderKind("studio/albums/an-album/02")).toBe("film");
+    expect(placeholderKind("studio/albums/an-album/02-poster")).toBe("film");
+    expect(placeholderKind("studio/albums/an-album/01")).toBe("album");
+    expect(placeholderKind("studio/albums/other/film")).toBe("album");
   });
 
   test("a Lab project's photo shows the design drawing only when it has no build", async () => {
@@ -45,8 +52,9 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
   });
 
   test("the image and the file name the same drawing", () => {
-    expect(placeholderImage("studio/x/film")).toBe(PLACEHOLDERS.film);
-    expect(placeholderFile("studio/x/film")).toBe("src/assets/placeholders/film.svg");
+    withMedia({ films: [buildFilm({ key: "studio/x/03" })] });
+    expect(placeholderImage("studio/x/03")).toBe(PLACEHOLDERS.film);
+    expect(placeholderFile("studio/x/03-poster")).toBe("src/assets/placeholders/film.svg");
     expect(ALBUM_PLACEHOLDER_FILE).toBe(placeholderFile("site/coming-soon"));
   });
 });

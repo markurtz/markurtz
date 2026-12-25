@@ -34,6 +34,24 @@ const page = (path: string): BuiltPage => {
 
 const WASM = "'wasm-unsafe-eval'";
 
+/** A policy's sources, by directive. */
+type Sources = Map<string, string[]>;
+const sources = (policy: string): Sources =>
+  new Map(
+    policy.split("; ").map((d) => {
+      const [name = "", ...from] = d.split(" ");
+      return [name, from];
+    }),
+  );
+
+/** The sources one policy has that another lacks, by directive. */
+const only = (a: Sources, b: Sources): Record<string, string[]> =>
+  Object.fromEntries(
+    [...a]
+      .map(([name, from]) => [name, from.filter((x) => !b.get(name)?.includes(x))] as const)
+      .filter(([, from]) => from.length > 0),
+  );
+
 describe("the private pages' CSP", { tags: ["sanity"] }, () => {
   // The shared-link page is the site's s/ page, which the client Worker serves at /s/<token>
   // with the headers the site sent it.
@@ -56,10 +74,16 @@ describe("the public pages' CSP", { tags: ["sanity"] }, () => {
     expect(headerPolicy(`/${path}`)).toBe(meta);
   });
 
-  test("the two differ in 'wasm-unsafe-eval' alone", () => {
-    expect(metaPolicy(page("studio/")).replace(` ${WASM}`, "")).toBe(
-      metaPolicy(page("studio/clients/")),
-    );
+  test("a private page leaves out the search's WebAssembly and YouTube, and nothing else", () => {
+    const open = sources(metaPolicy(page("studio/")));
+    const closed = sources(metaPolicy(page("studio/clients/")));
+    expect([...open.keys()]).toEqual([...closed.keys()]);
+    expect(only(open, closed)).toEqual({
+      "script-src": [WASM],
+      "img-src": ["https://i.ytimg.com"],
+      "frame-src": ["https://www.youtube-nocookie.com"],
+    });
+    expect(only(closed, open)).toEqual({ "frame-src": ["'none'"] });
   });
 });
 

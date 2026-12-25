@@ -64,7 +64,8 @@ const count = files.length + links.length;
           {t("lab.downloadAll")}
         </button>
       )}
-      <span class="vh" aria-live="polite" data-dl-live></span>
     </div>
   </details>
 )}
+{/* Outside the menu, so what it says is still there to be read once the menu has closed. */}
+{files.length > 1 && <span class="vh" aria-live="polite" data-dl-live />}

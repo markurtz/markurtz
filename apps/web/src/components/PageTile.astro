@@ -36,16 +36,20 @@ const { ctx } = Astro.locals;
 const ratio = item.w / item.h;
 const film = item.kind === "film" ? ctx.film(item.key) : null;
 const full = film ? (film.src ?? "") : ctx.src(item.key);
+// A film with no file yet opens nothing: the viewer would load its link as a picture.
+const opens = !film || Boolean(film.src);
+const href = link?.local ?? (full || undefined);
+const Tag = href ? "a" : "span";
 ---
 
 <li class={`${ratioClass(ratio)} pg-${width} ${ratio < 1 ? "pg-p" : "pg-l"}`} data-cell={cell}>
-  <a
-    href={link?.local ?? full}
+  <Tag
+    href={href}
     data-full={film ? undefined : full}
     data-full-hdr={film ? undefined : hdrSrc(item.key)}
     data-film={film?.src ?? undefined}
     data-film-big={film?.big ?? undefined}
-    data-lightbox
+    data-lightbox={opens ? "" : undefined}
     data-caption={unmark(caption)}
     data-link={link?.page}
     data-about={about ? "" : undefined}
@@ -55,7 +59,7 @@ const full = film ? (film.src ?? "") : ctx.src(item.key);
         src={film.poster}
         width={item.w}
         height={item.h}
-        alt={alt}
+        alt={unmark(alt)}
         loading="lazy"
         decoding="async"
       />
@@ -72,7 +76,7 @@ const full = film ? (film.src ?? "") : ctx.src(item.key);
         <Icon name="play" />
       </span>
     )}
-  </a>
+  </Tag>
   {link && (
     <LinkBtn
       copy={link.page}

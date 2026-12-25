@@ -16,17 +16,13 @@ import type { z } from "zod";
 
 import {
   type AlbumPage,
-  type ExternalPost,
   type HostedPage,
   type ProjectPage,
   type PageCopy,
-  DOCUMENTS,
   labelsSchema,
-  RECORDS,
   type DocumentCollection,
   type Labels,
   type MediaRecord,
-  type RecordCollection,
 } from "./schema.ts";
 import {
   folderOfRecord,
@@ -34,10 +30,9 @@ import {
   pathOfFolder,
   recordSchema,
 } from "@markurtz/media-contract/records";
-import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecords } from "./pages.ts";
-import { draftPaths } from "./drafts.ts";
+import { albumRecords, PAGE_DIRS } from "./pages.ts";
 import { dirOf } from "@markurtz/content/kinds";
-import { SITE_NAME } from "@markurtz/content/site";
+import { SITE_NAME, type Site } from "@markurtz/content/site";
 import {
   accessibilityOf,
   copyOf,
@@ -57,7 +52,8 @@ import {
 import {
   assemble,
   ContentError,
-  mergePosts,
+  collectionsOf,
+  type PlainCollection,
   POSTS_DIR,
   type Collections,
   type Content,
@@ -146,9 +142,14 @@ const KIND_OF_DIR: Readonly<Record<string, string>> = Object.fromEntries(
   ["album", "project", "recipe", "post"].map((kind) => [dirOf(kind), kind]),
 );
 
-/** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
-export const readPageDocs = <T>(root: string, dir: string): Entry<T>[] =>
-  readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], readSiteFile(root)).map((folder) => ({
+/**
+ * Every page document of a kind, checked, by its folder's name, as its content collection holds
+ * them.
+ *
+ * @param site The site file, when the caller has read it already.
+ */
+export const readPageDocs = <T>(root: string, dir: string, site = readSiteFile(root)): Entry<T>[] =>
+  readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], site).map((folder) => ({
     id: folder.id,
     data: folder.page as T,
   }));
@@ -157,14 +158,17 @@ export const readPageDocs = <T>(root: string, dir: string): Entry<T>[] =>
 export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
 
 /** Every hosted post's page document, checked, by folder. */
-export const readHosted = (root = CONTENT_DIR): Entry<HostedPage>[] =>
-  readPageDocs<HostedPage>(root, PAGE_DIRS.posts);
+export const readHosted = (root = CONTENT_DIR, site?: Site): Entry<HostedPage>[] =>
+  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, site);
 
 export { POSTS_DIR };
 
 /** Every Lab project, from its page document: its facts, its slug (its folder's name) and words. */
-export const readProjects = (root = CONTENT_DIR): (Entry<ProjectPage> & { body: string })[] =>
-  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects).map(({ id, data }) => ({
+export const readProjects = (
+  root = CONTENT_DIR,
+  site?: Site,
+): (Entry<ProjectPage> & { body: string })[] =>
+  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, site).map(({ id, data }) => ({
     id,
     data,
     body: data.intro ?? "",
@@ -200,7 +204,7 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
  */
 export const readCollections = (root = CONTENT_DIR): Collections => {
   const site = readSiteFile(root);
-  const records = (collection: RecordCollection): Entry<unknown>[] => {
+  const records = (collection: PlainCollection): Entry<unknown>[] => {
     const name = collection as FolderCollection;
     const { dir, kinds, only } = RECORD_FOLDERS[name];
     return readFolders(root, dir, kinds, site)
@@ -214,44 +218,20 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
     toolkit: readOwnPage(root, "toolkit", site),
     accessibility: readOwnPage(root, "accessibility", site),
   };
-  const documents = Object.fromEntries(
-    DOCUMENTS.map((name) => [
-      name,
+  return collectionsOf({
+    records,
+    document: (name) =>
       name === "labels"
         ? readLabels(root)
         : name === "toolkit"
           ? toolkitOf(own.toolkit)
           : accessibilityOf(own.accessibility),
-    ]),
-  );
-  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums);
-  const projects = readProjects(root);
-  const hosted = readHosted(root);
-  const collections = Object.fromEntries(
-    RECORDS.map((name) => [
-      name,
-      name === "projects"
-        ? projectRecords(projects)
-        : name === "studio"
-          ? albumRecords(albums)
-          : records(name),
-    ]),
-  );
-  collections["posts"] = mergePosts(
-    collections["posts"] as Entry<ExternalPost>[],
-    hosted.map(({ id, data }) => ({ id, data: hostedPost(data) })),
-  );
-  return {
-    ...(collections as unknown as Pick<Collections, RecordCollection>),
-    ...(documents as Pick<Collections, DocumentCollection>),
+    albums: readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, site),
+    projects: readProjects(root, site),
+    hosted: readHosted(root, site),
     media: readRecords(root),
-    pages: [
-      ...pagesOf(PAGE_DIRS.albums, albums),
-      ...pagesOf(PAGE_DIRS.projects, projects),
-      ...pagesOf(PAGE_DIRS.posts, hosted),
-    ],
-    drafts: draftPaths(root),
-  };
+    root,
+  });
 };
 
 /**

@@ -11,7 +11,6 @@ describe("TabBand", { tags: ["sanity"] }, () => {
     const nav = (await mountSample("TabBand.astro")).querySelector("nav.tab-band") as HTMLElement;
     expect(nav.getAttribute("aria-label")).toBe("Professional");
     expect(nav.hasAttribute("data-tabs")).toBe(true);
-    expect(nav.hasAttribute("data-tab-art")).toBe(false);
     const items = [...nav.querySelectorAll("li")];
     expect(items.map((li) => li.className)).toEqual(["tab-lead", "", ""]);
     const links = [...nav.querySelectorAll("a")];
@@ -36,13 +35,11 @@ describe("TabBand", { tags: ["sanity"] }, () => {
             { label: "Timeline", icon: "timeline", path: "studio/" },
             { label: "Map", icon: "map", path: "studio/map/" },
           ],
-          art: ["studio"],
         },
         "studio/",
       )
     ).querySelector("nav") as HTMLElement;
     expect(nav.querySelector(".tab-lead")).toBeNull();
-    expect(nav.dataset["tabArt"]).toBe("studio");
     expect(nav.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe("Timeline");
   });
 });

@@ -10,7 +10,7 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, $$, focusLost } from "./dom";
 
 /** The sorts the toolbar offers. */
 export type ToolbarSort = "oldest" | "newest" | "az";
@@ -127,6 +127,11 @@ export const initToolbar = (
   const change = (what: ToolbarChange): void => {
     draw();
     changed(state, what);
+    // A tag or Clear that went away with its own press: the keyboard goes on from the filters.
+    if ((what !== "filter" && what !== "clear") || !focusLost()) return;
+    ($("[data-tb-active] .chip", root) ?? $("[data-tb-filter] summary", root))?.focus({
+      preventScroll: true,
+    });
   };
 
   input.addEventListener("input", () => {

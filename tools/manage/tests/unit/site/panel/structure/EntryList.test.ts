@@ -9,7 +9,11 @@ import type { Entry } from "../../../../../src/site/entries.ts";
 import { forgetOrgWords, siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
 import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
 import * as api from "../../../../../src/site/panel/structure/api.ts";
-import { filterEntries, sortEntries } from "../../../../../src/site/panel/structure/EntryList.tsx";
+import {
+  filterEntries,
+  listLabel,
+  sortEntries,
+} from "../../../../../src/site/panel/structure/EntryList.tsx";
 import { metaOf } from "../../../../../src/site/panel/structure/EntryScreen.tsx";
 import { isShort, labelWords, yearsOf } from "../../../../../src/site/panel/structure/Table.tsx";
 
@@ -125,5 +129,15 @@ describe("the roles' names", { tags: ["smoke"] }, () => {
     const site = await siteWithOrgs(RAW);
     expect(site.labels.get("orgs")?.words).toEqual({ "red-hat": "Red Hat", personal: "Personal" });
     expect(await siteWithOrgs({ labels: {} })).toEqual(readSite({ labels: {} }));
+  });
+});
+
+describe("a list's name, for a screen reader", { tags: ["sanity"] }, () => {
+  test("is its kinds' labels, each said once, never a kind's id", () => {
+    expect(listLabel(["software"])).toBe("Projects");
+    expect(listLabel(["post", "post"])).toBe("Posts");
+    expect(listLabel(["talk", "post"])).toBe("Talks, Posts");
+    // A kind the site doesn't know is named as written.
+    expect(listLabel(["mystery"])).toBe("mystery");
   });
 });
