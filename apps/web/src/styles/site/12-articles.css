@@ -120,10 +120,12 @@
   background: none;
   font-size: inherit;
 }
-.prose table {
-  display: block;
+/* a table in prose stays a table, for screen readers; the box around it scrolls on a narrow screen */
+.prose-table {
   max-width: 100%;
   overflow-x: auto;
+}
+.prose table {
   border-collapse: collapse;
   font-family: var(--font-display);
   font-size: 0.9em;

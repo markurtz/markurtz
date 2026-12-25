@@ -25,6 +25,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Home's monogram rests in ink and unmoved once signed, and the five moving page-top drawings use the light theme's marker color in light mode.
 - Only a post hosted here is an article in link previews (the Explainers and Notes lists said so too), and a film's preview states the size of the copy it plays.
 - A page's prose is rendered again only when the page changed, and the script every page loads has a size limit of its own.
+- A list page with a row before its first section, and a section with two links after its cards, now fail the build with the page named.
+- The dev server's problem page is filed under Home, a paper's, talk's, role's or software entry's list, and a recipe, experiment, guide or cup weight problem costs only its own pages.
+- A `[confirm …]` mark keeps the space it had and gains none, marks in a script or a style are left alone, and a recipe's data for search engines carries no held marks and names its video's thumbnail.
+- A map with no pins shows the world, a media host that is not a web address is said so, and a preview whose file could not be read is read again.
+- A long year on a timeline no longer takes 12 MB to lay out, and region outlines off the map or too small to see are not drawn.
+- Home tints every second section it draws, also when a row is skipped, and held marks show properly in Home's section titles, chip tooltips, a photo's caption and a talk's speaker.
+- A table in a post stays a table for screen readers and scrolls in a box of its own, and the privacy page's table style no longer reaches post tables.
+- The previous and next arrows under a photo sit on the title's line, and the two links stack on a narrow phone.
+- The page behind a dialog or the cooking sheet stays put while it is scrolled, with no sideways shift.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.

@@ -5,12 +5,20 @@
 // links opened with rel="noopener".
 import { describe, expect, test, vi } from "vitest";
 import { markHeld } from "../../../src/lib/held";
-import { externalLinks, heldMarks, MARKDOWN } from "../../../src/lib/markdown";
+import {
+  externalLinks,
+  heldMarks,
+  MARKDOWN,
+  TABLE_BOX,
+  tableBoxes,
+} from "../../../src/lib/markdown";
+import { md } from "../../../src/lib/md";
 
 /** A visitor context that records what the plugins asked for. */
 const context = () => ({
   replaceNode: vi.fn<(node: unknown, replacement: unknown) => void>(),
   setProperty: vi.fn<(node: unknown, name: string, value: unknown) => void>(),
+  wrapNode: vi.fn<(node: unknown, parent: unknown) => void>(),
 });
 
 describe("held marks in Markdown", { tags: ["sanity"] }, () => {
@@ -50,7 +58,19 @@ describe("links to other sites", { tags: ["sanity"] }, () => {
     expect(MARKDOWN).toEqual({
       features: { smartPunctuation: false },
       mdastPlugins: [heldMarks],
-      hastPlugins: [externalLinks],
+      hastPlugins: [externalLinks, tableBoxes],
     });
+  });
+});
+
+describe("tables in prose", { tags: ["sanity"] }, () => {
+  test("a table sits in a box that scrolls, and stays a table", async () => {
+    const html = await md("| Tool | Use |\n| --- | --- |\n| Saw | Cuts |\n\nAfter.");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const box = doc.querySelector("table")?.parentElement;
+    expect(box?.tagName).toBe("DIV");
+    expect(box?.className).toBe(TABLE_BOX);
+    expect(doc.querySelectorAll("table th")).toHaveLength(2);
+    expect(doc.body.lastElementChild?.textContent).toBe("After.");
   });
 });

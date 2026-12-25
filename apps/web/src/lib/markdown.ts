@@ -15,6 +15,7 @@ import { hasHeld, markHeld } from "./held.ts";
 interface Context {
   replaceNode(node: object, replacement: { raw: string; mdxExpressions: false }): void;
   setProperty(node: object, key: string, value: unknown): void;
+  wrapNode(node: object, parent: object): void;
 }
 
 // held-guard: ignore-file (the plugin shows the marks; release.mjs skips this file)
@@ -44,9 +45,31 @@ export const externalLinks = {
   },
 };
 
+/** The class of the box a table in prose sits in (src/styles/site/12-articles.css). */
+export const TABLE_BOX = "prose-table";
+
+/**
+ * Puts each table in a box that scrolls sideways on a narrow screen, so the table itself stays a
+ * table: one drawn as a block to scroll is no longer read out as a table by some screen readers.
+ */
+export const tableBoxes = {
+  name: "table-boxes",
+  element: {
+    filter: ["table"],
+    visit(node: object, ctx: Context): void {
+      ctx.wrapNode(node, {
+        type: "element",
+        tagName: "div",
+        properties: { className: [TABLE_BOX] },
+        children: [],
+      });
+    },
+  },
+};
+
 /** The Markdown processor's options: the plugins above, and straight quotes left straight. */
 export const MARKDOWN = {
   features: { smartPunctuation: false },
   mdastPlugins: [heldMarks],
-  hastPlugins: [externalLinks],
+  hastPlugins: [externalLinks, tableBoxes],
 };

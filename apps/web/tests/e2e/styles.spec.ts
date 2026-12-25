@@ -198,11 +198,20 @@ test.describe("articles", { tag: "@sanity" }, () => {
         "beforeend",
         `<h3>A sub-heading</h3><ol><li>One</li><li>Two</li></ol><hr>
 <pre><code>const line = "${long}";</code></pre>
-<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>${long}</td><td>1</td></tr></tbody></table>`,
+<div class="prose-table"><table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>${long}</td><td>1</td></tr></tbody></table></div>`,
       );
     });
     const width = await prose.evaluate((el) => el.clientWidth);
-    const right = await prose.locator("pre, table").evaluateAll((parts) =>
+    // The table is still a table for a screen reader, its box scrolls, and the privacy page's
+    // table rules stay off it: a heading cell is the size of the cells under it.
+    const table = await prose.locator("table").evaluate((el) => ({
+      display: getComputedStyle(el).display,
+      box: getComputedStyle(el.parentElement as HTMLElement).overflowX,
+      th: getComputedStyle(el.querySelector("th") as HTMLElement).fontSize,
+      td: getComputedStyle(el.querySelector("td") as HTMLElement).fontSize,
+    }));
+    expect(table).toEqual({ display: "table", box: "auto", th: table.td, td: table.td });
+    const right = await prose.locator("pre, .prose-table").evaluateAll((parts) =>
       parts.map((el) => {
         const outer = el.closest(".prose") as HTMLElement;
         return el.getBoundingClientRect().right - outer.getBoundingClientRect().left;
@@ -219,6 +228,59 @@ test.describe("articles", { tag: "@sanity" }, () => {
     expect(parseFloat(ol)).toBeGreaterThan(0);
     const hr = await prose.locator("hr").evaluate((el) => getComputedStyle(el).borderTopStyle);
     expect(hr).not.toBe("inset");
+  });
+});
+
+test.describe("the pager under a photo", { tag: "@sanity" }, () => {
+  test("its arrow sits on the title's line, and a phone stacks the two links", async ({ page }) => {
+    // No album has two photos yet, so the pager's own markup (Pager.astro) is put on a page.
+    await page.goto("./about/");
+    await page.locator("main").evaluate((main) => {
+      const arrow = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 8h12" /></svg>';
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<nav class="pager frame"><a class="pager-link" href="#a"><span class="pager-title">${arrow} Earlier photo</span></a>` +
+          `<a class="pager-link pager-link--next" href="#b"><span class="pager-title">Later photo ${arrow}</span></a></nav>`,
+      );
+    });
+    const lines = await page.locator(".pager-title").evaluateAll((titles) =>
+      titles.map((title) => {
+        const arrow = (title.querySelector("svg") as SVGElement).getBoundingClientRect();
+        const box = title.getBoundingClientRect();
+        return arrow.height > 0 && arrow.top >= box.top - 1 && arrow.bottom <= box.bottom + 1;
+      }),
+    );
+    expect(lines).toEqual([true, true]);
+    const tops = (): Promise<number[]> =>
+      page
+        .locator(".pager-link")
+        .evaluateAll((links) => links.map((a) => Math.round(a.getBoundingClientRect().top)));
+    const [prev, next] = await tops();
+    expect(prev).toBe(next);
+    await page.setViewportSize({ width: 390, height: 800 });
+    const [first, second] = await tops();
+    expect(second as number).toBeGreaterThan(first as number);
+  });
+});
+
+test.describe("a dialog over the page", { tag: "@sanity" }, () => {
+  test("keeps its scrolling to itself, and so do the search results", async ({ page }) => {
+    await page.goto("./");
+    const held = await page.evaluate(() => {
+      const dialog = document.body.appendChild(document.createElement("dialog"));
+      dialog.showModal();
+      const modal = getComputedStyle(dialog).overscrollBehaviorY;
+      dialog.close();
+      const plain = getComputedStyle(dialog).overscrollBehaviorY;
+      dialog.remove();
+      const results = document.body.appendChild(document.createElement("div"));
+      results.className = "search-results";
+      results.textContent = "x";
+      const list = getComputedStyle(results).overscrollBehaviorY;
+      results.remove();
+      return { modal, plain, list };
+    });
+    expect(held).toEqual({ modal: "contain", plain: "auto", list: "contain" });
   });
 });
 

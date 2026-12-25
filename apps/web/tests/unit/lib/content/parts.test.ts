@@ -126,6 +126,17 @@ describe("listParts", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("a second link after a section's cards", { tags: ["sanity"] }, () => {
+  test.each([
+    ["after the cards' own link", [picks, link("All", "toolkit")]],
+    ["after another link", [list(), link("All", "toolkit"), link("More", "lab")]],
+  ])("%s fails, where it used to replace the first without a word", (_name, parts) => {
+    expect(() => cardsSection("home", section(...parts))).toThrow(
+      'home: the section "S" has two links after its cards; keep one',
+    );
+  });
+});
+
 describe("homeSections", { tags: ["sanity"] }, () => {
   test("every section of cards", () => {
     expect(
@@ -152,8 +163,16 @@ describe("listSections", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test.each([[[words("lead"), heading("Work"), list("experience")]], [[list("experience")]]])(
+    "%j has a row before its first section and fails, with or without a section after it",
+    (parts) => {
+      expect(() => listSections("professional", parts as PagePart[], "experience")).toThrow(
+        "professional: every experience row of this page sits in a section, under its heading",
+      );
+    },
+  );
+
   test.each([
-    [[words("lead"), heading("Work"), list("experience")]],
     [[heading("Work")]],
     [[heading("Work"), list("software")]],
     [[heading("Work"), list("experience"), words("more")]],
