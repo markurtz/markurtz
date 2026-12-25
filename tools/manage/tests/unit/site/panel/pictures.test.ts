@@ -1349,6 +1349,47 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(film.localName).toBe("video");
     expect(film.getAttribute("src")).toBe("/_manage/api/film?file=%2Ff%2Fm.mov");
     expect(film.getAttribute("poster")).toBe("/_manage/api/thumb?file=%2Ff%2Fm.mov&size=thumb");
+    // The card's crop is marked on a still only, and one picture has nowhere to step to.
+    const one = screen.getByRole("region", { name: "m.mov" });
+    expect(one.querySelector(".pw-crop")).toBeNull();
+    expect(
+      (within(one).getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((within(one).getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  test("one picture shows whole in its own shape; an empty caption opens no box; ends don't step", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p, i) =>
+        i === 0
+          ? { ...p, width: 2000, height: 3000, facts: { ...p.facts, alt: "A berg", caption: "" } }
+          : p,
+      ),
+    };
+    drawIn("fill");
+    await grid();
+    const first = shown()[0] as string;
+    fireEvent.click(screen.getByRole("button", { name: `Open ${first}` }));
+    const one = await screen.findByRole("region", { name: first });
+    expect(
+      (within(one).getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((within(one).getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open a.jpg" }));
+    const tall = await screen.findByRole("region", { name: "a.jpg" });
+    // A portrait keeps its shape, with the card's crop marked across it.
+    const frame = tall.querySelector(".pw-big") as HTMLElement;
+    expect(frame.style.aspectRatio).toBe("2000 / 3000");
+    expect(frame.querySelector(".pw-crop")).not.toBeNull();
+    // Its caption is empty, so the words stand alone until a caption is asked for.
+    expect(within(tall).queryByLabelText("Caption of a.jpg")).toBeNull();
+    expect(within(tall).getByRole("button", { name: "Separate caption" })).toBeTruthy();
   });
 
   test("a film with the focus keeps the arrow keys, to seek; elsewhere they step", async () => {
@@ -2124,6 +2165,8 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Tag Ana changed to Glacier: saved for Publish")).toBeTruthy();
     expect(within(rowA()).queryByRole("button", { name: "Tag Ana" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+    // Its chip is gone, so the focus goes to the cell's add button, not out of the panel.
+    await waitFor(() => expect(document.activeElement).toBe(rowA().querySelector(".pw-tag-add")));
     // A plain keyword shows after the tags; filed under a root it becomes a tag there.
     fireEvent.click(menuOf("Keyword ice").getByRole("button", { name: "File under Scene" }));
     expect(

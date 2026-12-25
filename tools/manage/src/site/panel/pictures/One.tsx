@@ -40,6 +40,7 @@ export const One = ({
   onTick,
   onAccept,
   onStep,
+  ends,
   onClose,
   usedIn,
   page,
@@ -61,6 +62,8 @@ export const One = ({
   readonly onAccept: (guess: Guess) => void;
   /** Steps to the picture before or after it in the view, when there is one. */
   readonly onStep: ((by: -1 | 1) => void) | undefined;
+  /** Whether a picture comes before and after it in the view: a step with none is switched off. */
+  readonly ends?: { readonly first: boolean; readonly last: boolean } | undefined;
   readonly onClose: () => void;
   /** Where the page shows it beside its covers: the section it lands in. */
   readonly usedIn?: string | undefined;
@@ -116,7 +119,10 @@ export const One = ({
     return () => at.removeEventListener("keydown", key);
   }, []);
   const caption = p.facts.caption;
-  const own = caption !== undefined && caption !== (p.facts.alt ?? "");
+  // A caption of its own: an empty one is none, so no empty box opens beside the words.
+  const own = Boolean(caption) && caption !== (p.facts.alt ?? "");
+  // The frame takes the picture's own shape, so all of it shows whichever way it stands.
+  const shape = p.width && p.height ? { aspectRatio: `${p.width} / ${p.height}` } : undefined;
   const [asked, setAsked] = useState(false);
   const separate = own || asked;
   const used = [...(cover ? [W.usedCover] : []), ...(usedIn ? [usedIn] : [])];
@@ -140,6 +146,7 @@ export const One = ({
               className="pw-tool"
               aria-label={W.previous}
               title={`${W.previous} (←)`}
+              disabled={ends?.first}
               onClick={() => onStep(-1)}
             >
               <Icon name="left" />
@@ -149,6 +156,7 @@ export const One = ({
               className="pw-tool"
               aria-label={W.next}
               title={`${W.next} (→)`}
+              disabled={ends?.last}
               onClick={() => onStep(1)}
             >
               <Icon name="right" />
@@ -187,7 +195,10 @@ export const One = ({
       <div className="pw-one-body">
         <figure
           className="pw-big"
-          style={p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : undefined}
+          style={{
+            ...shape,
+            ...(p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : {}),
+          }}
         >
           {film ? (
             // A film plays from its own file; it is Mark's own footage, looked at before its words
@@ -203,7 +214,7 @@ export const One = ({
           ) : thumbOf(p) ? (
             <img src={thumbOf(p)} alt="" decoding="async" />
           ) : null}
-          <span className="pw-crop" title={W.crop} aria-hidden="true" />
+          {film ? null : <span className="pw-crop" title={W.crop} aria-hidden="true" />}
           {!look && onCover && n !== undefined ? (
             <button
               type="button"

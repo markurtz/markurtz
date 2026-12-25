@@ -557,6 +557,7 @@ export const PictureWorkspace = ({
         onTick={(on) => onTick([id], on)}
         onAccept={onAccept}
         onStep={onStep(id)}
+        ends={{ first: order[0] === id, last: order.at(-1) === id }}
         onClose={() => {
           if (mode === "screen") go({ name: "work" }, id);
           else {

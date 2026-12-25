@@ -47,7 +47,8 @@ export const Popover = ({
     /* v8 ignore next -- a guard: both are drawn before this runs */
     if (!el || !at) return undefined;
     /* v8 ignore start -- only a browser that draws popovers in the top layer places one */
-    if (TOP) el.showPopover();
+    // Shown once: an effect run twice over (a strict mount) would throw on the second show.
+    if (TOP && !el.matches(":popover-open")) el.showPopover();
     const place = (): void => {
       if (!TOP) return;
       // The panel's foot is the floor: a form from a low row opens over its anchor, and one too
@@ -72,13 +73,20 @@ export const Popover = ({
       el.querySelector<HTMLElement>("[data-first]") ??
       el.querySelector<HTMLElement>("input, select, textarea, button")
     )?.focus();
+    // A scroll inside the panel stays inside its shadow root, so it is heard there as well as on
+    // the window: the form follows its anchor whichever of the two scrolls.
+    const root = el.getRootNode();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    root.addEventListener("scroll", place, true);
     return () => {
-      /* v8 ignore next -- only where the browser draws popovers */
+      /* v8 ignore start -- only where the browser draws popovers */
       grown?.disconnect();
+      if (TOP && el.isConnected && el.matches(":popover-open")) el.hidePopover();
+      /* v8 ignore stop */
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
+      root.removeEventListener("scroll", place, true);
     };
   }, [anchor]);
   useEffect(() => {
@@ -104,8 +112,17 @@ export const Popover = ({
     };
   }, [anchor]);
   const done = (): void => {
+    const at = anchor.current;
+    // Where the focus goes when the change takes the anchor away (a chip removed or renamed):
+    // its cell's add button, else its row.
+    const near =
+      at?.closest(".pw-tags")?.querySelector<HTMLElement>(".pw-tag-add") ??
+      at?.closest<HTMLElement>("[data-row]");
     onClose(true);
-    anchor.current?.focus({ preventScroll: true });
+    at?.focus({ preventScroll: true });
+    setTimeout(() => {
+      if (at && !at.isConnected) near?.focus({ preventScroll: true });
+    });
   };
   return (
     <div
