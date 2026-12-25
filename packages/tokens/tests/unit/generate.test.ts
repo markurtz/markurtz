@@ -8,6 +8,7 @@ import {
   alias,
   fixed,
   formatted,
+  hexOf,
   main,
   OUTPUT,
   OUTPUT_TS,
@@ -16,6 +17,8 @@ import {
   renderTs,
   SOURCE,
   type Group,
+  type Hex,
+  type Token,
 } from "../../src/generate";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir } from "@markurtz/testing/fs";
@@ -146,38 +149,100 @@ describe("renderTs", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("what the token file may hold", { tags: ["sanity"] }, () => {
+  test.each(["#abc", "#12345", "#GGGGGG", "123456", "#1234567"])("%s is no color", (hex) => {
+    expect(() => oklch(hex)).toThrow(`Not a six-digit hex color: ${hex}`);
+    const t = tokens();
+    ((t["color"] as Group)["palette"] as Group)["teal-500"] = {
+      $value: { colorSpace: "srgb", hex },
+    };
+    expect(() => render(t)).toThrow(`Palette color "teal-500" needs a six-digit hex, not ${hex}`);
+    expect(() => renderTs(t)).toThrow(/needs a six-digit hex/);
+  });
+
+  test("a color's components are its hex, as sRGB from 0 to 1", () => {
+    const palette = (tokens()["color"] as Group)["palette"] as Record<string, Token>;
+    for (const [name, token] of Object.entries(palette)) {
+      const { components, hex } = token.$value as Hex;
+      expect([name, components?.length]).toEqual([name, 3]);
+      expect(hexOf(name, token)).toBe(hex.toUpperCase());
+    }
+    const off = { $value: { colorSpace: "srgb", components: [1, 1, 0.5], hex: "#FFFFFF" } };
+    expect(() => hexOf("white", off)).toThrow(
+      'Palette color "white": its components are not its hex #FFFFFF',
+    );
+    const short = { $value: { colorSpace: "srgb", components: [1, 1], hex: "#FFFFFF" } };
+    expect(() => hexOf("white", short)).toThrow(/components are not its hex/);
+    // A color written before components were kept is its hex alone.
+    expect(hexOf("white", { $value: { colorSpace: "srgb", hex: "#ffffff" } })).toBe("#FFFFFF");
+  });
+
+  test("spacing is in px, which is what its rem is worked out from", () => {
+    const t = tokens();
+    (t["space"] as Group)["4"] = { $value: { value: 1, unit: "rem" } };
+    expect(() => render(t)).toThrow('Space "4" is in rem: spacing is in px');
+  });
+
+  test.each(["navy-950", "teal-400", "black"])(
+    "the shadow and focus ring name a palette color that is there: without %s it stops",
+    (name) => {
+      const t = tokens();
+      delete ((t["color"] as Group)["palette"] as Group)[name];
+      // No role may name it either, so only the generator's own values are left to.
+      for (const mode of ["light", "dark"])
+        for (const [role, token] of Object.entries((t["color"] as Group)[mode] as Group))
+          if ((token as Token).$value === `{color.palette.${name}}`)
+            ((t["color"] as Group)[mode] as Group)[role] = { $value: "{color.palette.white}" };
+      expect(() => render(t)).toThrow(`Unsupported color alias: {color.palette.${name}}`);
+    },
+  );
+
+  test("an easing curve is written as its four numbers, which the formatter spells in full", async () => {
+    expect(render(tokens())).toContain("--ease-out: cubic-bezier(0.2,0.7,0.2,1);");
+    const [css] = await formatted([["tokens.css", render(tokens())]]);
+    expect(css).toContain("--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);");
+  });
+});
+
 describe("formatted", { tags: ["sanity"] }, () => {
-  test("formats each file with the repo's oxfmt settings, in one run", () => {
+  test("formats each file with the repo's oxfmt settings, in order", async () => {
     expect(
-      formatted([
+      await formatted([
         ["a.css", "a{color:red}"],
         ["b.ts", "export const b={c:1}"],
       ]),
     ).toEqual(["a {\n  color: red;\n}\n", "export const b = { c: 1 };\n"]);
+    // The repo's own line width, not the formatter's default of 80.
+    const long = `export const words = ["${"a".repeat(30)}", "${"b".repeat(30)}"];\n`;
+    expect(await formatted([["c.ts", long]])).toEqual([long]);
   });
 
-  test("a file oxfmt can't parse stops with its error", () => {
-    expect(() => formatted([["a.css", "a{"]])).toThrow(/oxfmt failed:.*unclosed block/s);
+  test("a file oxfmt can't parse stops with its error, naming the file", async () => {
+    await expect(formatted([["a.ts", "const = ;"]])).rejects.toThrow(/^oxfmt failed: a\.ts: /);
   });
 });
 
 describe("main", { tags: ["regression"] }, () => {
-  test("the checked-in files match the token file", () => {
+  test("the checked-in files match the token file", async () => {
     captureConsole();
-    expect(main(true)).toBe(0);
+    expect(await main(true)).toBe(0);
   });
 
-  test("--check names each stale file; a write fixes both", () => {
+  test("--check names each stale file; a write fixes both", async () => {
     const printed = captureConsole();
-    const dir = tempDir({ [SOURCE]: repoFile(SOURCE), [OUTPUT]: "stale" });
-    expect(main(true, dir)).toBe(1);
+    const dir = tempDir({
+      [SOURCE]: repoFile(SOURCE),
+      [OUTPUT]: "stale",
+      ".config/oxfmtrc.json": repoFile(".config/oxfmtrc.json"),
+    });
+    expect(await main(true, dir)).toBe(1);
     expect(printed.error).toEqual([
       expect.stringContaining(`${OUTPUT} is out of date`),
       expect.stringContaining(`${OUTPUT_TS} is out of date`),
     ]);
-    expect(main(false, dir)).toBe(0);
+    expect(await main(false, dir)).toBe(0);
     expect(readIn(dir, OUTPUT)).toBe(repoFile(OUTPUT));
     expect(readIn(dir, OUTPUT_TS)).toBe(repoFile(OUTPUT_TS));
-    expect(main(true, dir)).toBe(0);
+    expect(await main(true, dir)).toBe(0);
   });
 });

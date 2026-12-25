@@ -13,6 +13,9 @@
   "scripts": {
     "build": "node src/generate.ts"
   },
+  "dependencies": {
+    "oxfmt": "catalog:"
+  },
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
     "vitest": "catalog:"

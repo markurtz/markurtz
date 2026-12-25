@@ -34,6 +34,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery whose `gallery.json` is cut off or not a gallery is refused like a missing one, instead of answering "Something went wrong"; photo requests that arrive together share one read of it, and opening a gallery no longer waits on the note of the day it was opened
 - a share's chat preview shows the picture its page opens on, says its size and what it shows, and calls films films; a share whose photos have all left the gallery is no longer listed, and a client link that may share nothing costs no listing
 - `mise run serve --block api` no longer puts the dev signing secret on a command line
+- a test's copy of the repo reads `pnpm-workspace.yaml` with Windows line ends, comments and `!` exclusions, and fails by name on a `packages` list it can't read; a fake command is made in a folder that isn't there yet, and tests of the shell helpers no longer need the caller's git identity
+- the design tokens' generator refuses a color that is no six-digit hex or whose `components` don't match it, and a space that isn't in pixels; the composed values (shadows, focus ring) come from the token file, and `--check` formats with the repo's own settings on any machine
+- an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
+- the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
 
 ## [0.5.0] - 2026-12-25
 

@@ -2,21 +2,23 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The renderer, the same drawing rules for every glyph (ported unchanged from the site's
- * src/lib/icons.ts): each glyph is the monogram's chisel marker stroke in one color, leaning 10
- * degrees, with ink dots at every corner and line end (option J1, 2026-11-23).
+ * The renderer, the same drawing rules for every glyph: each glyph is the monogram's chisel
+ * marker stroke in one color, leaning 10 degrees, with ink dots at every corner and line end.
  *
  * @module
  */
 
 import { ALIASES } from "./aliases.ts";
 import * as SOURCES_BY_NAME from "./glyphs/index.ts";
-import type { IconSize, Source } from "./types.ts";
+import type { Drawn, IconSize, Source } from "./types.ts";
 
 /** A glyph's own name. */
 export type GlyphName = keyof typeof SOURCES_BY_NAME;
 /** Every glyph's source, by name. */
-export const SOURCES: Readonly<Record<string, Source>> = { ...SOURCES_BY_NAME };
+export const SOURCES: Readonly<Record<GlyphName, Source>> = { ...SOURCES_BY_NAME };
+
+/** Whether a name is a glyph's own: a key of the set itself, never one every object has. */
+export const isGlyph = (name: string): name is GlyphName => Object.hasOwn(SOURCES, name);
 
 /** A drawn glyph with the lean applied: its forms and free dots. */
 interface Leaned {
@@ -37,12 +39,12 @@ interface Run {
  * A glyph's own name, from its name or an alias.
  *
  * @param name A glyph name or an alias.
- * @returns The glyph's name; an unknown name comes back as it is.
+ * @returns The glyph's name; an unknown name comes back as it is, `toString` and the like too.
  */
 export const resolve = (name: string): string =>
-  (ALIASES as Readonly<Record<string, string>>)[name] ?? name;
+  Object.hasOwn(ALIASES, name) ? ALIASES[name as keyof typeof ALIASES] : name;
 
-/** How far every form leans, like the monogram's handwriting (option D, 2026-11-22). */
+/** How far every form leans, like the monogram's handwriting. */
 const SLANT_DEG = 10;
 const SLANT = Math.tan((SLANT_DEG * Math.PI) / 180);
 const leanLine = (s: string): string =>
@@ -54,8 +56,8 @@ const leanLine = (s: string): string =>
 /** The drawn glyphs with the monogram's lean applied; brands keep their outlines. */
 const LEANED: Record<string, Leaned> = Object.fromEntries(
   Object.entries(SOURCES)
-    .filter(([, g]) => !g.brand)
-    .map(([k, g]) => [k, { p: (g.p ?? []).map(leanLine), ...(g.d ? { d: leanLine(g.d) } : {}) }]),
+    .filter((entry): entry is [string, Drawn] => entry[1].brand === undefined)
+    .map(([k, g]) => [k, { p: g.p.map(leanLine), ...(g.d ? { d: leanLine(g.d) } : {}) }]),
 );
 
 const pts = (s: string): Point[] =>
@@ -106,13 +108,7 @@ const runsOf = (line: string): Run[] => {
     const c1: Point = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
     const c2: Point = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
     d += `C${r2(c1[0])} ${r2(c1[1])} ${r2(c2[0])} ${r2(c2[1])} ${p2[0]} ${p2[1]}`;
-    for (let s = 1; s <= 16; s++) {
-      const t = s / 16;
-      const u = 1 - t;
-      const point = (k: 0 | 1): number =>
-        u * u * u * p1[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p2[k];
-      fine.push([point(0), point(1)]);
-    }
+    fine.push(p2);
   }
   return [{ d: d + (closed ? "Z" : ""), fine, closed }];
 };
@@ -143,22 +139,23 @@ const jointsOf = (g: Leaned, runs: readonly Run[]): Point[] => {
  * the monogram, with ink dots at every corner and line end. The page's CSS picks the color, so no
  * caller's text ever lands in its attributes.
  *
- * @param name Glyph or alias name.
+ * @param name Glyph or alias name; `iconName` checks one read from content or data.
  * @param size Detail level.
  * @param weight Line thickness option.
  * @returns The SVG group markup.
+ * @throws On a name the library does not have, however it got past its type.
  */
 export const glyph = (
-  name: string,
+  name: GlyphName | keyof typeof ALIASES,
   size: IconSize = "sm",
   weight: keyof typeof WEIGHTS = DEFAULT_WEIGHT,
 ): string => {
   const key = resolve(name);
-  const brand = SOURCES[key]?.brand;
+  if (!isGlyph(key)) throw new Error(`Unknown icon: ${name}`);
+  const { brand } = SOURCES[key];
   if (brand)
     return `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${brand}</g>`;
-  const g = LEANED[key];
-  if (!g) throw new Error(`Unknown icon: ${name}`);
+  const g = LEANED[key] as Leaned;
   const runs = g.p.flatMap(runsOf);
   const d = runs.map((run) => run.d).join("");
   const k = WEIGHTS[weight] / 2;

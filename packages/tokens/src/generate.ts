@@ -2,19 +2,23 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Writes `src/tokens.css` and `src/index.ts` in this package from `tokens.json` (W3C Design Tokens), so the tokens have one source for CSS, scripts, the manifest and the page head. With
- * `--check` it writes nothing and fails when either is out of date.
- * `repo:format` runs it:
+ * Writes `src/tokens.css` and `src/index.ts` in this package from `tokens.json` (W3C Design
+ * Tokens), so the tokens have one source for CSS, scripts, the manifest and the page head. With
+ * `--check` it writes nothing and fails when either is out of date. `repo:format` runs it:
  * `node packages/tokens/src/generate.ts [--check]`.
+ *
+ * A few values are made of other tokens and have no token type of their own, so they are
+ * written here and not in the JSON: the two line heights, the overlay shadow of each theme, the
+ * focus rings and their offset (`COMPOSED`). The palette colors they name are checked against
+ * the palette, like every alias.
  *
  * @module
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { format } from "oxfmt";
 
 /** The repo's root, found from this file so the generator runs the same from any folder. */
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -27,11 +31,12 @@ export const OUTPUT_TS = "packages/tokens/src/index.ts";
 /** The browser's root font size, for px to rem. */
 export const ROOT_PX = 16;
 
-export type Hex = { colorSpace: string; hex: string };
+/** A color as the token file holds one: its sRGB channels from 0 to 1, and the same as hex. */
+export type Hex = { colorSpace: string; components?: readonly number[]; hex: string };
 export type Token = { $type?: string; $value: unknown; $description?: string };
 export type Group = { [key: string]: Group | Token | unknown };
 
-/** Rounds half to even, so ties match the original Python generator. */
+/** A number to so many places, a tie rounded to the even digit, so no size leans one way. */
 export const fixed = (value: number, places = 3): string => {
   const scale = 10 ** places;
   const scaled = value * scale;
@@ -43,8 +48,16 @@ export const fixed = (value: number, places = 3): string => {
   return (rounded / scale).toFixed(places);
 };
 
-/** sRGB hex to OKLCH, for the palette comments. */
+/** What a color's hex looks like: `#` and six hex digits. */
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * sRGB hex to OKLCH, for the palette comments.
+ *
+ * @throws For anything but `#` and six hex digits: a short `#abc` would give no number at all.
+ */
 export const oklch = (hex: string): string => {
+  if (!HEX.test(hex)) throw new Error(`Not a six-digit hex color: ${hex}`);
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -81,6 +94,50 @@ export const paletteName = (value: unknown, palette: Group): string => {
     throw new Error(`Unsupported color alias: ${String(value)}`);
   return name;
 };
+/**
+ * A palette color's hex, uppercase.
+ *
+ * @throws When it isn't six hex digits, or its `components` (sRGB, 0 to 1) are another color.
+ */
+export const hexOf = (name: string, token: Token): string => {
+  const { hex, components } = token.$value as Hex;
+  if (typeof hex !== "string" || !HEX.test(hex))
+    throw new Error(`Palette color "${name}" needs a six-digit hex, not ${String(hex)}`);
+  if (components !== undefined) {
+    const from = components.map((c) =>
+      Math.round(c * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    );
+    if (components.length !== 3 || `#${from.join("")}` !== hex.toLowerCase())
+      throw new Error(`Palette color "${name}": its components are not its hex ${hex}`);
+  }
+  return hex.toUpperCase();
+};
+
+/**
+ * The values made of other tokens, which the token format has no type for: each theme's overlay
+ * shadow, the line heights, and the focus rings. A palette color is written `{name}`.
+ */
+const COMPOSED = {
+  leading: ["--leading-body: 1.6;", "--leading-heading: 1.1;"],
+  light: [
+    "--shadow-overlay: 0 12px 32px color-mix(in srgb, {navy-950} 18%, transparent), 0 2px 6px color-mix(in srgb, {navy-950} 8%, transparent);",
+    "--focus-ring: 2px solid var(--color-link);",
+    "--focus-ring-band: 2px solid {teal-400};",
+    "--focus-offset: 2px;",
+  ],
+  dark: ["--shadow-overlay: 0 12px 32px color-mix(in srgb, {black} 50%, transparent);"],
+} as const;
+
+/** A composed value's lines, each palette color it names as its custom property. */
+const composed = (lines: readonly string[], palette: Group): string[] =>
+  lines.map((line) =>
+    line.replaceAll(/\{([\w-]+)\}/g, (_, name: string) =>
+      alias(`{color.palette.${name}}`, palette),
+    ),
+  );
+
 /** An alias as a custom property. */
 export const alias = (value: unknown, palette: Group): string =>
   `var(--palette-${paletteName(value, palette)})`;
@@ -94,9 +151,10 @@ export const alias = (value: unknown, palette: Group): string =>
 export const render = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const font = tokens["font"] as Group;
+  const palette = color["palette"] as Group;
   const lines: string[] = [];
-  for (const [name, token] of entries(color["palette"])) {
-    const hex = (token.$value as Hex).hex.toUpperCase();
+  for (const [name, token] of entries(palette)) {
+    const hex = hexOf(name, token);
     lines.push(`  --palette-${name}: ${hex}; /* ${oklch(hex)} */`);
   }
   const theme = (mode: string): string[] =>
@@ -132,9 +190,11 @@ export const render = (tokens: Record<string, Group>): string => {
       `  --text-${name}: clamp(${fixed(low / ROOT_PX)}rem, ${fixed(intercept / ROOT_PX)}rem + ${fixed(slope * 100)}vw, ${fixed(high / ROOT_PX)}rem);`,
     );
   }
-  lines.push("  --leading-body: 1.6;", "  --leading-heading: 1.1;");
+  lines.push(...composed(COMPOSED.leading, palette).map((l) => `  ${l}`));
   for (const [name, token] of entries(tokens["space"])) {
-    const { value } = dim(token);
+    const { value, unit } = dim(token);
+    // Spacing is written in rem from its pixels: any other unit would be divided as if it were.
+    if (unit !== "px") throw new Error(`Space "${name}" is in ${unit}: spacing is in px`);
     lines.push(`  --space-${name}: ${value / ROOT_PX}rem; /* ${value}px */`);
   }
   for (const [name, token] of entries(tokens["radius"]))
@@ -144,23 +204,19 @@ export const render = (tokens: Record<string, Group>): string => {
   for (const [name, token] of entries(tokens["duration"]))
     lines.push(`  --duration-${name}: ${dim(token).value}${dim(token).unit};`);
   for (const [name, token] of entries(tokens["easing"])) {
-    const curve = (token.$value as number[]).map((n) => String(n).replace(/^0\./, ".")).join(",");
+    const curve = (token.$value as number[]).join(",");
     lines.push(`  --ease-${name}: cubic-bezier(${curve});`);
   }
   const dark = theme("dark");
-  const darkExtra = [
-    "--shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-black) 50%, transparent);",
-    "color-scheme: dark;",
-  ];
+  const darkExtra = [...composed(COMPOSED.dark, palette), "color-scheme: dark;"];
   return `/* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 /* Mark Kurtz brand tokens. Generated from ${SOURCE} (W3C Design Tokens 2025.10) by packages/tokens/src/generate.ts. Edit the JSON, not this file. */
 :root {
 ${lines.join("\n")}
-  --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-navy-950) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--palette-navy-950) 8%, transparent);
-  --focus-ring: 2px solid var(--color-link);
-  --focus-ring-band: 2px solid var(--palette-teal-400);
-  --focus-offset: 2px;
+${composed(COMPOSED.light, palette)
+  .map((l) => `  ${l}`)
+  .join("\n")}
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -189,10 +245,7 @@ ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 export const renderTs = (tokens: Record<string, Group>): string => {
   const color = tokens["color"] as Group;
   const palette = Object.fromEntries(
-    entries(color["palette"]).map(([name, token]) => [
-      name,
-      (token.$value as Hex).hex.toUpperCase(),
-    ]),
+    entries(color["palette"]).map(([name, token]) => [name, hexOf(name, token)]),
   );
   const roles = (mode: string): string =>
     entries(color[mode])
@@ -225,39 +278,42 @@ ${roles("dark")}
 };
 
 /**
- * Formats generated files with the repo's formatter (oxfmt's npm build), in one run, so the files
- * it writes are the ones `mise run format` keeps and the check compares like with like.
+ * Formats generated files with the repo's formatter (oxfmt's npm build) and its settings, in this
+ * process, so the files it writes are the ones `mise run format` keeps and the check compares
+ * like with like.
  *
  * @param files Each file's name (its kind, by extension) and text.
+ * @param root The repo whose `.config/oxfmtrc.json` says how.
  * @returns The formatted texts, in the same order.
+ * @throws With the formatter's own words, for a file it can't read.
  */
-export const formatted = (files: readonly (readonly [string, string])[]): string[] => {
-  const dir = mkdtempSync(join(tmpdir(), "tokens-"));
-  try {
-    const paths = files.map(([name, text]) => {
-      const file = join(dir, name);
-      writeFileSync(file, text);
-      return file;
-    });
-    const run = spawnSync(
-      "pnpm",
-      ["exec", "oxfmt", "-c", join(REPO, ".config/oxfmtrc.json"), "--write", ...paths],
-      { cwd: REPO, encoding: "utf8" },
-    );
-    if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
-    return paths.map((file) => readFileSync(file, "utf8"));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+export const formatted = async (
+  files: readonly (readonly [string, string])[],
+  root = REPO,
+): Promise<string[]> => {
+  const { ignorePatterns: _, ...options } = JSON.parse(
+    readFileSync(join(root, ".config/oxfmtrc.json"), "utf8"),
+  ) as Record<string, unknown>;
+  return Promise.all(
+    files.map(async ([name, text]) => {
+      const { code, errors } = await format(name, text, options);
+      if (errors.length > 0)
+        throw new Error(`oxfmt failed: ${name}: ${errors.map((e) => e.message).join("; ")}`);
+      return code;
+    }),
+  );
 };
 
 /** Writes or checks both generated files. Returns the exit code. */
-export const main = (check: boolean, root = REPO): number => {
+export const main = async (check: boolean, root = REPO): Promise<number> => {
   const tokens = JSON.parse(readFileSync(join(root, SOURCE), "utf8")) as Record<string, Group>;
-  const [css = "", ts = ""] = formatted([
-    ["tokens.css", render(tokens)],
-    ["index.ts", renderTs(tokens)],
-  ]);
+  const [css = "", ts = ""] = await formatted(
+    [
+      ["tokens.css", render(tokens)],
+      ["index.ts", renderTs(tokens)],
+    ],
+    root,
+  );
   const outputs: [string, string][] = [
     [OUTPUT, css],
     [OUTPUT_TS, ts],
@@ -284,6 +340,11 @@ export const main = (check: boolean, root = REPO): number => {
   return status;
 };
 
+// Run as a command: compared by the real path of each, since a temp folder on macOS sits under a
+// link (/var is /private/var).
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.includes("--check"));
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+)
+  process.exitCode = await main(process.argv.includes("--check"));

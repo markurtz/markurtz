@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Every glyph renders, has a unique name and tags, and draws exactly what the site's
-// icons.ts drew before the library (tests/helpers/today.json holds a hash of each drawing at each size).
+// Every glyph renders, has a unique name and tags, and draws exactly what it drew before
+// (tests/helpers/today.json holds a hash of each drawing at each size; the README says how to
+// update it on purpose).
 // @vitest-environment node
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -17,7 +18,9 @@ import {
   icon,
   iconName,
   iconUse,
+  resolve,
   sprite,
+  type IconName,
   type IconSize,
 } from "../../../src/index.ts";
 
@@ -38,8 +41,9 @@ describe("the icon set", { tags: ["smoke"] }, () => {
 
   test("names are unique, and no alias hides a glyph", () => {
     expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
-    expect(Object.keys(ALIASES).filter((a) => GLYPH_NAMES.includes(a))).toEqual([]);
-    expect(Object.values(ALIASES).filter((to) => !GLYPH_NAMES.includes(to))).toEqual([]);
+    const glyphs: readonly string[] = GLYPH_NAMES;
+    expect(Object.keys(ALIASES).filter((a) => glyphs.includes(a))).toEqual([]);
+    expect(Object.values(ALIASES).filter((to) => !glyphs.includes(to))).toEqual([]);
   });
 
   test.each(ICONS)("$name has a category and tags", ({ tags }) => {
@@ -89,7 +93,52 @@ describe("the icon set", { tags: ["smoke"] }, () => {
   });
 
   test("an unknown name throws", () => {
-    expect(() => icon("no-such-icon")).toThrow(/no-such-icon/);
+    expect(() => icon("no-such-icon" as IconName)).toThrow(/no-such-icon/);
+  });
+
+  // A name every object answers to is no icon: the set is asked for its own names only.
+  test.each(["toString", "constructor", "__proto__", "hasOwnProperty"])(
+    "%s is not an icon, though every object has it",
+    (name) => {
+      expect(resolve(name)).toBe(name);
+      expect(() => iconName(name)).toThrow(`Unknown icon: ${name}`);
+      expect(() => glyph(name as IconName)).toThrow(`Unknown icon: ${name}`);
+      expect(() => icon(name as IconName)).toThrow(`Unknown icon: ${name}`);
+      expect(() => iconUse(name as IconName, "", "/i.svg")).toThrow(`Unknown icon: ${name}`);
+    },
+  );
+
+  test("an alias names its glyph, and a glyph or any other name itself", () => {
+    expect(resolve("studio")).toBe("camera");
+    expect(resolve("camera")).toBe("camera");
+    expect(resolve("no-such-icon")).toBe("no-such-icon");
+    for (const [alias, to] of Object.entries(ALIASES)) expect(resolve(alias)).toBe(to);
+  });
+
+  test("each glyph lists the other names that draw it, and every alias is listed once", () => {
+    expect(ICONS.find((i) => i.name === "camera")?.aliases).toEqual(["studio"]);
+    expect(ICONS.find((i) => i.name === "pin")?.aliases).toEqual([]);
+    expect(ICONS.flatMap((i) => i.aliases).toSorted()).toEqual(Object.keys(ALIASES).toSorted());
+  });
+
+  test("every source is a drawing or a brand's outline, never both and never neither", () => {
+    for (const { name } of ICONS) {
+      const drawing = glyph(name);
+      // A brand is its own outline; a drawing is the marker's lines and its dots.
+      expect(drawing.includes('class="icon-lines"') || drawing.startsWith('<g fill="none"')).toBe(
+        true,
+      );
+      expect(drawing).toMatch(/<(path|circle|rect|polyline|line) /);
+    }
+  });
+
+  test("an inline icon is drawn at the detail asked for", () => {
+    for (const size of SIZES)
+      expect(icon("pin", "", size)).toBe(
+        `<svg class="icon icon-pin" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">${glyph("pin", size)}</svg>`,
+      );
+    expect(new Set(SIZES.map((size) => icon("pin", "", size))).size).toBe(3);
+    expect(icon("pin")).toBe(icon("pin", "", "sm"));
   });
 
   test("a sprite icon points at its glyph, an alias at the glyph it draws", () => {
@@ -100,12 +149,31 @@ describe("the icon set", { tags: ["smoke"] }, () => {
       'role="img" aria-label="Write &#34;now&#34;"',
     );
     expect(iconUse("message", " ", "/i.svg")).toContain('aria-hidden="true"');
-    expect(() => iconUse("no-such-icon", "", "/i.svg")).toThrow(/no-such-icon/);
+    expect(() => iconUse("no-such-icon" as IconName, "", "/i.svg")).toThrow(/no-such-icon/);
+  });
+
+  test("a sprite icon's address is escaped, so none can end its attribute", () => {
+    expect(iconUse("pin", "", '/i.svg?a=1&b="2"<x>')).toContain(
+      '<use href="/i.svg?a=1&#38;b=&#34;2&#34;&#60;x&#62;#pin"/>',
+    );
   });
 
   test("the sprite holds every glyph once", () => {
     const ids = [...sprite().matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toEqual([...GLYPH_NAMES]);
+  });
+
+  test.each(SIZES)("the sprite at %s holds each glyph at that detail", (size) => {
+    const text = sprite(size);
+    expect(text).toContain(
+      `<symbol id="pin" viewBox="0 0 24 24" overflow="visible">${glyph("pin", size)}</symbol>`,
+    );
+    expect(text.match(/<symbol /g)).toHaveLength(GLYPH_NAMES.length);
+  });
+
+  test("the sprite is at the small detail unless asked", () => {
+    expect(sprite()).toBe(sprite("sm"));
+    expect(sprite("lg")).not.toBe(sprite());
   });
 
   test("sprite symbols draw past their box, like inline icons", () => {
