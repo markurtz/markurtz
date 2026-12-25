@@ -65,6 +65,9 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
   },
 ];
 
+/** What an SPDX expression is built with, which no license is called. */
+const RESERVED = new Set(["(", ")", "AND", "OR", "WITH"]);
+
 /** pnpm's JSON: packages grouped by license expression. */
 export type Report = Record<string, { name: string; versions?: string[] }[]>;
 
@@ -81,6 +84,11 @@ export const satisfies = (expression: string): boolean => {
   const fail = (): never => {
     throw new SyntaxError(expression);
   };
+  /** The next token as a license or exception id: never a bracket or an operator. */
+  const name = (): string => {
+    const id = tokens[at++] ?? fail();
+    return RESERVED.has(id.toUpperCase()) ? fail() : id;
+  };
   const term = (): boolean => {
     if (tokens[at] === "(") {
       at += 1;
@@ -88,10 +96,10 @@ export const satisfies = (expression: string): boolean => {
       if (tokens[at++] !== ")") fail();
       return value;
     }
-    const id = tokens[at++] ?? fail();
+    const id = name();
     if (peek() !== "WITH") return ALLOWED.has(id.toLowerCase());
     at += 1;
-    return ALLOWED.has(`${id} with ${tokens[at++] ?? fail()}`.toLowerCase());
+    return ALLOWED.has(`${id} with ${name()}`.toLowerCase());
   };
   const and = (): boolean => {
     let value = term();

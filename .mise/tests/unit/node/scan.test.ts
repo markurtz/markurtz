@@ -32,6 +32,13 @@ describe("satisfies", { tags: ["sanity"] }, () => {
     ["MIT OR", false],
     ["", false],
     ["Apache-2.0 WITH", false],
+    // A bracket or an operator where a name belongs is a broken expression, whatever the
+    // other side allows.
+    ["MIT OR )", false],
+    ["MIT OR OR", false],
+    ["MIT OR and", false],
+    ["MIT OR WITH", false],
+    ["Apache-2.0 WITH OR", false],
   ])("%j is %s", (expression, want) => {
     expect(satisfies(expression)).toBe(want);
   });

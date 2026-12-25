@@ -50,13 +50,17 @@ export const allowedHosts = (entries: readonly Entry[]): string[] => {
 export const unneededHosts = (entries: readonly Entry[]): string[] =>
   groupHosts(entries, [UNNEEDED, RUNNER]);
 
-/** A host and port from `host:port` or a URL's authority; IPv6 loses its brackets. */
+/**
+ * A host and port from `host[:port]`, and nothing else: no path, no user name. IPv6 loses its
+ * brackets, and a port that is written is the one used, 80 included.
+ *
+ * @throws When the text is anything but a host and an optional port.
+ */
 export const target = (authority: string, port = 443): { host: string; port: number } => {
-  const url = new URL(`http://${authority}`);
-  return {
-    host: url.hostname.replace(/^\[(.*)\]$/, "$1"),
-    port: url.port ? Number(url.port) : port,
-  };
+  const m = /^(?:\[([0-9a-f:.]+)\]|([a-z0-9._-]+))(?::(\d{1,5}))?$/i.exec(authority);
+  const to = m?.[3] === undefined ? port : Number(m[3]);
+  if (!m || to < 1 || to > 65_535) throw new Error(`not a host and port: ${authority}`);
+  return { host: (m[1] ?? m[2] ?? "").toLowerCase(), port: to };
 };
 
 /** The 403 body for a refused host. */
@@ -103,6 +107,8 @@ export const proxy = ({ allowed, refused }: Options): Server => {
       if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
       res.end();
     });
+    // A client that goes away takes its request upstream with it.
+    res.on("close", () => upstream.destroy());
     req.pipe(upstream);
   });
   server.on("connect", (req: IncomingMessage, client: Socket, head: Buffer) => {
@@ -124,17 +130,17 @@ export const proxy = ({ allowed, refused }: Options): Server => {
       );
       return;
     }
+    let open = false;
     const upstream = connect(port, host, () => {
+      open = true;
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       upstream.write(head);
       upstream.pipe(client);
       client.pipe(upstream);
     });
     upstream.on("error", () => {
-      // Nothing written yet means the connection never opened.
-      if (client.bytesWritten === 0)
-        client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n");
-      else client.destroy();
+      if (open) client.destroy();
+      else client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n");
     });
     client.on("close", () => upstream.destroy());
   });

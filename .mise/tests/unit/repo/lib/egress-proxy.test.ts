@@ -101,8 +101,22 @@ describe("target", { tags: ["sanity"] }, () => {
     ["github.com:443", "github.com", 443],
     ["example.com", "example.com", 443],
     ["[::1]:8080", "::1", 8080],
+    // A port that is written is used: 80 is not read as "the default", which here is 443.
+    ["github.com:80", "github.com", 80],
+    ["GitHub.com:8443", "github.com", 8443],
   ])("%s", (authority, host, port) => {
     expect(target(authority)).toEqual({ host, port });
+  });
+
+  test.each([
+    "user@github.com:443",
+    "github.com:443/x",
+    "github.com:0",
+    "github.com:70000",
+    "",
+    "a b",
+  ])("%j is no host and port", (authority) => {
+    expect(() => target(authority)).toThrow("not a host and port");
   });
 });
 

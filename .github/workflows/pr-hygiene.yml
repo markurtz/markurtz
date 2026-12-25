@@ -78,6 +78,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: .github/scripts
       # The work is in .github/scripts/pr-hygiene.mjs, with its tests.
       - name: Check required PR body sections and formatting
         if: ${{ !env.ACT }}

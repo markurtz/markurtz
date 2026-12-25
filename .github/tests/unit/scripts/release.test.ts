@@ -638,6 +638,10 @@ describe("mayRelease and forcedVersion", { tags: ["sanity"] }, () => {
     expect(mayRelease("old", owners)).toBe(false);
     expect(mayRelease("", owners)).toBe(false);
     expect(mayRelease("all", "* @all\n")).toBe(false);
+    // A team is a name, not its members: its people are listed beside it.
+    const team = "/CHANGELOG.md @org/release-managers\n";
+    expect(mayRelease("alice", team)).toBe(false);
+    expect(mayRelease("alice", "/CHANGELOG.md @org/release-managers @alice\n")).toBe(true);
   });
 
   test("reads the forced version from a body with either line ending", () => {

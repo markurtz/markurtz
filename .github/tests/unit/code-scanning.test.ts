@@ -35,4 +35,15 @@ describe("code scanning uploads", { tags: ["smoke"] }, () => {
       uploading.filter((job) => !prs.has(job.file) || skipsPullRequests(job)).map(where),
     ).toEqual([]);
   });
+
+  test("a pull request into a release branch is scanned as one into main is", () => {
+    const narrowed = workflows()
+      .filter((w) => w.jobs.some((job) => job.steps.some((s) => UPLOADS.test(s.uses ?? ""))))
+      .map((w) => ({
+        file: w.file,
+        branches: (w.on["pull_request"] as { branches?: string[] } | null)?.branches,
+      }))
+      .filter((w) => w.branches && !w.branches.includes("release/*"));
+    expect(narrowed).toEqual([]);
+  });
 });

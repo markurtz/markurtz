@@ -33,7 +33,7 @@ export const parsePolicy = (text: string): Policy => {
   const thresholds = {} as Record<Metric, number>;
   for (const m of METRICS) {
     const v = raw.thresholds?.[m];
-    if (typeof v !== "number" || v < 0 || v > 100)
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100)
       throw new Error(`${POLICY_FILE}: thresholds.${m} must be a number from 0 to 100`);
     thresholds[m] = v;
   }

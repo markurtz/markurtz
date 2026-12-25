@@ -13,7 +13,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, "release/*"]
     paths-ignore:
       - "**.md"
       - "LICENSE"

@@ -531,7 +531,8 @@ const startChecks = (branch, number) => {
 
 /**
  * Whether `actor` is one of CHANGELOG.md's owners in CODEOWNERS (the last line for it wins),
- * matched exactly, since GitHub logins may contain hyphens.
+ * matched exactly, since GitHub logins may contain hyphens. A team (`@org/team`) is a name
+ * here, never its members: nobody is asked who is in it, so a team alone lets no one release.
  */
 export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS", "utf8")) => {
   const owners =

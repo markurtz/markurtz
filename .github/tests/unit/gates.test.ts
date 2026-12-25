@@ -194,6 +194,20 @@ describe("a failure issue belongs to one branch", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("the client Worker goes out only with the site", { tags: ["smoke"] }, () => {
+  test("its deploy, and the live check's word that it went out, need both switches", () => {
+    const deploy = workflows()
+      .find((w) => w.file.endsWith("/workers.yml"))
+      ?.jobs.find((j) => j.id === "deploy");
+    const client = deploy?.steps.find((s) => /client Worker/.test(s.name ?? "") && s.if);
+    const said = deploy?.steps.map((s) => s.env["CLIENT"]).find(Boolean);
+    for (const condition of [client?.if, said]) {
+      expect(condition).toContain("contains(vars.CLIENT_WORKERS, inputs.environment)");
+      expect(condition).toContain("contains(vars.SITE_WORKERS, inputs.environment)");
+    }
+  });
+});
+
 describe("ci.yml's stages overlap", { tags: ["smoke"] }, () => {
   const ci = workflows().find((w) => w.file.endsWith("/ci.yml"));
   const job = (id: string): Job | undefined => ci?.jobs.find((j) => j.id === id);
