@@ -9,7 +9,7 @@
  * @module
  */
 
-import { SIZES } from "@markurtz/media-contract/gallery";
+import { CROP, SIZES } from "@markurtz/media-contract/gallery";
 import { OWNER } from "@markurtz/media-contract/files";
 
 /** What a chat app shows when the link is pasted, and the tab and bookmark show. */
@@ -18,6 +18,8 @@ export interface Preview {
   readonly description: string;
   /** The picture's whole address. */
   readonly image: string;
+  /** What the picture shows, in words. */
+  readonly alt: string;
 }
 
 /**
@@ -41,26 +43,54 @@ const escapeAttr = (text: string): string =>
     (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] as string,
   );
 
-/** "12 photos from Alex and Sam", or the same for the whole gallery. */
-export const describeShare = (title: string, count: number, whole: boolean): string =>
-  whole
-    ? `The whole gallery from ${title}`
-    : `${count} ${count === 1 ? "photo" : "photos"} from ${title}`;
+/**
+ * "12 photos from Alex and Sam", "1 film from …" or "12 photos and films from …", or the same
+ * for the whole gallery.
+ *
+ * @param count How many photos and films the share shows.
+ * @param films How many of those are films.
+ */
+export const describeShare = (
+  title: string,
+  count: number,
+  films: number,
+  whole: boolean,
+): string => {
+  if (whole) return `The whole gallery from ${title}`;
+  const one = count === 1;
+  const what =
+    films === 0
+      ? one
+        ? "photo"
+        : "photos"
+      : films === count
+        ? one
+          ? "film"
+          : "films"
+        : "photos and films";
+  return `${count} ${what} from ${title}`;
+};
 
 /**
  * The page for one share.
  *
- * @param shell The site's `/s/` page. It is built one folder deep but served two deep, at
- *   `/s/<token>`, so its links that climb one folder are made absolute.
+ * @param shell The site's `/s/` page. Its links that climb one folder (`../`) mean the site's
+ *   root there; they are written from the root (`/`), so they hold at `/s/<token>` however an
+ *   address is read, with a slash after it or without.
  */
 export const sharePage = (shell: Response, preview: Preview): Response => {
   const tags = [
     `<title>${escapeAttr(`${preview.title} · ${OWNER}`)}</title>`,
     `<meta name="description" content="${escapeAttr(preview.description)}">`,
+    '<meta property="og:type" content="website">',
+    `<meta property="og:site_name" content="${escapeAttr(OWNER)}">`,
     `<meta property="og:title" content="${escapeAttr(preview.title)}">`,
     `<meta property="og:description" content="${escapeAttr(preview.description)}">`,
     `<meta property="og:image" content="${escapeAttr(preview.image)}">`,
     `<meta property="og:image:type" content="${SIZES.crop.type}">`,
+    `<meta property="og:image:width" content="${CROP.width}">`,
+    `<meta property="og:image:height" content="${CROP.height}">`,
+    `<meta property="og:image:alt" content="${escapeAttr(preview.alt)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     '<meta name="robots" content="noindex">',
   ].join("");

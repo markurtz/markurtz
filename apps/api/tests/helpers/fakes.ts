@@ -3,9 +3,10 @@
 
 /**
  * In-memory stand-ins for the Worker's bindings, holding only what the Worker calls: an R2 bucket
- * that reads byte ranges, answers If-None-Match and describes files, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,
- * and the site's share page. A sample
- * gallery of six photos in two parts and two deliveries, and helpers to mint links and call the app.
+ * that reads byte ranges, answers a condition on a file's etag and describes files, a KV
+ * namespace that reads, writes and lists with metadata, a rate limiter that counts, and the
+ * site's share page. A sample gallery of six photos in two parts and two deliveries, and helpers
+ * to mint links and call the app.
  */
 
 import app, { type Env } from "../../src/index.ts";
@@ -20,21 +21,31 @@ import {
 
 export const SECRET = "test-secret-test-secret-test-secret-0123";
 
-export const fakeBucket = (files: Record<string, string>): R2Bucket =>
+/**
+ * @param types The content type each key was stored with; a key with none was stored with none.
+ */
+export const fakeBucket = (
+  files: Record<string, string>,
+  types: Record<string, string> = {},
+): R2Bucket =>
   ({
     async get(
       key: string,
       options?: {
         range?: { offset: number; length: number };
-        onlyIf?: { etagDoesNotMatch?: string };
+        onlyIf?: { etagDoesNotMatch?: string; etagMatches?: string };
       },
     ) {
       const text = files[key];
       if (text === undefined) return null;
       const etag = String(key.length);
-      const about = { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata: {} };
-      // A request whose copy is still this one gets the file's details and no body, as R2 does.
-      if (options?.onlyIf?.etagDoesNotMatch === etag) return about;
+      const httpMetadata = types[key] === undefined ? {} : { contentType: types[key] };
+      const about = { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata };
+      // A request whose copy is still this one, or is no longer the one it asked for, gets the
+      // file's details and no body, as R2 does.
+      const { etagDoesNotMatch, etagMatches } = options?.onlyIf ?? {};
+      if (etagDoesNotMatch === etag || (etagMatches !== undefined && etagMatches !== etag))
+        return about;
       const range = options?.range;
       const part = range ? text.slice(range.offset, range.offset + range.length) : text;
       return {
@@ -49,7 +60,8 @@ export const fakeBucket = (files: Record<string, string>): R2Bucket =>
       const text = files[key];
       if (text === undefined) return null;
       const etag = String(key.length);
-      return { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata: {} };
+      const httpMetadata = types[key] === undefined ? {} : { contentType: types[key] };
+      return { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata };
     },
   }) as unknown as R2Bucket;
 
@@ -218,11 +230,12 @@ export const sampleFiles = (): Record<string, string> => {
 
 export const makeEnv = (
   files: Record<string, string> = sampleFiles(),
+  types: Record<string, string> = {},
 ): Env & { LINKS: ReturnType<typeof fakeKv> } => ({
   SITE: fakeSite(),
   LIMITER: fakeLimiter(),
   LINK_LIMITER: fakeLimiter(),
-  PHOTOS: fakeBucket(files),
+  PHOTOS: fakeBucket(files, types),
   LINKS: fakeKv(),
   SIGNING_SECRET: SECRET,
 });

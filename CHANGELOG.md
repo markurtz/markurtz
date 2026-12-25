@@ -29,6 +29,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `site.yaml` refuses a label listed twice, and a renamed label is rewritten in one-line `swaps` and `weights` too
 - a client link is refused at signing when it could never open (a share with no parent, an expiry that is no whole number), and a signature is read in its one spelling only
 - a camera's first model is named without a Mark (`Canon EOS R5m1` is `Canon EOS R5`), a Toolkit address keeps accented letters as plain ones, and a download's name never ends in a dot
+- a share a client deletes stops opening and leaves "Links you've made" at once, instead of up to a minute later
+- a film in a client gallery answers an unchanged copy with a 304 and reads storage once, and a film replaced while it plays is sent whole, never as a piece of the new file under the old one's size
+- a client gallery whose `gallery.json` is cut off or not a gallery is refused like a missing one, instead of answering "Something went wrong"; photo requests that arrive together share one read of it, and opening a gallery no longer waits on the note of the day it was opened
+- a share's chat preview shows the picture its page opens on, says its size and what it shows, and calls films films; a share whose photos have all left the gallery is no longer listed, and a client link that may share nothing costs no listing
+- `mise run serve --block api` no longer puts the dev signing secret on a command line
 
 ## [0.5.0] - 2026-12-25
 

@@ -131,6 +131,9 @@ export const SIZES = {
 } as const;
 export type Size = keyof typeof SIZES;
 
+/** The share crop's size in pixels: what a share page tells a chat app its picture measures. */
+export const CROP = { width: 600, height: 315 } as const;
+
 /** Bucket keys, all under one folder per gallery. */
 export const keys = {
   gallery: (g: string): string => `galleries/${g}/gallery.json`,
