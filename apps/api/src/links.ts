@@ -71,7 +71,21 @@ export interface Shares {
   readonly today: number;
 }
 
+/** How long a client link's last-opened day is kept with no opening since: about 13 months. */
+export const SEEN_TTL_S = 400 * DAY_S;
+
 const revokedKey = (id: string): string => `revoked:${id}`;
+/** Where the day a client link was last opened is kept: the day only, no address, device or hour. */
+export const seenKey = (id: string): string => `seen:${id}`;
+
+/**
+ * Notes that a client link was opened today, at most one write a day for each link, so the client
+ * list can say when a link was last used. The day only (UTC), in its value and its listing.
+ */
+export const noteOpened = async (kv: KVNamespace, id: string, day: string): Promise<void> => {
+  if ((await kv.get(seenKey(id), { cacheTtl: READ_TTL })) === day) return;
+  await kv.put(seenKey(id), day, { metadata: { t: day }, expirationTtl: SEEN_TTL_S });
+};
 const shareKey = (parent: string, id: string): string => `share:${parent}:${id}`;
 const sharePrefix = (parent: string): string => `share:${parent}:`;
 

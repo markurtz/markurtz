@@ -53,7 +53,7 @@ export const aboutOf = (path: string, n: number, layout?: PageLayout): About | u
   });
   const sectionId = layout && item ? sectionOf(layout.sections, [item]).get(item.id) : undefined;
   const section = layout?.sections.find((s) => s.id === sectionId)?.title;
-  const where = file.place?.town ?? file.place?.state ?? file.place?.country;
+  const where = file.place?.name ?? file.place?.town ?? file.place?.state ?? file.place?.country;
   const about = {
     caption: file.caption ?? file.headline,
     tags,

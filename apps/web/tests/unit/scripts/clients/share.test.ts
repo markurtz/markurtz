@@ -46,6 +46,29 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("offers only the shares its link allows: single photos, collections, or none", async () => {
+    await openPortal(fakeWorker({ shareOne: true, shareSets: false }));
+    expect(q('[data-photo-share][data-photo="p1"]').hidden).toBe(false);
+    expect(q("[data-share-view]").hidden).toBe(true);
+    q('[data-photo="p1"] .pick').click();
+    expect(q("[data-sel-share]").hidden).toBe(false);
+    q('[data-photo="p3"] .pick').click();
+    expect(q("[data-sel-share]").hidden).toBe(true);
+    expect(q("[data-open-links]").hidden).toBe(false);
+  });
+
+  test("a link for collections only has no share on each photo", async () => {
+    await openPortal(fakeWorker({ shareOne: false, shareSets: true }));
+    expect(q('[data-photo-share][data-photo="p1"]').hidden).toBe(true);
+    expect(q("[data-share-view]").hidden).toBe(false);
+  });
+
+  test("a link that may share nothing has no Share and no Links you've made", async () => {
+    await openPortal(fakeWorker({ shareOne: false, shareSets: false }));
+    expect(q("[data-share-view]").hidden).toBe(true);
+    expect(q("[data-open-links]").hidden).toBe(true);
+  });
+
   test("makes a link to the selection that may download, and copies it", async () => {
     const worker = fakeWorker();
     const { writeText } = await openPortal(worker);

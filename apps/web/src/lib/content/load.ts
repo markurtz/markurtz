@@ -808,16 +808,21 @@ const withMedia = (w: WorkRecord, record: MediaRecord | undefined): Work => {
   return {
     ...w,
     ...(film ? { film } : {}),
-    ...(pictures.some((f) => f.place?.town) ? { places: placesIn(path, pictures) } : {}),
+    ...(pictures.some((f) => f.place?.name ?? f.place?.town)
+      ? { places: placesIn(path, pictures) }
+      : {}),
     photos: photos.length || film ? photos : w.yt ? [`yt-${w.yt}`] : [COMING_SOON],
   };
 };
 
-/** Where an album's photos were taken: one entry per town, in the order the photos first reach it. */
+/**
+ * Where an album's photos were taken: one entry per named place or town, in the order the photos
+ * first reach it.
+ */
 const placesIn = (path: string, pictures: readonly RecordFile[]): WorkPlace[] => {
   const byTown = new Map<string, WorkPlace & { photos: string[] }>();
   for (const f of pictures) {
-    const town = f.place?.town;
+    const town = f.place?.name ?? f.place?.town;
     if (!town) continue;
     const name = `${town}\u0000${f.place?.country ?? ""}`;
     const place = byTown.get(name) ?? {

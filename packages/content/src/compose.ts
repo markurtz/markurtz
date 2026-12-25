@@ -30,9 +30,10 @@ export interface ComposeItem {
   readonly taken?: string | undefined;
   /** Its name for the A to Z sort: its title, else its file's name. */
   readonly name?: string | undefined;
-  /** Where it was taken, at town level. */
+  /** Where it was taken, at town level or by a named place. */
   readonly place?:
     | {
+        readonly name?: string | undefined;
         readonly town?: string | undefined;
         readonly state?: string | undefined;
         readonly country?: string | undefined;
@@ -136,7 +137,7 @@ const dayNumber = (day: string): number => Math.round(Date.parse(`${day}T00:00:0
 export const valuesOf = (item: ComposeItem, facet: Facet): string[] => {
   if (facet === "kind") return [item.kind];
   if (facet === "place")
-    return [item.place?.town, item.place?.state, item.place?.country].filter(
+    return [item.place?.name, item.place?.town, item.place?.state, item.place?.country].filter(
       (v): v is string => v !== undefined,
     );
   return allLevels(item[facet]);
