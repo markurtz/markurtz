@@ -13,7 +13,7 @@ import { heldIn, main } from "../../../scripts/release.mjs";
 import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
-import { inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
+import { commitAll, gitIn, inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
 
 /** A CHANGELOG with an [Unreleased] section and its link. */
 const CHANGELOG = (unreleased = "", released = "", links = ""): string =>
@@ -21,27 +21,11 @@ const CHANGELOG = (unreleased = "", released = "", links = ""): string =>
 
 const PACKAGE = `${JSON.stringify({ name: "x", version: "0.0.0" }, null, 2)}\n`;
 
-/** Runs git in the current folder, as a test author. */
-const git = (...args: string[]): string =>
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.test",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { encoding: "utf8" },
-  ).trim();
+/** Runs git in the current folder. */
+const git = (...args: string[]): string => gitIn(process.cwd(), ...args);
 
 /** Commits whatever is there, with a message. */
-const commit = (message: string): void => {
-  git("add", "-A");
-  git("commit", "-q", "--allow-empty", "-m", message);
-};
+const commit = (message: string): void => void commitAll(process.cwd(), message);
 
 /** A temp repo with a CHANGELOG and package.json, committed once. */
 const repo = (files: Record<string, string> = {}): string => {
