@@ -27,17 +27,33 @@ export const readKept = <T>(key: string, initial: T, store: Storage = sessionSto
 /** Where a row's screen keeps that Remove was asked, so a card's menu can open it asking. */
 export const removingKey = (address: string, row: string): string => `${address}#${row}:removing`;
 
-/** Keeps a value for a screen not drawn yet, such as Remove asked from a card's menu. */
-export const keep = <T>(key: string, value: T): void =>
-  sessionStorage.setItem(keyOf(key), JSON.stringify(value));
+/**
+ * Writes a kept value, or takes it away when it is undefined. A browser that refuses the write
+ * (storage full or switched off) only loses what a reload would have kept: the screen goes on.
+ */
+const store = (key: string, value: unknown): void => {
+  try {
+    if (value === undefined) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Nothing kept: the screen's own state still holds the value until the reload.
+  }
+};
 
-/** A value of a screen's state, kept across the site's reload under a key: the page and the row. */
+/** Keeps a value for a screen not drawn yet, such as Remove asked from a card's menu. */
+export const keep = <T>(key: string, value: T): void => store(keyOf(key), value);
+
+/**
+ * A value of a screen's state, kept across the site's reload under a key: the page and the row.
+ * Drawn again under another key (another row's screen in this one's place), it is that key's
+ * value, never the first one's.
+ */
 export const useKept = <T>(key: string, initial: T): [T, (next: T) => void] => {
-  const [value, setValue] = useState<T>(() => readKept(key, initial));
+  const [kept, setKept] = useState(() => ({ key, value: readKept(key, initial) }));
+  const value = kept.key === key ? kept.value : readKept(key, initial);
   const set = (next: T): void => {
-    setValue(next);
-    if (next === initial) sessionStorage.removeItem(keyOf(key));
-    else sessionStorage.setItem(keyOf(key), JSON.stringify(next));
+    setKept({ key, value: next });
+    store(keyOf(key), next === initial ? undefined : next);
   };
   return [value, set];
 };
@@ -68,19 +84,20 @@ export const focusHeld = (now = Date.now()): boolean => {
 };
 
 /** Lets a kept focus go: the panel steps to another screen, whose heading takes the focus. */
-export const dropFocus = (): void => sessionStorage.removeItem(FOCUS_KEY);
+export const dropFocus = (): void => store(FOCUS_KEY, undefined);
 
 /**
  * Keeps where the focus goes once the site reloads after a write: a button that went away with
  * the step it did (a rule added, a chip taken off, a card hidden) hands it to one that stays.
  */
 export const keepFocus = (name: string, now = Date.now()): void =>
-  sessionStorage.setItem(FOCUS_KEY, JSON.stringify({ name, at: now }));
+  store(FOCUS_KEY, { name, at: now });
 
 /**
  * Takes a kept focus as the screen is drawn again after the reload: the first of `which` in the
  * box the ref holds, when the focus kept is this name's. Drawn while the step is still on its way, it
- * takes it at once too.
+ * takes it at once too. Either way it takes it once: a later draw of the same screen leaves the
+ * focus where the person has moved it since.
  */
 export const useFocusBack = <T extends HTMLElement>(
   name: string,
@@ -88,12 +105,15 @@ export const useFocusBack = <T extends HTMLElement>(
 ): RefObject<T | null> => {
   const ref = useRef<T>(null);
   const drawn = useRef(false);
+  // The kept focus this screen has taken already, by when it was kept.
+  const taken = useRef<number>(undefined);
   useLayoutEffect(() => {
     const first = !drawn.current;
     drawn.current = true;
     const kept = readKept<Kept>("focus", {});
     if (kept.name !== name || kept.used !== undefined || Date.now() - (kept.at ?? 0) > FOCUS_MS)
       return;
+    if (taken.current === kept.at) return;
     const el = ref.current?.querySelector<HTMLElement>(which);
     if (!el) return;
     // Never from a field being typed in or a choice just made: those keep it.
@@ -101,9 +121,10 @@ export const useFocusBack = <T extends HTMLElement>(
     const at = root.activeElement;
     if (at && ["input", "textarea", "select"].includes(at.localName)) return;
     el.focus({ preventScroll: true });
+    taken.current = kept.at;
     // The screen drawn anew after the reload uses it up; until then it holds for that one. Used, it
     // still keeps the screen's heading from taking the focus as the rest of the screen comes in.
-    if (first) sessionStorage.setItem(FOCUS_KEY, JSON.stringify({ ...kept, used: Date.now() }));
+    if (first) store(FOCUS_KEY, { ...kept, used: Date.now() });
   });
   return ref;
 };
