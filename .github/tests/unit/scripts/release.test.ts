@@ -7,10 +7,11 @@
 // and the command line that release.yml calls.
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { delimiter, join } from "node:path";
+import { describe, expect, test } from "vitest";
 import { heldIn, main } from "../../../scripts/release.mjs";
 import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { commitAll, gitIn, inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
@@ -626,21 +627,8 @@ describe("the command line", { tags: ["sanity"] }, () => {
     expect(printed.error[1]).toMatch(/^usage: node \.github\/scripts\/release\.mjs next/);
   });
   test("runs its command line when node runs it as a script", async () => {
-    const before = process.argv;
-    process.argv = [
-      process.execPath,
-      resolve(".github/scripts/release.mjs"),
-      "next",
-      "--version",
-      "9.9.9",
-    ];
-    onTestFinished(() => {
-      process.argv = before;
-    });
-    const printed = captureConsole();
-    vi.resetModules();
-    await import("../../../scripts/release.mjs");
-    expect(printed.log).toEqual(["9.9.9"]);
+    const { log } = await asCommand("release.mjs", ["next", "--version", "9.9.9"]);
+    expect(log).toEqual(["9.9.9"]);
   });
 });
 

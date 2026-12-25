@@ -16,6 +16,7 @@ import {
   readHosts,
   SETUP_GROUPS,
 } from "../../../scripts/egress.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, tempDir } from "@markurtz/testing/fs";
 
@@ -87,6 +88,12 @@ describe("matching", { tags: ["sanity"] }, () => {
 });
 
 describe("main", { tags: ["sanity"] }, () => {
+  test("runs its command line when node runs it as a script", async () => {
+    const { code, error } = await asCommand("egress.mjs");
+    expect(code).toBe(2);
+    expect(error).toHaveLength(1);
+  });
+
   test("job writes the hosts and mode for the network report, and prints the hosts", () => {
     const dir = tempDir({ "hosts.txt": LIST });
     const out = join(dir, "egress");

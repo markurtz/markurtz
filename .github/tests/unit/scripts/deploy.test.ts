@@ -10,6 +10,7 @@ import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { liveNote, main, notice } from "../../../scripts/deploy.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { commitAll, gitIn, inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
@@ -1444,16 +1445,8 @@ describe("main", { tags: ["sanity"] }, () => {
   });
 
   test("runs its command line when node runs it as a script", async () => {
-    const before = process.argv;
-    process.argv = [process.execPath, resolve(".github/scripts/deploy.mjs")];
-    onTestFinished(() => {
-      process.argv = before;
-      process.exitCode = undefined;
-    });
-    const printed = captureConsole();
-    vi.resetModules();
-    await import("../../../scripts/deploy.mjs");
-    expect(process.exitCode).toBe(2);
-    expect(printed.error).toHaveLength(1);
+    const { code, error } = await asCommand("deploy.mjs");
+    expect(code).toBe(2);
+    expect(error).toHaveLength(1);
   });
 });

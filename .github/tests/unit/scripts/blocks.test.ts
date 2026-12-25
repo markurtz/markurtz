@@ -5,9 +5,10 @@
 // filters that matched and the tasks each block has.
 import { execFileSync } from "node:child_process";
 import { chmodSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
 import { CONTENT_SKIPS, E2E_BUILDS, JOBS, main } from "../../../scripts/blocks.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { inDir, repoFile, tempDir } from "@markurtz/testing/fs";
@@ -245,14 +246,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
   });
 
   test("runs its command line when node runs it as a script", async () => {
-    const before = process.argv;
-    process.argv = [process.execPath, resolve(".github/scripts/blocks.mjs"), "--all"];
-    onTestFinished(() => {
-      process.argv = before;
-    });
-    const printed = captureConsole();
-    vi.resetModules();
-    await import("../../../scripts/blocks.mjs");
-    expect(printed.log).toHaveLength(Object.keys(JOBS).length);
+    const { log } = await asCommand("blocks.mjs", ["--all"]);
+    expect(log).toHaveLength(Object.keys(JOBS).length);
   });
 });

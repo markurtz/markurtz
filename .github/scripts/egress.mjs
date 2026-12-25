@@ -186,6 +186,5 @@ export const main = (argv, file = HOSTS_FILE) => {
   return 0;
 };
 
-/* v8 ignore next -- runs only as a command */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
   process.exitCode = main(process.argv.slice(2));
