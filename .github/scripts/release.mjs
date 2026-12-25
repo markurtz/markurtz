@@ -4,8 +4,8 @@
 /**
  * The release steps release.yml runs, with no dependencies beyond Node.
  *
- * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins;
- *   otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
+ * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins,
+ *   and must come after the last release here and not be tagged already; otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
  *   major (minor before 1.0), feat bumps minor, anything else patch. `--patch-only` (release/*
  *   branches) never goes past a patch. Prints nothing when there is nothing to release. A
  *   `content:` commit never counts: content goes live without a release (deploy.mjs).
@@ -14,13 +14,15 @@
  *   `content:` commits since the last release, and sets package.json's version.
  * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
  * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
- *   release/* branch) into this one, below [Unreleased], with its link.
+ *   release/* branch) into this one, with its link, each where its version belongs (newest
+ *   first). A section already there is replaced, so a rerun adds nothing twice.
  * - `open-release <base> [version]`: keeps one `release: vX.Y.Z` pull request current from
  *   release-pr/<base> and starts its required checks, or closes it when there is nothing to release.
  * - `publish <version> <sha>`: tags the merged release and creates its GitHub release; a rerun
  *   keeps what the last run made.
  * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
- *   branch's CHANGELOG section back to main, and starts its required checks.
+ *   branch's CHANGELOG section back to main, and starts its required checks. When main already
+ *   has the section as it is, there is nothing to carry and no pull request.
  * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
  * - `held [--content]`: lists every held fact still in apps/web/src/'s code, each with its file
  *   and line, and fails when there is one. `prepare` runs it first, so a release never tags while
@@ -112,6 +114,31 @@ export const commits = (tag) =>
     })
     .filter((c) => c.type !== "release");
 
+/**
+ * Compares two versions as SemVer does: by their numbers, then a release above its own
+ * pre-releases, whose parts compare as numbers where both are, a number below a word.
+ *
+ * @param {string} a A version, such as 0.5.1 or 0.6.0-rc.1.
+ * @param {string} b The other.
+ * @returns {number} Below zero when `a` is the older, above when the newer, zero when the same.
+ */
+export const compareSemver = (a, b) => {
+  const [x, y] = [a, b].map((version) => {
+    const [, major, minor, patch, pre = ""] = SEMVER.exec(version) ?? [];
+    return { core: [major, minor, patch].map(Number), pre: pre ? pre.slice(1).split(".") : [] };
+  });
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] - y.core[i];
+  if (!x.pre.length || !y.pre.length) return y.pre.length - x.pre.length;
+  for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
+    const [p, q] = [x.pre[i], y.pre[i]];
+    const [n, m] = [/^\d+$/.test(p), /^\d+$/.test(q)];
+    if (n && m && Number(p) !== Number(q)) return Number(p) - Number(q);
+    if (n !== m) return n ? -1 : 1;
+    if (!n && p !== q) return p < q ? -1 : 1;
+  }
+  return x.pre.length - y.pre.length;
+};
+
 /** The commits that count toward a version: every one but content's. */
 const releasable = (found) => found.filter((c) => c.type !== CONTENT_TYPE);
 
@@ -119,6 +146,13 @@ export const next = (args) => {
   const forced = args[args.indexOf("--version") + 1];
   if (args.includes("--version") && forced) {
     if (!SEMVER.test(forced)) throw new Error(`--version ${forced} is not X.Y.Z or X.Y.Z-pre`);
+    // Refused here, before a release pull request is made of it: after the merge, publish
+    // could only fail, with main already carrying the release commit.
+    const last = lastTag();
+    if (last && compareSemver(forced, last.slice(1)) <= 0)
+      throw new Error(`--version ${forced} does not come after ${last}, the last release here`);
+    if (git("tag", "--list", `v${forced}`))
+      throw new Error(`--version ${forced} is already tagged (v${forced})`);
     return forced;
   }
   const tag = lastTag();
@@ -273,16 +307,73 @@ export const section = (text, version) => {
 
 export const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
 
+/** A link line at the foot of the CHANGELOG, such as `[0.5.1]: https://…`. */
+const LINK = /^\[([^\]]+)\]: /;
+
+/**
+ * A CHANGELOG's text without one version's section and link, so the section can be put back
+ * where it belongs. Text without them comes back as it was.
+ */
+const withoutVersion = (text, version) => {
+  // Plain prefix matches, not patterns built from the command line (CodeQL js/regex-injection).
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`## [${version}]`));
+  if (start >= 0) {
+    const after = lines.findIndex(
+      (line, i) => i > start && (line.startsWith("## [") || LINK.test(line)),
+    );
+    lines.splice(start, (after < 0 ? lines.length : after) - start);
+  }
+  return lines.filter((line) => !line.startsWith(`[${version}]: `)).join("\n");
+};
+
+/**
+ * Where a version goes in a list kept newest first: the index of the first line that names an
+ * older version, or -1 when none does.
+ *
+ * @param {string[]} lines The lines.
+ * @param {(line: string) => string | undefined} named The version a line names, if any.
+ * @param {string} version The version to place.
+ */
+const firstOlder = (lines, named, version) =>
+  lines.findIndex((line) => {
+    const other = named(line);
+    return other !== undefined && SEMVER.test(other) && compareSemver(other, version) < 0;
+  });
+
 export const backport = (version, ref) => {
   const theirs = git("show", `${ref}:${CHANGELOG}`);
   const { header, body } = section(theirs, version);
   // A plain prefix match, not a pattern built from the command line (CodeQL js/regex-injection).
   const link = theirs.split("\n").find((line) => line.startsWith(`[${version}]: `));
-  const { head, body: unreleased, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
-  const links = link ? tail.replace(/^(\[Unreleased\]: .*)$/m, `$1\n${link}`) : tail;
+  // A section already here (a rerun after its pull request merged) is taken out first, so it
+  // is written once, where it belongs.
+  const mine = withoutVersion(readFileSync(CHANGELOG, "utf8"), version);
+  const { head, body: unreleased, tail } = splitChangelog(mine);
+  const lines = tail.split("\n");
+  const foot = lines.findIndex((line) => LINK.test(line));
+  const released = foot < 0 ? lines : lines.slice(0, foot);
+  const links = foot < 0 ? [] : lines.slice(foot);
+  // Newest first: above the first older release, so a patch on an older line (0.5.1 after
+  // 0.6.0 shipped) lands below the newer release, as the CHANGELOG check asks.
+  const below = firstOlder(released, (line) => /^## \[([^\]]+)\]/.exec(line)?.[1], version);
+  const text = [header, "", body, ""];
+  if (below < 0) {
+    // Below every release there is: one blank line after the last one's entries.
+    while (released.length && released.at(-1) === "") released.pop();
+    released.push(...(released.length ? [""] : []), ...text);
+  } else released.splice(below, 0, ...text);
+  if (link && links.length) {
+    const older = firstOlder(links, (line) => LINK.exec(line)?.[1], version);
+    const last = links.findLastIndex((line) => LINK.test(line));
+    links.splice(older < 0 ? last + 1 : older, 0, link);
+  }
   // One blank line around [Unreleased]'s own entries, or just one below it when it has none.
   const kept = unreleased.trim() ? `\n${unreleased.trim()}\n` : "";
-  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n${kept}\n${header}\n\n${body}\n\n${links}`);
+  writeFileSync(
+    CHANGELOG,
+    `${head}## [Unreleased]\n${kept}\n${[...released, ...links].join("\n")}`,
+  );
 };
 
 /** Where a release PR's body keeps a forced version until it ships; an edited body may use CRLF. */
@@ -511,6 +602,12 @@ export const syncBack = (version, ref) => {
   const title = `docs(release): add v${version} to the CHANGELOG`;
   git("switch", "-qC", branch, "origin/main");
   backport(version, `origin/${ref}`);
+  // A rerun after the pull request merged: main already has the section, word for word.
+  if (!git("status", "--porcelain", "--", CHANGELOG)) {
+    console.log(`main's ${CHANGELOG} already has v${version}: nothing to carry back.`);
+    summary(`- ${CHANGELOG}: main already has v${version}`);
+    return;
+  }
   git("commit", "-qam", title);
   pushBranch(branch);
   const number = upsertPull({

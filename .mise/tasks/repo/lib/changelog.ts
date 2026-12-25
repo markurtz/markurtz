@@ -5,6 +5,8 @@
  * The CHANGELOG check `repo:lint` runs: the first section is `## [Unreleased]`, then each
  * release is `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-pre`), newest first, its version lower and its
  * date no later than the one above. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
+ * One date may be later: a patch on an older line (0.5.1 below 0.6.0), which ships from its
+ * release branch after the newer release did.
  *
  * Usage: node .mise/tasks/repo/lib/changelog.ts [file]
  *
@@ -55,6 +57,13 @@ const versionOf = (m: RegExpExecArray): Version => ({
   pre: m[4] ? m[4].split(".") : [],
 });
 
+/**
+ * Whether a version is a patch on an older line than the one above it: 0.5.1 below 0.6.0, never
+ * 0.5.0 (a line's first release comes before the next line's) or 0.6.1 below 0.6.2.
+ */
+const laterPatch = (here: Version, above: Version): boolean =>
+  (here.core[2] ?? 0) > 0 && (here.core[0] !== above.core[0] || here.core[1] !== above.core[1]);
+
 /** Everything wrong with a CHANGELOG's section headings, one line each. */
 export const changelogProblems = (text: string): string[] => {
   const headings = text.split("\n").filter((line) => line.startsWith("## "));
@@ -70,7 +79,7 @@ export const changelogProblems = (text: string): string[] => {
     const here = { line, version: versionOf(m), date: m[5] as string };
     if (above && compareVersions(here.version, above.version) >= 0)
       problems.push(`"${line}" must come before "${above.line}": newest first`);
-    else if (above && here.date > above.date)
+    else if (above && here.date > above.date && !laterPatch(here.version, above.version))
       problems.push(`"${line}" is dated after "${above.line}", the newer release above it`);
     above = here;
   }

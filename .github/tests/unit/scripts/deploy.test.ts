@@ -379,7 +379,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     expect(readIn(cwd, "apps/web/dist/speaking/genai/index.html")).toBe("<title>First</title>");
   });
 
-  test("a release whose code can't build the live content either waits, held", () => {
+  test("a release whose code can't build the live content either fails, rather than waiting", () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built } = site();
@@ -392,11 +392,42 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     writeIn(cwd, TALK, "title: [confirm it]\n");
     const head = commitAll(cwd, "content: held");
     git(cwd, "update-ref", "refs/remotes/origin/main", head);
-    expect(buildRoot({ run, cwd, tmp, live })).toMatchObject({
+    let thrown: unknown;
+    try {
+      buildRoot({ run, cwd, tmp, live });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe(
+      `v1.0.0's code can't go live: ${head.slice(0, 7)}'s content waits (1 held facts in content), and the live ${live.slice(0, 7)}'s content doesn't build with v1.0.0's code`,
+    );
+    expect((thrown as Error).cause).toBeInstanceOf(Error);
+    expect(built).toEqual([]);
+    expect(existsSync(join(cwd, "apps/web/dist"))).toBe(false);
+    // A content merge's own deploy still only waits: its held facts are the content's to fix.
+    expect(buildRoot({ run, cwd, tmp: tempDir(), live, contentOnly: true })).toMatchObject({
       site: false,
       content: head,
       waiting: { reason: "held" },
     });
+  });
+
+  test("a release whose live content is held by its own check fails too", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built } = site();
+    git(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
+    writeIn(cwd, TALK, "title: ⟦Live⟧\n");
+    const live = commitAll(cwd, "content: live, held");
+    git(cwd, "checkout", "-q", "-");
+    git(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
+    writeIn(cwd, TALK, "title: [confirm it]\n");
+    const head = commitAll(cwd, "content: held");
+    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    expect(() => buildRoot({ run, cwd, tmp, live })).toThrow(
+      `and the live ${live.slice(0, 7)}'s content has 1 held facts by v1.0.0's check`,
+    );
     expect(built).toEqual([]);
   });
 

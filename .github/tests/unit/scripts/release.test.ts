@@ -11,6 +11,7 @@ import { delimiter, join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   backport,
+  compareSemver,
   commits,
   forcedVersion,
   contentNotes,
@@ -29,6 +30,7 @@ import {
   splitChangelog,
   syncBack,
 } from "../../../scripts/release.mjs";
+import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
@@ -126,6 +128,44 @@ describe("next", { tags: ["sanity"] }, () => {
     git("tag", "v1.2.3");
     commit("fix!: break");
     expect(next([])).toBe("2.0.0");
+  });
+
+  test("a forced version must come after the last release here, and not be tagged already", () => {
+    repo();
+    git("tag", "v0.5.0");
+    commit("fix: a");
+    expect(() => next(["--version", "0.4.0"])).toThrow(
+      "--version 0.4.0 does not come after v0.5.0, the last release here",
+    );
+    expect(() => next(["--version", "0.5.0"])).toThrow(
+      "--version 0.5.0 does not come after v0.5.0, the last release here",
+    );
+    expect(() => next(["--version", "0.5.0-rc.1"])).toThrow("does not come after v0.5.0");
+    expect(next(["--version", "0.5.1"])).toBe("0.5.1");
+    // A release branch cut before a newer release: the newer tag is not behind it, but exists.
+    git("checkout", "-qb", "release/v0.5");
+    git("checkout", "-q", "-");
+    commit("feat: b");
+    git("tag", "v0.6.0");
+    git("checkout", "-q", "release/v0.5");
+    expect(next(["--version", "0.5.1"])).toBe("0.5.1");
+    expect(() => next(["--version", "0.6.0"])).toThrow(
+      "--version 0.6.0 is already tagged (v0.6.0)",
+    );
+  });
+
+  test.each([
+    ["0.5.1", "0.5.0", 1],
+    ["0.5.0", "0.5.0", 0],
+    ["0.5.9", "0.10.0", -1],
+    ["1.0.0-rc.1", "1.0.0", -1],
+    ["1.0.0-rc.10", "1.0.0-rc.9", 1],
+    ["1.0.0-rc.1", "1.0.0-rc", 1],
+    ["1.0.0-1", "1.0.0-rc", -1],
+    ["1.0.0-beta", "1.0.0-alpha", 1],
+  ])("compareSemver(%s, %s) has the sign of %i", (a, b, sign) => {
+    expect(Math.sign(compareSemver(a, b))).toBe(sign);
+    expect(Math.sign(compareSemver(b, a)) + sign).toBe(0);
   });
 
   test("--version with nothing after it is ignored", () => {
@@ -327,6 +367,78 @@ describe("notes and backport", { tags: ["sanity"] }, () => {
       "[Unreleased]: https://github.com/o/r/compare/v0.1.0...HEAD\n[0.1.1]: https://github.com/o/r/compare/v0.1.0...v0.1.1\n",
     );
     expect(text).not.toContain("decoy");
+  });
+
+  /** Main after 0.6.0 shipped, and the release branch that then shipped a patch of 0.5. */
+  const patched = (): string => {
+    const dir = repo({
+      "CHANGELOG.md": CHANGELOG(
+        "\n- Waiting.\n",
+        "## [0.6.0] - 2026-02-01\n\n- Six.\n\n## [0.5.0] - 2026-01-01\n\n- Five.\n\n## [0.4.0] - 2025-12-01\n\n- Four.\n\n",
+        "[0.6.0]: https://github.com/o/r/compare/v0.5.0...v0.6.0\n[0.5.0]: https://github.com/o/r/compare/v0.4.0...v0.5.0\n[0.4.0]: https://github.com/o/r/releases/tag/v0.4.0\n",
+      ),
+    });
+    git("checkout", "-qb", "release/v0.5");
+    writeIn(
+      dir,
+      "CHANGELOG.md",
+      CHANGELOG(
+        "",
+        "## [0.5.1] - 2026-02-10\n\n- Patched.\n\n## [0.5.0] - 2026-01-01\n\n- Five.\n\n",
+        "[0.5.1]: https://github.com/o/r/compare/v0.5.0...v0.5.1\n[0.5.0]: https://github.com/o/r/compare/v0.4.0...v0.5.0\n",
+      ),
+    );
+    commit("release: v0.5.1");
+    git("checkout", "-q", "-");
+    return dir;
+  };
+  const PATCHED = CHANGELOG(
+    "\n- Waiting.\n",
+    "## [0.6.0] - 2026-02-01\n\n- Six.\n\n## [0.5.1] - 2026-02-10\n\n- Patched.\n\n## [0.5.0] - 2026-01-01\n\n- Five.\n\n## [0.4.0] - 2025-12-01\n\n- Four.\n\n",
+    "[0.6.0]: https://github.com/o/r/compare/v0.5.0...v0.6.0\n[0.5.1]: https://github.com/o/r/compare/v0.5.0...v0.5.1\n[0.5.0]: https://github.com/o/r/compare/v0.4.0...v0.5.0\n[0.4.0]: https://github.com/o/r/releases/tag/v0.4.0\n",
+  );
+
+  test("a patch on an older line lands below the newer release, and the CHANGELOG check passes", () => {
+    const dir = patched();
+    backport("0.5.1", "release/v0.5");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(PATCHED);
+    expect(changelogProblems(readIn(dir, "CHANGELOG.md"))).toEqual([]);
+  });
+
+  test("a backport run again, or over an older copy of the section, writes it once", () => {
+    const dir = patched();
+    backport("0.5.1", "release/v0.5");
+    backport("0.5.1", "release/v0.5");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(PATCHED);
+    writeIn(
+      dir,
+      "CHANGELOG.md",
+      PATCHED.replace("- Patched.", "- An older wording.\n- Two lines."),
+    );
+    backport("0.5.1", "release/v0.5");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(PATCHED);
+  });
+
+  test("the oldest release of all goes below every other, above the links", () => {
+    const dir = repo({
+      "CHANGELOG.md": CHANGELOG("", "## [0.6.0] - 2026-02-01\n\n- Six.\n\n", "[0.6.0]: six\n"),
+    });
+    git("checkout", "-qb", "release/v0.5");
+    writeIn(
+      dir,
+      "CHANGELOG.md",
+      CHANGELOG("", "## [0.5.1] - 2026-02-10\n\n- Patched.\n\n", "[0.5.1]: five-one\n"),
+    );
+    commit("release: v0.5.1");
+    git("checkout", "-q", "-");
+    backport("0.5.1", "release/v0.5");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(
+      CHANGELOG(
+        "",
+        "## [0.6.0] - 2026-02-01\n\n- Six.\n\n## [0.5.1] - 2026-02-10\n\n- Patched.\n\n",
+        "[0.6.0]: six\n[0.5.1]: five-one\n",
+      ),
+    );
   });
 
   test("backport without a link line copies just the section", () => {
@@ -684,6 +796,24 @@ describe("syncBack", { tags: ["sanity"] }, () => {
       ["workflow", "run", "pr.yml", "--ref", "release-sync/v0.1.1"],
       ["workflow", "run", "pr-hygiene.yml", "--ref", "release-sync/v0.1.1", "-f", "pr=9"],
     ]);
+  });
+
+  test("a rerun after the pull request merged carries nothing, and opens no second one", () => {
+    const printed = captureConsole();
+    const dir = shipped({ "pr view": "9" });
+    // Main as the merged pull request left it.
+    git("switch", "-q", "main");
+    backport("0.1.1", "origin/release/v0.1");
+    const merged = readIn(dir, "CHANGELOG.md");
+    commit("docs(release): add v0.1.1 to the CHANGELOG");
+    git("push", "-q", "origin", "main");
+    git("fetch", "-q", "origin");
+    syncBack("0.1.1", "release/v0.1");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(merged);
+    expect(merged.match(/^## \[0\.1\.1\]/gm)).toHaveLength(1);
+    expect(printed.log).toContain("main's CHANGELOG.md already has v0.1.1: nothing to carry back.");
+    expect(ghCalls(dir)).toEqual([]);
+    expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe("");
   });
 
   test("a rerun edits the open PR instead of failing", () => {

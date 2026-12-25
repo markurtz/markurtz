@@ -537,6 +537,18 @@ export const buildRoot = ({
         cause: failed.error,
       });
     }
+    // A release or a redeploy whose code can't go live with the live content either has put
+    // nothing live: that is a failure to see, never content that only waits.
+    if (failed?.reason === "held" && place && tryLive && again) {
+      const cause =
+        again.reason === "build"
+          ? `the live ${fallback?.slice(0, 7)}'s content doesn't build with ${tag}'s code`
+          : `the live ${fallback?.slice(0, 7)}'s content has ${again.marks.length} held facts by ${tag}'s check`;
+      throw new Error(
+        `${tag}'s code can't go live: ${content.slice(0, 7)}'s content waits (${why}), and ${cause}`,
+        again.reason === "build" ? { cause: again.error } : undefined,
+      );
+    }
     console.log(`::notice::The content waits, and markurtz.com keeps its content: ${why}`);
     summary.push(`- waiting: ${why}`);
     if (tryLive && !again && !contentOnly) {

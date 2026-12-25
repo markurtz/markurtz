@@ -53,6 +53,39 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a patch on an older line may be dated after the newer release above it, and nothing else may", () => {
+    expect(
+      changelogProblems(
+        LOG(
+          "## [Unreleased]",
+          "## [0.6.0] - 2026-02-01",
+          "## [0.5.1] - 2026-02-10",
+          "## [0.5.0] - 2026-01-01",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [1.0.0] - 2026-02-01", "## [0.9.3] - 2026-03-01"),
+      ),
+    ).toEqual([]);
+    // A line's first release, and a patch on the same line, still come no later than the one above.
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [0.6.0] - 2026-02-01", "## [0.5.0] - 2026-02-10"),
+      ),
+    ).toEqual([
+      '"## [0.5.0] - 2026-02-10" is dated after "## [0.6.0] - 2026-02-01", the newer release above it',
+    ]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [0.6.2] - 2026-02-01", "## [0.6.1] - 2026-02-10"),
+      ),
+    ).toEqual([
+      '"## [0.6.1] - 2026-02-10" is dated after "## [0.6.2] - 2026-02-01", the newer release above it',
+    ]);
+  });
+
   test("orders pre-releases part by part, numbers as numbers", () => {
     expect(
       changelogProblems(
