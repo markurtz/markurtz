@@ -522,17 +522,6 @@
   font-weight: 600;
 }
 
-/* Client gallery filters */
-.facet {
-  display: grid;
-  gap: 6px;
-}
-@media (min-width: 760px) {
-  .facet {
-    grid-template-columns: 130px minmax(0, 1fr);
-    align-items: center;
-  }
-}
 .btn--danger {
   background: var(--color-danger);
   border-color: var(--color-danger);
