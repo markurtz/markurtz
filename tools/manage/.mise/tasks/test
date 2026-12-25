@@ -34,9 +34,12 @@ fi
 # dev keys stay on this machine, so CI never runs it.
 if [ "$E2E" = "true" ]; then
 	APP=(--project e2e --exclude tests/e2e/gallery.test.ts)
-	# The tests the level picks, one per line: none, and Chromium isn't worth installing.
-	LISTED=$(pnpm exec vitest list "${APP[@]}" ${TAGS:+--tagsFilter "$TAGS"} 2>/dev/null || true)
-	if [ -z "$LISTED" ]; then
+	# The tests the level picks, one per line: none, and Chromium isn't worth installing. A list
+	# Vitest could not make is a failure, not an empty one.
+	if ! vitest_listed "$TAGS" "${APP[@]}"; then
+		echo "-- manage: the end-to-end tests could not be listed, so none ran" >&2
+		STATUS=1
+	elif [ -z "$LISTED" ]; then
 		echo "-- manage: no end-to-end test is at the $LEVEL level, so Chromium isn't installed"
 	else
 		step "chromium" playwright_install chromium

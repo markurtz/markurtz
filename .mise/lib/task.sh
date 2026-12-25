@@ -38,6 +38,10 @@
 #       Reads --unit, --int and --e2e into UNIT, INT and E2E; none means all.
 #   vitest_run <tags> <argument>...
 #       Runs the repo's Vitest over the tests the tag expression selects.
+#   vitest_listed <tags> <argument>...
+#       Sets LISTED to the tests the tag expression selects, one per line. Fails, printing what
+#       Vitest said, when the listing itself fails: an empty list then means no test, never a
+#       broken suite.
 
 CHANGED=${usage_changed:-false}
 PATHS=()
@@ -195,4 +199,18 @@ vitest_run() {
 	if [ -n "$tags" ]; then set -- "$@" --tagsFilter "$tags"; fi
 	if [ "$CHANGED" = "true" ]; then set -- "$@" --changed; fi
 	pnpm exec vitest run --passWithNoTests "$@"
+}
+
+vitest_listed() {
+	local tags=$1 said status=0
+	shift
+	if [ -n "$tags" ]; then set -- "$@" --tagsFilter "$tags"; fi
+	said=$(mktemp)
+	LISTED=$(pnpm exec vitest list "$@" 2>"$said") || status=$?
+	if [ "$status" -ne 0 ]; then
+		LISTED=""
+		cat "$said" >&2
+	fi
+	rm -f "$said"
+	return "$status"
 }

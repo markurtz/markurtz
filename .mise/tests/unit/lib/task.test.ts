@@ -20,6 +20,7 @@ const PROBE = [
   'if [ -n "${PROBE_ANY:-}" ]; then if any_changed; then echo yes; else echo no; fi; exit 0; fi',
   'if [ -n "${PROBE_PATHS:-}" ]; then echo "$OUTSIDE" ${PATHS[@]+"${PATHS[@]}"}; exit 0; fi',
   'if [ -n "${PROBE_PW:-}" ]; then test_level; playwright_browsers; playwright_install "${BROWSERS[@]}"; playwright_run "${BROWSERS[@]}" phone; exit "$STATUS"; fi',
+  'if [ -n "${PROBE_LIST:-}" ]; then if vitest_listed "tag" --project e2e; then echo "listed: $LISTED"; else echo "failed: $LISTED"; fi; exit 0; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -145,6 +146,40 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     const run = probe(".", { usage_changed: "true" });
     expect(run.code).toBe(0);
     expect(run.out).toBe("README.md\npackages/tokens/notes.md\n");
+  });
+});
+
+describe("task.sh vitest_listed", { tags: ["sanity"] }, () => {
+  /** Runs the probe's listing with a pnpm that prints the text and exits with the code given. */
+  const listed = (out: string, code: number) => {
+    const { dir, probe } = projectRepo();
+    writeIn(
+      dir,
+      "bin/pnpm",
+      `#!/usr/bin/env bash\necho "$*" > "${dir}/pnpm.log"\nprintf '%s' '${out}'\necho broken >&2\nexit ${code}\n`,
+    );
+    chmodSync(join(dir, "bin/pnpm"), 0o755);
+    const run = probe(".", {
+      PROBE_LIST: "1",
+      PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
+    });
+    return { ...run, asked: execFileSync("cat", [join(dir, "pnpm.log")], { encoding: "utf8" }) };
+  };
+
+  test("lists the level's tests, and an empty list is not a failure", () => {
+    const some = listed("a.test.ts > one", 0);
+    expect(some.out).toBe("listed: a.test.ts > one\n");
+    expect(some.err).toBe("");
+    expect(some.asked).toBe("exec vitest list --project e2e --tagsFilter tag\n");
+    expect(listed("", 0).out).toBe("listed: \n");
+  });
+
+  test("a listing Vitest could not make fails and says why, whatever it printed", () => {
+    for (const out of ["", "a.test.ts > one"]) {
+      const run = listed(out, 1);
+      expect(run.out).toBe("failed: \n");
+      expect(run.err).toBe("broken\n");
+    }
   });
 });
 

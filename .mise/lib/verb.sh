@@ -40,10 +40,18 @@ listing() {
 		$1 ~ /^\/\/:repo:[^:]+$/ { print "repo", "repo", $1, substr($1, 9) }'
 }
 
+# A listing that fails stops the verb here: with no task to run it would otherwise pass, having
+# checked nothing.
+listed=$(listing) || {
+	echo "error: mise could not list the tasks, so $verb ran nothing" >&2
+	exit 1
+}
+
 tasks=()
 known=" "
 ran=" "
 while read -r block group task task_verb; do
+	if [ -z "$block" ]; then continue; fi
 	known="$known$block $group "
 	if [ "$task_verb" != "$verb" ]; then continue; fi
 	if [ -z "${blocks[*]:-}" ]; then
@@ -58,7 +66,7 @@ while read -r block group task task_verb; do
 			break
 		fi
 	done
-done < <(listing)
+done <<<"$listed"
 
 # A --block no project is named fails, rather than running nothing and passing.
 for name in ${blocks[@]+"${blocks[@]}"}; do
@@ -85,24 +93,42 @@ for name in ${blocks[@]+"${blocks[@]}"}; do
 	esac
 done
 
+# A verb with no task at all fails as well: every verb has the repo's or a project's task, so
+# none means the listing came back without them.
+if [ -z "${tasks[*]:-}" ]; then
+	echo "error: no project has a $verb task, so $verb ran nothing" >&2
+	exit 1
+fi
+
 # usage_sarif_dir=out → --sarif-dir <full path of out>, since each project runs in its own
-# folder and the reports belong where the verb was typed; usage_check=true → --check.
+# folder and the reports belong where the verb was typed; usage_check=true → --check. The
+# variables are read by name, so a value that holds a line starting usage_ is never taken for a
+# flag, and a flag that takes a value keeps it whatever it says (--target true).
 args=()
-while IFS='=' read -r name value; do
+for name in ${!usage_@}; do
+	value=${!name}
+	flag=--$(printf '%s' "${name#usage_}" | tr _ -)
 	case "$name" in
 		usage_block | usage_paths) ;;
+		usage_sarif_dir)
+			case "$value" in
+				"") ;;
+				/*) args+=("$flag" "$value") ;;
+				*) args+=("$flag" "$PWD/$value") ;;
+			esac
+			;;
+		usage_target)
+			if [ -n "$value" ]; then args+=("$flag" "$value"); fi
+			;;
 		*)
-			flag=--$(printf '%s' "${name#usage_}" | tr _ -)
-			case "$flag=$value" in
-				--sarif-dir=/*) args+=("$flag" "$value") ;;
-				--sarif-dir=?*) args+=("$flag" "$PWD/$value") ;;
-				*=true) args+=("$flag") ;;
-				*=false | *=) ;;
+			case "$value" in
+				true) args+=("$flag") ;;
+				false | "") ;;
 				*) args+=("$flag" "$value") ;;
 			esac
 			;;
 	esac
-done < <(env | grep '^usage_' | sort)
+done
 
 # Each project runs in its own folder, so a path typed here goes on in full.
 paths=()

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // @vitest-environment node
-// The root verb runner under macOS's Bash 3.2: with no block to run it does nothing and passes,
-// and it runs each project's task, or the named ones', with the verb's flags.
+// The root verb runner under macOS's Bash 3.2: it runs each project's task, or the named ones',
+// with the verb's flags, and fails when it has no task to run or cannot list them.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -15,14 +15,50 @@ const TASK = ".mise/lib/verb.sh";
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 
 describe("verb.sh", { tags: ["sanity"] }, () => {
-  test("with no block to run, does nothing and passes", () => {
+  test("with no task to run, fails rather than passing having run nothing", () => {
     const run = runTask(
       TASK,
       { mise: { out: "" } },
       { env: { usage_check: "true" }, args: ["task"], shell: BASH },
     );
-    expect(run.stderr).toBe("");
-    expect(run.code).toBe(0);
+    expect(run.stderr).toBe("error: no project has a task task, so task ran nothing\n");
+    expect(run.code).toBe(1);
+    expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
+  });
+
+  test("fails when mise cannot list the tasks, whatever it printed", () => {
+    for (const out of ["", "//:repo:task  The repo's"]) {
+      const run = runTask(
+        TASK,
+        { mise: { out, codeFor: { tasks: 1 } } },
+        { args: ["task"], shell: BASH },
+      );
+      expect(run.stderr).toBe("error: mise could not list the tasks, so task ran nothing\n");
+      expect(run.code).toBe(1);
+      expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
+    }
+  });
+
+  test("a flag that takes a value keeps it, even the words true and false", () => {
+    for (const target of ["true", "false", "dev"]) {
+      const run = runTask(
+        TASK,
+        { mise: { out: "//:repo:task  The repo's" } },
+        { env: { usage_target: target, usage_all: "false" }, args: ["task"], shell: BASH },
+      );
+      expect(readIn(run.dir, "mise.log").split("\n")[1]).toBe(
+        `run --quiet //:repo:task --target ${target}`,
+      );
+    }
+  });
+
+  test("a value that holds a line starting usage_ is never read as a flag", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: "//:repo:task  The repo's" } },
+      { env: { NOTES: "first\nusage_all=true", usage_check: "true" }, args: ["task"], shell: BASH },
+    );
+    expect(readIn(run.dir, "mise.log").split("\n")[1]).toBe("run --quiet //:repo:task --check");
   });
 
   /** mise's task list: the root's own verb, the repo's, two packages', the site's, another verb. */
@@ -210,9 +246,19 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
   test("fails when a project's task fails, after running the rest", () => {
     const run = runTask(
       TASK,
-      { mise: { out: "//:repo:task  The repo's", code: 1 } },
+      {
+        mise: {
+          out: "//:repo:task  The repo's\n//apps/web:task  The site's",
+          codeFor: { run: 1 },
+        },
+      },
       { args: ["task"], shell: BASH },
     );
     expect(run.code).toBe(1);
+    expect(readIn(run.dir, "mise.log").split("\n").slice(1)).toEqual([
+      "run --quiet //:repo:task",
+      "run --quiet //apps/web:task",
+      "",
+    ]);
   });
 });

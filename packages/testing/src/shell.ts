@@ -15,6 +15,8 @@ import { REPO, tempDir, writeIn } from "./fs";
 export interface Fake {
   readonly out?: string;
   readonly code?: number;
+  /** Its exit code when its first argument is one of these, in place of `code`. */
+  readonly codeFor?: Readonly<Record<string, number>>;
   readonly write?: readonly [string, string];
   readonly kill?: "TERM" | "KILL";
 }
@@ -47,6 +49,9 @@ const writeFake = (dir: string, name: string, fake: Fake): void => {
       ...(fake.write ? [`cat ${quoted(bin(`${name}.write`))} > ${quoted(fake.write[0])}`] : []),
       ...(fake.out === undefined ? [] : [`cat ${quoted(bin(`${name}.out`))}`]),
       ...(fake.kill ? [`kill -${fake.kill} "$PPID"`] : []),
+      ...Object.entries(fake.codeFor ?? {}).map(
+        ([first, code]) => `if [ "\${1:-}" = ${quoted(first)} ]; then exit ${code}; fi`,
+      ),
       `exit ${fake.code ?? 0}`,
     ].join("\n"),
   );
