@@ -403,6 +403,10 @@ const drawIn = (at: "choose" | "fill" | "check", ...args: Parameters<typeof draw
   return draw(...args);
 };
 
+/** When a picture was taken, as its line in Choose's list says it. */
+const whenOf = (name: string): string =>
+  [...rowOf(name).querySelectorAll(".pw-row-top > small")].at(-1)?.textContent ?? "";
+
 /** The words of the choice a filter's menu shows as picked. */
 const picked = (label: string): string => {
   const menu = screen.getByLabelText(label) as HTMLSelectElement;
@@ -1663,6 +1667,18 @@ describe("several selected", { tags: ["smoke"] }, () => {
     select("c.jpg", "range");
     const bulk = screen.getByRole("region", { name: "3 selected" });
     fireEvent.click(within(bulk).getByRole("button", { name: "Words" }));
+    // Words that are there already are replaced: how many is said before Apply.
+    const worded = ["a.jpg", "b.jpg", "c.jpg"].filter(
+      (name) => (screen.getByLabelText(`Words for ${name}`) as HTMLInputElement).value,
+    ).length;
+    expect(worded).toBeGreaterThan(0);
+    expect(
+      within(bulk).getByText(
+        worded === 1
+          ? "1 of them has words already: these take their place."
+          : `${worded} of them have words already: these take their place.`,
+      ),
+    ).toBeTruthy();
     fireEvent.change(within(bulk).getByLabelText("Words for 3 pictures"), {
       target: { value: "Ice " },
     });
@@ -2761,7 +2777,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
 /** The album's pictures with stars, tags and a second folder. */
 const rated = () => {
   const more: Record<string, Record<string, unknown>> = {
-    "/f/a.jpg": { rating: 5, what: ["Penguins"] },
+    "/f/a.jpg": { rating: 5, what: ["Penguins"], taken: "2024-12-24 10:18:00" },
     "/f/b.jpg": { scene: ["Ice"] },
     "/f/d.jpg": { rating: 2 },
   };
@@ -2781,8 +2797,14 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     rated();
     drawIn("choose");
     await grid();
+    // The list by day says a clock alone, under its day's head; by rating, with no day's head,
+    // each line says its date.
+    fireEvent.click(within(views()).getByRole("radio", { name: "List" }));
+    expect(whenOf("a.jpg")).toMatch(/^\d\d:\d\d$/);
     fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "rating" } });
     expect(shown()[0]).toBe("a.jpg");
+    expect(whenOf("a.jpg")).toMatch(/^[A-Z][a-z]{2} \d+, \d\d:\d\d/);
+    fireEvent.click(within(views()).getByRole("radio", { name: "Grid" }));
     fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Stars"), { target: { value: "4" } });
     expect(shown()).toEqual(["a.jpg"]);

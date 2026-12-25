@@ -994,6 +994,11 @@ textarea.pw-words {
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 50%));
 }
 
+.pw-bulk-warn {
+  flex-basis: 100%;
+  color: var(--k-muted);
+}
+
 .pw-tile-cover .ic,
 .pw-line-cover .ic {
   fill: currentColor;

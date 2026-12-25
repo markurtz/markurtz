@@ -103,6 +103,8 @@ export const WORKSPACE_WORDS = {
   clearSelection: "Clear selection",
   apply: "Apply",
   wordsFor: (count: number): string => `Words for ${n(count, "picture")}`,
+  wordsOver: (count: number): string =>
+    `${count === 1 ? "1 of them has" : `${count} of them have`} words already: these take their place.`,
   tagFor: (count: number): string => `Tag ${n(count, "picture")}`,
 
   picture: "Picture",

@@ -310,6 +310,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
 - the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a few words that stay inside its own tile or row ("Needs a place +1", "Needs an export +2"), with every reason on the hover and on the picture's own screen; a best guess reads "Guess"
+- Words for several pictures says how many of them have words already before it replaces them, and Choose's list sorted by rating says each picture's date beside its time
 - in the picture views, a narrow row's thumbnail closes the picture it opened, the cover wears its star in Choose's list as in its grid, Check uses its whole width when nothing is blocked, a search finds a tag by any level of its path, two attached folders with one name are told apart in the folder filter, and a picture with no gear has no empty Gear heading
 - a tick made while other windows keep changing the same album's ticks is tried again as an edit is, a small editor stays above the panel's foot and closes when Tab leaves it, and the select-all mark shows its part-ticked state in forced colors
 - the tag picker looks in the root typed in front (`who: Ana` from the What column finds Ana), never offers a tag already on the picture as new whatever its case, and starts at the top row when the root is switched

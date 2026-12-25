@@ -78,6 +78,7 @@ import {
   passes,
   type PictureState,
   stateOf,
+  wordsOf,
 } from "./pictures/shape.ts";
 import {
   type ChooseBar,
@@ -660,7 +661,9 @@ export const PictureWorkspace = ({
     one: (id) => oneOf(id, "inline"),
     wantsAlt,
     ticks: true,
-    dated: stage === "fill" && bar.group !== "day",
+    // A day's group says the date; without one (Fill in grouped another way, Choose by rating)
+    // each line says its own.
+    dated: stage === "fill" ? bar.group !== "day" : chooseBar.sort === "rating",
     drawer: false,
   };
   const drawer =
@@ -758,6 +761,7 @@ export const PictureWorkspace = ({
         tool={tool}
         onTool={setTool}
         onEdit={onEdit(ids)}
+        worded={selectedPictures.filter((p) => wordsOf(p)).length}
         onTick={(on) => onTick(ids, on)}
         onClear={() => {
           setSelected(new Set());
