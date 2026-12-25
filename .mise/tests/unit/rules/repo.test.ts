@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Rules over the repo's tracked files: no agent instruction files, nothing
+// Rules over the repo's files, tracked or new: no agent instruction files, nothing
 // that invites outside contributions, no citation of the build plans, no React package, and the
 // Sunday link check covers the site's own address.
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { trackedFiles } from "../../helpers/tracked";
 
-const TRACKED = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
+const TRACKED = trackedFiles();
 
 describe("the repo's files", { tags: ["smoke"] }, () => {
   test("no agent instruction file is tracked", () => {

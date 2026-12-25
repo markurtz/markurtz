@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The generators run as real commands in a temp copy of the repo: the token and README
-// generators' --check pass on the repo and fail once their output is edited by hand.
+// The generators run as real commands in one temp copy of the repo: each one's --check passes on
+// the repo and fails once its output is edited by hand. Each row puts its file back.
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
 import { repoCopy } from "@markurtz/testing/fs";
 
 /** Runs a copy's own script with node inside that copy. */
@@ -35,12 +36,18 @@ describe("the generators", { tags: ["sanity"] }, () => {
     [".mise/tasks/repo/lib/devcontainer.ts", ".devcontainer/devcontainer.json", dropExtension],
   ] as const;
 
+  let repo = "";
+  beforeAll(() => {
+    repo = repoCopy(undefined, realpathSync(mkdtempSync(join(tmpdir(), "markurtz-test-"))));
+  });
+  afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
   test.each(GENERATORS)(
     "%s --check passes on the repo, and fails once %s is edited by hand",
     (script, file, edit) => {
-      const repo = repoCopy();
       expect(helper(repo, script, ["--check"])).toBe(0);
       const text = readFileSync(join(repo, file), "utf8");
+      onTestFinished(() => writeFileSync(join(repo, file), text));
       writeFileSync(join(repo, file), edit(text));
       expect(readFileSync(join(repo, file), "utf8")).not.toBe(text);
       expect(helper(repo, script, ["--check"])).not.toBe(0);

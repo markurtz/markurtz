@@ -22,6 +22,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a patch release's changelog section is carried back to `main` once, in version order, and the changelog check allows a patch on an older line to be dated after a newer release
 - a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and a re-run of a pull request's checks is not cancelled by a new push's run
 - the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
+- the repo's rule tests read every project's files: the test layout, the import rule and the client script check matched no file under `apps/`, `packages/` or `tools/`, and a tracked file deleted but not yet staged no longer crashes them
+- the dry-run rule sees a workflow step that writes through a function of `.github/scripts/`, and `deploy.mjs note`
 
 ## [0.5.0] - 2026-12-25
 
