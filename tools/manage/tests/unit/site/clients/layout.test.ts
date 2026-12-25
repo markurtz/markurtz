@@ -214,6 +214,15 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     expect(keptName(file)).toBe(join(folder, "gallery.old-2.yaml"));
   });
 
+  test("a kept copy's name goes before the file's own extension, whatever its folders are named", () => {
+    const dotted = join(scratch(), "2026.06 Lee");
+    mkdirSync(dotted);
+    expect(keptName(join(dotted, "drafts"))).toBe(join(dotted, "drafts.old"));
+    writeFileSync(join(dotted, "drafts.old"), "");
+    expect(keptName(join(dotted, "drafts"))).toBe(join(dotted, "drafts.old-2"));
+    expect(keptName(join(dotted, "gallery.yaml"))).toBe(join(dotted, "gallery.old.yaml"));
+  });
+
   test("a page of nothing but a comment keeps the comment", async () => {
     writeFileSync(file, "sections: [] # none yet\n");
     convertLayout(local, LEE, readLayout(local, LEE).stamp);

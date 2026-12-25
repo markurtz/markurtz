@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
   Document,
   isMap,
@@ -132,23 +132,25 @@ export const needsOf = (layout: PageLayout): Need[] =>
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A file's nth kept copy: `.old` goes before its own extension, whatever its folders are named. */
+const oldName = (file: string, n: number): string => {
+  const ext = extname(file);
+  return `${file.slice(0, file.length - ext.length)}.old${n === 1 ? "" : `-${n}`}${ext}`;
+};
+
 /** Where a file's copy as it was goes: beside it, `.old` before its extension, never over one. */
 export const keptName = (file: string): string => {
-  const dot = file.lastIndexOf(".");
-  const stem = file.slice(0, dot);
-  const ext = file.slice(dot);
   for (let n = 1; ; n += 1) {
-    const name = `${stem}.old${n === 1 ? "" : `-${n}`}${ext}`;
+    const name = oldName(file, n);
     if (!existsSync(name)) return name;
   }
 };
 
 /** The copies Convert kept beside a file, first first. */
 const keptOf = (file: string): string[] => {
-  const dot = file.lastIndexOf(".");
   const found: string[] = [];
   for (let n = 1; ; n += 1) {
-    const name = `${file.slice(0, dot)}.old${n === 1 ? "" : `-${n}`}${file.slice(dot)}`;
+    const name = oldName(file, n);
     if (!existsSync(name)) return found;
     found.push(name);
   }

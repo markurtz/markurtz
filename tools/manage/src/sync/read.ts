@@ -30,7 +30,7 @@ import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
 import { checkStop, partOf, type Job } from "../shared/job.ts";
 import { bytesOf, fileHash, isJunk, typeOf } from "./make/file.ts";
-import { profileName, spaceOf } from "./make/color.ts";
+import { spaceOfProfile } from "./make/color.ts";
 import { probe as probeFilm, type Probe } from "./make/video.ts";
 import type { Upload } from "./record.ts";
 
@@ -56,7 +56,7 @@ export interface Folder {
 /** A number exiftool gave, or nothing. */
 const num = (row: Row | undefined, tag: string): number | undefined => {
   const v = Number(row?.[tag]);
-  return v > 0 ? v : undefined;
+  return Number.isFinite(v) && v > 0 ? v : undefined;
 };
 
 /** How sync reads a folder: the run's exiftool, its gazetteer, and how it asks ffprobe. */
@@ -86,7 +86,7 @@ const headerOf = async (file: string): Promise<Header> => {
     const m = await sharp(file).metadata();
     return {
       hdr: /^\.jpe?g$/i.test(extname(file)) && m.gainMap !== undefined,
-      wide: spaceOf(m.icc ? profileName(m.icc) : undefined) === "wide",
+      wide: spaceOfProfile(m.icc) === "wide",
     };
   } catch {
     return { hdr: false, wide: false };
@@ -160,6 +160,13 @@ export const readFolder = async (
       kept.push(`${leaderOf(u).info.file}: a RAW file never goes up; export it from Lightroom`);
     else if (isTiff(leaderOf(u).info.file))
       kept.push(`${leaderOf(u).info.file}: a print file ${TIFF_NEEDS_EXPORT}, so it stays`);
+  // A second export of one name (a.png beside a.jpg) is one picture with the first: it stays.
+  for (const u of leaders)
+    for (const m of u.members.slice(1))
+      if (m.info.kind === "image" && !isTiff(m.info.file))
+        kept.push(
+          `${m.info.file}: it is one picture with ${basename(leaderOf(u).info.file)}, which goes up, so it stays`,
+        );
   const leaderFiles = leaders.map((u) => leaderOf(u).info.file);
   const got = await askAll<Row>(
     tool,
