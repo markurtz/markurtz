@@ -72,12 +72,12 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
     expect(widthsFor(300)).toEqual([300]);
   });
 
-  test("HEIC goes through macOS's sips, and only there", () => {
+  test("HEIC goes through macOS's sips, and only there", async () => {
     expect(needsSips("/x/a.HEIC")).toBe(true);
     expect(needsSips("/x/a.heif")).toBe(true);
     expect(needsSips("/x/a.jpg")).toBe(false);
-    expect(readable("/x/a.jpg", "/tmp", "linux")).toBe("/x/a.jpg");
-    expect(() => readable("/x/a.heic", "/tmp", "linux")).toThrow(/needs macOS's sips/);
+    expect(await readable("/x/a.jpg", "/tmp", "linux")).toBe("/x/a.jpg");
+    await expect(readable("/x/a.heic", "/tmp", "linux")).rejects.toThrow(/needs macOS's sips/);
   });
 
   test("the published facts, and nothing else", () => {
@@ -175,7 +175,7 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
       },
     }).toFile(noisy);
     await expect(makePreview(noisy, [100])).rejects.toThrow(/more than 600 bytes/);
-    expect(readable(noisy, d)).toBe(noisy);
+    expect(await readable(noisy, d)).toBe(noisy);
   });
 
   test("carry the camera, time, town and words, and no GPS, serial or owner", async () => {

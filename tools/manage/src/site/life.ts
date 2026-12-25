@@ -58,6 +58,7 @@ import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
 import { albumFacts, type FolderFacts, slugOf } from "../catalog/new.ts";
 import { InputError } from "../shared/job.ts";
+import { localDay } from "../shared/words.ts";
 import { formatYaml } from "../shared/yaml.ts";
 import { confirmMark, markGuess, wordsOfKey } from "./fill.ts";
 import {
@@ -741,7 +742,7 @@ const plainly = (message: string): string =>
 const today = (kind: Kind, site: Site, now: Date): string | undefined => {
   const date = kind.facts(labelsFrom(site))["date"];
   if (!date) return undefined;
-  const day = now.toISOString().slice(0, 10);
+  const day = localDay(now);
   return [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
 };
 
@@ -756,7 +757,7 @@ const entryKind = (name: string): Kind => {
 const startOf = (kind: Kind, site: Site, now: Date): Record<string, unknown> => {
   const own = kind.facts(labelsFrom(site));
   // Each kind gets today as it dates entries: a day where its rule takes one.
-  const date = today(kind, site, now) ?? Number(now.getUTCFullYear());
+  const date = today(kind, site, now) ?? Number(now.getFullYear());
   const needs = problemsOf(kind, site, { title: "-" });
   return {
     ...(("date" in own || "date" in needs) && { date }),

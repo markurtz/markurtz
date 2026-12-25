@@ -14,6 +14,7 @@
  */
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { localDay } from "../../../shared/words.ts";
 import { LONG_TITLE, LongTitle } from "../Details.tsx";
 import { albumOf, changeLocal, media } from "../pictures/model.ts";
 import type { ToolProps } from "../registry.ts";
@@ -112,7 +113,7 @@ const Fact = ({
 /** The date New starts with: the kind's own for today, or today's day for a kind that takes any. */
 const dateStart = (form: NewForm): string => {
   const start = form.starts["date"];
-  return typeof start === "string" ? start : new Date().toISOString().slice(0, 10);
+  return typeof start === "string" ? start : localDay();
 };
 
 /** Adds a folder to an album's pictures, as its Pictures' Add folder does. */

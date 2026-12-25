@@ -188,6 +188,17 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     expect((screen.getByLabelText(LIFE.newDate) as HTMLInputElement).value).toMatch(
       /^\d{4}-\d{2}-\d{2}$/,
     );
+    // Today is this machine's day: an evening in Chicago, though UTC is on the next day.
+    cleanup();
+    vi.stubEnv("TZ", "America/Chicago");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T01:30:00Z") });
+    try {
+      await open();
+      expect((screen.getByLabelText(LIFE.newDate) as HTMLInputElement).value).toBe("2026-12-23");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   test("each problem shows at its field; others, and a failed call, at the form's foot", async () => {

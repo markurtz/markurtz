@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
+import { localDay } from "../shared/words.ts";
 import type { Storage } from "../storage.ts";
 import {
   changesOf,
@@ -363,10 +364,6 @@ export const planPublish = async (
   } satisfies PublishPlan;
 };
 
-/** A day as the branch names it: `2026-12-23`, in this machine's time. */
-const dayOf = (at: Date): string =>
-  `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-
 /** How long a pull request's title may grow before its names are cut. */
 const TITLE_MAX = 72;
 
@@ -456,7 +453,7 @@ const prFrom = async (
  * opened: it gets one now), and its open pull request.
  */
 const branchFor = async (ctx: PublishContext) => {
-  const day = dayOf((ctx.now ?? (() => new Date()))());
+  const day = localDay((ctx.now ?? (() => new Date()))());
   for (let n = 1; ; n++) {
     const branch = `${BRANCH_PREFIX}${day}${n === 1 ? "" : `-${n}`}`;
     // oxlint-disable-next-line no-await-in-loop -- the day's branches, in turn, until a free one
