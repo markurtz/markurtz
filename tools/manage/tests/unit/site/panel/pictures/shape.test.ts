@@ -283,6 +283,11 @@ describe("the views' order", { tags: ["smoke"] }, () => {
     expect(
       groupsOf(items, "section", "time", sectionOf, ["Sea", "Land"]).map((g) => g.title),
     ).toEqual(["Sea", "Land"]);
+    // A section the page's order doesn't name goes after those it does, not ahead of the first.
+    expect(groupsOf(items, "section", "time", sectionOf, ["Land"]).map((g) => g.title)).toEqual([
+      "Land",
+      "Sea",
+    ]);
   });
 
   test("filtered by what Fill in shows, or a search over names, words, places and tags", () => {

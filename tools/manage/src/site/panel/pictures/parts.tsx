@@ -139,14 +139,17 @@ export const Thumb = ({
 }) => {
   const src = thumbOf(picture);
   const preview = picture.cloud?.preview;
-  const [failed, setFailed] = useState(false);
+  // The address that failed, not just that one did: a new one (a drive back, a file in place of
+  // the site's copy) is tried.
+  const [failedSrc, setFailed] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   return (
     <span
       className={className}
       style={preview ? { backgroundImage: `url("${preview}")` } : undefined}
     >
       {src && !failed ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
       ) : null}
     </span>
   );
@@ -173,7 +176,10 @@ export const Thumbnail = ({
   const name = nameOf(picture);
   const src = thumbOf(picture);
   const preview = picture.cloud?.preview;
-  const [failed, setFailed] = useState(false);
+  // The address that failed, not just that one did: a new one (a drive back, a file in place of
+  // the site's copy) is tried.
+  const [failedSrc, setFailed] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   return (
     <span className={`pw-thumb ${className}`} data-selected={selected || undefined}>
       <button
@@ -186,7 +192,7 @@ export const Thumbnail = ({
         onClick={onOpen}
       >
         {src && !failed ? (
-          <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+          <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
         ) : null}
       </button>
       {onPick ? (

@@ -3,7 +3,11 @@
 
 import { describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { cloudChanges, tickPictures } from "../../../../../src/site/panel/pictures/model.ts";
+import {
+  cloudChanges,
+  joined,
+  tickPictures,
+} from "../../../../../src/site/panel/pictures/model.ts";
 import {
   camerasOf,
   gearOf,
@@ -120,5 +124,20 @@ describe("a tick as the list is told it", { tags: ["smoke"] }, () => {
         ],
       },
     ]);
+  });
+});
+
+describe("this tab's edits joined to another's", { tags: ["sanity"] }, () => {
+  test("what it took away goes, what it added comes in, the rest stays", () => {
+    expect(joined(["a", "b"], ["b", "c"], ["a", "b", "z"])).toEqual(["b", "z", "c"]);
+    // What the machine already has of this tab's isn't added twice.
+    expect(joined(["a"], ["a", "b"], ["a", "b"])).toEqual(["a", "b"]);
+  });
+
+  test("an edit made, changed and made again stays last, beside another tab's", () => {
+    // Words set to A, then B, then A again, while another tab adds C.
+    expect(joined(["A"], ["A", "B", "A"], ["A", "C"])).toEqual(["A", "C", "B", "A"]);
+    // One of two the same taken away takes one away.
+    expect(joined(["A", "A"], ["A"], ["A", "A", "C"])).toEqual(["A", "C"]);
   });
 });

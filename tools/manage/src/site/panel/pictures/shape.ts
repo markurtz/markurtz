@@ -455,23 +455,28 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
     return sectionOf?.(p) ?? "";
   };
   const byKey = new Map<string, T[]>();
+  // Each group's first time is found as its pictures are sorted in, once, not at every compare.
+  const first = new Map<string, string>();
   for (const x of items) {
     const k = keyOf(x.picture);
-    byKey.set(k, [...(byKey.get(k) ?? []), x]);
+    const into = byKey.get(k);
+    if (into) into.push(x);
+    else byKey.set(k, [x]);
+    const t = x.picture.facts.taken ?? "\uffff";
+    if (t < (first.get(k) ?? "\uffff\uffff")) first.set(k, t);
   }
-  const firstTime = (xs: readonly T[]): string =>
-    xs.reduce((m, x) => {
-      const t = x.picture.facts.taken ?? "\uffff";
-      return t < m ? t : m;
-    }, "\uffff");
+  // A section the page's order doesn't name goes after those it does.
+  const place = (k: string): number => {
+    const at = (sectionOrder as readonly string[]).indexOf(k);
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
   const keys = [...byKey.keys()].toSorted((a, b) => {
     if (!a) return 1;
     if (!b) return -1;
-    if (group === "section" && sectionOrder)
-      return sectionOrder.indexOf(a) - sectionOrder.indexOf(b);
+    if (group === "section" && sectionOrder) return place(a) - place(b) || a.localeCompare(b);
     if (group === "day") return a < b ? -1 : 1;
-    const ta = firstTime(byKey.get(a) ?? []);
-    const tb = firstTime(byKey.get(b) ?? []);
+    const ta = first.get(a) as string;
+    const tb = first.get(b) as string;
     return ta < tb ? -1 : ta > tb ? 1 : a.localeCompare(b);
   });
   // A list that spans years says each day's year: 1970 beside 2024 reads as what it is.

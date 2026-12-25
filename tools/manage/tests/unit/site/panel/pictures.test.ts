@@ -1678,6 +1678,23 @@ describe("a bulk tool", { tags: ["regression"] }, () => {
 });
 
 describe("a client gallery", { tags: ["smoke"] }, () => {
+  test("another gallery's photos never stand in while this one's are read", async () => {
+    const view = gallery();
+    await grid();
+    view.rerender(
+      createElement(PictureGrid, {
+        album: "studio/clients/kim",
+        stamp: "s",
+        covers: [],
+        send: true,
+      }),
+    );
+    // At once, before the read answers: the reading line, not the last gallery's photos.
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+    expect(screen.getByText("Reading the pictures…")).toBeTruthy();
+    await grid();
+  });
+
   test("asks for no words; its Publish is Send, straight to the client", async () => {
     gallery();
     await grid();
