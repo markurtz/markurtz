@@ -86,6 +86,20 @@ const fixed = (n: number): Buffer => {
 /** Bytes padded to ICC's four-byte steps. */
 const pad = (buf: Buffer): Buffer => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4)]);
 
+/** A big-endian 32-bit number. */
+const u32 = (n: number): Buffer => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n);
+  return b;
+};
+
+/** A 16-bit number, big end first. */
+const u16 = (n: number): Buffer => {
+  const b = Buffer.alloc(2);
+  b.writeUInt16BE(n);
+  return b;
+};
+
 /** An ICC tag's XYZ value. */
 const xyz = (x: number, y: number, z: number): Buffer =>
   Buffer.concat([Buffer.from("XYZ \0\0\0\0", "latin1"), fixed(x), fixed(y), fixed(z)]);
@@ -103,13 +117,15 @@ export const iccProfile = (
   const text = Buffer.from(`${name}\0`, "latin1");
   const desc = Buffer.concat([
     Buffer.from("desc\0\0\0\0", "latin1"),
-    Buffer.from([0, 0, 0, text.length]),
+    u32(text.length),
     text,
     Buffer.alloc(4 + 4 + 2 + 1 + 67),
   ]);
   const curve = Buffer.concat([
     Buffer.from("curv\0\0\0\0", "latin1"),
-    Buffer.from([0, 0, 0, 1, Math.floor(gamma), Math.round((gamma % 1) * 256)]),
+    u32(1),
+    // The gamma as a whole number of 256ths, so one just under a whole number never wraps.
+    u16(Math.round(gamma * 256)),
     Buffer.alloc(2),
   ]);
   const [r, g, b] = primaries.map(([x, y, z]) => xyz(x as number, y as number, z as number));
@@ -227,13 +243,6 @@ const box = (type: string, body: Buffer): Buffer => {
   return Buffer.concat([head, body]);
 };
 
-/** A big-endian 32-bit number. */
-const u32 = (n: number): Buffer => {
-  const b = Buffer.alloc(4);
-  b.writeUInt32BE(n);
-  return b;
-};
-
 /** A minimal Canon RAW: exiftool reads and writes it like the real thing. */
 export const raw = (dir: string, name: string, tags: Tags = {}): string => {
   const mvhd = Buffer.concat([
@@ -306,7 +315,9 @@ export const fakePdftoppm = async (): Promise<string> => {
     .toFile(png);
   const script = join(dir, "pdftoppm");
   // Its last word is where the PNG goes, without the .png.
-  writeFileSync(script, `#!/bin/sh\nfor last; do :; done\ncp '${png}' "$last.png"\n`);
+  // A quote in the scratch folder's path is closed, escaped and opened again.
+  const quoted = `'${png.replaceAll("'", String.raw`'\''`)}'`;
+  writeFileSync(script, `#!/bin/sh\nfor last; do :; done\ncp ${quoted} "$last.png"\n`);
   chmodSync(script, 0o755);
   return script;
 };

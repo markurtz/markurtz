@@ -10,7 +10,7 @@
 #USAGE flag "--regression" help="All but on_nightly and on_weekly tests; act runs every ci.yml stage too; internal links"
 #USAGE flag "--nightly" help="All but on_weekly tests; act as at --regression; internal links"
 #USAGE flag "--weekly" help="Every test; act as at --regression; external links too (needs the network)"
-#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD; act only when .github/ or .config/act/ differ; only changed Markdown files"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD; act only when .github/, .config/act/ or act's own helpers (.mise/tasks/repo/lib/act.ts, egress-proxy.ts, time-limit.ts) differ; only changed Markdown files"
 #USAGE flag "--cov" help="Coverage of .github/scripts/ and the mise helpers over every unit test, failing below .config/coverage.toml's thresholds"
 #
 # --unit runs the Vitest `github` project (.github/tests/unit/): the contract rules
@@ -45,7 +45,7 @@ if is "$INT"; then
 fi
 
 if is "$INT" && ! is "${usage_smoke:-false}" && [ "${CI:-}" != "true" ]; then
-	select_files '^(\.github/|\.config/act/|\.mise/tasks/repo/lib/(act|egress-proxy)\.ts$)'
+	select_files '^(\.github/|\.config/act/|\.mise/tasks/repo/lib/(act|egress-proxy|time-limit)\.ts$)'
 	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
 		act=()
 		if is "${usage_regression:-false}" || is "${usage_nightly:-false}" || is "${usage_weekly:-false}"; then act+=(--full); fi
@@ -56,7 +56,7 @@ fi
 if is "$INT" && ! is "${usage_smoke:-false}"; then
 	lychee=(lychee --config .config/lychee.toml --no-progress)
 	if is "${usage_weekly:-false}"; then lychee+=(--cache); else lychee+=(--offline); fi
-	select_files '\.mdx?$'
+	select_files '\.md$'
 	if [ -n "${FILES[*]:-}" ]; then step links "${lychee[@]}" "${FILES[@]}"; fi
 fi
 exit "$STATUS"

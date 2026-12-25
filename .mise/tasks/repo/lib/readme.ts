@@ -20,6 +20,7 @@ import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
 import { repoName } from "../../../../apps/web/src/lib/entries.ts";
 import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
+import { escaped, read } from "./readmes.ts";
 
 /** The site's content, which the README's blocks and the content guide are written from. */
 const CONTENT = "apps/web/src/content";
@@ -27,17 +28,8 @@ const CONTENT = "apps/web/src/content";
 /** The README, relative to the repo. */
 export const README = "README.md";
 
-/** A file's text, or nothing when it doesn't exist yet. */
-export const readOr = (file: string): string => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return "";
-  }
-};
-
 /** Markdown with the held marks and bold markers removed, and pipes escaped. */
-export const md = (text: string): string => unmark(text).replace(/\*\*/g, "").replace(/\|/g, "\\|");
+export const md = (text: string): string => escaped(unmark(text).replace(/\*\*/g, ""));
 
 /** Names joined as a sentence lists them: "a", "a and b", "a, b and c". */
 export const and = (names: readonly string[]): string =>
@@ -89,7 +81,7 @@ export const main = (check: boolean, root = "."): number => {
   const current = readFileSync(join(root, README), "utf8");
   const outputs: [string, string, string][] = [
     [README, current, fill(current, blocks(content))],
-    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readSiteFile(join(root, CONTENT)), root)],
+    [GUIDE, read(join(root, GUIDE)), repoGuide(readSiteFile(join(root, CONTENT)), root)],
   ];
   let status = 0;
   for (const [file, before, next] of outputs) {

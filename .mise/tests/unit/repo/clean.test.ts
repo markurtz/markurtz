@@ -10,7 +10,15 @@ import { describe, expect, test } from "vitest";
 import { readIn } from "@markurtz/testing/fs";
 import { runTask } from "@markurtz/testing/shell";
 
-const FILES = { ".lycheecache": "x", ".rumdl_cache/a": "x", "keep.md": "x" };
+const FILES = {
+  ".lycheecache": "x",
+  ".rumdl_cache/a": "x",
+  "coverage/repo/index.html": "x",
+  "coverage/web/index.html": "x",
+  ".cache/act/plan.log": "x",
+  ".cache/act-caches/a": "x",
+  "keep.md": "x",
+};
 
 describe("repo:clean", { tags: ["sanity"] }, () => {
   test("removes the tool caches and keeps every other file", () => {
@@ -18,6 +26,12 @@ describe("repo:clean", { tags: ["sanity"] }, () => {
     expect(run.code).toBe(0);
     expect(existsSync(join(run.dir, ".lycheecache"))).toBe(false);
     expect(existsSync(join(run.dir, ".rumdl_cache"))).toBe(false);
+    // The repo tests' own coverage and act's logs go; another project's report and the
+    // caches act saved, which cost a download to get back, stay.
+    expect(existsSync(join(run.dir, "coverage/repo"))).toBe(false);
+    expect(existsSync(join(run.dir, ".cache/act"))).toBe(false);
+    expect(existsSync(join(run.dir, "coverage/web/index.html"))).toBe(true);
+    expect(existsSync(join(run.dir, ".cache/act-caches/a"))).toBe(true);
     expect(existsSync(join(run.dir, "keep.md"))).toBe(true);
     expect(existsSync(join(run.dir, "mise.log"))).toBe(false);
   });
@@ -30,6 +44,7 @@ describe("repo:clean", { tags: ["sanity"] }, () => {
     );
     expect(run.code).toBe(0);
     expect(readIn(run.dir, "mise.log")).toBe("run --quiet //:node:clean\n");
+    expect(existsSync(join(run.dir, ".cache/act-caches"))).toBe(false);
   });
 });
 

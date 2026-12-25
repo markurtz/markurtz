@@ -206,6 +206,9 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     expect(same.taken).toBe("2024-12-28T09:25:01-03:00");
     expect(same.tags).toEqual({ who: ["Ana"] });
     expect(same.release).toBe("unlimited");
+    expect(() => fileWith(f, { country: "Argentina", countryCode: "ARG" } as never)).toThrow(
+      "a country code is two letters, such as AR, not ARG",
+    );
     const moved = fileWith(f, { town: "Puerto Williams", state: "Magallanes" } as never);
     expect(moved.place).toEqual({ town: "Puerto Williams", state: "Magallanes" });
     expect(moved).not.toHaveProperty("alt");

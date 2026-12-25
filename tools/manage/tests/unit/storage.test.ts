@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   ATTEMPTS,
   localStorage,
@@ -95,6 +95,25 @@ const drivers: [string, () => Storage][] = [
       }),
   ],
 ];
+
+describe("the local driver's lists", { tags: ["regression"] }, () => {
+  test("a list starts at its prefix's folder, and a file deleted since has no age", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "media-list-"));
+    const s = localStorage(dir);
+    await s.put("a/b/1.txt", bytes("1"), "text/plain");
+    await s.put("a/b2/2.txt", bytes("2"), "text/plain");
+    await s.put("c/3.txt", bytes("3"), "text/plain");
+    expect(await s.list("a/b")).toEqual(["a/b/1.txt", "a/b2/2.txt"]);
+    expect(await s.list("a/b/")).toEqual(["a/b/1.txt"]);
+    expect(await s.list("a/none/")).toEqual([]);
+    expect(await s.list()).toEqual(["a/b/1.txt", "a/b2/2.txt", "c/3.txt"]);
+    // A prefix that climbs out names nothing, and nothing outside the folder is read.
+    expect(await s.list("../")).toEqual([]);
+    // Another run deletes a file between the list and its age.
+    const racing: Storage = { ...s, list: async () => ["a/b/1.txt", "a/gone.txt"] };
+    expect((await racing.listAged?.("a/"))?.map((o) => o.key)).toEqual(["a/b/1.txt"]);
+  });
+});
 
 describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, make) => {
   test("lists files with when each was last written", async () => {
@@ -399,6 +418,40 @@ const flaky = (answers: (number | Error)[]) => {
 };
 
 describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
+  test("a download's body gets the time its size needs, not one request's ten minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const sized = (length: string) =>
+        r2Storage({
+          accountId: "acct",
+          bucket: "b",
+          accessKeyId: "k",
+          secretAccessKey: "s",
+          publicUrl: "https://m.test",
+          fetch: async (_url, init) => {
+            signals.push(init?.signal as AbortSignal);
+            return new Response("film", { headers: { "content-length": length } });
+          },
+        });
+      const out = join(mkdtempSync(join(tmpdir(), "media-save-")), "film.mp4");
+      // A film of 3 GB: still within its time after the ten minutes a small request gets.
+      expect(await sized(String(3 * 1024 ** 3)).save("g/film.mp4", out)).toBe(true);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(timeoutFor(3 * 1024 ** 3));
+      expect(signals[0]?.aborted).toBe(true);
+      // A host that states no size gives the body the ten minutes, counted from its answer.
+      expect(await sized("").save("g/film.mp4", out)).toBe(true);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1000);
+      expect(signals[1]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(signals[1]?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a guarded read or write the bucket refuses says so", async () => {
     await expect(flaky([403]).s.readTagged?.("a.json")).rejects.toThrow(
       "R2 get a.json failed: 403",

@@ -58,7 +58,7 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
     const settings = join(local, "settings.yaml");
     writeFileSync(
       settings,
-      `albums:\n  studio/albums/antarctica:\n    - path: ${shots}\ntimeline: []\n`,
+      `albums:\n  studio/albums/antarctica:\n    - path: ${JSON.stringify(shots)}\ntimeline: []\n`,
     );
     site = siteToRun();
     const launched = await launch({

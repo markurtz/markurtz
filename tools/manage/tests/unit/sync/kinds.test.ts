@@ -16,6 +16,7 @@ import { drawCover, makeCover } from "../../../src/sync/make/pdf.ts";
 import {
   copiesFor,
   durationText,
+  posterArgs,
   filmArgs,
   makeFilm,
   probe,
@@ -24,11 +25,17 @@ import {
   sizeFor,
 } from "../../../src/sync/make/video.ts";
 import { readFolder } from "../../../src/sync/read.ts";
-import { fakePdftoppm, pdf, scratch, tagsOf, video } from "../../helpers/media.ts";
+import { fakePdftoppm, pdf, photo, scratch, tagsOf, video } from "../../helpers/media.ts";
 
 /** ffprobe's JSON for one stream. */
 const answer = (stream: Record<string, unknown>, duration?: string) =>
   JSON.stringify({ streams: [stream], ...(duration ? { format: { duration } } : {}) });
+
+/** The second a film's poster is taken at, as ffmpeg is told it. */
+const at = (seconds: number): string | undefined => {
+  const args = posterArgs("in.mp4", "out.jpg", { width: 640, height: 360 }, seconds);
+  return args[args.indexOf("-ss") + 1];
+};
 
 /** Reads files with a real exiftool and a stand-in ffprobe. */
 const read = async (files: string[], probeFilm: (file: string) => Promise<Probe>) => {
@@ -67,6 +74,9 @@ describe("films", { tags: ["sanity"] }, () => {
       probeOf(answer({ width: 640, height: 360, side_data_list: [{ rotation: 180 }] })),
     ).toMatchObject({ width: 640, height: 360 });
     expect(() => probeOf(JSON.stringify({ streams: [] }))).toThrow(/no picture/);
+    // A film whose container states no length, or a broken one, has a length of zero.
+    expect(probeOf(answer({ width: 640, height: 360 }, "N/A")).seconds).toBe(0);
+    expect(probeOf(answer({ width: 640, height: 360 }, "-3")).seconds).toBe(0);
   });
 
   test("1080p always, 4K when the film is that big, never larger than the film", () => {
@@ -83,6 +93,9 @@ describe("films", { tags: ["sanity"] }, () => {
     expect(durationText(0.2)).toBe("0:01");
     expect(durationText(59.6)).toBe("1:00");
     expect(durationText(134)).toBe("2:14");
+    expect(durationText(Number.NaN)).toBe("0:01");
+    expect(durationText(-4)).toBe("0:01");
+    expect([at(Number.NaN), at(0.5), at(60)]).toEqual(["0", "0.25", "1"]);
   });
 
   test("ffprobe reads a real film", { timeout: 30_000 }, async () => {
@@ -233,6 +246,15 @@ describe("a folder's files", { tags: ["sanity"], timeout: 30_000 }, () => {
     } as unknown as ExifTool;
     const got = await readFolder({ tool, places: new Gazetteer(tool) }, [join(d, "a.jpg")]);
     expect(got.kept).toEqual([expect.stringContaining("a.jpg: exiftool could not read it")]);
+  });
+
+  test("a second export of one name stays, and says which file goes up", async () => {
+    const d = scratch();
+    const jpg = await photo(d, "a.jpg");
+    const png = await photo(d, "a.png");
+    const got = await read([jpg, png], () => Promise.reject(new Error("no film")));
+    expect(got.uploads.map((u) => u.name)).toEqual(["a.jpg"]);
+    expect(got.kept).toEqual([`${png}: it is one picture with a.jpg, which goes up, so it stays`]);
   });
 
   test("a 360 camera's own film stays, as needing an export, and is never a download", async () => {

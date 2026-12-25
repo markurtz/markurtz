@@ -197,7 +197,7 @@ jobs:
   dev-link:
     name: Dev link
     needs: [plan, dev, deploy]
-    if: ${{ !cancelled() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
+    if: ${{ !cancelled() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && contains(vars.SITE_WORKERS, 'dev') && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

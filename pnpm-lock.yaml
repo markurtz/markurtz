@@ -338,9 +338,6 @@ importers:
       '@markurtz/testing':
         specifier: workspace:*
         version: link:packages/testing
-      '@markurtz/tokens':
-        specifier: workspace:*
-        version: link:packages/tokens
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

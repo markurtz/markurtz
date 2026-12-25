@@ -18,7 +18,14 @@ describe("openPolicyReview", { tags: ["sanity"] }, () => {
       // Only issues touched this year are read, not the repo's whole history.
       [
         "issues.listForRepo",
-        { owner: "o", repo: "r", state: "all", since: "2027-01-01T00:00:00Z", per_page: 100 },
+        {
+          owner: "o",
+          repo: "r",
+          state: "all",
+          creator: "github-actions[bot]",
+          since: "2027-01-01T00:00:00Z",
+          per_page: 100,
+        },
       ],
     ]);
     expect(fake.writes).toEqual([

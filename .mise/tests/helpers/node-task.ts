@@ -32,7 +32,7 @@ export const nodeTaskRepo = () => {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git("init", "-q");
   git("add", "-A");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("commit", "-qm", "start");
   /** Runs a node task as mise does, with its usage values. */
   const run = (task: "format" | "lint", env: Record<string, string> = {}) => {
     const done = spawnSync("bash", [`.mise/tasks/node/${task}`], {

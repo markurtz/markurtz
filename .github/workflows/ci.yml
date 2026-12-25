@@ -10,7 +10,9 @@
 # the build is made, beside the tests rather than after them; the e2e gate still
 # needs every gate before it, so the run passes only when everything passed.
 # A sanity run whose change is content alone (.github/scripts/content.mjs) runs at smoke: the
-# content checks, both builds and the smoke pages; main's regression run follows the merge.
+# content checks, both builds and the smoke pages, without the Site manager's browser tests, and
+# without the joined tests unless the client pages' content changed; main's regression run
+# follows the merge.
 name: CI
 
 on:
@@ -92,17 +94,24 @@ jobs:
             code:
               - "**"
               - "!apps/web/src/content/**"
+            clients:
+              - "apps/web/src/content/studio/clients/**"
       - name: List each stage's blocks
         id: blocks
         env:
           FULL: ${{ inputs.full }}
           LEVEL: ${{ steps.content.outputs.content == 'true' && steps.content.outputs.code != 'true' && 'smoke' || inputs.level }}
           CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
+          CONTENT_ONLY: ${{ steps.content.outputs.content == 'true' && steps.content.outputs.code != 'true' }}
+          CLIENTS: ${{ steps.content.outputs.clients == 'true' }}
         run: |
           echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
           echo "- level: $LEVEL" >> "$GITHUB_STEP_SUMMARY"
           args=("$CHANGED" "--level=$LEVEL")
           if [ "$FULL" = "true" ]; then args+=(--all); fi
+          # Content alone leaves out the browser jobs that never read it (blocks.mjs, CONTENT_SKIPS).
+          if [ "$CONTENT_ONLY" = "true" ]; then args+=(--content-only); fi
+          if [ "$CLIENTS" = "true" ]; then args+=(--clients); fi
           node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
           cat "$RUNNER_TEMP/blocks" >> "$GITHUB_OUTPUT"
           { echo "### Blocks by stage"; sed 's/^/- /' "$RUNNER_TEMP/blocks"; } >> "$GITHUB_STEP_SUMMARY"
@@ -411,7 +420,7 @@ jobs:
           LEVEL: ${{ needs.changes.outputs.level }}
           STATUS: ${{ job.status }}
         run: |
-          echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+          echo "e2e ($BLOCK): end-to-end tests at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
         if: ${{ always() }}

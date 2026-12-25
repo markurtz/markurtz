@@ -18,7 +18,14 @@ import { albumFactsFor } from "../../catalog/album-gear.ts";
 import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
 import { acceptTag, isPlainName, isPlainTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
-import { readTicked, type TickedList, tickedStamp, writeTicked } from "../../sync/ticked.ts";
+import {
+  printsOf,
+  readTicked,
+  type TickedEntry,
+  type TickedList,
+  tickedStamp,
+  writeTicked,
+} from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -67,16 +74,17 @@ const recordOr = (album: string): unknown => {
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
   /** An item's ticked list; a client gallery's first is started from the photos it has. */
-  const tickedNow = async (album: string): Promise<TickedList> => {
+  const seedOf = async (album: string): Promise<(() => TickedEntry[]) | undefined> => {
     const item = itemOf(album);
-    if (item.kind !== "gallery") return readTicked(item.path);
+    if (item.kind !== "gallery") return undefined;
     const gallery = await ctx.scanner.gallery(item.slug);
-    return readTicked(item.path, () =>
+    return () =>
       (gallery?.photos ?? []).map((p) =>
         Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
-      ),
-    );
+      );
   };
+  const tickedNow = async (album: string): Promise<TickedList> =>
+    readTicked(itemOf(album).path, await seedOf(album));
   /**
    * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
    * galleries are other ones.
@@ -84,6 +92,11 @@ export const albumApiOf = (ctx: AppContext) => {
   const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
   const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
   const readMedia = sharedReads<Awaited<ReturnType<typeof albumMedia>>>();
+  /**
+   * The fingerprints of the files in each item's folders, as its media was last read: a tick or
+   * an untick is of the pictures that read showed.
+   */
+  const here = new Map<string, ReadonlySet<string>>();
   /** How many times the library's folders have changed: a read from before is out of date. */
   let heard = 0;
   ctx.jobs.listen((news) => {
@@ -148,9 +161,11 @@ export const albumApiOf = (ctx: AppContext) => {
           const item = itemOf(album);
           if (item.kind !== "gallery" && !allItems().some((f) => f.item.path === item.path))
             throw new InputError(`${item.path} isn't a page of the site`);
-          // Read first, so a gallery's list is started from its photos before it changes.
-          await tickedNow(album);
-          const wrote = writeTicked(itemOf(album).path, { on, off }, stamp);
+          // A gallery's first list starts from its photos, so the write is made over those.
+          const wrote = writeTicked(item.path, { on, off }, stamp, {
+            seed: await seedOf(album),
+            here: here.get(item.path),
+          });
           if (wrote.kept) return c.json({ stamp: wrote.stamp });
           return c.json(
             { error: "changed since you looked", stamp: wrote.now.stamp, ticked: wrote.now.ticked },
@@ -248,6 +263,7 @@ export const albumApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
         );
         counts.set(album, needs);
+        here.set(itemOf(album).path, printsOf(media.pictures.filter((p) => p.where !== "cloud")));
         return c.json(media);
       })
       .get(

@@ -47,6 +47,8 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
     owner,
     repo,
     state: "all",
+    // Only the workflow's own issue counts: another author's with the same title doesn't stand in.
+    creator: "github-actions[bot]",
     since: `${today.slice(0, 4)}-01-01T00:00:00Z`,
     per_page: 100,
   });

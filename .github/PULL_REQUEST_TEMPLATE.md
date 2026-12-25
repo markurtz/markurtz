@@ -38,4 +38,3 @@
 - [ ] The change follows [DEVELOPING.md](https://github.com/markurtz/markurtz/blob/main/DEVELOPING.md).
 - [ ] The docs and `apps/web/src/content/README.md` match the change.
 - [ ] Tests cover the fix or the new behavior.
-- [ ] `mise run check` passes locally.

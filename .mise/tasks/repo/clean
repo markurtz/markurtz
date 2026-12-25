@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Remove the tool caches (--all: also every node_modules in the workspace)"
-#USAGE flag "--all" help="Also remove every node_modules, the root's included"
+#MISE description="Remove the tool caches, the repo tests' coverage and act's logs (--all: also act's saved caches and every node_modules in the workspace)"
+#USAGE flag "--all" help="Also remove act's saved caches and every node_modules, the root's included"
 set -euo pipefail
-rm -rf .rumdl_cache .lycheecache .lighthouseci
-if [ "${usage_all:-false}" = "true" ]; then exec mise run --quiet //:node:clean; fi
+rm -rf .rumdl_cache .lycheecache coverage/repo .cache/act
+if [ "${usage_all:-false}" = "true" ]; then
+	rm -rf .cache/act-caches
+	exec mise run --quiet //:node:clean
+fi

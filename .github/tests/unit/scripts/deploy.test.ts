@@ -523,7 +523,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
   });
 
   test("overlayContent puts a commit's content in place of the release's, and drops the rest", () => {
-    const { cwd, release, head } = site();
+    const { cwd, head } = site();
     const into = join(tempDir(), "release");
     writeIn(into, "apps/web/src/content/old.yaml", "gone\n");
     writeIn(into, "apps/web/src/lib/code.ts", "kept\n");
@@ -536,7 +536,6 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
     const bare = commitAll(cwd, "content: nothing");
     overlayContent(sh, cwd, into, bare);
     expect(existsSync(join(into, "apps/web/src/content"))).toBe(false);
-    expect(release).toBeTruthy();
   });
 
   test("changedPages finds each page named after a changed file or its page folder", () => {
@@ -841,16 +840,27 @@ describe("what is live, deploy after deploy", { tags: ["sanity"] }, () => {
 /** A fake github-script API with the open issues given, and what it was asked to do. */
 const issues = (open: { number: number; title: string; pull_request?: object }[]) => {
   const did: string[] = [];
+  const asked: Record<string, unknown>[] = [];
   const api = {
     github: {
-      paginate: async () => open,
+      paginate: async (_: unknown, args: Record<string, unknown>) => {
+        asked.push(args);
+        return open;
+      },
       rest: {
         issues: {
           listForRepo: () => undefined,
           create: async (a: { title: string; body: string }) =>
             void did.push(`create ${a.title}\n${a.body}`),
-          update: async (a: { issue_number: number; body?: string; state?: string }) =>
-            void did.push(`update #${a.issue_number} ${a.state ?? a.body}`),
+          update: async (a: {
+            issue_number: number;
+            body?: string;
+            state?: string;
+            state_reason?: string;
+          }) =>
+            void did.push(
+              `update #${a.issue_number} ${a.state ? `${a.state} as ${a.state_reason}` : a.body}`,
+            ),
           createComment: async (a: { issue_number: number; body: string }) =>
             void did.push(`comment #${a.issue_number} ${a.body}`),
         },
@@ -858,7 +868,7 @@ const issues = (open: { number: number; title: string; pull_request?: object }[]
     },
     context: { repo: { owner: "o", repo: "r" }, serverUrl: "https://github.com", runId: 7 },
   };
-  return { api, did };
+  return { api, did, asked };
 };
 
 describe("the waiting notice", { tags: ["sanity"] }, () => {
@@ -886,8 +896,10 @@ describe("the waiting notice", { tags: ["sanity"] }, () => {
     expect(await notice(live.api, { deployed: true })).toBe("closed");
     expect(live.did).toEqual([
       "comment #6 The content is live: [this deploy](https://github.com/o/r/actions/runs/7) put it on markurtz.com.",
-      "update #6 closed",
+      "update #6 closed as completed",
     ]);
+    // Only open issues are read, and each of them: the notice is found by its title.
+    expect(live.asked).toEqual([expect.objectContaining({ owner: "o", repo: "r", state: "open" })]);
     expect(
       await notice(issues([{ number: 6, title: WAITING_TITLE }]).api, { deployed: false }),
     ).toBe("none");
@@ -911,7 +923,8 @@ const fakeFetch = (answers: Record<string, number[]>) => {
   const asked: string[] = [];
   const get = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const key = `${init?.method ?? "GET"} ${String(url)}`;
-    asked.push(key);
+    const sent = (init?.headers as Record<string, string> | undefined)?.["authorization"];
+    asked.push(sent ? `${key} as ${sent}` : key);
     const list = answers[key] ?? [];
     if (!list.length) throw new Error("offline");
     const status = list.length > 1 ? (list.shift() as number) : (list[0] as number);
@@ -929,7 +942,12 @@ describe("checkLive", { tags: ["sanity"] }, () => {
       [`POST ${ORIGIN}/clients/api/session`]: [403],
     });
     expect(await checkLive(ORIGIN, { site: true, client: true }, { get, wait: 0 })).toEqual([]);
-    expect(asked).toHaveLength(3);
+    expect(asked).toEqual([
+      `GET ${ORIGIN}/`,
+      `GET ${ORIGIN}${CLIENT_PAGE}`,
+      // A link no client holds, so the Worker refuses it.
+      `POST ${ORIGIN}/clients/api/session as Bearer not-a-real-link`,
+    ]);
   });
 
   test("asks for the client page under Studio, where the site has it", async () => {
@@ -1240,7 +1258,6 @@ describe("main", { tags: ["sanity"] }, () => {
     withEnv({ PAGES: '[{"path":"/a/","title":"A"}]' });
     expect(await main(["check", ORIGIN, "--site"], { get, wait: 0 })).toBe(1);
     expect(asked).toContain(`GET ${ORIGIN}/a/`);
-    withEnv({ PAGES: undefined });
   });
 
   test("check passes when what was deployed answers, as the workflow passes its flags", async () => {

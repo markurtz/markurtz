@@ -41,6 +41,10 @@ inputs:
     required: false
     default: "false"
 
+  workspace:
+    description: "Whether the checkout's own workspace is set up (its packages installed). false for a job that only builds another checkout, such as a release's worktree"
+    required: false
+    default: "true"
   browsers:
     description: "The Playwright browsers the job installs, as the name of the set (chromium, or all from nightly on): their cache is restored, and saved under that name. Empty for a job that runs no browser, which then carries none"
     required: false
@@ -199,6 +203,7 @@ runs:
     # The default setup: the packages and git's blame ignore list, no commit hook, and the job's
     # project's own setup, such as infra's provider.
     - name: Set up the workspace
+      if: ${{ inputs.workspace == 'true' }}
       shell: bash
       env:
         BLOCK: ${{ inputs.block }}

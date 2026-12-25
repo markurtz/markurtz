@@ -5,7 +5,7 @@
 #USAGE flag "--changed" help="Only files that differ from HEAD"
 #USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 #
-# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links in Markdown and MDX,
+# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links in Markdown,
 # local only; `test --int` checks external ones) and node:lint over the JavaScript and
 # TypeScript helpers. Whole repo: typos, jactionlint, mise.lock, reuse, .github/settings.toml's shape and the CHANGELOG's section
 # order.
@@ -30,11 +30,17 @@ fi
 step licensing reuse lint --lines
 step settings node .mise/tasks/repo/lib/settings.ts check
 # Client galleries live only in the private bucket: a gallery.yaml in the repo is a mistake.
-step "no client galleries" bash -c '! git ls-files --cached --others --exclude-standard | grep -E "(^|/)gallery\.ya?ml$"'
+# The list is read first: a git that fails is a failed step, not a pass with nothing found.
+# shellcheck disable=SC2329 # called through step
+no_client_galleries() {
+	local files
+	files=$(git ls-files --cached --others --exclude-standard) || return 1
+	! grep -E '(^|/)gallery\.ya?ml$' <<<"$files"
+}
+step "no client galleries" no_client_galleries
 step changelog node .mise/tasks/repo/lib/changelog.ts
 step "README tables" node .mise/tasks/repo/lib/readmes.ts --todo
-# Hosted posts are MDX: rumdl doesn't read it, but lychee checks their links.
-step_files links '\.mdx?$' lychee --config .config/lychee.toml --offline --no-progress
+step_files links '\.md$' lychee --config .config/lychee.toml --offline --no-progress
 select_files "$HELPER_SOURCES"
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1

@@ -18,16 +18,19 @@ const beforeCheckout = (job: Job): string[] => {
 };
 
 describe("checkout before a local action", { tags: ["smoke"] }, () => {
-  test("every job checks out before it uses ./ (and $/, which has the same need under act)", () => {
-    const problems = workflows().flatMap((w) =>
-      w.jobs.flatMap((j) =>
-        beforeCheckout({
-          ...j,
-          steps: j.steps.map((s) => ({ ...s, uses: s.uses?.replace(/^\$\//, "./") })),
-        }),
-      ),
-    );
-    expect(problems).toEqual([]);
+  test("every job checks out before it uses ./", () => {
+    expect(workflows().flatMap((w) => w.jobs.flatMap(beforeCheckout))).toEqual([]);
+  });
+});
+
+describe("a job that only runs the workflow scripts", { tags: ["smoke"] }, () => {
+  test("the pull request rules job checks out the scripts and nothing else", () => {
+    const rules = workflows()
+      .find((w) => w.file.endsWith("/pr-hygiene.yml"))
+      ?.jobs.flatMap((j) => j.steps)
+      .filter((s) => CHECKOUT.test(s.uses ?? ""));
+    expect(rules?.length).toBeGreaterThan(0);
+    expect(rules?.filter((s) => s.with["sparse-checkout"] !== ".github/scripts")).toEqual([]);
   });
 });
 

@@ -26,6 +26,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
 - a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
 - `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
@@ -133,6 +134,45 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
 - infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
+- a pull request that changes content alone no longer runs the Site manager's browser tests, or the joined tests unless the client pages' content changed, and its `Released code` job installs packages once, in the release's worktree
+- the release script reads `BREAKING CHANGE:` only from a commit's footers, so the words in a pull request's description or a code sample no longer bump the version; it keeps an annotated tag on a rerun, takes the highest version `HEAD` holds as the last release, restores a missing `[Unreleased]` link, and reads a heading on the file's last line whole
+- the weekly list of runs that failed to start is one issue: another run in the same week adds only the runs it doesn't list yet
+- a bot's pull request titled `content:` is held to content alone, as anyone's is; the yearly policy review counts only the workflow's own issue
+- the network report warns when it can't read the host list or write its file instead of misreporting or failing the job, and no longer records counts nothing read; CodeQL's job, whose firewall only logs, ends with that report
+- CI ties a block to a toolchain only where a task calls it (`//:node:`), not where a script imports a `node:` builtin; a change to `.github/filters.yml` or `.github/egress-hosts.txt` runs every block
+- the nightly dev check runs only when dev's site deploys too; the pull request report's firewall lets GitHub's hosts through alone, and finds the pull request by its branch
+- the CodeQL failure issue is `ci-failure: Security (codeql)`, not `(weekly)`; the pull request template asks for `mise run check` once; `waiting-on-author` no longer promises a stale rule
+- `mise run test --int`'s local proxy and act's cache listen on one address the job containers reach (the loopback on macOS, Docker's bridge on Linux, or `ACT_BIND_ADDRESS`), no longer on every network interface, and a proxy that dies under a run is named
+- the README tables list every project's task that extends a shared template beside a helper, read each mise file once, read an action's description as YAML, and refuse an unknown argument instead of writing; `--todo` reads the managed tables only
+- `mise run test` with two level flags stops instead of taking the first, and `--changed` works before the first commit
+- the scan task reads its reports with a typed Node helper, so it needs no Python; the license scan fails with one line when pnpm prints no JSON, and says when a filter had nothing to check
+- the tooling README's recipes name the lock run, the host list and the task list test, and the task comments no longer describe MDX posts
+- Renovate reads the Cloudflare provider's pin in `infra/versions.tf` and the mise version the setup action installs, and its config no longer carries auto-merge keys that nothing turned on
+- an environment's `prevent_self_review` without a reviewer is refused by the settings check: GitHub keeps it only inside the reviewers rule, so it read as drift after every apply
+- a network report that is JSON but no object is skipped with its name instead of stopping the check
+- act's stand-in addresses keep the trailing slash the real variables have, and its secrets file says why it lists none
+- the root no longer lists the tokens package it never imports
+- a GitHub write that answers with no body reads as none in the settings task
+- an act job stopped at its time limit takes everything it started with it, as does Ctrl+C, and a job whose own exit status is 124 is no longer reported as timed out; each act job gets a free cache port of its own, a `git` that can't list the files fails the run, and only `.json` samples and `.yml`/`.yaml` workflows are read
+- `mise run test --int --changed` runs act when only its time-limit helper changed, and `mise run clean` removes the repo's own caches (`.cache/act`, with `--all` the action caches too) and no longer names a folder nothing writes
+- the changelog check refuses a date the calendar doesn't have (`2026-02-31`) and a version SemVer doesn't allow (`01.0.0`, `1.0.0-rc..1`), and no longer reads a `##` line inside a code block as a release
+- `mise run serve` stops the other servers when one of them ends, and kills a server that ignores being asked to stop; `mise run setup` keeps its once-only mark in a folder of its own, not under a name anyone could guess in a shared temp folder
+- `mise run lint` fails when `git` can't list the files for the client gallery check, instead of passing it, and `mise run scan` copies a changed file whose name starts with a dash
+- the next version is counted from the newest version tag: a tag such as `vnext` is not a release
+- the client Worker deploys only to an environment the site's Worker deploys to, pull requests into a release branch get the security scans, and the pull request check fetches only the scripts it runs
+- the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
+- a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
+- GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
+- Recipe Import marks an ingredient only where a step names it as a word of its own (not "oil" in "boil" or "salt" in "unsalted"), the longest name first, and keeps a step that says how much it makes; a cup counts as unweighed wherever the ingredient is used, a weight is found whatever the case of its name, and a recipe's own weights read past a blank line, a comment and a quoted name
+- opening an album no longer writes its ticked list: the first list is made in memory and saved with the first tick, a list that can't be read is set aside under another name (and the page told once) instead of being replaced, and a picture ticked by its file is no longer unticked by a site picture of the same name whose pixels are another's
+- a client gallery send: a `gallery.yaml` that can't be read, a cover that isn't among the photos, or one in the folder that isn't ticked is refused with words that say what to change; a cover or photo named in another case matches; the page's `rest: hidden` is kept; a download that would come out too big for the host is not offered, and one that did come out too big isn't made again until the photos change; old downloads are deleted only once the new gallery is written; the photos sent are noted as ticked; a photo in a folder with a dot in its name keeps its number
+- removing photos from a client gallery goes to the gallery the Dev switch names, can be stopped, refuses when another removal has since taken the rest, and takes its History line back when nothing was removed
+- an album send: a record write that fails partway no longer loses the note of how far a stopped run got; a pick made by fingerprint takes its number from a run that stopped and from the run after it; a file exported again while the preview is made stops the send; a PDF whose cover can't be drawn leaves nothing on the host; a run that only fills the album's camera and lenses is in the run log; two files of one name in two folders keep their own missing facts, named with their folder; a dropped edit takes its rights, release and tags off its own file's entry only; a person with no release is checked on a file the run leaves as it is
+- a picture with a damaged colour profile sends (its profile just has no name), and one with a grey profile is no longer treated as wide colour; a film whose container states no length gets its poster and a record that passes its check; an exposure value that rounds to zero is left out of the record, and a country code that isn't two letters is left out of it too (typed in a cloud edit, it is refused with words that say so)
+- a second export of one name beside the first (`a.png` beside `a.jpg`) is listed among the files that stay, with the file that goes up
+- removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
+- a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
+- a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
 
 ## [0.5.0] - 2026-12-25
 

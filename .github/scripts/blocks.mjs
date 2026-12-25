@@ -17,10 +17,12 @@
  *
  * A block with nothing to do in a stage at the run's level skips it (SKIPS): infra's build
  * stage only repeats its lint's validation, since CI's build stage holds no keys, and its
- * end-to-end tests check the live domains from the nightly run on; the media tools' run only by
- * hand.
+ * end-to-end tests check the live domains from the nightly run on.
  *
- * Usage: node .github/scripts/blocks.mjs [--all] [--level=<level>] '<JSON list of matching filters>'
+ * A change to content alone (`--content-only`) also leaves out the jobs that never read it
+ * (CONTENT_SKIPS); `--clients` says the client pages' content is part of it.
+ *
+ * Usage: node .github/scripts/blocks.mjs [--all] [--level=<level>] [--content-only [--clients]] '<JSON list of matching filters>'
  * Writes one `<job>=<JSON list>` line per stage job, for $GITHUB_OUTPUT.
  *
  * @module
@@ -52,6 +54,18 @@ export const SKIPS = {
   e2e: {
     infra: (/** @type {string} */ level) => !LIVE_LEVELS.has(level),
   },
+};
+
+/**
+ * What a change to content alone leaves out, by block: whether the block skips a stage job. The
+ * joined tests drive the client portal, which only the client pages' content reaches; the Site
+ * manager's browser tests run on its own fixtures, while its other checks read the real content.
+ *
+ * @type {Record<string, (at: { job: string, clients: boolean }) => boolean>}
+ */
+export const CONTENT_SKIPS = {
+  tests: ({ clients }) => !clients,
+  manage: ({ job }) => job === "e2e",
 };
 
 /**
@@ -131,12 +145,14 @@ export const stageLines = (blocks, args, read = readTask) => {
   const toolchains = [...blocks].filter(([, b]) => b.verbs.size === 0).map(([name]) => name);
   const filters = new Set(JSON.parse(args.find((a) => !a.startsWith("--")) ?? "[]"));
   const level = args.find((a) => a.startsWith("--level="))?.slice("--level=".length) || "sanity";
+  const contentOnly = args.includes("--content-only");
+  const clients = args.includes("--clients");
   const changed = new Set(
     args.includes("--all") || filters.has("all") ? apps : apps.filter((a) => filters.has(a)),
   );
   for (const toolchain of toolchains.filter((t) => filters.has(t)))
     for (const app of apps)
-      if (blocks.get(app).files.some((file) => read(file).includes(`${toolchain}:`)))
+      if (blocks.get(app).files.some((file) => read(file).includes(`//:${toolchain}:`)))
         changed.add(app);
   /** @type {Record<string, string[]>} */
   const lists = Object.fromEntries(
@@ -145,7 +161,8 @@ export const stageLines = (blocks, args, read = readTask) => {
       const skips = SKIPS[job] ?? {};
       const list = [...changed]
         .filter((b) => verbs.every((v) => blocks.get(b).verbs.has(v)))
-        .filter((b) => !skips[b]?.(level));
+        .filter((b) => !skips[b]?.(level))
+        .filter((b) => !(contentOnly && CONTENT_SKIPS[b]?.({ job, clients })));
       return [job, list];
     }),
   );
@@ -169,4 +186,5 @@ export const main = (argv) => {
   for (const line of stageLines(readBlocks(tasks), argv)) console.log(line);
 };
 
+/* v8 ignore if -- runs only as a command; ci.yml runs it that way */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2));

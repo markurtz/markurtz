@@ -50,13 +50,17 @@ export const allowedHosts = (entries: readonly Entry[]): string[] => {
 export const unneededHosts = (entries: readonly Entry[]): string[] =>
   groupHosts(entries, [UNNEEDED, RUNNER]);
 
-/** A host and port from `host:port` or a URL's authority; IPv6 loses its brackets. */
+/**
+ * A host and port from `host[:port]`, and nothing else: no path, no user name. IPv6 loses its
+ * brackets, and a port that is written is the one used, 80 included.
+ *
+ * @throws When the text is anything but a host and an optional port.
+ */
 export const target = (authority: string, port = 443): { host: string; port: number } => {
-  const url = new URL(`http://${authority}`);
-  return {
-    host: url.hostname.replace(/^\[(.*)\]$/, "$1"),
-    port: url.port ? Number(url.port) : port,
-  };
+  const m = /^(?:\[([0-9a-f:.]+)\]|([a-z0-9._-]+))(?::(\d{1,5}))?$/i.exec(authority);
+  const to = m?.[3] === undefined ? port : Number(m[3]);
+  if (!m || to < 1 || to > 65_535) throw new Error(`not a host and port: ${authority}`);
+  return { host: (m[1] ?? m[2] ?? "").toLowerCase(), port: to };
 };
 
 /** The 403 body for a refused host. */
@@ -83,7 +87,7 @@ export const proxy = ({ allowed, refused }: Options): Server => {
         .end("egress proxy: not a proxy request\n");
       return;
     }
-    const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
+    const { host } = target(url.host, 80);
     if (url.protocol !== "http:" || !allows(host)) {
       refused(host);
       res.writeHead(403, { "content-type": "text/plain" }).end(refusal(host));
@@ -103,6 +107,8 @@ export const proxy = ({ allowed, refused }: Options): Server => {
       if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
       res.end();
     });
+    // A client that goes away takes its request upstream with it.
+    res.on("close", () => upstream.destroy());
     req.pipe(upstream);
   });
   server.on("connect", (req: IncomingMessage, client: Socket, head: Buffer) => {
@@ -124,17 +130,17 @@ export const proxy = ({ allowed, refused }: Options): Server => {
       );
       return;
     }
+    let open = false;
     const upstream = connect(port, host, () => {
+      open = true;
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       upstream.write(head);
       upstream.pipe(client);
       client.pipe(upstream);
     });
     upstream.on("error", () => {
-      // Nothing written yet means the connection never opened.
-      if (client.bytesWritten === 0)
-        client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n");
-      else client.destroy();
+      if (open) client.destroy();
+      else client.end("HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n");
     });
     client.on("close", () => upstream.destroy());
   });
@@ -142,8 +148,11 @@ export const proxy = ({ allowed, refused }: Options): Server => {
   return server;
 };
 
-/** Starts the proxy on every interface, so containers reach it; resolves to its port. */
-export const listen = (server: Server, host = "0.0.0.0"): Promise<number> =>
+/**
+ * Starts the proxy on one address, the one act's containers reach (act.ts's bindAddress), never
+ * on every interface: another machine on the network has no use for it. Resolves to its port.
+ */
+export const listen = (server: Server, host: string): Promise<number> =>
   new Promise((done, fail) => {
     server.once("error", fail);
     server.listen(0, host, () => done((server.address() as AddressInfo).port));
@@ -151,16 +160,16 @@ export const listen = (server: Server, host = "0.0.0.0"): Promise<number> =>
 
 /* v8 ignore start -- runs only as act.ts's child process */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [file = HOSTS_FILE, log] = process.argv.slice(2);
-  if (!log) {
-    console.error("usage: egress-proxy.ts <hosts-file> <log>");
+  const [file = HOSTS_FILE, log, address] = process.argv.slice(2);
+  if (!log || !address) {
+    console.error("usage: egress-proxy.ts <hosts-file> <log> <address>");
     process.exit(2);
   }
   const server = proxy({
     allowed: allowedHosts(readHosts(file)),
     refused: (host) => appendFileSync(log, `${host}\n`),
   });
-  console.log(await listen(server));
+  console.log(await listen(server, address));
   process.stdin.on("data", () => {});
   process.stdin.on("end", () => process.exit(0));
 }
