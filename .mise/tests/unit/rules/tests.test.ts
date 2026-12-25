@@ -251,7 +251,6 @@ describe("every test file", { tags: ["smoke"] }, () => {
 /** The site's client scripts with no unit test yet; each leaves this list when it gets one. */
 const UNTESTED_YET: ReadonlySet<string> = new Set([
   "apps/web/src/scripts/art/art-subjects.ts",
-  "apps/web/src/scripts/clients/map.ts",
 ]);
 
 /** Whether a client script has a unit test file, run in Node or in the browser. */
