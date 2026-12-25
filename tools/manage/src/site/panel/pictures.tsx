@@ -78,9 +78,11 @@ import {
   passes,
   type PictureState,
   stateOf,
+  wordsOf,
 } from "./pictures/shape.ts";
 import {
   type ChooseBar,
+  chooseFiltered,
   countsOf,
   FIRST_CHOOSE,
   folderOf,
@@ -89,7 +91,7 @@ import {
   stageOf,
 } from "./pictures/stages.ts";
 import { dropRow, keepRow, keptRow } from "./pictures/screen.ts";
-import { Send } from "./pictures/Stage.tsx";
+import { Send } from "./pictures/Send.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
 import { coversOf, coversKept } from "./structure/TopScreen.tsx";
@@ -457,7 +459,7 @@ export const PictureWorkspace = ({
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  });
+  }, [anySelected]);
   // A picture gone since it was opened: back to the views.
   useEffect(() => {
     if (got && view.name === "one" && !got.pictures.some((p) => p.id === view.id))
@@ -556,6 +558,7 @@ export const PictureWorkspace = ({
         onTick={(on) => onTick([id], on)}
         onAccept={onAccept}
         onStep={onStep(id)}
+        ends={{ first: order[0] === id, last: order.at(-1) === id }}
         onClose={() => {
           if (mode === "screen") go({ name: "work" }, id);
           else {
@@ -574,7 +577,10 @@ export const PictureWorkspace = ({
   };
   const calls = useCalls({
     onPick: (id: string, how: How) => {
-      setSelected((s) => picked(s, id, order, how, last.current));
+      // The last one picked as it is now: read when the selection is worked out, it would
+      // already be this one.
+      const before = last.current;
+      setSelected((s) => picked(s, id, order, how, before));
       last.current = id;
     },
     onSelectAll: (ids, on) =>
@@ -655,7 +661,9 @@ export const PictureWorkspace = ({
     one: (id) => oneOf(id, "inline"),
     wantsAlt,
     ticks: true,
-    dated: stage === "fill" && bar.group !== "day",
+    // A day's group says the date; without one (Fill in grouped another way, Choose by rating)
+    // each line says its own.
+    dated: stage === "fill" ? bar.group !== "day" : chooseBar.sort === "rating",
     drawer: false,
   };
   const drawer =
@@ -665,6 +673,15 @@ export const PictureWorkspace = ({
     fillItems.some((x) => x.picture.id === kept.open);
   const skippedFiles = (got as { readonly skipped?: { readonly count: number } }).skipped?.count;
 
+  // What narrows the view, put back to everything: the view and its order stay.
+  const narrowed =
+    stage === "choose"
+      ? chooseFiltered(chooseBar)
+      : Boolean(bar.shown.fill || bar.shown.search) && fillItems.length > 0;
+  const clearFilters = (): void =>
+    stage === "choose"
+      ? setChoose({ view: chooseBar.view, sort: chooseBar.sort, pick: "all" })
+      : setBar({ ...bar, shown: {} });
   const empty = (
     <p className="pw-quiet">
       {!items.length
@@ -673,7 +690,12 @@ export const PictureWorkspace = ({
           : W.none
         : stage === "choose" || fillItems.length
           ? W.noneShown
-          : W.noneTicked}
+          : W.noneTicked}{" "}
+      {items.length && narrowed ? (
+        <button type="button" className="action" onClick={clearFilters}>
+          {W.clearFilters}
+        </button>
+      ) : null}
     </p>
   );
 
@@ -739,6 +761,7 @@ export const PictureWorkspace = ({
         tool={tool}
         onTool={setTool}
         onEdit={onEdit(ids)}
+        worded={selectedPictures.filter((p) => wordsOf(p)).length}
         onTick={(on) => onTick(ids, on)}
         onClear={() => {
           setSelected(new Set());

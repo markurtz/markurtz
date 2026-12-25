@@ -77,3 +77,36 @@ describe("where a place came from", { tags: ["smoke"] }, () => {
     expect((container.querySelector(".k-fill") as HTMLElement).title).toContain("Set by you");
   });
 });
+
+describe("a fill beside what the file holds", { tags: ["sanity"] }, () => {
+  test("a point the file has shows the town a fill named for it", () => {
+    const point = picture({ lat: -54.8, lon: -68.3 });
+    const { container } = render(h(PlaceCell, { picture: point, guess: TRACK, needed: true }));
+    const fill = container.querySelector(".k-fill") as HTMLElement;
+    expect(fill.className).toBe("k-fill auto");
+    expect(fill.textContent).toBe("Ushuaia · 54.80°S 68.30°W");
+  });
+
+  test("a time the file has shows the zone a fill found for it", () => {
+    const timed = picture({ taken: "2024-12-24 10:18:00" });
+    const zone = {
+      how: "auto",
+      text: "10:18 −03:00",
+      taken: "2024-12-24 10:18:00",
+      zone: "-03:00",
+      reasons: ["From where it was taken"],
+    } as const;
+    const { container } = render(h(TimeCell, { picture: timed, guess: zone, needed: true }));
+    const fill = container.querySelector(".k-fill") as HTMLElement;
+    expect(fill.className).toBe("k-fill auto");
+    expect(fill.textContent).toMatch(/10:18.*03:00/);
+  });
+
+  test("a place you cleared stays cleared: no guess is shown over it", () => {
+    const cleared = picture({ town: "Ushuaia", lat: -54.8, lon: -68.3 }, {});
+    const guess = { how: "guess", text: "Ushuaia", reasons: ["Near the one before"] } as const;
+    const { container } = render(h(PlaceCell, { picture: cleared, guess, needed: true }));
+    expect(container.querySelector(".k-fill.guess")).toBeNull();
+    expect(container.textContent).not.toContain("Ushuaia");
+  });
+});

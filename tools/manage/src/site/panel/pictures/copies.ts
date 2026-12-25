@@ -55,7 +55,9 @@ export const makeCopies = async (
   const look = (leave: readonly string[] = []) =>
     media<{ id: string; sync: AlbumSync }>("/album-sync/preview", {
       album,
-      ...(edits.length ? { held: edits } : {}),
+      // Always said, even when none wait: left out, the tool would read the list it keeps, which
+      // may still hold edits discarded a moment ago.
+      held: edits,
       ...(dropped.length ? { dropped } : {}),
       ...(leave.length ? { leave } : {}),
     });
@@ -90,10 +92,19 @@ export const useBackgroundCopies = (
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const running = useRef(false);
   const asked = useRef(false);
-  const edits = useRef(held);
+  // The album and its edits together: a run reads both as they are now, never one album's edits
+  // for another.
+  const edits = useRef({ album, held });
+  const alive = useRef(true);
   useEffect(() => {
-    edits.current = held;
-  }, [held]);
+    edits.current = { album, held };
+  }, [album, held]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // The edits the copies on the site carry, by their words: one dropped since is undone there.
   // Kept on this machine with the edits waiting, as the copies' own reload of the page, a closed
   // tab or another tab would forget them.
@@ -104,25 +115,28 @@ export const useBackgroundCopies = (
     }
     running.current = true;
     setMaking(true);
-    try {
-      do {
-        asked.current = false;
-        const now = edits.current;
-        const keys = new Set(heldEdits(now).map((e) => JSON.stringify(e)));
-        const carried = carriedFor(album) as readonly FileEditAsked[];
-        const dropped = carried.filter((e) => !keys.has(JSON.stringify(e)));
+    let why: string | undefined;
+    do {
+      asked.current = false;
+      const { album: of, held: now } = edits.current;
+      const keys = new Set(heldEdits(now).map((e) => JSON.stringify(e)));
+      const carried = carriedFor(of) as readonly FileEditAsked[];
+      const dropped = carried.filter((e) => !keys.has(JSON.stringify(e)));
+      try {
         // oxlint-disable-next-line no-await-in-loop -- one run at a time, by design
-        await makeCopies(album, now, dropped);
-        keepCarried(album, heldEdits(now));
-      } while (asked.current);
-      setFailed(undefined);
-    } catch (e) {
-      setFailed((e as Error).message);
-    } finally {
-      running.current = false;
-      setMaking(false);
-    }
-  }, [album]);
+        await makeCopies(of, now, dropped);
+        keepCarried(of, heldEdits(now));
+        why = undefined;
+      } catch (e) {
+        // A change asked for meanwhile (a Discard, a newer edit) still gets its run.
+        why = (e as Error).message;
+      }
+    } while (asked.current && alive.current);
+    running.current = false;
+    if (!alive.current) return;
+    setFailed(why);
+    setMaking(false);
+  }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const again = useCallback(() => {
     if (!on) return;
@@ -136,7 +150,10 @@ export const useBackgroundCopies = (
     const now = JSON.stringify(heldEdits(held));
     if (now === shown.current) return;
     shown.current = now;
+    // The edits kept on this machine arriving as the page opens are what the copies carry
+    // already: nothing to make again.
+    if (now === JSON.stringify(carriedFor(album))) return;
     again();
-  }, [held, again]);
+  }, [album, held, again]);
   return { making, again, ...(failed ? { failed } : {}) };
 };

@@ -20,7 +20,15 @@ import type { Editors } from "./editors.tsx";
 import { type OnEdit, Field, GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
 import { coversWith, nameOf, numberOf, thumbOf } from "./model.ts";
 import { isCover, type Item, Marks, PictureTick, Stars } from "./parts.tsx";
-import { cameraOf, type Guess, type Guesses, keywordsOf, timeOf, wordsOf } from "./shape.ts";
+import {
+  cameraOf,
+  gearOf,
+  type Guess,
+  type Guesses,
+  keywordsOf,
+  timeOf,
+  wordsOf,
+} from "./shape.ts";
 import { KeywordChip } from "./Tags.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
@@ -40,6 +48,7 @@ export const One = ({
   onTick,
   onAccept,
   onStep,
+  ends,
   onClose,
   usedIn,
   page,
@@ -61,6 +70,8 @@ export const One = ({
   readonly onAccept: (guess: Guess) => void;
   /** Steps to the picture before or after it in the view, when there is one. */
   readonly onStep: ((by: -1 | 1) => void) | undefined;
+  /** Whether a picture comes before and after it in the view: a step with none is switched off. */
+  readonly ends?: { readonly first: boolean; readonly last: boolean } | undefined;
   readonly onClose: () => void;
   /** Where the page shows it beside its covers: the section it lands in. */
   readonly usedIn?: string | undefined;
@@ -88,29 +99,38 @@ export const One = ({
     } else root.current?.scrollIntoView?.({ block: "nearest" });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- again for each picture
   }, [p.id, mode]);
-  // Escape closes it; the arrows step through the view, unless a box is being typed in.
+  // Escape closes it; the arrows step through the view, unless a box is being typed in or a film
+  // has the focus (its own controls seek with the arrows). Heard once, by the newest handlers.
+  const heard = useRef({ onClose, onStep });
+  useEffect(() => {
+    heard.current = { onClose, onStep };
+  });
   useEffect(() => {
     const at = root.current;
     /* v8 ignore next -- a guard: the screen is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
-      const typing = (e.target as HTMLElement).closest("input, textarea, select");
-      if (typing) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, select")) return;
+      const { onClose: close, onStep: step } = heard.current;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        close();
       }
-      if (onStep && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (step && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !target.closest("video")) {
         e.preventDefault();
-        onStep(e.key === "ArrowLeft" ? -1 : 1);
+        step(e.key === "ArrowLeft" ? -1 : 1);
       }
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  });
+  }, []);
   const caption = p.facts.caption;
-  const own = caption !== undefined && caption !== (p.facts.alt ?? "");
+  // A caption of its own: an empty one is none, so no empty box opens beside the words.
+  const own = Boolean(caption) && caption !== (p.facts.alt ?? "");
+  // The frame takes the picture's own shape, so all of it shows whichever way it stands.
+  const shape = p.width && p.height ? { aspectRatio: `${p.width} / ${p.height}` } : undefined;
   const [asked, setAsked] = useState(false);
   const separate = own || asked;
   const used = [...(cover ? [W.usedCover] : []), ...(usedIn ? [usedIn] : [])];
@@ -134,6 +154,7 @@ export const One = ({
               className="pw-tool"
               aria-label={W.previous}
               title={`${W.previous} (←)`}
+              disabled={ends?.first}
               onClick={() => onStep(-1)}
             >
               <Icon name="left" />
@@ -143,6 +164,7 @@ export const One = ({
               className="pw-tool"
               aria-label={W.next}
               title={`${W.next} (→)`}
+              disabled={ends?.last}
               onClick={() => onStep(1)}
             >
               <Icon name="right" />
@@ -181,7 +203,10 @@ export const One = ({
       <div className="pw-one-body">
         <figure
           className="pw-big"
-          style={p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : undefined}
+          style={{
+            ...shape,
+            ...(p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : {}),
+          }}
         >
           {film ? (
             // A film plays from its own file; it is Mark's own footage, looked at before its words
@@ -197,7 +222,7 @@ export const One = ({
           ) : thumbOf(p) ? (
             <img src={thumbOf(p)} alt="" decoding="async" />
           ) : null}
-          <span className="pw-crop" title={W.crop} aria-hidden="true" />
+          {film ? null : <span className="pw-crop" title={W.crop} aria-hidden="true" />}
           {!look && onCover && n !== undefined ? (
             <button
               type="button"
@@ -288,9 +313,11 @@ export const One = ({
                 </span>
               </Field>
             ) : null}
-            <Field label={W.gear} how={W.gearHow}>
-              <GearCell picture={p} />
-            </Field>
+            {gearOf(p) ? (
+              <Field label={W.gear} how={W.gearHow}>
+                <GearCell picture={p} />
+              </Field>
+            ) : null}
             {page && n !== undefined ? null : used.length ? (
               <Field label={W.usedIn}>
                 <span className="pw-used">{used.join(" · ")}</span>

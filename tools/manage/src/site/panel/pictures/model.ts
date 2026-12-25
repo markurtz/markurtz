@@ -18,7 +18,7 @@ import { MEDIA_API, readJson, reasonOf } from "../api.ts";
 import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { ChooseBar, Stage } from "./stages.ts";
-import { blockWords, type BarState } from "./shape.ts";
+import type { BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
@@ -240,17 +240,40 @@ const diskOf = (album: string): Disk => {
 /** What a kept edit is, to tell two apart. */
 const keyOf = (x: unknown): string => JSON.stringify(x);
 
+/** How many times each thing is in a list, by what it is. */
+const countsIn = (list: readonly unknown[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const x of list) counts.set(keyOf(x), (counts.get(keyOf(x)) ?? 0) + 1);
+  return counts;
+};
+
 /**
  * Joins this tab's changes to another's: what this tab took away since `base` goes, what it
- * added comes in, and everything else the machine has now stays.
+ * added comes in, and everything else the machine has now stays. The same edit made twice counts
+ * twice (words changed and then changed back are two edits, and the last one must stay last), so
+ * each is told apart by how many of it there are, not only by what it is.
  */
 export const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
-  const was = new Set(base.map(keyOf));
-  const kept = new Set(mine.map(keyOf));
-  const gone = new Set([...was].filter((k) => !kept.has(k)));
-  const out = now.filter((x) => !gone.has(keyOf(x)));
-  const there = new Set(out.map(keyOf));
-  for (const x of mine) if (!was.has(keyOf(x)) && !there.has(keyOf(x))) out.push(x);
+  const was = countsIn(base);
+  const kept = countsIn(mine);
+  // As many of each as this tab took away go, from the front.
+  const going = new Map(
+    [...was].map(([k, n]): [string, number] => [k, Math.max(0, n - (kept.get(k) ?? 0))]),
+  );
+  const out = now.filter((x) => {
+    const left = going.get(keyOf(x)) ?? 0;
+    going.set(keyOf(x), left - 1);
+    return left <= 0;
+  });
+  // Each one this tab added comes in, in its order, unless the machine already has that many.
+  const there = countsIn(out);
+  const seen = new Map<string, number>();
+  for (const x of mine) {
+    const k = keyOf(x);
+    const nth = (seen.get(k) ?? 0) + 1;
+    seen.set(k, nth);
+    if (nth > (was.get(k) ?? 0) && nth > (there.get(k) ?? 0)) out.push(x);
+  }
   return out;
 };
 
@@ -641,8 +664,12 @@ export const tickPictures = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ album, stamp: over, ...(on ? { on: refs } : { off: refs }) }),
     });
+  // Another tab's tick in between is joined by sending again over its stamp, as many times as
+  // an edit's write tries.
   let res = await send(stamp);
-  if (res.status === 409) res = await send(((await res.json()) as TickRefused).stamp);
+  for (let n = 1; res.status === 409 && n < TRIES; n += 1)
+    // oxlint-disable-next-line no-await-in-loop -- each try goes over the last answer's stamp
+    res = await send(((await res.json()) as TickRefused).stamp);
   if (!res.ok) throw new Error(await reasonOf(res));
   return ((await res.json()) as { stamp: string }).stamp;
 };
@@ -689,7 +716,8 @@ export const usePictures = (
   readonly error: string | undefined;
   readonly again: () => void;
 } => {
-  const [state, setState] = useState<{ media?: AlbumMedia; error?: string }>({});
+  // Kept with the album it is of: another album's pictures never stand in while this one's load.
+  const [state, setState] = useState<{ of?: string; media?: AlbumMedia; error?: string }>({});
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let live = true;
@@ -700,8 +728,8 @@ export const usePictures = (
       { signal: gone.signal },
       MEDIA_API,
     )
-      .then((got) => live && setState({ media: got }))
-      .catch((error: unknown) => live && setState({ error: (error as Error).message }));
+      .then((got) => live && setState({ of: album, media: got }))
+      .catch((error: unknown) => live && setState({ of: album, error: (error as Error).message }));
     return () => {
       live = false;
       gone.abort();
@@ -722,7 +750,9 @@ export const usePictures = (
       for (const stop of stops) stop();
     };
   }, []);
-  return { media: state.media, error: state.error, again: () => setAsked((n) => n + 1) };
+  const askAgain = useCallback(() => setAsked((n) => n + 1), []);
+  const own = state.of === album ? state : {};
+  return { media: own.media, error: own.error, again: askAgain };
 };
 
 /** Whether a picture's line goes in a Stage: nothing holds it back. */
@@ -734,38 +764,6 @@ export const countsOf = (sync: AlbumSync) => ({
   change: sync.update.filter(going).length,
   off: sync.remove.length,
 });
-
-/** The pictures a Stage leaves out, and why, by their names. */
-export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
-  [...sync.send, ...sync.update].flatMap((l) =>
-    l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
-  );
-
-/** The site's words a Stage replaces with the files' own, each in words. */
-export const replacedOf = (sync: AlbumSync): string[] =>
-  [...sync.send, ...sync.update].flatMap((l) =>
-    (l.replaces ?? []).map((r) =>
-      W.replaced(l.name, W.wordField[r.field] ?? r.field, r.site, r.file),
-    ),
-  );
-
-/** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
-const tagWords = (tag: string): string => {
-  const [g = "", ...rest] = tag.split("|");
-  const group = (W.group as Readonly<Record<string, string>>)[g] ?? g;
-  return rest.length ? `${group}: ${rest.join("|")}` : tag;
-};
-
-/** What a Stage changes beyond the pictures: new labels and the page's empty facts. */
-export const besidesOf = (sync: AlbumSync): string[] =>
-  sync.parts.flatMap((part) => {
-    if (!("newTags" in part)) return [];
-    const facts = Object.entries(part.albumFacts ?? {});
-    return [
-      ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
-      ...(facts.length ? [W.pageFacts(facts.map(([k, v]) => `${k}: ${v}`))] : []),
-    ];
-  });
 
 /** What Save edits would write into the photo files, as the media routes preview it. */
 export interface Previewed {

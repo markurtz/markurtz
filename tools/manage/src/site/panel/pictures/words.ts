@@ -103,6 +103,8 @@ export const WORKSPACE_WORDS = {
   clearSelection: "Clear selection",
   apply: "Apply",
   wordsFor: (count: number): string => `Words for ${n(count, "picture")}`,
+  wordsOver: (count: number): string =>
+    `${count === 1 ? "1 of them has" : `${count} of them have`} words already: these take their place.`,
   tagFor: (count: number): string => `Tag ${n(count, "picture")}`,
 
   picture: "Picture",
@@ -184,6 +186,7 @@ export const WORKSPACE_WORDS = {
 
   none: "No pictures yet. Folders attaches one of yours.",
   noneShown: "None match. Clear filters to see every picture.",
+  clearFilters: "Clear filters",
   /** A section's, when it takes none of the page's pictures. */
   noneHere: "No pictures here yet.",
   reading: "Reading the pictures…",

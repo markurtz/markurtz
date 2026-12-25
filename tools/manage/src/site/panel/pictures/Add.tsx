@@ -39,6 +39,14 @@ export const Add = ({
   // The folder Detach asks about, and the last one detached, with its settings, to put back.
   const [asking, setAsking] = useState<string>();
   const [gone, setGone] = useState<{ folder: Attached; at: number }>();
+  // Another album's question, undo and failure are not this one's.
+  const [of, setOf] = useState(album);
+  if (of !== album) {
+    setOf(album);
+    setAsking(undefined);
+    setGone(undefined);
+    setError(undefined);
+  }
   // Escape in the question keeps the folder, before the screen's own Escape steps back.
   const askRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
@@ -71,7 +79,6 @@ export const Add = ({
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after a change
   }, [album, asked]);
-  /** Runs a change of the settings in use, then reads the folders again. */
   /** Makes one change, says so once it is made, and answers whether it was. */
   const changing = async (change: () => Promise<boolean>, said: string): Promise<boolean> => {
     if (busy) return false;
@@ -92,7 +99,8 @@ export const Add = ({
   const pick = () =>
     changing(async () => {
       const { paths } = await media<{ paths: string[] }>("/pick-folders", {});
-      if (!paths.length) return false;
+      // Nothing picked, or only folders attached already: nothing to write or to say.
+      if (!paths.some((path) => !(folders ?? []).some((f) => f.path === path))) return false;
       await changeLocal((local) => ({
         ...local,
         albums: {
@@ -110,15 +118,18 @@ export const Add = ({
   const detach = (path: string) =>
     changing(async () => {
       setAsking(undefined);
+      let left: { folder: Attached; at: number } | undefined;
       await changeLocal((local) => {
         const own = local.albums[album] ?? [];
         const at = own.findIndex((f) => f.path === path);
-        if (at >= 0) setGone({ folder: own[at] as Attached, at });
+        left = at >= 0 ? { folder: own[at] as Attached, at } : undefined;
         return {
           ...local,
           albums: { ...local.albums, [album]: own.filter((f) => f.path !== path) },
         };
       });
+      // Offered back only once it is detached: a write refused leaves it attached.
+      setGone(left);
       // Its button goes: the focus waits on Pick a folder.
       pickButton.current?.focus();
       return true;
@@ -126,7 +137,6 @@ export const Add = ({
   /** Attaches the last folder detached again, where it was, with every setting it had. */
   const reattach = (back: { folder: Attached; at: number }) =>
     changing(async () => {
-      setGone(undefined);
       await changeLocal((local) => {
         const own = (local.albums[album] ?? []).filter((f) => f.path !== back.folder.path);
         return {
@@ -134,6 +144,8 @@ export const Add = ({
           albums: { ...local.albums, [album]: own.toSpliced(back.at, 0, back.folder) },
         };
       });
+      // The offer goes once the folder is back: a write refused keeps it, to try again.
+      setGone(undefined);
       return true;
     }, W.reattached(back.folder.path));
   const hid = useId();
@@ -216,8 +228,11 @@ export const Add = ({
         className="action"
         data-primary
         ref={pickButton}
-        aria-disabled={busy}
-        onClick={() => void pick()}
+        // An old settings move waiting blocks the write: no folder is asked for until it is made.
+        aria-disabled={busy || Boolean(waits?.length)}
+        onClick={() => {
+          if (!waits?.length) void pick();
+        }}
       >
         {W.pickFolder}
       </button>

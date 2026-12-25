@@ -560,7 +560,9 @@ const Rule = ({
         <p className="cards-value">
           {typeof data["limit"] === "number"
             ? STRUCTURE.upTo(data["limit"], nounsOf(kindName))
-            : STRUCTURE.ruleOf(nounsOf(kindName))}
+            : home
+              ? STRUCTURE.upTo(HOME_SHOWS, nounsOf(kindName))
+              : STRUCTURE.ruleOf(nounsOf(kindName))}
           {where
             ? ` · ${STRUCTURE.narrowed} ${Object.entries(where)
                 .map(([k, v]) => `${k}: ${String(v)}`)

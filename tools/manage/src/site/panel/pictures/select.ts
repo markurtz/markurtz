@@ -12,7 +12,7 @@
  * @module
  */
 
-import { type RefObject, useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /** How a click picked a row: alone, the run from the last, or one more. */
 export interface How {
@@ -79,28 +79,51 @@ const typing = (el: Element): boolean =>
  * each new one is made a stop as it is drawn.
  */
 export const useRowKeys = (box: RefObject<HTMLElement | null>): void => {
+  // The list's element changes as the list changes shape (a table at Wide, rows when narrow):
+  // what is attached follows the element drawn now, and is attached once for each.
+  const was = useRef<{ at: HTMLElement; stop: () => void }>(undefined);
   useLayoutEffect(() => {
-    const at = box.current;
-    /* v8 ignore next -- a guard: the list is drawn before this runs */
-    if (!at) return undefined;
-    const stops = (): void => {
-      for (const row of at.querySelectorAll<HTMLElement>("[data-row]")) {
-        if (row.tabIndex !== 0) row.tabIndex = 0;
-        for (const el of row.querySelectorAll<HTMLElement>(FOCUSABLE))
-          if (el.tabIndex !== -1) el.tabIndex = -1;
-      }
-    };
-    stops();
-    // A page drawn as it nears the screen, or a row's box opened, draws without the list.
-    const seen = new MutationObserver(stops);
-    seen.observe(at, { childList: true, subtree: true });
-    return () => seen.disconnect();
+    const at = box.current ?? undefined;
+    if (at === was.current?.at) return;
+    was.current?.stop();
+    was.current = at ? { at, stop: attachRows(at) } : undefined;
   });
-  useLayoutEffect(() => {
-    const at = box.current;
-    /* v8 ignore next -- a guard: the list is drawn before this runs */
-    if (!at) return undefined;
+  useLayoutEffect(
+    () => () => {
+      was.current?.stop();
+      was.current = undefined;
+    },
+    [],
+  );
+};
+
+/** The keys the rows take. */
+const ROW_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "Escape",
+]);
+
+/** Makes a list's rows stops and hears their keys; returns how to stop. */
+const attachRows = (at: HTMLElement): (() => void) => {
+  const stops = (): void => {
+    for (const row of at.querySelectorAll<HTMLElement>("[data-row]")) {
+      if (row.tabIndex !== 0) row.tabIndex = 0;
+      for (const el of row.querySelectorAll<HTMLElement>(FOCUSABLE))
+        if (el.tabIndex !== -1) el.tabIndex = -1;
+    }
+  };
+  stops();
+  // A page drawn as it nears the screen, or a row's box opened, draws without the list.
+  const seen = new MutationObserver(stops);
+  seen.observe(at, { childList: true, subtree: true });
+  {
     const key = (e: KeyboardEvent): void => {
+      if (!ROW_KEYS.has(e.key)) return;
       const target = e.target as HTMLElement;
       const row = target.closest<HTMLElement>("[data-row]");
       if (!row || !at.contains(row)) return;
@@ -135,6 +158,9 @@ export const useRowKeys = (box: RefObject<HTMLElement | null>): void => {
     // before this one steps out of it.
     const heard = at.getRootNode() as Document | ShadowRoot;
     heard.addEventListener("keydown", key as EventListener);
-    return () => heard.removeEventListener("keydown", key as EventListener);
-  }, [box]);
+    return () => {
+      seen.disconnect();
+      heard.removeEventListener("keydown", key as EventListener);
+    };
+  }
 };

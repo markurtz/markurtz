@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { describe, expect, test, vi } from "vitest";
-import type { AlbumSync } from "../../../../../src/app/sync/plan.ts";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
-  besidesOf,
   cloudChanges,
+  joined,
   tickPictures,
 } from "../../../../../src/site/panel/pictures/model.ts";
 import {
@@ -35,24 +34,7 @@ const shot = (id: string, camera: string, town: string): Picture =>
     },
   }) as unknown as Picture;
 
-describe("what a run changes besides the pictures", { tags: ["smoke"] }, () => {
-  test("new labels in the panel's words and the page's facts, never Toolkit's gear", () => {
-    const sync = {
-      parts: [
-        {
-          newTags: ["scene|Harbor", "plain"],
-          newGear: ["Canon EOS R8"],
-          albumFacts: { camera: "Canon EOS R8" },
-        },
-        { gallery: true },
-      ],
-    } as unknown as AlbumSync;
-    expect(besidesOf(sync)).toEqual([
-      "New tags join the site's labels: Scene: Harbor, plain",
-      "This page's facts: camera: Canon EOS R8",
-    ]);
-  });
-
+describe("an edit as the site is told it", { tags: ["smoke"] }, () => {
   test("an edit of a picture only the site has: a fact cleared is set empty", () => {
     expect(
       cloudChanges([
@@ -94,7 +76,6 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(P.unread("no disk")).toBe("The pictures can't be read: no disk");
     expect(P.picked(2)).toBe("2 picked");
     expect(P.filmOf("a.mp4")).toBe("a.mp4, played from its file");
-    expect(P.heldOut(1)).toMatch(/^1 /);
     expect(P.removeTag("Ice")).toBe("Remove tag Ice");
     expect(P.tagAdded("Ice")).toBe("Tag Ice added");
     expect(P.tagRemoved("Ice")).toBe("Tag Ice removed");
@@ -143,5 +124,20 @@ describe("a tick as the list is told it", { tags: ["smoke"] }, () => {
         ],
       },
     ]);
+  });
+});
+
+describe("this tab's edits joined to another's", { tags: ["sanity"] }, () => {
+  test("what it took away goes, what it added comes in, the rest stays", () => {
+    expect(joined(["a", "b"], ["b", "c"], ["a", "b", "z"])).toEqual(["b", "z", "c"]);
+    // What the machine already has of this tab's isn't added twice.
+    expect(joined(["a"], ["a", "b"], ["a", "b"])).toEqual(["a", "b"]);
+  });
+
+  test("an edit made, changed and made again stays last, beside another tab's", () => {
+    // Words set to A, then B, then A again, while another tab adds C.
+    expect(joined(["A"], ["A", "B", "A"], ["A", "C"])).toEqual(["A", "C", "B", "A"]);
+    // One of two the same taken away takes one away.
+    expect(joined(["A", "A"], ["A"], ["A", "A", "C"])).toEqual(["A", "C"]);
   });
 });

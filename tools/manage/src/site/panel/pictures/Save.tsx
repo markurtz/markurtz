@@ -28,7 +28,11 @@ export const byField = <T extends { readonly field: string }>(
   changes: readonly T[],
 ): [string, T[]][] => {
   const out = new Map<string, T[]>();
-  for (const c of changes) out.set(c.field, [...(out.get(c.field) ?? []), c]);
+  for (const c of changes) {
+    const into = out.get(c.field);
+    if (into) into.push(c);
+    else out.set(c.field, [c]);
+  }
   return [...out];
 };
 

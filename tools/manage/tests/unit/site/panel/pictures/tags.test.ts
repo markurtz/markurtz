@@ -70,6 +70,10 @@ describe("the tags in use", { tags: ["smoke"] }, () => {
     expect(found("", "who")).toEqual(["Ana"]);
     expect(found("", "any", 2)).toHaveLength(2);
     expect(found("zebra", "any")).toEqual([]);
+    // A root typed in front is the root looked in, wherever the picker stands.
+    expect(found("who: an", "what")).toEqual(["Ana"]);
+    expect(found("Who: pen", "any")).toEqual([]);
+    expect(found("scene:", "what")).toEqual(["Penguin colony"]);
   });
 });
 
@@ -89,7 +93,11 @@ describe("the tags used last", { tags: ["smoke"] }, () => {
     expect(readRecent()).toEqual([]);
     expect(withRecent(["what|a", "what|b"], "what|b")).toEqual(["what|b", "what|a"]);
     expect(withRecent(["1", "2", "3", "4", "5", "6"], "7")).toEqual(["7", "1", "2", "3", "4", "5"]);
-    localStorage.setItem("manage:recent-tags", JSON.stringify(["what|a", 3]));
+    // Only tags under a root are read: anything else kept there has no words to show.
+    localStorage.setItem(
+      "manage:recent-tags",
+      JSON.stringify(["what|a", 3, "odd|b", "constructor", "who|"]),
+    );
     expect(readRecent()).toEqual(["what|a"]);
     localStorage.setItem("manage:recent-tags", JSON.stringify({ a: 1 }));
     expect(readRecent()).toEqual([]);
@@ -142,6 +150,30 @@ describe("the picker and the chips", { tags: ["sanity"] }, () => {
       "What › Animals › Penguin2",
       "What › Animals › Penguin chick1",
     ]);
+    // A tag in another root is found by its root typed in front, not offered as new.
+    fireEvent.change(box, { target: { value: "who: ana" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Who › Ana1"]);
+    // The row marked moves down, and a switch of root starts at the top again.
+    fireEvent.change(box, { target: { value: "pen" } });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Any" }));
+    expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  test("a tag already there isn't offered as new, whatever its case", () => {
+    render(
+      h(
+        TagsProvider,
+        { value: { options: [], recent: [], used: () => undefined } },
+        h(TagPicker, { label: "Add a tag", skip: ["what|Ice"], onPick: () => undefined }),
+      ),
+    );
+    const box = screen.getByRole("combobox", { name: "Add a tag" });
+    fireEvent.change(box, { target: { value: "ice" } });
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    fireEvent.change(box, { target: { value: "ice floe" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
   });
 
   test("where nothing can change, a tag and a keyword are plain words with their path on hover", () => {

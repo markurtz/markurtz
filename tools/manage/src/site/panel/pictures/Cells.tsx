@@ -333,18 +333,26 @@ const filledOf = ({
         why={[whole && whole !== text ? whole : "", W.setByYou].filter(Boolean).join(" · ")}
       />
     );
-  if (guess && (guess.how === "guess" || !text))
+  // What the person cleared stays cleared: no guess or fill is shown over it.
+  const fill = yours ? undefined : guess;
+  // A fill shows what it filled: a time with the zone it found, a point with the town it named,
+  // where the file held only a part.
+  if (fill) {
+    const filled = guessText?.(fill) ?? fill.text;
+    // Beside what the file holds already, unless that says it too.
+    const both = fill.how === "auto" && text && !guessText && !text.includes(filled);
     return (
       <Fill
         label={label}
-        how={guess.how}
-        value={shown(guessText?.(guess) ?? guess.text)}
-        why={guess.reasons.join("; ")}
-        {...(guess.how === "guess" && onAccept ? { onAccept: () => onAccept(guess) } : {})}
+        how={fill.how}
+        value={shown(
+          both ? `${filled} · ${text}` : fill.how === "auto" && text && !guessText ? text : filled,
+        )}
+        why={fill.reasons.join("; ")}
+        {...(fill.how === "guess" && onAccept ? { onAccept: () => onAccept(fill) } : {})}
       />
     );
-  if (guess && guess.how === "auto")
-    return <Fill label={label} how="auto" value={shown(text)} why={guess.reasons.join("; ")} />;
+  }
   if (text)
     return (
       <Fill
