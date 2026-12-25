@@ -27,7 +27,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Search says why the pages couldn't be read, and how many it shows of those it found
 - an album in a folder that can't be written (a read-only card, a full disk) is read uncached, with its thumbnails kept in the system's scratch folder
 - a library folder that is away at launch, or can't be watched, is looked for again every few seconds and watched once it is back, and no longer stops the others being watched
-- a location history file that can't be read is refused with its reason, Fill uses the files that do read and names the rest, and a read under way is not reused once the file changed
+- a location history file that can't be read is refused with its reason, Fill uses the files that do read, and a read under way is not reused once the file changed
 - a launch key with an accented character is refused, where it gave a server error
 - the running jobs at the foot show when the panel part starts after the news stream opened, a jobs list that was refused is asked for again, news that arrives while the list is read is kept, and Stop pressed twice asks once
 - in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colours
