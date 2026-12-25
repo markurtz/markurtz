@@ -118,6 +118,9 @@ const sectionOf = (address: string): string | undefined => {
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : undefined;
 };
 
+/** How many of the pages Search found it lists. */
+const SEARCH_MOST = 50;
+
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
   switch (status.kind) {
@@ -208,14 +211,20 @@ const Search = ({
   readonly go: (screen: Screen) => void;
 }) => {
   const [pages, setPages] = useState<PageLink[]>();
+  /** Why the pages couldn't be read, when they couldn't. */
+  const [unread, setUnread] = useState<string>();
   const [query, setQuery] = useState("");
   // Search is for typing: its box takes the focus.
   const box = useFocusOnDraw<HTMLInputElement>(true);
   useEffect(() => {
     let live = true;
     const list = async (): Promise<void> => {
-      const found = await readPages().catch((): PageLink[] => []);
-      if (live) setPages(found);
+      try {
+        const found = await readPages();
+        if (live) setPages(found);
+      } catch (error) {
+        if (live) setUnread(error instanceof Error ? error.message : String(error));
+      }
     };
     void list();
     return () => {
@@ -263,9 +272,13 @@ const Search = ({
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={fromBox}
       />
+      {unread === undefined ? null : <p role="alert">{WORDS.searchUnread(unread)}</p>}
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
+      {found.length > SEARCH_MOST ? (
+        <p className="quiet">{WORDS.searchSome(SEARCH_MOST, found.length)}</p>
+      ) : null}
       <ul className="links" aria-label={WORDS.searchLabel} ref={results}>
-        {found.slice(0, 50).map((p) => (
+        {found.slice(0, SEARCH_MOST).map((p) => (
           <li key={p.address}>
             <a href={p.address} onKeyDown={inResults}>
               <span className="row-name">{p.title}</span>
@@ -402,6 +415,9 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [dock, setDock] = useState<Dock>(readDock);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Writes that failed, by the fact each was for, with why: the edit is gone, so until that fact
+  // is written the foot keeps saying so, whatever else is saved after.
+  const [lost, setLost] = useState<ReadonlyMap<string, string>>(new Map());
   // Values the forms hold unsaved, by form: while any are held, the foot doesn't say Saved.
   const [unsaved, setUnsaved] = useState<ReadonlyMap<string, number>>(new Map());
   const tellUnsaved = useCallback(
@@ -550,20 +566,31 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         const list = typeof edits === "function" ? edits(now) : edits;
         if (list === undefined) return;
         setStatus({ kind: "saving" });
+        const facts = list.map((e) => JSON.stringify(e.path));
+        /** Says why the write failed, and keeps it said for the facts it was for. */
+        const fail = (message: string): void => {
+          setStatus({ kind: "failed", message });
+          setLost((was) => new Map([...was, ...facts.map((f) => [f, message] as const)]));
+        };
         try {
           const wrote = await writePage(address, now.stamp, list);
           if (wrote.ok) {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "saved" });
+            setLost((was) =>
+              facts.some((f) => was.has(f))
+                ? new Map([...was].filter(([f]) => !facts.includes(f)))
+                : was,
+            );
             setChanged((n) => n + 1);
           } else if (wrote.clash) {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "clash" });
-          } else setStatus({ kind: "failed", message: wrote.message });
+          } else fail(wrote.message);
         } catch (e) {
-          setStatus({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+          fail(e instanceof Error ? e.message : String(e));
         }
       };
       queue.current = queue.current.then(write);
@@ -899,6 +926,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <output className="status" data-status="refused">
                   <Icon name="alert" />
                   <span>{WORDS.refused(problem.text)}</span>
+                </output>
+              ) : lost.size > 0 && (status.kind === "idle" || status.kind === "saved") ? (
+                <output className="status" data-status="failed">
+                  <Icon name="alert" />
+                  <span>{`${WORDS.failed}: ${[...lost.values()].at(-1) as string}`}</span>
                 </output>
               ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
                 <output className="status" data-status="refused">

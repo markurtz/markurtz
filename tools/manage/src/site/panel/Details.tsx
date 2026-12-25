@@ -10,6 +10,7 @@
 
 import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Tip } from "./kit/parts.tsx";
+import { useUnsaved } from "./unsaved.ts";
 import { detailsPartsOf, type EditorProps } from "./registry.ts";
 import type { Typing } from "./state.ts";
 import { SUMMARY_SHOWN, WORDS } from "./words.ts";
@@ -65,12 +66,17 @@ const TopField = ({
   // Words not written yet are written as the field is left: on blur, when the screen or the panel
   // goes, and when the browser leaves the page (the write is sent to outlive it).
   const pending = useRef<{ words: string; at: Typing }>(undefined);
+  // Words the file doesn't hold, with no write of them waiting (the write failed, or was refused
+  // because the file changed), are told to the panel, so the foot doesn't say Saved over them.
+  const [waiting, setWaiting] = useState(false);
+  useUnsaved(!waiting && text !== written ? 1 : 0);
   const flush = useCallback((): void => {
     clearTimeout(timer.current);
     timer.current = undefined;
     const now = pending.current;
     if (!now) return;
     pending.current = undefined;
+    setWaiting(false);
     save([{ path: [name], value: now.words }]);
     onTyping(now.at);
   }, [name, save, onTyping]);
@@ -96,6 +102,7 @@ const TopField = ({
       end: e.target.selectionEnd ?? 0,
     };
     pending.current = { words: now, at };
+    setWaiting(true);
     onTyping({ ...at, unsaved: now, kept: Date.now() });
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, PAUSE_MS);

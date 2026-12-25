@@ -48,6 +48,8 @@ interface Site {
   /** How the next write answers: as written, a clash, refused, or not at all. */
   next: "ok" | "clash" | "refuse" | "throw";
   pagesFail: boolean;
+  /** Pages listed beside the three, for a long list. */
+  more: number;
   readFail: string | undefined;
 }
 
@@ -58,6 +60,7 @@ const serve = (start: PageView | NoPage): Site => {
     writes: [],
     next: "ok",
     pagesFail: false,
+    more: 0,
     readFail: undefined,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -69,6 +72,10 @@ const serve = (start: PageView | NoPage): Site => {
         { address: "/", title: "Home" },
         { address: "/a/", title: "Antarctica" },
         { address: "/studio/", title: "Studio" },
+        ...Array.from({ length: site.more }, (_, i) => ({
+          address: `/blog/post-${i}/`,
+          title: `Post ${i}`,
+        })),
       ]);
     }
     if (init?.method === "PUT") {
@@ -346,17 +353,31 @@ describe("Search", { tags: ["smoke"] }, () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  test("opens from the head, and a failed list reads as none", async () => {
+  test("opens from the head, and a list that can't be read says why, not that none matches", async () => {
     const site = serve(PAGE);
     site.pagesFail = true;
     open();
     await screen.findByRole("heading", { name: "Antarctica" });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText("No page matches.")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the pages: no");
+    expect(screen.queryByText("No page matches.")).toBeNull();
     // Back from Search, the focus goes to the Search button it came from.
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
     await screen.findByRole("heading", { name: "Antarctica" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search" }));
+  });
+
+  test("says how many it shows of those it found, when it shows only some", async () => {
+    const site = serve(PAGE);
+    site.more = 60;
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    act(() => keys.search());
+    expect(await screen.findByText("Showing 50 of 63")).toBeTruthy();
+    expect(screen.getAllByRole("link")).toHaveLength(50);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "post-1" } });
+    expect(screen.getAllByRole("link")).toHaveLength(11);
+    expect(screen.queryByText(/^Showing/)).toBeNull();
   });
 
   test("works on a page with no file too", async () => {
@@ -491,6 +512,21 @@ describe("writes", { tags: ["smoke"] }, () => {
     site.next = "throw";
     save([]);
     await waitFor(() => expect(status().textContent).toBe("Couldn't save: offline"));
+  });
+
+  test("a write that failed stays said while others are saved, until its own fact is written", async () => {
+    const { site, save } = await editor();
+    site.next = "throw";
+    save([{ path: ["summary"], value: "Lost" }]);
+    await waitFor(() => expect(status().textContent).toBe("Couldn't save: offline"));
+    // Another fact is written: the foot doesn't go back to Saved over the one that wasn't.
+    site.next = "ok";
+    save([{ path: ["title"], value: "One" }]);
+    await waitFor(() => expect(site.writes).toHaveLength(1));
+    await waitFor(() => expect(status().dataset["status"]).toBe("failed"));
+    expect(status().textContent).toBe("Couldn't save: offline");
+    save([{ path: ["summary"], value: "Kept" }]);
+    await waitFor(() => expect(status().textContent).toBe("Saved"));
   });
 
   test("a thrown non-Error still reads, and the foot shows Saving… meanwhile", async () => {
