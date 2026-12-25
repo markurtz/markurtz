@@ -1154,8 +1154,15 @@
 }
 .saved-note {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.saved-note .link-btn {
+  margin-left: 6px;
+}
+.saved-none:focus {
+  outline: none;
 }
 .saved-note .icon,
 .saved-none .icon {
@@ -1190,18 +1197,22 @@
   height: 100%;
   object-fit: cover;
 }
+/* The mark every client card carries: a lock and "Client gallery", so it can't pass for an album */
 .saved-lock {
   position: absolute;
   top: 10px;
   left: 10px;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--palette-navy-950) 66%, transparent);
+  padding: 0 12px 0 9px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--palette-navy-950) 78%, transparent);
   color: var(--palette-white);
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 .saved-lock .icon {
   width: 15px;

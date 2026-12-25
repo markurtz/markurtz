@@ -115,6 +115,14 @@ const albumAttrs = (w: Work): Record<string, string> => {
             <p class="section-intro saved-note">
               <Icon name="lock" />
               {s["galleriesNote"]}
+              <button
+                class="link-btn"
+                type="button"
+                data-forget-all
+                aria-label={s["forgetAllLabel"]}
+              >
+                {s["forgetAll"]}
+              </button>
             </p>
           </div>
         </div>
@@ -129,6 +137,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
                 <div class="gc-main">
                   <span class="saved-lock">
                     <Icon name="lock" />
+                    {s["clientMark"]}
                   </span>
                   <div class="gc-over">
                     <p class="gc-eye"></p>
@@ -152,7 +161,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       </div>
     </section>
     <div class="frame">
-      <p class="saved-none" data-saved-none>
+      <p class="saved-none" data-saved-none tabindex="-1">
         <Icon name="lock" />
         {s["clientsLine"]}
       </p>
@@ -165,7 +174,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
   import { initSavedGalleries } from "../../scripts/saved-galleries";
   import { initTagFilter } from "../../scripts/tags";
   everyPage(() => {
-    initSavedGalleries();
+    void initSavedGalleries();
     initTagFilter();
   });
 </script>
