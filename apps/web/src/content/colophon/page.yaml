@@ -2,7 +2,7 @@ title: Colophon
 summary: Built by hand, like the furniture.
 facts:
   faces:
-    - [display, Inter Variable, Headings]
+    - [display, Inter, Headings]
     - [body, Source Serif 4, Reading]
     - [mono, Geist Mono, Dates and code]
   swatches:
