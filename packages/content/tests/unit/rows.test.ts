@@ -10,11 +10,9 @@ import {
   formOf,
   HOME_CARD,
   isDoor,
-  isLink,
   landingOf,
   listedKinds,
   pickedOf,
-  PICKED_WORDS,
   picksOf,
   placesOf,
   rulesOf,
@@ -42,6 +40,10 @@ const homeBody = [
   { cards: "talk", limit: 3 },
 ];
 
+/** What Home says of some words written after a section's cards. */
+const afterCards = (text: string): string[] =>
+  bodyIssues(kindNamed("home"), [{ section: "Software" }, { cards: "software" }, { text }]);
+
 describe("forms and picks", { tags: ["smoke"] }, () => {
   test("each kind's body form", () => {
     expect(
@@ -60,7 +62,9 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(listedKinds("post")).toEqual(["post", "external"]);
     expect(listedKinds("recipe")).toEqual(["recipe"]);
     expect(HOME_CARD["external"]).toBeUndefined();
-    expect(PICKED_WORDS).toBe("software, talks, papers and patents, projects, albums or posts");
+    expect(bodyIssues(kindNamed("home"), [{ section: "Recipes" }, { cards: "recipe" }])).toEqual([
+      "Home has no cards for recipe; it shows software, talks, papers and patents, projects, albums or posts",
+    ]);
   });
 
   test("a row's word, its picks and lone links", () => {
@@ -69,9 +73,12 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(wordOf("text")).toBeUndefined();
     expect(picksOf({ cards: ["/a", { "/b": "Words" }, 3] })).toEqual(["/a", "/b"]);
     expect(picksOf({ cards: "software" })).toBeUndefined();
-    expect(isLink("[More](/x)")).toBe(true);
-    expect(isLink("See [more](/x)")).toBe(false);
-    expect(isLink(3)).toBe(false);
+    // A lone link after a section's cards is its "see all"; words with a link in them are words.
+    expect(afterCards("[More](/x)")).toEqual([]);
+    expect(afterCards("  [More](/x) ")).toEqual([]);
+    expect(afterCards("See [more](/x)")).toEqual([
+      'the section "Software" holds words this page has no place for: one line before its cards, and a link after',
+    ]);
   });
 });
 
@@ -238,14 +245,20 @@ describe("one reader for a row's word", { tags: ["sanity"] }, () => {
 });
 
 describe("doors", { tags: ["sanity"] }, () => {
-  test("an entry's address is no door; a page of its own is, and so is one outside the kinds", () => {
-    expect(isDoor("/studio/albums/antarctica")).toBe(false);
+  test("an address that names no page is not a door, nor is a post's public address", () => {
+    expect(isDoor("/does-not-exist")).toBe(false);
+    expect(isDoor("/blog/state-of-ml")).toBe(false);
     expect(isDoor("/")).toBe(true);
     expect(isDoor("/lab/projects")).toBe(true);
-    // The site names a door outside its menus by its key (the share page, `/s`).
-    expect(isDoor("/s")).toBe(true);
+  });
+
+  test("a hand-picked card to no page fails the page", () => {
+    const rows = [{ section: "Doors" }, { cards: ["/studio", "/does-not-exist"] }];
+    expect(bodyIssues(home, rows, SITE)).toEqual([
+      expect.stringContaining("a hand-picked run of cards takes entries of one kind Home shows"),
+    ]);
     expect(
-      bodyIssues(home, [{ section: "Doors" }, { cards: ["/studio", "/s", "/"] }], SITE),
+      bodyIssues(home, [{ section: "Doors" }, { cards: ["/studio", "/about"] }], SITE),
     ).toEqual([]);
   });
 });

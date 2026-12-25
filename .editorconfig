@@ -24,10 +24,15 @@ shell_variant = bash
 binary_next_line = true
 switch_case_indent = true
 
-# TypeScript task helpers sit under the tasks folder but take oxfmt's two spaces.
-[{.mise/tasks/**.ts,**/.mise/tasks/**.ts}]
+# Everything else under a tasks folder with an extension of its own (the TypeScript helpers,
+# and any script, data file or note put beside them) takes two spaces, as it does elsewhere.
+[{.mise/tasks/**.{ts,mts,js,mjs,json,toml,yaml,yml,md},**/.mise/tasks/**.{ts,mts,js,mjs,json,toml,yaml,yml,md}}]
 indent_style = space
 indent_size = 2
+
+# The section above comes after the Markdown one, so it says again what Markdown keeps.
+[{.mise/tasks/**.md,**/.mise/tasks/**.md}]
+trim_trailing_whitespace = false
 
 # Lockfiles and license texts are written by tools or copied verbatim.
 [{*.lock,pnpm-lock.yaml,LICENSE,LICENSES/**}]

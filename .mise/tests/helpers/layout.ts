@@ -32,12 +32,12 @@ const RULES_FOLDERS = ["source/", "rules/"];
 export const layoutProblem = (file: string): string | undefined => {
   const root = ROOT.exec(file);
   if (!root) return "sits outside every tests/ folder";
-  const [prefix, owner] = root as unknown as [string, string];
+  const [prefix = "", owner = ""] = root;
   const inside = file.slice(prefix.length);
   if (BESIDE.test(inside) || (owner === "" && JOINED_PROJECT.test(inside))) return undefined;
   const m = /^([^/]+)\/(.+)$/.exec(inside);
   if (!m) return "sits outside a tier folder (tests/unit, integration, e2e, helpers or fixtures)";
-  const [, tier, rest] = m as unknown as [string, string, string];
+  const [, tier = "", rest = ""] = m;
   if (!(TIERS as readonly string[]).includes(tier))
     return `sits in tests/${tier}/, which is not a tier (${TIERS.join(", ")})`;
   if (owner === "" && tier === "unit")

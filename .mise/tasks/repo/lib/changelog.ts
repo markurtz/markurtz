@@ -3,8 +3,9 @@
 
 /**
  * The CHANGELOG check `repo:lint` runs: the first section is `## [Unreleased]`, then each
- * release is `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-pre`), newest first, its version lower and its
- * date no later than the one above. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
+ * release is `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-pre`), a SemVer version and a real day, newest
+ * first, its version lower and its date no later than the one above. A heading inside a code
+ * block is an example and is not read. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
  * One date may be later: a patch on an older line (0.5.1 below 0.6.0), which ships from its
  * release branch after the newer release did.
  *
@@ -18,7 +19,31 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const UNRELEASED = "## [Unreleased]";
-const RELEASE = /^## \[(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?\] - (\d{4}-\d{2}-\d{2})$/;
+/** A number as SemVer writes one: no leading zero. */
+const NUMBER = String.raw`(0|[1-9]\d*)`;
+/** A pre-release identifier: a number, or letters, digits and hyphens with a non-digit in them. */
+const PART = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const RELEASE = new RegExp(
+  String.raw`^## \[${NUMBER}\.${NUMBER}\.${NUMBER}(?:-(${PART}(?:\.${PART})*))?\] - (\d{4}-\d{2}-\d{2})$`,
+);
+
+/** Whether a YYYY-MM-DD names a day the calendar has: 2026-02-31 does not. */
+const realDate = (date: string): boolean => {
+  const at = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === date;
+};
+
+/** A text's lines outside its fenced code blocks, where a `## ` is an example, not a heading. */
+const outsideCode = (text: string): string[] => {
+  let fence = "";
+  return text.split("\n").filter((line) => {
+    const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!fence && mark) fence = mark;
+    else if (fence && mark?.startsWith(fence)) fence = "";
+    else return !fence;
+    return false;
+  });
+};
 
 /** A heading's version, as SemVer orders it. */
 interface Version {
@@ -66,7 +91,7 @@ const laterPatch = (here: Version, above: Version): boolean =>
 
 /** Everything wrong with a CHANGELOG's section headings, one line each. */
 export const changelogProblems = (text: string): string[] => {
-  const headings = text.split("\n").filter((line) => line.startsWith("## "));
+  const headings = outsideCode(text).filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];
   const problems: string[] = [];
   let above: { line: string; version: Version; date: string } | undefined;
@@ -74,6 +99,10 @@ export const changelogProblems = (text: string): string[] => {
     const m = RELEASE.exec(line);
     if (!m) {
       problems.push(`"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`);
+      continue;
+    }
+    if (!realDate(m[5] as string)) {
+      problems.push(`"${line}" is dated a day the calendar doesn't have`);
       continue;
     }
     const here = { line, version: versionOf(m), date: m[5] as string };

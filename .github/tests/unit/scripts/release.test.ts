@@ -11,6 +11,7 @@ import { delimiter, join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   backport,
+  breakingFooter,
   compareSemver,
   commits,
   forcedVersion,
@@ -33,7 +34,7 @@ import {
 import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
-import { readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
+import { inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
 
 /** A CHANGELOG with an [Unreleased] section and its link. */
 const CHANGELOG = (unreleased = "", released = "", links = ""): string =>
@@ -77,6 +78,46 @@ describe("lastTag and commits", { tags: ["sanity"] }, () => {
     git("tag", "v0.1.0");
     git("tag", "other");
     expect(lastTag()).toBe("v0.1.0");
+  });
+
+  test("outside a git repository there is no last tag", () => {
+    inDir(tempDir());
+    withEnv({ GIT_CEILING_DIRECTORIES: "/" });
+    expect(lastTag()).toBe("");
+  });
+
+  test("the highest version HEAD holds: a release before its pre-release on the same commit", () => {
+    repo();
+    git("tag", "v0.3.0-rc.1");
+    git("tag", "v0.3.0");
+    expect(lastTag()).toBe("v0.3.0");
+    commit("fix: a");
+    git("tag", "v0.3.1-rc.1");
+    expect(lastTag()).toBe("v0.3.1-rc.1");
+    // A newer tag on another branch is not HEAD's.
+    git("checkout", "-q", "-b", "side", "HEAD~1");
+    expect(lastTag()).toBe("v0.3.0");
+  });
+
+  test("only a version is a release: a tag such as vnext sorts first and is not one", () => {
+    repo();
+    git("tag", "vnext");
+    git("tag", "v1.2");
+    expect(lastTag()).toBe("");
+    git("tag", "v0.3.0-rc.1");
+    expect(lastTag()).toBe("v0.3.0-rc.1");
+  });
+
+  test("only a BREAKING CHANGE footer breaks: not the words in a description or a code block", () => {
+    expect(breakingFooter("Body.\n\nBREAKING CHANGE: drops x")).toBe(true);
+    expect(breakingFooter("BREAKING-CHANGE: drops x\n\nCo-authored-by: A <a@b.c>")).toBe(true);
+    expect(breakingFooter("Body.\n\nRefs: #1\nBREAKING CHANGE: drops x\nand more")).toBe(true);
+    const prose =
+      "## Description\n\nBREAKING CHANGE: is how a footer is written.\n\n## Checklist\n\n- [x] done";
+    expect(breakingFooter(prose)).toBe(false);
+    expect(breakingFooter("Body.\n\n```\nBREAKING CHANGE: sample\n```")).toBe(false);
+    expect(breakingFooter("```\nx\n```\n\nBREAKING CHANGE: real")).toBe(true);
+    expect(breakingFooter("")).toBe(false);
   });
 
   test("reads each Conventional Commit's type, breaking flag and subject, and skips releases", () => {
@@ -299,6 +340,28 @@ describe("prepare", { tags: ["sanity"] }, () => {
     expect(text).toMatch(/## \[Unreleased\]\n\n## \[0\.1\.1\] - \d{4}-\d{2}-\d{2}\n\n(## |\[)/);
     expect(text).not.toContain("\n\n\n");
     expect(changelogProblems(text)).toEqual([]);
+  });
+
+  test("a CHANGELOG without its [Unreleased] link gets it back, and the version's link", () => {
+    const dir = repo({ "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a list" });
+    git("tag", "v0.1.0");
+    withEnv({ GITHUB_REPOSITORY: "o/r" });
+    prepare("0.2.0");
+    expect(readIn(dir, "CHANGELOG.md")).toMatch(
+      /^# Changelog\n\n## \[Unreleased\]\n\n## \[0\.2\.0\] - [\d-]+\n\n### Added\n\n- a list\n\n\[Unreleased\]: https:\/\/github\.com\/o\/r\/compare\/v0\.2\.0\.\.\.HEAD\n\[0\.2\.0\]: https:\/\/github\.com\/o\/r\/compare\/v0\.1\.0\.\.\.v0\.2\.0\n$/,
+    );
+  });
+
+  test("a heading on the file's last line, with no newline after it, is read whole", () => {
+    expect(splitChangelog("# Changelog\n\n## [Unreleased]")).toEqual({
+      head: "# Changelog\n\n",
+      body: "",
+      tail: "",
+    });
+    expect(section("## [Unreleased]\n\n## [0.1.0] - 2026-01-01", "0.1.0")).toEqual({
+      header: "## [0.1.0] - 2026-01-01",
+      body: "",
+    });
   });
 
   test("a breaking commit of another type is listed under Changed", () => {
@@ -584,6 +647,10 @@ describe("mayRelease and forcedVersion", { tags: ["sanity"] }, () => {
     expect(mayRelease("old", owners)).toBe(false);
     expect(mayRelease("", owners)).toBe(false);
     expect(mayRelease("all", "* @all\n")).toBe(false);
+    // A team is a name, not its members: its people are listed beside it.
+    const team = "/CHANGELOG.md @org/release-managers\n";
+    expect(mayRelease("alice", team)).toBe(false);
+    expect(mayRelease("alice", "/CHANGELOG.md @org/release-managers @alice\n")).toBe(true);
   });
 
   test("reads the forced version from a body with either line ending", () => {
@@ -607,7 +674,7 @@ describe("next after a pre-release", { tags: ["sanity"] }, () => {
 
 describe("openRelease", { tags: ["sanity"] }, () => {
   test("pushes the release branch, opens the PR and starts both required checks", () => {
-    const dir = releaseRepo({ "pr view": "7" });
+    const dir = releaseRepo({ "pr create": "https://github.com/o/r/pull/7\n" });
     withEnv({ GITHUB_OUTPUT: join(dir, "output.txt") });
     commit("feat: a list");
     expect(openRelease("main")).toBe("0.1.0");
@@ -634,7 +701,7 @@ describe("openRelease", { tags: ["sanity"] }, () => {
       "--title",
     ]);
     expect(calls[1]?.[9]).toContain("### Added\n\n- a list");
-    expect(calls.slice(3)).toEqual([
+    expect(calls.slice(2)).toEqual([
       ["workflow", "run", "pr.yml", "--ref", "release-pr/main"],
       ["workflow", "run", "pr-hygiene.yml", "--ref", "release-pr/main", "-f", "pr=7"],
     ]);
@@ -713,6 +780,19 @@ describe("openRelease", { tags: ["sanity"] }, () => {
     ]);
     expect(printed.log.at(-1)).toContain("-f pr=new");
   });
+
+  test("a dry run with nothing to release leaves the open PR open, and says what it would close", () => {
+    const dir = releaseRepo({ "pr list": JSON.stringify({ number: 4, body: "" }) });
+    withEnv({ DRY_RUN: "true" });
+    git("tag", "v0.1.0");
+    commit("docs: words");
+    const printed = captureConsole();
+    expect(openRelease("main")).toBe("");
+    expect(ghCalls(dir).map((call) => call.slice(0, 2))).toEqual([["pr", "list"]]);
+    expect(printed.log).toContain(
+      "dry run, would run: gh pr close 4 --delete-branch --comment Nothing to release.",
+    );
+  });
 });
 
 describe("publish", { tags: ["sanity"] }, () => {
@@ -758,6 +838,17 @@ describe("publish", { tags: ["sanity"] }, () => {
     expect(() => publish("1.0.0", "")).toThrow("publish needs a version and a commit");
   });
 
+  test("a rerun keeps an annotated tag, which has an object of its own, on the same commit", () => {
+    releaseRepo({}, { "CHANGELOG.md": CHANGELOG("", "## [1.0.0] - d\n\n- one\n\n") });
+    const sha = git("rev-parse", "HEAD");
+    git("tag", "-a", "v1.0.0", "-m", "the release");
+    git("push", "-q", "origin", "refs/tags/v1.0.0");
+    expect(remoteRef("refs/tags/v1.0.0")).not.toBe(sha);
+    const printed = captureConsole();
+    publish("1.0.0", sha);
+    expect(printed.log[0]).toBe(`v1.0.0 already tags ${sha}.`);
+  });
+
   test("a dry run prints the tag and notes, and pushes nothing", () => {
     releaseRepo(
       { "release view": null },
@@ -787,7 +878,7 @@ const shipped = (replies: Record<string, string | null>): string => {
 
 describe("syncBack", { tags: ["sanity"] }, () => {
   test("opens the PR to main with a title the hygiene check accepts, and starts both checks", () => {
-    const dir = shipped({ "pr view": "9" });
+    const dir = shipped({ "pr create": "https://github.com/o/r/pull/9\n" });
     syncBack("0.1.1", "release/v0.1");
     expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe(git("rev-parse", "HEAD"));
     expect(readIn(dir, "CHANGELOG.md")).toContain(
@@ -804,7 +895,7 @@ describe("syncBack", { tags: ["sanity"] }, () => {
       "--title",
       "docs(release): add v0.1.1 to the CHANGELOG",
     ]);
-    expect(calls.slice(3)).toEqual([
+    expect(calls.slice(2)).toEqual([
       ["workflow", "run", "pr.yml", "--ref", "release-sync/v0.1.1"],
       ["workflow", "run", "pr-hygiene.yml", "--ref", "release-sync/v0.1.1", "-f", "pr=9"],
     ]);
@@ -812,7 +903,7 @@ describe("syncBack", { tags: ["sanity"] }, () => {
 
   test("a rerun after the pull request merged carries nothing, and opens no second one", () => {
     const printed = captureConsole();
-    const dir = shipped({ "pr view": "9" });
+    const dir = shipped({ "pr create": "https://github.com/o/r/pull/9\n" });
     // Main as the merged pull request left it.
     git("switch", "-q", "main");
     backport("0.1.1", "origin/release/v0.1");
@@ -828,6 +919,17 @@ describe("syncBack", { tags: ["sanity"] }, () => {
     expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe("");
   });
 
+  test("a dry run pushes no branch and opens no pull request", () => {
+    const dir = shipped({});
+    withEnv({ DRY_RUN: "true" });
+    const printed = captureConsole();
+    syncBack("0.1.1", "release/v0.1");
+    expect(remoteRef("refs/heads/release-sync/v0.1.1")).toBe("");
+    expect(ghCalls(dir).map((call) => call.slice(0, 2))).toEqual([["pr", "list"]]);
+    expect(printed.log.filter((line) => line.startsWith("dry run, would run: ")).length).toBe(4);
+    expect(printed.log.join("\n")).toContain("gh pr create --head release-sync/v0.1.1");
+  });
+
   test("a rerun edits the open PR instead of failing", () => {
     const dir = shipped({ "pr list": JSON.stringify({ number: 3 }) });
     syncBack("0.1.1", "release/v0.1");
@@ -837,7 +939,10 @@ describe("syncBack", { tags: ["sanity"] }, () => {
 
 describe("the release commands on the command line", { tags: ["sanity"] }, () => {
   test("open-release, publish, sync-back and may-release run their steps", () => {
-    const dir = releaseRepo({ "pr view": "2", "release view": null });
+    const dir = releaseRepo({
+      "pr create": "https://github.com/o/r/pull/2\n",
+      "release view": null,
+    });
     commit("feat: a");
     main(["open-release", "main"]);
     main(["publish", "0.1.0", git("rev-parse", "HEAD")]);

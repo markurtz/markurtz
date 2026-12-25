@@ -199,7 +199,7 @@ description = "Reproduced or accepted by a maintainer"
 [[labels]]
 name = "waiting-on-author"
 color = "fbca04"
-description = "Waiting on the pull request's author; goes stale after 60 days"
+description = "Waiting on the pull request's author"
 
 [[labels]]
 name = "block:node"

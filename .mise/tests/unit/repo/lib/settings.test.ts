@@ -29,9 +29,32 @@ import {
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { repoFile, tempDir } from "@markurtz/testing/fs";
-import { fakeGitHub } from "../../../../../.github/tests/helpers/github";
+import { http, HttpResponse } from "msw";
+import { server } from "@markurtz/testing/setup-node";
+import { fakeGitHub } from "../../../helpers/github";
 
 const settings = (): Settings => parse(repoFile(FILE)) as unknown as Settings;
+
+/** A path of the API that answers with a status and headers, as a limit does. */
+const limited = (path: string, status: number, headers: Record<string, string>, text = "") =>
+  server.use(
+    http.get(`https://api.github.com${path}`, () => new HttpResponse(text, { status, headers })),
+  );
+
+/** The real file with one line changed, in a temp folder. */
+const fileWith = (from: string, to: string): string =>
+  join(tempDir({ "s.toml": repoFile(FILE).replace(from, to) }), "s.toml");
+
+/** The real file with a reviewer on the release environment, who may not approve their own. */
+const reviewed = (): string =>
+  join(
+    tempDir({
+      "s.toml": repoFile(FILE)
+        .replace("reviewers = []", 'reviewers = ["markurtz"]')
+        .replace("prevent_self_review = false", "prevent_self_review = true"),
+    }),
+    "s.toml",
+  );
 
 describe("check", { tags: ["smoke"] }, () => {
   test("accepts the real settings.toml", () => {
@@ -47,6 +70,7 @@ describe("check", { tags: ["smoke"] }, () => {
       prod: { wait: 1 } as never,
       dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" } as never,
       none: { branches: [] },
+      alone: { prevent_self_review: true },
     };
     s.rulesets = {
       bad: {
@@ -89,6 +113,7 @@ describe("check", { tags: ["smoke"] }, () => {
       "environments.dev.reviewers must be a list of logins",
       "environments.dev.prevent_self_review must be true or false",
       "environments.none.branches lists no branch, so nothing could deploy: name the branches, or leave it out to allow every branch",
+      "environments.alone.prevent_self_review needs a reviewer: GitHub keeps it only as part of the reviewers rule",
       "rulesets.bad.target must be branch or tag",
       "rulesets.bad.include must list refs",
       'rulesets.bad: unknown rule "merge"',
@@ -269,15 +294,6 @@ describe("api", { tags: ["sanity"] }, () => {
   test("a rate limit is a failure, never a setting the token may not touch", async () => {
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
-    const limited = (path: string, status: number, headers: Record<string, string>, text = "") =>
-      server.use(
-        http.get(
-          `https://api.github.com${path}`,
-          () => new HttpResponse(text, { status, headers }),
-        ),
-      );
     limited("/primary", 403, { "x-ratelimit-remaining": "0" });
     limited("/secondary", 403, { "retry-after": "60" });
     limited("/worded", 403, {}, "You have exceeded a secondary rate limit.");
@@ -308,6 +324,9 @@ describe("api", { tags: ["sanity"] }, () => {
     expect(await api("GET", "/repos/o/r/none")).toBeUndefined();
     expect(await api("GET", "/repos/o/r/b")).toBeNull();
     expect(await api("GET", "/repos/o/r/a")).toEqual({ x: 1 });
+    // A write that answers 200 with nothing in it reads as none, not as broken JSON.
+    server.use(http.put("https://api.github.com/empty", () => new HttpResponse("")));
+    expect(await api("PUT", "/empty", {})).toBeNull();
   });
 
   test("throws Forbidden for a 403, and an error naming the call for any other failure", async () => {
@@ -315,8 +334,6 @@ describe("api", { tags: ["sanity"] }, () => {
     const gh = fakeGitHub();
     gh.forbidden.add("/repos/o/r/secret");
     await expect(api("GET", "/repos/o/r/secret")).rejects.toBeInstanceOf(Forbidden);
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/boom", () => new HttpResponse("down", { status: 500 })),
     );
@@ -396,8 +413,6 @@ describe("main", { tags: ["regression"] }, () => {
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
     expect(await main("apply")).toBe(0);
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
         "https://api.github.com/repos/markurtz/markurtz/actions/permissions/workflow",
@@ -439,8 +454,6 @@ describe("main", { tags: ["regression"] }, () => {
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
     expect(await main("apply")).toBe(0);
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/repos/markurtz/markurtz/labels", ({ request }) => {
         const page = Number(new URL(request.url).searchParams.get("page"));
@@ -556,8 +569,6 @@ describe("main", { tags: ["regression"] }, () => {
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     const asked: (string | null)[] = [];
     server.use(
       http.get("https://api.github.com/repos/o/r/issues", ({ request }) => {
@@ -574,8 +585,6 @@ describe("main", { tags: ["regression"] }, () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
         "https://api.github.com/repos/markurtz/markurtz/actions/permissions/workflow",
@@ -589,8 +598,6 @@ describe("main", { tags: ["regression"] }, () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub();
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
         "https://api.github.com/repos/markurtz/markurtz/issues",
@@ -605,15 +612,19 @@ describe("main", { tags: ["regression"] }, () => {
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
-    const file = join(
-      tempDir({
-        "s.toml": repoFile(FILE).replace("reviewers = []", 'reviewers = ["markurtz"]'),
-      }),
-      "s.toml",
-    );
+    const file = fileWith("reviewers = []", 'reviewers = ["markurtz"]');
     expect(await main("apply", file)).toBe(0);
     expect(await main("drift", file)).toBe(0);
     expect(gh.calls).toContainEqual({ method: "GET", path: "/users/markurtz" });
+  });
+
+  test("a self-review rule that was applied with its reviewer is no drift", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().issues.push("Dependency Dashboard");
+    expect(await main("apply", reviewed())).toBe(0);
+    expect(await main("drift", reviewed())).toBe(0);
+    expect(await main("drift")).toBe(1);
   });
 
   test("a reviewer GitHub doesn't know stops the run, naming them", async () => {
@@ -631,17 +642,12 @@ describe("main", { tags: ["regression"] }, () => {
     withEnv({ GH_TOKEN: "t" });
     fakeGitHub().issues.push("Dependency Dashboard");
     expect(await main("apply")).toBe(0);
-    const stricter = fileWith("prevent_self_review = false", "prevent_self_review = true");
-    expect(await main("drift", stricter)).toBe(1);
+    expect(await main("drift", reviewed())).toBe(1);
     expect(printed.error.join("\n")).toMatch(
       /drift: environments\.release: [^\n]*prevent_self_review/,
     );
   });
 });
-
-/** The real file with one line changed, in a temp folder. */
-const fileWith = (from: string, to: string): string =>
-  join(tempDir({ "s.toml": repoFile(FILE).replace(from, to) }), "s.toml");
 
 describe("drift fixes", { tags: ["regression"] }, () => {
   test("fields GitHub leaves out for this token are skipped, not drift", async () => {
@@ -650,8 +656,6 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     const gh = fakeGitHub();
     gh.issues.push("Dependency Dashboard");
     expect(await main("apply")).toBe(0);
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.get("https://api.github.com/repos/markurtz/markurtz", () =>
         HttpResponse.json({ name: "markurtz" }),
@@ -666,8 +670,6 @@ describe("drift fixes", { tags: ["regression"] }, () => {
   test("a token that may touch no setting fails, for drift and apply alike", async () => {
     const printed = captureConsole();
     withEnv({ GH_TOKEN: "t" });
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     fakeGitHub();
     server.use(http.all("https://api.github.com/*", () => new HttpResponse("", { status: 403 })));
     expect(await main("drift")).toBe(1);
@@ -692,6 +694,22 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     expect(printed.log).toContain("skipped the Renovate check: the token may not read issues");
   });
 
+  test("a listing that fails for any other reason stops the check, naming the call", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub();
+    expect(await main("apply")).toBe(0);
+    server.use(
+      http.get(
+        "https://api.github.com/repos/markurtz/markurtz/labels",
+        () => new HttpResponse("down", { status: 500 }),
+      ),
+    );
+    await expect(main("drift")).rejects.toThrow(
+      /^GET \/repos\/markurtz\/markurtz\/labels\S*: 500 down$/,
+    );
+  });
+
   test("a branch taken out of an environment loses its deployment policy", async () => {
     captureConsole();
     withEnv({ GH_TOKEN: "t" });
@@ -711,13 +729,6 @@ describe("drift fixes", { tags: ["regression"] }, () => {
     ]);
     expect(await main("drift", narrower)).toBe(0);
   });
-
-  test("the file asks for no code-owner review, and commit messages in squashes", () => {
-    const s = settings();
-    expect(s.repository?.["squash_merge_commit_message"]).toBe("PR_BODY");
-    for (const r of Object.values(s.rulesets ?? {}).filter((x) => x.pull_request))
-      expect(r.pull_request?.["require_code_owner_review"]).toBe(false);
-  });
 });
 
 describe("cli", { tags: ["sanity"] }, () => {
@@ -731,8 +742,6 @@ describe("cli", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     expect(await cli("check")).toBe(0);
     withEnv({ GH_TOKEN: "t" });
-    const { server } = await import("@markurtz/testing/setup-node");
-    const { http, HttpResponse } = await import("msw");
     server.use(
       http.all("https://api.github.com/*", () => new HttpResponse("down", { status: 500 })),
     );

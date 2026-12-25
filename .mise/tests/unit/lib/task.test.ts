@@ -42,7 +42,7 @@ const projectRepo = () => {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git("init", "-q");
   git("add", "-A");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("commit", "-qm", "start");
   /** Runs the probe from a folder inside the repo, with mise's usage values. */
   const probe = (cwd: string, env: Record<string, string> = {}) => {
     const run = spawnSync(BASH, [join(dir, "probe.sh")], {
@@ -81,13 +81,22 @@ describe("task.sh step_files", { tags: ["sanity"] }, () => {
     )?.[1];
     const own = new RegExp(pattern ?? "nothing");
     expect(
-      [".mise/lib/coverage.ts", ".github/scripts/deploy.mjs", ".mise/tests/unit/a.test.ts"].filter(
-        (file) => !own.test(file),
-      ),
+      [
+        ".mise/lib/coverage.ts",
+        ".github/scripts/deploy.mjs",
+        ".mise/tests/unit/a.test.ts",
+        // The root's own, which no project's tasks reach.
+        "vitest.config.ts",
+      ].filter((file) => !own.test(file)),
     ).toEqual([]);
-    expect(["apps/web/src/a.ts", ".github/workflows/ci.yml"].filter((f) => own.test(f))).toEqual(
-      [],
-    );
+    expect(
+      [
+        "apps/web/src/a.ts",
+        "apps/web/vitest.config.ts",
+        ".github/workflows/ci.yml",
+        "README.md",
+      ].filter((f) => own.test(f)),
+    ).toEqual([]);
     for (const task of ["lint", "format"])
       expect(readFileSync(`.mise/tasks/repo/${task}`, "utf8")).toContain("$HELPER_SOURCES");
   });
@@ -160,6 +169,22 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     const run = probe("packages/tokens", { usage_changed: "true" });
     expect(run.code).toBe(0);
     expect(run.out).toBe("notes.md\n");
+  });
+
+  test("before the first commit, --changed lists every file: each one is new", () => {
+    const { dir, probe } = projectRepo();
+    rmSync(join(dir, ".git"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    const run = probe(".", { usage_changed: "true" });
+    expect(run.err).toBe("");
+    expect(run.out.split("\n")).toEqual(
+      expect.arrayContaining([
+        "README.md",
+        "packages/tokens/README.md",
+        "packages/icons/README.md",
+      ]),
+    );
   });
 
   test("lists a new file not yet added, as the tests' own --changed does", () => {
@@ -249,6 +274,14 @@ describe("task.sh Playwright helpers", { tags: ["sanity"] }, () => {
       "-- tokens: e2e (sanity: chromium)",
       "pnpm exec playwright test --pass-with-no-tests --grep @(smoke|sanity|on_pr) --grep-invert @on_(main|nightly|weekly) --project=chromium --project=phone",
     ]);
+  });
+
+  test("two level flags stop the task, naming both, instead of the first one winning", () => {
+    const { probe } = projectRepo();
+    const run = probe(".", { PROBE_PW: "1", usage_smoke: "true", usage_weekly: "true" });
+    expect(run.code).toBe(2);
+    expect(run.err).toBe("error: one level a run, not --smoke --weekly\n");
+    expect(run.out).toBe("");
   });
 
   test("nightly adds Firefox and WebKit; CI installs their libraries; --changed only what changed", () => {

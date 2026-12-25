@@ -13,15 +13,6 @@
  * @module
  */
 
-/** The sections a media key may sit under. */
-export const MEDIA_SECTIONS = ["home", "site", "studio", "lab", "professional", "blog"] as const;
-
-/**
- * A media key: a folder under a section, such as `studio/albums/antarctica/01`,
- * `lab/projects/coffee-table/01`, one of Home's own (`home/01`) or a placeholder (`site/coming-soon`).
- */
-export const MEDIA_KEY = new RegExp(`^(${MEDIA_SECTIONS.join("|")})(/[a-z0-9][a-z0-9-]*)+$`);
-
 /** A version: 8 hex characters from the source file's sha256 and the way the file was made. */
 export const MEDIA_VERSION = /^[0-9a-f]{8}$/;
 

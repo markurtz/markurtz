@@ -97,15 +97,17 @@ export const removeFiles = async (
     true,
   );
   job.begin?.();
+  const ran = withRun(kept, byOf(job, "remove"), factNotes(facts), undefined, {
+    removed: gone.length,
+  });
+  // The record first: a write that is refused (in Dev, or a record that fails its check) leaves
+  // the page as it was.
+  writeRecord(item.path, ran);
   writeFacts(facts);
   dropCovers(
     item,
     gone.map((f) => f.n),
   );
-  const ran = withRun(kept, byOf(job, "remove"), factNotes(facts), undefined, {
-    removed: gone.length,
-  });
-  writeRecord(item.path, ran);
   // The run in full, each file it took out with it, is kept on this machine, not in the record.
   logRun(item.path, {
     ...(ran.runs[0] as (typeof ran.runs)[0]),

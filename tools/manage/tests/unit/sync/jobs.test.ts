@@ -27,6 +27,7 @@ import {
   runLogFile,
 } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
+import { followDev } from "../../../src/shared/dev.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import {
   type ItemPlan,
@@ -51,6 +52,20 @@ import {
 } from "../../helpers/media.ts";
 import { content, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
+
+/** How many of the next record writes fail, after `after` that land. */
+const failing = vi.hoisted(() => ({ after: 0, writes: 0 }));
+vi.mock("../../../src/catalog/records.ts", async (original) => {
+  const real = await original<typeof import("../../../src/catalog/records.ts")>();
+  const writeRecordAsync: typeof real.writeRecordAsync = (...args) => {
+    if (failing.writes > 0 && failing.after-- <= 0) {
+      failing.writes -= 1;
+      return Promise.reject(new Error("the disk is full"));
+    }
+    return real.writeRecordAsync(...args);
+  };
+  return { ...real, writeRecordAsync };
+});
 
 let site = "";
 
@@ -432,29 +447,48 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readFileSync(b).equals(before)).toBe(true);
   });
 
-  test("a dropped edit's words and tags come off its file's entry alone", () => {
+  test("a dropped edit's words, rights, release and tags come off its file's entry alone", () => {
+    const FP = "f".repeat(64);
     const had = {
       kind: "album",
-      next: 3,
+      next: 5,
       files: [
-        { n: 1, name: "a.jpg", alt: "Seal", caption: "On ice", tags: ["what|Seal"] },
+        { n: 1, name: "a.jpg", alt: "Seal", caption: "On ice", tags: { what: ["Seal"] } },
         { n: 2, name: "b.jpg", alt: "Berg" },
+        { n: 3, name: "old-name.jpg", fingerprint: FP, alt: "Ship", release: "signed" },
+        { n: 4, name: "D.JPG", alt: "Dock", creator: "Ana", credit: "Ana", copyright: "© Ana" },
       ],
     } as unknown as Parameters<typeof withoutDropped>[0];
     const read = [
       { file: "/f/a.jpg", name: "a.jpg" },
       { file: "/f/c.jpg", name: "c.jpg" },
+      { file: "/f/renamed.jpg", name: "renamed.jpg", fingerprint: FP },
+      { file: "/f/d.jpg", name: "d.jpg" },
     ] as unknown as Parameters<typeof withoutDropped>[1];
     const out = withoutDropped(had, read, [
       { files: ["/f/a.jpg"], set: { alt: "Seal", town: "Ushuaia" }, add: ["what|Seal"] },
       // Never sent: its file has no entry.
       { files: ["/f/c.jpg"], set: { alt: "New" } },
+      // Renamed since it went up: its entry is the one of its pixels.
+      { files: ["/f/renamed.jpg"], set: { release: "signed" } },
+      // Its entry is named in another case; who made it and a tag set come off too.
+      { files: ["/f/d.jpg"], set: { creator: "Ana", copyright: "© Ana" }, clear: ["credit"] },
     ]);
-    expect([...out.undone]).toEqual(["a.jpg"]);
+    expect([...out.altUndone]).toEqual(["/f/a.jpg"]);
     expect(out.record.files).toEqual([
       { n: 1, name: "a.jpg", caption: "On ice" },
       { n: 2, name: "b.jpg", alt: "Berg" },
+      { n: 3, name: "old-name.jpg", fingerprint: FP, alt: "Ship" },
+      { n: 4, name: "D.JPG", alt: "Dock" },
     ]);
+    // A tag group set whole takes the entry's tags, as a tag added or taken away does.
+    const tags = withoutDropped(had, read, [{ files: ["/f/a.jpg"], set: { what: "Seal" } }]);
+    expect(tags.record.files[0]).toEqual({ n: 1, name: "a.jpg", alt: "Seal", caption: "On ice" });
+    expect([...tags.altUndone]).toEqual([]);
+    // An edit of a fact the record keeps none of takes nothing out, and waives nothing.
+    const place = withoutDropped(had, read, [{ files: ["/f/a.jpg"], set: { town: "Ushuaia" } }]);
+    expect(place.record).toBe(had);
+    expect([...place.altUndone]).toEqual([]);
     const none = withoutDropped(had, read, [{ files: ["/f/c.jpg"], clear: ["alt"] }]);
     expect(none.record).toBe(had);
     expect(withoutDropped(had, read, undefined).record).toBe(had);
@@ -698,6 +732,80 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(existsSync(journalFile(ANT))).toBe(false);
   });
 
+  test("a record write that fails partway still leaves the note of how far the run got", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const was = { ...WRITE_EVERY };
+    Object.assign(WRITE_EVERY, { files: 1 });
+    Object.assign(failing, { after: 1, writes: 1 });
+    try {
+      await expect(sendSync(plan)).rejects.toThrow("the disk is full");
+    } finally {
+      Object.assign(WRITE_EVERY, was);
+      Object.assign(failing, { after: 0, writes: 0 });
+    }
+    expect(record(ANT).runs[0]?.["notes"]).toEqual([
+      expect.stringMatching(/^stopped after \d of 3 files: the disk is full$/),
+    ]);
+    expect(record(ANT).files.length).toBeGreaterThan(0);
+  });
+
+  test("a pick by fingerprint takes its number from a run that stopped, or from the run after it", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const prints = only(plan).diff.steps.flatMap((s) =>
+      s.candidate ? [(s.candidate as { fingerprint: string }).fingerprint] : [],
+    );
+    expect(prints).toHaveLength(3);
+    const page = join(site, "src/content", ANT, "page.yaml");
+    const picked = (): unknown[] =>
+      (parse(readFileSync(page, "utf8")) as { top: { covers: unknown[] } }).top.covers;
+    const bare = readFileSync(page, "utf8");
+    const pick = (): void => writeFileSync(page, `${bare}top:\n  covers: [${prints.join(", ")}]\n`);
+    expect(bare).not.toMatch(/^top:/m);
+    pick();
+    const stop = new AbortController();
+    await expect(
+      sendSync(await planSync([d], { to: ANT }), {
+        signal: stop.signal,
+        progress: (done) => {
+          if (done) stop.abort(new Error("stopped"));
+        },
+      }),
+    ).rejects.toThrow("stopped");
+    // Each file the stopped run sent has its number on the page at once.
+    const sent = new Map(record(ANT).files.map((f) => [f["fingerprint"], f.n]));
+    expect(sent.size).toBeGreaterThan(0);
+    expect(picked()).toEqual(prints.map((p) => sent.get(p) ?? p));
+    // A pick made after the stop, of a file that run had sent, takes its number in the next run.
+    pick();
+    await syncNow([d], { to: ANT });
+    const all = new Map(record(ANT).files.map((f) => [f["fingerprint"], f.n]));
+    expect(picked()).toEqual(prints.map((p) => all.get(p)));
+  });
+
+  test("a file exported again while the plan is made stops the send", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    let touched = false;
+    const plan = await planSync(
+      [d],
+      { to: ANT },
+      {
+        progress: () => {
+          if (touched) return;
+          touched = true;
+          utimesSync(join(d, "a.jpg"), new Date(), new Date(Date.now() + 5000));
+        },
+      },
+    );
+    expect(touched).toBe(true);
+    await refused(sendSync(plan), "changed since the preview, so nothing was sent");
+    expect(hosted(ANT)).toEqual([]);
+  });
+
   test("folders that go to one item go together, each file as ticked", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
@@ -733,6 +841,61 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const three: Routes = () => [{ item: ANT }];
     const joinedPlan = only(await planSync([zed, alpha, beta], { routes: three }));
     expect(joinedPlan.steps.map((x) => x.name)).toEqual(["x.jpg"]);
+  });
+
+  test("two folders' files of one name keep their own gaps, and one held back leaves the other", async () => {
+    const d = join(scratch(), "Two days");
+    const day1 = join(d, "Day 1");
+    const day2 = join(d, "Day 2");
+    mkdirSync(day1, { recursive: true });
+    mkdirSync(day2);
+    await photo(day1, "x.jpg", good("2024:12:28 09:00:00"), { color: "#101010" });
+    await photo(
+      day2,
+      "x.jpg",
+      good("2024:12:29 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      { color: "#202020" },
+    );
+    putRecord(site, ANT, { kind: "album" });
+    tickAll(ANT, d);
+    const routes = under(d, { item: ANT });
+    const stopped = only(await planSync([d], { routes }));
+    expect(stopped).toMatchObject({ blocked: "gaps", gaps: { "Day 2/x.jpg": ["alt text"] } });
+    expect(Object.keys(stopped.gaps)).toEqual(["Day 2/x.jpg"]);
+    // Held back by its file: Day 1's goes, and its name isn't taken for the one that stays.
+    const { plan, results } = await syncNow([d], { routes, holdBlocked: true });
+    expect(only(plan).held).toEqual([
+      { name: "x.jpg", file: join(day2, "x.jpg"), outcome: "new", why: ["no alt text"] },
+    ]);
+    expect(only(plan)).toMatchObject({ gaps: {}, counts: { new: 1 } });
+    expect(only(plan)).not.toHaveProperty("blocked");
+    expect(results[0]).toMatchObject({ sent: 1 });
+  });
+
+  test("a picture already up whose file has a person the lists lack doesn't block the album", async () => {
+    listTags(site, { who: [] });
+    const d = join(scratch(), "Unlisted");
+    mkdirSync(d);
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#131313" });
+    const to = "studio/albums/unlisted";
+    putRecord(site, to, { kind: "album" });
+    tickAll(to, d);
+    await syncNow([d], { to });
+    // Tagged in Lightroom since, with a person the site's lists lack: the tag stays off the
+    // record until it is listed, so the page names nobody and the picture is as it was.
+    const who = { "XMP-lr:HierarchicalSubject": "who|Sam" };
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00", who), { color: "#131313" });
+    await photo(d, "b.jpg", good("2024:12:28 10:00:00"), { color: "#141414" });
+    tickAll(to, d);
+    const { plan, results } = await syncNow([d], { to, holdBlocked: true });
+    expect(only(plan).counts).toEqual({ same: 1, new: 1 });
+    expect(only(plan)).toMatchObject({ unreleased: {}, held: [] });
+    expect(only(plan)).not.toHaveProperty("blocked");
+    expect(results[0]).toMatchObject({ sent: 1, written: true });
+    expect(record(to).files[0]).not.toHaveProperty("tags");
+    // Once the person is listed, the picture would name them: that is held for the release.
+    acceptTag("who|Sam");
+    expect(only(await planSync([d], { to })).blocked).toBe("release");
   });
 
   test("two folders an item already holds, planned apart, are refused", async () => {
@@ -913,6 +1076,11 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
       /broken\.pdf: (exiftool found no pages in it|exiftool could not read it)/,
     );
     await expect(sendSync(plan)).rejects.toThrow("could not draw");
+    // The cover is drawn first, so a PDF with no cover leaves nothing on the host.
+    const up = join(site, "public/media", to);
+    expect(
+      existsSync(up) ? (readdirSync(up, { recursive: true, encoding: "utf8" }) as string[]) : [],
+    ).toEqual([]);
   });
 });
 
@@ -989,6 +1157,14 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     const again = await syncNow([d], { to: ANT });
     expect(only(again.plan)).toMatchObject({ newGear: [], albumFacts: {} });
     expect(again.results[0]).toMatchObject({ written: false });
+
+    // A fact emptied by hand fills in again with no file to send, and the run log has that run.
+    editFacts(albumFile, { camera: null });
+    const logged = runLog(ANT).length;
+    const filled = await syncNow([d], { to: ANT });
+    expect(filled.results[0]).toMatchObject({ written: true, sent: 0 });
+    expect(runLog(ANT)).toHaveLength(logged + 1);
+    expect(runLog(ANT).at(-1)).toMatchObject({ notes: [`album's camera: ${CAMERAS}`] });
 
     // A fact typed by hand stays as typed, run after run.
     const typed = content(site, "studio/albums/antarctica/page.yaml").replace(
@@ -1140,5 +1316,22 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(covers()).toEqual([6]);
     expect(record(ANT).list).toBeUndefined();
+  });
+
+  test("a removal the record refuses leaves the page as it was", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    await syncNow([d], { to: ANT });
+    setItem(ANT, { cover: 2 });
+    const page = content(site, `${ANT}/page.yaml`);
+    const off = followDev(() => true);
+    try {
+      await expect(removeFiles(ANT, ["2"], { confirm: ["2"] })).rejects.toThrow("Dev is on");
+    } finally {
+      off();
+    }
+    expect(content(site, `${ANT}/page.yaml`)).toBe(page);
+    expect(covers()).toEqual([2]);
+    expect(record(ANT).files).toHaveLength(3);
   });
 });

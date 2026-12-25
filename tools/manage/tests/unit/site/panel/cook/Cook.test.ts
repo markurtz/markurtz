@@ -201,6 +201,21 @@ describe("Add weight", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(screen.queryByText("Can't weigh in metric")).toBeNull());
   });
 
+  test("writes a weight under the name in lower case, as Settings keeps them", async () => {
+    vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "Mix @Whole Milk{1%cup}." });
+    vi.mocked(api.writeSettings).mockResolvedValue({ ok: false, clash: false, message: "no" });
+    render(createElement(Cook, props()));
+    await box();
+    fireEvent.change(screen.getByLabelText("Grams in a cup of Whole Milk"), {
+      target: { value: "240" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    await screen.findByText("no");
+    expect(api.writeSettings).toHaveBeenLastCalledWith("s1", [
+      { path: ["weights", "whole milk"], value: 240 },
+    ]);
+  });
+
   test("shows nothing when every cup is weighed, or the settings have no weights", async () => {
     vi.mocked(api.readSettings).mockResolvedValue({ raw: null, stamp: "s1" });
     vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "Mix @salt{1%tsp}." });

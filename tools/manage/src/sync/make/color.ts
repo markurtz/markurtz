@@ -23,32 +23,49 @@ export interface Color {
   readonly bits: 8 | 16;
 }
 
-/** An ICC profile's `desc` tag, in either form: ICC 2's ASCII or ICC 4's Unicode. */
+/** A whole 32-bit number at a place in a profile, or nothing when the profile ends before it. */
+const u32 = (icc: Buffer, at: number): number | undefined =>
+  at >= 0 && at + 4 <= icc.length ? icc.readUInt32BE(at) : undefined;
+
+/**
+ * An ICC profile's `desc` tag, in either form: ICC 2's ASCII or ICC 4's Unicode. A profile that
+ * is cut short, or whose tag points outside it, has no name.
+ */
 export const profileName = (icc: Buffer): string | undefined => {
-  if (icc.length < 132) return undefined;
-  const count = icc.readUInt32BE(128);
+  const count = u32(icc, 128) ?? 0;
   for (let i = 0; i < count; i += 1) {
     const at = 132 + i * 12;
     if (at + 12 > icc.length) return undefined;
     if (icc.toString("latin1", at, at + 4) !== "desc") continue;
     const start = icc.readUInt32BE(at + 4);
+    if (start + 8 > icc.length) return undefined;
     const type = icc.toString("latin1", start, start + 4);
+    const named = (from: number, length: number | undefined): Buffer | undefined =>
+      length === undefined || from + length > icc.length
+        ? undefined
+        : icc.subarray(from, from + length);
     if (type === "desc") {
-      const length = icc.readUInt32BE(start + 8);
-      return (
-        icc.toString("latin1", start + 12, start + 12 + length).replace(/\0+$/, "") || undefined
-      );
+      const text = named(start + 12, u32(icc, start + 8));
+      return text?.toString("latin1").replace(/\0+$/, "") || undefined;
     }
     if (type === "mluc") {
-      const length = icc.readUInt32BE(start + 20);
-      const offset = icc.readUInt32BE(start + 24);
-      const bytes = Buffer.from(icc.subarray(start + offset, start + offset + length));
-      return bytes.swap16().toString("utf16le") || undefined;
+      // Its first record: the name's length in bytes and where it starts, two bytes a letter.
+      if (!u32(icc, start + 8)) return undefined;
+      const length = u32(icc, start + 20);
+      const offset = u32(icc, start + 24);
+      const text = offset === undefined ? undefined : named(start + offset, length);
+      if (!text) return undefined;
+      const whole = Buffer.from(text.subarray(0, text.length - (text.length % 2)));
+      return whole.swap16().toString("utf16le").replace(/\0+$/, "") || undefined;
     }
     return undefined;
   }
   return undefined;
 };
+
+/** Whether a profile is a grey one: its copies come out sRGB, so it is never a wide one. */
+const isGray = (icc: Buffer): boolean =>
+  icc.length >= 20 && icc.toString("latin1", 16, 20) === "GRAY";
 
 /** How the site treats a profile, by its name: sRGB and Display P3 by name, any other as wide. */
 export const spaceOf = (profile: string | undefined): Space => {
@@ -58,12 +75,21 @@ export const spaceOf = (profile: string | undefined): Space => {
   return "wide";
 };
 
+/**
+ * How the site treats a file's profile: by its name, but a named grey profile is never a wide
+ * one, as its picture's copies come out the way an sRGB picture's do.
+ */
+export const spaceOfProfile = (icc: Buffer | undefined): Space => {
+  const space = spaceOf(icc ? profileName(icc) : undefined);
+  return space === "wide" && icc && isGray(icc) ? "srgb" : space;
+};
+
 /** A picture's color, from its file. */
 export const colorOf = async (file: string): Promise<Color> => {
   const m = await sharp(file).metadata();
   const profile = m.icc ? profileName(m.icc) : undefined;
   return {
-    space: spaceOf(profile),
+    space: spaceOfProfile(m.icc),
     ...(profile === undefined ? {} : { profile }),
     bits: m.depth === "ushort" ? 16 : 8,
   };

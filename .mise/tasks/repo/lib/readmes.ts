@@ -24,6 +24,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { eventSettings } from "./act.ts";
 
 export const TODO = "TODO: describe it";
 
@@ -51,6 +52,7 @@ export const files = (): string[] =>
     .split("\n")
     .filter(Boolean);
 
+/** A file's text, or nothing when it doesn't exist. */
 export const read = (file: string): string => {
   try {
     return readFileSync(file, "utf8");
@@ -58,6 +60,22 @@ export const read = (file: string): string => {
     return "";
   }
 };
+
+/** Each mise file's text, kept for one run of main: every table row asks for every one again. */
+const texts = new Map<string, string>();
+
+/** A mise file's text, read once a run. */
+const once = (file: string): string => {
+  const path = resolve(file);
+  const kept = texts.get(path);
+  if (kept !== undefined) return kept;
+  const text = read(path);
+  texts.set(path, text);
+  return text;
+};
+
+/** Text as a table cell holds it: a pipe would end the cell. */
+export const escaped = (text: string): string => text.replace(/\|/g, "\\|");
 
 /** The first sentence of a file's header comment, after the SPDX lines. */
 export const headerSentence = (file: string, comment: string): string => {
@@ -75,7 +93,7 @@ export const headerSentence = (file: string, comment: string): string => {
     lines.push(text);
   }
   const sentence = /^(.*?[.:])(\s|$)/.exec(lines.join(" "))?.[1] ?? lines.join(" ");
-  return sentence.replace(/[.:]$/, "").replace(/\|/g, "\\|") || TODO;
+  return escaped(sentence.replace(/[.:]$/, "")) || TODO;
 };
 
 /** A project's mise folder, and the project's short name in task names: web for apps/web. */
@@ -92,15 +110,34 @@ const taskOf = (file: string): string | undefined => {
   return nested ? `${basename(nested[1] as string)}:${nested[2]}` : undefined;
 };
 
-/** The tasks a project's .mise/config.toml defines whose own lines name `needle`. */
-const configTasks = (file: string, needle: string): string[] => {
-  const project = basename(dirname(dirname(file)));
-  return read(file)
-    .split(/^(?=\[tasks\.)/m)
+/** The root's config, which holds the root's own tasks and the templates projects extend. */
+const ROOT_CONFIG = ".mise/config.toml";
+
+/** A config's tables whose own lines name `needle`, by the name `heading` finds in each. */
+const sections = (file: string, heading: RegExp, needle: string): string[] =>
+  once(file)
+    .split(/^(?=\[)/m)
     .flatMap((section) => {
-      const name = /^\[tasks\.([\w-]+)\]/.exec(section)?.[1];
-      return name && section.includes(needle) ? [`${project}:${name}`] : [];
+      const name = heading.exec(section)?.[1];
+      return name && section.includes(needle) ? [name] : [];
     });
+
+/**
+ * The tasks a .mise/config.toml defines whose own lines name `needle`: a project's as
+ * `web:lint`, the root's by their name alone. The root's templates count through the tasks that
+ * extend them: a helper `ts:lint` runs belongs to every project's lint that extends it.
+ */
+const configTasks = (all: string[], file: string, needle: string): string[] => {
+  if (file !== ROOT_CONFIG) {
+    const project = basename(dirname(dirname(file)));
+    return sections(file, /^\[tasks\.([\w-]+)\]/, needle).map((name) => `${project}:${name}`);
+  }
+  const extended = sections(file, /^\[task_templates\."([\w:-]+)"\]/, needle).flatMap((template) =>
+    all
+      .filter((f) => f.endsWith("/.mise/config.toml"))
+      .flatMap((f) => configTasks(all, f, `extends = "${template}"`)),
+  );
+  return [...sections(file, /^\[tasks\.([\w-]+)\]/, needle), ...extended];
 };
 
 /**
@@ -117,20 +154,25 @@ export const owners = (all: string[], file: string, seen = new Set<string>()): s
   if (!helper || seen.has(file)) return [];
   seen.add(file);
   const scope = PROJECT_MISE.exec(file)?.[0] ?? "";
-  return all
+  const found = all
     .filter((f) => f !== file && f.startsWith(scope) && isMise(f))
     .flatMap((f) =>
-      f.endsWith("/.mise/config.toml")
-        ? configTasks(f, helper)
-        : read(f).includes(helper)
+      isConfig(f)
+        ? configTasks(all, f, helper)
+        : once(f).includes(helper)
           ? owners(all, f, seen)
           : [],
     );
+  return [...new Set(found)];
 };
+
+/** A mise config: the root's or a project's. */
+const isConfig = (f: string): boolean => f === ROOT_CONFIG || f.endsWith("/.mise/config.toml");
 
 /** A file mise runs or a task reads: tasks, helpers, project configs and the shared test config. */
 const isMise = (f: string): boolean =>
   /^\.mise\/(tasks|lib)\//.test(f) ||
+  f === ROOT_CONFIG ||
   /^.+\/\.mise\/(tasks\/|lib\/|config\.toml$)/.test(f) ||
   f === PACKAGE_CONFIG;
 
@@ -146,11 +188,11 @@ export const readers = (all: string[], file: string): string | undefined => {
   const tasks = new Set<string>();
   let hook = false;
   for (const path of all.filter((f) => isMise(f) || f === ".pre-commit-config.yaml")) {
-    if (path.endsWith("/.mise/config.toml")) {
-      for (const task of configTasks(path, file)) tasks.add(task);
+    if (isConfig(path)) {
+      for (const task of configTasks(all, path, file)) tasks.add(task);
       continue;
     }
-    if (!read(path).includes(file)) continue;
+    if (!once(path).includes(file)) continue;
     if (path === ".pre-commit-config.yaml") hook = true;
     for (const owner of owners(all, path)) tasks.add(owner);
   }
@@ -169,20 +211,12 @@ const quoted = (items: string[]): string => items.map((i) => `\`${i}\``).join(",
 
 /** A workflow's triggers, from its `on:` key: one event, a list of them, or a map of each to its settings. */
 export const triggers = (file: string): string => {
-  let on: unknown;
+  let events: Record<string, unknown>;
   try {
-    on = (parse(read(file)) as Record<string, unknown> | null)?.["on"];
+    events = eventSettings(read(file));
   } catch {
-    on = undefined;
+    events = {};
   }
-  const events: Record<string, unknown> =
-    typeof on === "string"
-      ? { [on]: null }
-      : Array.isArray(on)
-        ? Object.fromEntries(on.map((e) => [String(e), null]))
-        : on && typeof on === "object"
-          ? (on as Record<string, unknown>)
-          : {};
   /** A setting of one event as a list: `branches: [main]` and `branches:\n  - main` alike. */
   const list = (event: string, key: string): string[] => {
     const value = (events[event] as Record<string, unknown> | null)?.[key];
@@ -244,10 +278,29 @@ const TABLES: Table[] = [
     seed: (key) => {
       if (key.startsWith("scripts/")) return [headerSentence(`.github/${key}`, " *")];
       const action = read(`.github/${key}/action.yml`) || read(`.github/${key}/action.yaml`);
-      return [/^description:\s*(.+)$/m.exec(action)?.[1]?.trim().replace(/\|/g, "\\|") ?? TODO];
+      return [escaped(descriptionOf(action)) || TODO];
     },
   },
 ];
+
+/** An action's description on one line, however its YAML writes it, or nothing. */
+const descriptionOf = (action: string): string => {
+  try {
+    const description = (parse(action) as { description?: unknown } | null)?.description;
+    return typeof description === "string" ? description.trim().replace(/\s+/g, " ") : "";
+  } catch {
+    return "";
+  }
+};
+
+/** The lines inside a README's managed tables, between each table's markers. */
+export const tableLines = (text: string): string[] =>
+  [...text.matchAll(/<!-- table:[\w-]+ -->\n([\s\S]*?)<!-- \/table -->/g)].flatMap((m) =>
+    (m[1] ?? "").split("\n"),
+  );
+
+/** The modes the command takes: none writes, --check compares, --todo lists unfilled cells. */
+const MODES = new Set(["", "--check", "--todo"]);
 
 /** Splits a table row into cells, keeping escaped pipes. */
 export const cells = (row: string): string[] =>
@@ -295,15 +348,20 @@ export const render = (readme: string, text: string, all: string[]): string => {
 };
 
 export const main = (mode: string): number => {
+  if (!MODES.has(mode)) {
+    console.error(`readmes.ts: unknown argument ${mode}; use --check, --todo or none to write`);
+    return 2;
+  }
+  texts.clear();
   const all = files();
   let status = 0;
   for (const readme of new Set(TABLES.map((t) => t.readme))) {
     const text = read(readme);
     const next = render(readme, text, all);
     if (mode === "--todo") {
-      for (const line of next
-        .split("\n")
-        .filter((l) => l.startsWith("| `") && l.includes("TODO"))) {
+      for (const line of tableLines(next).filter(
+        (l) => l.startsWith("| `") && l.includes("TODO"),
+      )) {
         console.error(`${readme}: fill in the TODO: ${line}`);
         status = 1;
       }

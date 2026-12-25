@@ -5,8 +5,8 @@
 // Worker: the tag rule and a git identity, but no fake network. setup-node.ts adds the fake one
 // for every other test.
 import { beforeEach } from "vitest";
-import { useGitIdentity } from "./git-identity";
-import { checkTags } from "./tags";
+import { useGitIdentity } from "./git-identity.ts";
+import { checkTags } from "./tags.ts";
 
 /** Gives git the test identity and checks each test's tags: what every test's setup does. */
 export const useLiveSetup = (): void => {

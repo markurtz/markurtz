@@ -17,7 +17,7 @@ import {
   triggers,
 } from "../../../../tasks/repo/lib/readmes";
 import { captureConsole } from "@markurtz/testing/console";
-import { readIn, tempRepo } from "@markurtz/testing/fs";
+import { readIn, tempRepo, writeIn } from "@markurtz/testing/fs";
 
 const SPDX = "# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: x\n";
 
@@ -54,7 +54,15 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     "infra/.mise/tasks/plan": "tofu plan plan.hcl",
     "infra/.mise/tasks/apply.ts": "x",
     ".mise/lib/ts/lint.sh": "oxlint -c lint.json",
-    ".mise/tasks/ts/lint": 'bash "$ROOT/.mise/lib/ts/lint.sh"',
+    // The root's config: its own task, and the template the TypeScript projects' lint extends.
+    ".mise/config.toml":
+      '[tasks.check]\nrun = "bash .mise/lib/gate.sh"\n\n' +
+      '[task_templates."ts:lint"]\nrun = \'bash "$ROOT/.mise/lib/ts/lint.sh"\'\n\n' +
+      '[task_templates."ts:test"]\nrun = "vitest"\n',
+    ".mise/lib/gate.sh": "runs the gate",
+    "apps/web/.mise/config.toml":
+      '[tasks.lint]\nextends = "ts:lint"\n\n[tasks.test]\nextends = "ts:test"\n',
+    "apps/api/.mise/config.toml": '[tasks.lint]\nextends = "ts:lint"\n',
     "apps/web/.mise/lib/check.sh": "not infra's",
     "apps/web/.mise/tasks/test": "vitest; cover.toml",
     "packages/testing/src/package-config.ts": "reads cover.toml",
@@ -69,7 +77,9 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     expect(owners(all, "other.txt")).toEqual([]);
     expect(owners(all, "infra/.mise/tasks/plan")).toEqual(["infra:plan"]);
     expect(owners(all, "infra/.mise/tasks/apply.ts")).toEqual(["infra:apply"]);
-    expect(owners(all, ".mise/lib/ts/lint.sh")).toEqual(["ts:lint"]);
+    // A helper a template runs belongs to each project's task that extends the template.
+    expect(owners(all, ".mise/lib/ts/lint.sh")).toEqual(["web:lint", "api:lint"]);
+    expect(owners(all, ".mise/lib/gate.sh")).toEqual(["check"]);
     expect(owners(all, "infra/.mise/lib/check.sh")).toEqual(["infra:lint"]);
     expect(owners(all, "apps/web/.mise/lib/check.sh")).toEqual([]);
     expect(owners(all, "packages/testing/src/package-config.ts")).toEqual(["*:test"]);
@@ -81,7 +91,7 @@ describe("owners and readers", { tags: ["sanity"] }, () => {
     expect(readers(all, "nobody.toml")).toBeUndefined();
     expect(readers(all, "lint.hcl")).toBe("`infra:lint`");
     expect(readers(all, "plan.hcl")).toBe("`infra:plan`");
-    expect(readers(all, "lint.json")).toBe("`ts:lint`");
+    expect(readers(all, "lint.json")).toBe("`api:lint`, `web:lint`");
     expect(readers(all, "bash .mise/lib/check.sh")).toBe("`infra:lint`");
     expect(readers(all, "cover.toml")).toBe("every project's `test`");
   });
@@ -138,8 +148,11 @@ describe("render", { tags: ["sanity"] }, () => {
   test("seeds workflow and action rows from their files", () => {
     const files = {
       ".github/workflows/ci.yml": `${SPDX}# Runs the checks.\non:\n  push:\n`,
-      ".github/actions/setup/action.yml": "description: Sets up | tools\n",
+      // A quoted description over two lines, as YAML allows.
+      ".github/actions/setup/action.yml": 'description: "Sets up | tools:\n  both kinds"\n',
       ".github/actions/bare/action.yaml": "name: bare\n",
+      // Not YAML at all: its row waits for a hand, as one with no description does.
+      ".github/actions/broken/action.yml": "description: [unclosed\n",
       ".github/scripts/s.mjs": "// x\n// y\n/**\n * Does s.\n */\n",
     };
     tempRepo(files);
@@ -147,8 +160,9 @@ describe("render", { tags: ["sanity"] }, () => {
       "<!-- table:workflows -->\n<!-- /table -->\n<!-- table:actions -->\n<!-- /table -->\n";
     const out = render(".github/WORKFLOWS.md", text, Object.keys(files));
     expect(out).toContain("| `ci.yml` | Push to any branch | Runs the checks |");
-    expect(out).toContain("| `actions/setup` | Sets up \\| tools |");
+    expect(out).toContain("| `actions/setup` | Sets up \\| tools: both kinds |");
     expect(out).toContain(`| \`actions/bare\` | ${TODO} |`);
+    expect(out).toContain(`| \`actions/broken\` | ${TODO} |`);
     expect(out).toContain("| `scripts/s.mjs` | Does s |");
   });
 
@@ -183,5 +197,20 @@ describe("main", { tags: ["regression"] }, () => {
     expect(main("--check")).toBe(0);
     expect(main("--todo")).toBe(1);
     expect(printed.error.at(-1)).toMatch(/^\.config\/README\.md: fill in the TODO: \| `new\.toml`/);
+  });
+
+  test("--todo reads the managed tables only, and an unknown argument writes nothing", () => {
+    const printed = captureConsole();
+    repo(CONFIG);
+    expect(main("")).toBe(0);
+    const filled = readIn(".", ".config/README.md").replaceAll("TODO", "done");
+    writeIn(".", ".config/README.md", `${filled}\n| \`hand.toml\` | TODO: a table of my own |\n`);
+    expect(main("--todo")).toBe(0);
+    writeIn(".", ".config/README.md", "stale");
+    expect(main("--write")).toBe(2);
+    expect(printed.error.at(-1)).toBe(
+      "readmes.ts: unknown argument --write; use --check, --todo or none to write",
+    );
+    expect(readIn(".", ".config/README.md")).toBe("stale");
   });
 });

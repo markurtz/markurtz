@@ -17,6 +17,8 @@ import { readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
 const VERBS = ["build", "check", "clean", "format", "lint", "scan", "serve", "setup", "test"];
 /** The verbs every TypeScript package has. */
 const PACKAGE = ["clean", "format", "lint", "scan", "setup", "test"];
+/** An app's: a package's, and it builds and serves. */
+const APP = ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"];
 /**
  * Each project's tasks, by its folder ("" for the root's own): verbs, and the few named for what
  * only that project does. The root's node and repo tasks are the repo's own, and the shared
@@ -24,16 +26,16 @@ const PACKAGE = ["clean", "format", "lint", "scan", "setup", "test"];
  */
 const PROJECTS: Record<string, string[]> = {
   "": VERBS,
-  "apps/api": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
-  "apps/web": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
+  "apps/api": APP,
+  "apps/web": APP,
   infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,
   "packages/content": PACKAGE,
   "packages/testing": PACKAGE,
   "packages/tokens": PACKAGE,
-  tests: ["clean", "format", "lint", "scan", "setup", "test"],
-  "tools/manage": ["clean", "format", "lint", "scan", "setup", "test"],
+  tests: PACKAGE,
+  "tools/manage": PACKAGE,
 };
 /** The root's own tasks besides its verbs. */
 const ROOT_TASKS: Record<string, string[]> = {
@@ -48,7 +50,7 @@ const TIDY = "export const a = { b: 1 };\n";
 const taskRepo = (into?: string) => {
   const dir = repoCopy(undefined, into);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("commit", "-qm", "start");
   const mise = (...args: string[]) => {
     // A run inside another mise task would read that task's own flags and name.
     const env = Object.fromEntries(
@@ -96,7 +98,7 @@ describe("the mise tasks", { tags: ["sanity"] }, () => {
     const { dir, git, mise } = taskRepo();
     writeIn(dir, "packages/tokens/src/old.ts", MESSY);
     git("add", "-A");
-    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "old");
+    git("commit", "-qm", "old");
     writeIn(dir, "packages/tokens/src/new.ts", MESSY);
     git("add", "-A");
     const check = mise("run", "format", "--check", "--changed", "--block", "tokens");

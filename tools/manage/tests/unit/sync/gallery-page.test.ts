@@ -39,6 +39,22 @@ describe("a gallery's page", { tags: ["smoke"] }, () => {
     expect(layoutOf({ top: { layout: "nope" } }).problems?.[0]).toMatch(/^top\.layout: /);
   });
 
+  test("the rest hidden is read, written back, and kept through a conversion", () => {
+    const short = { body: [{ section: "Cake", scene: ["Cake"] }], rest: "hidden" };
+    const read = layoutOf(short).layout;
+    expect(read).toMatchObject({ rest: "hidden" });
+    if (!read) throw new Error("the short form didn't read");
+    expect(shortOf(read)).toMatchObject({ rest: "hidden" });
+    expect(Object.keys(shortOf(read)).at(-1)).toBe("rest");
+    expect(layoutOf(shortOf(read)).layout).toEqual(read);
+    expect(layoutOf({ rest: "shown" }).problems?.[0]).toMatch(/^rest: /);
+    const long = layoutOf({ intro: "Hi.", sections: [], rest: "hidden" }).layout;
+    expect(long).toMatchObject({ rest: "hidden" });
+    if (!long) throw new Error("the long form didn't read");
+    expect(convertedOf(long).short).toMatchObject({ rest: "hidden" });
+    expect(shortOf(layoutOf({}).layout as never)).not.toHaveProperty("rest");
+  });
+
   test("converts only to a short form that reads back as the very same page", () => {
     const long = layoutOf({
       top: { layout: "behind", covers: ["p1"] },

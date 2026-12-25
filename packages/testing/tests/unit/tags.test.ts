@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // The tag rule: one intent, at most one cadence; a test that breaks it fails as it starts.
 import { describe, expect, test } from "vitest";
-import { checkTags, tagProblem, TAGS } from "../../src/tags";
+import { CADENCES, checkTags, INTENTS, tagProblem, TAGS } from "../../src/tags";
 
 describe("tags", { tags: ["sanity"] }, () => {
   test.each([
     [["sanity"], undefined],
     [["regression", "on_nightly"], undefined],
+    [["smoke", "live"], undefined],
     [[], "needs exactly one intent tag (smoke, sanity, regression), has none"],
     [
       ["smoke", "sanity"],
@@ -25,14 +26,8 @@ describe("tags", { tags: ["sanity"] }, () => {
 
   test("every intent and cadence is a tag Vitest accepts", () => {
     const names = TAGS.map((t) => t.name);
-    expect(names).toEqual([
-      "smoke",
-      "sanity",
-      "regression",
-      "on_pr",
-      "on_main",
-      "on_nightly",
-      "on_weekly",
-    ]);
+    expect(names).toEqual([...INTENTS, ...CADENCES]);
+    expect(new Set(names).size).toBe(names.length);
+    expect(TAGS.filter((tag) => tag.description.trim() === "")).toEqual([]);
   });
 });

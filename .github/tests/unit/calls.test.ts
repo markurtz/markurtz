@@ -7,7 +7,14 @@
 // boolean or a number for a called workflow's input of that type, and on push or schedule a bare
 // `${{ inputs.x }}` is empty.
 import { describe, expect, test } from "vitest";
-import { type Job, readWorkflow, type Workflow, where, workflows } from "../helpers/workflows";
+import {
+  type Job,
+  localPath,
+  readWorkflow,
+  type Workflow,
+  where,
+  workflows,
+} from "../helpers/workflows";
 
 const LEVEL: Record<string, number> = { none: 0, read: 1, write: 2 };
 /** A bare reference, such as `${{ inputs.dry_run }}`, which can be empty. */
@@ -16,7 +23,7 @@ const BARE = /^\$\{\{\s*[\w.-]+\s*\}\}$/;
 const TYPED = new Set(["boolean", "number"]);
 
 /** The boolean and number inputs a calling job passes as a bare reference. */
-export const typeProblems = (job: Job, called: Workflow): string[] => {
+const typeProblems = (job: Job, called: Workflow): string[] => {
   const call = called.on["workflow_call"] as { inputs?: Record<string, { type?: string }> } | null;
   const inputs = call?.inputs ?? {};
   return Object.entries(job.with)
@@ -37,7 +44,7 @@ const asks = (w: Workflow): Record<string, string> => {
 };
 
 /** The scopes a calling job grants too little of. */
-export const grantProblems = (job: Job, called: Workflow): string[] => {
+const grantProblems = (job: Job, called: Workflow): string[] => {
   const grants = (job.permissions ?? {}) as Record<string, string>;
   return Object.entries(asks(called))
     .filter(([scope, level]) => (LEVEL[grants[scope] ?? "none"] ?? 0) < (LEVEL[level] ?? 0))
@@ -47,25 +54,24 @@ export const grantProblems = (job: Job, called: Workflow): string[] => {
 describe("calls to reusable workflows", { tags: ["smoke"] }, () => {
   const all = workflows();
   const byFile = new Map(all.map((w) => [w.file, w]));
-  test.each(all.map((w) => [w.file, w] as const))("%s grants what its calls ask for", (_, w) => {
-    expect(
-      w.jobs
-        .filter((job) => job.uses?.startsWith("./"))
-        .flatMap((job) => grantProblems(job, byFile.get(job.uses!.slice(2)) as Workflow)),
-    ).toEqual([]);
-  });
-});
+  /** A workflow's calls to local workflows, each with the workflow it calls. */
+  const calls = (w: Workflow): (readonly [Job, Workflow])[] =>
+    w.jobs.flatMap((job) => {
+      const called = byFile.get(localPath(job.uses) ?? "");
+      return called ? [[job, called] as const] : [];
+    });
 
-describe("typed inputs to reusable workflows", { tags: ["smoke"] }, () => {
-  const all = workflows();
-  const byFile = new Map(all.map((w) => [w.file, w]));
-  test.each(all.map((w) => [w.file, w] as const))("%s passes a real value to each", (_, w) => {
-    expect(
-      w.jobs
-        .filter((job) => job.uses?.startsWith("./"))
-        .flatMap((job) => typeProblems(job, byFile.get(job.uses!.slice(2)) as Workflow)),
-    ).toEqual([]);
+  test("some workflow calls another, so the rules below have something to check", () => {
+    expect(all.flatMap(calls).length).toBeGreaterThan(0);
   });
+
+  test.each(all.map((w) => [w.file, w] as const))(
+    "%s grants what its calls ask for, and passes a real value to each typed input",
+    (_, w) => {
+      expect(calls(w).flatMap(([job, called]) => grantProblems(job, called))).toEqual([]);
+      expect(calls(w).flatMap(([job, called]) => typeProblems(job, called))).toEqual([]);
+    },
+  );
 });
 
 describe("typeProblems", { tags: ["sanity"] }, () => {

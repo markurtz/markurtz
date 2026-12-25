@@ -50,7 +50,7 @@ const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
-const SECTIONS = {
+export const SECTIONS = {
   feat: "Added",
   fix: "Fixed",
   perf: "Changed",
@@ -86,16 +86,54 @@ const git = (...args) =>
   execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
-/** The newest v* tag reachable from HEAD, or "" before the first release. */
+/** The newest version tag (vX.Y.Z or vX.Y.Z-pre) reachable from HEAD, or "" before the first release. */
 export const lastTag = () => {
   try {
-    return execFileSync("git", ["describe", "--tags", "--abbrev=0", "--match", "v*"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    // The highest version HEAD holds, a release before its own pre-releases, so two tags on one
+    // commit always give the same answer.
+    return (
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "versionsort.suffix=-",
+          "tag",
+          "--merged",
+          "HEAD",
+          "--list",
+          "v*",
+          "--sort=-v:refname",
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+      )
+        .split("\n")
+        // Only a version, a pre-release included: a tag such as vnext sorts first and is none.
+        .find((tag) => SEMVER.test(tag.slice(1))) ?? ""
+    );
   } catch {
     return "";
   }
+};
+
+/** A footer line: `Token: value`, or the breaking change's own two spellings. */
+const FOOTER = /^(BREAKING[ -]CHANGE|[A-Za-z][\w-]*): \S/;
+
+/**
+ * Whether a commit's body ends with a `BREAKING CHANGE:` footer. A squash merge's body is the
+ * pull request's whole description, so only the footers count: the paragraphs at the body's end
+ * that start with a footer line, outside any code block. The words in the prose, or in a
+ * code sample, change no version.
+ *
+ * @param {string} body The commit's body.
+ */
+export const breakingFooter = (body) => {
+  const paragraphs = body
+    .replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, "")
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const first = paragraphs.findLastIndex((p) => !FOOTER.test(p)) + 1;
+  return paragraphs.slice(first).some((p) => /^BREAKING[ -]CHANGE: /m.test(p));
 };
 
 /** The Conventional Commits since `tag`: { type, breaking, subject }. */
@@ -109,7 +147,7 @@ export const commits = (tag) =>
       const match = /^(\w+)(?:\([^)]*\))?(!)?: (.+)$/.exec(subject);
       return {
         type: match?.[1] ?? "",
-        breaking: Boolean(match?.[2]) || /^BREAKING[ -]CHANGE:/m.test(body),
+        breaking: Boolean(match?.[2]) || breakingFooter(body),
         subject: match?.[3] ?? subject,
       };
     })
@@ -172,12 +210,17 @@ export const next = (args) => {
   return `${major}.${minor}.${patch + 1}`;
 };
 
+/** Where the line that starts at `start` ends: its newline, or the text's end on a last line. */
+const lineEnd = (text, start) => {
+  const at = text.indexOf("\n", start);
+  return at < 0 ? text.length : at;
+};
+
 /** CHANGELOG.md split around its [Unreleased] section. */
 export const splitChangelog = (text) => {
   const start = text.indexOf("## [Unreleased]");
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [Unreleased] section`);
-  const bodyStart = text.indexOf("\n", start) + 1;
-  const rest = text.slice(bodyStart);
+  const rest = text.slice(lineEnd(text, start) + 1);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
   return {
     head: text.slice(0, start),
@@ -280,7 +323,9 @@ export const prepare = (version) => {
   const content = /^### Content$/m.test(notes) ? "" : contentNotes(found);
   if (content) notes = notes ? `${notes}\n\n${content}` : content;
   const date = new Date().toISOString().slice(0, 10);
-  const links = tail
+  // A CHANGELOG that has lost its [Unreleased] link gets it back, so the version gets its own.
+  const linked = /^\[Unreleased\]: /m.test(tail) ? tail : `[Unreleased]: \n${tail}`;
+  const links = linked
     .replace(/^\[Unreleased\]: .*$/m, `[Unreleased]: ${repoUrl()}/compare/v${version}...HEAD`)
     .replace(
       /^(\[Unreleased\]: .*)$/m,
@@ -298,10 +343,10 @@ export const prepare = (version) => {
 export const section = (text, version) => {
   const start = text.indexOf(`## [${version}]`);
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
-  const rest = text.slice(text.indexOf("\n", start) + 1);
+  const rest = text.slice(lineEnd(text, start) + 1);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
   return {
-    header: text.slice(start, text.indexOf("\n", start)),
+    header: text.slice(start, lineEnd(text, start)),
     body: rest.slice(0, end < 0 ? rest.length : end).trim(),
   };
 };
@@ -457,12 +502,13 @@ const upsertPull = ({ number, head, base, title, body }) => {
     shell("gh", ["pr", "edit", String(number), "--title", title, "--body", body], { writes: true });
     return String(number);
   }
-  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], {
-    writes: true,
-  });
-  return dryRun()
-    ? "new"
-    : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
+  // gh prints the new pull request's address, which ends in its number.
+  const url = shell(
+    "gh",
+    ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body],
+    { writes: true },
+  );
+  return dryRun() ? "new" : (url.split("/").pop() ?? "");
 };
 
 /** Starts every required check on a branch, for the pull request given. */
@@ -486,7 +532,8 @@ const startChecks = (branch, number) => {
 
 /**
  * Whether `actor` is one of CHANGELOG.md's owners in CODEOWNERS (the last line for it wins),
- * matched exactly, since GitHub logins may contain hyphens.
+ * matched exactly, since GitHub logins may contain hyphens. A team (`@org/team`) is a name
+ * here, never its members: nobody is asked who is in it, so a team alone lets no one release.
  */
 export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS", "utf8")) => {
   const owners =
@@ -554,9 +601,13 @@ export const openRelease = (base, forced = "") => {
 export const publish = (version, sha) => {
   if (!SEMVER.test(version ?? "") || !sha) throw new Error("publish needs a version and a commit");
   const tag = `v${version}`;
-  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(
-    /\s/,
-  )[0];
+  // An annotated tag has an object of its own: its second line, ending ^{}, names the commit.
+  const refs = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`], {
+    env: auth(),
+  })
+    .split("\n")
+    .filter(Boolean);
+  const at = (refs.find((line) => line.endsWith("^{}")) ?? refs[0] ?? "").split(/\s/)[0];
   if (at && at !== sha) throw new Error(`${tag} already tags ${at}, not ${sha}`);
   if (at) console.log(`${tag} already tags ${sha}.`);
   else shell("git", ["push", "origin", `${sha}:refs/tags/${tag}`], { writes: true, env: auth() });

@@ -40,9 +40,9 @@ tofu_test() {
 	trap "rm -rf '$dir'" RETURN
 	mkdir -p "$dir/tests"
 	# settings.auto.tfvars too, so the switches as they are on main are checked with the rest.
-	cp "$INFRA_DIR"/*.tf "$INFRA_DIR/settings.auto.tfvars" "$INFRA_DIR/.terraform.lock.hcl" "$dir/"
+	cp ./*.tf settings.auto.tfvars .terraform.lock.hcl "$dir/"
 	rm -f "$dir/imports.tf"
-	cp -R "$INFRA_DIR/tests/unit" "$dir/tests/unit"
+	cp -R tests/unit "$dir/tests/unit"
 	TF_PLUGIN_CACHE_DIR='' tofu -chdir="$dir" init -backend=false -input=false -no-color \
 		-plugin-dir="$PWD/.terraform/providers" >/dev/null || status=1
 	if [ "$status" = 0 ]; then
@@ -63,7 +63,7 @@ fi
 
 # shellcheck disable=SC2329  # step runs it
 plan_check() {
-	mise run --quiet plan && tofu -chdir="$INFRA_DIR" show -json "$INFRA_PLAN" | node .mise/lib/plan-check.ts
+	mise run --quiet plan && tofu show -json "$INFRA_PLAN" | node .mise/lib/plan-check.ts
 }
 if [ "$INT" = "true" ] && [ "$LEVEL" != "smoke" ]; then
 	if tofu_credentials; then

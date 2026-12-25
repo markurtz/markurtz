@@ -15,13 +15,17 @@ import { addSummary } from "./summary.mjs";
 /** periodic.yml's Sunday schedule, which tests at the weekly level. */
 export const WEEKLY_CRON = "23 6 * * 0";
 /** The workflow whose last green run on main an unchanged nightly skips against. */
-export const WORKFLOW = "periodic.yml";
+const WORKFLOW = "periodic.yml";
 /** How far back the Sunday check looks, in days. */
-export const LOOKBACK_DAYS = 7;
+const LOOKBACK_DAYS = 7;
 /** The conclusion GitHub gives a run that failed before any job started. */
-export const STARTUP_FAILURE = "startup_failure";
+const STARTUP_FAILURE = "startup_failure";
 /** The label the failure notices share. */
 export const LABEL = "ci-failure";
+/** The one issue that lists the runs that failed to start, whatever day a run looks. */
+export const STARTUP_TITLE = "startup-failure: runs that failed to start";
+/** The most runs GitHub lists for a search by date. */
+const MOST_RUNS = 1000;
 const DAY_MS = 86_400_000;
 
 /**
@@ -77,8 +81,9 @@ export const runLine = (run) =>
   `- [${run.name} #${run.run_number}](${run.html_url}) on \`${run.head_branch}\` at ${run.head_sha.slice(0, 7)}, ${dayOf(run.created_at)} (${run.event})`;
 
 /**
- * Opens an issue listing the past week's runs that failed to start, unless there were none or
- * this week's issue is already open.
+ * Lists the past week's runs that failed to start in one issue: it opens the issue, or adds to
+ * the open one the runs it doesn't list yet, so a second look in the same week never opens a
+ * second issue.
  *
  * @param {{ github: any, context: any }} api What actions/github-script passes in.
  * @param {{ now?: number }} [options] The time to count the week back from.
@@ -93,12 +98,15 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
     created: `>=${since}`,
     per_page: 100,
   });
+  // GitHub lists no more than this for a date; a busier week's oldest runs are not looked at.
+  if (runs.length >= MOST_RUNS)
+    console.log(`::warning::More than ${MOST_RUNS} runs since ${since}: the oldest were not read`);
   const failed = runs.filter((run) => run.conclusion === STARTUP_FAILURE);
   if (!failed.length) {
     addSummary([`- No run failed to start since ${since}.`]);
     return 0;
   }
-  const title = `startup-failure: week from ${since}`;
+  const title = STARTUP_TITLE;
   const open = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
@@ -108,8 +116,25 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
   });
   const issue = open.find((item) => item.title === title && !item.pull_request);
   if (issue) {
+    const comments = await github.paginate(github.rest.issues.listComments, {
+      owner,
+      repo,
+      issue_number: issue.number,
+      per_page: 100,
+    });
+    const listed = [issue.body, ...comments.map((c) => c.body)].join("\n");
+    const fresh = failed.filter((run) => !listed.includes(`(${run.html_url})`));
+    if (fresh.length)
+      await github.rest.issues.createComment({
+        owner,
+        repo,
+        issue_number: issue.number,
+        body: ["More runs failed to start:", "", ...fresh.map(runLine)].join("\n"),
+      });
     addSummary([
-      `- [#${issue.number}](${issue.html_url}) already lists this week's runs that failed to start.`,
+      fresh.length
+        ? `- Added ${fresh.length} run(s) that failed to start to [#${issue.number}](${issue.html_url}).`
+        : `- [#${issue.number}](${issue.html_url}) already lists this week's runs that failed to start.`,
     ]);
     return failed.length;
   }

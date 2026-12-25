@@ -4,7 +4,7 @@
 // The PR pr-report.yml trusts behind a finished pr.yml run, from the API: the open PR whose head
 // is the run's commit on the run's repository.
 import { describe, expect, test } from "vitest";
-import { lookUp, matchPr, NO_PR } from "../../../scripts/pr-info.mjs";
+import { lookUp, matchPr } from "../../../scripts/pr-info.mjs";
 import { fakeScript } from "../../helpers/github-script";
 
 const SHA = "b".repeat(40);
@@ -14,7 +14,7 @@ const pr = (over: Record<string, unknown> = {}) => ({
   head: { sha: SHA, repo: { full_name: "o/r" } },
   ...over,
 });
-const RUN = { headSha: SHA, headRepo: "o/r" };
+const RUN = { headSha: SHA, headRepo: "o/r", headBranch: "fix/a" };
 
 describe("pr-info helpers", { tags: ["sanity"] }, () => {
   test("a PR matches on both its head commit and its head repository", () => {
@@ -26,12 +26,12 @@ describe("pr-info helpers", { tags: ["sanity"] }, () => {
 });
 
 describe("lookUp", { tags: ["sanity"] }, () => {
-  test("sets the matched PR's number, reading only the open PRs", async () => {
+  test("sets the matched PR's number, reading only the head branch's open PRs", async () => {
     const fake = fakeScript({ lists: { "pulls.list": [pr()] } });
     await lookUp(fake.api, RUN);
     expect(fake.outputs).toEqual({ number: "4" });
     expect(fake.reads).toEqual([
-      ["pulls.list", { owner: "o", repo: "r", state: "open", per_page: 100 }],
+      ["pulls.list", { owner: "o", repo: "r", state: "open", head: "o:fix/a", per_page: 100 }],
     ]);
   });
 
@@ -39,8 +39,8 @@ describe("lookUp", { tags: ["sanity"] }, () => {
     const fake = fakeScript({
       lists: { "pulls.list": [pr({ head: { sha: "c".repeat(40), repo: { full_name: "o/r" } } })] },
     });
-    expect(await lookUp(fake.api, RUN)).toEqual(NO_PR);
-    expect(fake.outputs).toEqual(NO_PR);
+    expect(await lookUp(fake.api, RUN)).toEqual({ number: "" });
+    expect(fake.outputs).toEqual({ number: "" });
     expect(fake.notices).toEqual([`No open PR has head ${SHA}; it was closed or has moved on`]);
   });
 });

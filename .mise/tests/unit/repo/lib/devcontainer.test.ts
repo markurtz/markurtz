@@ -3,7 +3,7 @@
 
 // @vitest-environment node
 // The dev container's VS Code setup is a copy of .vscode/.
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   EXTENSIONS,
   formatted,
@@ -13,7 +13,7 @@ import {
   SETTINGS,
 } from "../../../../tasks/repo/lib/devcontainer";
 import { captureConsole } from "@markurtz/testing/console";
-import { readIn, tempDir } from "@markurtz/testing/fs";
+import { inDir, readIn, tempDir } from "@markurtz/testing/fs";
 
 /** A repo with a container file and the two VS Code files. */
 const repo = (container: object, extensions: object = { recommendations: ["a.b"] }): string =>
@@ -49,9 +49,7 @@ describe("formatted", { tags: ["sanity"] }, () => {
   });
 
   test("formats with the repo's own config from any folder", () => {
-    const cwd = process.cwd();
-    onTestFinished(() => process.chdir(cwd));
-    process.chdir(tempDir());
+    inDir(tempDir());
     expect(formatted('{"a":[1,2]}')).toBe('{ "a": [1, 2] }\n');
   });
 });

@@ -79,6 +79,19 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
       iso: 100,
     });
     expect(exposureOf({})).toBeUndefined();
+    // One that rounds to nothing, or is no number, is left out: the record takes none at zero.
+    expect(exposureOf({ focal: 0.04, aperture: 0.03, iso: 0.4 })).toBeUndefined();
+    expect(
+      exposureOf({
+        focal: Number.POSITIVE_INFINITY,
+        aperture: Number.NaN,
+        seconds: Number.POSITIVE_INFINITY,
+        iso: Number.NaN,
+      }),
+    ).toBeUndefined();
+    expect(recordFileSchema.shape.exposure.parse(exposureOf({ focal: 0.04, iso: 200 }))).toEqual({
+      iso: 200,
+    });
     expect(recordFileSchema.shape.exposure.parse(exposureOf({ seconds: 0.25 }))).toEqual({
       shutter: "1/4",
     });
@@ -102,6 +115,12 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
       country: "Antarctica",
     });
     expect(placeOf(pic())).toBeUndefined();
+    // An older three-letter code is left out: the record takes two letters, and the name says it.
+    expect(placeOf(pic({ country: "United States", countryCode: "USA" }))).toEqual({
+      country: "United States",
+    });
+    expect(placeOf(pic({ countryCode: " us " }))).toEqual({ code: "US" });
+    expect(placeOf(pic({ countryCode: "U1" }))).toBeUndefined();
   });
 
   test("what it lacks", () => {

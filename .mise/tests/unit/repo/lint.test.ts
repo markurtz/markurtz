@@ -5,6 +5,8 @@
 // actions.lock fails outright, since the workflows pin actions by SHA and its tool rewrites pins.
 // In a real git repo: each per-file linter gets the files of its type, --changed only the ones
 // that differ, the whole-repo checks run either way, and a gallery file in the repo fails.
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { readIn } from "@markurtz/testing/fs";
 import { runTask, type Fake } from "@markurtz/testing/shell";
@@ -54,6 +56,7 @@ describe("repo:lint lockfiles", { tags: ["sanity"] }, () => {
 const TASK = ".mise/tasks/repo/lint";
 const FILES = {
   "README.md": "A guide.\n",
+  // Only Markdown has links to check: a file of another kind is left alone.
   "post.mdx": "A post.\n",
   "ci.yml": "a: 1\n",
   "config.toml": "a = 1\n",
@@ -79,7 +82,7 @@ describe("repo:lint in a repo", { tags: ["sanity"] }, () => {
       "--external-sources .mise/lib/task.sh .mise/tasks/repo/lint run.sh",
     ]);
     expect(asked("lychee")).toEqual([
-      "--config .config/lychee.toml --offline --no-progress README.md post.mdx",
+      "--config .config/lychee.toml --offline --no-progress README.md",
     ]);
     // The repo's own scripts: a project's sources are its own task's.
     expect(asked("mise")).toEqual([
@@ -113,6 +116,25 @@ describe("repo:lint in a repo", { tags: ["sanity"] }, () => {
     const fresh = taskRepo(TASK, FILES, PASSING);
     writeIn(fresh.dir, "gallery.yml", "a: 1\n");
     expect(fresh.run().code).toBe(1);
+  });
+
+  test("a git that cannot list the files fails the gallery check, rather than passing it", () => {
+    const { dir, run } = taskRepo(TASK, FILES, PASSING);
+    // The real git for everything but the gallery check's own listing.
+    writeIn(
+      dir,
+      "bin/git",
+      [
+        "#!/bin/bash",
+        'if [ "$*" = "ls-files --cached --others --exclude-standard" ]; then exit 128; fi',
+        'PATH="${PATH#*:}" exec git "$@"',
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(dir, "bin/git"), 0o755);
+    const lint = run();
+    expect(lint.code).toBe(1);
+    expect(lint.out).toContain("-- repo: no client galleries");
   });
 
   test("a linter that fails fails the task, after every other check ran", () => {

@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # What existed before OpenTofu, each by the id Cloudflare gave it, and the client Worker's KV
-# namespaces, whose ids wrangler.jsonc names. With these, a lost state is rebuilt for everything
-# here. What OpenTofu made itself is not here (www.markurtz.com and its rules, markurtz.com's mail
-# records, the Worker domains and routes, each bucket's r2.dev switch, the media downloads rule):
+# namespaces, whose ids wrangler.jsonc names (apps/api/tests/unit/source/config.test.ts checks
+# the two agree). With these, a lost state is rebuilt for everything here. What OpenTofu made
+# itself is not here (www.markurtz.com and its rules, markurtz.com's mail records, every zone's
+# null MX, the Worker domains and routes, each bucket's r2.dev switch, the media downloads rule):
 # while those are still in the account, a fresh apply fails on each as a duplicate, so import them
 # too before applying (infra/README.md, "Rebuilding a lost state"). They have a file of their own
 # because `tofu test` can't run imports: infra:test leaves this file out.

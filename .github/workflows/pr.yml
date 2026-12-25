@@ -219,10 +219,12 @@ jobs:
           persist-credentials: false
           # The tags, to find the newest release.
           fetch-depth: 0
+      # The release's worktree is set up where it is built, so this checkout installs no packages.
       - uses: ./.github/actions/setup
         with:
           cache: read
           egress: audit
+          workspace: "false"
       - name: Build the content with the released code
         id: try
         run: node .github/scripts/deploy.mjs try

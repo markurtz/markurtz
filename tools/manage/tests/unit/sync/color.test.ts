@@ -11,6 +11,7 @@ import {
   profileName,
   siteColor,
   spaceOf,
+  spaceOfProfile,
 } from "../../../src/sync/make/color.ts";
 import { ADOBE_RGB, photo, PROPHOTO_RGB, profiled, scratch } from "../../helpers/media.ts";
 
@@ -18,6 +19,27 @@ import { ADOBE_RGB, photo, PROPHOTO_RGB, profiled, scratch } from "../../helpers
 const nameIn = async (file: string | Buffer): Promise<string | undefined> => {
   const { icc } = await sharp(file).metadata();
   return icc ? profileName(icc) : undefined;
+};
+
+/** A profile of one tag, its name, in ICC 2's form (`desc`) or ICC 4's (`mluc`). */
+const named = (name: string, form: "desc" | "mluc" = "desc", space = "RGB "): Buffer => {
+  const icc = Buffer.alloc(144 + 28 + name.length * 2);
+  icc.write(space, 16, "latin1");
+  icc.writeUInt32BE(1, 128);
+  icc.write("desc", 132, "latin1");
+  icc.writeUInt32BE(144, 136);
+  icc.write(form, 144, "latin1");
+  if (form === "desc") {
+    icc.writeUInt32BE(name.length + 1, 152);
+    icc.write(name, 156, "latin1");
+  } else {
+    icc.writeUInt32BE(1, 152);
+    icc.writeUInt32BE(12, 156);
+    icc.writeUInt32BE(name.length * 2, 164);
+    icc.writeUInt32BE(28, 168);
+    Buffer.from(name, "utf16le").swap16().copy(icc, 172);
+  }
+  return icc;
 };
 
 describe("a picture's color", { tags: ["sanity"] }, () => {
@@ -68,6 +90,46 @@ describe("a picture's color", { tags: ["sanity"] }, () => {
     // A desc tag with an empty name.
     one.write("desc", 144, "latin1");
     expect(profileName(one)).toBeUndefined();
+  });
+
+  test("a damaged profile has no name, and never stops the read", () => {
+    expect(profileName(named("Adobe RGB (1998)"))).toBe("Adobe RGB (1998)");
+    expect(profileName(named("Display P3", "mluc"))).toBe("Display P3");
+    // The tag points past the end; the name runs past the end; the profile ends in its tag.
+    const far = named("Display P3");
+    far.writeUInt32BE(9_000, 136);
+    expect(profileName(far)).toBeUndefined();
+    const long = named("Display P3");
+    long.writeUInt32BE(9_000, 152);
+    expect(profileName(long)).toBeUndefined();
+    expect(profileName(named("Display P3").subarray(0, 150))).toBeUndefined();
+    expect(profileName(named("Display P3").subarray(0, 154))).toBeUndefined();
+    for (const [at, value] of [
+      // No record; a name that runs past the end; one that starts past it.
+      [152, 0],
+      [164, 9_000],
+      [168, 9_000],
+    ] as const) {
+      const bad = named("Display P3", "mluc");
+      bad.writeUInt32BE(value, at);
+      expect(profileName(bad)).toBeUndefined();
+    }
+    expect(profileName(named("Display P3", "mluc").subarray(0, 166))).toBeUndefined();
+    expect(profileName(named("Display P3", "mluc").subarray(0, 170))).toBeUndefined();
+    // An odd length loses its half letter, and the noughts after a name go.
+    const odd = named("Display P3", "mluc");
+    odd.writeUInt32BE(19, 164);
+    expect(profileName(odd)).toBe("Display P");
+    expect(profileName(named("Display P3\0\0", "mluc"))).toBe("Display P3");
+    expect(profileName(named("\0", "mluc"))).toBeUndefined();
+  });
+
+  test("a grey profile is never a wide one", () => {
+    expect(spaceOfProfile(named("Gray Gamma 2.2", "desc", "GRAY"))).toBe("srgb");
+    expect(spaceOfProfile(named("Gray Gamma 2.2"))).toBe("wide");
+    expect(spaceOfProfile(named("sRGB", "desc", "GRAY"))).toBe("srgb");
+    expect(spaceOfProfile(Buffer.alloc(8))).toBe("none");
+    expect(spaceOfProfile(undefined)).toBe("none");
   });
 
   test("site copies turn a wide profile into Display P3 and keep any other; leaving ones are sRGB", async () => {

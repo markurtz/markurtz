@@ -15,7 +15,7 @@ if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
 # infra's own tests and checks run on the shared workspace's packages, like every project's.
 if [ "${usage_lock:-false}" = "true" ]; then
 	mise run --quiet //:node:setup --lock
-	exec tofu -chdir="$INFRA_DIR" providers lock \
+	exec tofu providers lock \
 		-platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64
 fi
 mise run --quiet //:node:setup

@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest";
 import {
   dropCook,
   dropLinks,
-  linksIn,
   moveCook,
   movedAddress,
   moveLinks,
@@ -49,6 +48,12 @@ const HOME = {
     { cards: "software", filters: ["kind"] },
   ],
 };
+
+/** Every link to a page of the site in some words, as a page's pointers name them. */
+const linksIn = (words: string): { written: string; how?: string }[] =>
+  pointersIn("lab/recipes/x", { summary: words }, []).map(({ written, how }) =>
+    how ? { written, how } : { written },
+  );
 
 describe("pointersIn", { tags: ["smoke"] }, () => {
   test("finds cards by hand in all their forms, links in words and the sections they sit under", () => {

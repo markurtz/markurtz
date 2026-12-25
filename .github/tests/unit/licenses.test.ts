@@ -121,6 +121,19 @@ const reviewEntries = (key: string): string[] =>
     .map((entry) => entry.trim())
     .filter(Boolean);
 
+/** The npm packages the review excuses, by name. */
+const excused = (): string[] =>
+  reviewEntries("allow-dependencies-licenses")
+    .filter((purl) => purl.startsWith("pkg:npm/"))
+    .map((purl) => decodeURIComponent(purl.slice("pkg:npm/".length)));
+/** Every package name the lockfile holds. */
+const locked = (): Set<string> =>
+  new Set(
+    [...readFileSync("pnpm-lock.yaml", "utf8").matchAll(/^ {2}'?((?:@[\w.-]+\/)?[\w.-]+)@/gm)].map(
+      (m) => m[1] ?? "",
+    ),
+  );
+
 describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
   test("allow the same licenses", () => {
     expect(
@@ -131,13 +144,24 @@ describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
   });
 
   test("node:scan excuses every sharp package the review allows", () => {
-    const npm = reviewEntries("allow-dependencies-licenses")
-      .filter((purl) => purl.startsWith("pkg:npm/"))
-      .map((purl) => decodeURIComponent(purl.slice("pkg:npm/".length)))
-      .filter((name) => name.startsWith("@img/sharp-"));
+    const npm = excused().filter((name) => name.startsWith("@img/sharp-"));
     expect(npm.length).toBeGreaterThan(0);
     expect(npm.filter((name) => !SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)))).toEqual(
       [],
     );
+  });
+
+  test("the review allows every locked package node:scan excuses", () => {
+    const names = [...locked()].filter((name) =>
+      SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)),
+    );
+    expect(names.length).toBeGreaterThan(SCAN_EXCEPTIONS.length);
+    expect(names.filter((name) => !excused().includes(name))).toEqual([]);
+  });
+
+  test("the review excuses no package the lockfile no longer holds", () => {
+    const held = locked();
+    expect(held.size).toBeGreaterThan(100);
+    expect(excused().filter((name) => !held.has(name))).toEqual([]);
   });
 });
