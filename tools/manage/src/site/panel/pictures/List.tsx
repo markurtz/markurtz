@@ -14,7 +14,7 @@
  * @module
  */
 
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useDock } from "../kit/dock.ts";
 import { Menu } from "../kit/parts.tsx";
 import { GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
@@ -286,8 +286,12 @@ const TIGHT = 760;
 /** A box's width as it changes, once it is drawn; none known before (or without the observer). */
 const useWidth = (box: HTMLElement | null): number => {
   const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
-  useEffect(() => {
+  // Measured before the first paint, so a narrow panel never shows the table for a moment.
+  useLayoutEffect(() => {
     if (!box || typeof ResizeObserver === "undefined") return undefined;
+    const now = box.getBoundingClientRect().width;
+    // oxlint-disable-next-line react/set-state-in-effect -- the box's own width, read once drawn
+    if (now > 0) setWidth(now);
     const seen = new ResizeObserver(([e]) => {
       if (e) setWidth(e.contentRect.width);
     });
@@ -320,10 +324,10 @@ export const List = (props: ViewProps & { readonly editors: Editors }) => {
     wantsAlt: props.wantsAlt,
     dated: props.dated,
   });
-  const ref = (el: HTMLDivElement | null): void => {
+  const ref = useCallback((el: HTMLDivElement | null): void => {
     setBox(el);
     keys.current = el;
-  };
+  }, []);
   if (dock === "panel" || width < TIGHT)
     return (
       <section ref={ref} className="pw-list" data-dock={dock} aria-label={W.fillList}>

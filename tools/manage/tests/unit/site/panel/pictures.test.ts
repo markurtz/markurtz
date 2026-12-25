@@ -18,6 +18,7 @@ import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
+import { Add } from "../../../../src/site/panel/pictures/Add.tsx";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
 import {
   albumOf,
@@ -1339,6 +1340,49 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(film.getAttribute("poster")).toBe("/_manage/api/thumb?file=%2Ff%2Fm.mov&size=thumb");
   });
 
+  test("a film with the focus keeps the arrow keys, to seek; elsewhere they step", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: [
+        {
+          ...(PICTURES[1] as Picture),
+          id: "/f/m.mov",
+          stack: {
+            ...stackOf("/f/m.mov"),
+            files: [{ file: "/f/m.mov", name: "m.mov", kind: "video" }],
+          } as unknown as NonNullable<Picture["stack"]>,
+        },
+        PICTURES[2] as Picture,
+      ],
+    };
+    drawIn("fill");
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open m.mov" }));
+    const film = await screen.findByLabelText("m.mov, played from its file");
+    const seek = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+    });
+    film.dispatchEvent(seek);
+    expect(seek.defaultPrevented).toBe(false);
+    expect(screen.getByRole("region", { name: "m.mov" })).toBeTruthy();
+    // From anywhere else on the picture, the same key steps on.
+    fireEvent.keyDown(screen.getByRole("region", { name: "m.mov" }), { key: "ArrowRight" });
+    expect(await screen.findByRole("region", { name: "c.jpg" })).toBeTruthy();
+  });
+
+  test("a site's record with no keywords draws in Choose's grid", async () => {
+    const { keywords: _none, ...bare } = (PICTURES[0] as Picture).facts;
+    tool.media = {
+      ...MEDIA,
+      pictures: [{ ...(PICTURES[0] as Picture), facts: bare as unknown as Picture["facts"] }],
+    };
+    drawIn("choose");
+    await grid();
+    expect(await screen.findByRole("button", { name: "Open a.jpg" })).toBeTruthy();
+  });
+
   test("a picture gone since it was opened goes back to the views", async () => {
     drawIn("fill");
     await grid();
@@ -1377,6 +1421,8 @@ describe("the site shows the edits now", { tags: ["smoke"] }, () => {
     // The words the site's copies carry come off them too: from the file again.
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
       album: ALBUM,
+      // None wait now, and that is said: the tool never falls back to the list it keeps.
+      held: [],
       dropped: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
     });
     // No file was written for any of it.
@@ -1396,14 +1442,20 @@ describe("the site shows the edits now, across a reload", { tags: ["regression"]
     cleanup();
     draw();
     await grid();
+    // The edits it opens with are the ones the copies carry: nothing is made again for them.
+    const before = heard("POST /album-sync/preview").length;
+    await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
+    expect(heard("POST /album-sync/preview")).toHaveLength(before);
     toStage("Check");
     discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
-    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(before + 1), {
       timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
       album: ALBUM,
+      // None wait now, and that is said: the tool never falls back to the list it keeps.
+      held: [],
       dropped: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
     });
   });
@@ -1429,7 +1481,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
       timeout: COPIES_WAIT * 8,
     });
-    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM, held: [] });
     await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
     // A list that can't be written: said, and the tick goes back.
     tool.fail.add("POST /albums/ticked");
@@ -1681,6 +1733,85 @@ describe("Folders", { tags: ["smoke"] }, () => {
     tool.fail.add("GET /local");
     fireEvent.click(await screen.findByRole("button", { name: "Folders" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /local refused");
+  });
+});
+
+/** Detaches /f, answering its question. */
+const detachF = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+  fireEvent.click(
+    within(screen.getByRole("group", { name: /^Detach \/f\?/ })).getByRole("button", {
+      name: "Detach",
+    }),
+  );
+};
+
+/** The Folders screen of an album, on its own. */
+const foldersOf = (album: string) =>
+  createElement(Add, { album, onBack: () => undefined, onDone: () => undefined });
+
+describe("Folders, when a write is refused or has nothing to do", { tags: ["sanity"] }, () => {
+  test("a detach refused offers no undo; an attach-again refused keeps its offer", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
+    await screen.findByRole("list", { name: "Folders attached" });
+    tool.fail.add("PUT /local");
+    detachF();
+    expect((await screen.findByRole("alert")).textContent).toBe("PUT /local refused");
+    // Still attached: nothing says it went, and nothing offers it back.
+    expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
+    expect(screen.queryByText("/f detached. Its pictures leave the page.")).toBeNull();
+    tool.fail.delete("PUT /local");
+    detachF();
+    const back = await screen.findByRole("button", { name: "Attach /f again" });
+    tool.fail.add("PUT /local");
+    fireEvent.click(back);
+    expect((await screen.findByRole("alert")).textContent).toBe("PUT /local refused");
+    expect(screen.getByRole("button", { name: "Attach /f again" })).toBeTruthy();
+  });
+
+  test("picking only folders attached already writes and says nothing", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
+    await screen.findByRole("list", { name: "Folders attached" });
+    tool.paths = ["/f", "/g"];
+    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
+    await waitFor(() => expect(heard("POST /pick-folders")).toHaveLength(1));
+    await idle();
+    expect(heard("PUT /local")).toHaveLength(0);
+    expect(screen.queryByText("Folder attached. Its pictures join the page.")).toBeNull();
+  });
+
+  test("another album's question, undo and failure are not carried over", async () => {
+    const view = render(foldersOf(ALBUM));
+    await screen.findByRole("list", { name: "Folders attached" });
+    detachF();
+    await screen.findByRole("button", { name: "Attach /f again" });
+    fireEvent.click(screen.getByRole("button", { name: "Detach /g" }));
+    tool.fail.add("POST /pick-folders");
+    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
+    await screen.findByRole("alert");
+    view.rerender(foldersOf("studio/albums/new"));
+    expect(await screen.findByText("No folder is attached yet.")).toBeTruthy();
+    await idle();
+    expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("while old settings wait to move, no folder is asked for", async () => {
+    tool.waits = ["/Volumes/Photos"];
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
+    await screen.findByRole("region", { name: /haven't moved yet/ });
+    const pick = screen.getByRole("button", { name: "Pick a folder" });
+    expect(pick.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(pick);
+    await idle();
+    expect(heard("POST /pick-folders")).toHaveLength(0);
   });
 });
 
@@ -2220,25 +2351,44 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
 
 describe("the room the list has", { tags: ["sanity"] }, () => {
   test("rows where a table would be tight; every column where Full has the room", async () => {
-    let seen: ((e: { contentRect: { width: number } }[]) => void) | undefined;
+    type Seen = (e: { contentRect: { width: number } }[]) => void;
+    // Every box watched for its width (the list's among them) is told the same.
+    const watching: Seen[] = [];
+    const wide = (width: number): void =>
+      act(() => {
+        for (const seen of watching.slice()) seen([{ contentRect: { width } }]);
+      });
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(f: typeof seen) {
-          seen = f;
+        constructor(f: Seen) {
+          watching.push(f);
         }
         observe() {}
         disconnect() {}
       },
     );
+    // The list measures itself as it is first drawn: a narrow one is rows from the start.
+    const size = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 700 } as DOMRect);
     drawIn("fill", [1], PAGE, "full");
     await grid();
-    act(() => seen?.([{ contentRect: { width: 700 } }]));
+    expect(screen.queryByRole("table")).toBeNull();
+    size.mockRestore();
+    wide(700);
     expect(screen.queryByRole("table")).toBeNull();
     expect(rowOf("a.jpg").tagName).toBe("LI");
-    act(() => seen?.([{ contentRect: { width: 1200 } }]));
+    // The rows take the arrow keys, as the table did before the list changed shape.
+    rowOf("a.jpg").focus();
+    fireEvent.keyDown(rowOf("a.jpg"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rowOf("b.jpg"));
+    wide(1200);
     expect(screen.getByRole("columnheader", { name: "Gear" })).toBeTruthy();
-    act(() => seen?.([{ contentRect: { width: 900 } }]));
+    rowOf("a.jpg").focus();
+    fireEvent.keyDown(rowOf("a.jpg"), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rowOf("b.jpg"));
+    wide(900);
     expect(screen.queryByRole("columnheader", { name: "Gear" })).toBeNull();
   });
 });
@@ -2293,6 +2443,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
       album: ALBUM,
+      held: [],
       leave: ["/f/a.jpg"],
     });
     await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));

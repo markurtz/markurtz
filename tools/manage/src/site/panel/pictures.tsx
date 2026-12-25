@@ -457,7 +457,7 @@ export const PictureWorkspace = ({
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  });
+  }, [anySelected]);
   // A picture gone since it was opened: back to the views.
   useEffect(() => {
     if (got && view.name === "one" && !got.pictures.some((p) => p.id === view.id))
@@ -574,7 +574,10 @@ export const PictureWorkspace = ({
   };
   const calls = useCalls({
     onPick: (id: string, how: How) => {
-      setSelected((s) => picked(s, id, order, how, last.current));
+      // The last one picked as it is now: read when the selection is worked out, it would
+      // already be this one.
+      const before = last.current;
+      setSelected((s) => picked(s, id, order, how, before));
       last.current = id;
     },
     onSelectAll: (ids, on) =>

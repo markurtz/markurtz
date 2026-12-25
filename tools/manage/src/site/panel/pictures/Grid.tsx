@@ -32,14 +32,14 @@ import {
   type ViewProps,
 } from "./parts.tsx";
 import { useRowKeys } from "./select.ts";
-import { cameraOf, tagsOf, timeOf } from "./shape.ts";
+import { cameraOf, keywordsOf, tagsOf, timeOf } from "./shape.ts";
 import { Page, pagesOf } from "./window.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** A tag count, its tags on hover. */
 const TagCount = ({ item }: { readonly item: Item }) => {
   const tags = tagsOf(item.picture);
-  const words = [...tags.map((t) => `${W[t.group]}: ${t.name}`), ...item.picture.facts.keywords];
+  const words = [...tags.map((t) => `${W[t.group]}: ${t.name}`), ...keywordsOf(item.picture)];
   return words.length ? (
     <Hint text={words.join(" · ")} className="pw-tag-count">
       <Icon name="tag" />

@@ -5,7 +5,7 @@
 // Where the focus goes back to once a place is set: now, and after the page is drawn again.
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement, useRef } from "react";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   BACK_MS,
   backFrom,
@@ -81,6 +81,38 @@ describe("the focus after a place is set", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(again);
     view.rerender(createElement(Screen));
     expect(document.activeElement).toBe(again);
+    // Taken once: the focus moved on stays where it went, however often the screen draws.
+    const first = view.container.querySelectorAll("button")[0] as HTMLElement;
+    first.focus();
+    view.rerender(createElement(Screen));
+    view.rerender(createElement(Screen));
+    expect(document.activeElement).toBe(first);
+  });
+
+  test("a picker put away with nothing changed gives the focus back and keeps nothing", async () => {
+    const { one } = page();
+    giveBack(one, Date.now(), false);
+    await act(async () => {});
+    expect(document.activeElement).toBe(one);
+    expect(sessionStorage.getItem("manage:kept:place-back")).toBeNull();
+    expect(focusHeld()).toBe(false);
+  });
+
+  test("a control the picker sits inside counts as before it", () => {
+    document.body.innerHTML = `<div role="button" aria-label="Day"><form><button>Set</button></form></div>`;
+    const form = document.querySelector("form") as HTMLFormElement;
+    expect(backFrom(form, null)?.getAttribute("aria-label")).toBe("Day");
+  });
+
+  test("with nowhere to keep it, the focus still goes back now", async () => {
+    const { two } = page();
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    expect(() => giveBack(two)).not.toThrow();
+    full.mockRestore();
+    await act(async () => {});
+    expect(document.activeElement).toBe(two);
   });
 
   test("a control that left the page is not focused now; a field being typed in keeps the focus", async () => {

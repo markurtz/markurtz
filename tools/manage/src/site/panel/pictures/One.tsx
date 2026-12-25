@@ -88,27 +88,33 @@ export const One = ({
     } else root.current?.scrollIntoView?.({ block: "nearest" });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- again for each picture
   }, [p.id, mode]);
-  // Escape closes it; the arrows step through the view, unless a box is being typed in.
+  // Escape closes it; the arrows step through the view, unless a box is being typed in or a film
+  // has the focus (its own controls seek with the arrows). Heard once, by the newest handlers.
+  const heard = useRef({ onClose, onStep });
+  useEffect(() => {
+    heard.current = { onClose, onStep };
+  });
   useEffect(() => {
     const at = root.current;
     /* v8 ignore next -- a guard: the screen is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
-      const typing = (e.target as HTMLElement).closest("input, textarea, select");
-      if (typing) return;
+      const target = e.target as HTMLElement;
+      if (target.closest("input, textarea, select")) return;
+      const { onClose: close, onStep: step } = heard.current;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        close();
       }
-      if (onStep && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (step && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !target.closest("video")) {
         e.preventDefault();
-        onStep(e.key === "ArrowLeft" ? -1 : 1);
+        step(e.key === "ArrowLeft" ? -1 : 1);
       }
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  });
+  }, []);
   const caption = p.facts.caption;
   const own = caption !== undefined && caption !== (p.facts.alt ?? "");
   const [asked, setAsked] = useState(false);
