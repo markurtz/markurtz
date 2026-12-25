@@ -23,6 +23,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and a re-run of a pull request's checks is not cancelled by a new push's run
 - the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
 - after a tab switch (Studio, Lab, Professional, Blog) the header's border follows the scroll again, and the photo viewer, a page's Share menu, Download list, part tabs, Toolkit view and search box work on the page brought in
+- album, recipe, post and client gallery titles print dark on white instead of faint, without their cover, buttons or related strip, and the status colours print in their light shades from the dark theme
 
 ## [0.5.0] - 2026-12-25
 

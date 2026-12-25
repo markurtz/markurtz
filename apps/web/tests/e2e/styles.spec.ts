@@ -33,6 +33,44 @@ test.describe("print", { tag: "@sanity" }, () => {
     await expect(page.locator(".jump").first()).toBeHidden();
   });
 
+  for (const [name, path, title, gone] of [
+    ["a recipe", "./lab/recipes/biscuits/", ".ph-title", ".dv-acts"],
+    ["an album", "./studio/albums/antarctica/", "h1", ".dv-acts"],
+  ] as const)
+    test(`${name}'s title, on a dark plate on screen, prints dark on white from the dark theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.goto(path);
+      const h1 = page.locator(title).first();
+      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeGreaterThan(0.9);
+      await page.emulateMedia({ colorScheme: "dark", media: "print" });
+      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+      const top = page.locator(".dv--behind, .media-hero, .cin").first();
+      const plate = await top.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(plate).toBe("rgba(0, 0, 0, 0)");
+      for (const line of await page.locator(".dv-line, .media-hero-meta, .ph-up").all())
+        if (await line.isVisible())
+          expect(lightness(await line.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(
+            0.6,
+          );
+      await expect(page.locator(gone).first()).toBeHidden();
+      await expect(page.locator(".dv-cover, .dv-art").first()).toBeHidden();
+      await expect(page.locator("#more-h")).toBeHidden();
+    });
+
+  test("a held fact's amber prints in its light shade from the dark theme", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark", media: "print" });
+    await page.goto("./");
+    const warning = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-warning)";
+      document.body.append(probe);
+      return getComputedStyle(probe).color;
+    });
+    expect(lightness(warning)).toBeLessThan(0.6);
+  });
+
   test("a tinted band prints, but the blog strip and the page's controls don't", async ({
     page,
   }) => {
