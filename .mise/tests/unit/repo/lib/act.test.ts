@@ -41,7 +41,8 @@ import {
   type StartProxy,
   WORKFLOWS,
 } from "../../../../tasks/repo/lib/act";
-import { TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
+/** The status for a command stopped at its limit. */
+const TIMED_OUT = 124;
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { tempDir } from "@markurtz/testing/fs";

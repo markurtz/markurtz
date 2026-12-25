@@ -36,7 +36,7 @@ import type { Site } from "../../../../packages/content/src/site.ts";
 export const GUIDE = "apps/web/src/content/README.md";
 
 /** Where the key comments are read from. */
-export const KINDS_FILE = "packages/content/src/kinds.ts";
+const KINDS_FILE = "packages/content/src/kinds.ts";
 
 /** A JSON Schema node, as much of it as the guide reads. */
 interface Node {
@@ -96,7 +96,7 @@ const kindCalled = (node: ts.Node): string | undefined => {
  * The doc comment above each of a kind's keys in the registry's source, keyed `kind.key`: a
  * key's comment inside `kind({ name: "talk", … })` is `talk.<key>`'s.
  */
-export const kindDocs = (source: string): FieldDocs => {
+const kindDocs = (source: string): FieldDocs => {
   const parsed = ts.createSourceFile(KINDS_FILE, source, ts.ScriptTarget.Latest, true);
   const byVariable = new Map<string, string>();
   const visit = (node: ts.Node, owner: string): void => {
@@ -353,7 +353,7 @@ const WALKTHROUGHS: readonly string[] = [
  * @param kinds The kind registry's source text, for the key comments.
  * @param site The settings in `site.yaml`.
  */
-export const contentGuide = (kinds: string, site: Site): string => {
+const contentGuide = (kinds: string, site: Site): string => {
   const docs = kindDocs(kinds);
   const label = labelsFrom(site);
   const out: string[] = [

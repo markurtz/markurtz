@@ -4,10 +4,10 @@
 // @vitest-environment node
 // The coverage bars: for each project, four thresholds, each a number from 0 to 100.
 import { execFileSync } from "node:child_process";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { parsePolicy, projectsOf, readPolicy, REPO } from "../../../lib/coverage";
-import { repoFile } from "@markurtz/testing/fs";
+import { projectsOf, readPolicy, REPO } from "../../../lib/coverage";
+import { repoFile, tempDir } from "@markurtz/testing/fs";
 
 const POLICY = (lines = 80): string =>
   [
@@ -26,12 +26,16 @@ const POLICY = (lines = 80): string =>
     "",
   ].join("\n");
 
-describe("parsePolicy", { tags: ["sanity"] }, () => {
+/** A project's policy, read from a file with this text. */
+const policyIn = (text: string, project: string): ReturnType<typeof readPolicy> =>
+  readPolicy(project, join(tempDir({ "coverage.toml": text }), "coverage.toml"));
+
+describe("readPolicy", { tags: ["sanity"] }, () => {
   test("reads the four thresholds of the project asked for", () => {
-    expect(parsePolicy(POLICY(), REPO)).toEqual({
+    expect(policyIn(POLICY(), REPO)).toEqual({
       thresholds: { lines: 80, statements: 80, functions: 80, branches: 70 },
     });
-    expect(parsePolicy(POLICY(), "apps/web")).toEqual({
+    expect(policyIn(POLICY(), "apps/web")).toEqual({
       thresholds: { lines: 60, statements: 61, functions: 62, branches: 63 },
     });
     expect(projectsOf(POLICY())).toEqual(["repo", "apps/web"]);
@@ -39,10 +43,10 @@ describe("parsePolicy", { tags: ["sanity"] }, () => {
   });
 
   test("a project with no section is refused, not given another's bar", () => {
-    expect(() => parsePolicy(POLICY(), "apps/api")).toThrow(
+    expect(() => policyIn(POLICY(), "apps/api")).toThrow(
       '.config/coverage.toml: no [projects."apps/api"] section',
     );
-    expect(() => parsePolicy("", REPO)).toThrow('no [projects."repo"] section');
+    expect(() => policyIn("", REPO)).toThrow('no [projects."repo"] section');
   });
 
   test("the repo's own file names every project with tests, and no other", () => {
@@ -74,6 +78,6 @@ describe("parsePolicy", { tags: ["sanity"] }, () => {
     [POLICY().replace("branches = 70", "branches = inf"), /projects\."repo"\.branches/],
     [POLICY().replace("branches = 70", 'branches = "70"'), /projects\."repo"\.branches/],
   ])("refuses %j", (text, error) => {
-    expect(() => parsePolicy(text, REPO)).toThrow(error);
+    expect(() => policyIn(text, REPO)).toThrow(error);
   });
 });

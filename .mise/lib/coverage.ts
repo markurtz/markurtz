@@ -36,7 +36,7 @@ export const projectsOf = (text: string): string[] =>
  * @param project The project's folder from the repo root (`apps/web`), or `repo` for the root's.
  * @throws When the project has no section, or a threshold is missing or out of 0 to 100.
  */
-export const parsePolicy = (text: string, project: string): Policy => {
+const parsePolicy = (text: string, project: string): Policy => {
   const raw = parse(text) as { projects?: Record<string, Record<string, unknown> | undefined> };
   const section = raw.projects?.[project];
   if (section === undefined)
