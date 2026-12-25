@@ -189,8 +189,9 @@ describe("the built Studio", { tags: ["regression"] }, () => {
     );
     const home = site.pages.get("") as BuiltPage;
     const row = home.doc.querySelector("#captured-on-the-road-h")?.closest("section");
+    // Home's picks, the album with photos first.
     expect(row?.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/albums/eclipse-cruise-2026/",
+      "studio/albums/antarctica/",
     );
   });
 });
