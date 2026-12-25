@@ -39,7 +39,7 @@ import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { STAGED_ENV, stoppable, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
-import { sharedArgs, versionFor } from "../../sync/make/image.ts";
+import { SHARED_TAGS, sharedArgs, versionFor } from "../../sync/make/image.ts";
 import { countryCodeOf } from "../../sync/record.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
@@ -423,26 +423,6 @@ export const planCloud = async (
   };
 };
 
-/** The tags a web copy's facts are written over: each is cleared first, then set again. */
-const CLEARED = [
-  "XMP-photoshop:City",
-  "XMP-photoshop:State",
-  "XMP-photoshop:Country",
-  "XMP-iptcCore:CountryCode",
-  "XMP-dc:Title",
-  "XMP-photoshop:Headline",
-  "XMP-dc:Description",
-  "XMP-iptcCore:AltTextAccessibility",
-  "XMP-dc:Creator",
-  "XMP-photoshop:Credit",
-  "XMP-dc:Rights",
-  "XMP-xmpRights:WebStatement",
-  "XMP-xmp:CreatorTool",
-  "XMP-lr:HierarchicalSubject",
-  "XMP-dc:Subject",
-  "XMP-iptcExt:PersonInImage",
-];
-
 /** The tags of a picture's copy that say when it was taken, and who made it. */
 const IMAGE_CLEARED = [
   "ExifIFD:DateTimeOriginal",
@@ -477,7 +457,12 @@ export const restampArgs = (f: RecordFile): string[] => {
     put("IFD0:Artist", facts.creator);
     put("IFD0:Copyright", facts.copyright);
   }
-  return [...CLEARED.map((t) => `-${t}=`), ...args, ...sharedArgs(facts, more)];
+  return [
+    // Everything the writer may set is cleared first, so a fact taken away leaves the copy.
+    ...SHARED_TAGS.map((t) => `-${t}=`),
+    ...args,
+    ...sharedArgs(facts, more),
+  ];
 };
 
 /** A record file's web copies on the media host, with their media type: an HDR picture's HDR ones too. */

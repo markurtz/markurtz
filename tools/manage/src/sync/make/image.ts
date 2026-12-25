@@ -241,6 +241,32 @@ export const tagArgs = (tags: Tags | undefined): string[] => {
 };
 
 /**
+ * Every tag {@link sharedArgs} may write. The one list: a restamp clears each before writing the
+ * facts again, and a client's file may keep each, so a fact taken away leaves every copy.
+ */
+export const SHARED_TAGS = [
+  "XMP-iptcCore:Location",
+  "XMP-photoshop:City",
+  "XMP-photoshop:State",
+  "XMP-photoshop:Country",
+  "XMP-iptcCore:CountryCode",
+  "XMP-dc:Title",
+  "XMP-photoshop:Headline",
+  "XMP-dc:Description",
+  "XMP-iptcCore:AltTextAccessibility",
+  "XMP-dc:Creator",
+  "XMP-photoshop:Credit",
+  "XMP-dc:Rights",
+  "XMP-xmpRights:WebStatement",
+  "XMP-xmpRights:UsageTerms",
+  "XMP-xmpRights:Marked",
+  "XMP-xmp:CreatorTool",
+  "XMP-lr:HierarchicalSubject",
+  "XMP-dc:Subject",
+  "XMP-iptcExt:PersonInImage",
+] as const;
+
+/**
  * The exiftool arguments, in XMP, that a picture's and a film's copies share: the place, the
  * words, who made it and its rights, the tags and the software.
  */

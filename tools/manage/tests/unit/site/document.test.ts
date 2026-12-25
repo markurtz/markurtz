@@ -394,6 +394,7 @@ body:
       [{ path: ["title", 0], insert: [1] }],
       [{ path: ["title", 0], count: 2 }],
       [{ path: ["body", 3], count: 2 }],
+      [{ path: ["body", 99], count: 1 }],
       [{ path: ["body", 0], count: 0 }],
       [{ path: ["body", 0], moveTo: 9 }],
       [{ path: ["body", 0], moveTo: -1 }],

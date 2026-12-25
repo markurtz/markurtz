@@ -210,6 +210,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a staged picture or film is shown only to the Site manager's own page (not to another site open on this machine), a staged film answers the part a player asks for so it plays and seeks, and an answer that sends the browser on to the media host carries the same headers as one that serves
 - Activity no longer writes a third save of one page over another page's line
 - a test that switches Dev on no longer leaves it on for the tests after it
+- a named place cleared in a cloud edit leaves the web copies too, as do usage terms taken away: the restamp clears every tag the writer may set, from one shared list that the client clean-up reads as well
+- an empty recipe file is refused as the note beside it says, taking one item out of a list is checked against the list, a page whose `page.yaml` can't be read no longer fails Changes, and a `gallery.yaml` that is a list or a word is said on the read and refused on the write
 
 ## [0.5.0] - 2026-12-25
 
