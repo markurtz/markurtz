@@ -400,6 +400,13 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
     });
     expect(none.status).toBe(400);
     expect(await none.json()).toEqual({ error: "nobody has no photos sent yet" });
+    // A word that is no gallery's id never reaches the storage or the draft folder.
+    const bad = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "../lee" }),
+    });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain("not a gallery's id");
     ctx = { ...ctx, preview: { ...stand, link: () => Promise.reject(new Error("broken")) } };
     const broken = await ask("/api/clients/preview", {
       method: "POST",

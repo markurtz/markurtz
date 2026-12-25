@@ -57,6 +57,7 @@ export const TYPES: Readonly<Record<string, string>> = {
   pdf: "application/pdf",
   png: "image/png",
   webp: "image/webp",
+  zip: "application/zip",
 };
 
 /** A file's type by its extension; any other is plain bytes. */

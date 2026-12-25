@@ -31,6 +31,7 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 import { itemOf } from "../catalog/records.ts";
 import { parseItemPath } from "@markurtz/media-contract/records";
+import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { kindOf } from "../meta/files.ts";
 import { followDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
@@ -336,7 +337,7 @@ const apiOf = (ctx: AppContext) => {
       checked(
         "json",
         z.strictObject({
-          gallery: z.string().min(1),
+          gallery: z.string().regex(GALLERY_ID, "not a gallery's id"),
           as: z
             .strictObject({
               download: z.boolean(),

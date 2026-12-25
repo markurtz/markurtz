@@ -212,6 +212,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a test that switches Dev on no longer leaves it on for the tests after it
 - a named place cleared in a cloud edit leaves the web copies too, as do usage terms taken away: the restamp clears every tag the writer may set, from one shared list that the client clean-up reads as well
 - an empty recipe file is refused as the note beside it says, taking one item out of a list is checked against the list, a page whose `page.yaml` can't be read no longer fails Changes, and a `gallery.yaml` that is a list or a word is said on the read and refused on the write
+- a gallery shown as its client sees it reads each file from disk, not into memory: a file is saved once and kept a short while, so a long film's size, parts and tag cost no memory, the page's many requests share one read of the gallery, an original downloads with its own type, and a word that is no gallery's id is refused before anything is read
 
 ## [0.5.0] - 2026-12-25
 
