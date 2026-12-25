@@ -101,10 +101,31 @@ const workspaceDirs = (root: string): string[] => {
 };
 
 /**
- * A temp copy of a repo's tracked files (this one's unless told), with each project's
- * node_modules linked in, for running the mise helpers as real commands. A tracked file missing
- * from the working tree is left out, and a link is copied as a link. Removed when the test
- * finishes.
+ * Gives a copy a node_modules of its own that reaches a project's installed packages: a real
+ * folder holding a link to each package, to each package inside a scope and to each command in
+ * .bin (a command finds its package from where it really is). The real folder itself is never linked, and pnpm's own records and store
+ * (.modules.yaml, .pnpm) and the tools' caches are left out. So a command in the copy that
+ * installs, removes or caches there changes only the copy's links, never the checkout's
+ * node_modules, which would otherwise be left pointing into a temp folder that is then removed.
+ */
+const linkPackages = (from: string, to: string): void => {
+  mkdirSync(to);
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const name = entry.name;
+    if (name.startsWith(".") && name !== ".bin") continue;
+    if ((name === ".bin" || name.startsWith("@")) && entry.isDirectory()) {
+      mkdirSync(join(to, name));
+      for (const inner of readdirSync(join(from, name)))
+        symlinkSync(join(from, name, inner), join(to, name, inner));
+    } else symlinkSync(join(from, name), join(to, name));
+  }
+};
+
+/**
+ * A temp copy of a repo's tracked files (this one's unless told), with each project's installed
+ * packages reachable from a node_modules of the copy's own (linkPackages), for running the mise
+ * helpers as real commands. A tracked file missing from the working tree is left out, and a link
+ * is copied as a link. Removed when the test finishes.
  *
  * @param root The repo to copy.
  * @returns The copy's absolute path.
@@ -124,7 +145,7 @@ export const repoCopy = (root = REPO): string => {
   }
   for (const project of workspaceDirs(root))
     if (existsSync(join(root, project, "node_modules")))
-      symlinkSync(join(root, project, "node_modules"), join(dir, project, "node_modules"));
+      linkPackages(join(root, project, "node_modules"), join(dir, project, "node_modules"));
   execFileSync("git", ["init", "-q"], { cwd: dir });
   execFileSync("git", ["add", "-A"], { cwd: dir });
   return dir;
