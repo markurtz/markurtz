@@ -17,6 +17,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
+- the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
 
 ### Fixed
 

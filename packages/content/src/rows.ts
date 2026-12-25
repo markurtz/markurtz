@@ -15,6 +15,7 @@
 import { kindAt, type Kind } from "./kinds.ts";
 import { ROW_WORDS, rowWord, type RowWord } from "./short.ts";
 import type { Site } from "./site.ts";
+import { isRecord } from "./guards.ts";
 
 export { ROW_WORDS, type RowWord };
 
@@ -118,9 +119,6 @@ export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =
  */
 export const isDoor = (address: string): boolean =>
   kindAt(address)?.folder.includes("<slug>") === false;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A body row's word, wherever the row writes it: the one the page's reader takes it by. */
 export const wordOf = rowWord;

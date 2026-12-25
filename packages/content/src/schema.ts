@@ -31,8 +31,6 @@ import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
 import { DAY, firstDay, lastDay, LOCAL_TIME, realDay, wallTime } from "./dates.ts";
 
-export { LOCAL_TIME };
-
 /** A Date as UTC ISO text, or undefined for one that holds no time (an invalid Date). */
 const isoOf = (v: Date): string | undefined =>
   Number.isNaN(v.getTime()) ? undefined : v.toISOString();

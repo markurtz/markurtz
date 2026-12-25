@@ -569,9 +569,6 @@ const trim = (path: string): string => {
   return path.slice(start, end);
 };
 
-/** The slug of an entry's folder: its last part. */
-export const slugOf = (path: string): string => trim(path).split("/").at(-1) as string;
-
 /**
  * The kind a folder holds, by its address and, where two kinds share a folder, its facts: a post
  * with a `source` is one published elsewhere.
