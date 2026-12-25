@@ -1828,6 +1828,34 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
   });
 
+  test("a removal another one overtakes as it writes takes its run note back", async () => {
+    const d = await party();
+    await send(d);
+    const before = runNotes().length;
+    const real = clientFromEnv(false);
+    // The rest of the photos go as this removal deletes the downloads, after its last look.
+    const storage: typeof real.storage = {
+      ...real.storage,
+      async delete(key) {
+        if (key === keys.zip("lee-party", "share")) {
+          const now = galleryJson();
+          writeFileSync(
+            join(bucket, keys.gallery("lee-party")),
+            JSON.stringify({ ...now, photos: now.photos.filter((p) => p.id === "p1") }),
+          );
+        }
+        await real.storage.delete(key);
+      },
+    };
+    await refused(
+      removeFiles(G, ["p1.jpg"], { confirm: ["p1.jpg"], client: { ...real, storage } }),
+      "remove the whole gallery instead",
+    );
+    expect(galleryJson().photos.map((p) => p.id)).toEqual(["p1"]);
+    expect(runNotes()).toHaveLength(before);
+    expect(has(keys.original("lee-party", "p1"))).toBe(true);
+  });
+
   test("a preview client's photos are removed from its own gallery, and a name is checked", async () => {
     const d = await party();
     await send(d);
