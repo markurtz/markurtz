@@ -43,6 +43,7 @@ import {
 } from "../../../../tasks/repo/lib/act";
 import { TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
 import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
 import { tempDir } from "@markurtz/testing/fs";
 
 /** A stage list for every stage. */
@@ -69,11 +70,11 @@ const repo = (): string => {
   return dir;
 };
 
-/** Stands in for the egress proxy where a test isn't about it. */
 /** git as it runs, but a tag fails: a git step that stops the staging. */
 const refuse: Run = (cmd, args, opts) =>
   args[0] === "tag" ? { status: 128, stdout: "fatal: nope" } : shell(cmd, args, opts);
 
+/** Stands in for the egress proxy where a test isn't about it. */
 const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 
 /** Docker's bridge, here on the loopback, so a run's cache port can be taken for real. */
@@ -234,22 +235,20 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
   test("the copy has its own git identity for every command that writes a reflog", () => {
     // As on the CI runner: no identity in the environment or any config, so git would guess one
     // from the hostname, a lookup that stalls behind the egress firewall.
-    for (const name of [
-      "GIT_AUTHOR_NAME",
-      "GIT_AUTHOR_EMAIL",
-      "GIT_COMMITTER_NAME",
-      "GIT_COMMITTER_EMAIL",
-    ])
-      vi.stubEnv(name, undefined);
-    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
-    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    withEnv({
+      GIT_AUTHOR_NAME: undefined,
+      GIT_AUTHOR_EMAIL: undefined,
+      GIT_COMMITTER_NAME: undefined,
+      GIT_COMMITTER_EMAIL: undefined,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    });
     const dir = join(tempDir(), "repo");
     stage(repo(), dir, shell);
     prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/a.ts"] })), shell);
     prepare(dir, readFixture("push.json", event()), shell);
     const emails = execFileSync("git", ["reflog", "--format=%ge"], { cwd: dir, encoding: "utf8" });
     expect(new Set(emails.trim().split("\n"))).toEqual(new Set(["act@localhost"]));
-    vi.unstubAllEnvs();
   });
 
   test("a fixture that touches a missing file, or a git step that fails, stops with its name", () => {

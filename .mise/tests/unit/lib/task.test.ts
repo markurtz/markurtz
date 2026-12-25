@@ -42,7 +42,7 @@ const projectRepo = () => {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
   git("init", "-q");
   git("add", "-A");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+  git("commit", "-qm", "start");
   /** Runs the probe from a folder inside the repo, with mise's usage values. */
   const probe = (cwd: string, env: Record<string, string> = {}) => {
     const run = spawnSync(BASH, [join(dir, "probe.sh")], {

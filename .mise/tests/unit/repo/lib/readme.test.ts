@@ -98,7 +98,6 @@ describe("main", { tags: ["regression"] }, () => {
   test("--check names each stale file; a write fixes them", () => {
     const printed = captureConsole();
     const dir = tempDir({
-      "apps/web/src/lib/content/schema.ts": repoFile("apps/web/src/lib/content/schema.ts"),
       "packages/content/src/kinds.ts": repoFile("packages/content/src/kinds.ts"),
     });
     cpSync("apps/web/src/content", join(dir, "apps/web/src/content"), { recursive: true });

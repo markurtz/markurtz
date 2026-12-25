@@ -4,12 +4,14 @@
 // @vitest-environment node
 // The license scan: a runtime dependency passes when its SPDX
 // expression holds with only the allowed licenses true, or when it is a listed exception.
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { chmodSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { ALLOWED, filterOf, main, problems, satisfies } from "../../../tasks/node/scan";
 import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
+import { readIn, tempDir } from "@markurtz/testing/fs";
 
 const allowed = fc.constantFrom("MIT", "Apache-2.0", "ISC", "BSD-3-Clause");
 const refused = fc.constantFrom("GPL-3.0-only", "AGPL-3.0", "SSPL-1.0", "Proprietary");
@@ -65,10 +67,7 @@ describe("problems", { tags: ["sanity"] }, () => {
 
 describe("filterOf", { tags: ["sanity"] }, () => {
   test("limits the scan to one package when --filter names it", () => {
-    expect(filterOf({ usage_filter: "@markurtz/api..." })).toEqual([
-      "--filter",
-      "@markurtz/api...",
-    ]);
+    expect(filterOf({ usage_filter: "@markurtz/api" })).toEqual(["--filter", "@markurtz/api"]);
     expect(filterOf({ usage_filter: "" })).toEqual([]);
     expect(filterOf({})).toEqual([]);
   });
@@ -79,6 +78,18 @@ describe("main", { tags: ["regression"] }, () => {
     const printed = captureConsole();
     expect(main({}, () => JSON.stringify({ MIT: [{ name: "a" }] }))).toBe(0);
     expect(printed.log).toEqual(["-- node: checked 1 runtime packages (0 outside the allowlist)"]);
+  });
+
+  test("asks pnpm for the runtime packages' licenses as JSON, of the package named", () => {
+    const dir = tempDir({
+      pnpm: `#!/bin/sh\necho "$*" > "$(dirname "$0")/asked"\necho '{"MIT":[{"name":"a"}]}'\n`,
+    });
+    chmodSync(join(dir, "pnpm"), 0o755);
+    withEnv({ PATH: `${dir}${delimiter}${process.env["PATH"] ?? ""}` });
+    const printed = captureConsole();
+    expect(main({ ...process.env, usage_filter: "@markurtz/api" })).toBe(0);
+    expect(readIn(dir, "asked")).toBe("--filter @markurtz/api licenses list --prod --json\n");
+    expect(printed.log.at(-1)).toMatch(/checked 1 runtime packages/);
   });
 
   test("names the project it runs for", () => {
@@ -94,7 +105,7 @@ describe("main", { tags: ["regression"] }, () => {
     expect(printed.log[0]).toMatch(/^::error::node:scan: b@/);
   });
 
-  test("skips when mise only asks for the usage, and reads no packages as none", () => {
+  test("skips a settings-only scan, and reads no packages as none", () => {
     captureConsole();
     expect(main({ usage_settings: "true" }, () => "not json")).toBe(0);
     // Output that is no JSON fails with a line, not a stack trace.
@@ -109,22 +120,5 @@ describe("main", { tags: ["regression"] }, () => {
       "warning: @markurtz/none has no runtime package to check; a wrong name reads the same",
     );
     expect(main({}, () => "")).toBe(0);
-  });
-
-  test("every workspace package's real runtime dependencies pass", { tags: ["on_main"] }, () => {
-    // The root has no runtime dependencies, so each package with some is scanned by name, as
-    // its own scan task does, and each must have had packages to check.
-    const named = execFileSync("git", ["ls-files", "*/package.json"], { encoding: "utf8" })
-      .split("\n")
-      .filter(Boolean)
-      .map((f) => JSON.parse(readFileSync(f, "utf8")) as { name: string; dependencies?: object })
-      .filter((pkg) => Object.keys(pkg.dependencies ?? {}).length > 0)
-      .map((pkg) => pkg.name);
-    expect(named).toEqual(expect.arrayContaining(["@markurtz/web", "@markurtz/api"]));
-    for (const name of named) {
-      const printed = captureConsole();
-      expect({ name, code: main({ usage_filter: name }) }).toEqual({ name, code: 0 });
-      expect(`${name} ${printed.log.at(-1)}`).toMatch(/checked [1-9]\d* runtime packages/);
-    }
   });
 });

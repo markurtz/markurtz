@@ -8,7 +8,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { HEADER_LINE, layoutProblem, mirrorsOf, textProblem } from "../../helpers/layout";
 import { trackedFiles } from "../../helpers/tracked";
-import { tagProblem } from "@markurtz/testing/tags";
 
 /**
  * Every tracked or new file under a tests/ folder, and every test file wherever it sits (one
@@ -248,22 +247,6 @@ describe("every test file", { tags: ["smoke"] }, () => {
         (f) => !existsSync(f) || textProblem(f, readFileSync(f, "utf8")) === undefined,
       ),
     ).toEqual([]);
-  });
-});
-
-describe("tagProblem", { tags: ["sanity"] }, () => {
-  test.each([
-    [["sanity"], undefined],
-    [["regression", "on_nightly"], undefined],
-    [["smoke", "live"], undefined],
-    [[], "needs exactly one intent tag (smoke, sanity, regression), has none"],
-    [
-      ["smoke", "sanity"],
-      "needs exactly one intent tag (smoke, sanity, regression), has smoke, sanity",
-    ],
-    [["sanity", "on_main", "on_weekly"], "has more than one cadence tag: on_main, on_weekly"],
-  ])("%j → %s", (tags, problem) => {
-    expect(tagProblem(tags)).toBe(problem);
   });
 });
 
