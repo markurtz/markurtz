@@ -444,8 +444,7 @@ const failMedia = (issues: string[]): void => {
 
 /**
  * What is wrong with the records as a whole: each must sit at a page path of its own kind, for an
- * item the site has. Client galleries' records live in the private bucket, never here, and Lab
- * experiments have no pages yet.
+ * item the site has. Client galleries' records live in the private bucket, never here.
  */
 const recordIssues = (c: Collections): string[] => {
   const has: Partial<Record<MediaRecord["kind"], ReadonlySet<string>>> = {
@@ -462,8 +461,8 @@ const recordIssues = (c: Collections): string[] => {
       return [`${id}/media.yaml: is a ${data.kind} record at a ${at.kind}'s path`];
     if (at.kind === "gallery")
       return [`${id}/media.yaml: client galleries' records live in the private bucket`];
-    if (at.kind === "experiment") return [`${id}/media.yaml: Lab experiments have no pages yet`];
-    // A recipe is checked against the recipes, which are read apart from these collections.
+    // A recipe and an experiment are checked against their own lists, which are read apart from
+    // these collections.
     const items = has[at.kind];
     return items && !items.has(at.slug) ? [`${id}/media.yaml: no ${at.kind} "${at.slug}"`] : [];
   });
