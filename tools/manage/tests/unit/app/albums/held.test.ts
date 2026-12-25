@@ -5,7 +5,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { heldDir, readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
+import { heldCounts, heldDir, readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
 import { scratch } from "../../../helpers/media.ts";
 
 const ALBUM = "studio/albums/antarctica";
@@ -54,5 +54,15 @@ describe("held edits", { tags: ["smoke"] }, () => {
     expect(readHeld(local, ALBUM)).toEqual({ held: [], carried: [], version: "" });
     writeFileSync(join(heldDir(local), `${encodeURIComponent(ALBUM)}.json`), '{"held":3}');
     expect(readHeld(local, ALBUM)).toEqual({ held: [], carried: [], version: "old" });
+  });
+
+  test("counts each album's edits, leaving out what holds none or can't be read", () => {
+    const local = join(scratch(), "settings.yaml");
+    expect(heldCounts(local)).toEqual({});
+    writeHeld(local, ALBUM, { held: [EDIT, EDIT], carried: [] }, "");
+    writeHeld(local, "studio/albums/carried", { held: [], carried: [EDIT.edit] }, "");
+    writeFileSync(join(heldDir(local), "%E0.json"), "{}");
+    writeFileSync(join(heldDir(local), "notes.txt"), "");
+    expect(heldCounts(local)).toEqual({ [ALBUM]: 2 });
   });
 });

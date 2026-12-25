@@ -69,6 +69,13 @@ describe("times", { tags: ["sanity"] }, () => {
     expect(parseShift("+00:00:30")).toBe(30_000);
     expect(parseShift("+")).toBeUndefined();
     expect(parseShift("soon")).toBeUndefined();
+    // As people write them: a fraction, spaces, minutes with no unit after hours, a minus sign.
+    expect(parseShift("+1.5h")).toBe(5_400_000);
+    expect(parseShift("+2h 59m")).toBe(10_740_000);
+    expect(parseShift("+1h30")).toBe(5_400_000);
+    expect(parseShift("\u22122H")).toBe(-7_200_000);
+    expect(parseShift("30")).toBeUndefined();
+    expect(parseShift("1d30")).toBeUndefined();
     expect(shiftText(3_720_000)).toBe("+1h02m");
     expect(shiftText(-1_800_000)).toBe("-30m");
     expect(shiftText(5000)).toBe("+5s");

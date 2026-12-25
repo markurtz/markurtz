@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Exact edits on real files: planned, written only as planned, and undone.
-import { utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -13,6 +14,7 @@ import {
   valueOf,
   writeEdits,
 } from "../../../src/meta/edit.ts";
+import { overwriteFlag, writePlan } from "../../../src/meta/engine.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
@@ -133,6 +135,133 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       ).toEqual([]);
     });
   });
+
+  test("a RAW is never touched: its edits go to a sidecar beside it, made when it has none, and undo", async () => {
+    const d = scratch();
+    const cr3 = raw(d, "IMG_0002.CR3");
+    const bytes = readFileSync(cr3);
+    const xmp = join(d, "IMG_0002.xmp");
+    await withExifTool(async (tool) => {
+      const edit = {
+        files: [cr3],
+        set: {
+          title: "Gentoo",
+          taken: "2024-12-24 10:00:00-03:00",
+          lat: "-54.8",
+          lon: "-68.3",
+          town: "Ushuaia",
+        },
+        add: ["what|Animals|Penguin"],
+      };
+      const plan = await planEdits(tool, [edit]);
+      expect(plan.plan.writes).toMatchObject([{ file: cr3, raw: true, sidecar: { file: xmp } }]);
+      expect(existsSync(xmp)).toBe(false);
+      const done = await writeEdits(tool, plan);
+      expect(done).toMatchObject({ written: 1, failed: [] });
+      // The RAW is byte for byte as it was; the sidecar holds every fact.
+      expect(readFileSync(cr3).equals(bytes)).toBe(true);
+      expect(
+        tagsOf(xmp, "-XMP-dc:Title", "-XMP-photoshop:City", "-XMP-exif:DateTimeOriginal"),
+      ).toMatchObject({
+        "XMP-dc:Title": "Gentoo",
+        "XMP-photoshop:City": "Ushuaia",
+        "XMP-exif:DateTimeOriginal": "2024:12:24 10:00:00-03:00",
+      });
+      // Read again, the RAW shows them, its place too: nothing is left to write.
+      expect(rows(await writeEdits(tool, await planEdits(tool, [edit]), { dryRun: true }))).toEqual(
+        [],
+      );
+      // Undo covers the sidecar: the facts go out of it, and the RAW is still untouched.
+      expect(done.undo.map((u) => u.files)).toEqual([[cr3]]);
+      const back = await writeEdits(tool, await planEdits(tool, done.undo));
+      expect(back.failed).toEqual([]);
+      expect(tagsOf(xmp, "-XMP-dc:Title", "-XMP-photoshop:City")).not.toHaveProperty(
+        "XMP-dc:Title",
+      );
+      expect(readFileSync(cr3).equals(bytes)).toBe(true);
+
+      // Asked to, the RAW is written too, beside its sidecar.
+      const both = await writeEdits(tool, await planEdits(tool, [edit]), {}, undefined, {
+        raw: true,
+      });
+      expect(both).toMatchObject({ written: 1, failed: [] });
+      expect(readFileSync(cr3).equals(bytes)).toBe(false);
+      expect(tagsOf(cr3, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
+      expect(tagsOf(xmp, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
+    });
+  });
+
+  test("a file whose own write fails keeps its sidecar as it was, and is named; a Mac writes in place", async () => {
+    const d = scratch();
+    const cr3 = raw(d, "IMG_0003.CR3");
+    const xmp = sidecar(d, "IMG_0003.xmp");
+    const was = readFileSync(xmp, "utf8");
+    expect(overwriteFlag("darwin")).toBe("-overwrite_original_in_place");
+    expect(overwriteFlag("linux")).toBe("-overwrite_original");
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [{ files: [cr3], set: { title: "Gentoo" } }]);
+      const run = tool.run.bind(tool);
+      const ran: string[][] = [];
+      const said = vi.spyOn(tool, "run").mockImplementation(async (args: readonly string[]) => {
+        ran.push([...args]);
+        return args.at(-1) === cr3 ? { out: "", err: "Error: Not a valid CR3" } : run(args);
+      });
+      const done = await writePlan(tool, plan.plan, {}, undefined, {
+        raw: true,
+        platform: "darwin",
+      });
+      said.mockRestore();
+      expect(done).toMatchObject({
+        written: 0,
+        done: [],
+        failed: [{ file: cr3, error: "Not a valid CR3" }],
+      });
+      // Only the RAW was tried, in place; its sidecar was never opened.
+      expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", cr3]]);
+      expect(readFileSync(xmp, "utf8")).toBe(was);
+    });
+  });
+
+  test("a RAW with nothing to put beside it is left alone unless RAW writes are asked for", async () => {
+    const d = scratch();
+    const cr3 = raw(d, "IMG_0004.CR3");
+    await withExifTool(async (tool) => {
+      const ran = vi.spyOn(tool, "run");
+      const write = { file: cr3, args: ["-Title=Gentoo"], raw: true } as const;
+      const done = await writePlan(tool, { writes: [write] } as never, {});
+      expect(done).toMatchObject({
+        written: 0,
+        done: [],
+        failed: [{ file: cr3, error: "its edits can't go in a file beside it" }],
+      });
+      expect(ran).not.toHaveBeenCalled();
+      ran.mockRestore();
+    });
+  });
+
+  // Only a Mac has Finder's creation date and tags to lose: run there (mise run test on the Mac).
+  test.skipIf(process.platform !== "darwin")(
+    "on a Mac, a write keeps the file's creation date and its Finder tags",
+    async () => {
+      const d = scratch();
+      const a = await picture(d, "a.jpg");
+      execFileSync("xattr", ["-w", "com.apple.metadata:_kMDItemUserTags", "Red", a]);
+      const born = statSync(a).birthtimeMs;
+      // A file made anew a moment later would be born later.
+      await new Promise((r) => setTimeout(r, 1100));
+      await withExifTool(async (tool) => {
+        const done = await writeEdits(
+          tool,
+          await planEdits(tool, [{ files: [a], set: { alt: "A" } }]),
+        );
+        expect(done.failed).toEqual([]);
+      });
+      expect(statSync(a).birthtimeMs).toBe(born);
+      expect(execFileSync("xattr", [a], { encoding: "utf8" })).toContain(
+        "com.apple.metadata:_kMDItemUserTags",
+      );
+    },
+  );
 
   test("a fact set to nothing is cleared, a tag group whole", async () => {
     const d = scratch();

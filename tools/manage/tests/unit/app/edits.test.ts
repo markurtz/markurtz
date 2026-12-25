@@ -3,8 +3,8 @@
 
 // The app's writes: previewed, written by the preview's id, logged and undone; tag changes across
 // the library; the library's tags and people.
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { undoNow } from "../../../src/app/edits.ts";
@@ -44,7 +44,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,
@@ -186,6 +186,24 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(same.json.changes).toEqual([]);
     expect((await ask(`/api/previews/${same.json.id}/write`, {})).json).not.toHaveProperty("log");
+  });
+
+  test("a file changed since its preview: nothing is written and History lists nothing", async () => {
+    const [a] = await pictures();
+    const preview = await ask("/api/edits", {
+      title: "Late",
+      edits: [{ files: [a], set: { alt: "Late" } }],
+    });
+    appendFileSync(a as string, "\n");
+    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+    expect([done.status, done.json.error]).toEqual([
+      400,
+      expect.stringMatching(/^changed since the preview/),
+    ]);
+    expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json).toEqual([]);
+    expect(
+      readdirSync(join(dirname(local), "history")).filter((f) => f.startsWith("writing-")),
+    ).toEqual([]);
   });
 
   test("writes a preview once, even asked twice at once", async () => {
@@ -504,6 +522,15 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+/** A picture in the trip folder with plain keywords, and Who, What or Scene tags if given. */
+const plain = (name: string, keywords: string[], tree: string[] = []) =>
+  photo(join(lib, "trip"), name, {
+    ...CAMERA,
+    "ExifIFD:DateTimeOriginal": "2024:12:24 10:00:00",
+    "XMP-dc:Subject": keywords,
+    ...(tree.length ? { "XMP-lr:HierarchicalSubject": tree } : {}),
+  });
+
 describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("counts every level, and the people's releases", async () => {
     const [a] = await pictures();
@@ -597,6 +624,59 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect((await ask(`/api/previews/${merge.json.id}/write`, {})).json.error).toBe(
       "the media records changed since the preview: preview it again",
+    );
+  });
+
+  test("files a plain keyword under a group once for every picture that has it", async () => {
+    const a = await plain("IMG_0101.jpg", ["Penguin", "Snow"]);
+    const b = await plain("IMG_0102.jpg", ["penguin"], ["What|Penguin"]);
+    await plain("IMG_0103.jpg", ["Snow"]);
+    expect((await ask("/api/tags")).json.keywords).toEqual([
+      { tag: "Snow", pictures: 2 },
+      { tag: "Penguin", pictures: 1 },
+    ]);
+    const preview = await ask("/api/tags/change", {
+      verb: "file",
+      tags: ["Penguin"],
+      into: "what",
+    });
+    expect(preview.json.title).toBe("File Penguin under what");
+    expect(preview.json).not.toHaveProperty("records");
+    // Only the picture with the keyword changes; one already tagged What|Penguin has none left.
+    expect(new Set(preview.json.changes.map((c: { file: string }) => c.file))).toEqual(
+      new Set([a]),
+    );
+    expect((await ask(`/api/previews/${preview.json.id}/write`, {})).json.written).toBe(1);
+    expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toEqual(
+      "What|Penguin",
+    );
+    const tags = (await ask("/api/tags")).json;
+    expect(tags.keywords).toEqual([{ tag: "Snow", pictures: 2 }]);
+    // The picture tagged already keeps its one tag.
+    expect(tags.what).toEqual([{ tag: "Penguin", pictures: 2 }]);
+    expect(fileTags(b, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toEqual(
+      "What|Penguin",
+    );
+    // People are Who tags: a name files there like any keyword.
+    const who = await ask("/api/tags/change", { verb: "file", tags: ["Snow"], into: "Who" });
+    expect(who.json.title).toBe("File Snow under who");
+    expect(
+      (await ask("/api/tags/change", { verb: "file", tags: ["Snow"], into: "gear" })).json.error,
+    ).toBe("file keywords under who, what or scene");
+    expect(
+      tagEdits(
+        [
+          {
+            files: ["1.jpg"],
+            facts: { ...noFacts(), what: ["Ice"], keywords: ["Ice", "Sun"] },
+            faces: [],
+          },
+        ],
+        { verb: "file", tags: ["ice"], into: "what" },
+      ),
+    ).toEqual([{ files: ["1.jpg"], set: { what: "Ice", keywords: "Sun" } }]);
+    expect(() => tagEdits([], { verb: "file", tags: [], into: "what" })).toThrow(
+      "name the keywords to file",
     );
   });
 

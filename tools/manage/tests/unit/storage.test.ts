@@ -3,6 +3,7 @@
 
 // The storage drivers syncs and the catalog work through.
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -22,6 +23,12 @@ import {
   type Storage,
 } from "../../src/storage";
 
+/** Text as bytes. */
+const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
+
+/** An object's ETag, as S3 gives it: quoted. */
+const etagOf = (body: Uint8Array): string => `"${createHash("md5").update(body).digest("hex")}"`;
+
 /** An S3 bucket in memory, answering the four calls the R2 driver makes. */
 const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth: string[] } => {
   const objects = new Map<string, Uint8Array>();
@@ -39,7 +46,17 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
     const key = decodeURIComponent(url.pathname.replace(/^\/bucket\/?/, ""));
     const method = init?.method ?? "GET";
     if (method === "PUT") {
-      objects.set(key, new Uint8Array(await new Response(init?.body).arrayBuffer()));
+      const body = new Uint8Array(await new Response(init?.body).arrayBuffer());
+      // R2's conditional writes: If-Match names the version, If-None-Match * wants none.
+      const match = headers.get("if-match");
+      const none = headers.get("if-none-match");
+      const now = objects.get(key);
+      if (
+        (match !== null && (now === undefined || etagOf(now) !== match)) ||
+        (none === "*" && now !== undefined)
+      )
+        return new Response("precondition failed", { status: 412 });
+      objects.set(key, body);
       return new Response(null, { status: 200 });
     }
     if (method === "DELETE") {
@@ -49,12 +66,14 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
     if (method === "HEAD") return new Response(null, { status: objects.has(key) ? 200 : 404 });
     if (key) {
       const body = objects.get(key);
-      return body ? new Response(new Blob([body.slice()])) : new Response(null, { status: 404 });
+      return body
+        ? new Response(new Blob([body.slice()]), { headers: { etag: etagOf(body) } })
+        : new Response(null, { status: 404 });
     }
     const prefix = url.searchParams.get("prefix") ?? "";
     const keys = [...objects.keys()].filter((k) => k.startsWith(prefix));
     return new Response(
-      `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`,
+      `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key><LastModified>2026-12-01T10:00:00.000Z</LastModified><Size>1</Size></Contents>`).join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`,
     );
   };
   return { fetch: handler as typeof fetch, objects, auth };
@@ -78,6 +97,31 @@ const drivers: [string, () => Storage][] = [
 ];
 
 describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, make) => {
+  test("lists files with when each was last written", async () => {
+    const s = make();
+    await s.put("a/2.txt", bytes("2"), "text/plain");
+    await s.put("a/1.txt", bytes("1"), "text/plain");
+    await s.put("b/3.txt", bytes("3"), "text/plain");
+    const aged = await (s.listAged as NonNullable<Storage["listAged"]>)("a/");
+    expect(aged.map((o) => o.key)).toEqual(["a/1.txt", "a/2.txt"]);
+    for (const o of aged) expect(Number.isFinite(o.at)).toBe(true);
+  });
+
+  test("writes a file only over the version it read, or only when there is none", async () => {
+    const s = make();
+    expect(await s.readTagged?.("a/x.json")).toBeUndefined();
+    expect(await s.putIf?.("a/x.json", bytes("1"), "application/json", undefined)).toBe(true);
+    // There is one now: a write that wants none is refused.
+    expect(await s.putIf?.("a/x.json", bytes("2"), "application/json", undefined)).toBe(false);
+    const first = await s.readTagged?.("a/x.json");
+    expect(first?.text).toBe("1");
+    expect(await s.putIf?.("a/x.json", bytes("2"), "application/json", first?.tag)).toBe(true);
+    // Its version moved on: the old tag writes nothing.
+    expect(await s.putIf?.("a/x.json", bytes("3"), "application/json", first?.tag)).toBe(false);
+    expect(await s.read("a/x.json")).toBe("2");
+    expect((await s.readTagged?.("a/x.json"))?.tag).not.toBe(first?.tag);
+  });
+
   test("stores, finds and lists files", async () => {
     const storage = make();
     const a = "studio/iceland-2025/01/480-3fa9c2e1.webp";
@@ -355,6 +399,22 @@ const flaky = (answers: (number | Error)[]) => {
 };
 
 describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
+  test("a guarded read or write the bucket refuses says so", async () => {
+    await expect(flaky([403]).s.readTagged?.("a.json")).rejects.toThrow(
+      "R2 get a.json failed: 403",
+    );
+    // An answer with no ETag can't guard a write.
+    await expect(flaky([200]).s.readTagged?.("a.json")).rejects.toThrow(
+      "R2 get a.json gave no ETag",
+    );
+    await expect(
+      flaky([403]).s.putIf?.("a.json", bytes("1"), "application/json", '"t"'),
+    ).rejects.toThrow("R2 put a.json failed: 403 busy");
+    const { s, seen } = flaky([200]);
+    expect(await s.putIf?.("a.json", bytes("1"), "application/json", '"t"')).toBe(true);
+    expect(new Headers(seen[0]?.headers).get("if-match")).toBe('"t"');
+  });
+
   test("a dropped connection, a 429 or a 5xx is tried again with a growing wait", async () => {
     const { s, seen, waits } = flaky([new TypeError("fetch failed"), 503]);
     await s.put("a.webp", new Uint8Array([1]), "image/webp");
@@ -455,6 +515,23 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
 });
 
 describe("staged copies", { tags: ["smoke"] }, () => {
+  test("are as new as their newer copy, and a host with no dates leaves them dateless", async () => {
+    const here = localStorage(mkdtempSync(join(tmpdir(), "media-")));
+    const there = localStorage(mkdtempSync(join(tmpdir(), "media-")));
+    await there.put("a/x.webp", bytes("old"), "image/webp");
+    await here.put("a/x.webp", bytes("new"), "image/webp");
+    await there.put("a/y.webp", bytes("y"), "image/webp");
+    const both = await (stagedStorage(here, there).listAged as NonNullable<Storage["listAged"]>)(
+      "a/",
+    );
+    expect(both.map((o) => o.key)).toEqual(["a/x.webp", "a/y.webp"]);
+    const { listAged: _l, ...plain } = there;
+    const blind = await (stagedStorage(here, plain).listAged as NonNullable<Storage["listAged"]>)(
+      "a/",
+    );
+    expect(blind.map((o) => Number.isNaN(o.at))).toEqual([true, true]);
+  });
+
   test("go into the staging folder and read from it first, then the host", async () => {
     const here = mkdtempSync(join(tmpdir(), "staged-"));
     const there = mkdtempSync(join(tmpdir(), "host-"));

@@ -14,25 +14,16 @@ const B = "studio/albums/b";
 const LOCAL: Local = {
   ...EMPTY,
   albums: {
-    [A]: [{ path: "/x", skip: [] }],
-    [B]: [
-      { path: "/x", skip: [] },
-      { path: "/y", skip: [] },
-    ],
+    [A]: [{ path: "/x" }],
+    [B]: [{ path: "/x" }, { path: "/y" }],
   },
 };
 
 describe("the local settings of albums", { tags: ["smoke"] }, () => {
   test("a new album takes its folders, once each", () => {
-    expect(attachTo(LOCAL, A, [{ path: "/x" }, { path: "/l", select: "3+ stars" }])).toEqual({
+    expect(attachTo(LOCAL, A, [{ path: "/x" }, { path: "/l" }])).toEqual({
       ...LOCAL,
-      albums: {
-        ...LOCAL.albums,
-        [A]: [
-          { path: "/x", skip: [] },
-          { path: "/l", select: "3+ stars", skip: [] },
-        ],
-      },
+      albums: { ...LOCAL.albums, [A]: [{ path: "/x" }, { path: "/l" }] },
     });
   });
 
@@ -45,7 +36,7 @@ describe("the local settings of albums", { tags: ["smoke"] }, () => {
   });
 
   test("a deleted album's folders are attached to it no longer, and stay where they are", () => {
-    expect(forgotten(LOCAL, B)).toEqual({ ...EMPTY, albums: { [A]: [{ path: "/x", skip: [] }] } });
+    expect(forgotten(LOCAL, B)).toEqual({ ...EMPTY, albums: { [A]: [{ path: "/x" }] } });
     expect(forgotten(LOCAL, "studio/albums/none")).toEqual(LOCAL);
   });
 

@@ -239,6 +239,7 @@ export const sharedArgs = (facts: Facts, more: Published = {}): string[] => {
   const put = (tag: string, value: string | undefined): void => {
     if (value !== undefined) args.push(`-${tag}=${value}`);
   };
+  put("XMP-iptcCore:Location", facts.location);
   put("XMP-photoshop:City", facts.town);
   put("XMP-photoshop:State", facts.state);
   put("XMP-photoshop:Country", facts.country);

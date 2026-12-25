@@ -76,14 +76,6 @@ export interface AlbumRow {
 /** A folder attached to an album, as the album shows it. */
 export interface AlbumFolder {
   readonly path: string;
-  /** Its select rule for this album, overriding the album's own. */
-  readonly select?: string;
-  /** Files, by name, that never go to this album from it. */
-  readonly skip: readonly string[];
-  /** Whether the folders beneath it go with it. */
-  readonly subfolders: boolean;
-  /** Folders beneath it left out, each by its path from it. */
-  readonly skipFolders: readonly string[];
   /** Connected when it is there, offline when it isn't (a drive unplugged). */
   readonly state: "connected" | "offline";
 }
@@ -163,11 +155,60 @@ export interface Picture {
   /** What the cloud has of it; none for a picture only here. */
   readonly cloud?: CloudEntry;
   /**
-   * Why its files have no standing with the album, once the album was checked: a name on its
-   * folder's skip list, its folder left out (a folder inside an attached one, with Include
-   * subfolders off or that folder unticked), or a kind of file the album doesn't take.
+   * Why its files have no standing with the album, once the album was checked: a kind of file the
+   * album doesn't take.
    */
-  readonly outOf?: "skip" | "folder" | "kind";
+  readonly outOf?: "kind";
+  /** Its pixels' fingerprint, when known: its files' or its cloud copy's. */
+  readonly fingerprint?: string;
+  /**
+   * Its facts as they will be: the files' (or the cloud's), then the edits held for Publish. Sync,
+   * the blocked check, sections and covers all read this; `facts` stays what the file says.
+   */
+  readonly view: Facts;
+  /** The facts of `view` that a held edit set, so a cell can say so. */
+  readonly from?: Readonly<Partial<Record<keyof Facts, "held">>>;
+  /** How it stands with the page, judged on `view`. */
+  readonly standing: PictureStanding;
+}
+
+/** What a picture lacks that its page needs, in the panel's words for them. */
+export type Need = "time" | "zone" | "place" | "words";
+
+/**
+ * How a picture stands with its page. On: on the site now, as it is. Up: goes up at the next Sync
+ * (new, or changed). Blocked: ticked, but lacks something. Off: not ticked, or leaving the site.
+ */
+export interface PictureStanding {
+  readonly state: "on" | "up" | "blocked" | "off";
+  /** On the album's ticked list. */
+  readonly ticked: boolean;
+  /** For blocked: the gaps, from `view`. */
+  readonly needs?: readonly Need[];
+  /** For blocked: any other reason, in the panel's words ("no release for Ana"). */
+  readonly why?: readonly string[];
+  /** For off: not ticked, or unticked since the last Sync and so leaving the site. */
+  readonly off?: "unticked" | "leaving";
+  /** Ticked, but its file is gone from the album's folders (which are all here). */
+  readonly missing?: true;
+  /** A picture smaller than the site's smallest copy: it can't be shown well. */
+  readonly tooSmall?: true;
+  /**
+   * In the page's record on this machine: it has its number and its web copies, so the dev site
+   * draws it and a section or the covers can name it by number. Whether the live site has it yet
+   * is Changes' to say.
+   */
+  readonly staged?: true;
+}
+
+/** How many of an album's pictures stand each way: the one count every stage and screen shows. */
+export interface PictureCounts {
+  readonly ticked: number;
+  readonly on: number;
+  readonly up: number;
+  readonly blocked: number;
+  readonly off: number;
+  readonly missing: number;
 }
 
 /**
@@ -233,4 +274,10 @@ export interface AlbumMedia {
   /** Pairings the readers weren't sure of, and files no stack holds. */
   readonly unsure: readonly string[];
   readonly duplicates: readonly Duplicate[];
+  readonly counts: PictureCounts;
+  /** Files in the folders that no picture shows (a film an album doesn't take, notes, hidden
+   * files), by their path from the folder that holds them. */
+  readonly skipped: { readonly count: number; readonly names: readonly string[] };
+  /** The ticked list's stamp, for a tick's write to name. */
+  readonly ticked: { readonly stamp: string };
 }

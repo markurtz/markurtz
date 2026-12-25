@@ -17,8 +17,10 @@ import { parseArgs } from "node:util";
 import { getRequestListener, type HttpBindings } from "@hono/node-server";
 import { dev } from "astro";
 import { Hono } from "hono";
-import { Gazetteer } from "../meta/places.ts";
+import { placesOf } from "./places/service.ts";
 import { fileHash } from "../sync/make/file.ts";
+import { hasGainMap } from "../sync/make/image.ts";
+import { isWide } from "../sync/read.ts";
 import { probe } from "../sync/make/video.ts";
 import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
@@ -33,6 +35,7 @@ import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
 import { clientFromEnv } from "../shared/client.ts";
+import { drafter } from "../site/clients/draft.ts";
 import { previewOf, readingOf } from "../site/clients/preview.ts";
 
 /** The port the app takes unless told another. */
@@ -115,9 +118,11 @@ const main = async (): Promise<void> => {
     jobs,
     scanner: {
       tool,
-      places: new Gazetteer(tool),
+      places: placesOf(tool, localFile),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
+      hdr: (file) => caches.answer(file, "hdr", () => hasGainMap(file)),
+      wide: (file) => caches.answer(file, "wide", () => isWide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
     forgetGalleries: () => {
@@ -134,9 +139,12 @@ const main = async (): Promise<void> => {
     preview: previewOf({
       storage: () => readingOf(clientFromEnv(mode.dev).storage),
       site: (path) => fetch(`http://127.0.0.1:${launch.port}${path}`),
+      // A gallery not sent yet shows from a draft of its folder, never the client storage.
+      draft: (gallery, job) => draft(gallery, job),
     }),
     checkPage: async (address) => (check ? check(address) : { ok: true }),
   };
+  const draft = drafter({ scanner: ctx.scanner, localFile, dev: () => mode.dev });
   const app = appOf(ctx);
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
   // and Publish uploads them to the real host.
@@ -144,7 +152,7 @@ const main = async (): Promise<void> => {
   const { staged } = keptBeside(localFile);
   process.env[STAGED_ENV] = staged;
   const routes = new Hono<{ Bindings: HttpBindings }>()
-    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host }))
+    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host, key }))
     .route(BASE, app)
     .route("/", workerOf(ctx));
   // The site's own dev server, from the site's folder (its content loaders read paths from there),

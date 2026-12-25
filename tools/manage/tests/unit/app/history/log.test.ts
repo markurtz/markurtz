@@ -47,9 +47,9 @@ const setUp = () => {
     {
       ...EMPTY,
       albums: {
-        [ANT]: [{ path: trip, skip: [] }],
-        [LEE]: [{ path: trip, skip: [] }],
-        [BENCH]: [{ path: inner, skip: [] }],
+        [ANT]: [{ path: trip }],
+        [LEE]: [{ path: trip }],
+        [BENCH]: [{ path: inner }],
       },
     },
     file,
@@ -63,7 +63,7 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     const { d, trip } = setUp();
     const link = join(d, "linked");
     symlinkSync(trip, link);
-    const local = { ...EMPTY, albums: { [ANT]: [{ path: link, skip: [] }] } };
+    const local = { ...EMPTY, albums: { [ANT]: [{ path: link }] } };
     expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT]);
     expect(albumsOf(local, join(link, "a.jpg"))).toEqual([ANT]);
   });
@@ -73,9 +73,9 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     const local = {
       ...EMPTY,
       albums: {
-        [ANT]: [{ path: trip, skip: [] }],
-        [LEE]: [{ path: trip, skip: [] }],
-        [BENCH]: [{ path: inner, skip: [] }],
+        [ANT]: [{ path: trip }],
+        [LEE]: [{ path: trip }],
+        [BENCH]: [{ path: inner }],
       },
     };
     expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);

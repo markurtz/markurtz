@@ -29,7 +29,7 @@ let ctx: AppContext;
 
 /** Writes the local settings, with these Timeline files. */
 const settings = (timeline: string[] = []): void =>
-  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics, skip: [] }] }, timeline }, local);
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics }] }, timeline }, local);
 
 beforeEach(() => {
   site = scratch();
@@ -59,9 +59,9 @@ afterAll(async () => {
 });
 
 /** Asks the app as the page does, and reads its JSON. */
-const ask = async (path: string, body?: unknown) => {
+const ask = async (path: string, body?: unknown, method = "POST") => {
   const res = await appOf(ctx).request(`/api${path}`, {
-    ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { method, body: JSON.stringify(body) }),
     headers: {
       host: `127.0.0.1:${PORT}`,
       cookie: `${KEY_COOKIE}=${KEY}`,
@@ -70,6 +70,101 @@ const ask = async (path: string, body?: unknown) => {
   });
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 };
+
+/** A square outline around a point, as the site keeps one. */
+const square = (n: string, lat: number, lon: number) => ({
+  n,
+  p: [
+    [
+      [lon - 5, lat - 5],
+      [lon + 5, lat - 5],
+      [lon + 5, lat + 5],
+      [lon - 5, lat + 5],
+    ],
+  ],
+});
+
+describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () => {
+  beforeEach(() => {
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(
+      join(site, COUNTRIES),
+      JSON.stringify([square("Antarctica", -65, -60), square("Nowhere Land", 40, 40)]),
+    );
+  });
+
+  test("search finds remembered places and regions offline, and the service's when asked", async () => {
+    expect((await ask("/places/search?q=antar")).json).toEqual({
+      places: [{ kind: "region", name: "Antarctica", lat: -65, lon: -60 }],
+    });
+    // A place set by hand is remembered, and found first after.
+    expect(
+      (
+        await ask("/places/remember", {
+          name: "Neko Harbor",
+          lat: -64.84,
+          lon: -62.53,
+          country: "Antarctica",
+        })
+      ).json,
+    ).toEqual({ ok: true });
+    const found = (await ask("/places/search?q=neko")).json["places"] as { name: string }[];
+    expect(found[0]).toMatchObject({ kind: "yours", name: "Neko Harbor", country: "Antarctica" });
+    expect((await ask("/places/yours")).json["places"]).toMatchObject([{ name: "Neko Harbor" }]);
+    // The site's pins find a named place the same way.
+    expect(await ctx.scanner.places.located("Neko Harbor")).toEqual({
+      at: { lat: -64.84, lon: -62.53 },
+    });
+    // Asking the service without an account says why, and still gives what is here.
+    expect((await ask("/places/search?q=neko&online=1")).json).toMatchObject({
+      places: [{ name: "Neko Harbor" }],
+      offline: "off",
+    });
+    expect((await ask("/places/search?q=" + "x".repeat(201))).status).toBe(400);
+  });
+
+  test("a point's name: offline, a town within 25 km, else the outline it is in", async () => {
+    expect((await ask("/places/near?lat=-54.8&lon=-68.3")).json).toMatchObject({
+      name: { town: "Ushuaia", source: "town", later: true },
+      town: { town: "Ushuaia" },
+    });
+    // 1,100 km from Puerto Williams: never a town that far, but Antarctica.
+    expect((await ask("/places/near?lat=-64.84&lon=-62.53")).json).toEqual({
+      name: {
+        country: "Antarctica",
+        at: { lat: -64.84, lon: -62.53 },
+        source: "outline",
+        later: true,
+      },
+      town: null,
+      region: "Antarctica",
+    });
+  });
+
+  test("the online setting: an account name in the local settings, and off", async () => {
+    expect((await ask("/places/online")).json).toMatchObject({
+      state: "off",
+      account: null,
+      off: false,
+    });
+    expect((await ask("/places/online", { off: true }, "PUT")).json).toMatchObject({
+      account: null,
+      off: true,
+    });
+    expect((await ask("/places/online", { account: "mark-site" }, "PUT")).json).toMatchObject({
+      account: "mark-site",
+    });
+    expect((await ask("/places/online", { off: true }, "PUT")).json).toMatchObject({
+      account: "mark-site",
+      off: true,
+    });
+    expect((await ask("/places/online", { account: "no spaces" }, "PUT")).status).toBe(400);
+    expect((await ask("/places/online", { account: null, off: false }, "PUT")).json).toMatchObject({
+      account: null,
+      off: false,
+    });
+  });
+});
 
 describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("find towns by name and nearest a point", async () => {

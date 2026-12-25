@@ -171,6 +171,9 @@ const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: 
   });
   if (job.dryRun === true) return result(false);
   const note = `tags: ${verb} ${from.map(tagText).join(", ")}${into ? ` into ${tagText(into)}` : ""}`;
+  // The list first: a record keeps only the tags the site's lists hold.
+  lists[group] = movedAll(lists[group], from, into);
+  writeTagLists(lists);
   for (const { path, record } of changed)
     writeRecord(
       path,
@@ -180,8 +183,6 @@ const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: 
         [note],
       ),
     );
-  lists[group] = movedAll(lists[group], from, into);
-  writeTagLists(lists);
   return result(true);
 };
 

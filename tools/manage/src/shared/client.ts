@@ -198,4 +198,69 @@ export const readJson = async <T>(storage: Storage, key: string): Promise<T | un
 
 /** Writes a JSON file to the bucket. */
 export const writeJson = (storage: Storage, key: string, value: unknown): Promise<void> =>
-  storage.put(key, new TextEncoder().encode(JSON.stringify(value, null, 2)), "application/json");
+  storage.put(key, jsonBytes(value), "application/json");
+
+/** A JSON file's bytes, as the bucket keeps them. */
+const jsonBytes = (value: unknown): Uint8Array =>
+  new TextEncoder().encode(JSON.stringify(value, null, 2));
+
+/** A JSON file from the bucket, with the tag of the version read; undefined when it is missing. */
+export interface Tagged<T> {
+  readonly value: T | undefined;
+  /** None for a file that isn't there, or a driver that can't tell versions apart. */
+  readonly tag?: string;
+}
+
+/** A JSON file from the bucket, with its version's tag where the driver keeps one. */
+export const readTaggedJson = async <T>(storage: Storage, key: string): Promise<Tagged<T>> => {
+  if (!storage.readTagged) return { value: await readJson<T>(storage, key) };
+  const got = await storage.readTagged(key);
+  return got ? { value: JSON.parse(got.text) as T, tag: got.tag } : { value: undefined };
+};
+
+/**
+ * Writes a JSON file only if it is still the version read, so two writers (two tabs, a sync and a
+ * link) never lose each other's change. A driver that can't tell versions apart writes it as it
+ * is.
+ *
+ * @returns false when the file changed since it was read, writing nothing.
+ */
+export const writeJsonIf = async (
+  storage: Storage,
+  key: string,
+  value: unknown,
+  read: Tagged<unknown>,
+): Promise<boolean> => {
+  if (!storage.putIf || !storage.readTagged) {
+    await writeJson(storage, key, value);
+    return true;
+  }
+  return storage.putIf(key, jsonBytes(value), "application/json", read.tag);
+};
+
+/** How many times a JSON file's change is tried again when another writer changed it first. */
+export const UPDATE_TRIES = 5;
+
+/**
+ * Changes a JSON file in the bucket: reads it, changes it, and writes it only if no one else
+ * wrote it in between, trying again from a fresh read when someone did.
+ *
+ * @param change The file's new value from its value now (undefined when it is missing).
+ * @returns The value written.
+ * @throws When another writer won every try.
+ */
+export const updateJson = async <T>(
+  storage: Storage,
+  key: string,
+  change: (now: T | undefined) => T,
+  tries = UPDATE_TRIES,
+): Promise<T> => {
+  for (let attempt = 1; attempt <= tries; attempt += 1) {
+    /* oxlint-disable no-await-in-loop -- each try reads what the last one lost to */
+    const read = await readTaggedJson<T>(storage, key);
+    const next = change(read.value);
+    if (await writeJsonIf(storage, key, next, read)) return next;
+    /* oxlint-enable no-await-in-loop */
+  }
+  throw new Error(`${key} kept changing while it was written; try again`);
+};

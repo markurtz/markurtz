@@ -145,6 +145,14 @@ export class CachedExifTool extends ExifTools {
     this.caches = caches;
   }
 
+  override unread(args: readonly string[], files: readonly string[]): readonly string[] {
+    const ask = args.join("\n");
+    return files.filter((file) => {
+      const stamp = kindOf(file) === "other" ? undefined : stampOf(file);
+      return !stamp || this.caches.of(file).get(file, ask, stamp) === undefined;
+    });
+  }
+
   override async json<T>(args: readonly string[]): Promise<T[]> {
     const stamps = new Map<string, Stamp>();
     for (const a of args) {

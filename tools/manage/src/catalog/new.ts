@@ -210,7 +210,7 @@ const slugFor = (kind: ItemKind, word: string | undefined, title: string): strin
 };
 
 /** Reads a folder's files, RAWs left out, for what they say about their item. */
-const readFolder = async (folder: string): Promise<FolderFacts> => {
+export const readFolder = async (folder: string): Promise<FolderFacts> => {
   const files = gather([folder]).filter((f) => kindOf(f) !== "raw");
   const { reads } = await withExifTool((tool) => readFiles(tool, files));
   return folderFacts(folder, reads);

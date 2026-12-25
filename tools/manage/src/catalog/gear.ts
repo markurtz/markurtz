@@ -269,6 +269,31 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
   return fresh;
 };
 
+/** Gear Toolkit lacks, by kind: a suggestion to add it, beside the album that names it. */
+export interface GearSuggestion extends NewGear {
+  readonly kind: "camera" | "lens";
+}
+
+/** The cameras and lenses some photos name that Toolkit lacks, each with where it would go. */
+export const gearToSuggest = (shots: readonly Shot[]): GearSuggestion[] => [
+  ...learnGear(
+    shots.map((s) => ({ camera: s.camera })),
+    true,
+  ).map((g): GearSuggestion => Object.assign(g, { kind: "camera" as const })),
+  ...learnGear(
+    shots.map((s) => ({ lens: s.lens })),
+    true,
+  ).map((g): GearSuggestion => Object.assign(g, { kind: "lens" as const })),
+];
+
+/**
+ * Adds one camera or lens to its home on Toolkit, as accepting its suggestion does.
+ *
+ * @returns Where it went, or none when Toolkit has no home for it (it is then added by hand).
+ */
+export const acceptGear = (kind: "camera" | "lens", name: string): NewGear | undefined =>
+  learnGear([kind === "camera" ? { camera: name } : { lens: name }], false)[0];
+
 /** Gear Toolkit lacks, in a line of a run's output: where it would go, or the line to add by hand. */
 export const newGearText = (g: NewGear): string =>
   g.to

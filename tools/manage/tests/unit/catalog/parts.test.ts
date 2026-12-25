@@ -40,7 +40,6 @@ import {
 import { joinTags } from "../../../src/catalog/set.ts";
 import { tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
 import { siteDir } from "../../../src/shared/site.ts";
-import { parseRule, ruleText } from "../../../src/sync/select.ts";
 import { imageEntry, siteCopy } from "../../helpers/site.ts";
 
 let site = "";
@@ -205,18 +204,6 @@ describe("tags", { tags: ["smoke"] }, () => {
       tags: { what: ["seal"] },
     });
     expect(joinTags(f, [], "replace")).not.toHaveProperty("tags");
-  });
-
-  test("rules round trip through their words", () => {
-    const rule = parseRule(
-      "4+ stars, label Red or Green, keyword birds, keyword sky, not private, not x",
-    );
-    expect(ruleText(rule)).toBe(
-      "4+ stars, label Red or Green, keyword birds, keyword sky, not private, not x",
-    );
-    expect(parseRule("every file")).toEqual({});
-    expect(() => parseRule("9+ stars")).toThrow('"9+ stars" is not part of a rule');
-    expect(() => parseRule("loud")).toThrow("is not part of a rule");
   });
 });
 
@@ -431,6 +418,9 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     );
     expect(labelValues("orgs")).toEqual(["a"]);
     expect(labelValues("recipes.course")).toEqual([]);
+    // Read once while its words stay; read again once they change.
+    writeFileSync(join(site, "src/content/site.yaml"), "labels:\n  orgs: [a, b]\n");
+    expect(labelValues("orgs")).toEqual(["a", "b"]);
     rmSync(join(site, "src/content/site.yaml"));
     expect(labelValues("orgs")).toEqual([]);
   });

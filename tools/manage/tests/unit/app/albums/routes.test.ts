@@ -3,20 +3,22 @@
 
 // The album routes through the app: the albums, one album, its media as a job, a cloud
 // thumbnail, and the local settings. On a scratch copy of the site.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
+import { tickedDir } from "../../../../src/sync/ticked.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import type { Storage } from "../../../../src/storage.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
-import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -40,7 +42,7 @@ beforeEach(() => {
   pics = join(d, "Antarctica");
   mkdirSync(pics);
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics }] } }, local);
   news = [];
   const jobs = new Jobs();
   jobs.listen((n) => news.push(n));
@@ -94,6 +96,10 @@ const ask = (path: string, init: RequestInit = {}) => {
 const json = async <T = Record<string, unknown>>(path: string, init?: RequestInit): Promise<T> =>
   (await (await ask(path, init)).json()) as T;
 
+/** A POST of a JSON body. */
+const post = (path: string, body: unknown) =>
+  ask(path, { method: "POST", body: JSON.stringify(body) });
+
 describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("list the albums, and read one's media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
@@ -123,28 +129,82 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       "attention",
     );
     ctx.mode.dev = false;
+    // Three parts of the page asking at once: one read, one job in the tray, the same answer.
+    const before = ctx.jobs.list().length;
+    const three = await Promise.all(
+      [1, 2, 3].map(() => json<{ pictures: unknown[] }>(`/albums/media?id=${ANT}`)),
+    );
+    expect(ctx.jobs.list()).toHaveLength(before + 1);
+    expect(three[1]).toEqual(three[0]);
+    expect(three[2]).toEqual(three[0]);
+    // A folder changing between asks reads again: what was read before is out of date.
+    const read = json(`/albums/media?id=${ANT}`);
+    ctx.jobs.tell({ type: "changed", folder: pics });
+    await Promise.all([read, json(`/albums/media?id=${ANT}`)]);
+    expect(ctx.jobs.list()[0]).toMatchObject({ state: "done" });
     // The folders inside an attached folder, and none of any other folder.
     expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
       path: pics,
       files: 1,
     });
     expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
-    // The page's Include rule: its record's, with the site's default it takes when it sets none.
-    expect(await json(`/albums/rule?id=${ANT}`)).toEqual({
-      gallery: false,
-      recorded: true,
-      site: "3+ stars, not private",
+    // The pictures ticked to go: a page sent before ticking starts with what is on the site.
+    type Ticked = { stamp: string; ticked: { name: string }[]; from: string };
+    const first = await json<Ticked>(`/albums/ticked?album=${ANT}`);
+    expect(first).toMatchObject({ from: "moved", ticked: [{ name: "IMG_0001.jpg" }] });
+    const tick = (stamp: string, on: object[], off: object[] = []) =>
+      ask("/albums/ticked", {
+        method: "POST",
+        body: JSON.stringify({ album: ANT, stamp, on, off }),
+      });
+    const wrote = await tick(first.stamp, [{ name: "a.jpg", file: join(pics, "a.jpg") }]);
+    const { stamp } = (await wrote.json()) as { stamp: string };
+    expect(stamp).not.toBe(first.stamp);
+    expect((await json<Ticked>(`/albums/ticked?album=/${ANT}/`)).ticked.map((t) => t.name)).toEqual(
+      ["IMG_0001.jpg", "a.jpg"],
+    );
+    // Ticks made over an older read are refused, with the list as it is now.
+    const stale = await tick(first.stamp, [], [{ name: "a.jpg" }]);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: "changed since you looked", stamp });
+    // A client gallery sent before ticking starts with the photos it has.
+    ctx = {
+      ...ctx,
+      scanner: {
+        ...ctx.scanner,
+        gallery: (id) =>
+          Promise.resolve(
+            id === "lee-party"
+              ? ({
+                  id,
+                  photos: [
+                    { id: "p1", fp: "f".repeat(64), file: "p1.jpg" },
+                    { id: "p2", file: "p2.jpg" },
+                  ],
+                } as never)
+              : undefined,
+          ),
+      },
+    };
+    expect(await json("/albums/ticked?album=studio/clients/lee-party")).toMatchObject({
+      from: "moved",
+      ticked: [{ fingerprint: "f".repeat(64), name: "p1.jpg" }, { name: "p2.jpg" }],
     });
-    putRecord(site, ANT, { kind: "album", select: "4+ stars" });
-    expect(await json(`/albums/rule?id=${ANT}`)).toMatchObject({ select: "4+ stars" });
-    // A page with no record yet takes the site's default until its first Stage.
-    expect(await json("/albums/rule?id=studio/albums/nowhere")).toEqual({
-      gallery: false,
-      recorded: false,
-      site: "3+ stars, not private",
+    // A client gallery with no photos sent and no list has nothing ticked.
+    expect(await json("/albums/ticked?album=studio/clients/nobody")).toMatchObject({
+      from: "new",
+      ticked: [],
     });
-    // A client gallery takes every photo: it has no rule.
-    expect(await json("/albums/rule?id=studio/clients/lee-party")).toEqual({ gallery: true });
+    expect((await ask("/albums/ticked?album=/etc")).status).toBe(400);
+    // No list is kept for a page the site doesn't have.
+    const nowhere = await ask("/albums/ticked", {
+      method: "POST",
+      body: JSON.stringify({ album: "studio/albums/nope", stamp: "", on: [{ name: "a.jpg" }] }),
+    });
+    expect(nowhere.status).toBe(400);
+    expect(existsSync(join(tickedDir(), `${encodeURIComponent("studio/albums/nope")}.json`))).toBe(
+      false,
+    );
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);
@@ -168,6 +228,67 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(await json("/albums/gear?id=studio/clients/lee-party")).toEqual({});
   });
 
+  test("an album suggests the gear Toolkit lacks and gives the tag lists; Add is one press", async () => {
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 3,
+      files: [
+        { ...imageEntry(1), camera: "EOS R8", lens: "RF800mm F11" },
+        { ...imageEntry(2), camera: "Apple iPhone 15 Pro" },
+      ],
+    });
+    const toolkit = content(site, "toolkit/page.yaml");
+    type Said = {
+      gear: { kind: string; name: string; to?: string }[];
+      lists: Record<string, string[]>;
+    };
+    const said = await json<Said>(`/albums/suggest?id=${ANT}`);
+    expect(said.lists).toEqual({ who: [], what: [], scene: [] });
+    // A lens Toolkit has a group for says where it would go; a phone, with no group, says none.
+    expect(said.gear).toEqual([
+      { kind: "camera", name: "Apple iPhone 15 Pro" },
+      { kind: "lens", name: "RF800mm F11", to: "Lenses › Telephoto" },
+    ]);
+    // Asking changes nothing outside the album.
+    expect(content(site, "toolkit/page.yaml")).toBe(toolkit);
+    expect(
+      await (await post("/albums/suggest/tag", { tag: "what|Animals|Penguins" })).json(),
+    ).toEqual({
+      added: true,
+    });
+    expect(parse(content(site, "site.yaml"))).toMatchObject({
+      labels: { media: { what: ["Animals|Penguins"] } },
+    });
+    expect((await post("/albums/suggest/tag", { tag: "penguins" })).status).toBe(400);
+    // Words the site's lists can't hold are refused, and the file stays as it was.
+    const lists = content(site, "site.yaml");
+    const refused = await Promise.all([
+      ...[
+        "what|  ",
+        "scene|a||b|",
+        "who|Ana\nBo",
+        " what|x",
+        "what| Seals",
+        "who|[Clients]|Ana",
+      ].map((tag) => post("/albums/suggest/tag", { tag })),
+      ...["", " RF50mm", "RF50mm\nF1.8"].map((name) =>
+        post("/albums/suggest/gear", { kind: "lens", name }),
+      ),
+    ]);
+    expect(refused.map((r) => r.status)).toEqual(Array.from({ length: 9 }, () => 400));
+    expect(content(site, "site.yaml")).toBe(lists);
+    const added = await post("/albums/suggest/gear", { kind: "lens", name: "RF800mm F11" });
+    expect(await added.json()).toEqual({ name: "RF800mm F11", to: "Lenses › Telephoto" });
+    expect(content(site, "toolkit/page.yaml")).toContain("RF800mm F11");
+    const phone = await post("/albums/suggest/gear", {
+      kind: "camera",
+      name: "Apple iPhone 15 Pro",
+    });
+    expect(phone.status).toBe(400);
+    // A client gallery has no gear to suggest.
+    expect((await json<Said>("/albums/suggest?id=studio/clients/lee-party")).gear).toEqual([]);
+  });
+
   test("one broken record leaves the list standing, and its album says it can't be checked", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     const broken = "studio/albums/iceland-2025";
@@ -184,6 +305,8 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Another album still reads, and is checked.
     const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);
     expect(ant).not.toHaveProperty("unchecked");
+    // The one whose record can't be read still answers, with nothing of the site's.
+    expect((await ask(`/albums/media?id=${broken}`)).status).toBe(200);
   });
 
   test("lists no galleries where there is no client bucket", async () => {
@@ -218,20 +341,20 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
 
   test("read and write the local settings, refusing a stale write", async () => {
     const { stamp, local: was } = await json<{ stamp: string; local: unknown }>("/local");
-    expect(was).toEqual({ albums: { [ANT]: [{ path: pics, skip: [] }] }, timeline: [] });
+    expect(was).toEqual({ albums: { [ANT]: [{ path: pics }] }, timeline: [] });
     const heard = vi.fn<(local: unknown) => void>();
     ctx = { ...ctx, onLocal: heard };
     const other = scratch();
     const put = await ask("/local", {
       method: "PUT",
       body: JSON.stringify({
-        local: { ...(was as object), albums: { [ANT]: [{ path: other, skip: [] }] } },
+        local: { ...(was as object), albums: { [ANT]: [{ path: other }] } },
         stamp,
       }),
     });
     expect(put.status).toBe(200);
     const saved = (await put.json()) as { stamp: string; local: { albums: unknown } };
-    expect(saved.local.albums).toEqual({ [ANT]: [{ path: other, skip: [] }] });
+    expect(saved.local.albums).toEqual({ [ANT]: [{ path: other }] });
     expect(saved.stamp).not.toBe(stamp);
     expect(heard).toHaveBeenCalledWith(saved.local);
     expect(news).toContainEqual({ type: "library" });

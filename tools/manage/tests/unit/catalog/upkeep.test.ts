@@ -11,6 +11,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -38,10 +39,10 @@ import {
   fillRecords,
 } from "../../../src/catalog/upkeep.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import { localStorage } from "../../../src/storage.ts";
+import { agedOf, localStorage, type Storage } from "../../../src/storage.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { previewed, syncNow } from "../../helpers/sync.ts";
+import { previewed, syncNow, tickAll } from "../../helpers/sync.ts";
 import { readFileSync } from "node:fs";
 
 let site = "";
@@ -477,6 +478,7 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     mkdirSync(d);
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
     const G = "studio/clients/lee";
+    tickAll(G, d);
     await syncNow([d], { to: G });
     rmSync(join(bucket, keys.size("lee", "crop", "p1")));
     writeFileSync(join(bucket, "galleries/lee/stray.txt"), "x");
@@ -551,6 +553,29 @@ describe("cleaning hosts", { tags: ["smoke"] }, () => {
     for (const r of await Promise.all(blind.map((g) => cleanHosts({}, g, NOW, GH))))
       expect(r).toMatchObject({ unknown: expect.any(String), deleted: 0 });
     expect(hosted(now)).toBe(true);
+  });
+
+  test("never takes away a file written lately, which another clone's work may name", async () => {
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 2,
+      files: [imageEntry(1, { widths: [480] })],
+      runs: [],
+    });
+    host(imageFile(`${ANT}/01`, "0123abcd", 480));
+    const lately = host(imageFile(`${ANT}/01`, "dddddddd", 480));
+    const long = host(imageFile(`${ANT}/01`, "eeeeeeee", 480));
+    const at = (key: string, when: number) =>
+      utimesSync(join(site, "public/media", key), new Date(when), new Date(when));
+    at(lately, NOW - 2 * DAY);
+    at(long, NOW - 40 * DAY);
+    const git = fakeGit({ v1: { at: NOW - DAY, files: MAIN } });
+    expect(await cleanHosts({ dryRun: true }, git, NOW, GH)).toMatchObject({ old: [long] });
+    expect((await checkHosts(ANT, {}, {}, git, NOW, GH)).strays).toEqual([long]);
+    // A host that can't say when a file was written keeps them all.
+    expect(await agedOf({ list: async () => ["a"] } as unknown as Storage, "")).toEqual([
+      { key: "a", at: Number.NaN },
+    ]);
   });
 
   test("reads this clone's git by default", async () => {

@@ -119,6 +119,16 @@ export class ExifTool {
     return 1;
   }
 
+  /**
+   * The files a `-j` question still has to be asked of: all of them, for a tool that remembers
+   * no answers.
+   *
+   * @param _args The question, without the files.
+   */
+  unread(_args: readonly string[], files: readonly string[]): readonly string[] {
+    return files;
+  }
+
   /** Whether its program has stopped, so its next command starts it again. */
   get stopped(): boolean {
     return this.ended !== undefined;
@@ -243,7 +253,8 @@ export const BATCH = 50;
 /**
  * Asks one `-j` question of many files, a batch to a command and as many batches at once as the
  * tool has lanes. After each batch it reports how many files are done, and it stops between
- * batches when the job is stopped.
+ * batches when the job is stopped. Its progress counts the files it has to ask of: one whose
+ * answer the tool remembers takes no time, and no part of the bar.
  *
  * @param args The question, without the files.
  * @returns Every row exiftool gave, in the files' order.
@@ -258,13 +269,14 @@ export const askAll = async <T>(
   const batches: (readonly string[])[] = [];
   for (let i = 0; i < files.length; i += BATCH) batches.push(files.slice(i, i + BATCH));
   const rows: T[][] = [];
+  const waiting = new Set(tool.unread(args, files));
   let done = 0;
   await pool([...batches.keys()], tool.lanes, async (n) => {
     checkStop(job);
     const batch = batches[n] as readonly string[];
     rows[n] = await tool.json<T>([...args, ...batch]);
-    done += batch.length;
-    job.progress?.(done, files.length, label);
+    done += batch.filter((f) => waiting.has(f)).length;
+    job.progress?.(done, waiting.size, label);
   });
   checkStop(job);
   return rows.flat();
