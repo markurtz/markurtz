@@ -29,9 +29,8 @@
 
 import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
+import { SLUG } from "@markurtz/media-contract/records";
 import { DAY, firstDay, lastDay, LOCAL_TIME, realDay, wallTime } from "./dates.ts";
-
-export { LOCAL_TIME };
 
 /** A Date as UTC ISO text, or undefined for one that holds no time (an invalid Date). */
 const isoOf = (v: Date): string | undefined =>
@@ -65,7 +64,7 @@ export const daySchema = dateOf(DAY, "a year, month or day, such as 2019, 2017-0
 const text = z.string().trim().min(1);
 
 /** An id inside a page: lower case, words joined by hyphens, such as `day-at-sea`. */
-export const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const ID = SLUG;
 
 /** Ids the layout gives its own rows: a day (`day-4`), a part of a gallery (`part-ceremony`). */
 const RESERVED = /^(?:day-\d+|part-.*|lead|rest)$/;

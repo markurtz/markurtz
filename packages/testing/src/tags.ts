@@ -20,10 +20,10 @@ export const TAGS = [
 ];
 
 /** What a test is. */
-export const INTENTS = ["smoke", "sanity", "regression"] as const;
+const INTENTS = ["smoke", "sanity", "regression"] as const;
 
 /** When a test runs, if not when its intent says. */
-export const CADENCES = ["on_pr", "on_main", "on_nightly", "on_weekly"] as const;
+const CADENCES = ["on_pr", "on_main", "on_nightly", "on_weekly"] as const;
 
 /** The problem with a test's tags, or nothing. */
 export const tagProblem = (tags: readonly string[]): string | undefined => {

@@ -17,6 +17,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
+- the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
+- infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
+- the kinds table says how each page's body is laid out, what a list page lists and which kinds Home shows, so the row rules no longer keep their own lists of kind names and folders; a path's slashes, a slug, a page address and a dated post folder are each one rule shared by the content package and the media records
 
 ### Fixed
 
@@ -196,6 +199,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
 - a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
 - a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
+- infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
 
 ## [0.5.0] - 2026-12-25
 

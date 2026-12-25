@@ -21,13 +21,9 @@ import {
 }
 
 import {
-  to = cloudflare_r2_bucket.clients["production"]
-  id = "${var.account_id}/markurtz-clients/default"
-}
-
-import {
-  to = cloudflare_r2_bucket.clients["dev"]
-  id = "${var.account_id}/markurtz-clients-dev/default"
+  for_each = local.envs
+  to       = cloudflare_r2_bucket.clients[each.key]
+  id       = "${var.account_id}/${each.value.bucket}/default"
 }
 
 import {

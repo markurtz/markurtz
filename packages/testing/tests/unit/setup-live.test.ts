@@ -7,18 +7,43 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { withEnv } from "../../src/env";
 import { GIT_IDENTITY } from "../../src/git-identity";
-import { useLiveSetup } from "../../src/setup-live";
 
 /** A source file of this package, and the modules it imports. */
 const read = (name: string) => readFileSync(new URL(`../../src/${name}`, import.meta.url), "utf8");
 const imports = (source: string) => [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
 
+/** The hooks the setup registers, caught instead of joining this file's own. */
+const hooks = {
+  all: [] as (() => void)[],
+  each: [] as ((ctx: { task: { name: string; tags?: string[] } }) => void)[],
+};
+
 describe("setup-live", { tags: ["sanity"] }, () => {
-  test("git has the test identity", () => {
-    expect(useLiveSetup).toBeTypeOf("function");
-    expect(process.env["GIT_AUTHOR_EMAIL"]).toBe(GIT_IDENTITY.GIT_AUTHOR_EMAIL);
+  test("git gets the test identity before a file's tests, and each test's tags are checked", async () => {
+    vi.doMock("vitest", async (original) => ({
+      ...(await original<typeof import("vitest")>()),
+      beforeAll: (fn: () => void) => hooks.all.push(fn),
+      beforeEach: (fn: (typeof hooks.each)[number]) => hooks.each.push(fn),
+    }));
+    vi.resetModules();
+    await import("../../src/setup-live");
+    vi.doUnmock("vitest");
+    expect([hooks.all.length, hooks.each.length]).toEqual([1, 1]);
+
+    // setup-node.ts has already set the identity here, so it is taken away first.
+    withEnv(Object.fromEntries(Object.keys(GIT_IDENTITY).map((name) => [name, undefined])));
+    expect(process.env["GIT_AUTHOR_EMAIL"]).toBeUndefined();
+    hooks.all[0]?.();
+    expect(process.env).toMatchObject(GIT_IDENTITY);
+
+    const check = hooks.each[0];
+    expect(() => check?.({ task: { name: "tagged", tags: ["sanity"] } })).not.toThrow();
+    expect(() => check?.({ task: { name: "bare" } })).toThrow(
+      /"bare" needs exactly one intent tag/,
+    );
   });
 
   test("it brings in no fake network, nor anything that does", () => {

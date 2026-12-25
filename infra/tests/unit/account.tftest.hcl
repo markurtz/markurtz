@@ -276,7 +276,7 @@ run "dev_and_production_share_nothing" {
   command = plan
 
   assert {
-    condition     = length(distinct([for e in local.client_envs : e.bucket])) == 2 && length(distinct([for e in local.client_envs : e.worker])) == 2
+    condition     = length(distinct([for e in local.envs : e.bucket])) == 2 && length(distinct([for e in local.envs : e.client_worker])) == 2
     error_message = "Dev never reads a real client's bucket or links."
   }
   assert {
@@ -290,10 +290,10 @@ run "dev_and_production_share_nothing" {
   }
   assert {
     condition = (
-      length(distinct([for e in local.client_envs : e.host])) == 2 &&
-      length(distinct([for e in local.site_envs : e.host])) == 2 &&
-      length(distinct([for e in local.site_envs : e.worker])) == 2 &&
-      alltrue([for env, e in local.client_envs : e.host == local.site_envs[env].host])
+      length(distinct([for e in local.envs : e.host])) == 2 &&
+      length(distinct([for e in local.envs : e.site_worker])) == 2 &&
+      length(distinct(concat([for e in local.envs : e.site_worker], [for e in local.envs : e.client_worker]))) == 4 &&
+      alltrue([for key, route in cloudflare_workers_route.clients : startswith(route.pattern, "${local.envs[split(" ", key)[0]].host}/")])
     )
     error_message = "Each environment has its own host and its own Workers, and its client Worker answers on its site's host."
   }
