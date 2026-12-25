@@ -2310,6 +2310,51 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     expect(heard("POST /cloud/c1/run")).toHaveLength(1);
   });
 
+  test("a client gallery is ticked like an album: Choose ticks, Fill in has the ticked, Send their edits", async () => {
+    // Choose shows each photo's tick, and a tick goes to the gallery's own list.
+    gallery("choose");
+    await grid();
+    fireEvent.click(tick("d.jpg"));
+    expect(await screen.findByText("1 picture ticked")).toBeTruthy();
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      album: "studio/clients/lee",
+      on: [{ name: "d.jpg", file: "/f/d.jpg" }],
+    });
+    // Selected photos are ticked from the bar too.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    expect(
+      within(screen.getByRole("region", { name: "1 selected" })).getByRole("button", {
+        name: "Untick",
+      }),
+    ).toBeTruthy();
+    cleanup();
+    forgetKept();
+    // Fill in lists only the ticked: a photo not sent needs nothing filled in.
+    gallery("fill");
+    await grid();
+    expect(shown()).not.toContain("d.jpg");
+    expect(shown()).toContain("b.jpg");
+    // A tag set there waits for the files: Send's stage writes it or lets it go.
+    const box = picker("b.jpg");
+    fireEvent.change(box, { target: { value: "Seal" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Stages" })).getByRole("button", {
+        name: /^Send: /,
+      }),
+    );
+    expect(await screen.findByRole("button", { name: "Send now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Discard edits" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
+    expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
+    // Written: nothing waits, so the stage is the Send alone, read again.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Discard edits" })).toBeNull());
+    expect(await screen.findByRole("button", { name: "Send now" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save originals only" })).toBeNull();
+    await idle();
+  });
+
   test("a client gallery's tag makes no copies; a guess's time in full at Full", async () => {
     gallery();
     await grid();
