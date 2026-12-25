@@ -513,8 +513,7 @@ export const KINDS: readonly Kind[] = [
     name: "experiment",
     folder: `${ITEMS.experiment.folder}/<slug>`,
     shape: written,
-    // No pictures or files until experiment pages show them (media-contract takes none either).
-    media: false,
+    media: true,
     page: true,
     nouns: { noun: "experiments", one: "experiment" },
     facts: (label) => ({

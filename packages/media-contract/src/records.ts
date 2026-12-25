@@ -63,8 +63,7 @@ export const ITEMS: Readonly<
   gallery: { folder: "studio/clients", takes: ["image", "video"] },
   project: { folder: "lab/projects", takes: ["image", "video", "pdf", "file"] },
   recipe: { folder: "lab/recipes", takes: ["image", "video"] },
-  // No pictures or files until experiment pages show them.
-  experiment: { folder: "lab/experiments", takes: [] },
+  experiment: { folder: "lab/experiments", takes: ["image", "video"] },
   talk: { folder: "professional/speaking", takes: ["image", "video", "pdf"] },
   paper: { folder: "professional/research", takes: ["pdf"] },
   post: { folder: "blog/posts", takes: ["image", "video", "pdf", "file"] },
