@@ -16,7 +16,7 @@ mise run test --block infra   # a fake provider, then a read-only plan where the
 mise run test --block infra --e2e --nightly   # what the live domains answer
 ```
 
-`format`, `lint`, `scan`, `build`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block infra`. `build` only checks the files are valid and never reaches Cloudflare. Only `apply` changes the Cloudflare account. From this folder, `mise run plan` and `mise run apply` work too.
+`format`, `lint`, `build`, `setup` and `clean` do what they do everywhere; run them from this folder, or from the root with `--block infra`. `build` only checks the files are valid and never reaches Cloudflare. Only `apply` changes the Cloudflare account. From this folder, `mise run plan` and `mise run apply` work too.
 
 ## Operations
 

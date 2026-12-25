@@ -23,6 +23,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the page document's schemas are in two files, a client gallery's half and the site's, so the client Worker and the short form's reader no longer load the site's own blocks; `@markurtz/content/schema` exports what it did
 - three design tokens nothing used are gone: the `h4` text size, the largest space (`--space-9`) and the in-out easing
 - the nightly check of the live domains runs in Vitest with plain requests; infra no longer needs Playwright
+- infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
 
 ### Fixed
 
