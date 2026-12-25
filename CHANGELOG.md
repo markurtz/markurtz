@@ -125,6 +125,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
 - a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
 - a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
+- a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
+
 
 ## [0.5.0] - 2026-12-25
 
