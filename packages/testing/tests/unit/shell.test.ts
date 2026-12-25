@@ -48,6 +48,16 @@ describe("runTask", { tags: ["sanity"] }, () => {
     expect(passing.code).toBe(0);
   });
 
+  test("a fake logs the variables named, when they are set", () => {
+    const run = runTask(
+      ".mise/lib/ts/test.sh",
+      { pnpm: { logs: ["usage_unit", "NOT_SET", "not a name"] } },
+      { env: { usage_unit: "true" } },
+    );
+    expect(run.code).toBe(0);
+    expect(readIn(run.dir, "pnpm.log")).toMatch(/^exec vitest run .* usage_unit=true\n$/);
+  });
+
   test("a fake prints and writes its text exactly, however it reads to bash", () => {
     const text = "FAKE\n$HOME `id` \"quoted\" 'single'\nno newline";
     const path = "it's $HOME `x`.txt";

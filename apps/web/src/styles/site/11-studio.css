@@ -697,29 +697,6 @@
   line-height: 1.08;
 }
 
-/* Studio: each work a full row, so the photos lead */
-.view--feature {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-}
-.view--feature .gc-main {
-  aspect-ratio: 4 / 3;
-}
-@media (min-width: 700px) {
-  .view--feature .gc-main {
-    aspect-ratio: 2 / 1;
-  }
-}
-.view--feature .gc-title {
-  font-size: clamp(1.4rem, 1.1rem + 1vw, 2rem);
-}
-.view--feature .gc-eye {
-  font-size: 0.92rem;
-}
-.view--feature .gc--over .gc-over {
-  padding: 96px 28px 26px;
-}
-
 /* The priority timeline: each year in rows on a grid six wide, the widths fitted from each item's
    priority (src/lib/timeline.ts); every row in a year has the same picture height. On a phone it's
    one column in date order, and a higher priority gets a taller picture. */
@@ -1111,11 +1088,6 @@
   border-color: var(--color-mark);
   background: color-mix(in srgb, var(--color-mark) 14%, var(--color-surface));
   color: var(--color-link);
-}
-@media (max-width: 479px) {
-  [data-sel-group] {
-    display: none;
-  }
 }
 
 /* Photo timeline: rail of moments, unit scaled to the photos' span, strip on top */

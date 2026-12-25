@@ -43,22 +43,10 @@
   background: color-mix(in srgb, var(--color-accent-fill) 88%, var(--color-ink));
   border-color: transparent;
 }
-.btn--light {
-  background: var(--palette-white);
-  color: var(--palette-navy-900);
-  border-color: transparent;
-}
-.btn--light:hover {
-  background: var(--palette-slate-100);
-  border-color: transparent;
-}
 .btn--sm {
   min-height: 36px;
   padding: 0 14px;
   font-size: 0.875rem;
-}
-.btn--block {
-  width: 100%;
 }
 .actions {
   display: flex;

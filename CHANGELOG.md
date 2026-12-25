@@ -29,6 +29,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
 - the client page: a second link pasted while the first loads is the one shown, and Retry opens the last link once; a tick no longer lays the whole gallery and map out again, the search waits for a pause in typing, and the scroll is followed once a frame; the covers play once and wait while the pointer or keyboard is on them, as an album's do; the tabs agree with the panels after a gallery with no map, and Sort is off on a page loaded at the map; Back to the gallery returns to where it was scrolled; Delete's question goes after a few seconds or when the button loses focus, and a second press sends no second delete
 - an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
+- the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and no longer passes a class because its name is a word in page text; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
+- the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme
 
 ## [0.5.0] - 2026-12-25
 
