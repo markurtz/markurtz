@@ -115,6 +115,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
 - a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
 - an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
+- Recipe Import marks an ingredient only where a step names it as a word of its own (not "oil" in "boil" or "salt" in "unsalted"), the longest name first, and keeps a step that says how much it makes; a cup counts as unweighed wherever the ingredient is used, a weight is found whatever the case of its name, and a recipe's own weights read past a blank line, a comment and a quoted name
+
 
 ## [0.5.0] - 2026-12-25
 
