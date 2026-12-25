@@ -12,8 +12,7 @@
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import { readSiteFile } from "../../../../apps/web/src/lib/content/short.ts";
 import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
@@ -98,5 +97,4 @@ export const main = (check: boolean, root = "."): number => {
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.includes("--check"));
+if (import.meta.main) process.exitCode = main(process.argv.includes("--check"));

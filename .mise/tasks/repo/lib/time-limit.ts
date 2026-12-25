@@ -20,8 +20,6 @@
 
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** The exit status for a command stopped at its limit, as coreutils' `timeout` gives. */
 const TIMED_OUT = 124;
@@ -82,7 +80,7 @@ export const limited = (
   });
 
 /* v8 ignore if -- runs only as a command; act.test.ts runs it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [limit = "0", grace = "0", cmd = "", ...args] = process.argv.slice(2);
   process.exitCode = await limited(cmd, args, Number(limit), Number(grace), process.env[MARK]);
 }

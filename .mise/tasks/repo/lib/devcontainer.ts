@@ -16,7 +16,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SETTINGS = ".vscode/settings.json";
@@ -75,5 +75,4 @@ export const main = (check: boolean, root = "."): number => {
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.includes("--check"));
+if (import.meta.main) process.exitCode = main(process.argv.includes("--check"));

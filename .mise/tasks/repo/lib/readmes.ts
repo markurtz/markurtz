@@ -22,7 +22,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { eventSettings } from "./act.ts";
 
@@ -379,5 +378,4 @@ export const main = (mode: string): number => {
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2] ?? "");
+if (import.meta.main) process.exitCode = main(process.argv[2] ?? "");
