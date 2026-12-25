@@ -31,6 +31,15 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     expect(tile.querySelector("img")?.alt).toBe("Photo 3 of Alex and Sam");
   });
 
+  test("a resize keeps room for the selection's bar as it wraps", async () => {
+    await openPortal(fakeWorker());
+    pick("p1").click();
+    const bar = q("[data-dock='pick']").firstElementChild as HTMLElement;
+    Object.defineProperty(bar, "offsetHeight", { value: 120, configurable: true });
+    dispatchEvent(new Event("resize"));
+    expect(document.documentElement.style.getPropertyValue("--dock-room")).toBe("120px");
+  });
+
   test("names every place in a part, and one photo's time alone", async () => {
     const places = ["Garden", "Porch", "Barn"];
     const photos = GALLERY.photos.map((p, i) =>

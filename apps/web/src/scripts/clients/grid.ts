@@ -421,7 +421,11 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const selShare = $("[data-sel-share]");
     if (selShare) selShare.hidden = !canShare(state.session, selected.size);
     p.el("[data-sel-download-label]").textContent = downloadLabel(selected.size);
-    // The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css).
+    keepRoom();
+  };
+
+  /** The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css). */
+  const keepRoom = (): void => {
     const pickBar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
     document.documentElement.style.setProperty("--dock-room", `${pickBar.offsetHeight}px`);
   };
@@ -480,7 +484,11 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   };
 
   addEventListener("scroll", onScroll, { passive: true });
-  addEventListener("resize", measure);
+  addEventListener("resize", () => {
+    measure();
+    // A turned phone wraps the bar differently.
+    keepRoom();
+  });
 
   return {
     layOut(s) {

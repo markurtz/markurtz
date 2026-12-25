@@ -34,21 +34,29 @@ export const playSlides = (top: HTMLElement, slides: readonly HTMLElement[]): ((
   // The pointer and the keyboard each hold it on their own: one leaving doesn't let go for both.
   let hovered = false;
   let focused = false;
-  top.addEventListener("pointerenter", () => (hovered = true));
-  top.addEventListener("pointerleave", () => (hovered = false));
-  top.addEventListener("focusin", () => (focused = true));
-  top.addEventListener("focusout", () => (focused = false));
+  // Its listeners go with it, so a top that plays again (the client page's) doesn't gather them.
+  const live = new AbortController();
+  const listen = (type: string, heard: () => void): void =>
+    top.addEventListener(type, heard, { signal: live.signal });
+  listen("pointerenter", () => (hovered = true));
+  listen("pointerleave", () => (hovered = false));
+  listen("focusin", () => (focused = true));
+  listen("focusout", () => (focused = false));
+  const stop = (): void => {
+    clearInterval(timer);
+    live.abort();
+  };
   const timer = setInterval(() => {
     if (!top.isConnected) {
-      clearInterval(timer);
+      stop();
       return;
     }
     if (document.hidden || hovered || focused || top.closest("[hidden]")) return;
     at += 1;
     slides.forEach((s, i) => s.classList.toggle("is-on", i === at - 1));
-    if (at > slides.length) clearInterval(timer);
+    if (at > slides.length) stop();
   }, SLIDE_MS);
-  return () => clearInterval(timer);
+  return stop;
 };
 
 /** Starts each top's slideshow; returns a stop for each. */

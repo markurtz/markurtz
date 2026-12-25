@@ -3,7 +3,7 @@
 
 // Every enhancement runs once, and a page with none of their markup throws nothing; the ones
 // inside the page run again for a page a tab band brings in.
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { initPage, initSite } from "../../../src/scripts/site";
 
 describe("initSite", { tags: ["smoke"] }, () => {
@@ -62,6 +62,29 @@ describe("initSite", { tags: ["smoke"] }, () => {
     document.body.innerHTML = `<main><section data-list data-noun="posts"><p data-count></p></section></main>`;
     initPage();
     expect(document.querySelector("[data-list]")?.hasAttribute("data-enhanced")).toBe(true);
+  });
+
+  test("a page brought in stops the last page's slideshows and its grids' watch", () => {
+    const ended = vi.fn<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe = vi.fn<() => void>();
+        disconnect = ended;
+      },
+    );
+    const cleared = vi.spyOn(globalThis, "clearInterval");
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    document.body.innerHTML = `<main><div data-slides><img alt=""><img class="dv-slide" alt=""></div><ul class="pgrid"></ul></main>`;
+    initPage();
+    ended.mockClear();
+    cleared.mockClear();
+    initPage();
+    expect(ended).toHaveBeenCalledOnce();
+    expect(cleared).toHaveBeenCalledOnce();
   });
 
   test("a page brought in by a tab band has its Share menu, Download list, part tabs and Toolkit set up", async () => {

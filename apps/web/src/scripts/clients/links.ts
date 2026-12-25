@@ -119,6 +119,9 @@ export const recountLinks = (p: Portal, s: Session): void => {
   else void countLinks(p, s);
 };
 
+/** What takes back a Delete's question whose time ran out while its delete was on its way. */
+const asked = new WeakMap<HTMLElement, () => void>();
+
 /** How long Delete's "Sure?" waits for the second press, in ms. */
 const SURE_MS = 5000;
 
@@ -177,7 +180,11 @@ export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Pr
     const disarm = (): void => {
       clearTimeout(timer);
       button.removeEventListener("blur", disarm);
-      if (button.dataset["busy"]) return;
+      // A delete on its way keeps the question: it takes it back itself if it fails.
+      if (button.dataset["busy"]) {
+        asked.set(button, disarm);
+        return;
+      }
       delete button.dataset["sure"];
       button.textContent = label;
       button.classList.add("btn--quiet");
@@ -195,6 +202,10 @@ export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Pr
   if (!res?.ok) {
     delete button.dataset["busy"];
     button.removeAttribute("aria-disabled");
+    // A question whose time ran out meanwhile goes now: the next press asks again.
+    const late = asked.get(button);
+    asked.delete(button);
+    late?.();
     p.toast(failure(p, res));
     return;
   }

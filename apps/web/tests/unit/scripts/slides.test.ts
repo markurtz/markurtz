@@ -46,6 +46,21 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  test("its listeners on the top go when it stops or ends", () => {
+    const top = document.querySelector("[data-slides]") as HTMLElement;
+    const heard = vi.spyOn(top, "addEventListener");
+    start();
+    const signals = heard.mock.calls.map((call) => (call[2] as AddEventListenerOptions).signal);
+    expect(signals).toHaveLength(4);
+    expect(signals.every((signal) => signal?.aborted === false)).toBe(true);
+    for (const stop of stops) stop();
+    expect(signals.every((signal) => signal?.aborted)).toBe(true);
+    start();
+    const again = (heard.mock.calls.at(-1)?.[2] as AddEventListenerOptions | undefined)?.signal;
+    vi.advanceTimersByTime(SLIDE_MS * 3);
+    expect(again?.aborted).toBe(true);
+  });
+
   test("it holds while the pointer or focus is on the top", () => {
     start();
     const top = document.querySelector("[data-slides]") as HTMLElement;

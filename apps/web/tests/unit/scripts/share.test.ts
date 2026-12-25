@@ -67,6 +67,21 @@ describe("initShare", { tags: ["sanity"] }, () => {
     expect(isOpen("a")).toBe(false);
   });
 
+  test("a page brought in ends the last page's watch for clicks elsewhere", () => {
+    const heard = vi.spyOn(document, "addEventListener");
+    document.body.innerHTML = `${share("c")}<p id="away">Away</p>`;
+    initShare();
+    const first = (heard.mock.calls[0]?.[2] as AddEventListenerOptions | undefined)?.signal;
+    expect(first?.aborted).toBe(false);
+    document.body.innerHTML = `${share("d")}<p id="away">Away</p>`;
+    initShare();
+    expect(first?.aborted).toBe(true);
+    heard.mockRestore();
+    button("d").click();
+    (document.getElementById("away") as HTMLElement).click();
+    expect(isOpen("d")).toBe(false);
+  });
+
   test("a click elsewhere closes the menu; a click inside it that isn't a pick doesn't", () => {
     button("a").click();
     menu("a").click();

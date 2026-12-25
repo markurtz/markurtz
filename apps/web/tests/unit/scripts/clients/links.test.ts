@@ -13,6 +13,9 @@ import {
   toast,
   visible,
 } from "../../../helpers/portal";
+import { countLinks } from "../../../../src/scripts/clients/links";
+import type { Portal } from "../../../../src/scripts/clients/page";
+import type { Session } from "../../../../src/scripts/clients/session";
 
 /** The portal with shares already made: one photo, then the whole gallery. */
 const withShares = async () => {
@@ -121,6 +124,52 @@ describe("links you've made", { tags: ["sanity"] }, () => {
     button.click();
     await flush();
     expect(worker.shares).toHaveLength(1);
+  });
+
+  test("a delete that fails after its question's time goes back to Delete", async () => {
+    const { worker } = await withShares();
+    const button = q("[data-delete-link]");
+    const label = button.textContent;
+    button.focus();
+    button.click();
+    worker.fail(500);
+    button.click();
+    // The keyboard leaves while the delete is on its way.
+    button.blur();
+    expect(button.textContent).toBe("Delete for good?");
+    await flush();
+    expect(button.textContent).toBe(label);
+    expect(button).toHaveClass("btn--quiet");
+    expect(button).not.toHaveClass("btn--danger");
+    expect(worker.shares).toHaveLength(2);
+  });
+
+  test("a count that answers after another gallery was opened is dropped", async () => {
+    document.body.innerHTML = `<div id="root"><button data-open-links>Links</button></div>`;
+    const session = { base: BASE, link: { kind: "client" } } as unknown as Session;
+    const portal = {
+      root: q("#root"),
+      state: { session },
+      t: (_key: string, vars: { n: number }) => `Links · ${vars.n}`,
+    } as unknown as Portal;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () =>
+        Response.json({
+          shares: [
+            { id: "a", made: "2026-06-01" },
+            { id: "b", made: "2026-06-02" },
+          ],
+        }),
+      ),
+    );
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const counting = countLinks(portal, session);
+    portal.state.session = { ...session };
+    await counting;
+    expect(q("[data-open-links]").textContent).toBe("Links");
+    await countLinks(portal, portal.state.session as Session);
+    expect(q("[data-open-links]").textContent).toBe("Links · 2");
   });
 
   test("a list that answers after Back was pressed draws nothing over the gallery", async () => {
