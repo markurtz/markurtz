@@ -3,7 +3,7 @@
 
 // The gazetteer's kept answers, a point's name offline and online, and where a place is pinned:
 // with a stand-in for exiftool's towns and for the place service, so nothing leaves this machine.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -85,6 +85,22 @@ describe("the gazetteer", { tags: ["sanity"] }, () => {
     expect((await next.named("Ushuaia"))?.town).toBe("Ushuaia");
     expect(await next.named("Nowhere")).toBeUndefined();
     expect(asked).toEqual(["Ushuaia", "Nowhere"]);
+  });
+
+  test("an answer looked up just before the tool stops is written as it stops", async () => {
+    vi.useFakeTimers();
+    const file = join(dir, "lookups.json");
+    const { tool } = toolOf(() => [row("Ushuaia")]);
+    const g = new Gazetteer(tool, file);
+    const flushed = vi.fn<() => void>();
+    g.online = { flush: flushed } as unknown as NonNullable<Gazetteer["online"]>;
+    // Nothing waiting writes nothing of its own; the online names are asked each time.
+    g.flush();
+    expect(existsSync(file)).toBe(false);
+    await g.named("Ushuaia");
+    g.flush();
+    expect(JSON.parse(readFileSync(file, "utf8"))).toHaveLength(1);
+    expect(flushed).toHaveBeenCalledTimes(2);
   });
 
   test("keeps at most its limit, the least recently asked going first", async () => {

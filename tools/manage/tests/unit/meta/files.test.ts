@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Gathering a run's files and telling their kinds.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { fixable, gather, ignored, kindOf, stemOf } from "../../../src/meta/files.ts";
@@ -45,5 +45,19 @@ describe("files", { tags: ["sanity"] }, () => {
     expect(gather([d, join(d, "top.pdf")])).toEqual(
       ["a/2.jpg", "a/b/1.jpg", "top.pdf"].map((f) => join(d, f)),
     );
+  });
+
+  test("a link back up ends there, a link to nothing is passed by, a link elsewhere is read", () => {
+    const d = scratch();
+    mkdirSync(join(d, "a/b"), { recursive: true });
+    mkdirSync(join(d, "other"));
+    writeFileSync(join(d, "a/1.jpg"), "");
+    writeFileSync(join(d, "other/2.jpg"), "");
+    symlinkSync(join(d, "a"), join(d, "a/b/up"));
+    symlinkSync(join(d, "nowhere"), join(d, "a/gone"));
+    symlinkSync(join(d, "other"), join(d, "a/side"));
+    expect(gather([join(d, "a")])).toEqual(["a/1.jpg", "a/side/2.jpg"].map((f) => join(d, f)));
+    // A path named itself that isn't there is still said.
+    expect(() => gather([join(d, "nowhere")])).toThrow("ENOENT");
   });
 });

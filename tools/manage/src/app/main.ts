@@ -179,6 +179,8 @@ const main = async (): Promise<void> => {
     execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
   const stop = async (): Promise<void> => {
     unwatch();
+    // Answers looked up in the last second are written before the tool goes.
+    ctx.scanner.places.flush();
     await site.stop();
     await tool.close();
     caches.close();

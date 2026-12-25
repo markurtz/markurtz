@@ -215,6 +215,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a gallery shown as its client sees it reads each file from disk, not into memory: a file is saved once and kept a short while, so a long film's size, parts and tag cost no memory, the page's many requests share one read of the gallery, an original downloads with its own type, and a word that is no gallery's id is refused before anything is read
 - one picture record that can't be read no longer stops Sync, a gallery draft or an album delete for every other album: only its own album's sync stops, naming the file and what is wrong, and it can still be deleted
 - a new album or gallery and an album delete look again at what is on the site when they run, so one made in another window since the preview is not written over; a write is filed under the nearest folder by where each folder really is, a short link to a deep folder included
+- place names looked up in the last second before the Site manager stops are written as it stops, with the credits they cost; a search for nothing asks nothing, a search with another limit is its own question, only the newest searches are kept, and a lookup that waits its turn is handed the place of the one that ends
+- a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
 
 ## [0.5.0] - 2026-12-25
 
