@@ -1355,11 +1355,11 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     draw("publish");
     expect(
       await screen.findByText(
-        "Publish first writes 1 edit into 1 photo file. History can undo each write.",
+        "Publish first writes 1 edit for 1 photo. History can undo each write.",
       ),
     ).toBeTruthy();
     expect(
-      within(screen.getByRole("list", { name: "Photo files Publish writes first" })).getByText(
+      within(screen.getByRole("list", { name: "Photos Publish writes edits for first" })).getByText(
         "IMG_1.jpg",
       ),
     ).toBeTruthy();
@@ -1390,10 +1390,10 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
     cleanup();
     draw("publish");
-    await screen.findByText(/Publish first writes 2 edits into 2 photo files/);
+    await screen.findByText(/Publish first writes 2 edits for 2 photos/);
     fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
     expect(
-      await screen.findByText("2 photo files written. Nothing else differs from what's live."),
+      await screen.findByText("Edits written for 2 photos. Nothing else differs from what's live."),
     ).toBeTruthy();
     expect(tool.calls).not.toContain("POST /publish");
     expect(screen.queryByRole("alert")).toBeNull();
@@ -1415,7 +1415,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     await screen.findByText(/Publish first writes 1 edit/);
     fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Publish stopped: nothing was published, as this photo file couldn't be written: IMG_1.jpg. Its edits are still waiting",
+      "Publish stopped: nothing was published, as the edits for this photo couldn't be written: IMG_1.jpg. Its edits are still waiting",
     );
     expect(tool.calls).not.toContain("POST /publish");
   });
@@ -1432,7 +1432,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     });
     draw("publish");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Couldn't read the edits waiting for the photo files: the folder is away",
+      "Couldn't read the edits waiting for the photos: the folder is away",
     );
     expect(
       (screen.getByRole("button", { name: "Publish 1 page" }) as HTMLButtonElement).disabled,
