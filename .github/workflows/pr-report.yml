@@ -40,8 +40,6 @@ jobs:
       # The firewall, before anything of the repo runs: GitHub alone unless it names more.
       - uses: ./.github/actions/firewall
         timeout-minutes: 5
-        with:
-          groups: github github-files mise
       - id: meta
         uses: ./.github/actions/pr-info
         with:

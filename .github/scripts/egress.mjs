@@ -101,7 +101,7 @@ export const lookup = (host, entries) => entries.find((e) => matches(host, e.hos
 export const lineFor = (host, reason = "<why the job needs it>") => `${host.padEnd(31)} ${reason}`;
 
 /** The firewall modes. */
-export const MODES = ["block", "audit"];
+const MODES = ["block", "audit"];
 
 /**
  * A job's hosts: its groups', site's when `site` is "true", then `allow`'s non-blank lines.

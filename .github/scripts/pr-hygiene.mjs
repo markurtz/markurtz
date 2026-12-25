@@ -116,11 +116,13 @@ export const check = async ({ github, context, core }, number) => {
     return;
   }
   const login = pr.user?.login ?? "";
-  if (pr.user?.type === "Bot" || login.endsWith("[bot]")) {
+  const bot = pr.user?.type === "Bot" || login.endsWith("[bot]");
+  // A bot's pull request has no template to fill in; a `content:` title binds it all the same.
+  if (bot && !CONTENT_TITLE.test(title)) {
     core.info("Bot PR: skipping human PR template body section requirements.");
     return;
   }
-  const errors = bodyErrors({ body: pr.body ?? "" });
+  const errors = bot ? [] : bodyErrors({ body: pr.body ?? "" });
   const files = await github.paginate(github.rest.pulls.listFiles, {
     ...context.repo,
     pull_number: number,
@@ -128,6 +130,10 @@ export const check = async ({ github, context, core }, number) => {
   });
   const titled = titleError(title, files);
   if (titled) errors.unshift(titled);
+  if (bot) {
+    if (titled) core.setFailed(`PR template hygiene check failed:\n- ${titled}`);
+    return;
+  }
   if (needsTestReminder(files)) {
     const msg =
       "Production source files changed without accompanying test updates; verify coverage on changed lines.";

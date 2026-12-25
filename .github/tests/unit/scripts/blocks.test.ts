@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
+  CONTENT_SKIPS,
   E2E_BUILDS,
   JOBS,
   SKIPS,
@@ -54,7 +55,8 @@ const FILES: Record<string, string> = {
   "web/scan": "",
   "apps/web/.mise/tasks/test": "",
   "web/build": "mise run //:node:lint",
-  "docs/lint": "markdownlint",
+  // A script that imports a node builtin calls no toolchain.
+  "docs/lint": 'markdownlint\nimport { readFileSync } from "node:fs";\nconst at = { node: 1 };',
 };
 const read = (file: string): string => FILES[file] ?? "";
 /** The end-to-end folders: the site's, infra's and the joined tests'; the Worker has none. */
@@ -152,6 +154,32 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     }
   });
 
+  test("content alone leaves out the joined tests, unless the client pages' content changed", () => {
+    const changed = '["tests", "web"]';
+    expect(lines([changed, "--level=smoke", "--content-only"])).toEqual({
+      quality: ["web"],
+      security: ["web"],
+      test: ["web"],
+      build: ["web"],
+      e2e: ["web"],
+    });
+    expect(lines([changed, "--level=smoke", "--content-only", "--clients"])).toMatchObject({
+      test: ["tests", "web"],
+      e2e: ["tests", "web"],
+    });
+    // Without the flag nothing is left out, whatever the level.
+    expect(lines([changed, "--level=smoke"]).e2e).toEqual(["tests", "web"]);
+    expect(lines([changed, "--clients"]).e2e).toEqual(["tests", "web"]);
+  });
+
+  test("content alone keeps the Site manager's checks and leaves out its browser tests", () => {
+    expect(CONTENT_SKIPS["manage"]?.({ job: "e2e", clients: true })).toBe(true);
+    expect(CONTENT_SKIPS["manage"]?.({ job: "test", clients: false })).toBe(false);
+    // Each block it names is one the filters list knows.
+    const filters = readFileSync(".github/filters.yml", "utf8");
+    for (const block of Object.keys(CONTENT_SKIPS)) expect(filters).toContain(`\n${block}:\n`);
+  });
+
   test("all, or --all, marks every app block changed, sorted", () => {
     const every = {
       quality: ["docs", "infra", "packages", "repo", "web"],
@@ -167,6 +195,9 @@ describe("stageLines", { tags: ["sanity"] }, () => {
   test("a toolchain change marks the blocks whose tasks call it, and never runs alone", () => {
     expect(lines(['["node"]']).quality).toEqual(["packages", "web"]);
     expect(lines(["[]"]).quality).toEqual([]);
+    // docs' lint only imports a node: builtin, which is no call of the node toolchain.
+    expect(read("docs/lint")).toContain("node:");
+    expect(lines(['["node"]']).quality).not.toContain("docs");
   });
 
   test("infra skips the build stage, and end to end until the nightly run", () => {

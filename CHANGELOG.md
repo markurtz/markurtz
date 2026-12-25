@@ -43,6 +43,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a release with nothing to note writes an empty section without extra blank lines
 - the security insights file lists trivy, which scans `infra/`, and a test now checks that every scanner a `scan` task runs is listed; `SECRETS.md` says `main.yml` reads `SITE_WORKERS`, and a test checks each row's workflows
 - deploy and maintenance summaries say "1 file", "1 held fact" and "already exists"
+- a pull request that changes content alone no longer runs the Site manager's browser tests, or the joined tests unless the client pages' content changed, and its `Released code` job installs packages once, in the release's worktree
+- the release script reads `BREAKING CHANGE:` only from a commit's footers, so the words in a pull request's description or a code sample no longer bump the version; it keeps an annotated tag on a rerun, takes the highest version `HEAD` holds as the last release, restores a missing `[Unreleased]` link, and reads a heading on the file's last line whole
+- the weekly list of runs that failed to start is one issue: another run in the same week adds only the runs it doesn't list yet
+- a bot's pull request titled `content:` is held to content alone, as anyone's is; the yearly policy review counts only the workflow's own issue
+- the network report warns when it can't read the host list or write its file instead of misreporting or failing the job, and no longer records counts nothing read; CodeQL's job, whose firewall only logs, ends with that report
+- CI ties a block to a toolchain only where a task calls it (`//:node:`), not where a script imports a `node:` builtin; a change to `.github/filters.yml` or `.github/egress-hosts.txt` runs every block
+- the nightly dev check runs only when dev's site deploys too; the pull request report's firewall lets GitHub's hosts through alone, and finds the pull request by its branch
+- the CodeQL failure issue is `ci-failure: Security (codeql)`, not `(weekly)`; the pull request template asks for `mise run check` once; `waiting-on-author` no longer promises a stale rule
 
 ## [0.5.0] - 2026-12-25
 

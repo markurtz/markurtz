@@ -139,6 +139,20 @@ describe("check", { tags: ["sanity"] }, () => {
     const good = fake({ title: "feat: a", body: GOOD, user: { login: "renovate[bot]" } });
     await check(good.api, 1);
     expect(good.seen.info).toHaveLength(1);
+    // A bot's `content:` title is held to content alone, as anyone's is.
+    const botContent = fake({ title: "content: a", user: { login: "renovate[bot]" } }, [
+      { filename: "apps/web/src/a.ts" },
+    ]);
+    await check(botContent.api, 1);
+    expect(botContent.seen.failed[0]).toMatch(
+      /^PR template hygiene check failed:\n- A `content:` title is for changes to /,
+    );
+    expect(botContent.seen.failed[0]).not.toContain("## Description");
+    const botOnlyContent = fake({ title: "content: a", user: { login: "renovate[bot]" } }, [
+      { filename: "apps/web/src/content/talks/a.yaml" },
+    ]);
+    await check(botOnlyContent.api, 1);
+    expect(botOnlyContent.seen.failed).toEqual([]);
     const quiet = fake({ title: "feat: a", body: GOOD }, [{ filename: "apps/web/src/a.ts" }]);
     await check(quiet.api, 1);
     expect(quiet.seen).toMatchObject({ failed: [], notices: [expect.any(String)], info: [] });
