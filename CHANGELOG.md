@@ -220,6 +220,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
 - a second launch knows a running Site manager by a header on its answers, not by their wording; a history entry's id names its process, so two launches writing in the same millisecond never share one; a location history file with no timed point says so
 - Repair site data uses the app's own places (saved and online names included) for a pin, and draws a missing preview once, when it is written, not at the look as well; a look at a client link that lasts some days says when it would end
+- a new album is filed under Asia and Oceania (a new region in `site.yaml`) when its pictures were taken there, every other country of Africa and the Middle East is listed, and an album whose pictures name no country a region lists asks for its region instead of going under Americas
 
 ## [0.5.0] - 2026-12-25
 

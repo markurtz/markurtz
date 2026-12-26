@@ -80,8 +80,23 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       regionOf("IS"),
       regionOf("KE"),
       regionOf("US"),
+      regionOf("JP"),
+      regionOf("NZ"),
+      regionOf("NA"),
+      // No code, or one no region lists, is no region: it is asked for, never guessed.
       regionOf(undefined),
-    ]).toEqual(["Polar", "Europe", "Africa and Middle East", "Americas", "Americas"]);
+      regionOf("RU"),
+    ]).toEqual([
+      "Polar",
+      "Europe",
+      "Africa and Middle East",
+      "Americas",
+      "Asia and Oceania",
+      "Asia and Oceania",
+      "Africa and Middle East",
+      undefined,
+      undefined,
+    ]);
   });
 
   test("a folder's facts, and an album's and a project's from them", () => {

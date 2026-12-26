@@ -127,6 +127,7 @@ export const syncApiOf = (ctx: AppContext) => {
           name: z.string().optional(),
           draft: z.boolean().optional(),
           type: z.string().optional(),
+          region: z.string().optional(),
           folders: z.array(folderSchema).optional(),
         }),
       ),

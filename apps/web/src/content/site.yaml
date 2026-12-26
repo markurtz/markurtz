@@ -19,7 +19,7 @@ labels:
     tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
     badge: [In progress, Coming soon, Done (for now)]
   studio:
-    region: [Polar, Europe, Americas, Africa and Middle East]
+    region: [Polar, Europe, Americas, Africa and Middle East, Asia and Oceania]
     kind: [photo, travel, video]
   recipes:
     course: [main, side, salad, bread, starter, sauce, breakfast, dessert, drink]
@@ -70,7 +70,7 @@ filters:
   experiment:
     status: {name: Status, values: [Running, Done, Dropped]}
   album:
-    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East]}
+    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East, Asia and Oceania]}
   post:
     role: {name: Written at, chip: "Written at {value}"}
     section: {name: Section, values: {professional: Professional, lab: Lab, studio: Studio}}

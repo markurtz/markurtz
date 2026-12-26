@@ -118,6 +118,8 @@ export interface NewAlbum {
   readonly draft?: boolean | undefined;
   /** A new project's kind of making. */
   readonly type?: string | undefined;
+  /** A new album's region, when its pictures' country tells none. */
+  readonly region?: string | undefined;
   readonly folders?: readonly FolderAsked[] | undefined;
 }
 
@@ -203,6 +205,7 @@ export const newAlbum = async (
       draft: asked.draft !== false,
       ...(asked.name?.trim() ? { name: asked.name.trim() } : {}),
       ...(asked.type ? { type: asked.type } : {}),
+      ...(asked.region ? { region: asked.region } : {}),
       ...(folders[0] ? { from: folders[0].path } : {}),
     };
     made = await newItem(item, { ...job, dryRun: true });

@@ -210,6 +210,39 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       "have no capture times",
     );
   });
+
+  test(
+    "an album whose pictures name no country asks for its region",
+    { timeout: 30_000 },
+    async () => {
+      const d = join(scratch(), "At sea");
+      mkdirSync(d);
+      await picture(d, "a.jpg", { "ExifIFD:DateTimeOriginal": "2025:08:31 10:00:00" });
+      await expect(newItem({ kind: "album", from: d }, { dryRun: true })).rejects.toThrow(
+        "a new album needs its region, which its pictures' country doesn't tell: Polar, Europe, Americas, Africa and Middle East and Asia and Oceania",
+      );
+      await expect(newItem({ kind: "album", from: d, region: "Atlantis" })).rejects.toThrow(
+        '"Atlantis" isn\'t a region: Polar, ',
+      );
+      await expect(
+        newItem({ kind: "project", name: "x", type: "woodworking", region: "Polar" }),
+      ).rejects.toThrow("a region is given for albums, not a project");
+      const made = await newItem({ kind: "album", from: d, region: "Polar" });
+      expect(made.facts).toMatchObject({ region: "Polar" });
+      // One taken in Japan is filed there without asking.
+      const j = join(scratch(), "Kyoto");
+      mkdirSync(j);
+      await picture(j, "a.jpg", {
+        "ExifIFD:DateTimeOriginal": "2025:08:31 10:00:00",
+        "XMP-photoshop:City": "Kyoto",
+        "XMP-photoshop:Country": "Japan",
+        "XMP-iptcCore:CountryCode": "JP",
+      });
+      expect((await newItem({ kind: "album", from: j }, { dryRun: true })).facts).toMatchObject({
+        region: "Asia and Oceania",
+      });
+    },
+  );
 });
 
 describe("catalog set", { tags: ["sanity"] }, () => {
