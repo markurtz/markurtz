@@ -164,12 +164,14 @@ export const initViewer = (): void => {
             .querySelector("dialog[data-about]");
           if (!theirs) return undefined;
           const mine = document.importNode(theirs, true) as HTMLDialogElement;
-          mine.removeAttribute("id");
-          // Each panel's heading names it by an id of its own, as several can be in the viewer.
+          // Each panel, its heading and its close button go by an id of the viewer's own, as
+          // several can be in the viewer, beside the page's own panel.
           const heading = mine.getAttribute("aria-labelledby");
           const named = $$("[id]", mine).find((el) => el.id === heading);
+          mine.id = `pv-about-${(panels += 1)}`;
+          for (const b of $$("[commandfor]", mine)) b.setAttribute("commandfor", mine.id);
           if (named) {
-            named.id = `pv-about-${(panels += 1)}-h`;
+            named.id = `${mine.id}-h`;
             mine.setAttribute("aria-labelledby", named.id);
           }
           wireAbout(mine);

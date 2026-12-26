@@ -12,7 +12,9 @@
  */
 
 import { $, $$, copyText } from "./dom";
-import { amountFrom, choicesOf, initRecipeCook, store } from "./cook";
+import { initRecipeCook } from "./cook";
+import { choicesOf, store } from "./cook-store";
+import { amountFrom } from "./cook-timers";
 import { uiText } from "./strings";
 import type { Swap } from "../lib/cook-data";
 import {

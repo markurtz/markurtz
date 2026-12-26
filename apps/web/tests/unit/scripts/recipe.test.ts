@@ -4,7 +4,8 @@
 // The cooking aids on a recipe's page, run on the page as the build renders it: scale, servings,
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { choicesOf, resetCook } from "../../../src/scripts/cook";
+import { resetCook } from "../../../src/scripts/cook";
+import { choicesOf } from "../../../src/scripts/cook-store";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
 
