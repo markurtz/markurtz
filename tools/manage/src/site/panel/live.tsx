@@ -271,14 +271,33 @@ interface Choice {
   readonly neededBy: ReadonlyMap<string, string>;
   /** Drafts still to fill in, by part key. */
   readonly unfilled: ReadonlySet<string>;
+  /** For each part that can't go because it needs a draft still to fill in, that draft's title. */
+  readonly waitsOn: ReadonlyMap<string, string>;
 }
 
 /** What Publish takes from what Changes lists and the parts unticked. */
 export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
   const unfilled = new Set((view.unfilled ?? []).map(keyOf));
   const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
+  // What can't go, as the tool has it: each draft still to fill in, and every part that needs
+  // one, followed through. Publish would be refused with any of them in it.
+  const waitsOn = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of view.ties ?? []) {
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
+      if (!from || !to || unfilled.has(partKey(from)) || waitsOn.has(partKey(from))) continue;
+      const draft = unfilled.has(partKey(to)) ? nameOf(to) : waitsOn.get(partKey(to));
+      if (draft === undefined) continue;
+      waitsOn.set(partKey(from), draft);
+      grew = true;
+    }
+  }
   const going = new Set(
-    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p))),
+    view.changes.filter(
+      (p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p)) && !waitsOn.has(partKey(p)),
+    ),
   );
   const neededBy = new Map<string, string>();
   for (let grew = true; grew;) {
@@ -304,6 +323,7 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
     staying: view.changes.filter((p) => !going.has(p)),
     neededBy,
     unfilled,
+    waitsOn,
   };
 };
 
@@ -320,7 +340,12 @@ const choosingOf = (
   return {
     chosen: c.going.includes(p),
     needed: needer,
-    waits: c.unfilled.has(key) ? W.fillFirst : undefined,
+    waits: c.unfilled.has(key)
+      ? W.fillFirst
+      : c.waitsOn.has(key)
+        ? W.waitsOn(c.waitsOn.get(key) as string)
+        : undefined,
+    dependent: c.waitsOn.has(key),
     onChoose: (on) => choose(on ? [key] : needersOf(view, p).map(partKey), on),
   };
 };
