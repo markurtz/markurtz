@@ -379,8 +379,8 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     tool.details = { ...DETAILS, title: "Alex and Sam at the lake" };
     draw();
     await openGallery("alex-sam");
-    expect(screen.getByRole("heading", { name: "Alex and Sam at the lake" })).toBeTruthy();
-    fireEvent.click(await freed(screen.getByRole("button", { name: "Photos" })));
+    expect(await screen.findByRole("heading", { name: "Alex and Sam at the lake" })).toBeTruthy();
+    fireEvent.click(await freed(() => screen.getByRole("button", { name: "Photos" })));
     expect(
       await screen.findByRole("region", { name: "Photos of Alex and Sam at the lake" }),
     ).toBeTruthy();
@@ -495,7 +495,9 @@ describe("its details", { tags: ["smoke"] }, () => {
       "s1+",
       "s1",
     ]);
-    expect(tool.details).toMatchObject({ place: "Lakeside", date: "2026-06-14" });
+    await waitFor(() =>
+      expect(tool.details).toMatchObject({ place: "Lakeside", date: "2026-06-14" }),
+    );
     expect(document.activeElement).toBe(title);
     // The page shows the same file: it is read again after each detail is written.
     await waitFor(() => expect(heard("GET /clients/layout").length).toBeGreaterThan(1));
@@ -896,9 +898,10 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     expect(said.some((text) => text.includes("Reading…"))).toBe(true);
     expect(said.some((text) => text.includes("isn't here any more"))).toBe(false);
     // Its page is asked for by its own name only, never with no gallery named.
-    const layouts = tool.calls.filter((c) => c.at === "GET /clients/layout").map((c) => c.url);
-    expect(layouts.length).toBeGreaterThan(0);
-    for (const url of layouts) expect(url).toContain("jo-lee");
+    const layouts = (): string[] =>
+      tool.calls.filter((c) => c.at === "GET /clients/layout").map((c) => c.url);
+    await waitFor(() => expect(layouts().length).toBeGreaterThan(0));
+    for (const url of layouts()) expect(url).toContain("jo-lee");
   });
 
   test("a picker that picks nothing, a refusal, and Back", async () => {
@@ -924,7 +927,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(await freed(screen.getByRole("button", { name: "Pick a folder" })));
     expect(await screen.findByText("POST /pick-folders refused")).toBeTruthy();
     // A refusal takes the focus, so it is heard.
-    expect(document.activeElement).toBe(screen.getByRole("alert"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
     tool.fail.clear();
     fireEvent.click(await freed(screen.getByRole("button", { name: "Back to galleries" })));
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();

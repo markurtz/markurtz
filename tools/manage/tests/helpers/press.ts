@@ -10,8 +10,13 @@ import { expect } from "vitest";
 export const free = (button: Element): boolean =>
   !(button as HTMLButtonElement).disabled && button.getAttribute("aria-disabled") !== "true";
 
-/** The button, once it is free to press: `fireEvent.click(await freed(button))`. */
-export const freed = async <T extends Element>(button: T): Promise<T> => {
-  await waitFor(() => expect(free(button)).toBe(true));
-  return button;
-};
+/**
+ * The button, once it is free to press: `fireEvent.click(await freed(button))`. Given a way to
+ * find it, it is looked for anew each time, for a screen that draws its buttons again.
+ */
+export const freed = async <T extends Element>(button: T | (() => T)): Promise<T> =>
+  waitFor(() => {
+    const now = typeof button === "function" ? button() : button;
+    expect(free(now)).toBe(true);
+    return now;
+  });
