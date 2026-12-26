@@ -28,7 +28,8 @@ import { keptBeside, readLocal } from "../albums/local.ts";
 import { saveLog } from "../../site/history.ts";
 import { albumWord, type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum } from "./albums.ts";
-import { keeperOf } from "./keep.ts";
+import { albumTitleOf } from "../albums/list.ts";
+import { albumClaim, keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
 
 /** A folder as the page attaches it. */
@@ -36,6 +37,15 @@ const folderSchema = z.strictObject({ path: z.string().min(1) });
 
 /** The kinds a new album can be: an item's, or a client gallery. */
 export const ALBUM_KINDS = ["gallery", ...NEW_KINDS] as const;
+
+/** An album's name for its Sync job: its title, or the last part of a path that names no page. */
+const titled = (album: string): string => {
+  try {
+    return albumTitleOf(album);
+  } catch {
+    return album.slice(album.lastIndexOf("/") + 1);
+  }
+};
 
 /** The album column's routes, mounted beside the rest of the API. */
 export const syncApiOf = (ctx: AppContext) => {
@@ -104,7 +114,7 @@ export const syncApiOf = (ctx: AppContext) => {
           found,
         } = await preview(
           c.req.raw.signal,
-          `Sync ${album.slice(album.lastIndexOf("/") + 1)}`,
+          `Sync ${titled(album)}`,
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned, begin) => {
             const done = await runAlbum(planned, { ...job, begin });
@@ -112,7 +122,7 @@ export const syncApiOf = (ctx: AppContext) => {
             return done;
           },
           undefined,
-          `album ${album}`,
+          albumClaim(album),
         );
         return c.json({ id: kept, title, dev, sync: found.view });
       },

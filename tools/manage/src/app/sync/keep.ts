@@ -18,6 +18,7 @@ import { z } from "zod";
 import { InputError, type Job } from "../../shared/job.ts";
 import { Previews } from "../previews.ts";
 import { type AppContext, checked } from "../server.ts";
+import { itemOf } from "../../catalog/records.ts";
 
 /** A preview the server keeps until it runs: its title, and the job that runs it. */
 interface Kept {
@@ -87,6 +88,26 @@ const makeKeeper = (ctx: AppContext) => {
     return { id, title, dev, found };
   };
 
+  /**
+   * Runs a job while it holds its claim: one writer at a time. Refused while another holds it,
+   * before anything runs, so a kept preview stays kept and can run once the other ends.
+   */
+  const holding = async <R>(
+    claim: string | undefined,
+    title: string,
+    run: () => Promise<R>,
+  ): Promise<R> => {
+    if (claim === undefined) return run();
+    if (claimed.has(claim))
+      throw new InputError(`${title} waits: another one is running for this album`);
+    claimed.add(claim);
+    try {
+      return await run();
+    } finally {
+      claimed.delete(claim);
+    }
+  };
+
   /** The route that runs a kept preview, once. */
   const routes = new Hono().post(
     "/cloud/:id/run",
@@ -96,23 +117,25 @@ const makeKeeper = (ctx: AppContext) => {
       const job = kept.peek(id);
       if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
         throw new InputError(`type ${job.typed} to delete it`);
-      // One writer at a time: refused here, it stays kept and can run once the other ends.
-      if (job.claim !== undefined && claimed.has(job.claim))
-        throw new InputError(`${job.title} waits: another one is running for this album`);
-      if (job.claim !== undefined) claimed.add(job.claim);
-      try {
-        // Run once: back only when it was refused before it did anything; a run that failed part
-        // way is previewed again, never replayed.
-        const done = await kept.run(id, (_, begin) =>
-          ctx.jobs.run(job.title, (j) => job.run(j, begin)),
-        );
-        return c.json({ title: job.title, done });
-      } finally {
-        if (job.claim !== undefined) claimed.delete(job.claim);
-      }
+      // Run once: back only when it was refused before it did anything; a run that failed part
+      // way is previewed again, never replayed.
+      const done = await holding(job.claim, job.title, () =>
+        kept.run(id, (_, begin) => ctx.jobs.run(job.title, (j) => job.run(j, begin))),
+      );
+      return c.json({ title: job.title, done });
     },
   );
-  return { preview, routes };
+  return { preview, routes, holding };
+};
+
+/** The claim of whatever writes an album: its Sync, and an edit of what the cloud says of it. */
+export const albumClaim = (album: string): string => {
+  try {
+    return `album ${itemOf(album).path}`;
+  } catch {
+    // A path that names no page: its job refuses it by itself.
+    return `album ${album}`;
+  }
 };
 
 /** The app's keeper of previews: made on first use, then the same one for every route. */

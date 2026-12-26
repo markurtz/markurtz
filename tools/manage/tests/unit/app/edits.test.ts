@@ -3,7 +3,7 @@
 
 // The app's writes: previewed, written by the preview's id, logged and undone; tag changes across
 // the library; the library's tags and people.
-import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
@@ -513,7 +513,9 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
       `${a}\u0000who`,
       `${b}\u0000who`,
     ]);
-    // Only the pictures left checked are written.
+    // Only the pictures left checked are written, and only their files must be as they were
+    // read: the one left unchecked changed since, and the write still goes.
+    utimesSync(a, new Date(0), new Date(0));
     const done = await ask(`/api/previews/${preview.json.id}/write`, { accept: [`${b}\u0000who`] });
     expect(done.json.written).toBe(1);
     expect(whoIn(a)).toBeUndefined();
@@ -523,6 +525,11 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
       untagged: [a],
       tagged: 2,
     });
+    // A picked picture that changed since is still refused.
+    const late = await ask("/api/faces/tag", { name: "Ana", tag: "who|Family|Ana", files: [a] });
+    utimesSync(a, new Date(1000), new Date(1000));
+    const refused = await ask(`/api/previews/${late.json.id}/write`, { accept: [`${a}\u0000who`] });
+    expect(refused.json.error).toContain("changed since the preview");
     // Unchecking every picture writes nothing.
     const again = await ask("/api/faces/tag", { name: "Ana", tag: "who|Family|Ana", files: [a] });
     expect((await ask(`/api/previews/${again.json.id}/write`, { accept: [] })).json.error).toBe(

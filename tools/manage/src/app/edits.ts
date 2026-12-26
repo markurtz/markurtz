@@ -346,8 +346,12 @@ export const editApiOf = (ctx: AppContext) => {
               const want = new Set(accept.map((k) => k.slice(0, k.indexOf("\u0000"))));
               const chosen = edits.filter((e) => want.has(leads.get(e.files[0] as string) ?? ""));
               if (!chosen.length) throw new InputError("accept a change to write");
-              unchangedSince(preview.plan.stamps);
-              return write(preview.title, await planEdits(tool, chosen), job, { begin });
+              const plan = await planEdits(tool, chosen);
+              // Only the accepted pictures' files: one left unticked may have changed since.
+              unchangedSince(
+                new Map([...preview.plan.stamps].filter(([file]) => plan.stamps.has(file))),
+              );
+              return write(preview.title, plan, job, { begin });
             }
             if (preview.kind === "undo") {
               const done = await write(preview.title, preview.plan, job, {
