@@ -190,7 +190,8 @@ export const Menu = ({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={id}
+        // The list is in the page only while it is open.
+        aria-controls={open ? id : undefined}
         id={`${id}-button`}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {

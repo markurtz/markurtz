@@ -263,7 +263,11 @@ const Weights = ({
         className="item weigh"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Number(grams.trim().replace(",", "."));
+          // A comma is the decimal mark ("200,5"). One before exactly three digits, or beside a
+          // point, reads as a thousands mark ("1,200"), which would save 1.2: it is asked again.
+          const typed = grams.trim();
+          const thousands = /,\d{3}$/.test(typed) || (typed.includes(",") && typed.includes("."));
+          const n = thousands ? NaN : Number(typed.replace(",", "."));
           const ingredient = name.trim().toLowerCase();
           if (!ingredient) return setProblem(SETTINGS_WORDS.nameNeeded);
           // One already listed is never written over: its row takes the focus.
@@ -384,9 +388,9 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
       { path: ["weights", name], value: grams },
     ]);
     if (wrote.ok) {
+      // The write gave the file as it now is: nothing to read again.
       setSettings(wrote.file);
       setSaid(undefined);
-      await reload();
       return true;
     }
     setSaid({ text: wrote.clash ? SETTINGS_WORDS.clash : wrote.message, failed: true });

@@ -2981,7 +2981,9 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     drawIn("fill");
     await grid();
     const sort = screen.getByRole("button", { name: "Sort" });
+    expect(sort.hasAttribute("aria-controls")).toBe(false);
     fireEvent.click(sort);
+    expect(document.getElementById(sort.getAttribute("aria-controls") ?? "")).toBeTruthy();
     const time = screen.getByRole<HTMLInputElement>("radio", { name: "Time" });
     expect(time.checked).toBe(true);
     expect(document.activeElement).toBe(time);

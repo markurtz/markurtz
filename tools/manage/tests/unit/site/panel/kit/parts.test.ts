@@ -109,6 +109,11 @@ const draw = () => {
 describe("a card's menu", { tags: ["smoke"] }, () => {
   test("opens on a click or the down arrow; the arrows, Home and End move; Escape gives the focus back", () => {
     const { button } = draw();
+    // Closed, there is no list in the page for the button to name.
+    expect(button.hasAttribute("aria-controls")).toBe(false);
+    fireEvent.click(button);
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).toBeTruthy();
+    fireEvent.click(button);
     fireEvent.keyDown(button, { key: "x" });
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.keyDown(button, { key: "ArrowDown" });
