@@ -4,6 +4,8 @@ tags:
   - sparsity
 facts:
   kind: Patent
-  authors: US 11,195,095 · Neural Magic
+  authors: US 11,195,095 · Neural Magic · A. Matveev, D. Alistarh, J. Kopinsky, R. Gelashvili, **M. Kurtz**, N. Shavit
   venue: Granted patent
   org: neural-magic
+  links:
+    Google Patents: https://patents.google.com/patent/US11195095B2/en

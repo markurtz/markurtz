@@ -44,7 +44,7 @@ body:
       - /studio/albums/egypt-2026
     more: "[More albums](/studio)"
   - section: Written between projects
-  - text: Posts on AI, building, cooking and travel.
+  - text: Posts on machine learning and open source, and now and then a build.
   - cards:
       - /blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding
       - /blog/posts/2024-10-we-ran-over-half-a-million-evaluations-on-quantized-llms-here-s-what-we-found
