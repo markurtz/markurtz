@@ -4,7 +4,7 @@
 // The test layout lint: every file under a tests/ folder sits in a tier, every unit test mirrors
 // one source file (or is a rules test in a source/ or rules/ folder), and no test builds content by
 // hand. Tags are checked as each test runs (packages/testing/src/tags.ts).
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { HEADER_LINE, layoutProblem, mirrorsOf, textProblem } from "../../helpers/layout";
 import { trackedFiles } from "../../helpers/tracked";
@@ -179,10 +179,22 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "tools/manage/tests/unit/site/staging.test.ts",
 ]);
 
+/**
+ * Every file of the repo and every folder that holds one, by its name as written. A Mac's disk
+ * finds `Cells.tsx` when it is asked for `cells.tsx`, so a name is looked up here and not on the
+ * disk.
+ */
+const FILES = new Set(
+  trackedFiles().flatMap((file) => {
+    const parts = file.split("/");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+  }),
+);
+
 /** The source files a unit test could mirror when none of them exists, or nothing. */
 const unmatched = (file: string): string[] => {
   const sources = mirrorsOf(file) ?? [];
-  return sources.length > 0 && !sources.some((s) => existsSync(s)) ? sources : [];
+  return sources.length > 0 && !sources.some((s) => FILES.has(s)) ? sources : [];
 };
 
 describe("every test file", { tags: ["smoke"] }, () => {
@@ -216,7 +228,7 @@ describe("every test file", { tags: ["smoke"] }, () => {
 /** Whether a client script has a unit test file, run in Node or in the browser. */
 const tested = (script: string): boolean => {
   const base = script.replace("apps/web/src/", "apps/web/tests/unit/").replace(/\.ts$/, "");
-  return existsSync(`${base}.test.ts`) || existsSync(`${base}.browser.test.ts`);
+  return FILES.has(`${base}.test.ts`) || FILES.has(`${base}.browser.test.ts`);
 };
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
