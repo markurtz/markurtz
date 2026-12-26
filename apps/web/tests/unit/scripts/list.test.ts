@@ -22,6 +22,7 @@ import {
 } from "../../../src/scripts/list";
 import { buildPost } from "../../helpers/builders";
 import { mount } from "../../helpers/render";
+import { pressKey } from "../../helpers/stand-ins";
 
 const item = (attrs: Record<string, string>): HTMLElement => {
   const li = document.createElement("li");
@@ -256,11 +257,10 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("?section=lab");
     button.click();
     expect(pick("section", "professional").getAttribute("aria-pressed")).toBe("false");
-    $("[data-filters]").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    pressKey($("[data-filters]"), "Tab");
     expect($("[data-filters]").hidden).toBe(false);
     // Escape is spent on the panel, so nothing under it (the cook dock) closes with it.
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    $("[data-filters]").dispatchEvent(esc);
+    const esc = pressKey($("[data-filters]"), "Escape");
     expect(esc.defaultPrevented).toBe(true);
     expect($("[data-filters]").hidden).toBe(true);
     expect(document.activeElement).toBe(button);

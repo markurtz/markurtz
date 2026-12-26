@@ -4,7 +4,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeDialogs } from "../../helpers/stand-ins";
+import { fakeDialogs, pressKey } from "../../helpers/stand-ins";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
@@ -26,13 +26,8 @@ const pos = (): string => dlg.querySelector("[data-pos]")?.textContent ?? "";
 const press = (el: Element | null | undefined): void => {
   el?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 };
-/** Presses a key on an element; false when the page took it. */
-const keyOn = (el: Element | null, k: string): boolean =>
-  (el as Element).dispatchEvent(
-    new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }),
-  );
 const key = (k: string): void => {
-  dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  pressKey(dlg, k);
 };
 
 beforeAll(() => {
@@ -217,17 +212,14 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
   test("leaves the arrow keys to the film's own controls", () => {
     press(filmed.querySelector("a"));
     press(dlg.querySelector('[data-go="0"]'));
-    dlg
-      .querySelector("video")
-      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    pressKey(dlg.querySelector("video"), "ArrowRight");
     expect(pos()).toBe("1 / 3");
   });
 
   test("Escape with the More menu open is kept for the menu; other keys do nothing", () => {
     press(gallery.querySelector("a"));
     dlg.insertAdjacentHTML("beforeend", '<div class="tile-menu"></div>');
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    dlg.dispatchEvent(esc);
+    const esc = pressKey(dlg, "Escape");
     expect(esc.defaultPrevented).toBe(true);
     key("Enter");
     expect(pos()).toBe("1 / 3");
@@ -471,13 +463,13 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     );
     const entry = dlg.querySelector(".tile-menu button") as HTMLElement;
     entry.focus();
-    keyOn(entry, "ArrowRight");
+    pressKey(entry, "ArrowRight");
     expect(stepped).toHaveBeenCalledOnce();
     expect(pos()).toBe("2 / 3");
     expect(document.activeElement).toBe(dlg.querySelector("[data-pv-acts] [data-more]"));
     // The next photo has no buttons of its own.
     entry.focus();
-    keyOn(entry, "ArrowRight");
+    pressKey(entry, "ArrowRight");
     expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
     document.removeEventListener(VIEWER_STEP, stepped);
     dlg.querySelector(".tile-menu")?.remove();
@@ -540,13 +532,13 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(pic.tabIndex).toBe(0);
     expect(pic.getAttribute("role")).toBe("button");
     expect(document.getElementById("linked")?.hasAttribute("role")).toBe(false);
-    expect(keyOn(pic, "a")).toBe(true);
-    expect(keyOn(document.getElementById("words"), "Enter")).toBe(true);
+    expect(pressKey(pic, "a").defaultPrevented).toBe(false);
+    expect(pressKey(document.getElementById("words"), "Enter").defaultPrevented).toBe(false);
     expect(dlg.open).toBe(false);
-    expect(keyOn(pic, "Enter")).toBe(false);
+    expect(pressKey(pic, "Enter").defaultPrevented).toBe(true);
     expect(dlg.open).toBe(true);
     dlg.close();
-    keyOn(pic, " ");
+    pressKey(pic, " ");
     expect(dlg.open).toBe(true);
   });
 });
@@ -591,7 +583,7 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
       // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
       press(panel.querySelector(".about-cap"));
-      keyOn(panel.querySelector(".about-cap"), "ArrowRight");
+      pressKey(panel.querySelector(".about-cap"), "ArrowRight");
       expect(dlg.open).toBe(true);
       expect(pos()).toBe("1 / 2");
       press(panel.querySelector("[data-about-close]"));

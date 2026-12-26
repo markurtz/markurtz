@@ -16,7 +16,7 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
-import { fakeClipboard } from "../../helpers/stand-ins";
+import { fakeClipboard, pressKey } from "../../helpers/stand-ins";
 import { BARE, BEANS, RECIPE, buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -70,11 +70,6 @@ const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = docu
 const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T[] => [
   ...root.querySelectorAll<T>(sel),
 ];
-const key = (target: EventTarget, k: string, init: KeyboardEventInit = {}): KeyboardEvent => {
-  const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
-  target.dispatchEvent(e);
-  return e;
-};
 const text = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** A wake lock that the test can see: every request and every lock it handed out. */
@@ -283,11 +278,11 @@ describe("the dock", { tags: ["sanity"] }, () => {
     const behind = $("[data-rc-cook]").closest("article") as HTMLElement;
     expect(behind.inert).toBe(true);
     expect($<HTMLElement>("[data-dock-live]").inert).not.toBe(true);
-    expect(key(page.sheet, "a").defaultPrevented).toBe(false);
+    expect(pressKey(page.sheet, "a").defaultPrevented).toBe(false);
     // Esc in the search box over it closes the search, not the dock.
     const search = document.body.appendChild(document.createElement("dialog"));
     search.setAttribute("open", "");
-    expect(key(page.sheet, "Escape").defaultPrevented).toBe(false);
+    expect(pressKey(page.sheet, "Escape").defaultPrevented).toBe(false);
     expect(page.sheet.hidden).toBe(false);
     search.remove();
     // Esc a header list takes for itself is spent there; from a header link it closes the dock.
@@ -295,13 +290,13 @@ describe("the dock", { tags: ["sanity"] }, () => {
     head.className = "site-head";
     const link = head.appendChild(document.createElement("a"));
     head.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
-    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(link, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(false);
-    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(link, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     head.remove();
     page.openBtn.click();
-    expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(page.sheet, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     expect(behind.inert).toBe(false);
     // Closing what is closed, or with focus elsewhere, leaves focus alone.

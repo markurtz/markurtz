@@ -5,7 +5,7 @@
 // count are written, and how the keyboard moves through them. Over the header as the site writes
 // it, with a stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeDialogs, fakeScrollIntoView } from "../../helpers/stand-ins";
+import { fakeDialogs, fakeScrollIntoView, pressKey } from "../../helpers/stand-ins";
 import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
 import { resetStrings } from "../../../src/scripts/strings";
@@ -58,11 +58,6 @@ const type = async (q: string): Promise<void> => {
   input().dispatchEvent(new Event("input"));
   await settle();
 };
-const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}): KeyboardEvent => {
-  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more });
-  el.dispatchEvent(e);
-  return e;
-};
 
 beforeAll(async () => {
   HEADER = (await mountSample("SiteHeader.astro")).innerHTML;
@@ -87,7 +82,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     const load = vi.fn<() => Promise<never>>();
     initSearch(load);
     expect(button().hidden).toBe(true);
-    press(window, "k", { ctrlKey: true });
+    pressKey(window, "k", { ctrlKey: true });
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -321,13 +316,13 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     button().click();
     await settle();
     await type("table");
-    press(input(), "ArrowDown");
+    pressKey(input(), "ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe("sr-1");
-    press(input(), "ArrowDown");
+    pressKey(input(), "ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe("sr-0");
-    press(input(), "ArrowUp");
+    pressKey(input(), "ArrowUp");
     expect(options()[1]?.getAttribute("aria-selected")).toBe("true");
-    press(input(), "x");
+    pressKey(input(), "x");
     const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
     options()[1]?.addEventListener("click", opened);
     $("[data-search-form]").dispatchEvent(new Event("submit", { cancelable: true }));
@@ -349,15 +344,15 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     start(load);
     const theme = $<HTMLButtonElement>(".theme-btn");
     theme.focus();
-    expect(press(window, "k").defaultPrevented).toBe(false);
+    expect(pressKey(window, "k").defaultPrevented).toBe(false);
     expect(dialog().open).toBe(false);
-    expect(press(window, "k", { metaKey: true }).defaultPrevented).toBe(true);
+    expect(pressKey(window, "k", { metaKey: true }).defaultPrevented).toBe(true);
     await settle();
     expect(dialog().open).toBe(true);
     // Pressed again while open, it stays open and keeps what opened it.
-    press(window, "K", { ctrlKey: true });
+    pressKey(window, "K", { ctrlKey: true });
     await settle();
-    press(input(), "Escape");
+    pressKey(input(), "Escape");
     expect(dialog().open).toBe(false);
     expect(document.activeElement).toBe(theme);
   });
@@ -366,7 +361,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     const { load } = fakeIndex({});
     start(load);
     (document.activeElement as HTMLElement | null)?.blur();
-    press(window, "k", { ctrlKey: true });
+    pressKey(window, "k", { ctrlKey: true });
     await settle();
     $<HTMLButtonElement>("[data-search-close]").click();
     expect(dialog().open).toBe(false);

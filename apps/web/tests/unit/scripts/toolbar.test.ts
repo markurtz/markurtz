@@ -12,6 +12,7 @@ import {
   type ToolbarChange,
   type ToolbarState,
 } from "../../../src/scripts/toolbar";
+import { pressKey } from "../../helpers/stand-ins";
 
 let bar: HTMLElement;
 let toolbar: Toolbar;
@@ -51,14 +52,12 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     chip("Ali").click();
     expect(menu.open).toBe(true);
     // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    chip("Ali").dispatchEvent(esc);
+    const esc = pressKey(chip("Ali"), "Escape");
     expect(esc.defaultPrevented).toBe(true);
     expect(menu.open).toBe(false);
     expect(document.activeElement).toBe(menu.querySelector("summary"));
     // With the menu closed the key is left to the page.
-    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    chip("Ali").dispatchEvent(late);
+    const late = pressKey(chip("Ali"), "Escape");
     expect(late.defaultPrevented).toBe(false);
     menu.open = true;
     document.body.click();

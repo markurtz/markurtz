@@ -7,6 +7,7 @@ import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { drawMap, resetOutlines, townsOf } from "../../../../src/scripts/clients/map";
 import type { Portal } from "../../../../src/scripts/clients/page";
+import { fakeResizeObserver } from "../../../helpers/stand-ins";
 
 const GALLERY = {
   places: {
@@ -96,14 +97,7 @@ describe("the Map tab's map", { tags: ["sanity"] }, () => {
 
   test("a map a new drawing takes away stops watching its size and the page", async () => {
     heldOutlines()();
-    const disconnect = vi.fn<() => void>();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe(): void {}
-        disconnect = disconnect;
-      },
-    );
+    const { disconnect } = fakeResizeObserver();
     const listened = vi.spyOn(document, "addEventListener");
     const p = portal();
     await drawMap(p, GALLERY, GARDEN);

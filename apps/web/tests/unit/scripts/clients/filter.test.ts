@@ -11,6 +11,7 @@ import {
   noFilters,
 } from "../../../../src/scripts/clients/filter";
 import { fakeWorker, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
+import { pressKey } from "../../../helpers/stand-ins";
 
 describe("matches", { tags: ["sanity"] }, () => {
   test("tags in one facet widen, different facets narrow, search matches every word", () => {
@@ -146,8 +147,7 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
   test("Escape closes the menu and goes back to its button; another key doesn't", async () => {
     await openPortal(fakeWorker());
     const menu = q<HTMLDetailsElement>("[data-tb-filter]");
-    const press = (key: string) =>
-      menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const press = (key: string) => pressKey(menu, key);
     press("Escape");
     menu.open = true;
     press("a");
