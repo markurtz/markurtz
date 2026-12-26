@@ -517,9 +517,14 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
     (button.current ?? told.current)?.focus();
   });
   useEffect(() => {
+    let live = true;
     readCatchUp()
-      .then(setNow)
-      .catch(() => setNow(undefined));
+      .then((got) => live && setNow(got))
+      .catch(() => live && setNow(undefined));
+    // Gone, or asked again: an answer still on its way sets nothing.
+    return () => {
+      live = false;
+    };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked again with Changes
   }, [view]);
   const go = async (): Promise<void> => {

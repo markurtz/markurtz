@@ -29,6 +29,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- The map draws no line for a single point between two gaps, and holds a group of pins together across the date line
+- Details keeps words typed back to what the file held when the file changes first, and a field that was left keeps no caret to put back; an Undo's look closes on Escape, lists two like changes apart, and goes when the page has no album; a chip drawn with more than words is taken off by a button with a plain name
 - Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid
 - Tags keeps what was ticked and typed when a look is refused or left as it is; Faces' write button no longer names the site records; adding or removing a label says "Saved", and Escape from a label's rename gives the focus back to its Rename button; "Copied." is read out each time
 - a page that needs a draft still to fill in stays out of Publish with it and says which draft, where Publish listed it as going and was then refused

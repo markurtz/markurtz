@@ -704,7 +704,16 @@ export const Chip = ({
     {icon ? <Icon name={icon} /> : null}
     <span>{children}</span>
     {onRemove ? (
-      <button type="button" aria-label={`Take off ${String(children)}`} onClick={onRemove}>
+      <button
+        type="button"
+        // Its words name what goes; a chip drawn with more than words is named by the button alone.
+        aria-label={
+          typeof children === "string" || typeof children === "number"
+            ? `Take off ${children}`
+            : "Take off"
+        }
+        onClick={onRemove}
+      >
         <Icon name="close" />
       </button>
     ) : null}
