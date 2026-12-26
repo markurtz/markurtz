@@ -332,6 +332,16 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
       expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: no such page`),
     );
     expect(went).toEqual([]);
+    // With the tool stopped it says so and can be tried again: the button isn't left busy.
+    answers["/duplicate"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.duplicateGo }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
+    expect(screen.getByRole("button", { name: LIFE.duplicateGo })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
 });
 
@@ -656,6 +666,11 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("button", { name: LIFE.copySection })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: changed`);
+    answers["/row/duplicate"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
   });
 });
 
@@ -709,6 +724,28 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
     await screen.findByRole("alert");
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+
+  test("with the tool stopped a rename says so and forgets where it was going", async () => {
+    answers["/rename"] = {
+      body: {
+        address: LIFE_OF.address,
+        to: "/lab/recipes/buns/",
+        shows: "/lab/recipes/buns/",
+        slug: "buns",
+        changes: [],
+        stamp: "p1",
+      },
+    };
+    await openRename();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
+    await screen.findByText(LIFE.renameNone);
+    answers["/rename"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
+    expect((await screen.findByRole("alert")).textContent).toContain("offline");
+    // Nothing was renamed: the next page load must not send the site to the new address.
+    expect(sessionStorage.getItem("manage:going")).toBeNull();
+    expect(went).toEqual([]);
   });
 });
 

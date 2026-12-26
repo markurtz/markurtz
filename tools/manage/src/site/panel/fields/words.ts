@@ -54,6 +54,7 @@ export const FIELD_WORDS = {
   addTag: "Tag",
   noTag: "No tag matches. Add it in Settings first.",
   notListed: "Not in the site's tag list, so the site can't build. Take it off.",
+  notAChoice: "Not one of this fact's choices. Press to take it off.",
   noAlt: "It has no words yet, so it waits off the page: add them under Pictures.",
 } as const;
 

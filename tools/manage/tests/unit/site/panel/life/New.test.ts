@@ -239,6 +239,20 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     // With no field to blame, the words at the foot take the focus.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
     expect(went).toEqual([]);
+    // With the tool stopped it says so, and the button can be pressed again.
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
+    expect(screen.getByRole("button", { name: LIFE.newGo })).toHaveProperty("disabled", false);
+  });
+
+  test("with the tool stopped, the form that can't be read says why", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const Screen = newScreenFor("recipe");
+    render(createElement(Screen, {} as Parameters<typeof Screen>[0]));
+    expect(await screen.findByText(`${LIFE.failed}: offline`)).toBeTruthy();
   });
 });
 
@@ -366,6 +380,15 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     reads = { status: 400, body: { error: "no folder at /gone" } };
     fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
     expect(await screen.findByText("no folder at /gone")).toBeTruthy();
+    // The tool stopped while reading it: said the same way, the button free again.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/site/new/folder") ? Promise.reject(new Error("offline")) : real(url, init),
+    );
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    expect(await screen.findByText("offline")).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.pickFolder })).toHaveProperty("disabled", false);
+    vi.stubGlobal("fetch", real);
     // Picked again, it says what the new one holds.
     reads = {
       body: {

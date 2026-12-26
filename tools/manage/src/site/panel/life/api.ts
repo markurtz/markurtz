@@ -44,10 +44,17 @@ export type Answer<T> =
 
 /** Calls one of the routes, giving its answer or the reason it failed. */
 const ask = async <T>(path: string, init?: RequestInit): Promise<Answer<T>> => {
-  const res = await fetch(`${SITE_API}${path}`, {
-    ...init,
-    ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${SITE_API}${path}`, {
+      ...init,
+      ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
+    });
+  } catch (e) {
+    // The tool stopped, or the network gone: an answer like any other refusal, with no status,
+    // so every caller's "not ok" says why and lets go of what it was doing.
+    return { ok: false, message: (e as Error).message, status: 0 };
+  }
   const body: unknown = await res.json().catch(() => undefined);
   if (res.ok) return { ok: true, value: body as T };
   const error = (body as { error?: unknown } | undefined)?.error;

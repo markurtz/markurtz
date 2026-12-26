@@ -11,6 +11,7 @@
 
 import {
   createContext,
+  type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -477,6 +478,13 @@ const Picker = ({
   }, [offers, picked, query]);
   const found = matches.slice(0, 8);
   const listId = useId();
+  /** Adds a choice, and shuts the finder with the focus back on the add button. */
+  const pick = (value: string): void => {
+    onChange([...picked, value]);
+    setQuery("");
+    setFinding(false);
+    backHere();
+  };
   return (
     <>
       <ol className="items">
@@ -525,6 +533,11 @@ const Picker = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              // Enter takes the first match, as the tag finder does.
+              if (isEnter(e) && found[0]) {
+                e.preventDefault();
+                pick(found[0].value);
+              }
               if (e.key === "Escape") {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
@@ -536,16 +549,7 @@ const Picker = ({
           <ul className="links" id={listId} aria-label={find}>
             {found.map((o) => (
               <li key={o.value}>
-                <button
-                  type="button"
-                  className="pick"
-                  onClick={() => {
-                    onChange([...picked, o.value]);
-                    setQuery("");
-                    setFinding(false);
-                    backHere();
-                  }}
-                >
+                <button type="button" className="pick" onClick={() => pick(o.value)}>
                   <span className="row-name">{o.name}</span>
                   {o.detail === undefined ? null : <span className="row-detail">{o.detail}</span>}
                 </button>
@@ -865,6 +869,10 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
   );
 };
 
+/** Whether a key is Enter meant for a finder, not one that picks a word while composing text. */
+const isEnter = (e: KeyboardEvent): boolean =>
+  e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229;
+
 /** A whole day as page.yaml writes it, which a calendar can show. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -895,12 +903,17 @@ const DateBox = ({
         title={pickDay(spec.label)}
         onClick={() => {
           const box = calendar.current as HTMLInputElement;
-          box.value = DAY.test(text) ? text : "";
+          // The day as the box beside it reads now: one just typed is not yet the saved value.
+          const typed = box.parentElement?.querySelector<HTMLInputElement>(
+            "input:not(.field-date-calendar)",
+          );
+          const now = typed?.value.trim() ?? text;
+          box.value = DAY.test(now) ? now : "";
           try {
             box.showPicker();
           } catch {
-            // A browser with no picker to show: the box takes the focus, to type or arrow in.
-            box.focus();
+            // A browser with no picker to show: the date is typed, in the box that can be seen.
+            typed?.focus();
           }
         }}
       >
@@ -936,18 +949,34 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
     .filter((c) => !picked.includes(c.value))
     .filter((c) => !q || `${c.words} ${c.value}`.toLowerCase().includes(q));
   const listId = useId();
+  // After a tag is added or taken off, or Escape, the focus goes back to the add button.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+  useEffect(() => {
+    if (back.current && !finding) {
+      back.current = false;
+      addButton.current?.focus();
+    }
+  });
   const add = (v: string): void => {
     onChange([...picked, v]);
     setQuery("");
+    setFinding(false);
+    back.current = true;
   };
   return (
     <div className="field-tags">
-      {picked.map((v) => (
+      {picked.map((v, n) => (
         <Chip
-          key={v}
+          // A tag written twice by hand keeps a chip for each, taken off one at a time.
+          // oxlint-disable-next-line react/no-array-index-key
+          key={`${n}:${v}`}
           icon="tag"
           {...(choices.some((c) => c.value === v) ? {} : { title: FIELD_WORDS.notListed })}
-          onRemove={() => onChange(picked.filter((x) => x !== v))}
+          onRemove={() => {
+            onChange(picked.filter((_, i) => i !== n));
+            back.current = true;
+          }}
         >
           {wordsOf(v)}
         </Chip>
@@ -966,7 +995,8 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) {
+              // Enter that picks a word while composing text is the keyboard's, not the finder's.
+              if (isEnter(e) && matches[0]) {
                 e.preventDefault();
                 add(matches[0].value);
               }
@@ -974,6 +1004,7 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
                 setFinding(false);
+                back.current = true;
               }
             }}
           />
@@ -991,7 +1022,7 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
           </output>
         </span>
       ) : (
-        <button type="button" className="add" onClick={() => setFinding(true)}>
+        <button type="button" className="add" ref={addButton} onClick={() => setFinding(true)}>
           <Icon name="plus" /> {FIELD_WORDS.addTag}
         </button>
       )}
@@ -1138,6 +1169,21 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
                 {c.words}
               </button>
             ))}
+            {/* A value written by hand that the list lacks shows too, to be seen and taken off. */}
+            {[...on]
+              .filter((v) => !order.includes(v))
+              .map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="chip"
+                  aria-pressed
+                  title={FIELD_WORDS.notAChoice}
+                  onClick={() => onChange([...on].filter((x) => x !== v))}
+                >
+                  {v}
+                </button>
+              ))}
           </div>
         </Frame>
       );

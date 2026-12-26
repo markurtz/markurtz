@@ -167,6 +167,11 @@ describe("chips", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(["a", "c", "zz"]);
     fireEvent.click(screen.getByRole("button", { name: "C" }));
     expect(onChange).toHaveBeenLastCalledWith(["zz"]);
+    // A value written by hand that the list lacks shows as a chip too, and a press takes it off.
+    const stray = screen.getByRole("button", { name: "zz" });
+    expect(stray.getAttribute("title")).toContain("Not one of this fact's choices");
+    fireEvent.click(stray);
+    expect(onChange).toHaveBeenLastCalledWith(["c"]);
     cleanup();
     draw({ type: "labels", help: "Pick." }, undefined, "No.");
     expect(screen.getByRole("group").getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
@@ -186,9 +191,14 @@ describe("a date", { tags: ["smoke"] }, () => {
     if (!calendar) throw new Error("no calendar");
     const shown = vi.fn<() => void>();
     calendar.showPicker = shown;
+    // A month typed is no day for a calendar to open on.
     fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
     expect(shown).toHaveBeenCalledOnce();
-    expect(calendar.value).toBe("2024-12-23");
+    expect(calendar.value).toBe("");
+    // A day just typed, not yet saved, is the day it opens on: the box is read as it is now.
+    fireEvent.change(box, { target: { value: "2024-12-24" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
+    expect(calendar.value).toBe("2024-12-24");
     fireEvent.change(calendar, { target: { value: "2025-01-03" } });
     expect(onChange).toHaveBeenLastCalledWith("2025-01-03");
   });
@@ -202,7 +212,8 @@ describe("a date", { tags: ["smoke"] }, () => {
     };
     fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
     expect(calendar.value).toBe("");
-    expect(document.activeElement).toBe(calendar);
+    // The box that can be seen takes the focus, never the hidden calendar.
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 });
 
@@ -261,16 +272,40 @@ describe("a page's tags", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("button", { name: "Photos" })).toBeNull();
     fireEvent.change(find, { target: { value: "vid" } });
     expect(screen.getByText("1 found")).toBeTruthy();
+    // Enter that picks a word while composing text adds nothing.
+    fireEvent.keyDown(find, { key: "Enter", isComposing: true });
+    expect(screen.queryByRole("button", { name: "Take off Videos" })).toBeNull();
     fireEvent.keyDown(find, { key: "Enter" });
-    expect(screen.getByText("Videos")).toBeTruthy();
-    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(screen.getByRole("button", { name: "Take off Videos" })).toBeTruthy();
+    // A tag added shuts the finder, the focus back on the add button for the next.
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    const add = screen.getByRole("button", { name: "Tag" });
+    expect(document.activeElement).toBe(add);
+    fireEvent.click(add);
+    const again = screen.getByRole("searchbox", { name: "Find a tag" });
+    fireEvent.change(again, { target: { value: "zzz" } });
     expect(screen.getByText(/No tag matches/)).toBeTruthy();
-    fireEvent.change(find, { target: { value: "tra" } });
+    fireEvent.keyDown(again, { key: "Enter" });
+    fireEvent.change(again, { target: { value: "tra" } });
     fireEvent.click(screen.getByRole("button", { name: "Travel" }));
     expect(screen.getByRole("button", { name: "Take off Travel" })).toBeTruthy();
-    fireEvent.keyDown(find, { key: "Enter" });
-    fireEvent.keyDown(find, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+    // Escape shuts it, and a chip taken off leaves the focus there too: never on the page.
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
     expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(screen.getByRole("button", { name: "Take off Travel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+  });
+
+  test("a tag written twice by hand is two chips, taken off one at a time", () => {
+    const { onChange } = draw(spec, ["photo", "odd", "odd"]);
+    const crosses = screen.getAllByRole("button", { name: "Take off odd" });
+    expect(crosses).toHaveLength(2);
+    fireEvent.click(crosses[1] as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith(["photo", "odd"]);
   });
 });
 
@@ -336,8 +371,21 @@ describe("pages picked by title", { tags: ["smoke"] }, () => {
     ).toEqual(["Stool/lab/projects/stool/", "About/about/", "X/x/"]);
     fireEvent.change(find, { target: { value: "zzz" } });
     expect(screen.getByText("No page matches.")).toBeTruthy();
-    fireEvent.change(find, { target: { value: "stool" } });
-    fireEvent.click(within(list).getByRole("button"));
+    // Enter with nothing found, or while composing text, picks nothing.
+    fireEvent.keyDown(find, { key: "Enter" });
+    fireEvent.change(find, { target: { value: "about" } });
+    fireEvent.keyDown(find, { key: "Enter", isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    // Enter takes the first match, as in the tag finder.
+    fireEvent.keyDown(find, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith(["/lab/projects/bench", "/gone/", "/about"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a page by title" }), {
+      target: { value: "stool" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Find a page by title" })).getByRole("button"),
+    );
     expect(onChange).toHaveBeenLastCalledWith([
       "/lab/projects/bench",
       "/gone/",
