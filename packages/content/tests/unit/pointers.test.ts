@@ -399,9 +399,9 @@ describe("Cooklang as files hold it", { tags: ["sanity"] }, () => {
   test("a name YAML would read as something else is written in quotes", () => {
     const cook = "---\nweights:\n  rolls: 120\n---\n";
     for (const name of ["true", "null", "123", "No", "on"])
-      expect(
-        dropCook(cook.replace("---\n", "---\n").concat("@./rolls{}"), "rolls", name),
-      ).toContain(`  ${JSON.stringify(name.toLowerCase())}: 120`);
+      expect(dropCook(`${cook}@./rolls{}`, "rolls", name)).toContain(
+        `  ${JSON.stringify(name.toLowerCase())}: 120`,
+      );
     expect(dropCook(`${cook}@./rolls{}`, "rolls", "Dinner Rolls")).toContain("  dinner rolls: 120");
   });
 });
