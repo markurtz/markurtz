@@ -373,6 +373,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - held edits, ticked lists, the place caches and the needs-attention counts are flushed to the disk before they take the old file's place, so a power cut leaves the old file whole
 - a Sync job is named by its album's title, as loading it is, not by its folder name
 - accepting some of the suggested face tags checks only the accepted pictures' files for changes; one left unticked that changed since no longer refuses the write
+- an edit of what the site says of a picture holds its album the way a Sync does, so the two never write one album at once; its new tags join the site's lists only once its checks have passed, and a run refused after its copies began to change is not run again
 
 ## [0.5.0] - 2026-12-25
 

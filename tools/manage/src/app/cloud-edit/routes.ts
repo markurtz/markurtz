@@ -29,6 +29,7 @@ import {
   writeCloud,
 } from "./edit.ts";
 import { addWaiting, dropWaiting, readWaiting, waitingOf } from "./waiting.ts";
+import { albumClaim, keeperOf } from "../sync/keep.ts";
 
 /** A fact's value in a change, as the page sends it. */
 const valueSchema = z.union([z.string(), z.array(z.string())]).optional();
@@ -119,6 +120,15 @@ export type HistoryEntry = ReturnType<typeof entryView>;
 export const cloudEditApiOf = (ctx: AppContext) => {
   const kept = new Previews<Kept>("e");
   const keep = (preview: Kept): string => kept.keep(preview);
+  const { holding } = keeperOf(ctx);
+  /** Runs a kept preview once, holding its album as a Sync of it does: one writer at a time. */
+  const ran = <R>(
+    id: string,
+    run: (preview: Kept, begin: () => void) => Promise<R>,
+  ): Promise<R> => {
+    const { plan } = kept.peek(id);
+    return holding(albumClaim(plan.album), plan.title, () => kept.run(id, run));
+  };
   const place = (dev: boolean) => placeFromEnv(ctx.scanner.tool, dev);
   /** Refuses work on a public album while Dev is on: only client galleries have a dev host. */
   const onDev = (album: string, what: string): boolean => {
@@ -178,13 +188,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       return c.json(await previewFacts(album, changes, c.req.raw.signal, { log: entry.id, wrote }));
     })
     .post("/cloud-edit/:id/run", (c) =>
-      // Taken out first, so a second click can't run it twice; back if it is refused.
-      kept.run(c.req.param("id"), async (preview) => {
+      // Taken out first, so a second click can't run it twice; back if it is refused before it
+      // changed anything. It holds the album as its Sync does: one writer at a time.
+      ran(c.req.param("id"), async (preview, begin) => {
         const { plan, dev, undoes } = preview;
         let done: Awaited<ReturnType<typeof writeCloud>>;
         try {
           done = await ctx.jobs.run(plan.title, (job) =>
-            writeCloud(plan, place(dev), { ...job, dev }),
+            writeCloud(plan, place(dev), { ...job, dev, begin }),
           );
         } finally {
           ctx.forgetGalleries?.();

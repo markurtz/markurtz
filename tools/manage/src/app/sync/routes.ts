@@ -29,7 +29,7 @@ import { saveLog } from "../../site/history.ts";
 import { albumWord, type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum } from "./albums.ts";
 import { albumTitleOf } from "../albums/list.ts";
-import { keeperOf } from "./keep.ts";
+import { albumClaim, keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
 
 /** A folder as the page attaches it. */
@@ -122,7 +122,7 @@ export const syncApiOf = (ctx: AppContext) => {
             return done;
           },
           undefined,
-          `album ${album}`,
+          albumClaim(album),
         );
         return c.json({ id: kept, title, dev, sync: found.view });
       },

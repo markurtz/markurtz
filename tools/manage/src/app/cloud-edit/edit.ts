@@ -519,6 +519,7 @@ export const writeCloud = async (
     if (JSON.stringify(now.value) !== plan.was) throw moved;
     // A client's copies carry no facts: gallery.json is all there is. Written over the version
     // just checked only, so a write in between is never lost.
+    job.begin?.();
     if (!(await writeJsonIf(storage, keys.gallery(slug), plan.next, now))) throw moved;
     return done(0, []);
   }
@@ -526,14 +527,8 @@ export const writeCloud = async (
   if (JSON.stringify(now) !== plan.was)
     throw new InputError(`${plan.album}'s record changed since the preview: preview it again`);
   const next = plan.next as MediaRecord;
-  if (plan.newTags.length)
-    learnTags(
-      plan.newTags.map((t) => {
-        const at = t.indexOf("|");
-        return { group: t.slice(0, at) as TagGroup, name: t.slice(at + 1) };
-      }),
-      false,
-    );
+  // From here copies change: refused after this, the preview is gone, never run a second time.
+  job.begin?.();
   const entries = new Set(plan.pictures.map((p) => p.entry));
   const stamp = await stampCopies(
     plan.album,
@@ -550,6 +545,16 @@ export const writeCloud = async (
   if (JSON.stringify(readRecord(plan.album)) !== plan.was)
     throw new InputError(
       `${plan.album}'s record changed while its copies were stamped: preview it again`,
+    );
+  // New tags join the site's lists only now, with the record that names them: a run refused
+  // above leaves the lists as they were.
+  if (plan.newTags.length)
+    learnTags(
+      plan.newTags.map((t) => {
+        const at = t.indexOf("|");
+        return { group: t.slice(0, at) as TagGroup, name: t.slice(at + 1) };
+      }),
+      false,
     );
   writeRecord(
     plan.album,
