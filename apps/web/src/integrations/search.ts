@@ -32,7 +32,7 @@ const isScalar = (code: number): boolean =>
  * An attribute's text as written, from its escaped HTML: "Alex&#39;s" is "Alex's", so the index
  * holds and shows the tag's own name.
  */
-export const unescapeAttr = (text: string): string =>
+const unescapeAttr = (text: string): string =>
   text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, ref: string) => {
     if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
     const code =
@@ -53,7 +53,7 @@ const attrOf = (tag: string, name: string): string | undefined =>
  * @throws When the page has its tag results and none can be read, so a change to its markup stops
  *   the build rather than dropping every tag from the search.
  */
-export const studioTags = (html: string): { value: string; name: string }[] => {
+const studioTags = (html: string): { value: string; name: string }[] => {
   const tags = [...html.matchAll(/<[^<>]*\sdata-tag="[^"]+"[^<>]*>/g)].flatMap(([tag]) => {
     const value = attrOf(tag, "data-tag");
     const name = attrOf(tag, "data-name");

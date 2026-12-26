@@ -9,10 +9,8 @@ import { describe, expect, test } from "vitest";
 import { readCollections } from "../../../../src/lib/content/files";
 import {
   assemble,
-  collectionPath,
   collectionsOf,
   hostedSlug,
-  mergePosts,
   PLAIN,
   type Collections,
   type Entry,
@@ -24,7 +22,6 @@ import {
   DOCUMENTS,
   RECORDS,
   type ExternalPost,
-  type HostedPost,
   type Post,
 } from "../../../../src/lib/content/schema";
 import { tempDir } from "@markurtz/testing/fs";
@@ -138,16 +135,6 @@ describe("collectionsOf", { tags: ["sanity"] }, () => {
       (k) => JSON.stringify(files[k]) !== JSON.stringify(built[k]),
     );
     expect(differs).toEqual([]);
-  });
-});
-
-describe("collectionPath", { tags: ["sanity"] }, () => {
-  test.each([
-    ["software", "src/content/software/"],
-    ["studio", "src/content/studio/albums/"],
-    ["projects", "src/content/lab/projects/"],
-  ] as const)("%s is at %s", (name, path) => {
-    expect(collectionPath(name)).toBe(path);
   });
 });
 
@@ -878,17 +865,19 @@ const external = (id: string, date: string): Entry<ExternalPost> => ({
   } as ExternalPost,
 });
 
-describe("hostedSlug and mergePosts", { tags: ["sanity"] }, () => {
+describe("posts here and elsewhere", { tags: ["sanity"] }, () => {
   test("a hosted post's slug drops the date in front", () => {
     expect([hostedSlug("2026-02-a-post"), hostedSlug("a-post")]).toEqual(["a-post", "a-post"]);
   });
 
   test("posts merge newest first, by file name within a date, and number in that order", () => {
-    const hosted: Entry<HostedPost> = buildHostedEntry("2026-02-here", { title: "Here" });
-    const merged = mergePosts(
-      [external("2026-01-a", "2026-01-01"), external("2026-02-b", "2026-02-01")],
-      [hosted],
-    );
+    const hosted = buildHostedEntry("2026-02-here", { title: "Here" });
+    const elsewhere = [external("2026-01-a", "2026-01-01"), external("2026-02-b", "2026-02-01")];
+    const merged = collectionsOf({
+      ...reader([]),
+      records: (name) => (name === "posts" ? elsewhere : []),
+      hosted: [hosted],
+    }).posts;
     expect(merged.map((e) => [e.id, e.data.order])).toEqual([
       ["2026-02-here", 1],
       ["2026-02-b", 2],

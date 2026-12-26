@@ -111,7 +111,7 @@ export interface JumpMark {
 }
 
 /** Whether a group's label is a year. */
-export const isYear = (label: string): boolean => /^\d{4}$/.test(label);
+const isYear = (label: string): boolean => /^\d{4}$/.test(label);
 
 /** The class of a view's container. */
 export const viewCls = (v: string): string => (v === "rc" ? "view rc-one" : `view view--${v}`);

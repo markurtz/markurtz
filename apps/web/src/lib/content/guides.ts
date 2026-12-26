@@ -36,7 +36,7 @@ export interface Guide {
 }
 
 /** How many steps a guide has. */
-export const stepCount = (g: Pick<Guide, "sections">): number =>
+const stepCount = (g: Pick<Guide, "sections">): number =>
   g.sections.reduce((n, s) => n + s.steps.length, 0);
 
 /**

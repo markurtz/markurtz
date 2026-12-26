@@ -203,7 +203,7 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
  * Addresses with no page of their own, each sent on to the page that lists what is under it.
  * Only parents of real pages belong here; a renamed item's old addresses come from its record.
  */
-export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
+const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
   ["/studio/albums/", "/studio/"],
   ["/studio/places/", "/studio/map/"],
   ["/lab/", "/lab/projects/"],
@@ -213,7 +213,7 @@ export const REDIRECTS: readonly (readonly [from: string, to: string])[] = [
  * Each renamed item's earlier addresses, from its media record's `names` (a rename keeps them):
  * the old page, with or without its last slash, and everything under it go to the new one.
  */
-export const renamed = (): readonly (readonly [from: string, to: string])[] =>
+const renamed = (): readonly (readonly [from: string, to: string])[] =>
   [...content.records].flatMap(([path, r]) =>
     (r.names ?? []).flatMap(
       (old) =>

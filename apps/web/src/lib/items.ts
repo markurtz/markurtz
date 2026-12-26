@@ -284,7 +284,7 @@ export const RECIPE_ART = {
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 /** A course's drawings; a course with none of its own takes the mains'. */
-export const courseArt = (course: string): readonly string[] =>
+const courseArt = (course: string): readonly string[] =>
   course in RECIPE_ART ? RECIPE_ART[course as keyof typeof RECIPE_ART] : RECIPE_ART.main;
 
 /** Whether a recipe has a photo of its own (not the placeholder that stands in for one). */
@@ -341,7 +341,7 @@ export const BLOG_LISTS = ["posts", "explainers", "notes"] as const;
 export type BlogList = (typeof BLOG_LISTS)[number];
 
 /** The list a post sits in: Posts unless it says otherwise. */
-export const blogListOf = (p: Pick<Post, "list">): BlogList => p.list ?? "posts";
+const blogListOf = (p: Pick<Post, "list">): BlogList => p.list ?? "posts";
 
 /** A Blog list's address: Posts at `blog/`, the others under it. */
 export const blogListPath = (l: BlogList): string => (l === "posts" ? "blog/" : `blog/${l}/`);

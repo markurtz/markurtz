@@ -4,12 +4,12 @@
 // @vitest-environment node
 // The placeholder drawings: which one each key shows, and that each is drawn in the palette for
 // both themes.
+import film from "../../../src/assets/placeholders/film.svg";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { palette } from "@markurtz/tokens";
 import {
   ALBUM_PLACEHOLDER_FILE,
-  PLACEHOLDERS,
   placeholderFile,
   placeholderImage,
   placeholderKind,
@@ -54,7 +54,7 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
 
   test("the image and the file name the same drawing", () => {
     withMedia({ films: [buildFilm({ key: "studio/x/03" })] });
-    expect(placeholderImage("studio/x/03")).toBe(PLACEHOLDERS.film);
+    expect(placeholderImage("studio/x/03")).toBe(film);
     expect(placeholderFile("studio/x/03-poster")).toBe("src/assets/placeholders/film.svg");
     expect(ALBUM_PLACEHOLDER_FILE).toBe(placeholderFile("site/coming-soon"));
   });

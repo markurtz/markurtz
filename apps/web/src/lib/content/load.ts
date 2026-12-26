@@ -131,7 +131,7 @@ export interface Content {
 }
 
 /** Where a collection's files are, for error messages. */
-export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
+const collectionPath = (name: RecordCollection | DocumentCollection): string =>
   name === "studio"
     ? "src/content/studio/albums/"
     : name === "projects"
@@ -218,7 +218,7 @@ export const collectionsOf = (from: Sources): Collections => {
  * @param external The external posts' files, by file name.
  * @param hosted The hosted posts' front matter, by folder.
  */
-export const mergePosts = (
+const mergePosts = (
   external: readonly Entry<ExternalPost>[],
   hosted: readonly Entry<HostedPost>[],
 ): Entry<Post>[] =>

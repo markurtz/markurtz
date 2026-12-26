@@ -15,11 +15,9 @@ import {
 } from "../../../src/lib/content";
 import {
   BLOG_LISTS,
-  blogListOf,
   blogListPath,
   postsIn,
   RECIPE_ART,
-  courseArt,
   byCount,
   byList,
   roleFilters,
@@ -240,7 +238,9 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
         existsSync(`src/scripts/art/subj/art-${k}.js`),
         existsSync(`src/assets/art/covers/${k}.svg`),
       ]).toEqual([true, true]);
-    expect(courseArt("brunch")).toEqual(RECIPE_ART.main);
+    const [some] = recipes as [Recipe];
+    const odd = { ...some, course: "brunch", image: undefined };
+    expect(recipeArt([odd], ["brunch"]).get(odd.slug)).toBe(RECIPE_ART.main[0]);
   });
 
   test("a recipe with its own photo shows it, and the next card takes its turn", () => {
@@ -287,8 +287,6 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
 
 describe("Blog's lists", { tags: ["sanity"] }, () => {
   test("a post is in Posts unless it names another list", () => {
-    expect(blogListOf({})).toBe("posts");
-    expect(blogListOf({ list: "notes" })).toBe("notes");
     const posts = [
       { title: "a", list: "explainers" },
       { title: "b" },

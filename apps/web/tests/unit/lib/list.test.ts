@@ -9,7 +9,6 @@ import {
   TIME,
   filterGroups,
   groupId,
-  isYear,
   itemAttrs,
   letterOf,
   sortGroups,
@@ -30,15 +29,7 @@ const item = (
   more: Partial<ListItem> = {},
 ): ListItem => ({ year, text, name: text, facets, ...more }) as unknown as ListItem;
 
-describe("isYear and viewCls", { tags: ["sanity"] }, () => {
-  test.each([
-    ["2024", true],
-    ["Pinned", false],
-    ["20245", false],
-  ])("%s is a year: %s", (label, want) => {
-    expect(isYear(label)).toBe(want);
-  });
-
+describe("viewCls", { tags: ["sanity"] }, () => {
   test("the one-column view has its own class", () => {
     expect([viewCls("rc"), viewCls("grid")]).toEqual(["view rc-one", "view view--grid"]);
   });
@@ -81,8 +72,9 @@ describe("letterOf and groupId", { tags: ["sanity"] }, () => {
   });
 
   test("a year's anchor is y- and the year, any other's g- and its words", () => {
-    expect([groupId("2024"), groupId("10k+ stars"), groupId("Breakfast")]).toEqual([
+    expect(["2024", "20245", "10k+ stars", "Breakfast"].map(groupId)).toEqual([
       "y-2024",
+      "g-20245",
       "g-10k-stars",
       "g-breakfast",
     ]);

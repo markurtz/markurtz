@@ -56,7 +56,7 @@ const shown = (chips: readonly (DetailChip | false | undefined)[]): DetailChip[]
   chips.filter((c): c is DetailChip => Boolean(c && c.text));
 
 /** The credit line for a page that isn't a photo or a film: its title, who made it, its address. */
-export const pageCredit = (title: string, page: string): string =>
+const pageCredit = (title: string, page: string): string =>
   fill("share.pageCredit", { title, url: page });
 
 /**

@@ -13,7 +13,6 @@ import {
   albumShare,
   itemShare,
   listOf,
-  pageCredit,
   photoChips,
   postChips,
   postLine,
@@ -260,17 +259,11 @@ describe("recipeChips", { tags: ["sanity"] }, () => {
 });
 
 describe("sharing", { tags: ["sanity"] }, () => {
-  test("a page's credit names it, its maker and its address", () => {
-    expect(pageCredit("A post", "https://markurtz.com/blog/a/")).toBe(
-      "A post by Mark Kurtz. https://markurtz.com/blog/a/",
-    );
-  });
-
-  test("an album shares its page with a credit line", () => {
+  test("an album shares its page with a credit line: its name, its maker and its address", () => {
     const share = albumShare(buildWork({ slug: "hawaii", title: "Hawaii" }));
     expect(share.page).toBe("https://markurtz.com/studio/albums/hawaii/");
     expect(share.embed).toBeUndefined();
-    expect(share.credit).toBe(pageCredit("Hawaii", share.page));
+    expect(share.credit).toBe("Hawaii by Mark Kurtz. https://markurtz.com/studio/albums/hawaii/");
     expect(share.label).toBe("Hawaii");
   });
 

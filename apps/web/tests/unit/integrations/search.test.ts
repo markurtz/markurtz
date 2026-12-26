@@ -17,7 +17,7 @@ const pf = vi.hoisted(() => ({
 }));
 vi.mock("pagefind", () => pf);
 
-const { searchIndex, studioTags, unescapeAttr } = await import("../../../src/integrations/search");
+const { searchIndex } = await import("../../../src/integrations/search");
 
 /** What the stand-in index was asked to do. */
 const fakeIndex = (errors: string[] = []) => {
@@ -109,8 +109,15 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     // Half of a surrogate pair is no character on its own.
     ["&#xD800; &#57343;", "&#xD800; &#57343;"],
     ["plain", "plain"],
-  ])("unescapeAttr(%j) is %j", (text, want) => {
-    expect(unescapeAttr(text)).toBe(want);
+  ])("a tag named %j in the page's HTML is found as %j", async (text, want) => {
+    const index = fakeIndex();
+    await studio(
+      `<div data-tag-heading="{tag}"><section data-tag="x" data-name="${text}"></section>`,
+    );
+    await build();
+    expect(index.addCustomRecord.mock.calls.map(([r]) => r)).toMatchObject([
+      { meta: { title: want } },
+    ]);
   });
 
   test("reads the tags from the page Studio really writes, whatever sits between its attributes", async () => {
@@ -131,14 +138,15 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("a tag's attributes are read in any order, with others between them", () => {
-    expect(
-      studioTags(
-        `<div data-tag-results><section data-name="Ice &amp; snow" class="tag-set" id="tag-ice" data-tag="ice"></section><section data-tag="sea" hidden data-name="Sea"></section></div>`,
-      ),
-    ).toEqual([
-      { value: "ice", name: "Ice & snow" },
-      { value: "sea", name: "Sea" },
+  test("a tag's attributes are read in any order, with others between them", async () => {
+    const index = fakeIndex();
+    await studio(
+      `<div data-tag-results data-tag-heading="{tag}"><section data-name="Ice &amp; snow" class="tag-set" id="tag-ice" data-tag="ice"></section><section data-tag="sea" hidden data-name="Sea"></section></div>`,
+    );
+    await build();
+    expect(index.addCustomRecord.mock.calls.map(([r]) => r)).toMatchObject([
+      { url: "/studio/?tag=ice", meta: { title: "Ice & snow" } },
+      { url: "/studio/?tag=sea", meta: { title: "Sea" } },
     ]);
   });
 

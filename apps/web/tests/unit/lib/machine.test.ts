@@ -10,7 +10,6 @@ import {
   TEXT_FILES,
   llms,
   redirects,
-  REDIRECTS,
   robots,
   rss,
   securityTxt,
@@ -93,7 +92,8 @@ describe("machine files", { tags: ["sanity"] }, () => {
     ]);
     expect(redirects().endsWith("\n")).toBe(true);
     const built = new Set(routes.map((r) => `/${r.path}`));
-    for (const [from, to] of REDIRECTS) {
+    for (const line of redirects().trim().split("\n")) {
+      const [from = "", to = ""] = line.split(" ");
       expect(built.has(from)).toBe(false);
       expect(built.has(to)).toBe(true);
     }

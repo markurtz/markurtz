@@ -7,7 +7,6 @@
 import { describe, expect, test } from "vitest";
 import { cspKindOf } from "../../../src/lib/layout";
 import {
-  EMBED_PATHS,
   PRIVATE_PATHS,
   QUIET_PATHS,
   isPrivate,
@@ -44,7 +43,7 @@ describe("the pages that are not public", { tags: ["sanity"] }, () => {
       expect(hasSearch(folder)).toBe(true);
       expect(cspKindOf(folder)).toBe("quiet");
     }
-    for (const folder of EMBED_PATHS) expect(cspKindOf(folder)).toBe("public");
+    expect(cspKindOf("embed/")).toBe("public");
     const hidden = routes.filter((r) => unlisted(r.path));
     expect(hidden.length).toBeGreaterThan(0);
     expect(hidden.filter((r) => listed.has(r.path))).toEqual([]);

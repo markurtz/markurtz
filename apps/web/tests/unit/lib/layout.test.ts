@@ -23,22 +23,13 @@ const layoutWith = async (vars: Record<string, string | undefined>): Promise<Lay
   return import("../../../src/lib/layout");
 };
 
-describe("scriptHash", { tags: ["sanity"] }, () => {
-  test("the CSP source is the script's base64 SHA-256", async () => {
-    const l = await layoutWith({});
-    const want = `'sha256-${createHash("sha256").update(l.THEME_SCRIPT).digest("base64")}'`;
-    expect(l.scriptHash(l.THEME_SCRIPT)).toBe(want);
-  });
-});
-
 describe("csp", { tags: ["sanity"] }, () => {
   test("no inline code but the theme script, and the media host's origin for photos and films", async () => {
     const l = await layoutWith({ PUBLIC_MEDIA_BASE: "https://m.example.test/media/" });
     const policy = l.csp();
+    const hash = createHash("sha256").update(l.THEME_SCRIPT).digest("base64");
     expect(policy).not.toContain("unsafe-inline");
-    expect(policy).toContain(
-      `script-src 'self' 'wasm-unsafe-eval' ${l.scriptHash(l.THEME_SCRIPT)};`,
-    );
+    expect(policy).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}';`);
     expect(policy).toContain("img-src 'self' data: https://i.ytimg.com https://m.example.test;");
     expect(policy).toContain("media-src 'self' https://m.example.test;");
     expect(policy).toContain("connect-src 'self';");

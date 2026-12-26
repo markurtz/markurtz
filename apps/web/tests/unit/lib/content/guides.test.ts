@@ -12,7 +12,7 @@ import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
 import { readCollections } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/problems";
-import { hasGuide, readGuide, readGuides, stepCount } from "../../../../src/lib/content/guides";
+import { hasGuide, readGuide, readGuides } from "../../../../src/lib/content/guides";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 
@@ -65,13 +65,12 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
     expect(g.sections[1]?.steps[1]?.uses).toEqual([2, 3]);
     expect(g.notes).toEqual(["Check the frame is square before the glue sets."]);
     expect(g.photos).toEqual({ 1: 2 });
-    expect(stepCount(g)).toBe(4);
     expect(hasGuide(g)).toBe(true);
   });
 
   test("a guide of steps with no materials reads, but has nothing to show", () => {
     const g = readGuide(FOLDER, "Sand it with the #Ryobi sanders{}.\n", undefined, gear, record);
-    expect(stepCount(g)).toBe(1);
+    expect(g.sections.flatMap((s) => s.steps)).toHaveLength(1);
     expect(hasGuide(g)).toBe(false);
     expect(hasGuide(undefined)).toBe(false);
   });
