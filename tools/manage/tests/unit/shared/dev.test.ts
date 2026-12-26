@@ -21,8 +21,8 @@ let putBack = (): void => undefined;
 beforeEach(() => {
   dev = false;
   putBack = followDev(() => dev);
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
 });
 
 afterEach(() => {
@@ -55,7 +55,7 @@ describe("Dev's guard", { tags: ["smoke"] }, () => {
   });
 
   test("the public host takes no upload or removal with Dev on, and is read as before", async () => {
-    const dir = tempFolder("media-dev-");
+    const dir = tempFolder("manage-dev-");
     const host = hostFromEnv({}, dir);
     await host.put("home/01/a.webp", new Uint8Array([1]), "image/webp");
     dev = true;

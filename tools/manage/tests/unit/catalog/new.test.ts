@@ -66,7 +66,7 @@ const antarctica = (extra: Record<string, unknown> = {}) =>
         duration: "0:12",
       },
     ],
-    runs: [{ at: "2026-12-01T10:00:00Z", command: "media app: sync", counts: { new: 4 } }],
+    runs: [{ at: "2026-12-01T10:00:00Z", command: "Site manager: sync", counts: { new: 4 } }],
     ...extra,
   });
 
@@ -83,7 +83,7 @@ const refusal = (call: () => unknown): string => {
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {
@@ -178,7 +178,7 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     expect(desk).toMatch(/^facts:\n(?: .*\n)*  type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
       draft: true,
-      runs: [{ command: "media app: new", notes: ["made as a draft"] }],
+      runs: [{ command: "Site manager: new", notes: ["made as a draft"] }],
     });
     expect((await newItem({ kind: "recipe", name: "chili" })).made).toBe(true);
     expect(record("lab/recipes/chili")).toMatchObject({ kind: "recipe" });
@@ -328,7 +328,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       tags: { what: ["penguin", "seal"], scene: ["Wildlife"], who: ["Ana"] },
     });
     expect(rec.files[2]).toMatchObject({ alt: "A penguin on a rock" });
-    expect(rec.runs[0]).toMatchObject({ command: "media app: set" });
+    expect(rec.runs[0]).toMatchObject({ command: "Site manager: set" });
     const album = content(site, "studio/albums/antarctica/page.yaml");
     expect(album).toContain("title: Ice");
     expect(album).toContain("summary: Penguins.");
@@ -637,7 +637,7 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     retireTags(["who|Mark Kurtz"]);
     expect(record(ANT).files[2]).not.toHaveProperty("tags");
     expect(record(ANT).runs[0]).toMatchObject({
-      command: "media app: tags retire",
+      command: "Site manager: tags retire",
       notes: ["tags: retire who|Mark Kurtz"],
     });
   });

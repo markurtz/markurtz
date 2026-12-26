@@ -23,8 +23,8 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_LOCAL", join(site, "local", "settings.yaml"));
 });
 
 afterEach(() => {

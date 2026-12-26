@@ -36,7 +36,7 @@ beforeEach(() => {
   content = join(site, "src/content");
   mkdirSync(content, { recursive: true });
   cpSync(join(SITE, "src/content/site.yaml"), join(content, "site.yaml"));
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {

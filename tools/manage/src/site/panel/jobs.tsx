@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { JobView } from "../../app/jobs.ts";
-import { MEDIA_API, readJson } from "./api.ts";
+import { MANAGE_API, readJson } from "./api.ts";
 import { hearNews } from "./news.ts";
 import { addFoot } from "./registry.ts";
 import { JOB_WORDS as W } from "./words.ts";
@@ -65,7 +65,7 @@ const useJobs = (): {
       const told = new Set<number>();
       since = told;
       try {
-        const all = await readJson<JobView[]>("/jobs", { signal: mine.signal }, MEDIA_API);
+        const all = await readJson<JobView[]>("/jobs", { signal: mine.signal }, MANAGE_API);
         if (mine.signal.aborted) return;
         since = undefined;
         setNow(Date.now());
@@ -115,7 +115,7 @@ const useJobs = (): {
     if (stopping.current.has(id)) return;
     stopping.current.add(id);
     setRefused(undefined);
-    readJson<unknown>(`/jobs/${id}/stop`, { method: "POST" }, MEDIA_API)
+    readJson<unknown>(`/jobs/${id}/stop`, { method: "POST" }, MANAGE_API)
       .catch((e: unknown) => {
         if (here.current) setRefused({ id, text: (e as Error).message });
       })

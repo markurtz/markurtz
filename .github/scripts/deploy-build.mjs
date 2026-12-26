@@ -171,7 +171,7 @@ const changedPages = (dist, files, exists) => {
 /**
  * Builds the production site into the checkout's own build folder: the newest release's code,
  * with content from main (content.mjs's folders). Only the repo's tools and the site are set up
- * and built: the media app's and infra's tools are never needed to deploy.
+ * and built: the Site manager's and infra's tools are never needed to deploy.
  *
  * The content is the run's own commit's, or what is live when that is newer, so a deploy never
  * takes content back; with `contentOnly` (a content merge's deploy) a run whose content is

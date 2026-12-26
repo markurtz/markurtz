@@ -3,7 +3,7 @@
 
 // What the tool keeps on this machine beside its settings (sync journals, run logs, ticked
 // lists) goes to a folder of each test's own, never to tools/manage/.local: a test that names its
-// own settings file (MEDIA_LOCAL) keeps them beside it instead.
+// own settings file (MANAGE_LOCAL) keeps them beside it instead.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +17,8 @@ const scratch = (): { dir: string; file: string } => {
 
 /** Puts the settings file's name back as it was. */
 const restore = (was: string | undefined): void => {
-  if (was === undefined) delete process.env["MEDIA_LOCAL"];
-  else process.env["MEDIA_LOCAL"] = was;
+  if (was === undefined) delete process.env["MANAGE_LOCAL"];
+  else process.env["MANAGE_LOCAL"] = was;
 };
 
 // The file's own: what its set-up code (a beforeAll) reads and writes, never the real folder.
@@ -27,10 +27,10 @@ let shared: { dir: string; file: string; was: string | undefined } | undefined;
 let own: { dir: string; was: string | undefined } | undefined;
 
 beforeAll(() => {
-  const was = process.env["MEDIA_LOCAL"];
+  const was = process.env["MANAGE_LOCAL"];
   if (was !== undefined) return;
   shared = { ...scratch(), was };
-  process.env["MEDIA_LOCAL"] = shared.file;
+  process.env["MANAGE_LOCAL"] = shared.file;
 });
 
 afterAll(() => {
@@ -41,11 +41,11 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  const was = process.env["MEDIA_LOCAL"];
+  const was = process.env["MANAGE_LOCAL"];
   if (was !== undefined && was !== shared?.file) return;
   const made = scratch();
   own = { dir: made.dir, was };
-  process.env["MEDIA_LOCAL"] = made.file;
+  process.env["MANAGE_LOCAL"] = made.file;
 });
 
 // Whatever the test left there, the name goes back to what the test found.

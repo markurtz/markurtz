@@ -25,7 +25,7 @@ const caches = new Caches();
 const tool = new CachedExifTool(caches);
 
 beforeEach(async () => {
-  vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+  vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
 });
 
 afterEach(() => {
@@ -74,7 +74,7 @@ describe("thumbnails", { tags: ["smoke"], timeout: 30_000 }, () => {
     writeFileSync(join(d, CACHE_DIR), "");
     const a = await photo(d, "a.jpg", {}, { width: 960, height: 640 });
     const one = await thumbOf(tool, a, "thumb");
-    expect(one.startsWith(join(tmpdir(), "media-thumbs"))).toBe(true);
+    expect(one.startsWith(join(tmpdir(), "manage-thumbs"))).toBe(true);
     expect(await size(one)).toEqual([SIZES.thumb, 320]);
     expect(await thumbOf(tool, a, "thumb")).toBe(one);
   });

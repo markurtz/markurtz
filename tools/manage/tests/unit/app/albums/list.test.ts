@@ -22,7 +22,7 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {

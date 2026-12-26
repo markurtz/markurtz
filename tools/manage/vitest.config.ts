@@ -15,7 +15,7 @@ import { mergeConfig } from "vitest/config";
 export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
   plugins: [react()],
   test: {
-    env: { MEDIA_DRIVER: "" },
+    env: { MANAGE_DRIVER: "" },
     testTimeout: 20_000,
     hookTimeout: 30_000,
     setupFiles: [

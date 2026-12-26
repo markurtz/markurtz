@@ -149,9 +149,9 @@ const runLog = (path: string): Record<string, unknown>[] =>
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_LOCAL", join(site, "local", "settings.yaml"));
+  vi.stubEnv("MANAGE_DRIVER", "");
 });
 
 afterEach(() => {
@@ -210,14 +210,14 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(r.files[1]).not.toHaveProperty("tags");
     expect(r.runs[0]).toEqual({
       at: expect.any(String),
-      command: "media app: sync",
+      command: "Site manager: sync",
       counts: { new: 3 },
       notes: expect.any(Array),
     });
     expect(r.runs[1]).toMatchObject({ notes: ["made"] });
     // Each file's outcome is in the run log on this machine, not in the record.
     expect(runLog(ANT).at(-1)).toMatchObject({
-      command: "media app: sync",
+      command: "Site manager: sync",
       files: { "01": "new", "02": "new", "03": "new" },
     });
     expect(hosted(ANT)).toHaveLength(3);
@@ -950,7 +950,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
   const TALK = "professional/speaking/a-talk";
 
   beforeEach(async () => {
-    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
   });
 
   test("each goes up its own way, and the record keeps what the site shows", async () => {
@@ -1070,7 +1070,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     const to = "professional/research/a-paper";
     putRecord(site, to, { kind: "paper" });
     tickAll(to, d);
-    vi.stubEnv("MEDIA_PDFTOPPM", join(scratch(), "no-such-pdftoppm"));
+    vi.stubEnv("MANAGE_PDFTOPPM", join(scratch(), "no-such-pdftoppm"));
     const plan = await planSync([d], { to });
     expect(only(plan).kept.join("\n")).toMatch(
       /broken\.pdf: (exiftool found no pages in it|exiftool could not read it)/,

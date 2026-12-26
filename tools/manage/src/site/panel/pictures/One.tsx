@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { MEDIA_API } from "../api.ts";
+import { MANAGE_API } from "../api.ts";
 import { UsedIn } from "../life/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
 import { PictureState as States } from "../kit/parts.tsx";
@@ -225,7 +225,7 @@ export const One = ({
               controls
               preload="metadata"
               aria-label={W.filmOf(name)}
-              src={`${MEDIA_API}/film?${new URLSearchParams({ file: film })}`}
+              src={`${MANAGE_API}/film?${new URLSearchParams({ file: film })}`}
               poster={thumbOf(p)}
             />
           ) : thumbOf(p) ? (

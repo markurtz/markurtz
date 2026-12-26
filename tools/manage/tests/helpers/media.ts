@@ -15,7 +15,7 @@ import { tempFolder } from "./temp.ts";
 export const FIXTURES = join(import.meta.dirname, "../fixtures");
 
 /** A new empty folder. */
-export const scratch = (): string => tempFolder("media-meta-");
+export const scratch = (): string => tempFolder("manage-meta-");
 
 /** Runs exiftool and returns what it printed. */
 export const exif = (args: string[]): string =>
@@ -301,7 +301,7 @@ export const video = (
 };
 
 /**
- * A stand-in for poppler's pdftoppm, for MEDIA_PDFTOPPM: it "draws" any PDF's first page as the
+ * A stand-in for poppler's pdftoppm, for MANAGE_PDFTOPPM: it "draws" any PDF's first page as the
  * same 300 by 400 picture, so PDF covers can be tested where poppler isn't installed.
  *
  * @returns The stand-in's path.

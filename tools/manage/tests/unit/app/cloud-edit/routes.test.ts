@@ -48,11 +48,11 @@ let forgot = 0;
 
 beforeEach(async () => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   staged = scratch();
-  vi.stubEnv("MEDIA_STAGED", staged);
+  vi.stubEnv("MANAGE_STAGED", staged);
   vi.stubEnv("CI", "");
   const d = scratch();
   const trip = join(d, "trip");

@@ -37,9 +37,9 @@ let app: ReturnType<typeof appOf>;
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   lib = join(d, "pics");
@@ -276,7 +276,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const [a] = await pictures();
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: ["/etc/hosts"] }] })).json.error,
-    ).toContain("is in no folder the media app reads");
+    ).toContain("is in no folder the Site manager reads");
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: [a], set: { rating: "9" } }] })).json
         .error,

@@ -55,9 +55,9 @@ const good = (when: string, extra: Tags = {}): Tags => ({
 });
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   lib = join(d, "pics");

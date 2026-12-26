@@ -40,9 +40,9 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
 });
 

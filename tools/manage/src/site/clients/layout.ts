@@ -7,7 +7,7 @@
  * the way a page of the site is.
  *
  * A gallery.yaml from before galleries took that form lays its page out the long way, and layout
- * edits made in the old media window may still wait for it in `pages.json` beside the local
+ * edits made in the old page editor may still wait for it in `pages.json` beside the local
  * settings. Reading either changes nothing: the panel shows the page as converting would leave it,
  * and only Convert writes. Convert first keeps both files as they were, beside them, then writes
  * the short form, reads it back and keeps it only if it lays out the very same page; otherwise it
@@ -81,7 +81,7 @@ export const fileStamp = (file: string): string =>
 export interface Converting {
   /** It lays its page out the long way. */
   readonly long: boolean;
-  /** The titles of the layout edits that wait for it from the old media window. */
+  /** The titles of the layout edits that wait for it from the old page editor. */
   readonly waiting: readonly string[];
   /** Waiting edits that no longer fit the page (their section gone), each with why. */
   readonly skipped: readonly string[];
@@ -473,7 +473,7 @@ export const writeLayout = (
 };
 
 /**
- * Discards the layout edits waiting for a gallery from the old media window, keeping a copy of
+ * Discards the layout edits waiting for a gallery from the old page editor, keeping a copy of
  * the file they wait in beside it first.
  *
  * @throws InputError when none wait.

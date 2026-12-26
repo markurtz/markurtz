@@ -37,7 +37,7 @@ import { addOutput, addSummary } from "./summary.mjs";
  * - `changed` says whether a content merge has anything for production: the output `deploy`.
  *   Both it and `root` fail when production's deploy history can't be read.
  * - `note <commit>` notes on this run's production deployment that the commit's content went
- *   live (noteLive), which the next deploys and the media app's clean-up read.
+ *   live (noteLive), which the next deploys and the Site manager's clean-up read.
  * - `try` builds the newest release with this checkout's content, for a pull request: the
  *   outputs `live` (true or false) and `why`. It never fails for the content.
  * - `check <origin> [--site] [--client]` checks what was deployed there, and with PAGES (the

@@ -55,7 +55,7 @@ describe("watching", { tags: ["smoke"] }, () => {
     const stop = watchFolders([root], changed, lost);
     try {
       const { hear } = watcherOf(root);
-      hear("change", ".media-cache");
+      hear("change", ".manage-cache");
       hear("change", join("trip", ".hidden", "x.jpg"));
       hear("rename", null);
       hear("change", join("trip", "a.jpg"));

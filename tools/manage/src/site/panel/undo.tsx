@@ -11,7 +11,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../app/cloud-edit/routes.ts";
-import { MEDIA_API, readJson } from "./api.ts";
+import { MANAGE_API, readJson } from "./api.ts";
 import { type CloudPreviewed, type Previewed, shownValue } from "./pictures/model.ts";
 import { factWords, UNDO_WORDS as W } from "./words.ts";
 
@@ -20,7 +20,7 @@ const ask = <T,>(path: string, body?: unknown): Promise<T> =>
   readJson<T>(
     path,
     body === undefined ? undefined : { method: "POST", body: JSON.stringify(body) },
-    MEDIA_API,
+    MANAGE_API,
   );
 
 /** An album's edits as History lists them: writes into files and to the site, newest first. */

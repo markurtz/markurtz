@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The app's cache, kept in each folder it reads (`.media-cache/`, which every job skips as a hidden
+ * The app's cache, kept in each folder it reads (`.manage-cache/`, which every job skips as a hidden
  * folder): what exiftool and ffprobe said of each file, by the file's size and time, in a SQLite
  * database, and the thumbnails beside it. A file that changes is read again; deleting the folder
  * loses nothing but time.
@@ -20,7 +20,7 @@ import { kindOf } from "../meta/files.ts";
 import { ExifTools } from "../shared/exiftool.ts";
 
 /** The cache's folder, in each folder the app reads. */
-export const CACHE_DIR = ".media-cache";
+export const CACHE_DIR = ".manage-cache";
 
 /** What makes a file's answers current: its size and when it last changed. */
 export interface Stamp {

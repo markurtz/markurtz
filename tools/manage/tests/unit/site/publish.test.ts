@@ -93,7 +93,7 @@ beforeEach(() => {
   staged = tempFolder("manage-staged-");
   hostDir = tempFolder("manage-host-");
   failed = [];
-  vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
+  vi.stubEnv("MANAGE_SITE", join(repo.root, "apps/web"));
   ghAnswers();
 });
 

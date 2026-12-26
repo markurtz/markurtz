@@ -701,7 +701,7 @@ export const sendPhoto = (
   u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print" | "facts" | "info">,
   how: SendHow = {},
 ): Promise<Sent> =>
-  withScratch("media-gallery", (dir) => sendPhotoIn(tool, storage, gallery, photo, u, dir, how));
+  withScratch("manage-gallery", (dir) => sendPhotoIn(tool, storage, gallery, photo, u, dir, how));
 
 /** How a photo is sent. */
 export interface SendHow {
@@ -1396,7 +1396,7 @@ export const sendGallery = (
     ZIPS.some((kind) => plan.zipFits[kind]) &&
     !plan.gallerySteps.some((s) => s.outcome === "missing");
   return zips
-    ? withScratch("media-gallery-kept", (keep) => sendGalleryIn(tool, plan, job, keep, zipLimit))
+    ? withScratch("manage-gallery-kept", (keep) => sendGalleryIn(tool, plan, job, keep, zipLimit))
     : sendGalleryIn(tool, plan, job, undefined, zipLimit);
 };
 
@@ -1469,7 +1469,7 @@ const sendGalleryIn = async (
     checkStop(job);
     cleaned.set(
       p.id,
-      await withScratch("media-gallery", (dir) => cleanHosted(tool, storage, id, p, dir)),
+      await withScratch("manage-gallery", (dir) => cleanHosted(tool, storage, id, p, dir)),
     );
   });
   /** What a cleaned photo's entry says now: only the downloads and print file the host still has. */
@@ -1561,7 +1561,7 @@ const sendGalleryIn = async (
       if (
         !plan.zipFits[kind] ||
         // oxlint-disable-next-line no-await-in-loop -- one zip at a time, for the scratch disk
-        !(await withScratch("media-gallery-zip", async (dir) =>
+        !(await withScratch("manage-gallery-zip", async (dir) =>
           sendZip(
             storage,
             id,

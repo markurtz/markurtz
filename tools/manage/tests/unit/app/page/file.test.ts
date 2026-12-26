@@ -60,7 +60,7 @@ facts:
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   file = join(site, "src/content", ANT, "page.yaml");
   writeFileSync(file, HAND);
   return () => vi.unstubAllEnvs();

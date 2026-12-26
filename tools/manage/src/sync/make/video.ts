@@ -8,7 +8,7 @@
  * in XMP, as a picture's copies have it (see {@link filmArgs}). So a film's GPS, camera serial
  * and edit history never leave the Mac.
  *
- * ffmpeg and ffprobe come with the media tools (MEDIA_FFMPEG and MEDIA_FFPROBE name others).
+ * ffmpeg and ffprobe come with this folder's tools (MANAGE_FFMPEG and MANAGE_FFPROBE name others).
  *
  * @module
  */
@@ -81,7 +81,7 @@ export const probeOf = (json: string): Probe => {
 
 /** Asks ffprobe about a film. */
 export const probe = async (file: string): Promise<Probe> => {
-  const { stdout } = await run(process.env["MEDIA_FFPROBE"] ?? "ffprobe", [
+  const { stdout } = await run(process.env["MANAGE_FFPROBE"] ?? "ffprobe", [
     "-v",
     "error",
     "-select_streams",
@@ -248,7 +248,7 @@ export const makeFilm = async (
   dir: string,
   signal?: AbortSignal,
 ): Promise<FilmCopies> => {
-  const ffmpeg = process.env["MEDIA_FFMPEG"] ?? "ffmpeg";
+  const ffmpeg = process.env["MANAGE_FFMPEG"] ?? "ffmpeg";
   const copies = [];
   for (const copy of copiesFor(p)) {
     const out = join(dir, `${copy}p.mp4`);

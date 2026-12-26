@@ -4,12 +4,12 @@
 # Starts the Site manager: `manage [--dev] [--port <n>] [--no-open]` (tools/manage/README.md). mise puts
 # this folder on PATH. It runs the app with tools/manage's own programs (node, exiftool, ffmpeg).
 #
-# mise exec loads .env over the caller's environment, so a MEDIA_DRIVER the caller set (even to
-# nothing) is passed on past it: `MEDIA_DRIVER= manage` tries the app against local folders even
-# when .env says r2. Every other setting is .env's: one the caller set for this run alone (MEDIA_LOCAL,
-# MEDIA_CLIENT_DIR, MEDIA_SITE) is replaced by .env's value where .env has one.
+# mise exec loads .env over the caller's environment, so a MANAGE_DRIVER the caller set (even to
+# nothing) is passed on past it: `MANAGE_DRIVER= manage` tries the app against local folders even
+# when .env says r2. Every other setting is .env's: one the caller set for this run alone (MANAGE_LOCAL,
+# MANAGE_CLIENT_DIR, MANAGE_SITE) is replaced by .env's value where .env has one.
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 keep=()
-if [ -n "${MEDIA_DRIVER+set}" ]; then keep+=("MEDIA_DRIVER=$MEDIA_DRIVER"); fi
+if [ -n "${MANAGE_DRIVER+set}" ]; then keep+=("MANAGE_DRIVER=$MANAGE_DRIVER"); fi
 exec mise exec --cd "$here" -- env ${keep[@]+"${keep[@]}"} node "$here/src/app/main.ts" "$@"

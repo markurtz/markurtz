@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What every job of the media app shares: whether it only looks, who ran it, how it reports
+ * What every job of the Site manager shares: whether it only looks, who ran it, how it reports
  * progress and how it is stopped. A job that changes something is first run with `dryRun`, which
  * returns what it would do and changes nothing; the same job run again without it makes the change.
  *
@@ -17,7 +17,7 @@ export interface Job {
   readonly dryRun?: boolean;
   /** Use the dev bucket and client Worker instead of production's. */
   readonly dev?: boolean;
-  /** What ran it, for a record's history, such as `media app: sync`. */
+  /** What ran it, for a record's history, such as `Site manager: sync`. */
   readonly by?: string;
   /** Called after each step of a long job, naming what it worked on. */
   readonly progress?: (done: number, total: number, label: string) => void;
@@ -43,7 +43,7 @@ export interface Job {
 }
 
 /** What a job is recorded as when it doesn't say. */
-export const BY = "media app";
+export const BY = "Site manager";
 
 /** A job's name for a record's history. */
 export const byOf = (job: Job, what: string): string => job.by ?? `${BY}: ${what}`;

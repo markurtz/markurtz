@@ -348,7 +348,7 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
     });
     await draw();
     const part = within(region()).getByRole("region", { name: "Convert this page" });
-    expect(part.textContent).toContain("2 edits to this page, made in the old media window, wait");
+    expect(part.textContent).toContain("2 edits to this page, made in the old page editor, wait");
     expect(within(part).getByRole("list", { name: "Edits waiting" }).textContent).toContain(
       "Gone section",
     );
@@ -386,7 +386,7 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
     keepDraft(local, LEE, { base: "old", edits: [{ op: "intro", title: "Intro", text: "Hi." }] });
     await draw();
     expect(region().textContent).toContain(
-      "1 edit to this page, made in the old media window, waits",
+      "1 edit to this page, made in the old page editor, waits",
     );
     fireEvent.click(within(region()).getByRole("button", { name: "Discard the waiting edits" }));
     expect(region().textContent).toContain("Discard this edit?");

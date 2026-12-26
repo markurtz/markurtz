@@ -407,7 +407,7 @@ export const cleanFilm = async (
   out: string,
   signal?: AbortSignal,
 ): Promise<void> => {
-  await run(process.env["MEDIA_FFMPEG"] ?? "ffmpeg", remuxArgs(u.file, out), {
+  await run(process.env["MANAGE_FFMPEG"] ?? "ffmpeg", remuxArgs(u.file, out), {
     maxBuffer: 1 << 24,
     signal,
   });

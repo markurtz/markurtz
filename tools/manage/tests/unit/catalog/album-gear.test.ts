@@ -9,7 +9,7 @@ import { content, siteCopy } from "../../helpers/site.ts";
 const ANT = "studio/albums/antarctica";
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
 });
 
 afterEach(() => {
@@ -18,7 +18,7 @@ afterEach(() => {
 
 /** Antarctica's page.yaml as it is now. */
 const page = (): string =>
-  content(process.env["MEDIA_SITE"] as string, "studio/albums/antarctica/page.yaml");
+  content(process.env["MANAGE_SITE"] as string, "studio/albums/antarctica/page.yaml");
 
 /** Antarctica's page.yaml, by the facts a camera it doesn't name gives. */
 const albumFile = (): string =>

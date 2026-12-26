@@ -22,7 +22,7 @@ import { Icon } from "../kit/icons.tsx";
 import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { type Pin, pinData } from "../map/pins.ts";
 import { mapStyle, STREETS, streetLayers, useMapColors } from "../map/style.ts";
-import { MEDIA_API, readJson } from "../api.ts";
+import { MANAGE_API, readJson } from "../api.ts";
 import { PICK_WORDS as W } from "./words.ts";
 
 setWorkerUrl(workerUrl);
@@ -153,7 +153,7 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
     });
     const sized = new ResizeObserver(() => m.resize());
     sized.observe(box.current as HTMLElement);
-    void readJson<unknown>("/places/countries", undefined, MEDIA_API)
+    void readJson<unknown>("/places/countries", undefined, MANAGE_API)
       .then((read) => {
         // Whichever is first, the style or the outlines: set now, or once the style has loaded.
         outlines = read;

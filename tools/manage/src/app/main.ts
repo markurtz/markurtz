@@ -76,12 +76,12 @@ const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
   // The end-to-end test points the app at local settings of its own.
-  const localFile = process.env["MEDIA_LOCAL"] ?? LOCAL_FILE;
+  const localFile = process.env["MANAGE_LOCAL"] ?? LOCAL_FILE;
   if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
   const key = randomBytes(24).toString("base64url");
   const caches = new Caches();
   const header = headerReaders();
-  const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
+  const tool = new CachedExifTool(caches, process.env["MANAGE_EXIFTOOL"] ?? "exiftool", readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };

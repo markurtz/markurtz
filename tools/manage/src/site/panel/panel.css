@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /*
- * The panel in the brand's own terms, as the media window sets them: the site's tokens (scoped to
+ * The panel in the brand's own terms: the site's tokens (scoped to
  * .manage), Inter for what it says and Geist Mono for labels, teal for what is picked or working,
  * hairline lines and the shared spacing scale. It is docked at the window's right edge, top to
  * bottom, and the site narrows beside it (kit/dock.ts), working as it does for visitors.

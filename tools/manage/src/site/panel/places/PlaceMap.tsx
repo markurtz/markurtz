@@ -24,7 +24,7 @@ import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { Icon } from "../kit/icons.tsx";
 import { lineData, mainOf, type Pin, pinData } from "../map/pins.ts";
 import { mapStyle, STREETS, streetLayers, useMapColors } from "../map/style.ts";
-import { MEDIA_API, readJson } from "../api.ts";
+import { MANAGE_API, readJson } from "../api.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 
 // The map draws in a worker, from the file as the dev server serves it.
@@ -121,7 +121,7 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
     // The map takes the panel's width as it changes, Wide or not.
     const sized = new ResizeObserver(() => m.resize());
     sized.observe(box.current as HTMLElement);
-    void readJson<unknown>("/places/countries", undefined, MEDIA_API)
+    void readJson<unknown>("/places/countries", undefined, MANAGE_API)
       .then((read) => {
         if (!gone) setCountries(read);
         return read;

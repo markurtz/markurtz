@@ -3,7 +3,7 @@
 
 /**
  * Cameras and lenses by name, as Toolkit lists them and as photos record them. A camera writes its
- * own short name into each photo ("Canon EOS R5m2" for the EOS R5 Mark II), so the media tools
+ * own short name into each photo ("Canon EOS R5m2" for the EOS R5 Mark II), so the Site manager
  * and the site turn both sides into one key before they compare them.
  *
  * @module

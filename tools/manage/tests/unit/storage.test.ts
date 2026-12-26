@@ -98,7 +98,7 @@ const drivers: [string, () => Storage][] = [
 
 describe("the local driver's lists", { tags: ["regression"] }, () => {
   test("a list starts at its prefix's folder, and a file deleted since has no age", async () => {
-    const dir = tempFolder("media-list-");
+    const dir = tempFolder("manage-list-");
     const s = localStorage(dir);
     await s.put("a/b/1.txt", bytes("1"), "text/plain");
     await s.put("a/b2/2.txt", bytes("2"), "text/plain");
@@ -163,7 +163,7 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     expect(await storage.bytes("g/none.json")).toBeUndefined();
     // Saved to disk, as a film too big to hold is.
     // Into a folder that isn't there yet: it is made.
-    const path = join(tempFolder("media-save-"), "new", "gallery.json");
+    const path = join(tempFolder("manage-save-"), "new", "gallery.json");
     expect(await storage.save("g/gallery.json", path)).toBe(true);
     expect(readFileSync(path, "utf8")).toBe('{"a":1}');
     expect(await storage.save("g/none.json", path)).toBe(false);
@@ -368,9 +368,9 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
 
   test("the environment picks the driver, and R2 needs its keys", () => {
     expect(storageFromEnv({}).name).toMatch(/^local/);
-    expect(() => storageFromEnv({ MEDIA_DRIVER: "r2" })).toThrow(/R2_ACCOUNT_ID/);
+    expect(() => storageFromEnv({ MANAGE_DRIVER: "r2" })).toThrow(/R2_ACCOUNT_ID/);
     const keys = {
-      MEDIA_DRIVER: "r2",
+      MANAGE_DRIVER: "r2",
       R2_ACCOUNT_ID: "a",
       R2_BUCKET: "media",
       R2_ACCESS_KEY_ID: "k",
@@ -391,7 +391,7 @@ describe("uploads stay off CI", { tags: ["sanity"] }, () => {
   test("the R2 driver refuses to run in CI", () => {
     expect(() =>
       storageFromEnv({
-        MEDIA_DRIVER: "r2",
+        MANAGE_DRIVER: "r2",
         CI: "true",
         R2_ACCOUNT_ID: "a",
         R2_BUCKET: "b",
@@ -450,7 +450,7 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
             return new Response("film", { headers: { "content-length": length } });
           },
         });
-      const out = join(tempFolder("media-save-"), "film.mp4");
+      const out = join(tempFolder("manage-save-"), "film.mp4");
       // A film of 3 GB whose body is still arriving: within its time after the ten minutes a
       // small request gets, and cut off only once the time its size needs is up.
       const slow = r2Storage({
@@ -668,7 +668,7 @@ describe("staged copies", { tags: ["smoke"] }, () => {
 
   test("the environment stages over its host while the Site manager runs", () => {
     const here = tempFolder("staged-");
-    expect(storageFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local .*, staged in local/);
-    expect(hostFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local \([^,]*\)$/);
+    expect(storageFromEnv({ MANAGE_STAGED: here }).name).toMatch(/^local .*, staged in local/);
+    expect(hostFromEnv({ MANAGE_STAGED: here }).name).toMatch(/^local \([^,]*\)$/);
   });
 });

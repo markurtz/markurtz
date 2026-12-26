@@ -16,7 +16,7 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   putRecord(site, ANT, {
     kind: "album",
     next: 4,

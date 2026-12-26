@@ -68,7 +68,7 @@ describe("the file", { tags: ["smoke"] }, () => {
       },
       timeline: [],
     });
-    expect(readFileSync(file, "utf8")).toMatch(/^# The media app's local settings/);
+    expect(readFileSync(file, "utf8")).toMatch(/^# The Site manager's local settings/);
     expect(readLocal(file)).toEqual(local);
     expect(() => writeLocal(EMPTY, stamp, file)).toThrow("changed since they were read");
     // A folder already listed may be offline; a new one must be there.
@@ -154,7 +154,7 @@ describe("asking it", { tags: ["smoke"] }, () => {
 
   test("knows the paths it may read", () => {
     expect(known(local, "/pics/ant/a.jpg")).toBe("/pics/ant/a.jpg");
-    expect(() => known(local, "/elsewhere/a.jpg")).toThrow("in no folder the media app reads");
+    expect(() => known(local, "/elsewhere/a.jpg")).toThrow("in no folder the Site manager reads");
     expect(isIn("/a/b", "/a/")).toBe(true);
     expect(isIn("/ab", "/a")).toBe(false);
     expect(expand("~")).toBe(homedir());
@@ -169,7 +169,7 @@ describe("asking it", { tags: ["smoke"] }, () => {
     symlinkSync(join(dir, "pics"), join(dir, "linked"));
     const linked = checkLocal({ albums: { [ANT]: [{ path: join(dir, "linked") }] } });
     expect(() => known(linked, join(dir, "linked", "out", "key.pem"))).toThrow(
-      "in no folder the media app reads",
+      "in no folder the Site manager reads",
     );
     // A folder reached through a link is still its folder, and its files keep the names the
     // library gives them.
@@ -188,10 +188,10 @@ describe("asking it", { tags: ["smoke"] }, () => {
     const pics = checkLocal({ albums: { [ANT]: [{ path: join(dir, "pics") }] } });
     expect(realOf(join(dir, "pics", "dangling.jpg"))).toBe(join(realOf(dir), "secret", "new.pem"));
     expect(() => known(pics, join(dir, "pics", "dangling.jpg"))).toThrow(
-      "in no folder the media app reads",
+      "in no folder the Site manager reads",
     );
     expect(() => known(pics, join(dir, "pics", "relative", "a.jpg"))).toThrow(
-      "in no folder the media app reads",
+      "in no folder the Site manager reads",
     );
     // A loop ends, read as where it stands.
     expect(realOf(join(dir, "pics", "loop"))).toBe(join(realOf(dir), "pics", "loop"));

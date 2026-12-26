@@ -516,7 +516,7 @@ export const agedOf = async (
  * Where the Site manager stages web copies, set while it runs: copies are made into this folder by
  * their key on the host and wait there until Publish uploads them (see {@link stagedStorage}).
  */
-export const STAGED_ENV = "MEDIA_STAGED";
+export const STAGED_ENV = "MANAGE_STAGED";
 
 /**
  * The host as it stands while copies wait to be uploaded: new copies go into the staging folder,
@@ -550,7 +550,7 @@ export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
 });
 
 /**
- * The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local; with
+ * The driver the environment names: `MANAGE_DRIVER=r2` with the `R2_*` keys, else local; with
  * {@link STAGED_ENV} set, staged in that folder over it.
  */
 export const storageFromEnv = (
@@ -596,14 +596,14 @@ export const hostFromEnv = (
 
 /** The host the environment names, as it is. */
 const namedHost = (env: NodeJS.ProcessEnv, localDir: string): Storage => {
-  if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
+  if (env["MANAGE_DRIVER"] !== "r2") return localStorage(localDir);
   // The token lives in Mark's own .env: uploads never run in CI.
-  if (env["CI"]) throw new Error("MEDIA_DRIVER=r2 uploads from your own machine, never from CI");
+  if (env["CI"]) throw new Error("MANAGE_DRIVER=r2 uploads from your own machine, never from CI");
   const need = (name: string): string => {
     const value = env[name];
     if (!value)
       throw new Error(
-        `MEDIA_DRIVER=r2 needs ${name} in the environment; see "Photos and films" in DEVELOPING.md`,
+        `MANAGE_DRIVER=r2 needs ${name} in the environment; see "Photos and films" in DEVELOPING.md`,
       );
     return value;
   };

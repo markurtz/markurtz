@@ -10,8 +10,8 @@
  * takes too long stops its exiftool, and one that stopped starts again for the next command.
  * Arguments that would break that framing (a bare `--`, which makes the mark a file name, or
  * exiftool's own `-execute`, `-stay_open` and `-@`) are refused before anything is sent; anything
- * else exiftool cannot answer is caught by the time limit. Where reading many files is the work
- * (the media app), {@link ExifTools} keeps a few running and gives each command to the least
+ * else exiftool cannot answer is caught by the time limit. Where reading many files is the work,
+ * {@link ExifTools} keeps a few running and gives each command to the least
  * busy, so reading uses more than one core.
  *
  * @module

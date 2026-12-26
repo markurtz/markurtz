@@ -254,7 +254,7 @@ export const sendFile = async (
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
   }
-  return withScratch("media-sync", (dir) =>
+  return withScratch("manage-sync", (dir) =>
     sendMade(tool, storage, key, u, entry, version, dir, signal),
   );
 };

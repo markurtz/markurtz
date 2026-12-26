@@ -5,7 +5,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # @markurtz/media-contract
 
-What the media tools write and the site and the client Worker read: names, shapes and link tokens, kept in one place so the two sides can't drift. It is private to this repository.
+What the Site manager writes and the site and the client Worker read: names, shapes and link tokens, kept in one place so the two sides can't drift. It is private to this repository.
 
 ```ts
 import { keys, viewOf } from "@markurtz/media-contract/gallery";

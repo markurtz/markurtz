@@ -47,9 +47,9 @@ const gallery = async (): Promise<void> => {
 beforeEach(() => {
   bucket = scratch();
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", bucket);
   vi.stubEnv("CI", "");
 });
 
@@ -59,7 +59,7 @@ afterEach(() => {
 
 describe("where galleries live", { tags: ["smoke"] }, () => {
   test("locally by default, never in CI", () => {
-    const c = clientFromEnv(false, { MEDIA_CLIENT_DIR: bucket });
+    const c = clientFromEnv(false, { MANAGE_CLIENT_DIR: bucket });
     expect(c).toMatchObject({ secret: LOCAL_SECRET, origin: "http://localhost:4321", dev: false });
     expect(clientFromEnv(false, {}).name).toMatch(/\.clients/);
     expect(() => clientFromEnv(false, { CI: "true" })).toThrow(/never in CI/);

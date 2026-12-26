@@ -6,7 +6,7 @@
  * is (the same rows, grips, Add a section and row screens), each change written into gallery.yaml at
  * once over the version read.
  *
- * A page laid out the old way, or with edits from the old media window waiting for it, is shown
+ * A page laid out the old way, or with edits from the old page editor waiting for it, is shown
  * as Convert would leave it, with Convert and where it keeps the files as they were; nothing is
  * written until Convert is pressed. Waiting edits can be discarded instead, behind a confirm.
  *
@@ -27,7 +27,7 @@ import { allLevels } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../app/albums/types.ts";
 import type { GalleryLayout, Need } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
-import { MEDIA_API, readJson } from "./api.ts";
+import { MANAGE_API, readJson } from "./api.ts";
 import { useEscape } from "./kit/parts.tsx";
 import { type EditorProps, editorOf, type MakeEdits } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -54,7 +54,7 @@ const write = async (
   body: unknown,
   method: string,
 ): Promise<{ layout: GalleryLayout; moved: boolean }> => {
-  const res = await fetch(`${MEDIA_API}${path}`, {
+  const res = await fetch(`${MANAGE_API}${path}`, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -510,7 +510,7 @@ const Unmatched = ({
     readJson<{ pictures: Picture[] }>(
       `/albums/media?${new URLSearchParams({ id: path })}`,
       { signal: gone.signal },
-      MEDIA_API,
+      MANAGE_API,
     )
       .then((got) => {
         if (live) {
@@ -547,4 +547,8 @@ const Unmatched = ({
 
 /** Reads a gallery's page. */
 export const readLayout = (path: string): Promise<GalleryLayout> =>
-  readJson<GalleryLayout>(`/clients/layout?${new URLSearchParams({ path })}`, undefined, MEDIA_API);
+  readJson<GalleryLayout>(
+    `/clients/layout?${new URLSearchParams({ path })}`,
+    undefined,
+    MANAGE_API,
+  );

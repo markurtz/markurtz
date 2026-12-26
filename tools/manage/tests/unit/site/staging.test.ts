@@ -33,9 +33,9 @@ let staged: string;
 beforeEach(() => {
   site = siteCopy(true);
   staged = tempFolder("manage-staged-");
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_STAGED", staged);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_STAGED", staged);
 });
 
 afterEach(() => {
@@ -79,7 +79,7 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
     await syncNow([d], { to: ANT });
     const slides = scratch();
     // Its cover is drawn by a stand-in, so the test runs where poppler isn't installed (CI).
-    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
     await stageFile(TALK, pdf(slides, "slides.pdf"));
     const keys = await stagedIn(staged);
     expect(keys.some((k) => k.startsWith(`${ANT}/01/`))).toBe(true);

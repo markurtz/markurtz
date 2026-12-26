@@ -26,7 +26,7 @@ export const accountSaved = (localFile: string): void => {
 };
 
 /**
- * The GeoNames account name to ask with: the local settings' (or MEDIA_GEONAMES's), none while
+ * The GeoNames account name to ask with: the local settings' (or MANAGE_GEONAMES's), none while
  * the settings turn lookups off. Read again at most every few seconds.
  */
 export const accountOf = (
@@ -45,7 +45,7 @@ export const accountOf = (
       const own = readLocal(localFile).places;
       read = {
         at: now(),
-        account: own?.off ? undefined : (own?.account ?? process.env["MEDIA_GEONAMES"]),
+        account: own?.off ? undefined : (own?.account ?? process.env["MANAGE_GEONAMES"]),
       };
     }
     return read.account || undefined;

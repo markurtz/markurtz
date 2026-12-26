@@ -21,7 +21,7 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {
@@ -93,8 +93,8 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
   });
 
   test("a site without a toolkit file spells the names out, as sync would add them", () => {
-    const bare = tempFolder("media-bare-");
-    vi.stubEnv("MEDIA_SITE", bare);
+    const bare = tempFolder("manage-bare-");
+    vi.stubEnv("MANAGE_SITE", bare);
     expect(recordName("Canon EOS R5m2")).toBe("EOS R5 Mark II");
     // Two spellings of one camera Toolkit doesn't list: the first met is the one used.
     expect(recordName("Canon EOS R6 Mark ii")).toBe("EOS R6 Mark ii");

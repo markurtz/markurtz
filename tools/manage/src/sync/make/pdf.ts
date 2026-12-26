@@ -6,7 +6,7 @@
  * preview a picture gets. The PDF itself goes up as it is.
  *
  * On a Mac the page is drawn by Quick Look (`qlmanage`), which draws the page's own lines at the
- * size asked for. Elsewhere poppler's `pdftoppm` does it; MEDIA_PDFTOPPM names another one.
+ * size asked for. Elsewhere poppler's `pdftoppm` does it; MANAGE_PDFTOPPM names another one.
  *
  * @module
  */
@@ -45,7 +45,7 @@ export const drawCover = async (
   platform = process.platform,
   signal?: AbortSignal,
 ): Promise<string> => {
-  const pdftoppm = process.env["MEDIA_PDFTOPPM"];
+  const pdftoppm = process.env["MANAGE_PDFTOPPM"];
   if (pdftoppm || platform !== "darwin") {
     const out = join(dir, "cover");
     const args = ["-png", "-f", "1", "-l", "1", "-singlefile", "-scale-to", String(COVER_SIZE)];

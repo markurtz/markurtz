@@ -59,9 +59,9 @@ const good = (when: string, extra: Tags = {}): Tags => ({
 });
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   lib = join(d, "pics");
@@ -605,7 +605,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const party = await folder("Lee party");
     settle({ [LEE]: [{ path: party }] });
     tickAll(LEE, party);
-    const zip = join(process.env["MEDIA_CLIENT_DIR"] as string, "galleries/lee-party/all.zip");
+    const zip = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party/all.zip");
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     expect(first.sync.parts[0]).toMatchObject({ zip: true, noZip: false });
     await call(app, `/cloud/${first.id}/run`, {});
@@ -645,13 +645,13 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     settle({ [LEE]: [{ path: party }] });
     tickAll(LEE, party);
     const json = join(
-      process.env["MEDIA_CLIENT_DIR"] as string,
+      process.env["MANAGE_CLIENT_DIR"] as string,
       "galleries/lee-party/gallery.json",
     );
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     await call(app, `/cloud/${first.id}/run`, {});
 
-    // Edits from the old media window stop a Send until the page is converted, so none is lost.
+    // Edits from the old page editor stop a Send until the page is converted, so none is lost.
     keepDraft(local, LEE, {
       base: "old",
       edits: [{ op: "intro", title: "Intro", text: "Not sent." }],
@@ -816,7 +816,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       title: "Lee party",
       folders: [{ path: party }],
     });
-    const there = join(process.env["MEDIA_CLIENT_DIR"] as string, "galleries/lee-party");
+    const there = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party");
     mkdirSync(there, { recursive: true });
     writeFileSync(join(there, "gallery.json"), "{}");
     await expect(call(app, `/cloud/${made.id}/run`, {})).rejects.toThrow(

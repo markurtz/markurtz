@@ -144,10 +144,10 @@ export const whyUnread = (error: unknown): string =>
 
 /**
  * The folder this machine keeps the Site manager's state in, never committed: the local
- * settings' folder (`MEDIA_LOCAL`'s, for the tests), else `tools/manage/.local`.
+ * settings' folder (`MANAGE_LOCAL`'s, for the tests), else `tools/manage/.local`.
  */
 export const localDir = (): string => {
-  const own = process.env["MEDIA_LOCAL"];
+  const own = process.env["MANAGE_LOCAL"];
   return own ? dirname(own) : resolve(import.meta.dirname, "../../.local");
 };
 
@@ -492,7 +492,7 @@ export const RUNS_KEPT = 10;
  * older record kept on its runs, is left out of them.
  *
  * @param r The record.
- * @param command What ran it, such as `media app: sync`.
+ * @param command What ran it, such as `Site manager: sync`.
  * @param notes What changed, one line each.
  * @param at When, for the tests; now otherwise.
  */

@@ -46,7 +46,7 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {
@@ -402,18 +402,18 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     moveRecord("studio/albums/x", "studio/albums/x", r1);
     expect(allRecords().map((e) => e.path)).toEqual(["studio/albums/x"]);
     rmSync(join(site, "src/content/studio/albums/x"), { recursive: true });
-    vi.stubEnv("MEDIA_SITE", join(site, "nowhere"));
+    vi.stubEnv("MANAGE_SITE", join(site, "nowhere"));
     expect(allRecords()).toEqual([]);
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     const r = withRun(
       emptyRecord("album", true),
-      "media app: new",
+      "Site manager: new",
       [],
       new Date("2026-12-15T10:00:00.123Z"),
     );
-    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "media app: new" }]);
+    expect(r.runs).toEqual([{ at: "2026-12-15T10:00:00Z", command: "Site manager: new" }]);
     expect(recordText("studio/albums/x", { ...r, order: "name" })).toBe(
-      '# studio/albums/x: its files and history, written by the Site manager.\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: "media app: new"\n',
+      '# studio/albums/x: its files and history, written by the Site manager.\nkind: album\ndraft: true\norder: name\nnext: 1\nfiles: []\nruns:\n  - at: "2026-12-15T10:00:00Z"\n    command: "Site manager: new"\n',
     );
     expect(
       quoteAmbiguous(new Document({ a: "yes", b: "2026-01-02", c: "2026", d: 1 })).toString(),

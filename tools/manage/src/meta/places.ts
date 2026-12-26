@@ -252,7 +252,7 @@ let probeFile: string | undefined;
  */
 const probe = (): string => {
   if (probeFile === undefined) {
-    const dir = mkdtempSync(join(tmpdir(), "media-geo-"));
+    const dir = mkdtempSync(join(tmpdir(), "manage-geo-"));
     /* v8 ignore next -- runs as the process exits */
     process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
     probeFile = join(dir, "probe.txt");

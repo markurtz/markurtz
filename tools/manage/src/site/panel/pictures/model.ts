@@ -14,7 +14,7 @@ import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
-import { MEDIA_API, readJson, reasonOf } from "../api.ts";
+import { MANAGE_API, readJson, reasonOf } from "../api.ts";
 import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { ChooseBar, Stage } from "./stages.ts";
@@ -34,7 +34,7 @@ export const media = <T>(path: string, body?: unknown, method = "POST"): Promise
   readJson<T>(
     path,
     body === undefined ? undefined : { method, body: JSON.stringify(body) },
-    MEDIA_API,
+    MANAGE_API,
   );
 
 /** A picture's file number on the site, if it has one there. */
@@ -53,9 +53,9 @@ export const nameOf = (p: Picture): string =>
 /** A picture's thumbnail: its own file's, else the site's copy. */
 export const thumbOf = (p: Picture): string | undefined => {
   const file = p.stack?.files[0]?.file;
-  if (file) return `${MEDIA_API}/thumb?${new URLSearchParams({ file, size: "thumb" })}`;
+  if (file) return `${MANAGE_API}/thumb?${new URLSearchParams({ file, size: "thumb" })}`;
   return p.cloud
-    ? `${MEDIA_API}/albums/thumb?${new URLSearchParams({ album: p.cloud.ref.album, entry: p.cloud.ref.entry })}`
+    ? `${MANAGE_API}/albums/thumb?${new URLSearchParams({ album: p.cloud.ref.album, entry: p.cloud.ref.entry })}`
     : undefined;
 };
 
@@ -331,7 +331,7 @@ class Moved extends Error {
 /** Writes this tab's edits over the copy it last saw; another tab's write since is refused. */
 const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: string) => {
   const text = JSON.stringify({ album, ...body, over });
-  const res = await fetch(`${MEDIA_API}/held`, {
+  const res = await fetch(`${MANAGE_API}/held`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: text,
@@ -659,7 +659,7 @@ export const tickPictures = async (
 ): Promise<string> => {
   const refs = tickRefs(pictures);
   const send = (over: string) =>
-    fetch(`${MEDIA_API}/albums/ticked`, {
+    fetch(`${MANAGE_API}/albums/ticked`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ album, stamp: over, ...(on ? { on: refs } : { off: refs }) }),
@@ -726,7 +726,7 @@ export const usePictures = (
     readJson<AlbumMedia>(
       `/albums/media?${new URLSearchParams({ id: album })}`,
       { signal: gone.signal },
-      MEDIA_API,
+      MANAGE_API,
     )
       .then((got) => live && setState({ of: album, media: got }))
       .catch((error: unknown) => live && setState({ of: album, error: (error as Error).message }));

@@ -88,11 +88,11 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { album, held, dropped, ...asked } = c.req.valid("json");
-        // Edits from the old media window lay a gallery's page out once it is converted: a Send
+        // Edits from the old page editor lay a gallery's page out once it is converted: a Send
         // before then would leave them out.
         if (readDrafts(ctx.localFile)[album])
           throw new InputError(
-            "layout edits from the old media window wait for this gallery: convert its page in the panel first",
+            "layout edits from the old page editor wait for this gallery: convert its page in the panel first",
           );
         // Held edits only lay facts over the pictures read: no file is read or written for them.
         // Asked without them, the ones this machine keeps for Publish count: a sync never puts

@@ -28,10 +28,10 @@ let party = "";
 let scanner: Scanner;
 
 beforeEach(async () => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
   clients = scratch();
-  vi.stubEnv("MEDIA_CLIENT_DIR", clients);
+  vi.stubEnv("MANAGE_CLIENT_DIR", clients);
   vi.stubEnv("CI", "");
   const d = scratch();
   party = join(d, "Lee party");
@@ -92,7 +92,7 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("is made in its own folder alone: the public host and the client bucket are never set up", async () => {
     writeTicked(LEE, { on: [{ name: "a.jpg" }] }, "");
     // Neither host can be reached here: one asked for would refuse for its missing keys.
-    vi.stubEnv("MEDIA_DRIVER", "r2");
+    vi.stubEnv("MANAGE_DRIVER", "r2");
     vi.stubEnv("R2_BUCKET", "");
     const reading = await drafter({ scanner, localFile: local, dir: scratch() })("lee-party", {});
     expect(await reading?.bytes(keys.gallery("lee-party"))).toBeTruthy();

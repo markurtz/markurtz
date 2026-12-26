@@ -131,9 +131,9 @@ const fakeGit =
 beforeEach(() => {
   site = siteCopy();
   bucket = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", bucket);
   vi.stubEnv("CI", "");
 });
 
@@ -289,7 +289,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     mkdirSync(dirname(nested), { recursive: true });
     renameSync(site, nested);
     site = nested;
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     const g = (...args: string[]) =>
       execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
     g("init", "-q", "-b", "main");
@@ -662,7 +662,7 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       license: "CC BY-NC 4.0",
       place: { pin: [expect.any(Number), expect.any(Number)] },
     });
-    expect(r.runs[0]?.command).toBe("media app: fill");
+    expect(r.runs[0]?.command).toBe("Site manager: fill");
     expect(await fillRecords()).toEqual({ items: [], written: false });
     await expect(fillRecords("studio/albums/none")).rejects.toThrow("has no record");
   });

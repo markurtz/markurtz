@@ -6,9 +6,9 @@
  * with, the address the links open, and the client Worker's KV namespace (the revoked list and the
  * shares). Nothing about a client enters the repo.
  *
- * With `MEDIA_DRIVER=r2` it is the real bucket, secret and namespace (a dev job: the dev ones, which
+ * With `MANAGE_DRIVER=r2` it is the real bucket, secret and namespace (a dev job: the dev ones, which
  * only ever hold sample galleries); KV is reached through wrangler, so it needs `wrangler login`
- * once. Otherwise everything is local: the bucket is a folder (`MEDIA_CLIENT_DIR`, or
+ * once. Otherwise everything is local: the bucket is a folder (`MANAGE_CLIENT_DIR`, or
  * tools/manage/.clients), KV is a JSON file in it, links are signed with LOCAL_SECRET. The local
  * client Worker keeps its own bucket, so those links open nothing: they are for trying the app.
  *
@@ -138,7 +138,7 @@ export const fileKv =
 
 /** The local galleries' folder. */
 const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  env["MEDIA_CLIENT_DIR"] ?? resolve(import.meta.dirname, "../../.clients");
+  env["MANAGE_CLIENT_DIR"] ?? resolve(import.meta.dirname, "../../.clients");
 
 /**
  * Where client galleries go, from the environment.
@@ -148,7 +148,7 @@ const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
  */
 export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env): Client => {
   if (env["CI"]) throw new Error("Client galleries are made on your own machine, never in CI");
-  if (env["MEDIA_DRIVER"] !== "r2") {
+  if (env["MANAGE_DRIVER"] !== "r2") {
     const dir = localClientDir(env);
     return {
       name: `local (${dir})`,

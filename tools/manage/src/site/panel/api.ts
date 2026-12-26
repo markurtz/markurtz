@@ -29,8 +29,8 @@ export type { StagedFile } from "../stage.ts";
 /** Where the panel's routes are. */
 export const SITE_API = "/_manage/api/site";
 
-/** Where the tool's media routes are: albums, pictures, edits, Stage. */
-export const MEDIA_API = "/_manage/api";
+/** Where the tool's other routes are: albums, pictures, edits, Stage. */
+export const MANAGE_API = "/_manage/api";
 
 /** What a write gave back: the page as it is now, or the file changed since it was read. */
 export type Wrote =
@@ -105,7 +105,7 @@ export const readSettings = async (): Promise<SiteFile> => {
  * otherwise or nothing: the facts form shows it as a best guess beside the field.
  */
 export const readAlbumGear = (album: string): Promise<Readonly<Record<string, string>>> =>
-  readJson(`/albums/gear?${new URLSearchParams({ id: album })}`, undefined, MEDIA_API);
+  readJson(`/albums/gear?${new URLSearchParams({ id: album })}`, undefined, MANAGE_API);
 
 /** A page's Cooklang file, as the panel edits it. */
 export interface CookFile {

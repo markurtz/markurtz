@@ -201,7 +201,7 @@ export const writeLocal = (value: unknown, stamp?: string, file: string = LOCAL_
 export const saveLocal = (local: Local, file: string = LOCAL_FILE): void => {
   writeWhole(
     file,
-    `# The media app's local settings: which folders feed which album. Never committed.\n${stringify(local)}`,
+    `# The Site manager's local settings: which folders feed which album. Never committed.\n${stringify(local)}`,
   );
 };
 
@@ -267,7 +267,7 @@ export const known = (local: Local, path: string): string => {
   const at = resolve(path);
   const real = realOf(at);
   if (!foldersOf(local).some((f) => isIn(real, realOf(f))))
-    throw new InputError(`${at} is in no folder the media app reads`);
+    throw new InputError(`${at} is in no folder the Site manager reads`);
   // As asked, not as resolved: the library names its files by the folders as written.
   return at;
 };

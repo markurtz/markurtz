@@ -27,8 +27,8 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_LOCAL", join(site, "local", "settings.yaml"));
 });
 
 afterEach(() => {
@@ -42,7 +42,7 @@ const entry = (n: number) =>
 /** A run of an older record: each file's outcome on it. */
 const oldRun = (i: number) => ({
   at: `2024-12-${String(i + 1).padStart(2, "0")}T10:00:00Z`,
-  command: "media app: sync",
+  command: "Site manager: sync",
   counts: { new: 1 },
   files: { "01": "new" as const },
 });
@@ -59,7 +59,7 @@ describe("media records", { tags: ["smoke"] }, () => {
     const r = readRecord(ANT);
     const ran = withRun(
       r!,
-      "media app: sync",
+      "Site manager: sync",
       ["new tags: seal"],
       new Date("2025-01-01T00:00:00Z"),
       {
@@ -69,16 +69,16 @@ describe("media records", { tags: ["smoke"] }, () => {
     expect(ran.runs).toHaveLength(RUNS_KEPT);
     expect(ran.runs[0]).toEqual({
       at: "2025-01-01T00:00:00Z",
-      command: "media app: sync",
+      command: "Site manager: sync",
       counts: { same: 1 },
       notes: ["new tags: seal"],
     });
     expect(ran.runs.every((run) => !("files" in run))).toBe(true);
     expect(ran.runs[1]?.at).toBe(runs[0]?.at);
     // No counts and no notes: neither is written.
-    expect(withRun(r!, "media app: set", [], new Date(0), {}).runs[0]).toEqual({
+    expect(withRun(r!, "Site manager: set", [], new Date(0), {}).runs[0]).toEqual({
       at: "1970-01-01T00:00:00Z",
-      command: "media app: set",
+      command: "Site manager: set",
     });
     writeRecord(ANT, ran);
     expect((parse(readFileSync(recordPath(ANT), "utf8")) as { runs: unknown[] }).runs).toHaveLength(
@@ -113,7 +113,7 @@ describe("media records", { tags: ["smoke"] }, () => {
     // One site's journal is never another's.
     journalFileEntry(ANT, two);
     const ours = journalFile(ANT);
-    vi.stubEnv("MEDIA_SITE", siteCopy());
+    vi.stubEnv("MANAGE_SITE", siteCopy());
     expect(journalFile(ANT)).not.toBe(ours);
     expect(readRecord(ANT)).toBeUndefined();
   });

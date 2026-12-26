@@ -159,7 +159,7 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       "a/media.yaml": recordOf([
         runOf("media sync paper --to a --yes", { new: 3, "details changed": 1, same: 9 }),
         runOf("media catalog new paper a --from paper --yes"),
-        runOf("media app: remove", { removed: 2 }),
+        runOf("Site manager: remove", { removed: 2 }),
         runOf("media catalog set --title A"),
         runOf("written by hand"),
       ]),

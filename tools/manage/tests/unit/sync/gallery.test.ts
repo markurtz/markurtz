@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Client galleries through a sync, into a local private bucket (MEDIA_CLIENT_DIR), with fixture
+// Client galleries through a sync, into a local private bucket (MANAGE_CLIENT_DIR), with fixture
 // photos made here.
 import { execFileSync } from "node:child_process";
 import {
@@ -102,9 +102,9 @@ const party = async (): Promise<string> => {
 
 beforeEach(() => {
   bucket = scratch();
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", bucket);
   vi.stubEnv("CI", "");
 });
 
@@ -990,7 +990,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     ) as { command: string; files: object }[];
     expect(runs).toHaveLength(2);
     expect(runs[0]).toMatchObject({
-      command: "media app: sync",
+      command: "Site manager: sync",
       files: { "p4.jpg": "new", "p1.jpg": "re-edited" },
     });
   });

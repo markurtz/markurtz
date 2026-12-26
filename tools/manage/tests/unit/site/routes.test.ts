@@ -39,7 +39,7 @@ beforeEach(() => {
   site = scratch();
   mkdirSync(join(site, "src/content/about"), { recursive: true });
   writeFileSync(join(site, "src/content/about/page.yaml"), ABOUT);
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   app = appOf({
     key: KEY,
     port: PORT,

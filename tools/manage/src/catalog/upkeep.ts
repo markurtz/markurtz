@@ -542,7 +542,7 @@ export const fillFile = async (
   if (dry && source !== undefined && (await storage.has(source))) added.push("preview");
   const bytes = source === undefined || dry ? undefined : await storage.bytes(source);
   if (bytes) {
-    const preview = await withScratch("media-fill", async (dir) => {
+    const preview = await withScratch("manage-fill", async (dir) => {
       const at = join(dir, "copy");
       writeFileSync(at, bytes);
       return makePreview(at);

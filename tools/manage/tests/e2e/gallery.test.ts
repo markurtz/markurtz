@@ -4,7 +4,7 @@
 // Client galleries end to end, through the app's jobs, against the dev bucket, KV namespace and
 // client Worker only: send a sample gallery, open its link on dev.markurtz.com, revoke the link,
 // see the Worker refuse it, then remove the gallery. Run by hand before a release, with
-// MEDIA_E2E=1 and the dev keys in .env (`mise run test --block manage --e2e`). It never runs in CI
+// MANAGE_E2E=1 and the dev keys in .env (`mise run test --block manage --e2e`). It never runs in CI
 // or on the production bucket: galleries refuse CI, and every job here runs with dev.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -37,12 +37,12 @@ afterEach(() => {
 
 describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () => {
   test("a sample gallery's link opens, stops once revoked, and the gallery is removed", async () => {
-    vi.stubEnv("MEDIA_DRIVER", "r2");
+    vi.stubEnv("MANAGE_DRIVER", "r2");
     const client = clientFromEnv(true);
     expect(client.dev).toBe(true);
     const id = `e2e-${Date.now().toString(36)}`;
     const path = `studio/clients/${id}`;
-    vi.stubEnv("MEDIA_SITE", siteCopy());
+    vi.stubEnv("MANAGE_SITE", siteCopy());
     const folder = join(scratch(), id);
     mkdirSync(folder);
     await photo(folder, "a1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00" });

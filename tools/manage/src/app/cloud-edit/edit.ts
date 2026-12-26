@@ -611,7 +611,7 @@ const stampCopies = async (
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
   const storage = stoppable(place.media(), job.signal);
-  const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
+  const dir = mkdtempSync(join(tmpdir(), "manage-stamp-"));
   try {
     for (const f of files) {
       const from = copiesOf(path, f);

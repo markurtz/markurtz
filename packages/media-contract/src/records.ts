@@ -5,8 +5,8 @@
  * The media record of one item: an album, project, recipe, talk and so on, named by its page path
  * (`studio/albums/antarctica`). Each record is `media.yaml` in the item's folder in the site
  * (`src/content/<page folder>/`), beside its page document (`page.yaml`), holding the item's
- * files (number, fingerprint, sizes, facts, preview) and its runs, newest first. The media tools
- * write records and the site reads them, so both check them with this schema.
+ * files (number, fingerprint, sizes, facts, preview) and its runs, newest first. The Site manager
+ * writes records and the site reads them, so both check them with this schema.
  *
  * A file's address is its item's page path and its number (`studio/albums/antarctica/01`); it is
  * also its folder on the media host. Numbers are never given out twice. Home's own pictures (the
@@ -311,7 +311,7 @@ export const recordFileSchema = z.strictObject({
   priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
 });
 
-/** One run of the media tools that changed the record. */
+/** One run of the Site manager that changed the record. */
 const runSchema = z.strictObject({
   /** When it ran, in UTC. */
   at: z.iso.datetime(),

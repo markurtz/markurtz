@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 describe("the place service's account", { tags: ["sanity"] }, () => {
-  test("the settings' name, else MEDIA_GEONAMES; none while lookups are off; read again after a few seconds", () => {
-    vi.stubEnv("MEDIA_GEONAMES", "from-env");
+  test("the settings' name, else MANAGE_GEONAMES; none while lookups are off; read again after a few seconds", () => {
+    vi.stubEnv("MANAGE_GEONAMES", "from-env");
     let now = 0;
     const account = accountOf(file, () => now);
     saveLocal(EMPTY, file);
@@ -42,7 +42,7 @@ describe("the place service's account", { tags: ["sanity"] }, () => {
     saveLocal({ ...EMPTY, places: { account: "mark", off: true } }, file);
     now += ACCOUNT_MS + 1;
     expect(account()).toBeUndefined();
-    vi.stubEnv("MEDIA_GEONAMES", "");
+    vi.stubEnv("MANAGE_GEONAMES", "");
     saveLocal(EMPTY, file);
     now += ACCOUNT_MS + 1;
     expect(account()).toBeUndefined();

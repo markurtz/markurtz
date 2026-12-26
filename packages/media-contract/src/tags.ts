@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Tags as Lightroom keeps them, for the media command, the site and the client portal alike (no
+ * Tags as Lightroom keeps them, for the Site manager, the site and the client portal alike (no
  * dependencies, so the portal's script stays small).
  *
  * A file's tags fall in three groups, the top-level keywords of Lightroom's tree: who is in it

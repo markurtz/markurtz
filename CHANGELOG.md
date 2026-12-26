@@ -52,6 +52,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 - an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
 - the client Worker takes its addresses and a token's shape from the shared package, the same ones the client page uses
+- **Breaking:** the Site manager drops its first name everywhere. Its settings in `.env` begin with `MANAGE_` where they began with `MEDIA_`: `MANAGE_DRIVER`, `MANAGE_CLIENT_DIR`, `MANAGE_LOCAL`, `MANAGE_SITE`, `MANAGE_STAGED`, `MANAGE_GEONAMES`, `MANAGE_PDFTOPPM`, `MANAGE_FFMPEG`, `MANAGE_FFPROBE`, `MANAGE_EXIFTOOL` and `MANAGE_E2E`. The old names are not read, so rename them before the next launch: without `MANAGE_DRIVER=r2` it works on local folders. Its cache in each picture folder is `.manage-cache` where it was `.media-cache`, its cookie is `manage_key`, and a record's new runs say `Site manager: sync` (old runs keep their words). `PUBLIC_MEDIA_BASE`, `MEDIA_BASE` and `MEDIA_CHECK` are about the photos' own address and stay
 
 ### Removed
 

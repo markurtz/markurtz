@@ -10,7 +10,7 @@
  * @module
  */
 
-import { MEDIA_API } from "./api.ts";
+import { MANAGE_API } from "./api.ts";
 
 /**
  * What the stream says: `open` as it (re)connects (and to a part that starts listening while it
@@ -27,7 +27,7 @@ let stream: EventSource | undefined;
 let connected = false;
 
 const open = (): EventSource => {
-  const events = new EventSource(`${MEDIA_API}/events`);
+  const events = new EventSource(`${MANAGE_API}/events`);
   for (const type of ["open", "job", "changed", "library"] as const)
     events.addEventListener(type, (e) => {
       if (type === "open") connected = true;

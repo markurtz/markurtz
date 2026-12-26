@@ -87,7 +87,7 @@ const sourceOf = async (
   const kind = kindOf(file);
   if (kind === "video") {
     const frame = join(dir, "frame.png");
-    await run(process.env["MEDIA_FFMPEG"] ?? "ffmpeg", [
+    await run(process.env["MANAGE_FFMPEG"] ?? "ffmpeg", [
       "-v",
       "error",
       "-i",
@@ -105,7 +105,7 @@ const sourceOf = async (
     for (const tag of EMBEDDED) {
       // oxlint-disable-next-line no-await-in-loop -- the largest picture the file has
       const { stdout } = await run(
-        process.env["MEDIA_EXIFTOOL"] ?? "exiftool",
+        process.env["MANAGE_EXIFTOOL"] ?? "exiftool",
         ["-b", `-${tag}`, file],
         {
           encoding: "buffer",
@@ -132,7 +132,7 @@ const thumbsDir = (folder: string): string => {
   } catch {
     const aside = join(
       tmpdir(),
-      "media-thumbs",
+      "manage-thumbs",
       createHash("sha256").update(folder).digest("hex").slice(0, 16),
     );
     mkdirSync(aside, { recursive: true });
@@ -155,7 +155,7 @@ export const thumbOf = (tool: ExifTool, file: string, size: Size): Promise<strin
   if (existsSync(out)) return Promise.resolve(out);
   let made = making.get(out);
   if (!made) {
-    made = withScratch("media-thumb", async (dir) => {
+    made = withScratch("manage-thumb", async (dir) => {
       if (size === "hdr") {
         await hdrPreview(file, `${out}.tmp`);
         renameSync(`${out}.tmp`, out);

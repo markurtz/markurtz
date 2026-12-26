@@ -63,7 +63,7 @@ const pictures = async (dir: string, n: number): Promise<void> => {
 };
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_DRIVER", "");
 });
 
 afterEach(() => {
@@ -73,13 +73,13 @@ afterEach(() => {
 describe("a big album", { tags: ["regression", "on_nightly"], timeout: 20 * 60_000 }, () => {
   test("opens quickly once read, and syncs at an even pace", async () => {
     const site = siteCopy();
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     const folder = join(scratch(), "2024-12 Antarctica");
     await pictures(folder, COUNT);
     const localFile = join(site, "local", "settings.yaml");
     mkdirSync(join(site, "local"));
     writeFileSync(localFile, `albums:\n  ${ANT}:\n    - path: ${JSON.stringify(folder)}\n`);
-    vi.stubEnv("MEDIA_LOCAL", localFile);
+    vi.stubEnv("MANAGE_LOCAL", localFile);
     tickAll(ANT, folder);
     // The readers as the app makes them, answering from the folder's cache.
     const caches = new Caches();

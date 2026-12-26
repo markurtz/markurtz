@@ -23,7 +23,7 @@ lockfile = true
 lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64"]
 
 [env]
-# Local settings, ignored by git: only the media and infra tasks read their own (DEVELOPING.md).
+# Local settings, ignored by git: only the Site manager and the infra tasks read their own (DEVELOPING.md).
 _.file = ".env"
 # `manage` starts the Site manager (tools/manage/README.md), from anywhere in the repo.
 _.path = ["{{config_root}}/tools/manage/bin"]

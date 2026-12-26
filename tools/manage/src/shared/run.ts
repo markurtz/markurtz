@@ -26,7 +26,7 @@ export const existing = (given: readonly string[], what = "files or folders"): s
 
 /** Runs work with one exiftool, stopping it after. */
 export const withExifTool = async <T>(work: (tool: ExifTool) => Promise<T>): Promise<T> => {
-  const tool = new ExifTool(process.env["MEDIA_EXIFTOOL"] ?? "exiftool");
+  const tool = new ExifTool(process.env["MANAGE_EXIFTOOL"] ?? "exiftool");
   try {
     return await work(tool);
   } finally {

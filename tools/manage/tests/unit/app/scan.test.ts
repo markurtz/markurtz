@@ -81,10 +81,10 @@ const statuses = (view: FolderView): Record<string, string[]> =>
   );
 
 beforeEach(async () => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
-  vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
   vi.stubEnv("CI", "");
 });
 

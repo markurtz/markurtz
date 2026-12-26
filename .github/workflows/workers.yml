@@ -13,7 +13,7 @@
 # code still goes out with it, the client Worker always with the site) and keeps one "Content
 # waiting on a release" issue, which closes once content goes live. A production deploy notes
 # the content commit it put live on its GitHub deployment, which is how later deploys and the
-# media app's clean-up tell what is live.
+# Site manager's clean-up tell what is live.
 name: Workers
 
 on:

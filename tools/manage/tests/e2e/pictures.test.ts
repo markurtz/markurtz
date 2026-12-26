@@ -63,9 +63,9 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
     site = siteToRun();
     const launched = await launch({
       ...process.env,
-      MEDIA_DRIVER: "",
-      MEDIA_LOCAL: settings,
-      MEDIA_SITE: site,
+      MANAGE_DRIVER: "",
+      MANAGE_LOCAL: settings,
+      MANAGE_SITE: site,
     });
     ({ app, start } = launched);
     base = launched.site;

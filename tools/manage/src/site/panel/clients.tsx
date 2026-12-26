@@ -29,7 +29,7 @@ import type { AlbumRow } from "../../app/albums/types.ts";
 import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
-import { MEDIA_API, readJson } from "./api.ts";
+import { MANAGE_API, readJson } from "./api.ts";
 import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
@@ -73,7 +73,7 @@ const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
   readJson<T>(
     path,
     body === undefined ? undefined : { method, body: JSON.stringify(body) },
-    MEDIA_API,
+    MANAGE_API,
   );
 
 /** A preview the tool keeps until it runs: its id, whether it looked at Dev, and what it found. */
@@ -626,7 +626,7 @@ const One = ({
   const write = (key: "title" | "place" | "date", value: string): void => {
     const step = async (): Promise<void> => {
       try {
-        const res = await fetch(`${MEDIA_API}/clients/details`, {
+        const res = await fetch(`${MANAGE_API}/clients/details`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           // Until a write answers, the version read is the one to write over.

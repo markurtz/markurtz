@@ -11,7 +11,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 /** The cookie the launch key lives in. */
-export const KEY_COOKIE = "media_key";
+export const KEY_COOKIE = "manage_key";
 
 /**
  * Whether two secrets are the same, in time that doesn't tell how much of them matched. They are

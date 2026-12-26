@@ -49,7 +49,7 @@ beforeEach(() => {
   site = siteCopy();
   media = scratch();
   client = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   place = { media: () => localStorage(media), client: () => localStorage(client), tool };
 });
 
@@ -662,14 +662,14 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
   });
 
   test("finds the cloud as .env names it", () => {
-    vi.stubEnv("MEDIA_DRIVER", "");
-    vi.stubEnv("MEDIA_CLIENT_DIR", client);
+    vi.stubEnv("MANAGE_DRIVER", "");
+    vi.stubEnv("MANAGE_CLIENT_DIR", client);
     vi.stubEnv("CI", "");
     const own = placeFromEnv(tool, false);
     expect(own.client().name).toContain("local");
     // A public picture's copies are written nowhere but the staging folder, for Publish.
     expect(() => own.media()).toThrow("none is set");
-    vi.stubEnv("MEDIA_STAGED", client);
+    vi.stubEnv("MANAGE_STAGED", client);
     expect(own.media().name).toContain(`staged in local (${client})`);
   });
 });

@@ -192,7 +192,7 @@ describe("stopping", { tags: ["sanity"] }, () => {
       await tool.close();
     }
     // Stopped, not "could not draw": the tool is there.
-    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
     await expect(drawCover(pdf(d, "a.pdf"), d, "linux", stop.signal)).rejects.toMatchObject({
       name: "AbortError",
     });
@@ -201,12 +201,12 @@ describe("stopping", { tags: ["sanity"] }, () => {
 
 describe("PDF covers and downloads", { tags: ["sanity"] }, () => {
   test("the first page is drawn by pdftoppm off the Mac, and copied like a picture", async () => {
-    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
     const d = scratch();
     const file = pdf(d, "a.pdf");
     expect(await drawCover(file, d, "darwin")).toBe(join(d, "cover.png"));
     expect(await makeCover(file, d)).toMatchObject({ width: 300, height: 400 });
-    vi.stubEnv("MEDIA_PDFTOPPM", join(d, "nothing-here"));
+    vi.stubEnv("MANAGE_PDFTOPPM", join(d, "nothing-here"));
     await expect(drawCover(file, d, "linux")).rejects.toThrow(
       /could not draw .*a\.pdf's first page/,
     );

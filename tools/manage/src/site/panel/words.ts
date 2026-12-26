@@ -514,7 +514,7 @@ export const CLIENT_WORDS = {
   convertLong:
     "This gallery.yaml lays its page out the old way. Convert writes it in the form every page uses, so it can be edited here.",
   waitingSays: (n: number): string =>
-    `${n} ${n === 1 ? "edit" : "edits"} to this page, made in the old media window, ${n === 1 ? "waits" : "wait"} beside the settings. Convert makes ${n === 1 ? "it" : "them"} and writes the page.`,
+    `${n} ${n === 1 ? "edit" : "edits"} to this page, made in the old page editor, ${n === 1 ? "waits" : "wait"} beside the settings. Convert makes ${n === 1 ? "it" : "them"} and writes the page.`,
   waiting: "Edits waiting",
   skipped: "Edits that no longer fit",
   convertSays: (backups: readonly string[]): string =>

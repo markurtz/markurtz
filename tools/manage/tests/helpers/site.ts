@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A copy of the site's content in a scratch folder, for the catalog to change: MEDIA_SITE points
-// the media app at it.
+// A copy of the site's content in a scratch folder, for the catalog to change: MANAGE_SITE points
+// the Site manager at it.
 import {
   cpSync,
   mkdirSync,
@@ -29,7 +29,7 @@ export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
  *   theirs by number.
  */
 export const siteCopy = (readable = false): string => {
-  const dir = tempFolder("media-site-");
+  const dir = tempFolder("manage-site-");
   const synced = [join("src", "content", "studio", ""), join("src", "content", "lab", "")];
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
@@ -101,7 +101,7 @@ export const imageEntry = (n: number, extra: Record<string, unknown> = {}) => ({
 });
 
 /**
- * Writes a record into a scratch site, in its item's page folder, its times quoted as the media app
+ * Writes a record into a scratch site, in its item's page folder, its times quoted as the Site manager
  * writes them.
  */
 export const putRecord = (site: string, path: string, record: Record<string, unknown>): string => {

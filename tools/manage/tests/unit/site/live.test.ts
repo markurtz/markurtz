@@ -55,7 +55,7 @@ const call = async (path: string, body?: unknown) => {
 
 beforeEach(() => {
   repo = scratchRepo(START);
-  vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
+  vi.stubEnv("MANAGE_SITE", join(repo.root, "apps/web"));
   saves = join(tempFolder("manage-saves-"), "saves.jsonl");
   staged = tempFolder("manage-staged-");
   app = new Hono()

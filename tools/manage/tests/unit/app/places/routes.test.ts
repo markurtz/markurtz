@@ -33,7 +33,7 @@ const settings = (timeline: string[] = []): void =>
 
 beforeEach(() => {
   site = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   const d = scratch();
   pics = join(d, "Antarctica");
   mkdirSync(pics);

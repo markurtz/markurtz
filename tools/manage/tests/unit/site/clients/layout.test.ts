@@ -44,7 +44,7 @@ let folder = "";
 let file = "";
 let api: ReturnType<typeof appOf>;
 
-/** A page laid out the long way, as the old media window wrote it, with Mark's comments. */
+/** A page laid out the long way, as the old page editor wrote it, with Mark's comments. */
 const LONG = `# Lee and Sam's day.
 title: Lee wedding # the client's word
 date: 2026-06-14
@@ -229,7 +229,7 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     expect(readFileSync(file, "utf8")).toContain("# none yet");
   });
 
-  test("makes the edits waiting from the old media window, and keeps their file too", () => {
+  test("makes the edits waiting from the old page editor, and keeps their file too", () => {
     writeFileSync(file, LONG);
     keepDraft(local, LEE, {
       base: "old",
