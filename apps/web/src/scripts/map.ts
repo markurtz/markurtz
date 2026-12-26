@@ -100,7 +100,10 @@ const initOne = (fig: HTMLElement): void => {
       const pts = group.map(at);
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
       const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      const albums = new Set(group.flatMap((p) => (p.dataset["albums"] ?? "").split(" ")));
+      // A pin with no album adds none to the count.
+      const albums = new Set(
+        group.flatMap((p) => (p.dataset["albums"] ?? "").split(" ").filter(Boolean)),
+      );
       const g = document.createElementNS(SVG, "g");
       g.setAttribute("class", "smap-pin smap-group");
       g.setAttribute("role", "button");

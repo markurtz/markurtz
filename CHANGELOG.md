@@ -46,6 +46,30 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a run of cards by rule can't be switched to a rule with no kind, shows "Up to N" when it has a limit, and its door's words are written to the door they were typed for
 - a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
 - the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
+- Home's, the lists' and the section pages' own rows follow the drafts setting, so a preview that shows drafts shows them in those rows too.
+- A post's "first ran" address must be a web address, a recipe's video must be a YouTube id and a recipe's source link must be a web address; each now fails the build with the page named.
+- HDR photos in a page top's slides, and the cover behind them, show in HDR on a screen that can.
+- A page drawing always settles before it is undrawn, a drawing whose page was swapped out by a tab is let go, and a drawing beside a page's title replays when pointed at.
+- Home's monogram rests in ink and unmoved once signed, and the five moving page-top drawings use the light theme's marker color in light mode.
+- Only a post hosted here is an article in link previews (the Explainers and Notes lists said so too), and a film's preview states the size of the copy it plays.
+- A page's prose is rendered again only when the page changed, and the script every page loads has a size limit of its own.
+- A list page with a row before its first section, and a section with two links after its cards, now fail the build with the page named.
+- The dev server's problem page is filed under Home, a paper's, talk's, role's or software entry's list, and a recipe, experiment, guide or cup weight problem costs only its own pages.
+- A `[confirm …]` mark keeps the space it had and gains none, marks in a script or a style are left alone, and a recipe's data for search engines carries no held marks and names its video's thumbnail.
+- A map with no pins shows the world, a media host that is not a web address is said so, and a preview whose file could not be read is read again.
+- A long year on a timeline no longer takes 12 MB to lay out, and region outlines off the map or too small to see are not drawn.
+- Home tints every second section it draws, also when a row is skipped, and held marks show properly in Home's section titles, chip tooltips, a photo's caption and a talk's speaker.
+- A table in a post stays a table for screen readers and scrolls in a box of its own, and the privacy page's table style no longer reaches post tables.
+- The previous and next arrows under a photo sit on the title's line, and the two links stack on a narrow phone.
+- The page behind a dialog or the cooking sheet stays put while it is scrolled, with no sideways shift.
+- A client page's timeline is measured again when it shows after a town was picked on the map, a hidden timeline is not read on each scroll, and a section that runs into an unnamed part is named by the part that has a name.
+- One broken saved gallery in the browser's storage no longer stops Your client galleries from showing, and a saved gallery's card is no longer taken for a set of photos by the photo viewer.
+- Back while a search waits shows the list the address names, a filter value with an equals sign can be removed, a tab opened with Ctrl or a middle click opens in a new tab, a link into a hidden part shows it, a pin with no album no longer adds to a count, and `_word?_` is emphasized in a gallery's words.
+- A finished page drawing is no longer measured on every frame it holds still.
+- An album named for a place that has a page links there from its first chip, and the Plans filter counts only projects whose plans can be opened.
+- The dock on a project guide adds another from Projects and lists materials, and the Projects list keeps the dock.
+- One photo left by a client page's filters reads "Share this photo", copy buttons say the result to screen readers, picking out a recipe step's words no longer crosses it off, Toolkit's Clear keeps the keyboard, and a film preview that can't play shows its still again.
+- A recipe's tools link to Toolkit where Toolkit shows them, and a film card with no length no longer reads a comma to screen readers.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.

@@ -12,7 +12,7 @@
  */
 
 /** One run of inline Markdown: strong, emphasis, a link, or plain words. */
-const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|\b_(.+?)_\b|\[([^\]]+)\]\(\s*<?([^)\s>]+)>?\s*\)/g;
+const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|(?<!\w)_(.+?)_(?!\w)|\[([^\]]+)\]\(\s*<?([^)\s>]+)>?\s*\)/g;
 
 /** Whether a link may be followed from a gallery: other sites over https, and mail. */
 const safeHref = (href: string): boolean => /^(?:https:\/\/|mailto:)/i.test(href);
@@ -51,6 +51,8 @@ export const paragraphs = (markdown: string): HTMLParagraphElement[] =>
   markdown
     .trim()
     .split(/\n\s*\n/)
+    // Nothing but spaces makes no paragraph.
+    .filter(Boolean)
     .map((block) => {
       const p = document.createElement("p");
       block.split("\n").forEach((line, i) => {

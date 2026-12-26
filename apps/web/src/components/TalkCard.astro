@@ -11,6 +11,7 @@
 import Icon from "@markurtz/icons/Icon.astro";
 import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
+import Held from "./Held.astro";
 import Img from "./Img.astro";
 import PhotoCard from "./PhotoCard.astro";
 import RoleChip from "./RoleChip.astro";
@@ -61,7 +62,11 @@ const chip = roleChip(Astro.locals.ctx, k.org);
       )}
     </div>
   )}
-  {who && <p class="talk-with">{who}</p>}
+  {who && (
+    <p class="talk-with">
+      <Held text={who} />
+    </p>
+  )}
   {(chip || youtube || slides || k.event) && (
     <p class="talk-event">
       <RoleChip org={k.org} />

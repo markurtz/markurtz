@@ -20,6 +20,8 @@ import PageTimeline from "../../../components/PageTimeline.astro";
 import Section from "../../../components/Section.astro";
 import RecipeCard from "../../../components/RecipeCard.astro";
 import ToolkitCard from "../../../components/ToolkitCard.astro";
+import { gearNamed } from "../../../lib/gear";
+import { toolkitHref } from "../../../lib/toolkit";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
@@ -48,6 +50,11 @@ export const getStaticPaths = (() =>
 
 const { r } = Astro.props as { r: Recipe };
 const ctx = pageContext(`lab/recipes/${r.slug}/`);
+/** A tool's place on Toolkit's page, when Toolkit shows it: linked as a project's guide links its tools. */
+const toolHref = (name: string): string | undefined => {
+  const g = gearNamed(name);
+  return g && toolkitHref(ctx, `lab/recipes/${r.slug}/`, g.id);
+};
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const copy = pageCopy("recipes");
@@ -186,7 +193,17 @@ const panel = photos
           {r.tools.length > 0 && (
             <>
               <h3 class="rc-sub rc-tools-h">{t("recipe.tools")}</h3>
-              <p class="muted rc-tools">{r.tools.join(" · ")}</p>
+              <p class="muted rc-tools">
+                {r.tools.map((name, i) => {
+                  const href = toolHref(name);
+                  return (
+                    <>
+                      {i > 0 && " · "}
+                      {href ? <a href={href}>{name}</a> : name}
+                    </>
+                  );
+                })}
+              </p>
             </>
           )}
           <div class="rc-copy" data-rc-aids hidden>
@@ -214,7 +231,12 @@ const panel = photos
                     >
                       {st.n}
                     </button>
-                    <CookStepWords step={st} items={r.ingredients} itemHref={recipeHref} />
+                    <CookStepWords
+                      step={st}
+                      items={r.ingredients}
+                      itemHref={recipeHref}
+                      toolHref={toolHref}
+                    />
                   </li>
                 ))}
               </ol>

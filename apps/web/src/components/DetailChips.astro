@@ -7,6 +7,7 @@
 import Chip from "./Chip.astro";
 import Held from "./Held.astro";
 import type { DetailChip } from "../lib/details";
+import { unmark } from "../lib/html";
 
 interface Props {
   chips: readonly DetailChip[];
@@ -21,7 +22,7 @@ const { chips, label } = Astro.props;
   <ul class="dv-chips chips" role="list" aria-label={label}>
     {chips.map((c) => (
       <li>
-        <Chip href={c.href} icon={c.icon} label={c.label ? `${c.label} ${c.text}` : c.text}>
+        <Chip href={c.href} icon={c.icon} label={unmark(c.label ? `${c.label} ${c.text}` : c.text)}>
           {c.label && <span class="dv-chip-k">{c.label} </span>}
           <span {...(c.attrs ?? {})}>
             <Held text={c.text} />

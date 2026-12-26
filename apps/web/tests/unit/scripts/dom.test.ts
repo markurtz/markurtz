@@ -95,6 +95,26 @@ describe("copyText", { tags: ["sanity"] }, () => {
     expect(button.classList.contains("is-said")).toBe(false);
   });
 
+  test("a button named by its aria-label has the result said in one polite live region", async () => {
+    vi.useFakeTimers();
+    clipboard(async () => undefined);
+    document.body.innerHTML = `<button aria-label="Copy the link to this photo"><span data-say>Link</span></button>`;
+    const button = $("button") as HTMLElement;
+    await copyText(button, "x");
+    const live = $("[data-copy-live]") as HTMLElement;
+    expect([live.getAttribute("aria-live"), live.textContent]).toEqual(["polite", "Copied"]);
+    await copyText(button, "x");
+    expect(document.querySelectorAll("[data-copy-live]")).toHaveLength(1);
+    vi.advanceTimersByTime(1500);
+    expect(live.textContent).toBe("");
+    clipboard(async () => {
+      throw new Error("refused");
+    });
+    await copyText(button, "x");
+    expect(live.textContent).not.toBe("");
+    expect(live.textContent).not.toBe("Copied");
+  });
+
   test("a second click before the label returns restarts its timer and still puts the label back", async () => {
     vi.useFakeTimers();
     clipboard(async () => undefined);

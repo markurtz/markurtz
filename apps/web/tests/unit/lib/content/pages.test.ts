@@ -157,6 +157,14 @@ describe("hostedPost", { tags: ["sanity"] }, () => {
         buildHostedEntry("2026-02-a-post", { "first ran": "[Medium](https://m.test/a)" }).data,
       ).firstRan,
     ).toEqual({ source: "Medium", date: "2026-02-01", url: "https://m.test/a" });
+    // The link becomes the page's canonical address: anything but a web address stops the build.
+    for (const bad of ["javascript:alert(1)", "mailto:me@x.test", "/blog/a/", "https://"])
+      expect(() =>
+        hostedPost(
+          buildHostedEntry("2026-02-a-post", { "first ran": `[Medium](${bad})` }).data,
+          "a-post",
+        ),
+      ).toThrow(`blog/posts/a-post is not valid:\n  - first ran: "${bad}" isn't a web address`);
     expect(Object.keys(hostedPost(buildHostedEntry().data))).toEqual([
       "title",
       "date",

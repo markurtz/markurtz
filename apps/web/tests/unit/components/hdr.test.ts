@@ -27,6 +27,19 @@ describe("HDR photos", { tags: ["sanity"] }, () => {
     expect(body.querySelector(".pic > picture")).not.toBeNull();
   });
 
+  test("a page top's further covers are offered in HDR like its first", async () => {
+    const { mountSample } = await withHdrPhoto(() => import("../../helpers/components"));
+    for (const mode of ["behind", "side"]) {
+      // oxlint-disable-next-line no-await-in-loop -- two mounts, in turn
+      const body = await mountSample("DetailTop.astro", { slides: [HDR_KEY], hdr: true, mode });
+      const slide = body.querySelector(".dv-slide") as HTMLElement;
+      const source = (slide.closest("picture") ?? slide).querySelector("source");
+      expect(source?.getAttribute("media")).toBe("(dynamic-range: high)");
+    }
+    const plain = await mountSample("DetailTop.astro", { slides: [HDR_KEY] });
+    expect(plain.querySelector(".dv-slide source, picture .dv-slide")).toBeNull();
+  });
+
   test("a card, or an SDR photo, gets the WebP alone", async () => {
     const { mountSample } = await withHdrPhoto(() => import("../../helpers/components"));
     for (const props of [{ key: HDR_KEY }, { key: SDR_KEY, hdr: "full" }]) {

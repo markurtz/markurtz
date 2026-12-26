@@ -30,6 +30,21 @@ describe("galleries on this browser", { tags: ["sanity"] }, () => {
     expect(loadSaved(store).map((s) => s.gallery)).toEqual(["b"]);
   });
 
+  test.each([
+    ["no date", { date: undefined }],
+    ["a count that is words", { count: "12" }],
+    ["no cover", { cover: null }],
+    ["no title", { title: 7 }],
+    ["a place that is not words", { place: 3 }],
+  ])("an entry with %s is left out, and the whole ones beside it stay", (_name, wrong) => {
+    const store = memoryStore();
+    store.data.set(
+      STORE,
+      JSON.stringify([savedGallery("a"), { ...savedGallery("b"), ...wrong }, savedGallery("c")]),
+    );
+    expect(loadSaved(store).map((s) => s.gallery)).toEqual(["a", "c"]);
+  });
+
   test.each(["{not json", '{"a":1}', "[null]"])("%s reads as nothing saved", (text) => {
     const store = memoryStore();
     store.data.set(STORE, text);

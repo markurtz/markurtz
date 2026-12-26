@@ -244,24 +244,24 @@
 .table-wrap:focus-within {
   border-color: var(--color-line);
 }
-table {
+.table-wrap table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.92rem;
 }
-th,
-td {
+.table-wrap th,
+.table-wrap td {
   padding: 13px 18px;
   border-bottom: 1px solid var(--color-line);
   text-align: left;
   vertical-align: middle;
 }
-th {
+.table-wrap th {
   color: var(--color-ink-muted);
   font-size: 0.8rem;
   font-weight: 600;
 }
-tbody tr:last-child td {
+.table-wrap tbody tr:last-child td {
   border-bottom: 0;
 }
 

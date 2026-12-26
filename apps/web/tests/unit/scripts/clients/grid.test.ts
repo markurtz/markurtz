@@ -186,6 +186,32 @@ describe("the sticky line", { tags: ["regression"] }, () => {
   });
 });
 
+describe("the timeline under the Map tab", { tags: ["regression"] }, () => {
+  test("is not followed while hidden, and is measured again when it shows", async () => {
+    await openPortal(fakeWorker());
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => frames.push(fn));
+    const sized = document.querySelector<HTMLElement>('[style*="--cg-stick"]') as HTMLElement;
+    const row = q("#row-part-b");
+    const read = vi.fn<() => DOMRect>(() => ({ top: 0 }) as DOMRect);
+    row.getBoundingClientRect = read;
+    q("#timeline").hidden = true;
+    await flush();
+    sized.style.removeProperty("--cg-stick");
+    read.mockClear();
+    dispatchEvent(new Event("scroll"));
+    for (const fn of frames.splice(0)) fn();
+    // Nothing of the hidden timeline is read on a scroll.
+    expect(read).not.toHaveBeenCalled();
+    expect(sized.style.getPropertyValue("--cg-stick")).toBe("");
+    q("#timeline").hidden = false;
+    await flush();
+    expect(sized.style.getPropertyValue("--cg-stick")).not.toBe("");
+    expect(read).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("a gallery's films", { tags: ["sanity"] }, () => {
   test("show their poster with a play mark and length, and hand the viewer their copies", async () => {
     const photos = GALLERY.photos.map((p) =>

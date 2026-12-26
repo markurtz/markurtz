@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { initSavedGalleries } from "../../../src/scripts/saved-galleries";
-import { save, type Saved } from "../../../src/scripts/clients/store";
+import { save, STORE, type Saved } from "../../../src/scripts/clients/store";
 import { savedGallery } from "../../helpers/portal";
 
 /** Every saved link still opens. */
@@ -26,7 +26,7 @@ const mountStudio = async (
 };
 
 const cards = (): HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>("[data-saved-list] [data-gallery]"),
+  ...document.querySelectorAll<HTMLElement>("[data-saved-list] [data-saved-gallery]"),
 ];
 
 /** The cards' titles, in order. */
@@ -133,7 +133,7 @@ describe("Your client galleries", { tags: ["sanity"] }, () => {
       return s.gallery !== "a";
     });
     expect(asked.toSorted()).toEqual(["a", "b"]);
-    expect(cards().map((card) => card.dataset["gallery"])).toEqual(["b"]);
+    expect(cards().map((card) => card.dataset["savedGallery"])).toEqual(["b"]);
     expect(document.documentElement.dataset["galleries"]).toBe("1");
     expect(JSON.parse(localStorage.getItem("clients.galleries") ?? "[]")).toHaveLength(1);
   });
@@ -198,6 +198,20 @@ describe("Your client galleries", { tags: ["sanity"] }, () => {
     (document.querySelector("[data-saved-list] .saved-count") as HTMLElement).click();
     expect(cards()).toHaveLength(1);
     expect(cards()[0]?.querySelector(".saved-count")?.textContent).toBe("4 photos");
+  });
+
+  test("one stored entry with no date doesn't stop the others from showing", async () => {
+    save(savedGallery("a"));
+    const stored = JSON.parse(localStorage.getItem(STORE) ?? "[]") as object[];
+    localStorage.setItem(STORE, JSON.stringify([{ token: "t", gallery: "broken" }, ...stored]));
+    await mountStudio();
+    expect(cards().map((card) => card.dataset["savedGallery"])).toEqual(["a"]);
+  });
+
+  test("a card is not a set of photos to the photo viewer", async () => {
+    save(savedGallery("a"));
+    await mountStudio();
+    expect(document.querySelector("[data-saved-list] [data-gallery]")).toBeNull();
   });
 
   test("a gallery of one photo says so", async () => {

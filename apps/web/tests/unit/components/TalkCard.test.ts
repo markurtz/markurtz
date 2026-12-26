@@ -66,4 +66,11 @@ describe("TalkCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".tile-desc")?.textContent).toContain("Red Hat AI Day of Learning");
     expect(c.querySelector(".talk-with")?.textContent?.trim()).toBe("With Megan Flynn");
   });
+
+  test("a guessed speaker shows as a held mark, not as raw brackets", async () => {
+    const c = await card({ venue: "A meetup · with ⟦Megan Flynn⟧" });
+    const who = c.querySelector(".talk-with") as HTMLElement;
+    expect(who.textContent?.trim()).toBe("With Megan Flynn");
+    expect(who.querySelector(".tbd")?.textContent).toBe("Megan Flynn");
+  });
 });

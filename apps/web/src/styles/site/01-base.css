@@ -26,7 +26,6 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font: 400 1rem/1.6 var(--font-display);
-  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -216,4 +215,13 @@ main {
 }
 .stack-s > * + * {
   margin-top: 12px;
+}
+
+/* A dialog that covers the page keeps the wheel and the swipe to itself: the page behind it stays put. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }

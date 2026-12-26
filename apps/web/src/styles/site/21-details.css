@@ -24,7 +24,9 @@
 .dv--art {
   min-height: clamp(300px, 34vw, 440px);
 }
+/* An HDR picture with no preview sits in a <picture>, which has no box of its own. */
 .dv--behind > .dv-cover,
+.dv--behind > picture > .dv-cover,
 .dv--behind > .pic.dv-cover,
 .dv--behind > .pic.dv-cover > img {
   position: absolute;
@@ -339,6 +341,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   position: relative;
 }
 .dv-side-open > .dv-slide,
+.dv-side-open > picture > .dv-slide,
 .dv-side-open > .pic.dv-slide > img {
   position: absolute;
   inset: 0;

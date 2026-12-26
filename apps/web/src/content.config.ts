@@ -28,6 +28,7 @@ import { CONTENT_DIR, readLabels } from "./lib/content/files";
 import {
   accessibilityOf,
   copyOf,
+  keptProse,
   OWN_PAGES,
   ownLookups,
   readOwnPage,
@@ -197,7 +198,9 @@ const pages = (dir: string, kind: string) =>
             };
             if (intro) {
               entry.body = intro;
-              entry.rendered = await renderMarkdown(intro, { fileURL });
+              entry.rendered = await keptProse(store.get(folder.id), entry.digest as string, () =>
+                renderMarkdown(intro, { fileURL }),
+              );
             }
             return entry;
           }),
@@ -312,9 +315,9 @@ export const collections = {
             };
             if (body) {
               entry.body = body;
-              entry.rendered = await renderMarkdown(body, {
-                fileURL: pathToFileURL(resolve(read.file)),
-              });
+              entry.rendered = await keptProse(store.get(id), entry.digest as string, () =>
+                renderMarkdown(body, { fileURL: pathToFileURL(resolve(read.file)) }),
+              );
             }
             return entry;
           }),

@@ -19,6 +19,15 @@ describe("DetailChips", { tags: ["sanity"] }, () => {
     expect(chips[2]?.querySelector("[data-rc-serves]")?.textContent).toBe("6");
   });
 
+  test("a chip's tooltip says the plain words; its held mark shows only in the chip", async () => {
+    const root = await mountSample("DetailChips.astro", {
+      chips: [{ label: "Built", text: "⟦2022⟧ [confirm month]" }],
+    });
+    const chip = root.querySelector(".chip") as HTMLElement;
+    expect(chip.getAttribute("title")).toBe("Built 2022");
+    expect(chip.querySelector(".tbd")?.textContent).toBe("2022");
+  });
+
   test("no chips, no row", async () => {
     expect((await mountSample("DetailChips.astro", { chips: [] })).querySelector("ul")).toBeNull();
   });

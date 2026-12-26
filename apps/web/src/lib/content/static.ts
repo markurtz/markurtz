@@ -214,7 +214,8 @@ export const ownLookups = (
       if (!dir) throw new Error(`no kind "${kind}" with entries`);
       // Posts here and elsewhere share a folder, and a list of posts takes both.
       const kinds = kind === "post" ? ["post", "external"] : [kind];
-      const found = read.get(kind) ?? readFolders(root, dir, kinds, site);
+      const found =
+        read.get(kind) ?? readFolders(root, dir, kinds, site, undefined, undefined, showDrafts);
       read.set(kind, found);
       return found;
     },
@@ -477,3 +478,20 @@ export const accessibilityOf = (read: OwnRead): Accessibility => {
     issue: p["issue"],
   } as Accessibility;
 };
+
+/**
+ * A page's prose as HTML. A page whose digest is the one the store already holds keeps the HTML
+ * rendered for it, so a change to one page doesn't render every other page's prose again.
+ *
+ * @param kept What the store holds for the page, if anything.
+ * @param digest The page's digest as read now.
+ * @param render Renders the prose.
+ * @returns The stored HTML, or the prose rendered now.
+ */
+export const keptProse = async <R>(
+  kept:
+    | { readonly digest?: string | number | undefined; readonly rendered?: R | undefined }
+    | undefined,
+  digest: string | number,
+  render: () => Promise<R>,
+): Promise<R> => (kept?.rendered && kept.digest === digest ? kept.rendered : render());

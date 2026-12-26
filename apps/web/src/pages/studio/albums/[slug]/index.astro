@@ -111,7 +111,7 @@ const tabs = [
   ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" as const }] : []),
 ];
 const more3 = content.studio
-  .filter((o) => o !== s)
+  .filter((o) => o.slug !== s.slug)
   .toSorted((a, b) => b.year - a.year)
   .slice(0, 3);
 ---

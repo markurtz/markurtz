@@ -259,6 +259,21 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a source's link is a web address and a video is a YouTube id, as elsewhere on the site", () => {
+    const good = read(
+      "@bread{2}",
+      `${FACTS}\nvideo: dQw4w9WgXcQ\nsource:\n  label: A book\n  url: https://x.test/book`,
+    );
+    expect(good.video).toBe("dQw4w9WgXcQ");
+    expect(good.source?.url).toBe("https://x.test/book");
+    expect(
+      issuesOf("@bread{2}", `${FACTS}\nsource:\n  label: A book\n  url: "javascript:alert(1)"`),
+    ).toEqual([expect.stringMatching(/^source\.url: /)]);
+    expect(() => read("@bread{2}", `${FACTS}\nvideo: https://youtu.be/dQw4w9WgXcQ`)).toThrow(
+      /page\.yaml is not valid[\s\S]*video: a YouTube video's id/,
+    );
+  });
+
   test("swaps are kept by the ingredient they replace, with the same amount by default", () => {
     const r = read(
       "Spread @butter{1%tbsp}.",
