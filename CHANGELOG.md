@@ -55,8 +55,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
 - a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
 - Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
-- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
-- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
 - the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
 - the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
@@ -353,6 +351,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
+- a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 
 ## [0.5.0] - 2026-12-25
 

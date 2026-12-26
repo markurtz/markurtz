@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
-// renaming, switching, changing and deleting albums, and a gallery's links. On a scratch copy of
+// changing and deleting albums, and a gallery's links. On a scratch copy of
 // the site, with a local host and client bucket.
 import { saveLog } from "../../../../src/site/history.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -590,7 +590,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const party = await folder("Party", d);
     const quiet = await folder("Quiet", d);
     settle({ [ANT]: [{ path: d }], [LEE]: [{ path: party }] });
-    await makeTrip(app, d).catch(() => undefined);
     tickAll(ANT, d);
     tickAll(LEE, party);
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });

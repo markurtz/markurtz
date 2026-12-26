@@ -4,7 +4,7 @@
 // Bringing this copy up to date once a Publish merged, on scratch clones: main gains what Publish
 // sent (and other work), this copy already holds the published files, and it moves to main only
 // when every file main changed is main's here or untouched. Other edits stay as they were.
-import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -282,7 +282,6 @@ describe("bringing this copy up to date", { tags: ["smoke"] }, () => {
   test("git can't reach GitHub: it says so and changes nothing", async () => {
     git(repo.root, "remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git"));
     await expect(catchUp(ctx, { write: true, fetch: true })).rejects.toThrow(/git fetch/);
-    writeFileSync(here("blog/page.yaml"), "title: Blog\n");
     expect(status()).toBe("");
   });
 });

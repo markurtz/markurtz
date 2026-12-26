@@ -3,7 +3,7 @@
 
 // Exact edits on real files: planned, written only as planned, and undone.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -555,10 +555,6 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       expect(plan.files).toBe(3);
       expect(plan.plan.planned).toHaveLength(2);
       writeFileSync(b, "not a jpeg");
-      utimesSync(b, new Date(0), new Date(0));
-      const stamp = plan.stamps.get(b);
-      // Put back the time the plan saw, so only the write fails.
-      utimesSync(b, new Date(stamp?.mtimeMs ?? 0), new Date(stamp?.mtimeMs ?? 0));
       const done = await writeEdits(tool, { ...plan, stamps: new Map([[a, plan.stamps.get(a)!]]) });
       expect(done.failed.map((f) => f.file)).toEqual([b]);
       expect(done.undo.map((u) => u.files)).toEqual([[a]]);

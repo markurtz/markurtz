@@ -6,7 +6,6 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -25,6 +24,7 @@ import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { git, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 /** Two commits, by their whole ids, as a deploy's note names them. */
 const ABC = `abc1234${"0".repeat(33)}`;
@@ -56,15 +56,15 @@ const call = async (path: string, body?: unknown) => {
 beforeEach(() => {
   repo = scratchRepo(START);
   vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
-  saves = join(mkdtempSync(join(tmpdir(), "manage-saves-")), "saves.jsonl");
-  staged = mkdtempSync(join(tmpdir(), "manage-staged-"));
+  saves = join(tempFolder("manage-saves-"), "saves.jsonl");
+  staged = tempFolder("manage-staged-");
   app = new Hono()
     .route(
       "/api/site",
       siteApiOf({
         content: repo.content,
         run: repo.run,
-        host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+        host: () => localStorage(tempFolder("manage-host-")),
         staged,
         saves,
       }),
@@ -135,8 +135,30 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a pull request's number that isn't a whole number above zero is refused, asking nothing", async () => {
+    let asked = 0;
+    repo.answer(() => {
+      asked += 1;
+      return undefined;
+    });
+    const bad = ["0", "-1", "1.5", "x", "1e3x", "%20"];
+    const answers = await Promise.all(
+      bad.flatMap((n) => [call(`/publish/take-back/${n}`), call(`/published/${n}`)]),
+    );
+    expect(answers.map((a) => [a.status, a.body])).toEqual(
+      answers.map(() => [400, { error: "a pull request's number" }]),
+    );
+    const sent = await Promise.all(
+      [0, -1, 1.5, "9", undefined].map((number) => call("/publish/take-back", { number })),
+    );
+    expect(sent.map((a) => a.status)).toEqual([400, 400, 400, 400, 400]);
+    expect(asked).toBe(0);
+  });
+
   test("Needs you's pages with pictures to read; a line's undo needs its stamp", async () => {
-    expect((await call("/needs/pages")).body).toEqual(expect.any(Array));
+    const pages = (await call("/needs/pages")).body as unknown as Record<string, string>[];
+    expect(pages).toContainEqual({ album: "about", address: "/about/", title: "About" });
+    for (const page of pages) expect(Object.keys(page)).toEqual(["album", "address", "title"]);
     const undo = await call("/changes/undo", {
       file: "media.yaml",
       said: { kind: "pictures", how: "added", ns: [1] },
@@ -212,7 +234,7 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
               write(repo.content, { "lab/new/page.yaml": "title: New, typed since\n" });
             return repo.run(program, args, options);
           },
-          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          host: () => localStorage(tempFolder("manage-host-")),
           staged,
           saves,
         }),
@@ -248,7 +270,7 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
             args[0] === "restore"
               ? Promise.resolve({ code: 1, out: "", err: "fatal: the index is locked" })
               : repo.run(program, args, options),
-          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          host: () => localStorage(tempFolder("manage-host-")),
           staged,
           saves,
         }),

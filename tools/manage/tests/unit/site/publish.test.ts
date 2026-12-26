@@ -5,8 +5,7 @@
 // changed content files alone are committed over main to content/<day> and a content: pull
 // request opens with auto-merge. The branch checked out, git's index and other files stay as they
 // were; a failing check, no network, no gh, a refused push or a failed upload stop it.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Failed } from "../../../src/site/checks.ts";
@@ -27,6 +26,7 @@ import { followDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage, type Storage } from "../../../src/storage.ts";
 import { git, PREFIX, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 /** Two commits, by their whole ids, as a deploy's note names them. */
 const ABC = `abc1234${"0".repeat(33)}`;
@@ -90,8 +90,8 @@ const changedOn = (branch: string): string[] =>
 
 beforeEach(() => {
   repo = scratchRepo(START);
-  staged = mkdtempSync(join(tmpdir(), "manage-staged-"));
-  hostDir = mkdtempSync(join(tmpdir(), "manage-host-"));
+  staged = tempFolder("manage-staged-");
+  hostDir = tempFolder("manage-host-");
   failed = [];
   vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
   ghAnswers();
@@ -855,7 +855,7 @@ describe("the pull request's words", { tags: ["smoke"] }, () => {
 
   test("with no template, its body is the description alone", () => {
     expect(
-      bodyOf(mkdtempSync(join(tmpdir(), "no-template-")), [
+      bodyOf(tempFolder("no-template-"), [
         { folder: undefined, title: "Settings", files: [{ file: "site.yaml", how: "changed" }] },
       ]),
     ).toBe("## Description\n\nPublished from the Site manager.\n\n- Settings: site.yaml changed\n");
