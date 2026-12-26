@@ -26,6 +26,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
+- an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
 
 ### Fixed
 

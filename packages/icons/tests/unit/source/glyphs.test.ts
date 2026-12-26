@@ -133,9 +133,13 @@ describe("the icon set", { tags: ["smoke"] }, () => {
   });
 
   test("an inline icon is drawn at the detail asked for", () => {
-    for (const size of SIZES)
+    for (const [size, px] of [
+      ["sm", 20],
+      ["md", 28],
+      ["lg", 48],
+    ] as const)
       expect(icon("pin", "", size)).toBe(
-        `<svg class="icon icon-pin" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">${glyph("pin", size)}</svg>`,
+        `<svg class="icon icon-pin" viewBox="0 0 24 24" width="${px}" height="${px}" aria-hidden="true" focusable="false">${glyph("pin", size)}</svg>`,
       );
     expect(new Set(SIZES.map((size) => icon("pin", "", size))).size).toBe(3);
     expect(icon("pin")).toBe(icon("pin", "", "sm"));
