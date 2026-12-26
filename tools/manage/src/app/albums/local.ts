@@ -27,23 +27,13 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-  renameSync,
-  statSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
-import { andList } from "../../shared/words.ts";
 import { writeWhole } from "../../shared/yaml.ts";
 import type { Route, Routes } from "../../sync/settings.ts";
 
@@ -70,26 +60,8 @@ export const keptBeside = (settings: string): Kept => ({
   saves: join(dirname(settings), "saves.jsonl"),
 });
 
-/**
- * Moves a save log kept where earlier versions kept it, in the albums' history folder, to its own
- * place beside the settings, unless one is there already.
- */
-export const moveOldSaves = (settings: string): void => {
-  const old = join(dirname(settings), "history", "saves.jsonl");
-  const now = keptBeside(settings).saves;
-  if (existsSync(old) && !existsSync(now)) renameSync(old, now);
-};
-
-/** What settings written before kept with a folder, read and dropped. */
-const OLD_KEYS = ["select", "skip", "take", "subfolders", "skipFolders"] as const;
-
 /** A folder attached to an album. */
-const attachedSchema = z
-  .strictObject({
-    path: z.string().min(1),
-    ...Object.fromEntries(OLD_KEYS.map((k) => [k, z.unknown().optional()])),
-  })
-  .transform(({ path }) => ({ path }));
+const attachedSchema = z.strictObject({ path: z.string().min(1) });
 
 /** A folder attached to an album. */
 export type Attached = z.infer<typeof attachedSchema>;
@@ -148,10 +120,8 @@ const wholeOf = (f: Attached): Attached => ({ path: absolute(f.path) });
  *   folder twice in an album.
  */
 export const checkLocal = (value: unknown): Local => {
-  // Settings written while the app had Local only folders list them under `loose`: they go
-  // (readLocal says what became of them). So does `writeRaw`, from when a RAW could be written:
-  // none is now, whatever the line says.
-  const { loose: _loose, writeRaw: _writeRaw, ...rest } = (value ?? {}) as Record<string, unknown>;
+  // A `writeRaw` line, from when a RAW could be written, goes: none is now, whatever it says.
+  const { writeRaw: _writeRaw, ...rest } = (value ?? {}) as Record<string, unknown>;
   const got = localSchema.safeParse(rest);
   if (!got.success) throw new InputError(issues(got.error));
   const albums: Record<string, Attached[]> = {};
@@ -173,41 +143,6 @@ export const checkLocal = (value: unknown): Local => {
   };
 };
 
-/** The report beside the settings of what moving or changing them couldn't keep as it was. */
-export const REPORT_FILE = "moved.txt";
-
-/**
- * What became of each folder that was Local only: where its pictures go now (with the attached
- * folder it is in), or that it goes nowhere until it is attached.
- */
-export const localOnlyLines = (local: Local, loose: readonly string[]): string[] => {
-  const routes = routesOf(local);
-  const attached = Object.values(local.albums).flatMap((own) => own.map((f) => f.path));
-  return loose.map((folder) => {
-    const to = [...new Set(routes(folder).map((r) => r.item))];
-    if (!to.length)
-      return `${folder}: was Local only and is attached to no album; attach it to one to sync it`;
-    const outer = attached
-      .filter((a) => isIn(folder, a))
-      .reduce((a, m) => (m.length > a.length ? m : a));
-    return `${folder}: was Local only; its pictures now go to ${andList(to)} with ${outer}`;
-  });
-};
-
-/**
- * Settings from when the app had Local only folders: the folders are said in the report (which
- * the Warnings show), and the settings are saved without them, so it is said once.
- */
-const leaveLocalOnly = (local: Local, raw: unknown, file: string): void => {
-  const was = (raw as Record<string, unknown>)["loose"];
-  const loose = Array.isArray(was)
-    ? was.filter((f): f is string => typeof f === "string").map(absolute)
-    : [];
-  const lines = localOnlyLines(local, loose);
-  if (lines.length) appendFileSync(join(dirname(file), REPORT_FILE), `${lines.join("\n")}\n`);
-  saveLocal(local, file);
-};
-
 /**
  * The local settings; empty when there is no file yet.
  *
@@ -218,10 +153,7 @@ export const readLocal = (file: string = LOCAL_FILE): Local => {
   try {
     const text = readFileSync(file, "utf8");
     if (!text.trim()) throw new Error("the file is empty: put back a saved copy, or delete it");
-    const raw: unknown = parse(text);
-    const local = checkLocal(raw);
-    if (typeof raw === "object" && raw !== null && "loose" in raw) leaveLocalOnly(local, raw, file);
-    return local;
+    return checkLocal(parse(text));
   } catch (error) {
     throw new InputError(`${file}: ${(error as Error).message}`);
   }

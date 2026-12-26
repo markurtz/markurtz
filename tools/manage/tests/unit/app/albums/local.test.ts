@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The local settings file: which folders feed which album, checked, written and asked.
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -15,10 +15,8 @@ import {
   known,
   realOf,
   keptBeside,
-  moveOldSaves,
   LOCAL_FILE,
   readLocal,
-  REPORT_FILE,
   routesOf,
   saveLocal,
   stampOf,
@@ -49,22 +47,6 @@ describe("the file", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("a save log kept in the albums' history folder moves beside the settings, once", () => {
-    const d = scratch();
-    const settings = join(d, "settings.yaml");
-    moveOldSaves(settings);
-    expect(existsSync(join(d, "saves.jsonl"))).toBe(false);
-    mkdirSync(join(d, "history"));
-    writeFileSync(join(d, "history", "saves.jsonl"), "old\n");
-    moveOldSaves(settings);
-    expect(readFileSync(join(d, "saves.jsonl"), "utf8")).toBe("old\n");
-    expect(existsSync(join(d, "history", "saves.jsonl"))).toBe(false);
-    // One there already is kept, and the old one left.
-    writeFileSync(join(d, "history", "saves.jsonl"), "older\n");
-    moveOldSaves(settings);
-    expect(readFileSync(join(d, "saves.jsonl"), "utf8")).toBe("old\n");
-  });
-
   test("is written checked, and refuses a change made from an old read", () => {
     const d = folders("Antarctica", "Antarctica/Day 2", "Party");
     const file = join(d, ".local", "settings.yaml");
@@ -72,14 +54,13 @@ describe("the file", { tags: ["smoke"] }, () => {
     const local = writeLocal(
       {
         albums: {
-          [`/${ANT}/`]: [{ path: join(d, "Antarctica"), select: "4+ stars", skip: ["a.jpg"] }],
+          [`/${ANT}/`]: [{ path: join(d, "Antarctica") }],
           [LEE]: [{ path: join(d, "Party") }],
         },
       },
       stamp,
       file,
     );
-    // An old rule and skip list read, and go: only ticked pictures go now.
     expect(local).toEqual({
       albums: {
         [ANT]: [{ path: join(d, "Antarctica") }],
@@ -130,48 +111,18 @@ describe("the file", { tags: ["smoke"] }, () => {
     ).toHaveLength(2);
     writeFileSync(file, "  \n");
     expect(() => readLocal(file)).toThrow("the file is empty");
-    // Settings from when the app had Local only folders read with those left out.
-    expect(checkLocal({ albums: { [ANT]: [{ path: "/a" }] }, loose: ["/a"] })).toEqual({
-      albums: { [ANT]: [{ path: "/a" }] },
-      timeline: [],
-    });
-    // So do settings from when a RAW could be written.
+    // A key the settings never had, on the file or on a folder, is refused.
+    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a" }] }, loose: ["/a"] })).toThrow(
+      "loose",
+    );
+    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a", select: "4+ stars" }] } })).toThrow(
+      "select",
+    );
+    // Settings from when a RAW could be written read with that line left out.
     expect(checkLocal({ writeRaw: true, timeline: [] })).toEqual(EMPTY);
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
     expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);
-  });
-});
-
-describe("settings from when the app had Local only folders", { tags: ["smoke"] }, () => {
-  test("say once, in the report, where each folder's pictures go now, then lose the list", () => {
-    const d = scratch();
-    const file = join(d, "settings.yaml");
-    writeFileSync(
-      file,
-      `albums:\n  ${ANT}:\n    - path: /x\n  ${LEE}:\n    - path: /x\nloose:\n  - /x/held\n  - /y\n  - 3\n`,
-    );
-    const report = join(d, REPORT_FILE);
-    writeFileSync(report, "/old: an earlier line\n");
-    expect(readLocal(file)).toEqual({
-      albums: { [ANT]: [{ path: "/x" }], [LEE]: [{ path: "/x" }] },
-      timeline: [],
-    });
-    const said = [
-      "/old: an earlier line",
-      `/x/held: was Local only; its pictures now go to ${ANT} and ${LEE} with /x`,
-      "/y: was Local only and is attached to no album; attach it to one to sync it",
-      "",
-    ].join("\n");
-    expect(readFileSync(report, "utf8")).toBe(said);
-    // Saved without them: read again, nothing more is said.
-    expect(readFileSync(file, "utf8")).not.toContain("loose");
-    readLocal(file);
-    expect(readFileSync(report, "utf8")).toBe(said);
-    // An empty or odd list just goes.
-    writeFileSync(file, "loose: nothing\n");
-    expect(readLocal(file)).toEqual(EMPTY);
-    expect(readFileSync(report, "utf8")).toBe(said);
   });
 });
 
@@ -199,25 +150,6 @@ describe("asking it", { tags: ["smoke"] }, () => {
     // One folder may feed two albums.
     const both = checkLocal({ albums: { [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] } });
     expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
-  });
-
-  test("settings with folder skips still read: every file of a folder is listed now", () => {
-    const old = checkLocal({
-      albums: {
-        [ANT]: [
-          {
-            path: "/p",
-            select: "4+ stars",
-            skip: ["a.jpg"],
-            take: ["b.jpg"],
-            skipFolders: ["RAW"],
-          },
-        ],
-        [LEE]: [{ path: "/p", subfolders: false }],
-      },
-    });
-    expect(old.albums).toEqual({ [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] });
-    expect(routesOf(old)("/p/RAW/x")).toEqual([{ item: ANT }, { item: LEE }]);
   });
 
   test("knows the paths it may read", () => {

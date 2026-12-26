@@ -34,7 +34,6 @@ import { InputError, type Job } from "../../shared/job.ts";
 import { attentionOf } from "./attention.ts";
 import { heldCounts, heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
-import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
 import { sharedReads } from "./reads.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
@@ -169,9 +168,6 @@ export const albumApiOf = (ctx: AppContext) => {
     ...ctx.thumbs,
   });
   const id = z.object({ id: albumWord });
-  /** Whether the old folder settings still wait to move, and for which folders. */
-  const waiting = () =>
-    ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
   return (
     new Hono()
       .get("/albums", async (c) => {
@@ -336,23 +332,13 @@ export const albumApiOf = (ctx: AppContext) => {
           return c.json(passed ? { ...wrote, passed } : wrote);
         },
       )
-      .get("/local", (c) => {
-        const waits = waiting();
-        return c.json({
-          local: readLocal(ctx.localFile),
-          stamp: stampOf(ctx.localFile),
-          waits: waits ? [...waits.missing] : null,
-        });
-      })
+      .get("/local", (c) =>
+        c.json({ local: readLocal(ctx.localFile), stamp: stampOf(ctx.localFile) }),
+      )
       .put(
         "/local",
         checked("json", z.strictObject({ local: z.unknown(), stamp: z.string() })),
         (c) => {
-          // Saving now would make the settings file, and the old ones would never move.
-          if (waiting())
-            throw new InputError(
-              "the folder settings in .env haven't moved yet: plug in the folders they name, or move without them, first",
-            );
           const { local, stamp } = c.req.valid("json");
           const saved = writeLocal(local, stamp, ctx.localFile);
           ctx.onLocal?.(saved);
@@ -360,19 +346,5 @@ export const albumApiOf = (ctx: AppContext) => {
           return c.json({ local: saved, stamp: stampOf(ctx.localFile) });
         },
       )
-      .post("/local/move", checked("json", z.strictObject({ without: z.boolean() })), (c) => {
-        const moved =
-          ctx.envFile === undefined
-            ? undefined
-            : moveOldSettings(ctx.envFile, ctx.localFile, { without: c.req.valid("json").without });
-        if (!moved) throw new InputError("there are no old folder settings to move");
-        if (!moved.moved)
-          throw new InputError(
-            `these folders aren't here yet: ${moved.missing.join(", ")}. Plug them in, or move without them`,
-          );
-        ctx.onLocal?.(moved.local);
-        ctx.jobs.tell({ type: "library" });
-        return c.json({ dropped: [...moved.dropped], report: moved.report });
-      })
   );
 };

@@ -21,7 +21,6 @@ import { regionAt, regionsOf, type Outline } from "../../meta/geo.ts";
 import { GEONAMES_CREDIT } from "../../meta/online.ts";
 import { TOWN_KM } from "../../meta/places.ts";
 import { readLocal, stampOf, writeLocal } from "../albums/local.ts";
-import { waitingMove } from "../albums/migrate.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type Path, pathOf } from "./history.ts";
@@ -128,11 +127,6 @@ export const placesApiOf = (ctx: AppContext) => {
       ),
       (c) => {
         const { account, off } = c.req.valid("json");
-        // Saving now would make the settings file, and the old ones would never move.
-        if (ctx.envFile !== undefined && waitingMove(ctx.envFile, ctx.localFile))
-          throw new InputError(
-            "the folder settings in .env haven't moved yet: plug in the folders they name, or move without them, first",
-          );
         // Over the settings as they are read here: a file changed in between is refused.
         const stamp = stampOf(ctx.localFile);
         const settings = readLocal(ctx.localFile);
