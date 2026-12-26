@@ -37,6 +37,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- In the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
+- A client gallery that has gone is forgotten and has a way back to the list; a recipe card says when a later read fails; a time or a day that is none is shown as written, where it stopped the screen; Keep it live waits while a Take back runs
 - The map draws no line for a single point between two gaps, and holds a group of pins together across the date line
 - Details keeps words typed back to what the file held when the file changes first, and a field that was left keeps no caret to put back; an Undo's look closes on Escape, lists two like changes apart, and goes when the page has no album; a chip drawn with more than words is taken off by a button with a plain name
 - Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid

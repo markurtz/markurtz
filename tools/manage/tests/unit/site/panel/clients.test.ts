@@ -409,6 +409,10 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     sessionStorage.setItem(SHOWN_KEY, "gone");
     draw();
     expect(await screen.findByText("That gallery isn't here any more.")).toBeTruthy();
+    // It isn't opened again on the next visit, and there is a way back to the list.
+    expect(sessionStorage.getItem(SHOWN_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
+    expect(await screen.findByRole("button", { name: "New gallery" })).toBeTruthy();
   });
 
   test("one with nothing sent can't be shown or linked yet", async () => {

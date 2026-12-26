@@ -113,6 +113,17 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect(calls.map((c) => c.at)).toContain("GET /history");
   });
 
+  test("a line whose time is no time shows it as written", async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.includes("/site/history")
+        ? Response.json([{ at: "some day", kind: "save", what: "title" }])
+        : real(url, init),
+    );
+    draw(null);
+    expect(await screen.findByText("some day")).toBeTruthy();
+  });
+
   test("a page with no document, or a history that can't be read, lists only its own", async () => {
     draw(null);
     expect(await screen.findByText("title")).toBeTruthy();

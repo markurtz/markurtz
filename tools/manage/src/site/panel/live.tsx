@@ -330,11 +330,10 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
 /** A part's tick on its card, when more than one part is listed. */
 const choosingOf = (
   view: ChangesView,
-  unticked: ReadonlySet<string>,
+  c: ReturnType<typeof choiceOf>,
   p: PageChanges,
 ): Choosing | undefined => {
   if (view.changes.length < 2) return undefined;
-  const c = choiceOf(view, unticked);
   const key = partKey(p);
   const needer = c.neededBy.get(key);
   return {
@@ -454,7 +453,11 @@ const openAt = (props: ToolProps, address: string, screen: Screen): void => {
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** A time, as this machine says it. */
-const when = (at: string): string => TIME.format(new Date(at));
+const when = (at: string): string => {
+  const time = new Date(at);
+  // A time that is none is shown as written: a formatter throws on it.
+  return Number.isNaN(time.getTime()) ? at : TIME.format(time);
+};
 
 /** A list of checks, each opening its row. */
 const CheckList = ({
@@ -778,6 +781,8 @@ const ChangesScreen = (props: ToolProps) => {
     land.current = "said";
     setBusy(false);
   };
+  // What goes and what waits is worked out once for the list, not once a card.
+  const chosen = choiceOf(view, choice);
   return (
     <div ref={root}>
       <output className="live-said" aria-live="polite" tabIndex={-1} ref={said}>
@@ -793,7 +798,7 @@ const ChangesScreen = (props: ToolProps) => {
           title={nameOf(p)}
           checks={view.failed.filter((c) => p.address !== undefined && c.address === p.address)}
           busy={busy}
-          choosing={choosingOf(view, choice, p)}
+          choosing={choosingOf(view, chosen, p)}
           onOpen={
             p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
           }
@@ -1389,8 +1394,9 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
             type="button"
             className="action"
             ref={keepButton}
+            aria-disabled={busy || undefined}
             onKeyDown={escape}
-            onClick={keep}
+            onClick={busy ? undefined : keep}
           >
             {W.keepLive}
           </button>

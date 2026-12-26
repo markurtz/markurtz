@@ -672,8 +672,25 @@ const One = ({
   useEffect(() => {
     if (named) onTitle?.(named);
   }, [onTitle, named]);
+  // Gone for good: the next visit to the page opens the list, not this again.
+  const notHere = !row && !reading;
+  useEffect(() => {
+    if (notHere) sessionStorage.removeItem(SHOWN_KEY);
+  }, [notHere]);
   // Not in the list: gone, unless the list is still being read, as just after it was made.
-  if (!row) return <p className="quiet">{reading ? W.reading : W.gone}</p>;
+  if (!row)
+    return reading ? (
+      <p className="quiet">{W.reading}</p>
+    ) : (
+      <>
+        {inPanel ? null : (
+          <button type="button" className="action" onClick={onBack}>
+            {W.back}
+          </button>
+        )}
+        <p className="quiet">{W.gone}</p>
+      </>
+    );
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
   // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
@@ -855,13 +872,15 @@ const New = ({
   };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
+    const from = folder?.trim();
+    if (!title.trim() || !from) return;
     void doing(async () => {
       setLook(
         await media<Looked & { made: MadeAlbum }>("/albums/new", {
           kind: "gallery",
           title,
           ...(name.trim() ? { name: name.trim() } : {}),
-          folders: [{ path: (folder as string).trim() }],
+          folders: [{ path: from }],
         }),
       );
     });
