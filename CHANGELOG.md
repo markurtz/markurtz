@@ -12,6 +12,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
+- the client Worker says whether a link still works without opening it (no gallery sent, no cookie, "last opened" untouched), for pages that only list the galleries a browser keeps
+- `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
+
 ### Changed
 
 - Site manager: every icon is named by the panel's one set; the table of older names and its second import path are gone, so a wrong icon name fails the type check
@@ -33,14 +39,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
 - the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
 - Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
-- the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
 - the Share button copies through the same helper as every other copy button (its result shows for 1.5 seconds, as theirs does)
 - the site's six ways of filling a {name} slot are one helper
 - the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once
 - the justified-rows gallery component no page used is gone, with its styles, and so are style rules that matched nothing: a portrait caption, a second trail step, two reduced-motion blocks the tokens already cover, a view-transition block that could not apply, and repeated link-row and hidden rules
 - 82 still drawings and the recipe placeholder hold each marker line once and place its copies, where each copy was written out, and the five placeholders draw their dots from one pattern: about 800 kB less in the repo, with the same pictures
 - the page drawings' field keeps only the four row motifs and the one strength the pages use; seven unused motifs, two strengths and three values the drawing never read are gone
-- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 - the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
 - infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
 - the kinds table says how each page's body is laid out, what a list page lists and which kinds Home shows, so the row rules no longer keep their own lists of kind names and folders; a path's slashes, a slug, a page address and a dated post folder are each one rule shared by the content package and the media records
@@ -57,6 +61,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - the Site manager's one-time move of folder settings out of `.env` and `.media.yaml`: the mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`, `subfolders`, `skipFolders`) is now refused, naming the key
 - four Site manager routes the panel never called: the folder tree, the held-edit counts for every album, a town by name, and an album's details by route (the panel edits a page's details in its page file)
+- the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
 
 ### Fixed
 
@@ -285,7 +290,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the plan check reads `expected-changes.json` from any folder and refuses one that is not `change` and `destroy`, each a list of addresses, where a string in place of a list let any destroy through; a plan it can't read fails in one line, and a resource moved in the state counts as something to apply
 - the site's domains and the client Worker's routes can't be removed by a plan, like every other live address; each zone says it takes no mail (a null MX); a project download that isn't there is no longer answered as a file to save
 - the Workers' config and the account's OpenTofu files are compared: the Workers' names, the client buckets, the KV namespace ids and the paths the client Worker answers
-- the client Worker says whether a link still works without opening it (no gallery sent, no cookie, "last opened" untouched), for pages that only list the galleries a browser keeps
 - the nightly check of the live domains covers dev's client paths, plain http on every domain, the whole HSTS value and `nosniff`, and the media host's download rule, and follows no redirect to pass
 - an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
 - the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
@@ -395,7 +399,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Fill in fits each camera's clock against the location track by itself, so a camera whose clock is hours off no longer moves the right times of another, and is still set right when the other has as many pictures; with a Timeline, the unused lookup of the track's middle is skipped
 - the gallery preview forgets what it read after a Send or a sync, so a link already open shows the gallery as sent; a file it let go leaves the disk a while later, so an answer made a moment before still reads; and saving held edits passes over an entry a sync could not read (counted in the answer) instead of refusing the whole list
 - the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
-- `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 - start-up no longer waits five seconds on a taken port when it found nothing to stop
