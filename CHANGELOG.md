@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
 - the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
 - a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own

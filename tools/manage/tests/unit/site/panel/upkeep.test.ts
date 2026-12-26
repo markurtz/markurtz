@@ -152,7 +152,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect(tool.ran).toEqual([]);
     // Keep them leaves the host as it is, and so does Escape.
     fireEvent.keyDown(within(found).getByRole("button", { name: "Keep them" }), { key: "Escape" });
-    expect(within(verify).queryByRole("group")).toBeNull();
+    await waitFor(() => expect(within(verify).queryByRole("group")).toBeNull());
     expect(tool.ran).toEqual([]);
     fireEvent.click(look);
     const del = await within(verify).findByRole("button", { name: "Delete 1 leftover file" });
