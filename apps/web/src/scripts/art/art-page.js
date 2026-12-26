@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-/* page-art.js: the approved page art (Mark, 2026-11-24, build six).
-   One teal marker tip draws a smooth line in from the left, draws the icon, leaves to the right, the icon works,
-   then everything undraws left to right. Every picture loops in exactly 6 s. Background = shared field (field2.js).
-   Needs: field2.js, subjects.js (window.SUBJ, SUBJ_VB), art-motion.js (window.ArtMotion), page-art.css.
+/* The page art (Mark, 2026-11-24, build six).
+   One teal marker tip draws a smooth line in from the left, draws the icon and leaves to the right; the icon works,
+   then sets to ink and rests. A picture plays once: a page top as it comes on screen, a card each time it is pointed
+   at or focused. Background = the shared field (art-field2.js).
+   Needs: art-field2.js (window.Field2), the subjects' scripts (window.SUBJ, window.ART_MOT), art-motion.js
+   (window.ArtMotion).
    Markup:  <div class="page-art" data-page-art="software"></div>
-     data-page-art-mode="loop" (default; page tops, edge pages) | "hover" (cards: one pass when pointed at or focused)
+     data-page-art-mode="hover" (cards: one pass when pointed at or focused; without it, one pass on screen)
      data-page-art-aspect="2" (header, default) | "1.6667" (card 5:3)
-   API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.MOTIF (subject -> motif), PageArt.LOOP (ms).
+   API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.MOTIF (subject -> motif), PageArt.GROUPS.
    The drawing is decoration, like the still it replaces (alt=""), so it is hidden from screen readers.
    A host that has left the page before it is set up is skipped.
    prefers-reduced-motion shows the finished still (the site does not load this script at all then). */
@@ -17,10 +19,10 @@
 if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
 const GROUPS=[
- {n:"Professional",motif:"gantt",mn:"Gantt bars",ks:["professional","software","research","speaking","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
- {n:"Lab",motif:"ruler",mn:"Ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle","proj-plan","proj-box","proj-bracket"]},
- {n:"Studio",motif:"focus",mn:"Focus marks",ks:["studio","ph-frame","ph-instant","ph-view","alb-stack","alb-sea","alb-city","film-play","film-phone","film-cap"]},
- {n:"General",motif:"dashdot",mn:"Dashes and dots",ks:["home","about","blog","404","link-expired","clients-sign-in","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
+ {motif:"gantt",ks:["professional","software","research","speaking","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
+ {motif:"ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle","proj-plan","proj-box","proj-bracket"]},
+ {motif:"focus",ks:["studio","ph-frame","ph-instant","ph-view","alb-stack","alb-sea","alb-city","film-play","film-phone","film-cap"]},
+ {motif:"dashdot",ks:["home","about","blog","404","link-expired","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
 /* every picture tells its own small story: each subject's script brings its settings and its motion, MOT[k](stage,
    phase, q, e), in window.ART_MOT. Settings: which pieces the marker leaves to the motion (skip), how long the motion may
    run (max), points the picture reaches while it moves (env, so field rows stop around them), and where the marker
@@ -49,15 +51,14 @@ function exitD(k,vb,J){const S=M[k],U=S.U,j=S.jout,h=30*U;J=J||j;
   return `M${f1(J[0])} ${f1(J[1])}C${f1(c1[0])} ${f1(c1[1])} ${f1(c2[0])} ${f1(c2[1])} ${f1(B[0])} ${f1(B[1])}L${f1(E[0])} ${f1(E[1])}`;}
 /* live pictures: one rig each, one clock. Replay only resets that picture's clock. */
 const stages=[],RM=matchMedia("(prefers-reduced-motion: reduce)");
-/* one clock for every picture: LOOP ms. The marker moves at SPEED (icon units per ms) on the line in, the icon and the line out.
-   The working motion gets the time the drawing leaves (capped), then set, hold, undraw, blank. */
-const LOOP=6000,SPEED=.36,SET=250,ERASE=800,BLANK=300,FNMAX=2600;
+/* one clock for every picture. The marker moves at SPEED (icon units per ms) on the line in, the icon and the line out.
+   The working motion gets the time the drawing leaves (capped), then the picture sets to ink, by REST ms at the latest. */
+const REST=4900,SPEED=.36,SET=250,FNMAX=2600;
 function mkT(st){const c=st.cfg,U=M[st.k].U,len=d=>{st.mid.setAttribute("d",d);return st.mid.getTotalLength()/U;};
   const Li=len(leadD(st.k,st.vb)),Lo=len(exitD(st.k,st.vb)),Lm=st.segs.len/U,T={};
   T.in=[0,Li/SPEED];T.ic=[T.in[1],T.in[1]+Lm/SPEED];T.out=[T.ic[1],T.ic[1]+Lo/SPEED];
-  const e0=LOOP-BLANK-ERASE,f0=c.skip?T.out[1]+60:T.ic[1],/* the working motion gets at least 900 ms, but the picture always settles before the undraw starts */
-  f1=Math.min(e0-SET,f0+Math.max(900,Math.min(e0-SET-150-f0,c.max||FNMAX)));T.fn=[f0,f1];T.set=[f1,f1+SET];
-  const tot=Li+Lm+Lo,a=e0+ERASE*Li/tot,b=a+ERASE*Lm/tot;T.eIn=[e0,a];T.eIc=[a,b];T.eOut=[b,e0+ERASE];T.loop=LOOP;return T;}
+  const f0=c.skip?T.out[1]+60:T.ic[1],/* the working motion gets at least 900 ms, but the picture always settles by REST */
+  f1=Math.min(REST-SET,f0+Math.max(900,Math.min(REST-SET-150-f0,c.max||FNMAX)));T.fn=[f0,f1];T.set=[f1,f1+SET];return T;}
 const cl=(t,w)=>Math.max(0,Math.min(1,(t-w[0])/(w[1]-w[0])));
 const TIP=[[23.78,19.58],[26.18,17.97],[27.04,16.51],[24.89,15.24],[24.02,16.7]],TIP0=[23.4,19.7];
 function joint(r,P){let best=null,bd=1e9;r.parts.forEach(p=>p.dots.forEach(n=>{const d=Math.hypot(n.x-P[0],n.y-P[1]);if(d<bd){bd=d;best={p,el:n.el,x:n.x,y:n.y,t:n.t};}}));if(best&&bd<3)return best;
@@ -108,27 +109,27 @@ function mkStage(host,k){
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
   if(cfg.jout)M[k].jout=cfg.jout;if(cfg.jin)M[k].jin=cfg.jin;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);
-  const st={host,k,cfg,vb,svg,r,mode:host.dataset.pageArtMode||"loop",inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
+  const st={host,k,cfg,vb,svg,r,mode:host.dataset.pageArtMode,inP,outP,mid,tip,jin,jout,segs,t0:performance.now(),vis:false,ph:"",clean:false};st.T=mkT(st);
   stages.push(st);io.observe(host);draw(st,RM.matches?-1:0);return st;
 }
 function jpos(st,j,fb){/* v8 ignore next -- every stage has both joints */ if(!j)return fb;try{const src=j.el||j.p.og,a=st.svg.getScreenCTM(),b=src.getScreenCTM();if(a&&b){const m=a.inverse().multiply(b),x=j.el?+j.el.getAttribute("cx"):j.x,y=j.el?+j.el.getAttribute("cy"):j.y;if(isFinite(x)&&isFinite(y))return j.last=[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];}}catch(e){}/* v8 ignore next -- a picture on the page always has a screen matrix */ return j.last||fb;}
-function dash(ps,a,e){const v=a-e>.0005;for(const p of ps){p.style.visibility=v?"visible":"hidden";if(v){p.style.strokeDasharray=`${(a-e).toFixed(4)} 2`;p.style.strokeDashoffset=(-e).toFixed(4);}}}
+function dash(ps,a){const v=a>.0005;for(const p of ps){p.style.visibility=v?"visible":"hidden";if(v){p.style.strokeDasharray=`${a.toFixed(4)} 2`;p.style.strokeDashoffset="0.0000";}}}
 function clearSeg(o){o.p.og.style.visibility="";o.p.copies.forEach(c=>{c.style.strokeDasharray="";c.style.strokeDashoffset="";});o.p.dots.forEach(n=>n.el.style.visibility="");}
-function setSeg(o,pa,pe){const v=pa-pe>.0005,L=o.L;o.p.og.style.visibility=v?"visible":"hidden";
-  if(v){const len=(pa-pe)*L;let da,off;
-    if(pa>=1&&pe<=0){da="";off="";}
-    else if(o.split){da=`${len.toFixed(1)} ${(L-len).toFixed(1)}`;off=(-(pe>0?o.s0+pe*L/2:o.s0-pa*L/2)).toFixed(1);}
-    else if(o.closed){da=`${len.toFixed(1)} ${(L-len).toFixed(1)}`;off=(-(o.s0+pe*L)).toFixed(1);}
-    else{da=`${len.toFixed(1)} ${(L+20).toFixed(1)}`;off=(o.rev?-(L*(1-pa)):-(pe*L)).toFixed(1);}
+function setSeg(o,pa){const v=pa>.0005,L=o.L;o.p.og.style.visibility=v?"visible":"hidden";
+  if(v){const len=pa*L;let da,off;
+    if(pa>=1){da="";off="";}
+    else if(o.split){da=`${len.toFixed(1)} ${(L-len).toFixed(1)}`;off=(-(o.s0-pa*L/2)).toFixed(1);}
+    else if(o.closed){da=`${len.toFixed(1)} ${(L-len).toFixed(1)}`;off=(-o.s0).toFixed(1);}
+    else{da=`${len.toFixed(1)} ${(L+20).toFixed(1)}`;off=(o.rev?-(L*(1-pa)):-0).toFixed(1);}
     o.p.copies.forEach(c=>{c.style.strokeDasharray=da;c.style.strokeDashoffset=off;});}
-  o.p.dots.forEach(n=>{let t=o.closed?((n.t-o.s0/L)%1+1)%1:(o.rev?1-n.t:n.t);if(o.split)t=2*Math.min(t,1-t);n.el.style.visibility=(pa>0&&pa>=t-.01&&pe<1&&(pe<=t+.01||pe<=0))?"visible":"hidden";});}
-/* a = how much of the icon the marker has drawn, e = how much has been undrawn. Details follow their host line.
-   Content the marker did not draw is left to the working motion, and is undrawn with the rest. */
-function icon(st,a,e){
-  if(a>=1&&e<=0){if(st.clean)return;st.clean=true;for(const o of st.segs){clearSeg(o);o.kids.forEach(clearSeg);}st.segs.content.forEach(clearSeg);return;}
+  o.p.dots.forEach(n=>{let t=o.closed?((n.t-o.s0/L)%1+1)%1:(o.rev?1-n.t:n.t);if(o.split)t=2*Math.min(t,1-t);n.el.style.visibility=(pa>0&&pa>=t-.01)?"visible":"hidden";});}
+/* a = how much of the icon the marker has drawn. Details follow their host line.
+   Content the marker did not draw is left to the working motion. */
+function icon(st,a){
+  if(a>=1){if(st.clean)return;st.clean=true;for(const o of st.segs){clearSeg(o);o.kids.forEach(clearSeg);}st.segs.content.forEach(clearSeg);return;}
   st.clean=false;
-  for(const o of st.segs){const w=[o.a0,o.a1],pa=cl(a,w),pe=cl(e,w);setSeg(o,pa,pe);for(const k of o.kids)setSeg(k,pa,pe);}
-  for(const c of st.segs.content){if(c.p.wrap.style.visibility==="hidden"){clearSeg(c);continue;}if(e>0&&e<1)setSeg(c,1,e);else clearSeg(c);}
+  for(const o of st.segs){const pa=cl(a,[o.a0,o.a1]);setSeg(o,pa);for(const k of o.kids)setSeg(k,pa);}
+  st.segs.content.forEach(clearSeg);
 }
 function extras(st,on){for(const x of st.r.extras||[]){if(x&&x.style)x.style.visibility=on?"":"hidden";}}
 /* the measuring path set to a line, and that line's length: written and measured only when the line changes */
@@ -144,11 +145,12 @@ function pen(st,t){const T=st.T;
 }
 function draw(st,t){
   const T=st.T,still=t<0;
-  const a=still?1:cl(t,T.ic),e=still?0:cl(t,T.eIc),ph=still?"post":(e>=1||t<=T.fn[0])?"pre":t<T.fn[1]?"fn":"post",q=cl(t,T.fn);
-  /* pre: content the marker does not draw is held back. fn: the working motion plays once. post: the finished still. */
-  MOT[st.k](st,ph,q,e);
+  const a=still?1:cl(t,T.ic),ph=still?"post":t<=T.fn[0]?"pre":t<T.fn[1]?"fn":"post",q=cl(t,T.fn);
+  /* pre: content the marker does not draw is held back. fn: the working motion plays once. post: the finished still.
+     A motion's fourth argument was how far the picture had been undrawn: nothing undraws, so it is always 0. */
+  MOT[st.k](st,ph,q,0);
   if(st.ph!==ph){st.ph=ph;extras(st,ph==="fn");}
-  if(still||ph==="fn")icon(st,1,0);else if(e>=1)icon(st,0,0);else if(e>0)icon(st,1,e);else icon(st,a,0);
+  icon(st,still||ph==="fn"?1:a);
   /* teal while the marker draws and while the icon works, then it sets to ink */
   const live=still?0:(t<T.set[0]?1:1-cl(t,T.set)),key=Math.round(live*20);
   if(st.live!==key){st.live=key;st.svg.style.color=key?`color-mix(in srgb, var(--mk) ${key*5}%, var(--plate-ink))`:"";}
@@ -157,19 +159,20 @@ function draw(st,t){
   if(ph!=="post")st.rest=null;else if(!st.rest)st.rest=[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)];
   const [ji,jo]=st.rest||[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)],d1=leadD(st.k,st.vb,ji),d2=exitD(st.k,st.vb,jo);
   if(st.d1!==d1){st.d1=d1;st.inP.forEach(p=>p.setAttribute("d",d1));}if(st.d2!==d2){st.d2=d2;st.outP.forEach(p=>p.setAttribute("d",d2));}
-  if(still){dash(st.inP,1,0);dash(st.outP,1,0);}else{dash(st.inP,cl(t,T.in),cl(t,T.eIn));dash(st.outP,cl(t,T.out),cl(t,T.eOut));}
+  dash(st.inP,still?1:cl(t,T.in));dash(st.outP,still?1:cl(t,T.out));
   const pq=still?null:pen(st,t);
   if(pq){const sc=M[st.k].U*4.6;st.tip.setAttribute("d","M"+TIP.map(p=>f1(pq[0]+(p[0]-TIP0[0])*sc)+" "+f1(pq[1]+(p[1]-TIP0[1])*sc)).join("L")+"Z");st.tip.style.visibility="visible";}else st.tip.style.visibility="hidden";
 }
-let raf=0,frozen=null;window.__pageArtTest=t=>{frozen=t;for(const st of stages)draw(st,t);return stages.map(s=>[s.k,s.T.loop]);};
+/* the tests' way in: holds every picture at one time on its clock (null lets the page's clock run again) and names the live pictures */
+let raf=0,frozen=null;window.__pageArtTest=t=>{frozen=t;if(t!=null)for(const st of stages)draw(st,t);return stages.map(s=>s.k);};
 function tick(now){raf=0;if(frozen!=null)return;let any=false;
   for(const st of stages){if(!st.vis||!st.host.isConnected)continue;
-    let t=RM.matches?-1:(now-st.t0)%st.T.loop;
-    /* mock (Mark, 2026-11-24): hover cards rest on the finished picture and play one pass when pointed at or focused */
-    if(st.mode==="hover"&&!RM.matches){const end=st.T.set[1];if(st.play==null){t=end;}else{const e=now-st.play;if(e>=end){st.play=null;t=end;}else{t=e;any=true;}}try{draw(st,t);}catch(x){oops(x);st.vis=false;}continue;}
-    /* mock (Mark, 2026-11-24): page tops with data-page-art-once play one pass and stop as the icon settles to ink */
-    if(st.host.dataset.pageArtOnce!=null&&!RM.matches){const end=st.T.set[1];if(st.done||now-st.t0>=end){st.done=true;t=end;}else any=true;try{draw(st,t);}catch(x){oops(x);st.vis=false;}continue;}
-    if(!RM.matches)any=true;
+    let t=-1;
+    if(!RM.matches){const end=st.T.set[1];
+      /* mock (Mark, 2026-11-24): hover cards rest on the finished picture and play one pass when pointed at or focused */
+      if(st.mode==="hover"){if(st.play==null){t=end;}else{const e=now-st.play;if(e>=end){st.play=null;t=end;}else{t=e;any=true;}}}
+      /* mock (Mark, 2026-11-24): page tops play one pass and stop as the icon settles to ink */
+      else if(st.done||now-st.t0>=end){st.done=true;t=end;}else{t=now-st.t0;any=true;}}
     try{draw(st,t);}catch(x){oops(x);st.vis=false;}}
   if(any)raf=requestAnimationFrame(tick);}
 const kick=()=>{if(!raf)raf=requestAnimationFrame(tick);};
@@ -184,6 +187,6 @@ const CARD="li, article, .door, .card, figure",hoverCard=el=>el.closest(CARD)||e
 const playHover=e=>{const c=e.target.closest&&e.target.closest(CARD);if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
 addEventListener("pointerover",playHover,{passive:true});addEventListener("focusin",playHover);
 function init(root){prune();(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
-window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS,LOOP,_test:t=>window.__pageArtTest(t)};
+window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS};
 /* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

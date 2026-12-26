@@ -15,8 +15,8 @@ const HOOK = "__pageArtTest";
 /** The pictures the art runtime has set up on a page, by subject. */
 const stages = (page: Page): Promise<string[]> =>
   page.evaluate((hook) => {
-    const list = (window as unknown as Record<string, (t: null) => [string, number][]>)[hook];
-    return (list?.(null) ?? []).map(([k]) => k);
+    const list = (window as unknown as Record<string, (t: null) => string[]>)[hook];
+    return list?.(null) ?? [];
   }, HOOK);
 
 /** One page with each kind of art: page tops, cards and doors. */

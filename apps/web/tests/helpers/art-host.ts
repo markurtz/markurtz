@@ -13,11 +13,10 @@ export interface ArtWindow {
     init: (root?: ParentNode) => void;
     mount: (el: HTMLElement, k: string) => Stage;
     MOTIF: Record<string, string>;
-    GROUPS: { n: string; ks: string[] }[];
-    LOOP: number;
-    _test: (t: number | null) => [string, number][];
+    GROUPS: { motif: string; ks: string[] }[];
   };
-  __pageArtTest?: (t: number | null) => [string, number][];
+  /** Holds every picture at one time on its clock (null frees it) and names the live pictures. */
+  __pageArtTest?: (t: number | null) => string[];
 }
 
 /** A rigged picture (only what tests read). */
