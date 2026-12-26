@@ -23,6 +23,7 @@ export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
       "tests/helpers/local-guard.ts",
       "tests/helpers/dev-guard.ts",
       "tests/helpers/temp-guard.ts",
+      "tests/helpers/waits.ts",
     ],
     coverage: { include: ["src/**/*.tsx"] },
   },
