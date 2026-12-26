@@ -36,7 +36,6 @@ describe("SITE_URL", { tags: ["sanity"] }, () => {
     expect(c.SITE_URL).toBe(want.endsWith("/") ? want : `${want}/`);
     expect(c.absolute("/blog/")).toBe(`${c.SITE_URL}blog/`);
     expect(c.absolute()).toBe(c.SITE_URL);
-    expect(c.ORIGIN).toBe(c.SITE_URL.replace(/\/$/, ""));
   });
 });
 

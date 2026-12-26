@@ -118,7 +118,7 @@ interface Model {
 }
 
 /** One page read: its file, for messages, and its model. */
-export interface OwnRead {
+interface OwnRead {
   readonly name: OwnPageName;
   readonly file: string;
   readonly page: Model;
@@ -178,7 +178,7 @@ const wordsOf = (name: string): Record<string, string> => {
 };
 
 /** One entry of a kind, as a list row narrows them: its folder's name and its page. */
-export interface OwnEntry {
+interface OwnEntry {
   readonly id: string;
   readonly page: Readonly<Record<string, unknown>>;
 }
@@ -409,7 +409,7 @@ export const copyOf = (
  * The key a post's cards go by, from its folder: a post hosted here by its slug (its folder's name
  * without the month), one published elsewhere by its title, read from its page.yaml.
  */
-export const postKeys =
+const postKeys =
   (root: string, dir: string) =>
   (folder: string): string => {
     const file = join(root, dir, folder, PAGE_NAME);

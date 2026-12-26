@@ -31,9 +31,6 @@ const ART = import.meta.glob<ImageModule>(
   { eager: true },
 );
 
-/** Where the image files live, from the repo root, for reading them at build. */
-export const ASSETS_DIR = "src/assets";
-
 /** The monogram in the header. */
 export const MARK_IMAGE: ImageMetadata = mark;
 

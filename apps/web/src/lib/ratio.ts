@@ -34,7 +34,7 @@ export const gridClass = (ratio: number, priority = 1): string =>
   `pg-${gridSpan(ratio, priority)} ${ratio < 1 ? "pg-p" : "pg-l"}`;
 
 /** How many of the grid's three columns a photo spans (see gridClass). */
-export const gridSpan = (ratio: number, priority = 1): number =>
+const gridSpan = (ratio: number, priority = 1): number =>
   Math.min(Math.max(1, Math.round(priority)), ratio < 1 ? 2 : 3);
 
 /** The album grid's widest: the 1200px frame less its 32px padding each side. */

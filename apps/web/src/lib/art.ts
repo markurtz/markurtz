@@ -25,13 +25,10 @@ const HERO_ART: Record<string, string> = {
 };
 
 /** The art key every other page uses. */
-export const DEFAULT_ART = "home";
+const DEFAULT_ART = "home";
 
-/** Every hero art key. */
 /** Studio's map and place pages are views of Studio, so they show its camera. */
 const STUDIO_VIEWS = /^studio\/(?:map|places)\//;
-
-export const ART_KEYS: ReadonlySet<string> = new Set([...Object.values(HERO_ART), DEFAULT_ART]);
 
 /**
  * The hero art for a page.

@@ -18,12 +18,12 @@ import type { Portal } from "./page";
 
 /** The facets, in the Filter menu's order. */
 export const FACETS = [...TAG_GROUPS, "where", "delivery"] as const;
-export type Facet = (typeof FACETS)[number];
+type Facet = (typeof FACETS)[number];
 /** What is switched on, per facet. */
 export type Filters = Record<Facet, Set<string>>;
 
 /** The value of a photo for a facet: always a list, empty when it has no tag. */
-export const tagsOf = (p: Photo, facet: Facet): readonly string[] => {
+const tagsOf = (p: Photo, facet: Facet): readonly string[] => {
   switch (facet) {
     case "delivery":
       return [p.delivery];

@@ -44,7 +44,7 @@ let open = false;
 let closing: HTMLElement | undefined;
 
 /** The downloads a set's menu offers: Share and Screen, and Print when every photo has one. */
-export const setChoices = (
+const setChoices = (
   photos: readonly Photo[],
   { print }: { readonly print: boolean },
 ): Download[] => {
@@ -54,7 +54,7 @@ export const setChoices = (
 };
 
 /** How many of a set's photos have a print file, when some but not all do; else nothing. */
-export const printsOf = (photos: readonly Photo[]): { n: number; total: number } | undefined => {
+const printsOf = (photos: readonly Photo[]): { n: number; total: number } | undefined => {
   const stills = photos.filter((x) => !x.film);
   const n = stills.filter((x) => x.print !== undefined).length;
   return n > 0 && n < stills.length ? { n, total: stills.length } : undefined;

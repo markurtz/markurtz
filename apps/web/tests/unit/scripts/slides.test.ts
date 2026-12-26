@@ -5,7 +5,7 @@
 // back and it stops; it holds while the pointer or focus is on it; nothing moves with reduced
 // motion or while the page is out of sight.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { SLIDE_MS, initSlides } from "../../../src/scripts/slides";
+import { initSlides } from "../../../src/scripts/slides";
 
 const on = (): string[] =>
   [...document.querySelectorAll(".dv-slide")].map((s) =>
@@ -35,13 +35,13 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
   test("each other cover in turn, then back to the first, where it stops", () => {
     start();
     expect(on()).toEqual(["-", "-"]);
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["on", "-"]);
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["-", "on"]);
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["-", "-"]);
-    vi.advanceTimersByTime(SLIDE_MS * 3);
+    vi.advanceTimersByTime(6000 * 3);
     expect(on()).toEqual(["-", "-"]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -57,7 +57,7 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     expect(signals.every((signal) => signal?.aborted)).toBe(true);
     start();
     const again = (heard.mock.calls.at(-1)?.[2] as AddEventListenerOptions | undefined)?.signal;
-    vi.advanceTimersByTime(SLIDE_MS * 3);
+    vi.advanceTimersByTime(6000 * 3);
     expect(again?.aborted).toBe(true);
   });
 
@@ -65,30 +65,30 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     start();
     const top = document.querySelector("[data-slides]") as HTMLElement;
     top.dispatchEvent(new Event("pointerenter"));
-    vi.advanceTimersByTime(SLIDE_MS * 2);
+    vi.advanceTimersByTime(6000 * 2);
     expect(on()).toEqual(["-", "-"]);
     top.dispatchEvent(new Event("pointerleave"));
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["on", "-"]);
     top.dispatchEvent(new Event("focusin"));
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["on", "-"]);
     top.dispatchEvent(new Event("focusout"));
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["-", "on"]);
   });
 
   test("it waits while the page is hidden", () => {
     start();
     vi.spyOn(document, "hidden", "get").mockReturnValue(true);
-    vi.advanceTimersByTime(SLIDE_MS * 2);
+    vi.advanceTimersByTime(6000 * 2);
     expect(on()).toEqual(["-", "-"]);
   });
 
   test("nothing moves with reduced motion", () => {
     start(true);
     expect(vi.getTimerCount()).toBe(0);
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["-", "-"]);
   });
 
@@ -98,10 +98,10 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     top.dispatchEvent(new Event("pointerenter"));
     top.dispatchEvent(new Event("focusin"));
     top.dispatchEvent(new Event("pointerleave"));
-    vi.advanceTimersByTime(SLIDE_MS * 2);
+    vi.advanceTimersByTime(6000 * 2);
     expect(on()).toEqual(["-", "-"]);
     top.dispatchEvent(new Event("focusout"));
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["on", "-"]);
   });
 
@@ -112,13 +112,13 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     document.body.append(view);
     view.append(top);
     view.hidden = true;
-    vi.advanceTimersByTime(SLIDE_MS * 2);
+    vi.advanceTimersByTime(6000 * 2);
     expect(on()).toEqual(["-", "-"]);
     view.hidden = false;
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(on()).toEqual(["on", "-"]);
     view.remove();
-    vi.advanceTimersByTime(SLIDE_MS);
+    vi.advanceTimersByTime(6000);
     expect(top.querySelectorAll(".dv-slide.is-on")).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });

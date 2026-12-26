@@ -37,7 +37,7 @@ const isSaved = (entry: unknown): entry is Saved => {
 };
 
 /** Local storage's key for the galleries opened on this browser. */
-export const STORE = "clients.galleries";
+const STORE = "clients.galleries";
 
 /** The galleries saved on this browser, newest first; nothing when storage is off or garbled. */
 export const loadSaved = (store?: Pick<Storage, "getItem">): Saved[] => {

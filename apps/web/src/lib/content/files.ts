@@ -9,7 +9,7 @@
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { parse } from "yaml";
 import type { z } from "zod";
@@ -20,17 +20,11 @@ import {
   type ProjectPage,
   type PageCopy,
   labelsSchema,
-  type DocumentCollection,
   type Labels,
   type MediaRecord,
 } from "./schema.ts";
-import {
-  folderOfRecord,
-  PAGE_NAME,
-  pathOfFolder,
-  recordSchema,
-} from "@markurtz/media-contract/records";
-import { albumRecords, PAGE_DIRS } from "./pages.ts";
+import { folderOfRecord, pathOfFolder, recordSchema } from "@markurtz/media-contract/records";
+import { PAGE_DIRS } from "./pages.ts";
 import { dirOf } from "@markurtz/content/kinds";
 import { SITE_NAME, type Site } from "@markurtz/content/site";
 import {
@@ -62,21 +56,6 @@ import {
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
-
-/** The parser for a single-document file, such as `site.yaml`: one entry, named after the file. */
-export const documentEntry =
-  (name: DocumentCollection) =>
-  (text: string): Record<string, Record<string, unknown>> => ({
-    [name]: parse(text) as Record<string, unknown>,
-  });
-
-/**
- * The schema of each single-document collection that is a settings file. Toolkit's and the
- * accessibility statement's are their pages, which their kinds check as they are read.
- */
-export const DOCUMENT_SCHEMAS = {
-  labels: labelsSchema,
-} as const satisfies Partial<Record<DocumentCollection, z.ZodType>>;
 
 /** The labels (site.yaml's `labels`), which the record schemas are built from. */
 export const readLabels = (root = CONTENT_DIR): Labels =>
@@ -127,16 +106,6 @@ const yamlOf = (file: string, astro = false): unknown => {
   }
 };
 
-/** Each page folder of a kind that holds `page.yaml`, by name, in name order; `_` ones are templates. */
-export const pageFolders = (root: string, dir: string): string[] => {
-  const at = join(root, dir);
-  return existsSync(at)
-    ? readdirSync(at)
-        .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
-        .toSorted()
-    : [];
-};
-
 /** The kind each page folder holds, by its folder. */
 const KIND_OF_DIR: Readonly<Record<string, string>> = Object.fromEntries(
   ["album", "project", "recipe", "post"].map((kind) => [dirOf(kind), kind]),
@@ -154,9 +123,6 @@ export const readPageDocs = <T>(root: string, dir: string, site = readSiteFile(r
     data: folder.page as T,
   }));
 
-/** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
-export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
-
 /** Every hosted post's page document, checked, by folder. */
 export const readHosted = (root = CONTENT_DIR, site?: Site): Entry<HostedPage>[] =>
   readPageDocs<HostedPage>(root, PAGE_DIRS.posts, site);
@@ -173,10 +139,6 @@ export const readProjects = (
     data,
     body: data.intro ?? "",
   }));
-
-/** Studio's albums, from their page documents, each in its place in the list. */
-export const readAlbums = (root = CONTENT_DIR) =>
-  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums));
 
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
 export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>

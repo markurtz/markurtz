@@ -13,7 +13,7 @@
 import { $$, reducedMotion } from "./dom";
 
 /** How long each cover shows, in ms. */
-export const SLIDE_MS = 6000;
+const SLIDE_MS = 6000;
 
 /** The stop of a slideshow that never started. */
 const nothing = (): void => {};

@@ -26,7 +26,7 @@ export interface View {
 }
 
 /** What is open and what is switched on. */
-export interface State {
+interface State {
   session: Session | undefined;
   /** The toolbar's, once it is wired. */
   view: View;

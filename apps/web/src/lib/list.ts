@@ -90,7 +90,7 @@ export interface ListItem {
 export type Filter = readonly [param: string, value: string, label: string];
 
 /** One group in the Filters panel: its options, each with how many items it matches. */
-export interface FilterGroup {
+interface FilterGroup {
   readonly param: string;
   /** Its heading in the panel: "Built at". */
   readonly label: string;
@@ -163,7 +163,7 @@ export const sortKeys = (items: readonly ListItem[]): Record<string, SortKey>[] 
 };
 
 /** One group of a list under a sort: its heading, its anchor and its items in order. */
-export interface SortGroup {
+interface SortGroup {
   readonly group: number;
   readonly label: string;
   readonly id: string;
@@ -262,7 +262,7 @@ export const sortMarks = (groups: readonly SortGroup[]): JumpMark[] =>
   }));
 
 /** One item placed in a priority timeline: its width, and its place by date within its group. */
-export interface PlacedItem {
+interface PlacedItem {
   readonly item: ListItem;
   readonly width: Width;
   /** Its place in the sort's order, for the one-column layout on a phone. */
@@ -270,13 +270,13 @@ export interface PlacedItem {
 }
 
 /** A sub-group in a priority timeline: its heading, if it has one, and its items in row order. */
-export interface TimelinePart {
+interface TimelinePart {
   readonly label?: string | undefined;
   readonly items: readonly PlacedItem[];
 }
 
 /** A group (or joined groups) in a priority timeline, with its items in row order. */
-export interface TimelineGroup {
+interface TimelineGroup {
   /** "2024", or "2017 to 2022" for joined years, "Breakfast · Desserts" for joined courses. */
   readonly label: string;
   /** Its anchor, from its first group: `y-2024`, `g-mains`. */

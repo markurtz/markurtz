@@ -54,7 +54,7 @@ export const roleTitles = (
 const BUILT_KINDS = ["software", "research", "talk", "project"] as const;
 
 /** A kind a role's `built` names. */
-export type BuiltKind = (typeof BUILT_KINDS)[number];
+type BuiltKind = (typeof BUILT_KINDS)[number];
 
 /** Those kinds by the folder their addresses are in. */
 const BUILT: ReadonlyMap<string, BuiltKind> = new Map(BUILT_KINDS.map((k) => [dirOf(k), k]));

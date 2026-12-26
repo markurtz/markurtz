@@ -38,18 +38,17 @@ export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
 /** The origin of an absolute address, or nothing for a relative one. */
-export const originOf = (url: string): string[] =>
-  /^https?:\/\//.test(url) ? [new URL(url).origin] : [];
+const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
 
 /** Where YouTube's thumbnails come from (src/lib/youtube.ts), for the image sources of a CSP. */
-export const YT_THUMBS = "https://i.ytimg.com";
+const YT_THUMBS = "https://i.ytimg.com";
 
 /**
  * Which rule a page gets: public pages run the site search, which needs WebAssembly; quiet pages
  * run it too but count no visits and send no referrer; the client portal and shared links have no
  * search and keep the strict rule.
  */
-export type CspKind = "public" | "quiet" | "private";
+type CspKind = "public" | "quiet" | "private";
 
 export { PRIVATE_PATHS, QUIET_PATHS } from "./private-paths";
 
