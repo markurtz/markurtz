@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the client gallery screens, Storage and Location history run their steps through one helper: busy while a step runs, a second press let go, a failure said, and nothing set once the screen has gone
 - the panel's style sheets drop the rules of 41 class names nothing draws any more (the old picture grid, the row grips and their drop line, the include picker), and write three doubled rules once; a test now fails when a sheet draws a class the code doesn't name
 - the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called

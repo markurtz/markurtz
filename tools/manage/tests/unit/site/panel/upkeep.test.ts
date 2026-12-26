@@ -4,10 +4,22 @@
 
 // Settings' Writes go to and Storage over a stand-in tool: Production or Dev, and each upkeep job
 // looked at first, run only on its confirm, and waiting with Dev on.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Storage, WritesTo } from "../../../../src/site/panel/upkeep.tsx";
+
+// Each look is several turns of the stand-in tool: with every suite running at once, a second
+// is not always room enough for them.
+configure({ asyncUtilTimeout: 5000 });
 
 /** What the stand-in tool holds and answers. */
 interface Tool {

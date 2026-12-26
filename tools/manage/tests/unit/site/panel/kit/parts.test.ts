@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 // The kit every screen is drawn from: rows, cards, menus, hints, fill marks and picture states.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement as h, StrictMode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Icon, iconName } from "../../../../../src/site/panel/kit/icons.tsx";
@@ -25,6 +25,7 @@ import {
   Thumbs,
   Tick,
   Tip,
+  useBusy,
 } from "../../../../../src/site/panel/kit/parts.tsx";
 
 afterEach(cleanup);
@@ -436,5 +437,60 @@ describe("choices, chips, thumbnails and Back", { tags: ["smoke"] }, () => {
     expect(screen.queryByText("+0")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
     expect(onBack).toHaveBeenCalled();
+  });
+});
+
+/** A button that runs a step through useBusy, and says how it went. */
+const Runs = ({ step }: { readonly step: () => Promise<void> }) => {
+  const [busy, run] = useBusy((failure) => said(failure ?? "started"));
+  return h("button", { type: "button", "aria-busy": busy, onClick: () => void run(step) }, "Go");
+};
+const said = vi.fn<(words: string) => void>();
+
+describe("a step run for a button", { tags: ["sanity"] }, () => {
+  test("is busy while it runs, lets a second press go, and says a failure", async () => {
+    said.mockClear();
+    const gate = Promise.withResolvers<undefined>();
+    const step = vi.fn<() => Promise<void>>(async () => {
+      await gate.promise;
+      throw new Error("refused");
+    });
+    render(h(Runs, { step }));
+    const go = screen.getByRole("button", { name: "Go" });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    expect(step).toHaveBeenCalledOnce();
+    expect(go.getAttribute("aria-busy")).toBe("true");
+    await act(async () => {
+      gate.resolve(undefined);
+      await Promise.resolve();
+    });
+    expect(go.getAttribute("aria-busy")).toBe("false");
+    expect(said.mock.calls.map((c) => c[0])).toEqual(["started", "refused"]);
+    // Done, it runs again when pressed.
+    fireEvent.click(go);
+    expect(step).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(go.getAttribute("aria-busy")).toBe("false"));
+    expect(said).toHaveBeenLastCalledWith("refused");
+  });
+
+  test("says nothing once its screen has gone", async () => {
+    said.mockClear();
+    const gate = Promise.withResolvers<undefined>();
+    const view = render(
+      h(Runs, {
+        step: async () => {
+          await gate.promise;
+          throw new Error("late");
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    view.unmount();
+    await act(async () => {
+      gate.resolve(undefined);
+      await Promise.resolve();
+    });
+    expect(said.mock.calls.map((c) => c[0])).toEqual(["started"]);
   });
 });

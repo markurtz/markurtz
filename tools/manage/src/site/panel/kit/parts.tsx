@@ -795,3 +795,41 @@ export const useEscape = (
     return () => el.removeEventListener("keydown", onKey);
   });
 };
+
+/**
+ * Runs one step at a time for a button: busy while it runs, a second press let go, and a failure
+ * said in the caller's own way (nothing, as the step starts). An answer that comes after the
+ * screen has gone sets nothing.
+ */
+export const useBusy = (
+  said: (failure: string | undefined) => void,
+): readonly [busy: boolean, run: (step: () => Promise<void>) => Promise<void>] => {
+  const [busy, setBusy] = useState(false);
+  const going = useRef(false);
+  const here = useRef(true);
+  const say = useRef(said);
+  useEffect(() => {
+    say.current = said;
+  });
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const run = async (step: () => Promise<void>): Promise<void> => {
+    if (going.current) return;
+    going.current = true;
+    setBusy(true);
+    say.current(undefined);
+    try {
+      await step();
+    } catch (e) {
+      if (here.current) say.current((e as Error).message);
+    } finally {
+      going.current = false;
+      if (here.current) setBusy(false);
+    }
+  };
+  return [busy, run];
+};
