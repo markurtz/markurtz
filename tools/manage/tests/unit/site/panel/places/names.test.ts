@@ -93,6 +93,24 @@ describe("asking for names", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(result.current({ lat: 5, lon: 0 })).toBe("Spot 5"));
   });
 
+  test("a stand-in given while the place service is out is asked for again", async () => {
+    forgetNames();
+    let later = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return Response.json({
+        name: later ? { country: "Antarctica", later: true } : { location: "Neko Harbor" },
+      });
+    });
+    const p = { lat: -64.84, lon: -62.53 };
+    expect(await placeName(p)).toBe("Antarctica");
+    later = false;
+    expect(await placeName(p)).toBe("Neko Harbor");
+    // Its own name is kept.
+    expect(await placeName(p)).toBe("Neko Harbor");
+    expect(asked).toHaveLength(2);
+  });
+
   test("the hook gives degrees until a name is known", async () => {
     const points = [{ lat: 5, lon: 6 }];
     const { result, rerender } = renderHook(() => usePlaceNames(points));

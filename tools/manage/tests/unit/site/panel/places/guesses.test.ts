@@ -58,6 +58,8 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
       files: ["/p/a.jpg"],
       set: { lat: "-64.7", lon: "-63.9", town: "Petermann Island" },
     });
+    // The edit is named for its place, with the place's reason alone.
+    expect(g?.accept?.[0]?.title).toBe("Place for a.jpg (from IMG_5214.CR3, 4 min before)");
   });
 
   test("from the track or the place's zone is filled for you, with no accept", () => {
@@ -123,6 +125,10 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     );
     expect(time?.how).toBe("guess");
     expect(time?.accept).toHaveLength(1);
+    // A time's edit says it is a time's.
+    expect(time?.accept?.[0]?.title).toBe(
+      "Time for a.jpg (the camera clock looks +3h off: the track fits only after moving it)",
+    );
     expect(
       guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "time"),
     ).toBeUndefined();
@@ -192,6 +198,37 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
       },
     ]);
     expect(result.current.get("/p/a.jpg")?.place).toMatchObject({ how: "guess", text: "T" });
+  });
+
+  test("a named place needs no town; a number held as text is the file's own value", async () => {
+    const { town: _, ...rest } = FULL;
+    const named = pic("n.jpg", { ...rest, location: "Neko Harbor" });
+    // An edit waiting holds the point as text: the same point is nothing new to tell the fill.
+    const held = pic(
+      "h.jpg",
+      { taken: "2024-12-24 10:00:00", lat: "-54.8", lon: "-68.3" },
+      { taken: "2024-12-24 10:00:00", lat: -54.8, lon: -68.3 },
+    );
+    const { result, rerender } = renderHook(
+      ({ pictures }: { pictures: readonly Picture[] }) => useGuesses(pictures),
+      { initialProps: { pictures: [named] } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GUESS_WAIT);
+    });
+    expect(asked).toEqual([]);
+    rerender({ pictures: [named, held] });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GUESS_WAIT);
+    });
+    expect(asked).toEqual([{ kind: "all", targets: [["/p/h.jpg"]], context: ["/p/n.jpg"] }]);
+    // A place renamed is asked about again: its name is part of what the fill reads.
+    rerender({ pictures: [pic("n.jpg", { ...rest, location: "Paradise Bay" }), held] });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GUESS_WAIT);
+    });
+    expect(asked).toHaveLength(2);
+    expect(result.current.size).toBeGreaterThanOrEqual(0);
   });
 
   test("asks nothing when every file has its place and time", async () => {

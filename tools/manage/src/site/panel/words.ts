@@ -701,7 +701,8 @@ export const PLACE_WORDS = {
     `Place ${town}: ${n} ${n === 1 ? "picture" : "pictures"}`,
   shifted: (by: string): string => `Time ${by}`,
   zoned: (zone: string, keep: string): string => `Zone ${zone}, ${keep}`,
-  filled: (name: string, why: string): string => `Place for ${name} (${why})`,
+  filled: (name: string, why: string): string => `Place for ${name}${why ? ` (${why})` : ""}`,
+  filledTime: (name: string, why: string): string => `Time for ${name}${why ? ` (${why})` : ""}`,
   clocked: (by: string, zone?: string): string => `Clock ${by}${zone ? ` · ${zone}` : ""}`,
 } as const;
 

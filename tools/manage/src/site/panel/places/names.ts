@@ -31,6 +31,8 @@ export interface NearName {
   readonly town?: string;
   readonly state?: string;
   readonly country?: string;
+  /** A stand-in from this Mac while the place service can't be asked: ask again later. */
+  readonly later?: true;
 }
 
 /**
@@ -80,7 +82,12 @@ export const placeName = (p: LatLon): Promise<string> => {
         undefined,
       ),
     )
-      .then((got) => nameOf(got.name, p))
+      .then((got) => {
+        // A stand-in given while the place service is out is shown, not kept: asked again next
+        // time, it may have the place's own name.
+        if (got.name?.later) asked.delete(key);
+        return nameOf(got.name, p);
+      })
       // A name that can't be asked reads as degrees, and is asked again next time.
       .catch(() => {
         asked.delete(key);

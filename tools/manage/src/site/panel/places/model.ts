@@ -332,14 +332,21 @@ export interface Suggestion {
   }[];
 }
 
-/** A fill's suggestions as edits: one a picture, with the reasons in its words. */
-export const fillEdits = (spots: readonly Spot[], found: readonly Suggestion[]): Held[] =>
+/**
+ * A fill's suggestions as edits: one a picture, with the reasons in its words, named for the
+ * part it fills (a place, unless it is a time's).
+ */
+export const fillEdits = (
+  spots: readonly Spot[],
+  found: readonly Suggestion[],
+  part: "place" | "time" = "place",
+): Held[] =>
   found.flatMap((f): Held[] => {
     const s = spots[f.target];
     if (!s || !Object.keys(f.set).length) return [];
     return [
       {
-        title: W.filled(s.name, f.reasons.join(", ")),
+        title: (part === "time" ? W.filledTime : W.filled)(s.name, f.reasons.join(", ")),
         edit: { files: s.files, set: { ...f.set } },
       },
     ];

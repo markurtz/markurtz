@@ -120,6 +120,12 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     again.unmount();
   });
 
+  test("says when the place service can't be reached", async () => {
+    state = { ...state, state: "unreachable", account: "m" };
+    await draw();
+    expect(screen.getByText("Offline: showing places on this Mac")).toBeTruthy();
+  });
+
   test("says when lookups resume after the limit", async () => {
     state = { ...state, state: "limit", account: "m", resumes: Date.UTC(2026, 11, 24, 20) };
     await draw();

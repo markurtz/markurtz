@@ -28,6 +28,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a named place with no town is no longer asked about again by Fill in, a place renamed is, and a point held as text counts as the file's own; a guessed time's edit is named "Time for …" with its own reasons; a place name given while the place service is out is asked for again later; the online lookups setting says when the service can't be reached
 - the place picker waits for the country a place's pin is in before it can be set, and says that country in the line above Set place; its note that online lookups are out shows only for a search by words; Enter while composing text picks nothing; the online lookups setting keeps a name typed on Enter and when the screen closes; Location history says a folder for two files of one name even when a path has none
 - a camera whose clock the location history proves wrong is no longer what the other cameras' clocks are read against, and a camera agrees when it shares its moments with any trusted camera
 - on the place picker's small map a dragged pin says its point once, a press on the pin with no move leaves it where it is, and the map holds still for a point chosen on it; a place that is a region alone counts as a place and can be cleared, and a region named as its country is said once

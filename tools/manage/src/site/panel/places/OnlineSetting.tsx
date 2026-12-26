@@ -132,6 +132,7 @@ export const OnlineSetting = () => {
         />
       </label>
       {now && !now.account ? <small>{W.noAccount}</small> : null}
+      {now?.state === "unreachable" ? <small className="pl-limit">{W.offline}</small> : null}
       {now?.state === "limit" && now.resumes ? (
         <small className="pl-limit">
           {W.limit(
