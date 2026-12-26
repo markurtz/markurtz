@@ -133,7 +133,12 @@
   cursor: pointer;
 }
 
-.ch-undo:hover {
+.ch-undo[aria-disabled="true"] {
+  color: var(--k-faint);
+  cursor: default;
+}
+
+.ch-undo:not([aria-disabled="true"]):hover {
   color: var(--k-ink);
   background: var(--k-hover);
 }

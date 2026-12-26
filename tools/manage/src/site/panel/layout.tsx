@@ -142,11 +142,14 @@ const Converting = ({
               className="action"
               data-danger
               aria-disabled={busy || undefined}
-              onClick={() => {
-                if (busy) return;
-                setAsking(false);
-                onDiscard();
-              }}
+              onClick={
+                busy
+                  ? undefined
+                  : () => {
+                      setAsking(false);
+                      onDiscard();
+                    }
+              }
             >
               {W.discard}
             </button>

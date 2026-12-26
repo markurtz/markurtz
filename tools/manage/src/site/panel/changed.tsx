@@ -243,9 +243,17 @@ export const PageCard = ({
             className="ch-choose"
             checked={choosing.chosen}
             disabled={busy || choosing.waits !== undefined}
-            title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
+            // A box that can't be unticked says why it waits, not what unticking it would do.
+            title={
+              choosing.waits ??
+              (choosing.needed === undefined ? undefined : L.neededBy(choosing.needed))
+            }
             aria-label={L.chooseOf(title)}
-            aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}
+            aria-describedby={
+              choosing.needed === undefined || choosing.waits !== undefined
+                ? undefined
+                : tiedId(page)
+            }
             onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
           />
         ) : null}
@@ -311,9 +319,10 @@ export const PageCard = ({
             <span className="ch-part-name">{W.group.files}</span>
             <ul className="ch-lines">
               <li className="ch-line">
-                <span className="ch-words" title={W.originalsHow}>
-                  {W.originals(held)}
-                </span>
+                <span className="ch-words">{W.originals(held)}</span>
+                <Hint text={W.originalsHow}>
+                  <Icon name="info" />
+                </Hint>
                 {onOpenPictures ? (
                   <button
                     type="button"

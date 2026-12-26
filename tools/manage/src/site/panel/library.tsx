@@ -283,8 +283,7 @@ export const Faces = () => {
           aria-label={W.tagFace(picked.name)}
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
-            if (busy) return;
-            ask("/faces/tag", { name: picked.name, tag: `${group}|${tag.trim()}` });
+            if (!busy) ask("/faces/tag", { name: picked.name, tag: `${group}|${tag.trim()}` });
           }}
         >
           <label>

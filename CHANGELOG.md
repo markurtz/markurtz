@@ -29,6 +29,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
+- a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
 - at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after
 - on a gallery's page two moves pressed in a row are each made from the page the one before left, and the way back from a row isn't kept once the page is off the screen
 - in a window the panel fills, Astro's toolbar is hidden, where it sat half off the edge
