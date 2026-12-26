@@ -10,6 +10,7 @@
  */
 
 import type { Group, Row } from "@markurtz/content/compose";
+import { fillSlots } from "./fill";
 
 /** The words rail rows are made of, each with `{n}` (or `{from}` and `{to}`) slots. */
 export interface RailWords {
@@ -21,10 +22,6 @@ export interface RailWords {
   readonly film: string;
   readonly films: string;
 }
-
-/** Fills a template's `{name}` slots. */
-const fill = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /**
  * A rail row's label: its day; for a section, the days it spans, else its title; "Undated" for
@@ -38,13 +35,17 @@ export const railLabel = (
   parts: Readonly<Record<string, string>> = {},
 ): string => {
   const name = (g: Group): string | undefined =>
-    g === null ? undefined : "day" in g ? fill(words.day, { n: g.day }) : (parts[g.part] ?? g.part);
+    g === null
+      ? undefined
+      : "day" in g
+        ? fillSlots(words.day, { n: g.day })
+        : (parts[g.part] ?? g.part);
   if (row.kind === "group") return name(row.group) ?? words.undated;
   const { first, last } = row.span ?? { first: null, last: null };
   const from = name(first);
   const to = name(last);
   if (first !== null && last !== null && "day" in first && "day" in last && first.day !== last.day)
-    return fill(words.days, { from: first.day, to: last.day });
+    return fillSlots(words.days, { from: first.day, to: last.day });
   if (from !== undefined && to !== undefined && from !== to) return `${from}–${to}`;
   return from ?? row.section.title ?? words.undated;
 };
@@ -55,8 +56,8 @@ export const railSub = (row: Row, words: RailWords): string | undefined => {
   const photos = kinds.filter((k) => k === "photo").length;
   const films = kinds.length - photos;
   const parts = [
-    photos ? fill(photos === 1 ? words.photo : words.photos, { n: photos }) : "",
-    films ? fill(films === 1 ? words.film : words.films, { n: films }) : "",
+    photos ? fillSlots(photos === 1 ? words.photo : words.photos, { n: photos }) : "",
+    films ? fillSlots(films === 1 ? words.film : words.films, { n: films }) : "",
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : undefined;
 };

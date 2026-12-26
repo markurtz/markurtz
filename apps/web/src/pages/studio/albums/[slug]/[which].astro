@@ -22,10 +22,11 @@ import { photoTags, type PhotoTag } from "../../../../lib/tags";
 import {
   itemAlt,
   itemLinks,
+  itemMedia,
   itemName,
   itemPath,
   itemRecord,
-  itemSlug,
+  studioItemPaths,
   studioItemsOf,
   workPath,
   type Which,
@@ -34,14 +35,16 @@ import {
 export const getStaticPaths = (() => {
   // Every photo's tags, and each album's items, are worked out once for all the pages they serve.
   const tags = photoTags();
-  return content.studio.flatMap((s) => {
-    const page = workPath(s).replace(/\/$/, "");
-    const items = pageItems(page, content.records.get(page));
-    return studioItemsOf(s).map((which) => ({
-      params: { slug: s.slug, which: itemSlug(s, which) },
-      props: { s, which, tags, items },
-    }));
-  });
+  const items = new Map(
+    content.studio.map((s) => {
+      const page = workPath(s).replace(/\/$/, "");
+      return [s, pageItems(page, content.records.get(page))];
+    }),
+  );
+  return studioItemPaths().map(({ params, props }) => ({
+    params,
+    props: { ...props, tags, items: items.get(props.s) ?? [] },
+  }));
 }) satisfies GetStaticPaths;
 
 const { s, which, tags, items } = Astro.props as {
@@ -55,8 +58,7 @@ Astro.locals.ctx = ctx;
 const t = useTranslations();
 const list = studioItemsOf(s);
 const at = list.indexOf(which);
-const film = which === "film" ? s.film : undefined;
-const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
+const { film, key } = itemMedia(s, which);
 const record = itemRecord(s, which);
 // A photo's or film's headline, when it has one, is its title here, in its link previews and in
 // what its Share menu copies.

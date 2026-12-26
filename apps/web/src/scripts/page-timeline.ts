@@ -13,6 +13,7 @@
 
 import { compose, type ComposeItem, type Row } from "@markurtz/content/compose";
 import type { PageLayout } from "@markurtz/content/schema";
+import { fillSlots } from "../lib/fill";
 import { railLabel, railSub, type RailWords } from "../lib/page-rows";
 import { $, $$ } from "./dom";
 import { initJumps } from "./jumps";
@@ -35,10 +36,6 @@ interface PageData {
   /** Each place on the page's map, by its pin's label, and the photos taken there. */
   readonly places: Readonly<Record<string, readonly (number | string)[]>>;
 }
-
-/** Fills a template's `{name}` slots. */
-const fill = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /** A rail row's section, made like the build's. */
 const newRow = (id: string): HTMLElement => {
@@ -134,10 +131,10 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
     for (const fig of maps) fig.dispatchEvent(new Event(MAP_REDRAW));
     toolbar.show(
       toolbar.on()
-        ? fill(data.words.countOf, { shown: laid.shown, total: laid.total })
+        ? fillSlots(data.words.countOf, { shown: laid.shown, total: laid.total })
         : laid.total === 1
           ? data.words.countOne
-          : fill(data.words.countAll, { total: laid.total }),
+          : fillSlots(data.words.countAll, { total: laid.total }),
       laid.shown,
       laid.flat ? [] : laid.rows.map((r) => ({ id: r.id, label: railLabel(r, data.words) })),
     );

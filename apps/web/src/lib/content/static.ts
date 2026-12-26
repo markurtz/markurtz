@@ -77,11 +77,7 @@ const PLAIN: ReadonlySet<string> = new Set([
 ]);
 
 /** The blog's feeds, as its page lists them. */
-const FEEDS = [
-  ["RSS", "blog/feed.xml"],
-  ["Atom", "blog/atom.xml"],
-  ["JSON", "blog/feed.json"],
-];
+const FEEDS = [["RSS", "blog/feed.xml"]];
 
 /** A section heading that is the page's own heading, in place of its title. */
 const HEADING = "heading";

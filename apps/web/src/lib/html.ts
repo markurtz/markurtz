@@ -55,6 +55,17 @@ export const slug = (value: unknown): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 
+/**
+ * A heading's id from its words, as the Markdown pipeline gives a heading: lower case, punctuation
+ * dropped, each space a hyphen ("What's next?" is `whats-next`).
+ */
+export const headingId = (value: unknown): string =>
+  plain(value)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .trim()
+    .replace(/ /g, "-");
+
 /** Formats an ISO date as "Nov 2025", the brand's date style. */
 export const month = (iso: string): string =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {

@@ -15,7 +15,8 @@ import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ItemCard from "./ItemCard.astro";
 import { useTranslations } from "../i18n/utils";
-import { fill, fillIn } from "../lib/cards";
+import { fill } from "../lib/cards";
+import { fillSlots } from "../lib/fill";
 import { unmark } from "../lib/html";
 import {
   NAME,
@@ -204,7 +205,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
                     aria-pressed="false"
                     data-param={g.param}
                     data-value={o.value}
-                    data-chip={fillIn(g.chip, { value: unmark(o.label) })}
+                    data-chip={fillSlots(g.chip, { value: unmark(o.label) })}
                   >
                     <Held text={o.label} />
                   </button>

@@ -75,7 +75,7 @@
   width: 28px;
   height: 28px;
 }
-@media (min-width: 820px) {
+@media (width >= 820px) {
   .foot-right {
     align-items: flex-end;
   }
