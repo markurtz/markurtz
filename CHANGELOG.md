@@ -147,6 +147,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colors
 - copying a client link says it couldn't when the browser has no clipboard
 - the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
+- three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
 - the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
 - pão de queijo's blending step and broccoli rabe's ice bath have timers
 - the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
