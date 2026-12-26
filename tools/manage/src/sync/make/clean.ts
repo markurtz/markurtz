@@ -62,7 +62,7 @@ const isJpeg = (file: string): boolean => /^\.jpe?g$/i.test(extname(file));
 export type Source = Pick<Upload, "file" | "kind" | "facts" | "info">;
 
 /** Where a client's photos' terms are set out: always the live site, as the files outlive a run. */
-export const CLIENT_TERMS = `${ORIGINS.production}/studio/clients/terms/`;
+const CLIENT_TERMS = `${ORIGINS.production}/studio/clients/terms/`;
 
 /** A client's photos' license, in a line, as each file carries it. */
 export const CLIENT_USAGE =
@@ -92,7 +92,7 @@ export const factArgs = (u: Source): string[] => {
  * which way up it is. Clearing all leaves a TIFF's main folder, so every other tag in it is
  * cleared by name.
  */
-export const MAIN_FOLDER_KEEP = new Set([
+const MAIN_FOLDER_KEEP = new Set([
   "SubfileType",
   "OldSubfileType",
   "ImageWidth",
@@ -139,7 +139,7 @@ export const MAIN_FOLDER_KEEP = new Set([
 ]);
 
 /** The exiftool arguments that clear a TIFF's main-folder (and other pages') tags its pixels don't need. */
-export const mainFolderArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
+const mainFolderArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
   const [row = {}] = await tool.json<Record<string, unknown>>([
     "-a",
     "-G1",
@@ -302,7 +302,7 @@ export const checkClean = async (tool: ExifTool, what: string, file: string): Pr
  * The exiftool arguments that clear what else a JPEG holds, in groups the clear list doesn't
  * name (a camera's or an app's own segment): every group of it that isn't its layout.
  */
-export const otherGroupArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
+const otherGroupArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
   const [row = {}] = await tool.json<Record<string, unknown>>(["-a", "-G1", "-s", file]);
   const groups = new Set(Object.keys(row).map((k) => k.split(":")[0] ?? ""));
   return [...groups]
@@ -316,7 +316,7 @@ export const otherGroupArgs = async (tool: ExifTool, file: string): Promise<stri
  * segment and its XMP description). A JPEG's are cleared group by group, as clearing all would
  * take the gain map's segments too.
  */
-export const clearArgs = (file: string): string[] =>
+const clearArgs = (file: string): string[] =>
   isJpeg(file)
     ? [
         "-EXIF:all=",
@@ -373,7 +373,7 @@ export const cleanPicture = async (
 };
 
 /** The ffmpeg arguments that put a film's streams, as they are, in a container with no metadata. */
-export const remuxArgs = (input: string, output: string): string[] => [
+const remuxArgs = (input: string, output: string): string[] => [
   "-v",
   "error",
   "-y",

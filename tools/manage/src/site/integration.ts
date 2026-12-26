@@ -52,7 +52,7 @@ export type PageCheck = { readonly ok: true } | { readonly ok: false; readonly p
 export type Check = (address: string) => Promise<PageCheck>;
 
 /** How long a failed page's error may take to come, in ms (Astro sends it 200 ms after). */
-export const ERROR_WAIT_MS = 2000;
+const ERROR_WAIT_MS = 2000;
 
 /** The most of the site's message the panel shows. */
 const PROBLEM_CHARS = 400;
@@ -225,10 +225,10 @@ export const dockedCss = (panel: string = PANEL_DIR): Plugin => ({
 });
 
 /** The page's own script that holds the site's reloads for the panel, from before it starts. */
-export const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
+const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
 
 /** The recipes' folders, under the content folder: the site reads them itself. */
-export const RECIPES = join("lab", "recipes");
+const RECIPES = join("lab", "recipes");
 
 /** The integration, for the site's dev server. */
 export const siteManager = (manager: Manager): AstroIntegration => ({

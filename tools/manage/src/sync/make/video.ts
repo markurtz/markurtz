@@ -148,7 +148,7 @@ export const sizeFor = (
 };
 
 /** The ffmpeg arguments that make one copy, with no metadata and faststart. */
-export const copyArgs = (
+const copyArgs = (
   input: string,
   output: string,
   size: { width: number; height: number },

@@ -36,7 +36,7 @@ import { planAlbum, runAlbum } from "./plan.ts";
 const folderSchema = z.strictObject({ path: z.string().min(1) });
 
 /** The kinds a new album can be: an item's, or a client gallery. */
-export const ALBUM_KINDS = ["gallery", ...NEW_KINDS] as const;
+const ALBUM_KINDS = ["gallery", ...NEW_KINDS] as const;
 
 /** An album's name for its Sync job: its title, or the last part of a path that names no page. */
 const titled = (album: string): string => {

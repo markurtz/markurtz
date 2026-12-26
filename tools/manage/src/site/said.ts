@@ -53,7 +53,7 @@ const ASPECT_OF: Readonly<Record<string, Aspect>> = {
 };
 
 /** The order the parts are said in. */
-export const ASPECTS = [
+const ASPECTS = [
   "words",
   "place",
   "time",

@@ -123,7 +123,7 @@ export const widthsFor = (width: number): number[] => {
 };
 
 /** How wide a blurred preview is, in pixels. */
-export const PREVIEW_WIDTH = 16;
+const PREVIEW_WIDTH = 16;
 
 /** The qualities a preview tries, best first, until one fits. */
 const PREVIEW_QUALITIES = [50, 30, 10] as const;

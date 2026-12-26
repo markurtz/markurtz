@@ -76,7 +76,7 @@ export interface Storage {
 }
 
 /** Rejects keys that could escape the folder or bucket. */
-export const checkKey = (key: string): string => {
+const checkKey = (key: string): string => {
   if (!/^[a-z0-9][a-z0-9._/-]*$/i.test(key) || key.split("/").some((p) => p === ".." || p === ""))
     throw new Error(`Bad media key: ${key}`);
   return key;
@@ -572,7 +572,7 @@ export const stoppable = (host: Storage, signal: AbortSignal | undefined): Stora
     : host;
 
 /** A host that refuses to change while Dev is on (see shared/dev.ts); reading goes on as before. */
-export const liveHost = (host: Storage): Storage => {
+const liveHost = (host: Storage): Storage => {
   // Every write goes through put, so Dev is asked: no conditional write of its own.
   const { putIf: _conditional, ...rest } = host;
   return {

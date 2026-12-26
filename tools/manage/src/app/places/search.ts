@@ -58,7 +58,7 @@ export interface Remembered extends NamedRow {
 export const REMEMBER_MAX = 500;
 
 /** How many results a search gives. */
-export const RESULTS = 8;
+const RESULTS = 8;
 
 /** Text as a search compares it: no accents, no case, words split by spaces. */
 export const fold = (text: string): string =>

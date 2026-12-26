@@ -54,7 +54,7 @@ import { pathOfFolder } from "@markurtz/media-contract/records";
 export const MAIN = "main";
 
 /** Where content branches start: `content/2026-12-23`, then `-2`, `-3` for a day's later ones. */
-export const BRANCH_PREFIX = "content/";
+const BRANCH_PREFIX = "content/";
 
 /** What Publish needs besides Changes'. */
 export interface PublishContext extends ChangesContext {
@@ -199,7 +199,7 @@ const pageTexts = (content: string, p: PageChanges): Set<string> => {
  * page that stops using it. A page moved (taken away, and a new one named where it was) goes as
  * one: each half needs the other.
  */
-export const tiesOf = (
+const tiesOf = (
   content: string,
   changes: readonly PageChanges[],
   live: LiveTexts = new Map(),
@@ -262,10 +262,7 @@ const unfilledDraft = (content: string, p: PageChanges): boolean => {
 };
 
 /** Each chosen part and every part it needs, followed through. */
-export const withTies = (
-  chosen: Iterable<string | null>,
-  ties: readonly Tie[],
-): Set<string | null> => {
+const withTies = (chosen: Iterable<string | null>, ties: readonly Tie[]): Set<string | null> => {
   const out = new Set(chosen);
   for (let grew = true; grew;) {
     grew = false;

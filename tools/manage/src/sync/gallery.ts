@@ -115,19 +115,19 @@ const CROP_QUALITY = 78;
 export const SHARE_EDGE = 2048;
 const SHARE_QUALITY = 90;
 /** The full-size download's JPEG quality: high, for prints from a print shop too. */
-export const SCREEN_QUALITY = 95;
+const SCREEN_QUALITY = 95;
 /** Photos prepared and sent at once. */
 const POOL = 4;
 /** The largest file one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
 const PUT_LIMIT_GB = 4.9;
-export const PUT_LIMIT_BYTES = PUT_LIMIT_GB * 1024 ** 3;
+const PUT_LIMIT_BYTES = PUT_LIMIT_GB * 1024 ** 3;
 /**
  * The most a photo's Share download weighs, for the estimate of its zip: a JPEG 2,048 pixels on
  * its longest edge is far under this at any quality the tool writes.
  */
 const SHARE_PHOTO_BYTES = 4 * 1024 ** 2;
 /** The largest zip, which goes up in one upload too. */
-export const ZIP_LIMIT_BYTES = PUT_LIMIT_BYTES;
+const ZIP_LIMIT_BYTES = PUT_LIMIT_BYTES;
 /**
  * What zip adds per file besides its name (written twice): the local and central headers, zip's
  * time and owner fields, and the zip64 fields a big zip needs; a generous upper bound.
@@ -485,7 +485,7 @@ const titlesOf = (page: unknown): Map<string, string> =>
   );
 
 /** A gallery's page document, checked against its photos: why it can't go, when it can't. */
-export const pageProblems = (gallery: Gallery): string[] =>
+const pageProblems = (gallery: Gallery): string[] =>
   gallery.page === undefined ? [] : (readGalleryPage(gallery).issues ?? []);
 
 /**
@@ -833,7 +833,7 @@ const sendPhotoIn = async (
 };
 
 /** A photo's facts as its gallery entry keeps them: its time, town and tags. */
-export const entryFacts = (p: Photo): Facts => ({
+const entryFacts = (p: Photo): Facts => ({
   ...noFacts(),
   ...(p.taken ? { taken: p.taken.replace("T", " ") } : {}),
   ...(p.where ? { town: p.where } : {}),
@@ -846,8 +846,7 @@ export const entryFacts = (p: Photo): Facts => ({
  * Whether a photo gone from its folder needs its hosted files made again ({@link cleanHosted}):
  * it went up with its GPS and camera serial, or it is HDR and its Share download lost the gain map.
  */
-export const redo = (p: Photo): boolean =>
-  p.clean !== true || (p.hdr === true && p.shareHdr !== true);
+const redo = (p: Photo): boolean => p.clean !== true || (p.hdr === true && p.shareHdr !== true);
 
 /** What a photo gone from its folder has on the host once {@link cleanHosted} is done with it. */
 export interface Hosted {

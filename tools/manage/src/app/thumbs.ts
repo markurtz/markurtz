@@ -52,7 +52,7 @@ const EMBEDDED = ["JpgFromRaw", "PreviewImage", "ThumbnailImage"];
 const TURN: Readonly<Record<number, number>> = { 3: 180, 6: 90, 8: 270 };
 
 /** A thumbnail's file name: the file's name, size and time; the HDR preview is a JPEG. */
-export const thumbName = (file: string, stamp: Stamp, size: Size): string =>
+const thumbName = (file: string, stamp: Stamp, size: Size): string =>
   `${createHash("sha256")
     .update(`${basename(file)}\n${stamp.size}\n${stamp.mtime}`)
     .digest("hex")

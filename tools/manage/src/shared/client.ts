@@ -137,7 +137,7 @@ export const fileKv =
   };
 
 /** The local galleries' folder. */
-export const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
+const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
   env["MEDIA_CLIENT_DIR"] ?? resolve(import.meta.dirname, "../../.clients");
 
 /**

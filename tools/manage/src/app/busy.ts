@@ -106,7 +106,7 @@ export interface Machine {
 }
 
 /** The words for an earlier launch that is writing into photo files. */
-export const WRITING_WORDS = (port: number): string =>
+const WRITING_WORDS = (port: number): string =>
   `The Site manager on port ${port} is writing into photo files. Let it finish, then run manage again.`;
 
 /** How long an earlier launch has to stop, in steps of a tenth of a second. */

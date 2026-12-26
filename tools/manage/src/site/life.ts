@@ -520,7 +520,7 @@ export interface RenamePlan {
 }
 
 /** The longest slug an entry takes: an address stays readable, and a folder's name a disk takes. */
-export const SLUG_MAX = 80;
+const SLUG_MAX = 80;
 
 /** Why a slug can't be an entry's, or undefined when it can. */
 const slugProblem = (slug: string): string | undefined =>

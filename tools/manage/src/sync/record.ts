@@ -36,7 +36,7 @@ export const LICENSE_URLS: Readonly<Record<string, string>> = {
 };
 
 /** The license of what is mine alone: a talk's slides and picture, a post's, the site's own. */
-export const RESERVED_LICENSE = "All rights reserved";
+const RESERVED_LICENSE = "All rights reserved";
 
 /** The items whose pictures are not public photos: the site's own, a talk's and a post's. */
 const RESERVED_ITEMS: ReadonlySet<ItemKind | undefined> = new Set(["home", "talk", "post"]);
@@ -58,7 +58,7 @@ export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string |
       : undefined;
 
 /** A file's license: the one its record keeps, else the one it starts with. */
-export const licenseOf = (
+const licenseOf = (
   kind: FileKind,
   before: RecordFile | undefined,
   item?: ItemKind,

@@ -250,7 +250,7 @@ export const MOST_STREAMS = 8;
 const HEARTBEAT_MS = 20_000;
 
 /** What the page says of a file whose picture can't be drawn. */
-export const UNREADABLE_REASON = "This file can't be read";
+const UNREADABLE_REASON = "This file can't be read";
 
 /** The answer's header that carries the reason, on a stand-in thumbnail. */
 export const UNREADABLE_HEADER = "X-Thumb-Unreadable";
@@ -438,7 +438,7 @@ export const workerOf = (ctx: AppContext) =>
  * What an error answers: a refusal of what was sent is 400, as is a request Hono couldn't read
  * (a body that isn't JSON or a form); anything else is the tool's own fault, 500.
  */
-export const statusOf = (error: Error): 400 | 500 =>
+const statusOf = (error: Error): 400 | 500 =>
   error instanceof InputError || (error instanceof HTTPException && error.status < 500) ? 400 : 500;
 
 /** The API's type, for the page's client. */

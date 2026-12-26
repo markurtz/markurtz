@@ -152,7 +152,7 @@ const plainText = (x: unknown): string | undefined =>
       : undefined;
 
 /** A value in a few words, when it is text, a number, a yes or no, or a short list of them. */
-export const shortValue = (v: unknown): string | undefined => {
+const shortValue = (v: unknown): string | undefined => {
   const one = plainText;
   const said = Array.isArray(v)
     ? v.every((x) => one(x) !== undefined)

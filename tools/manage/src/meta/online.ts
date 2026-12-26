@@ -23,20 +23,20 @@ import { meters } from "./geo.ts";
 import { writeWhole } from "../shared/yaml.ts";
 
 /** The service's address. */
-export const GEONAMES = "https://secure.geonames.org";
+const GEONAMES = "https://secure.geonames.org";
 
 /** The credit the service asks for, where its names show. */
 export const GEONAMES_CREDIT = "Place names from GeoNames (CC BY 4.0)";
 
 /** What each call costs, in the service's credits. */
-export const CREDITS = { search: 1, nearby: 4, ocean: 1 } as const;
+const CREDITS = { search: 1, nearby: 4, ocean: 1 } as const;
 
 /** How far below the service's limits the tool stops: 1,000 an hour and 10,000 a day. */
 export const HOUR_LIMIT = 900;
 export const DAY_LIMIT = 9000;
 
 /** How long a call may take before the caller falls back. */
-export const ASK_MS = 4000;
+const ASK_MS = 4000;
 
 /** How many calls go to the service at once; the rest wait their turn. */
 export const IN_FLIGHT = 2;
@@ -67,7 +67,7 @@ export interface Named {
 export type NotNow = "off" | "limit" | "unreachable";
 
 /** How far a kind of place may be and still name a point, in km, by feature code; none for kinds never used. */
-export const NAME_KM: Readonly<Record<string, number>> = {
+const NAME_KM: Readonly<Record<string, number>> = {
   // Towns and villages: never past 25 km.
   PPL: 10,
   PPLA: 25,
@@ -170,7 +170,7 @@ interface Row {
 }
 
 /** A row as a place: a town's names for a populated place, else the place's own name. */
-export const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefined => {
+const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefined => {
   const name = row.name || row.toponymName;
   const lat = Number(row.lat);
   const lon = Number(row.lng);

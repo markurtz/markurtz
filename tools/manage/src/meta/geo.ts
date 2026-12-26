@@ -31,7 +31,7 @@ export interface Outline {
 }
 
 /** Whether a point is inside a ring, by counting the edges a line east of it crosses. */
-export const inRing = (lat: number, lon: number, ring: readonly (readonly [number, number])[]) => {
+const inRing = (lat: number, lon: number, ring: readonly (readonly [number, number])[]) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i] as readonly [number, number];

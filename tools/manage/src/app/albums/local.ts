@@ -67,7 +67,7 @@ const attachedSchema = z.strictObject({ path: z.string().min(1) });
 export type Attached = z.infer<typeof attachedSchema>;
 
 /** The file's schema. */
-export const localSchema = z.strictObject({
+const localSchema = z.strictObject({
   /** Each album's folders, by the album's page path. */
   albums: z.record(z.string(), z.array(attachedSchema)).default({}),
   /** Google Maps Timeline exports, read for places. */

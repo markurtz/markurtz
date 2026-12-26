@@ -41,7 +41,7 @@ export const galleryOf = (word: string): { path: string; id: string } => {
 };
 
 /** A link's address: the client page, with the token after the #, so it never reaches a server log. */
-export const linkUrl = (client: Client, token: string): string =>
+const linkUrl = (client: Client, token: string): string =>
   `${client.origin}/studio/clients/#${token}`;
 
 /** What a client link lets its client do: download the originals, share single photos, make collections to share. */
@@ -52,7 +52,7 @@ export interface LinkRights {
 }
 
 /** The longest a link can be told to last: a hundred years, which a date can still say. */
-export const MOST_DAYS = 36_500;
+const MOST_DAYS = 36_500;
 
 /** When a link made now stops working, in seconds since 1970, given the days it lasts. */
 const expiresIn = (days: number, now = Date.now()): number =>

@@ -145,7 +145,7 @@ const SHARED: readonly Fact[] = [
 ];
 
 /** The facts a unit's RAW sidecar and its export both have, with different values. */
-export const disagreeing = (unit: Unit): Fact[] => {
+const disagreeing = (unit: Unit): Fact[] => {
   const side = unit.members.find((m) => m.info.kind === "raw" && m.info.sidecar);
   const out = unit.members.find((m) => m.info.kind === "image");
   if (!side || !out) return [];
@@ -279,7 +279,7 @@ const goingFrom = (routes: (dir: string) => readonly Route[], file: string): rea
  * A camera's own file (a 360 film) as a stack of its own: shown, blocked everywhere it would go
  * until it has an export, and never sent as it is.
  */
-export const sourceStack = (
+const sourceStack = (
   name: string,
   file: string,
   routes: readonly Route[],
@@ -353,7 +353,7 @@ export const isIn = (path: string, folder: string): boolean =>
 export const TIFF_ALONE = "a print file with no export";
 
 /** What a RAW with no export lacks. */
-export const RAW_ALONE = "a RAW with no export";
+const RAW_ALONE = "a RAW with no export";
 
 /** Why a file alone needs an export: a camera's own, a RAW's, a print file's. */
 const NEEDS_ONE: ReadonlySet<string> = new Set([NEEDS_EXPORT, RAW_ALONE, TIFF_ALONE]);
@@ -362,7 +362,7 @@ const NEEDS_ONE: ReadonlySet<string> = new Set([NEEDS_EXPORT, RAW_ALONE, TIFF_AL
  * What a stack lacks, as Lightroom work goes: a RAW with no export, or an export (made with
  * Lightroom) with no original anywhere in the library. A phone's own pictures have no original.
  */
-export const aloneOf = (unit: Unit): string | undefined => {
+const aloneOf = (unit: Unit): string | undefined => {
   const kinds = new Set(unit.members.map((m) => m.info.kind));
   if (isTiff(unit.members[0]?.info.file ?? "")) return TIFF_ALONE;
   if (kinds.has("raw") && !kinds.has("image") && !kinds.has("video")) return RAW_ALONE;

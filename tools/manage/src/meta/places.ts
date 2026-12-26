@@ -97,7 +97,7 @@ export const firstFrom = (list: readonly { readonly at: number }[], at: number):
 };
 
 /** How near a Timeline visit's start and end are to be one place. */
-export const SAME_PLACE_METERS = 100;
+const SAME_PLACE_METERS = 100;
 
 /**
  * Where a track was at a time: between two points no more than TRACK_GAP_MS apart, or any time
@@ -149,7 +149,7 @@ export interface Moment {
 }
 
 /** The longest gap in time a neighbor may lend its place across, whatever the line. */
-export const NEIGHBOR_GAP_MS = 2 * 3_600_000;
+const NEIGHBOR_GAP_MS = 2 * 3_600_000;
 
 /** Where a neighbor puts a file, and why. */
 export interface Lent extends Point {

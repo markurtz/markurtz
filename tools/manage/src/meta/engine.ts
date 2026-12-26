@@ -56,7 +56,7 @@ import { writesFor } from "./write.ts";
 export type FixKind = "times" | "places";
 
 /** The facts each kind of fill may change. */
-export const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
+const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
   times: ["taken", "zone"],
   places: ["lat", "lon", "location", "town", "state", "country", "countryCode"],
 };
@@ -150,7 +150,7 @@ export const sidecarOf = (file: string): string | undefined =>
   ].find((f) => existsSync(f));
 
 /** The sidecar made for a RAW that has none: `IMG_1.xmp`, as Lightroom names its own. */
-export const newSidecarOf = (file: string): string => join(dirname(file), `${stemOf(file)}.xmp`);
+const newSidecarOf = (file: string): string => join(dirname(file), `${stemOf(file)}.xmp`);
 
 /** A RAW's facts with its sidecar's over them: Lightroom keeps its edits in the sidecar. */
 const withSidecar = (raw: Read, side: Read, path: string): Read => {
@@ -345,7 +345,7 @@ const inScope = (only: ReadonlySet<FixKind>): Set<Fact> =>
   new Set([...only].flatMap((k) => FACTS_OF[k]));
 
 /** The camera a unit's files came from: its serial, else its make and model. */
-export const cameraKey = (p: Planned): string | undefined => {
+const cameraKey = (p: Planned): string | undefined => {
   const raw = p.unit.members.find((m) => m.info.serial ?? m.info.model)?.info;
   return raw?.serial ?? (raw?.model ? `${raw.make ?? ""} ${raw.model}`.trim() : undefined);
 };

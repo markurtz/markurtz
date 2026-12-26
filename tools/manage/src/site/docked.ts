@@ -62,7 +62,7 @@ export const toContainer = (css: string): string =>
  * of the site's, such as the photo viewer, covers the whole window, panel and all, since the panel
  * can't be used while it is open. At Full the site keeps still under the panel.
  */
-export const DOCKED_CSS = `html{container-type:inline-size}
+const DOCKED_CSS = `html{container-type:inline-size}
 html.manage-docked{margin-right:var(--manage-dock,0px)!important;transition:margin-right .18s ease}
 html.manage-docked :is(.dock,.dock-sheet,.menu){right:var(--manage-dock,0px)}
 html.manage-docked .menu{width:auto;max-width:calc(100vw - var(--manage-dock,0px))}

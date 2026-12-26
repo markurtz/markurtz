@@ -35,7 +35,7 @@ import { albumClaim, keeperOf } from "../sync/keep.ts";
 const valueSchema = z.union([z.string(), z.array(z.string())]).optional();
 
 /** One collected change, as the page sends it. */
-export const changeSchema = z.strictObject({
+const changeSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
   set: z.record(z.string(), valueSchema),

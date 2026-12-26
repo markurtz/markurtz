@@ -41,7 +41,7 @@ const breaksFraming = (arg: string): boolean =>
   arg === "--" || /^-(execute|stay_open|@|common_args)/i.test(arg);
 
 /** How long one command may take before its exiftool is taken for stuck: a film's write is long. */
-export const COMMAND_MS = 10 * 60_000;
+const COMMAND_MS = 10 * 60_000;
 
 /**
  * A running exiftool that takes commands one at a time. One that stops (or is stopped for taking
@@ -254,7 +254,7 @@ export class ExifTools extends ExifTool {
 }
 
 /** How many files go to one command when many are read: small enough to show steady progress. */
-export const BATCH = 50;
+const BATCH = 50;
 
 /**
  * Asks one `-j` question of many files, a batch to a command and as many batches at once as the

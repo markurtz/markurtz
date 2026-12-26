@@ -54,7 +54,7 @@ import { GALLERY } from "./kind.ts";
 import { isRecord } from "@markurtz/content/guards";
 
 /** The keys of gallery.yaml, in the order it writes them: its details, then its page. */
-export const GALLERY_KEYS: ReadonlySet<string> = new Set([
+const GALLERY_KEYS: ReadonlySet<string> = new Set([
   "title",
   "place",
   "date",

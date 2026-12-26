@@ -20,7 +20,7 @@ import { type Flow, galleryKind } from "../site/clients/kind.ts";
 import { isRecord } from "@markurtz/content/guards";
 
 /** The keys a gallery.yaml lays its page out with, in the order it writes them. */
-export const LAYOUT_KEYS = ["flow", "top", "covers", "body", "rest"] as const;
+const LAYOUT_KEYS = ["flow", "top", "covers", "body", "rest"] as const;
 
 /** The keys only the long form has. */
 const LONG_KEYS = ["intro", "sections", "blocks"] as const;

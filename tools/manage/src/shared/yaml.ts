@@ -34,7 +34,7 @@ const CONFIG = resolve(import.meta.dirname, "../../../../.config/yamlfmt.yaml");
 const WAIT_MS = 10_000;
 
 /** How much text the formatter may give back: a picture record runs to megabytes. */
-export const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
+const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * YAML text laid out as the repo's formatter lays it out.

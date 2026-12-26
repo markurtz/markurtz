@@ -211,10 +211,10 @@ export const projectFacts = (
 const projectTags = (): string[] => labelValues("projects.tag");
 
 /** The kinds of making a project can be (its type), from the site's labels. */
-export const projectTypes = (): string[] => labelValues("projects.type");
+const projectTypes = (): string[] => labelValues("projects.type");
 
 /** The regions an album can be in, from the site's labels. */
-export const albumRegions = (): string[] => labelValues("studio.region");
+const albumRegions = (): string[] => labelValues("studio.region");
 
 /**
  * A new album's region: the one given, else the one its pictures' country is in.

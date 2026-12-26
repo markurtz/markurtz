@@ -380,7 +380,7 @@ export interface StepView {
 }
 
 /** The site's words that an entry as a run would write it replaces. */
-export const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
+const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
   WORD_FIELDS.flatMap((field) => {
     const site = before[field];
     return site && site !== next[field] ? [{ field, site, file: next[field] ?? "" }] : [];
@@ -488,7 +488,7 @@ interface Target {
  * attached folder's routes cover the folders beneath it). Folders that go to one item go
  * together, so an item is planned once.
  */
-export const targetsOf = (
+const targetsOf = (
   files: readonly string[],
   to: string | undefined,
   routes: Routes = NO_ROUTES,

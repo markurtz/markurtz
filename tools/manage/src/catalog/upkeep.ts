@@ -53,13 +53,11 @@ import { galleryOf } from "./links.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
 
 /** How long an old copy stays after the last deploy that used it was replaced. */
-export const GRACE_DAYS = 30;
+const GRACE_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 /** The folders public items keep their files in on the host. */
-export const PUBLIC_FOLDERS = ITEM_KINDS.filter((k) => k !== "gallery").map(
-  (k) => `${ITEMS[k].folder}/`,
-);
+const PUBLIC_FOLDERS = ITEM_KINDS.filter((k) => k !== "gallery").map((k) => `${ITEMS[k].folder}/`);
 
 /** Every host key a set of records uses. */
 export const keysOf = (
@@ -193,7 +191,7 @@ const originBranches = (lines: string): string[] =>
  * Where this clone's copies of origin's branches and release tags differ from origin's, by name;
  * undefined when either side can't be listed.
  */
-export const staleRefs = (git: Git): string[] | undefined => {
+const staleRefs = (git: Git): string[] | undefined => {
   const there = git(["ls-remote", "--refs", "origin", "refs/heads/*", "refs/tags/v*"]);
   const here = git([
     "for-each-ref",

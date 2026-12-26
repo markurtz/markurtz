@@ -16,7 +16,7 @@ const within = (points: readonly TrackPoint[], from: number, to: number): TrackP
   points.slice(firstFrom(points, from), firstFrom(points, to + 1));
 
 /** The most points one path answer draws, so a long span stays quick to send and draw. */
-export const MOST_PATH_POINTS = 4000;
+const MOST_PATH_POINTS = 4000;
 
 /** The location history as a path for the map: its points in time order, and the offsets kept. */
 export interface Path {

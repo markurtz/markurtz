@@ -29,7 +29,7 @@ const run = promisify(execFile);
 const QUICK_LOOK_MS = 60_000;
 
 /** The long side the first page is drawn at, in pixels: the widest copy the site asks for. */
-export const COVER_SIZE = Math.max(...WIDTHS);
+const COVER_SIZE = Math.max(...WIDTHS);
 
 /**
  * Draws a PDF's first page as a PNG.

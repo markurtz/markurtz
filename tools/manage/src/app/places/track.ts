@@ -57,7 +57,7 @@ const readOff = (file: string): Promise<Track> =>
   });
 
 /** The most bytes of a file that can be read as text at once. */
-export const MOST_BYTES = constants.MAX_STRING_LENGTH;
+const MOST_BYTES = constants.MAX_STRING_LENGTH;
 
 /** A file as the cache knows it: changed when its size or modified time does. */
 interface Seen {

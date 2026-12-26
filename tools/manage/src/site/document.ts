@@ -600,7 +600,7 @@ export interface PageWrite {
  * Makes a page's write without writing it, so that several can be checked before any is: the
  * same refusals as {@link writePage}.
  */
-export const pageWrite = (
+const pageWrite = (
   content: string,
   address: string,
   stamp: string,
