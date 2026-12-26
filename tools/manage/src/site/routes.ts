@@ -294,6 +294,7 @@ export const siteApiOf = (ctx: SiteContext) => {
           // Its ticked pictures and the edits it holds go with it to its new address.
           return carriedOut(c, () =>
             renameEntry(ctx.content, at, slug, stamp, (from, to) => {
+              saves.add(to, [`Renamed from ${from.slice(from.lastIndexOf("/") + 1)}`]);
               moveTicked(pathOfFolder(from), pathOfFolder(to));
               moveHeld(localFile(), pathOfFolder(from), pathOfFolder(to));
               ctx.moved?.(pathOfFolder(from), pathOfFolder(to));
@@ -334,7 +335,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           const { address: at, stamp, row } = c.req.valid("json");
           try {
-            return c.json(duplicateRow(ctx.content, at, stamp, row));
+            const page = duplicateRow(ctx.content, at, stamp, row);
+            saves.add(page.folder, [`Row ${row + 1} copied`]);
+            return c.json(page);
           } catch (error) {
             if (!(error instanceof StaleError)) throw error;
             return c.json({ error: error.message, page: readPage(ctx.content, at) }, 409);
@@ -365,7 +368,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           const { stamp, edits } = c.req.valid("json");
           try {
-            return c.json(writeSettings(ctx.content, stamp, edits));
+            const wrote = writeSettings(ctx.content, stamp, edits);
+            saves.site(edits.map((e) => `Site settings: ${e.path.join(" › ")}`));
+            return c.json(wrote);
           } catch (error) {
             if (!(error instanceof StaleError)) throw error;
             return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
@@ -390,7 +395,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           const { stamp, list, change } = c.req.valid("json");
           try {
-            return c.json(changeLabel(ctx.content, stamp, list, change));
+            const changed = changeLabel(ctx.content, stamp, list, change);
+            saves.site([`Labels: ${list}`]);
+            return c.json(changed);
           } catch (error) {
             if (!(error instanceof StaleError)) throw error;
             return c.json({ error: error.message, labels: labelsIn(ctx.content) }, 409);
@@ -440,7 +447,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           const { address, stamp, text } = c.req.valid("json");
           try {
-            return c.json(writeCook(ctx.content, address, stamp, text));
+            const cook = writeCook(ctx.content, address, stamp, text);
+            saves.add(dirname(cook.file), [cook.which === "recipe" ? "Recipe" : "Guide"]);
+            return c.json(cook);
           } catch (error) {
             if (!(error instanceof StaleError)) throw error;
             return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);

@@ -57,6 +57,13 @@ afterAll(async () => {
 });
 
 /** Calls a panel route as the panel does, from the site's own page. */
+/** The saves in History, oldest first: each one's page folder and what it says. */
+const said = async (): Promise<(string | undefined)[][]> =>
+  ((await (await call("/activity")).json()) as { kind: string; folder?: string; what: string }[])
+    .filter((h) => h.kind === "save")
+    .map((h) => [h.folder, h.what])
+    .toReversed();
+
 const call = (path: string, init: RequestInit = {}) =>
   app.request(`/api/site${path}`, {
     ...init,
@@ -215,6 +222,8 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ page: { title: "Recipes" } });
+    // The copy is a line in History; the one refused is not.
+    expect(await said()).toEqual([["lab/recipes", "Row 1 copied"]]);
   });
 
   test("rename and delete after their plans, and refuse a plan a file changed under", async () => {
@@ -244,6 +253,7 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(readFileSync(join(site, "src/content/lab/recipes/chili/recipe.cook"), "utf8")).toBe(
       "Serve @./buns{}.\n",
     );
+    expect(await said()).toEqual([["lab/recipes/buns", "Renamed from rolls"]]);
     // What this machine keeps for the page goes with it to its new address.
     expect(readLocal(settings).albums).toEqual({ "lab/recipes/buns": [{ path: pics }] });
     expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(true);
@@ -305,6 +315,8 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     expect(await wrote.json()).toMatchObject({ raw: { weights: { flour: 120, sugar: 200 } } });
     const stale = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
     expect(stale.status).toBe(409);
+    // A line in History for the write, of no page; none for the one refused.
+    expect(await said()).toEqual([[undefined, "Site settings: weights › sugar"]]);
     expect(await stale.json()).toMatchObject({
       error: "site.yaml changed since the panel read it",
       settings: { raw: { weights: { sugar: 200 } } },
@@ -334,6 +346,7 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     expect(await wrote.json()).toMatchObject({ text: `${BAKE}\n` });
     const stale = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
     expect(stale.status).toBe(409);
+    expect(await said()).toEqual([["lab/recipes/biscuits", "Recipe"]]);
     expect(await stale.json()).toMatchObject({
       error: "lab/recipes/biscuits/recipe.cook changed since the panel read it",
       cook: { text: `${BAKE}\n` },
@@ -380,6 +393,7 @@ describe("the labels routes", { tags: ["smoke"] }, () => {
     const stale = await call("/labels", { method: "PUT", body });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ labels: { lists: [{ list: "software.kind" }] } });
+    expect(await said()).toEqual([[undefined, "Labels: software.kind"]]);
     const now = (await (await call("/labels")).json()) as { stamp: string };
     const used = await call("/labels", {
       method: "PUT",
