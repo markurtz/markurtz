@@ -231,7 +231,7 @@ describe("experimentChips and relatedCards", { tags: ["sanity"] }, () => {
     );
     expect(cards[3]?.title).toBe("About");
     // Each one has a picture: a record's own, or an experiment drawing for any other page.
-    expect(cards.every((c) => c.media.img ?? c.media.cover)).toBeTruthy();
+    expect(cards.every((c) => c.media.img ?? c.media.cover ?? c.media.logo)).toBeTruthy();
     expect(cards[3]?.media.cover).toMatch(/^ex-/);
   });
 

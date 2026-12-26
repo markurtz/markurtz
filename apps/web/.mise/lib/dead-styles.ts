@@ -68,7 +68,6 @@ export const TEMPLATED: readonly {
     from: "a project's status, one of site.yaml's (RepoCard.astro)",
   },
   { prefix: "hdr-", values: /^(?:full|soft)$/, from: "a photo's HDR headroom (Img.astro)" },
-  { prefix: "ltile--", values: /^(?:md|lg)$/, from: "a logo tile's size (LogoTile.astro)" },
   {
     prefix: "view--",
     values: /^grid$/,

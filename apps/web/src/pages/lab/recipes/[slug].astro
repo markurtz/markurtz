@@ -12,7 +12,7 @@ import CookDock from "../../../components/CookDock.astro";
 import Ext from "../../../components/Ext.astro";
 import CookItem from "../../../components/CookItem.astro";
 import CookScale from "../../../components/CookScale.astro";
-import CookStepWords from "../../../components/CookStepWords.astro";
+import CookSteps from "../../../components/CookSteps.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import DetailTabs from "../../../components/DetailTabs.astro";
 import DetailTop from "../../../components/DetailTop.astro";
@@ -216,43 +216,14 @@ const panel = photos
             </button>
           </div>
         </section>
-        <section class="rc-steps" aria-labelledby="steps-h">
-          <h2 class="h3" id="steps-h">
-            {t("recipe.steps")}
-          </h2>
-          {r.sections.map((sec) => (
-            <>
-              {sec.name && <h3 class="rc-sub rc-part">{sec.name}</h3>}
-              <ol class="rc-ol" role="list">
-                {sec.steps.map((st) => (
-                  <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
-                    <button
-                      class="rc-n"
-                      type="button"
-                      aria-pressed="false"
-                      aria-label={fill("recipe.stepDone", { n: st.n })}
-                    >
-                      {st.n}
-                    </button>
-                    <CookStepWords
-                      step={st}
-                      items={r.ingredients}
-                      itemHref={recipeHref}
-                      toolHref={toolHref}
-                    />
-                  </li>
-                ))}
-              </ol>
-            </>
-          ))}
-          {r.notes.length > 0 && (
-            <>
-              <h2 class="h3 rc-notes-h">{t("recipe.notes")}</h2>
-              {r.notes.map((n) => (
-                <p class="rc-note">{n}</p>
-              ))}
-            </>
-          )}
+        <CookSteps
+          sections={r.sections}
+          notes={r.notes}
+          items={r.ingredients}
+          level={2}
+          itemHref={recipeHref}
+          toolHref={toolHref}
+        >
           {r.source && (
             <p class="muted rc-source">
               {r.source.url ? (
@@ -266,7 +237,7 @@ const panel = photos
             </p>
           )}
           <ToolkitCard path={at} />
-        </section>
+        </CookSteps>
       </div>
     </Panel>
     {photos && (

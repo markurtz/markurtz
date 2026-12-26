@@ -60,6 +60,21 @@ export const COMPONENTS: readonly ComponentName[] = readdirSync("src/components"
   .filter((f) => f.endsWith(".astro"))
   .toSorted();
 
+/** One step of a recipe, with an ingredient, a tool and a timer in its words, and its ingredients. */
+const COOK_STEP = {
+  n: 1,
+  uses: [0],
+  parts: [
+    { kind: "text", text: "Whisk the " },
+    { kind: "ingredient", index: 0 },
+    { kind: "text", text: " with a " },
+    { kind: "tool", name: "whisk" },
+    { kind: "text", text: " for " },
+    { kind: "timer", amount: { from: 2, unit: "minutes" } },
+  ],
+};
+const COOK_ITEMS = [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }];
+
 /** Each component's sample props. */
 export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "ArtPic.astro": {
@@ -69,9 +84,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { href: "about/", label: "About", kind: "primary", lead: "camera", icon: "arrow-right" },
   },
   "ClientPortal.astro": { props: {}, path: "studio/clients/" },
-  "CompactCard.astro": {
-    props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
-  },
   "Ext.astro": { props: {} },
   "CookAmount.astro": { props: { amount: { from: 2, unit: "cup" }, ing: 0 } },
   "CookItem.astro": {
@@ -81,23 +93,17 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "CookScale.astro": { props: {} },
-  "CookStepWords.astro": {
+  "CookSteps.astro": {
     props: {
-      step: {
-        n: 1,
-        uses: [0],
-        parts: [
-          { kind: "text", text: "Whisk the " },
-          { kind: "ingredient", index: 0 },
-          { kind: "text", text: " with a " },
-          { kind: "tool", name: "whisk" },
-          { kind: "text", text: " for " },
-          { kind: "timer", amount: { from: 2, unit: "minutes" } },
-        ],
-      },
-      items: [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }],
+      sections: [{ name: "The dough", steps: [COOK_STEP] }, { steps: [{ ...COOK_STEP, n: 2 }] }],
+      notes: ["Keeps for a week."],
+      items: COOK_ITEMS,
+      level: 2,
+      toolHref: () => undefined,
     },
+    slots: { default: '<p class="rc-source">Adapted</p>' },
   },
+  "CookStepWords.astro": { props: { step: COOK_STEP, items: COOK_ITEMS } },
   "DetailActs.astro": {
     props: {
       chips: [{ text: "2024" }],
@@ -144,7 +150,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { kind: "software", keys: content.software.slice(0, 3).map((r) => r.id) },
   },
   "Img.astro": { props: { key: PHOTO, alt: "A photo" } },
-  "ItemCard.astro": { props: { card: (items[0] as (typeof items)[number]).card, withId: true } },
+  "ItemCard.astro": { props: { card: (items[0] as (typeof items)[number]).card } },
   "JumpBar.astro": {
     props: {
       label: "Jump to",
@@ -223,7 +229,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "LogoInk.astro": { props: { logo: "speculators" } },
   "RoleChip.astro": { props: { org: "neural-magic" } },
   "LogoTile.astro": { props: { logo: "speculators" } },
-  "More.astro": { props: { href: "blog/", label: "All posts" } },
   "PageHeader.astro": {
     props: {
       trail: [["Professional", "professional/"]],
@@ -342,10 +347,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "lab" } },
-  "RecipeTick.astro": {
-    props: {},
-    slots: { default: '<input type="checkbox" class="rc-tick" /><span>2 cups flour</span>' },
-  },
   "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
@@ -402,15 +403,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },
-  "SmallCard.astro": {
-    props: {
-      card: {
-        href: ctx.href("lab/experiments/four-bit/"),
-        eye: "2026",
-        title: "Does 4-bit hold up?",
-      },
-    },
-  },
   "StudioCard.astro": { props: { work: photos, withId: true } },
   "UpTitle.astro": { props: { up: ["Studio", "studio/"], title: "Antarctica ⟦2024⟧" } },
   "ProfileButtons.astro": { props: {} },
@@ -426,7 +418,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
     path: "professional/software/",
   },
-  "TagLabel.astro": { props: { tag: { text: "Talk", lead: "mic" } } },
   "TalkCard.astro": { props: { talk: first(content.talks), withId: true } },
   "ToolkitCard.astro": {
     props: { path: "studio/albums/antarctica/" },

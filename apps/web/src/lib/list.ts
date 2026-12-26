@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { CompactCard, SmallCard } from "./cards";
+import type { SmallCard } from "./cards";
 import type { Paper, Post, Project, Recipe, Repo, Talk, Work } from "./content";
 import { slug, unmark } from "./html";
 import { fitTimeline, spanLabel, type Priority, type Row, type Width } from "./timeline";
@@ -27,7 +27,6 @@ export type Card =
     }
   | { readonly kind: "studio"; readonly work: Work }
   | { readonly kind: "post"; readonly post: Post }
-  | { readonly kind: "compact"; readonly card: CompactCard }
   | { readonly kind: "small"; readonly card: SmallCard };
 
 /**

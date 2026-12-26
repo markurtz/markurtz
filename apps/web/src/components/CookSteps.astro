@@ -1,0 +1,81 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A recipe's or a guide's steps, part by part, each with its number to press once it is done, then
+// its notes. A guide's step may have a photo, from the page's `photo` function.
+import CookStepWords from "./CookStepWords.astro";
+import Img from "./Img.astro";
+import { useTranslations } from "../i18n/utils";
+import { fill } from "../lib/cards";
+import type { RecipeIngredient, RecipeSection } from "../lib/content";
+
+interface Props {
+  sections: readonly RecipeSection[];
+  notes: readonly string[];
+  /** The recipe's ingredients, or the guide's materials. */
+  items: readonly RecipeIngredient[];
+  /** The level of the Steps and Notes headings; a part's is one below. */
+  level: 2 | 3;
+  itemHref?: ((item: RecipeIngredient) => string | undefined) | undefined;
+  toolHref: (name: string) => string | undefined;
+  /** A guide's step photos, by the step's number: each step then has a box for its words and photo. */
+  photo?: ((n: number) => string | undefined) | undefined;
+}
+
+const { sections, notes, items, level, itemHref, toolHref, photo } = Astro.props;
+const t = useTranslations();
+const H = `h${level}` as "h2" | "h3";
+const Part = `h${level + 1}` as "h3" | "h4";
+---
+
+<section class="rc-steps" aria-labelledby="steps-h">
+  <H class="h3" id="steps-h">
+    {t("recipe.steps")}
+  </H>
+  {sections.map((sec) => (
+    <>
+      {sec.name && <Part class="rc-sub rc-part">{sec.name}</Part>}
+      <ol class="rc-ol" role="list">
+        {sec.steps.map((st) => {
+          const words = { step: st, items, itemHref, toolHref };
+          const key = photo?.(st.n);
+          return (
+            <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
+              <button
+                class="rc-n"
+                type="button"
+                aria-pressed="false"
+                aria-label={fill("recipe.stepDone", { n: st.n })}
+              >
+                {st.n}
+              </button>
+              {photo ? (
+                <div class="guide-step">
+                  <CookStepWords {...words} />
+                  {key && (
+                    <figure class="guide-photo">
+                      <Img key={key} sizes="(min-width: 500px) 28rem, 100vw" />
+                      <figcaption class="vh">{fill("lab.stepPhoto", { n: st.n })}</figcaption>
+                    </figure>
+                  )}
+                </div>
+              ) : (
+                <CookStepWords {...words} />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  ))}
+  {notes.length > 0 && (
+    <>
+      <H class="h3 rc-notes-h">{t("recipe.notes")}</H>
+      {notes.map((n) => (
+        <p class="rc-note">{n}</p>
+      ))}
+    </>
+  )}
+  <slot />
+</section>

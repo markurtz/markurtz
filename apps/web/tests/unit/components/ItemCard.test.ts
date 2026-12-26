@@ -16,7 +16,6 @@ describe("ItemCard", { tags: ["sanity"] }, () => {
     ["project", { kind: "project", project: buildProject() }, "A project"],
     ["studio", { kind: "studio", work: photos }, "An album"],
     ["post", { kind: "post", post: buildPost({ title: "A post" }) }, "A post"],
-    ["compact", { kind: "compact", card: { href: "x/", eye: "E", title: "Compact" } }, "Compact"],
     ["small", { kind: "small", card: { href: "x/", eye: "E", title: "Small" } }, "Small"],
   ];
 
@@ -26,8 +25,10 @@ describe("ItemCard", { tags: ["sanity"] }, () => {
     expect(body.textContent).toContain(title);
   });
 
-  test("the id can be left off", async () => {
-    const body = await mountSample("ItemCard.astro", { card: cards[1]?.[1], withId: false });
-    expect(body.querySelector("article")?.hasAttribute("id")).toBe(false);
+  test("a small card is one link, under its eyebrow", async () => {
+    const card = { kind: "small", card: { href: "x/", eye: "2026", title: "Small" } };
+    const small = (await mountSample("ItemCard.astro", { card })).querySelector(".sc");
+    expect(small?.querySelector(".eyebrow")?.textContent?.trim()).toBe("2026");
+    expect(small?.querySelector("h3 a")?.getAttribute("href")).toBe("x/");
   });
 });

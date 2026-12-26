@@ -11,7 +11,6 @@ import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
 import Logo from "./Logo.astro";
 import LogoInk from "./LogoInk.astro";
-import TagLabel from "./TagLabel.astro";
 import { artImage } from "../lib/assets";
 import type { HomeCard } from "../lib/cards";
 
@@ -30,9 +29,7 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
 <article class="card hm-c">
   <div class="hm-m">
     {media.img && <Img key={media.img} sizes={ROW} />}
-    {media.cover && !media.logo && (
-      <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />
-    )}
+    {media.cover && <ArtPic kind="covers" name={media.cover} width={640} height={384} lazy />}
     {media.logo && (
       <div class="art page-art hm-field">
         <img class="hm-fl" src={FIELD_LIGHT.src} width={640} height={384} alt="" loading="lazy" />
@@ -48,7 +45,18 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
     )}
     {tag && (
       <span class="hm-tag">
-        <TagLabel tag={tag} />
+        {tag.lead && (
+          <>
+            <Icon name={tag.lead} />{" "}
+          </>
+        )}
+        <Held text={tag.text} />
+        {tag.trail && (
+          <>
+            {" "}
+            <Icon name={tag.trail} />
+          </>
+        )}
       </span>
     )}
   </div>
