@@ -11,8 +11,7 @@
  * ground in both themes (only what is turned off is fainter), and no text is under 11 px.
  *
  * Widths: `.panel[data-dock]` is panel, wide or full, and `.screen` is a size container, so a part
- * lays out for the room it has: `.k-cols` goes to two columns past 560 px, and `.k-only-panel`,
- * `.k-past-panel` and `.k-only-full` show a part at some widths only.
+ * lays out for the room it has: `.k-cols` goes to two columns past 560 px.
  */
 
 .manage {
@@ -633,12 +632,6 @@
   .k-cols > .k-span {
     grid-column: 1 / -1;
   }
-}
-
-.panel:not([data-dock="panel"]) .k-only-panel,
-.panel[data-dock="panel"] .k-past-panel,
-.panel:not([data-dock="full"]) .k-only-full {
-  display: none !important;
 }
 
 /* A card's title, when it opens the card's own screen. */

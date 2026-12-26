@@ -119,10 +119,6 @@ fieldset.field.group > legend {
   cursor: default;
 }
 
-.icon-box.flip svg {
-  transform: rotate(180deg);
-}
-
 .add {
   display: inline-flex;
   gap: var(--space-1);

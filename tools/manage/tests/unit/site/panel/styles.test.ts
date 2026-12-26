@@ -5,7 +5,7 @@
 // class is drawn by one sheet only (so a later sheet can't undo an earlier one's toggles or
 // targets), toggles keep the panel's 44px target, a failing count reads in both themes, and high
 // contrast still shows which toggles are on.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
@@ -156,6 +156,24 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
   });
 
+  test("every class a sheet draws is one the panel's code names", () => {
+    const code = readdirSync(PANEL, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => readFileSync(join(PANEL, file), "utf8"))
+      .join("\n");
+    // Names put together as they are drawn: a recipe's marks, an entry's state.
+    const made = /^(cook|state)-/;
+    const unused = new Set(
+      rulesIn(ALL)
+        .flatMap((r) => r.selectors)
+        .flatMap((s) => [...s.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1] as string))
+        .filter(
+          (name) => !made.test(name) && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(code),
+        ),
+    );
+    expect([...unused]).toEqual([]);
+  });
+
   test("what is hovered shows on the raised surface in both themes", () => {
     // The site's hover color is the raised surface's own in the dark theme: the panel mixes its
     // own step, and no sheet reaches past it.
@@ -181,7 +199,6 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
         "label.chip:has(input:checked)",
         ".count[data-failed]",
         'button.switch[aria-checked="true"] .switch-track',
-        '.pl-table tr[aria-selected="true"]',
       ]),
     );
   });
