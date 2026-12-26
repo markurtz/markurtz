@@ -98,6 +98,14 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       items: [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }],
     },
   },
+  "DetailActs.astro": {
+    props: {
+      chips: [{ text: "2024" }],
+      chipsLabel: "About this album",
+      actions: '<a class="btn" href="https://example.com/plans">Get the plans</a>',
+      share: { page: "https://markurtz.com/x/", credit: "Credit", label: "Antarctica" },
+    },
+  },
   "DetailChips.astro": {
     props: {
       chips: [
@@ -404,7 +412,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "StudioCard.astro": { props: { work: photos, withId: true } },
-  "StudioUp.astro": { props: {} },
+  "UpTitle.astro": { props: { up: ["Studio", "studio/"], title: "Antarctica ⟦2024⟧" } },
   "ProfileButtons.astro": { props: {} },
   "SectionTabs.astro": { props: { section: "lab" }, path: "lab/recipes/" },
   "TabBand.astro": {
