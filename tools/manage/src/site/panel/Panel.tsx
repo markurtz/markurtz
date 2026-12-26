@@ -110,9 +110,6 @@ export interface PanelKeys {
 /** No checks failing. */
 const NO_FAILS: NonNullable<PageView["failed"]> = [];
 
-/** The width button's words for each width. */
-const DOCK_WORDS: Readonly<Record<Dock, string>> = { panel: "Panel", wide: "Wide", full: "Full" };
-
 /** The section a page sits in, by its address: "Studio" for /studio/albums/antarctica/. */
 const sectionOf = (address: string): string | undefined => {
   const first = address.split("/").find(Boolean);
@@ -242,7 +239,8 @@ const Search = ({
   // By keyboard: Enter in the box opens the first result, ↓ steps into them.
   const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
     const [first] = links();
-    if (!first) return;
+    // Enter that picks a character from the input method's list isn't Enter on the box.
+    if (!first || e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       first.click();
@@ -613,6 +611,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       : undefined;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
+  // Whether the screen is drawn in two: a row beside the page's outline, or a listed entry's form
+  // beside its own. Each side then scrolls by itself, so the screen around them must not.
+  const split =
+    dock === "full" && Boolean(row || (asked.name === "page" && page?.file && isListedEntry(page)));
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -629,8 +631,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(
-    () =>
+  const find = useCallback(
+    (): HTMLElement | null =>
       row
         ? targetOf(row)
         : entry !== undefined
@@ -638,6 +640,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           : null,
     [row, entry],
   );
+  const target = useMemo(() => find(), [find]);
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -832,16 +835,18 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   // Where the panel is: the page's section, the page, and the screen open on it.
   const section = sectionOf(address);
   const here = screen.name === "search" ? WORDS.searchLabel : tool ? tool.name : undefined;
+  // Each is keyed by what it is, since a section and a screen may share a name.
   const crumbs = [
-    ...(section && section !== title ? [section] : []),
-    title,
-    ...(here ? [here] : []),
+    ...(section && section !== title ? [{ is: "section", text: section }] : []),
+    { is: "page", text: title },
+    ...(here ? [{ is: "screen", text: here }] : []),
   ];
   return (
     <DockContext value={dock}>
       <ChangedContext value={changed}>
         <ChecksContext value={failed}>
-          <Outline target={target} />
+          {/* Behind a panel that covers the whole window there is no site to draw around. */}
+          <Outline target={width >= view && !peeking ? null : target} again={find} />
           {peeking ? (
             <button
               type="button"
@@ -861,13 +866,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             hidden={peeking}
           >
             <header className="head">
-              <p className="crumbs" title={crumbs.join(" / ")}>
+              <p className="crumbs" title={crumbs.map((c) => c.text).join(" / ")}>
                 {crumbs.map((c, i) =>
                   i === crumbs.length - 1 ? (
-                    <b key={c}>{c}</b>
+                    <b key={c.is}>{c.text}</b>
                   ) : (
-                    <Fragment key={c}>
-                      <span className="crumb">{c}</span>
+                    <Fragment key={c.is}>
+                      <span className="crumb">{c.text}</span>
                       <span className="crumb-sep" aria-hidden="true">
                         /
                       </span>
@@ -902,8 +907,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <button
                   type="button"
                   className="tool"
-                  aria-label={WORDS.width(DOCK_WORDS[dock])}
-                  title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                  aria-label={WORDS.width(WORDS.dock[dock])}
+                  title={WORDS.widthTip(WORDS.dock[dock], WORDS.dock[nextDock(dock)])}
                   onClick={widen}
                 >
                   <Icon
@@ -925,7 +930,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             <div
               className="screen"
               data-screen={screen.name}
-              {...(dock === "full" && row && { "data-split": "" })}
+              {...(split && { "data-split": "" })}
               key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
             >
               <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>

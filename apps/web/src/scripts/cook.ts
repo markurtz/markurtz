@@ -13,11 +13,18 @@
  * @module
  */
 
-import { $, $$, closest } from "./dom";
+import { $, $$, closest, copyText } from "./dom";
 import { uiText } from "./strings";
 import type { ClientKey } from "../i18n/ui";
 import type { CookRecipe, Swap } from "../lib/cook-data";
-import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
+import {
+  amountText,
+  celsius,
+  convert,
+  swapAmount,
+  type Amount,
+  type System,
+} from "../lib/recipe-units";
 
 /**
  * A path from the site's root as an address on this page, wherever the page sits. A link the dock
@@ -464,22 +471,19 @@ export const ingredientAs = (
   name: string;
   amount?: (Amount & { metric: boolean }) | undefined;
   words?: string | undefined;
+  /** The swap chosen leaves it out: it keeps its name, with no amount. */
+  out?: true | undefined;
 } => {
   const ing = r.ingredients[i];
   if (!ing) return { name: "" };
   const pick = c.swaps[String(i)] ?? -1;
   const sw: Swap | undefined = pick >= 0 ? r.swaps[i]?.[pick] : undefined;
+  if (sw?.out) return { name: ing.name, out: true };
   const name = sw?.use ?? ing.name;
   const base = ing.amount;
   if (!base) return { name, words: ing.words };
-  const a: Amount = sw
-    ? {
-        ...base,
-        from: base.from * sw.ratio,
-        to: base.to && base.to * sw.ratio,
-        unit: sw.unit ?? base.unit,
-      }
-    : base;
+  const a = sw ? swapAmount(base, sw) : base;
+  if (!a) return { name, words: ing.words };
   return { name, amount: convert(a, c.scale, c.system, r.weights[name]), words: ing.words };
 };
 
@@ -631,7 +635,7 @@ const stepNode = (
       const span = document.createElement("span");
       span.className = "ing";
       const name = document.createElement("b");
-      name.className = "ing-name";
+      name.className = ing.out ? "ing-name ing-out" : "ing-name";
       name.textContent = ing.name;
       span.append(name);
       if (ing.amount) {
@@ -927,9 +931,9 @@ export const initDock = (): Dock | undefined => {
         ...(s ? [stepNode(r, c, s, timersBefore(r, n), clockTpl)] : []),
       );
       const uses = $<HTMLElement>("[data-dock-uses]", panel);
-      const words = (s?.uses ?? []).map((i) => {
+      const words = (s?.uses ?? []).flatMap((i) => {
         const ing = ingredientAs(r, i, c);
-        return [ing.name, amountOf(ing)].filter(Boolean).join(" ");
+        return ing.out ? [] : [[ing.name, amountOf(ing)].filter(Boolean).join(" ")];
       });
       if (uses) {
         // A guide's step lists what it uses in its checklist instead.
@@ -984,7 +988,11 @@ export const initDock = (): Dock | undefined => {
       const lines = shoppingList(
         list.flatMap((r) => {
           const c = choicesOf(r.slug);
-          return r.ingredients.map((_, i) => ({ ...ingredientAs(r, i, c), recipe: r.title }));
+          // An ingredient a swap leaves out is nothing to shop for.
+          return r.ingredients.flatMap((_, i) => {
+            const ing = ingredientAs(r, i, c);
+            return ing.out ? [] : [{ ...ing, recipe: r.title }];
+          });
         }),
       );
       // A dock of project guides alone speaks of projects and materials, and adds another from
@@ -1059,9 +1067,8 @@ export const initDock = (): Dock | undefined => {
     clearDock();
     api.render();
   });
-  $<HTMLButtonElement>("[data-dock-copy]", root)?.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(shopping).then(() => announce(uiText("recipe.copied")));
-  });
+  const copy = $<HTMLButtonElement>("[data-dock-copy]", root);
+  copy?.addEventListener("click", () => void copyText(copy, shopping));
   dock = api;
   dropDock = () => {
     painters.delete(painter);

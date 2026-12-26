@@ -271,6 +271,43 @@ describe("a recipe's saved choices", { tags: ["sanity"] }, () => {
       to: 1,
     });
   });
+
+  test("a swap with its own amount scales from that amount, not the original's", () => {
+    const sage = buildCookRecipe({
+      ingredients: [{ name: "fresh sage", amount: { from: 12, to: 15, unit: "leaves" } }],
+      swaps: [[{ use: "fresh marjoram", ratio: 1, amount: 1, unit: "tbsp" }]],
+    });
+    expect(ingredientAs(sage, 0, { scale: 2, system: "us", swaps: { "0": 0 } })).toEqual({
+      name: "fresh marjoram",
+      amount: { from: 2, to: undefined, unit: "tbsp", fixed: undefined, metric: false },
+      words: undefined,
+    });
+  });
+
+  test("a swap that leaves the ingredient out keeps its name, with no amount", () => {
+    const plate = buildCookRecipe({
+      slug: "plate",
+      title: "Plate",
+      ingredients: [
+        { name: "bacon", amount: { from: 2, unit: "slices" } },
+        { name: "eggs", amount: { from: 2, unit: "" } },
+      ],
+      swaps: [[{ use: "", ratio: 1, out: true }], []],
+      steps: [
+        {
+          n: 1,
+          parts: [
+            { kind: "text", text: "Fry " },
+            { kind: "ingredient", index: 0 },
+          ],
+          uses: [0, 1],
+        },
+      ],
+    });
+    const c = { scale: 2, system: "us" as const, swaps: { "0": 0 } };
+    expect(ingredientAs(plate, 0, c)).toEqual({ name: "bacon", out: true });
+    expect(ingredientAs(plate, 0, { ...c, swaps: {} }).amount?.from).toBe(4);
+  });
 });
 
 describe("the merged shopping list", { tags: ["sanity"] }, () => {
@@ -805,6 +842,20 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.runs()).toHaveLength(1);
   });
 
+  test("an ingredient a swap leaves out is struck in its step, and gone from what the step uses and the shopping list", async () => {
+    addToDock({ ...BEANS, swaps: [[], [{ use: "", ratio: 1, out: true }], [], []] });
+    localStorage.setItem("recipe.beans", JSON.stringify({ swaps: { 1: 0 } }));
+    const page = await openRecipe();
+    page.press();
+    page.next(0);
+    expect($(".ing-name.ing-out", page.panels()[0]).textContent).toBe("garlic");
+    expect(text(page.uses(0))).toBe(fill("recipe.uses", { list: "salt a pinch, water" }));
+    const shop = $$("[data-dock-shop] li").map(text);
+    // Only the other recipe's garlic is left to buy: Beans' two cloves are not added to it.
+    expect(shop).toContain("3 cloves garlic");
+    expect(shop).toContain("water");
+  });
+
   test("holds several recipes: one card each, one shopping list, Remove and Clear", async () => {
     addToDock(BEANS);
     localStorage.setItem("recipe.beans", JSON.stringify({ system: "metric", swaps: { 1: 0 } }));
@@ -832,7 +883,12 @@ describe("the dock", { tags: ["sanity"] }, () => {
     $<HTMLButtonElement>("[data-dock-copy]").click();
     await flush();
     expect(writeText.mock.calls[0]?.[0]).toContain("\nwater");
-    expect(page.live()).toBe(t("recipe.copied"));
+    // The button says how it went, for a moment, and a refused copy says so too.
+    expect(text($("[data-dock-copy]"))).toBe(t("copy.done"));
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    $<HTMLButtonElement>("[data-dock-copy]").click();
+    await flush();
+    expect(text($("[data-dock-copy]"))).toBe(t("copy.failed"));
     // Remove takes one out; Clear empties the dock and hides it.
     const remove = $<HTMLButtonElement>("[data-dock-remove]", page.panels()[0]);
     expect(remove.getAttribute("aria-label")).toBe(fill("recipe.cookRemove", { title: "Beans" }));

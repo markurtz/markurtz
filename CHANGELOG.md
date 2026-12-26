@@ -16,6 +16,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+- Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
+- the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
+- Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
+- the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
+- the Share button copies through the same helper as every other copy button (its result shows for 1.5 seconds, as theirs does)
+- the site's six ways of filling a {name} slot are one helper
+- the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once
+- the justified-rows gallery component no page used is gone, with its styles, and so are style rules that matched nothing: a portrait caption, a second trail step, two reduced-motion blocks the tokens already cover, a view-transition block that could not apply, and repeated link-row and hidden rules
+- the page drawings' field keeps only the four row motifs and the one strength the pages use; seven unused motifs, two strengths and three values the drawing never read are gone
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 - the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
 - infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
@@ -26,6 +35,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
+- an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
 
 ### Removed
 
@@ -36,6 +46,26 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
+- a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
+- at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after
+- on a gallery's page two moves pressed in a row are each made from the page the one before left, and the way back from a row isn't kept once the page is off the screen
+- in a window the panel fills, Astro's toolbar is hidden, where it sat half off the edge
+- Needs you keeps its list shown while it is read again, where it emptied and filled with every change
+- Start the panel again opens on the page's own screen, where it opened the screen that broke; the panel that says so is the panel's width
+- a save over about 60 KB (a long recipe, say) is sent plainly, where the browser refused it outright; a clash whose answer can't be read is said as a refusal, not a crash
+- keys that are part of a word being composed (an accent, a character picked from a list) are left to the input method: Escape and Enter there no longer step back, close the panel or open a search result; ⌘⇧K is the browser's again
+- the page redrawn in place under a field waits for a redraw already out, drops an answer older than the newest, and leaves the client page's note be; a field already drawn gets its held keys at once, where they waited ten seconds
+- typing put back into an email field no longer stops at the caret, and Backspace held over an emoji takes the whole character
+- the panel started again on a page takes its old listeners off first
+- in high contrast a pressed tool, a row or a live item a check fails on, and an open row each keep a mark; in Changes the page title and Undo take the panel's full press size, and why a page is held back is on a button a key reaches
+- a client link's Revoked or Expired label is its words' size again, with no pointer
+- buttons that start a look or a write keep the focus while it runs, in Storage, Faces, Tags and a layout's convert, where they dropped it to the page
+- Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
+- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
+- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
+- the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
+- the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
 - a refused New puts the focus on the first choice when a group of choices is the problem, and on the folder button when the folder is, which now names its problem; the parts of one screen that read a page's steps together share one read
 - a place set by hand is remembered with its town, state and country code, so "Used before" hands it back whole
@@ -76,6 +106,12 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
 - the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
 - The client portal reads the waits behind "try again in a minute, an hour or tomorrow" from the same place the Worker will, instead of keeping its own copy of the hour.
+- a client gallery's route of places runs in the order its photos were taken, as the site's does, not in the gallery's own order
+- a hosted post's place blocks, a section's own picks and map, and pictures nothing names now show, since its body is laid out by the same composer as an album; a section title with Markdown characters in it is a plain heading
+- a photo in a hosted post or experiment has its words for screen readers (its record's alt text, else its name); before, every such photo had none
+- Escape on an open Share menu, toolbar Filter menu or list filter panel closes only that, not the cook dock under it as well
+- a recipe's and the cook dock's Copy list buttons say "Copy failed" when the browser refuses the copy, and "Copied" on the button when it works; before, a refused copy said nothing
+- The client portal reads the waits behind "try again in a minute, an hour or tomorrow" from the same place the Worker does, instead of keeping its own copy of the hour.
 - A page's data for scripts and search engines is written one way, so text with `</script>` in it can't end the block early; a page's address in link previews is the address search engines are given; the missing page's search box shows only when the search can run; and the site's name in its install card comes from the site settings.
 - Counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list and 1 file in a download; a removed filter's button says Remove filter and its name.
 - A filter menu's groups are named groups instead of headings out of order, an outside link on a Home card, a compact card and a post's first-ran line says it leaves the site inside the link, the phone menu is a navigation landmark, and profile and video buttons that leave the site carry `noopener`.
@@ -154,6 +190,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colors
 - copying a client link says it couldn't when the browser has no clipboard
 - the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
+- three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
+- a recipe swap can give its own amount (fresh marjoram for sage is 1 tbsp, not the sage's leaf count) or leave the ingredient out, which strikes its name, hides its amount and takes it off the shopping list; a yield of one names the thing in the plural once it grows ("2 loaves"), and a can becomes cans
+- every recipe carries its diet labels, nut-free included, and a test stops one with no diet line; cocktails measure in fl oz, so metric shows milliliters; cheeses, rice, quinoa, panko, peanut butter and the brine's kosher salt have a weight for metric; the sourdough flatbread's starter is 150 g, which is its 2/3 cup; seven prep times count their soaking, chilling and marinating; rice and beans are a group of sides
+- the patents list each inventor, US 11,195,095 has a link, US 11,797,855 says it continues it, and the application links Google Patents instead of an unofficial mirror
+- Home and Blog describe the posts that are there, Studio says which camera shot most albums, Colophon says what license client gallery photos carry, Privacy gives its review date, and the Lab, Studio and default share banners use the sections' current names
 - the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
 - pão de queijo's blending step and broccoli rabe's ice bath have timers
 - the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`

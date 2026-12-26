@@ -38,6 +38,10 @@ import {
 import { DEV_SERVER } from "./env";
 import { unlisted } from "./private-paths";
 import { siteConfig } from "../site.config";
+import { entryPath } from "./entries";
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
 
 /** What a page's head shows. */
 export interface PageMeta {
@@ -112,7 +116,7 @@ export const routes: readonly PageMeta[] = [
   ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
   fromCopy("lab/projects/", pageCopy("projects")),
   ...labProjects().map((w): PageMeta => ({
-    path: `lab/projects/${w.slug}/`,
+    path: entryPath.project(w.slug),
     title: w.title,
     description: w.desc,
     current: "lab/projects/",
@@ -120,7 +124,7 @@ export const routes: readonly PageMeta[] = [
   })),
   fromCopy("lab/recipes/", pageCopy("recipes")),
   ...recipes.map((r): PageMeta => ({
-    path: `lab/recipes/${r.slug}/`,
+    path: entryPath.recipe(r.slug),
     title: r.title,
     description: r.line,
     current: "lab/projects/",
@@ -129,14 +133,18 @@ export const routes: readonly PageMeta[] = [
   // Out of the sitemap and search while it lists none.
   fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: experiments.length === 0 }),
   ...experiments.map((e): PageMeta => ({
-    path: `lab/experiments/${e.slug}/`,
+    path: entryPath.experiment(e.slug),
     title: e.title,
     description: e.summary ?? e.question,
     current: "lab/projects/",
     image: e.image ?? "",
   })),
   fromCopy("studio/", pageCopy("studio")),
-  fromCopy("studio/map/", pageCopy("studio")),
+  // The map is Studio's second tab, with its own name where a search lists the two.
+  fromCopy("studio/map/", pageCopy("studio"), {
+    title: t("map.pageTitle"),
+    description: t("map.pageDescription"),
+  }),
   ...placeRoutes(),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),

@@ -18,6 +18,7 @@ import type { ShownChanges } from "./api.ts";
 import type { PageCheck } from "../publish.ts";
 import type { Said, SaidKey } from "../said.ts";
 import { Icon, type IconName } from "./kit/icons.tsx";
+import { Hint } from "./kit/parts.tsx";
 import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 
 /** A group of a page's changes, as Changes shows them. */
@@ -242,9 +243,17 @@ export const PageCard = ({
             className="ch-choose"
             checked={choosing.chosen}
             disabled={busy || choosing.waits !== undefined}
-            title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
+            // A box that can't be unticked says why it waits, not what unticking it would do.
+            title={
+              choosing.waits ??
+              (choosing.needed === undefined ? undefined : L.neededBy(choosing.needed))
+            }
             aria-label={L.chooseOf(title)}
-            aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}
+            aria-describedby={
+              choosing.needed === undefined || choosing.waits !== undefined
+                ? undefined
+                : tiedId(page)
+            }
             onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
           />
         ) : null}
@@ -258,10 +267,9 @@ export const PageCard = ({
           )}
         </h3>
         {blocked ? (
-          <span className="ch-blocked" title={blocked}>
+          <Hint text={W.blocked(blocked)} className="ch-blocked">
             <Icon name="alert" />
-            <span className="vh">{W.blocked(blocked)}</span>
-          </span>
+          </Hint>
         ) : null}
         {choosing?.waits && onOpen ? (
           <button type="button" className="ch-undo" title={choosing.waits} onClick={onOpen}>
@@ -311,9 +319,10 @@ export const PageCard = ({
             <span className="ch-part-name">{W.group.files}</span>
             <ul className="ch-lines">
               <li className="ch-line">
-                <span className="ch-words" title={W.originalsHow}>
-                  {W.originals(held)}
-                </span>
+                <span className="ch-words">{W.originals(held)}</span>
+                <Hint text={W.originalsHow}>
+                  <Icon name="info" />
+                </Hint>
                 {onOpenPictures ? (
                   <button
                     type="button"

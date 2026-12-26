@@ -75,8 +75,6 @@ const ogAlt = ogKey
 // The client portal and shared links: a private page's address can hold a live link, so it sends
 // no referrer and loads no beacon.
 const cspKind = cspKindOf(ctx.path);
-const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
-  unmark(`${name}: ${t(kind)}`);
 ---
 
 <html lang="en">
@@ -134,20 +132,8 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <link
       rel="alternate"
       type="application/rss+xml"
-      title={feed("feed.rss")}
+      title={unmark(`${name}: ${t("feed.rss")}`)}
       href={ctx.href("blog/feed.xml")}
-    />
-    <link
-      rel="alternate"
-      type="application/atom+xml"
-      title={feed("feed.atom")}
-      href={ctx.href("blog/atom.xml")}
-    />
-    <link
-      rel="alternate"
-      type="application/feed+json"
-      title={feed("feed.json")}
-      href={ctx.href("blog/feed.json")}
     />
     <script is:inline set:html={THEME_SCRIPT} />
     {isTabbed(ctx.path) && (

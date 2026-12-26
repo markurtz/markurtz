@@ -235,7 +235,12 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
     const card = screen.getByRole("region", { name: "Drake Passage" });
     fireEvent.click(within(card).getByRole("button", { name: "Drake Passage" }));
     expect(onOpen).toHaveBeenCalledOnce();
-    expect(card.querySelector(".ch-blocked")?.getAttribute("title")).toBe("No words on 2");
+    // Why it's held back is on a button a key reaches, and shows as it takes the focus.
+    const why = within(card).getByRole("button", { name: "Held back: No words on 2" });
+    expect(card.querySelector(".k-tooltip")).toBeNull();
+    fireEvent.focus(why);
+    expect(card.querySelector(".k-tooltip")?.textContent).toBe("Held back: No words on 2");
+    fireEvent.blur(why);
     expect(within(card).getByText("9 changes")).toBeTruthy();
     // Every line's Undo is a button with its word, not an icon shown on hover.
     expect(within(card).getAllByRole("button", { name: /^Undo / })).toHaveLength(8);

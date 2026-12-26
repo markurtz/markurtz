@@ -15,6 +15,7 @@ import { amountText, isoDuration } from "./recipe-units";
 import { unmark } from "./held";
 import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
+import { entryPath } from "./entries";
 
 /**
  * The Recipe block.
@@ -47,7 +48,7 @@ export const recipeLd = (r: Recipe, ctx: PageContext, photo: string): Record<str
     "@type": "Recipe",
     name: unmark(r.title),
     description: unmark(r.line),
-    image: [new URL(ctx.src(photo), absolute(`lab/recipes/${r.slug}/`)).href],
+    image: [new URL(ctx.src(photo), absolute(entryPath.recipe(r.slug))).href],
     author: { "@type": "Person", name: siteConfig.name },
     datePublished: String(r.year),
     ...(r.prep !== undefined ? { prepTime: isoDuration(r.prep) } : {}),

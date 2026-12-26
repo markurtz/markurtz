@@ -99,7 +99,7 @@ const useRead = <T,>(read: () => Promise<T>, key: string) => {
   useEffect(() => {
     reader.current = read;
   });
-  const [state, setState] = useState<{ value?: T; error?: string }>({});
+  const [state, setState] = useState<{ value?: T; error?: string; at?: string }>({});
   const [asked, setAsked] = useState(0);
   const at = `${key}#${asked}`;
   useEffect(() => {
@@ -107,18 +107,19 @@ const useRead = <T,>(read: () => Promise<T>, key: string) => {
     reader
       .current()
       .then((value) => {
-        if (live) setState({ value });
+        if (live) setState({ value, at });
         return at;
       })
       .catch((error: unknown) => {
-        if (live) setState({ error: (error as Error).message });
+        if (live) setState({ error: (error as Error).message, at });
       });
     return () => {
       live = false;
     };
   }, [at]);
   const again = useCallback(() => setAsked((n) => n + 1), []);
-  return { ...state, again };
+  // Whether the read asked for last hasn't answered yet: what it holds may be a read behind.
+  return { value: state.value, error: state.error, pending: state.at !== at, again };
 };
 
 /** A text field written when it is left. */
@@ -563,8 +564,11 @@ const One = ({
   onGone,
   inPanel = false,
   onRow,
+  reading = false,
 }: {
   readonly row: AlbumRow | undefined;
+  /** Whether the list is being read again: a gallery it doesn't hold may be one just made. */
+  readonly reading?: boolean;
   /** In the panel, whose Back steps back from the gallery and from its page's rows. */
   readonly inPanel?: boolean;
   readonly onRow?: (back: (() => void) | undefined, title: string) => void;
@@ -584,7 +588,11 @@ const One = ({
         : new Promise<GalleryDetails>(() => undefined),
     path,
   );
-  const layout = useRead(() => readLayout(path), path);
+  const layout = useRead(
+    () =>
+      row ? readLayout(path) : new Promise<Awaited<ReturnType<typeof readLayout>>>(() => undefined),
+    path,
+  );
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
@@ -648,7 +656,8 @@ const One = ({
   useEffect(() => {
     if (named) onTitle?.(named);
   }, [onTitle, named]);
-  if (!row) return <p className="quiet">{W.gone}</p>;
+  // Not in the list: gone, unless the list is still being read, as just after it was made.
+  if (!row) return <p className="quiet">{reading ? W.reading : W.gone}</p>;
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
   // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
@@ -1068,6 +1077,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       <One
         key={view.id}
         row={rowOf(view.id)}
+        reading={list.pending}
         inPanel={inner !== undefined}
         onRow={onRow}
         onBack={toList}

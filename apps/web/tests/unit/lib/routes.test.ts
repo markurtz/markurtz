@@ -29,6 +29,15 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(publicPaths()).not.toContain("lab/experiments/");
   });
 
+  test("Studio's map has a title and description of its own", () => {
+    const map = routeMeta("studio/map/");
+    const studio = routeMeta("studio/");
+    expect(map.title).toBe("Studio map");
+    expect(map.description).toBe("Where my photos and films were taken, on a map.");
+    expect(studio.title).not.toBe(map.title);
+    expect(studio.description).not.toBe(map.description);
+  });
+
   test("every Studio item has a page", () => {
     for (const s of content.studio)
       for (const which of studioItemsOf(s))

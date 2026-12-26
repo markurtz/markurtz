@@ -10,7 +10,7 @@
 
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
-import { fillIn } from "./cards";
+import { fillSlots } from "./fill";
 import {
   content,
   experiments,
@@ -21,7 +21,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { yearOf, repoName } from "./entries";
+import { entryPath, repoName, yearOf } from "./entries";
 import { postRole } from "./roles";
 import type { PageContext } from "./html";
 import { plain } from "./html";
@@ -72,7 +72,9 @@ export const byCount = (
   return {
     group: floor ?? 0,
     label:
-      floor === undefined ? fillIn(few, { n: compact(last) }) : fillIn(band, { n: compact(floor) }),
+      floor === undefined
+        ? fillSlots(few, { n: compact(last) })
+        : fillSlots(band, { n: compact(floor) }),
     rank: -n,
   };
 };
@@ -223,7 +225,7 @@ export const projectItems = (
           Boolean(p.files) ||
           (p.downloads?.length ?? 0) > 0),
     );
-    const badge = w.badge ?? "Finished";
+    const badge = w.badge ?? t("lab.finished");
     return {
       card: { kind: "project", project: w },
       year: w.year,
@@ -423,7 +425,7 @@ export const experimentItems = (
     card: {
       kind: "small",
       card: {
-        href: ctx.href(`lab/experiments/${e.slug}/`),
+        href: ctx.href(entryPath.experiment(e.slug)),
         eye: `${e.status} · ${e.year}`,
         title: e.title,
       },

@@ -117,4 +117,11 @@ describe("a camera's clock read by its GPS", { tags: ["smoke"] }, () => {
       "Its GPS meets your track at 4 pictures only once moved",
     );
   });
+
+  test("says how far off it looks, and only that it is off when under a minute", () => {
+    expect(TIME_WORDS.clockOff(3_900_000)).toBe("Clock looks 1 h 5 min behind");
+    expect(TIME_WORDS.clockOff(-120_000, "UTC−3")).toBe("Clock looks 2 min ahead · UTC−3");
+    expect(TIME_WORDS.clockOff(0, "UTC−3")).toBe("Clock looks off · UTC−3");
+    expect(TIME_WORDS.clockOff(20_000)).toBe("Clock looks off");
+  });
 });

@@ -465,6 +465,12 @@
 .k-link[data-state="expired"] .k-link-name {
   color: var(--k-muted);
 }
+/* A link's state is words to read, not a chip to press. */
+.k-link .chip {
+  min-height: 0;
+  cursor: default;
+}
+
 .k-link-do {
   display: inline-flex;
   gap: 2px;

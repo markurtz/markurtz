@@ -26,6 +26,13 @@ const ID_BYTES = 12;
 export const GALLERY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** What a link id looks like: ID_BYTES of base64url. */
 export const LINK_ID = /^[A-Za-z0-9_-]{16}$/;
+/** What a token looks like in an address: two base64url parts with a dot between. */
+export const TOKEN_SHAPE = /^[\w-]+\.[\w-]+$/;
+/**
+ * The addresses the Worker answers at and the client page asks: its API, a share's page
+ * (`/s/<token>`) and the page a link that no longer works is sent to.
+ */
+export const ROUTES = { api: "/clients/api", share: "/s", expired: "/link-expired/" } as const;
 /** The longest token accepted, so an attacker can't make the Worker hash megabytes. */
 export const MAX_TOKEN_LENGTH = 512;
 /** The shortest signing secret accepted, in bytes. */

@@ -18,6 +18,8 @@ export const WORDS = {
   searchUnread: (why: string): string => `Couldn't read the pages: ${why}`,
   searchSome: (shown: number, all: number): string => `Showing ${shown} of ${all}`,
   menu: "Menu",
+  /** The panel's three widths, by name. */
+  dock: { panel: "Panel", wide: "Wide", full: "Full" },
   width: (now: string): string => `Width: ${now}`,
   outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,
@@ -93,7 +95,7 @@ export const rowWords = (row: Row): { name: string; detail: string } => {
     ];
     return { name, detail: parts.filter(Boolean).join(" · ") };
   }
-  if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };
+  if (row.count !== undefined) return { name, detail: String(row.count) };
   return { name, detail: row.text };
 };
 
@@ -370,7 +372,7 @@ export const CHANGED_WORDS = {
 
 /** Needs you's words for what the pictures need. */
 export const NEEDED_WORDS = {
-  blocked: (n: number, why: string): string => `${n} ${n === 1 ? "picture" : "pictures"} · ${why}`,
+  blocked: (n: number, why: string): string => `${pics(n)} · ${why}`,
   blockedWhy: "Blocked",
   guesses: (n: number): string => `${n} best ${n === 1 ? "guess" : "guesses"} to check`,
 } as const;
@@ -478,8 +480,7 @@ export const PICTURE_WORDS = {
   saveNothing: "These edits change nothing: the files already say the same.",
   saveClear: "Clear these edits",
   saveCleared: "Edits that changed nothing cleared.",
-  saveOnSite: (n: number): string =>
-    `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
+  saveOnSite: (n: number): string => `On the site, for ${pics(n)} with no folder here:`,
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
@@ -487,7 +488,7 @@ export const PICTURE_WORDS = {
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
-    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
+    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${pics(site)}.`,
   /** Back to the grid, where no panel Back steps there (a client gallery's screen). */
   back: "Back to pictures",
   alt: "Alt text",
@@ -697,8 +698,7 @@ export const PLACE_WORDS = {
   noTime: "No time",
   keepMoment: "keeping the moment",
   keepClock: "keeping the clock reading",
-  placeSet: (town: string, n: number): string =>
-    `Place ${town}: ${n} ${n === 1 ? "picture" : "pictures"}`,
+  placeSet: (town: string, n: number): string => `Place ${town}: ${pics(n)}`,
   shifted: (by: string): string => `Time ${by}`,
   zoned: (zone: string, keep: string): string => `Zone ${zone}, ${keep}`,
   filled: (name: string, why: string): string => `Place for ${name}${why ? ` (${why})` : ""}`,
@@ -709,7 +709,7 @@ export const PLACE_WORDS = {
 /** The Time and place view, and its Shift time and Set place actions. */
 export const TIME_WORDS = {
   view: "Time and place",
-  pictures: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"}`,
+  pictures: (n: number): string => `${pics(n)}`,
   // Shift time
   shift: "Shift time",
   shiftBy: "Shift by",
@@ -731,7 +731,7 @@ export const TIME_WORDS = {
   apply: (n: number): string => (n ? `Shift ${n}` : "Shift"),
   applyZone: (n: number): string => (n ? `Set zone (${n})` : "Set zone"),
   cancel: "Cancel",
-  shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  shifted: (n: number): string => `Time shifted for ${pics(n)}`,
   // Set place
   setPlace: "Set place",
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
@@ -744,7 +744,7 @@ export const TIME_WORDS = {
   shiftCamera: (camera: string, n: number): string => `Shift ${camera} (${n})`,
   placeDay: (n: number): string => `Set place for the day (${n})`,
   // The map's groups
-  here: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"} here`,
+  here: (n: number): string => `${pics(n)} here`,
   selectThese: "Select these",
   setPlaceHere: "Set place here",
   setPlaceHereTip: "Puts the selected pictures here.",
@@ -764,10 +764,11 @@ export const TIME_WORDS = {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     const size = [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
-    return `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}${zone ? ` · ${zone}` : ""}`;
+    // Under half a minute has no size to say: the clock is off, by its zone alone or by seconds.
+    const off = size ? `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}` : "Clock looks off";
+    return `${off}${zone ? ` · ${zone}` : ""}`;
   },
-  clockWhyTrack: (n: number): string =>
-    `Its GPS meets your track at ${n} ${n === 1 ? "picture" : "pictures"} only once moved`,
+  clockWhyTrack: (n: number): string => `Its GPS meets your track at ${pics(n)} only once moved`,
   clockAgrees: "Clock agrees",
   clockRef: "Others read against it",
   clockUnknown: "Nothing to compare",
@@ -787,15 +788,14 @@ export const TIME_WORDS = {
   zoneOfRows: "The rows' time zone",
   history: "history",
   fromPictures: "from the pictures",
-  clockApplied: (camera: string, n: number): string =>
-    `${camera} clock shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  clockApplied: (camera: string, n: number): string => `${camera} clock shifted for ${pics(n)}`,
   clockNone: (camera: string): string =>
     `${camera}: no time shifted. Its pictures' times are far off and need a look first.`,
   clockAside: "Fix set aside",
   clockOffShort: "Clock looks off",
   noTimeCount: (n: number): string => `${n} without a time`,
   summary: (pictures: number, cameras: number): string =>
-    `${pictures} ${pictures === 1 ? "picture" : "pictures"} · ${cameras} ${cameras === 1 ? "camera" : "cameras"}`,
+    `${pics(pictures)} · ${cameras} ${cameras === 1 ? "camera" : "cameras"}`,
   clockOffTip: "A tinted column is a camera whose clock disagrees with the others.",
 } as const;
 
@@ -959,8 +959,6 @@ export const UNDO_WORDS = {
   undone: "Undone",
   cant: "Can't be undone here",
 } as const;
-
-/** Include: which files of a page's folders go on it. */
 
 /** A picture's facts as Save edits and Undo name them. */
 export const FACT_WORDS: Readonly<Record<string, string>> = {

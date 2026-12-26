@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { initShare } from "../../../src/scripts/share";
 
 const share = (id: string): string =>
-  `<div class="share" data-share hidden><button class="share-btn" type="button" aria-expanded="false" aria-controls="${id}"><span data-share-say>Share</span></button><div class="share-menu" id="${id}" role="menu" hidden><button type="button" role="menuitem" data-share-copy="https://x/${id}/" data-done="Link copied">Copy link</button><button type="button" role="menuitem" data-share-copy="Credit ${id}" data-done="Credit line copied">Copy credit line</button></div><span class="vh" aria-live="polite" data-share-live></span></div>`;
+  `<div class="share" data-share hidden><button class="share-btn" type="button" aria-expanded="false" aria-controls="${id}"><span data-say>Share</span></button><div class="share-menu" id="${id}" role="menu" hidden><button type="button" role="menuitem" data-share-copy="https://x/${id}/" data-done="Link copied">Copy link</button><button type="button" role="menuitem" data-share-copy="Credit ${id}" data-done="Credit line copied">Copy credit line</button></div></div>`;
 
 const root = (id: string): HTMLElement =>
   (document.getElementById(id) as HTMLElement).closest("[data-share]") as HTMLElement;
@@ -56,11 +56,16 @@ describe("initShare", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(picks("a")[1]);
     key(picks("a")[1] as HTMLElement, "x");
     expect(document.activeElement).toBe(picks("a")[1]);
-    key(picks("a")[1] as HTMLElement, "Escape");
+    // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    (picks("a")[1] as HTMLElement).dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
     expect(isOpen("a")).toBe(false);
     expect(document.activeElement).toBe(button("a"));
-    // Keys on a closed menu do nothing.
-    key(button("a"), "Escape");
+    // Keys on a closed menu do nothing, and are left to the page.
+    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    button("a").dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
     expect(isOpen("a")).toBe(false);
     button("a").click();
     key(picks("a")[0] as HTMLElement, "Tab");
@@ -97,12 +102,10 @@ describe("initShare", { tags: ["sanity"] }, () => {
     await vi.waitFor(() => expect(button("a").classList.contains("is-said")).toBe(true));
     expect(writeText).toHaveBeenCalledWith("Credit a");
     expect(isOpen("a")).toBe(false);
-    const say = button("a").querySelector("[data-share-say]") as HTMLElement;
+    const say = button("a").querySelector("[data-say]") as HTMLElement;
     expect(say.textContent).toBe("Credit line copied");
     // Heard too, since the button's own name stays the same.
-    expect(button("a").parentElement?.querySelector("[data-share-live]")?.textContent).toBe(
-      "Credit line copied",
-    );
+    expect(document.querySelector("[data-copy-live]")?.textContent).toBe("Credit line copied");
     // A second pick while it speaks keeps the button's own word to come back to.
     button("a").click();
     (picks("a")[0] as HTMLElement).click();
@@ -111,15 +114,14 @@ describe("initShare", { tags: ["sanity"] }, () => {
     expect(say.textContent).toBe("Share");
     expect(button("a").classList.contains("is-said")).toBe(false);
     // Emptied, so the same copy again is news to a screen reader.
-    expect(button("a").parentElement?.querySelector("[data-share-live]")?.textContent).toBe("");
+    expect(document.querySelector("[data-copy-live]")?.textContent).toBe("");
   });
 
   test("a copy the browser refuses says it failed", async () => {
     writeText.mockRejectedValueOnce(new Error("no"));
     button("b").click();
     (picks("b")[0] as HTMLElement).click();
-    const say = button("b").querySelector("[data-share-say]") as HTMLElement;
-    await vi.waitFor(() => expect(say.textContent).not.toBe("Share"));
-    expect(say.textContent).not.toBe("Link copied");
+    const say = button("b").querySelector("[data-say]") as HTMLElement;
+    await vi.waitFor(() => expect(say.textContent).toBe("Copy failed"));
   });
 });

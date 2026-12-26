@@ -374,7 +374,7 @@
 .k-guess {
   flex: none;
   color: var(--k-amber);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -519,6 +519,8 @@
   white-space: nowrap;
   border-radius: 5px;
   cursor: pointer;
+  /* Its hidden input is placed in it, not in whatever is placed around the control. */
+  position: relative;
 }
 
 .k-seg label.on {
@@ -732,7 +734,6 @@
   text-align: left;
   background: var(--color-ink);
   border-radius: 6px;
-  pointer-events: none;
 }
 
 /* In the top layer, placed by its icon (Hint in parts.tsx): nothing it sits in can cut it. */

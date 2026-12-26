@@ -82,7 +82,7 @@ interface Tool {
   write: "ok" | "clash" | "refuse" | "text";
   picked: string[];
   fail: Set<string>;
-  calls: { at: string; body?: unknown }[];
+  calls: { at: string; url: string; body?: unknown }[];
 }
 let tool: Tool;
 
@@ -126,7 +126,7 @@ beforeEach(() => {
     const body = init?.body
       ? (JSON.parse(String(init.body)) as Record<string, unknown>)
       : undefined;
-    tool.calls.push({ at, ...(body ? { body } : {}) });
+    tool.calls.push({ at, url, ...(body ? { body } : {}) });
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
     switch (at) {
       case "GET /albums":
@@ -856,10 +856,22 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     tool.albums = [...tool.albums, ROW("jo-lee", { title: "Jo and Lee", empty: true })];
     tool.details = { gallery: "jo-lee", folder: "/p/jo", here: true, stamp: "none" };
+    // What the screen says from Make it until the gallery shows.
+    const said: string[] = [];
+    const watch = new MutationObserver(() => said.push(document.body.textContent ?? ""));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     fireEvent.click(
       within(await screen.findByRole("group")).getByRole("button", { name: "Make it" }),
     );
     expect(await screen.findByRole("region", { name: "Client gallery Jo and Lee" })).toBeTruthy();
+    watch.disconnect();
+    // Made a moment ago, and the list is still being read: it is never said to be gone.
+    expect(said.some((text) => text.includes("Reading…"))).toBe(true);
+    expect(said.some((text) => text.includes("isn't here any more"))).toBe(false);
+    // Its page is asked for by its own name only, never with no gallery named.
+    const layouts = tool.calls.filter((c) => c.at === "GET /clients/layout").map((c) => c.url);
+    expect(layouts.length).toBeGreaterThan(0);
+    for (const url of layouts) expect(url).toContain("jo-lee");
   });
 
   test("a picker that picks nothing, a refusal, and Back", async () => {

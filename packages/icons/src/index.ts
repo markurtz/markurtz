@@ -78,6 +78,9 @@ export const ICONS: readonly IconInfo[] = GLYPH_NAMES.map((name): IconInfo => {
 /** Escapes text for an attribute. */
 const attr = (text: string): string => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The size, in pixels, an icon of each detail level has on its own: one its level is meant for. */
+export const DRAWN_PX: Readonly<Record<IconSize, number>> = { sm: 20, md: 28, lg: 48 };
+
 /** The attributes that announce an icon with a label, or hide it when the label is blank. */
 const named = (label: string): string =>
   label.trim() ? `role="img" aria-label="${attr(label.trim())}"` : 'aria-hidden="true"';
@@ -87,12 +90,13 @@ const named = (label: string): string =>
  *
  * @param name Glyph or alias name; `iconName` checks one read from content or data.
  * @param label Accessible name; empty for decorative icons.
- * @param size Detail level; the rendered size still comes from CSS.
+ * @param size Detail level, which also sets the size the icon has before any CSS (DRAWN_PX). A
+ *   brand's outline is the same at every level.
  * @returns The SVG markup.
  * @throws On a name the library does not have.
  */
 export const icon = (name: IconName, label = "", size: IconSize = "sm"): string =>
-  `<svg class="icon icon-${name}" viewBox="0 0 24 24" width="20" height="20" ${named(label)} focusable="false">${glyph(name, size)}</svg>`;
+  `<svg class="icon icon-${name}" viewBox="0 0 24 24" width="${DRAWN_PX[size]}" height="${DRAWN_PX[size]}" ${named(label)} focusable="false">${glyph(name, size)}</svg>`;
 
 /**
  * One icon drawn from the sprite: the page holds only a `<use>` reference, and the browser fetches

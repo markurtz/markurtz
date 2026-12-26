@@ -43,7 +43,7 @@
   flex: none;
 }
 /* a narrow phone stacks the two, and a side with no page takes no row */
-@media (max-width: 520px) {
+@media (width <= 520px) {
   .pager {
     grid-template-columns: 1fr;
   }

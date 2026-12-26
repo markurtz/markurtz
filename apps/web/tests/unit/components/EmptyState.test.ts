@@ -15,6 +15,11 @@ describe("EmptyState", { tags: ["sanity"] }, () => {
     expect(a.getAttribute("href")).toBe("blog/");
     expect(a.textContent?.trim()).toBe("See my posts");
     expect(box.querySelectorAll("svg")).toHaveLength(2);
+    // It shows at 40 px, so it is the large drawing, in the page; the link's arrow is the small one.
+    const [large, arrow] = [...box.querySelectorAll("svg")];
+    expect(large?.getAttribute("width")).toBe("48");
+    expect(large?.querySelector("use")).toBeNull();
+    expect(arrow?.querySelector("use")).not.toBeNull();
   });
 
   test("with no icon or link it is the line alone", async () => {

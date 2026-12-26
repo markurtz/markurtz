@@ -216,6 +216,43 @@ describe("swaps", { tags: ["sanity"] }, () => {
     expect(sel.selectedIndex).toBe(0);
   });
 
+  test("a swap with its own amount shows that amount, scaled", () => {
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="2"]');
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(2)).toBe("1 tsp");
+    expect(el('[data-rc-ing="2"] .ing-name').textContent).toBe("garlic powder");
+    el<HTMLButtonElement>('[data-rc-scale="2"]').click();
+    expect(amount(2)).toBe("2 tsp");
+  });
+
+  test("a swap that leaves the ingredient out strikes it, hides its amount and keeps its note", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="7"]');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["beef broth", "Leave it out"]);
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(7)).toBe("");
+    const name = el('[data-rc-ing="7"] .ing-name');
+    expect(name.textContent).toBe("beef broth");
+    expect(name).toHaveClass("ing-out");
+    expect(el('[data-rc-note="7"]').textContent).toContain("thicker without it");
+    // The shopping list leaves it out too.
+    el<HTMLButtonElement>("[data-rc-copy]").click();
+    await Promise.resolve();
+    const copied = writeText.mock.calls[0]?.[0] ?? "";
+    expect(copied).toContain("crushed tomatoes");
+    expect(copied).not.toContain("beef broth");
+
+    sel.value = "";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(7)).toBe("1 cup");
+    expect(name).not.toHaveClass("ing-out");
+  });
+
   test("an ingredient that is another recipe loses its link while swapped, and gets it back", () => {
     const root = open("sheet-pan-chicken");
     const k = el(".rc-list .ing-name a", root)
@@ -300,16 +337,38 @@ describe("the shopping list", { tags: ["sanity"] }, () => {
     expect(lines[0]).toBe("4 lb ground beef");
     expect(lines[2]).toBe("4–6 cloves garlic");
     expect(lines.at(-1)).toBe("green onions");
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
     await vi.waitFor(() => {
-      expect(live()).toBe("Shopping list copied");
+      expect(button.textContent).toBe("Copied");
     });
+    expect(el("[data-copy-live]").textContent).toBe("Copied");
   });
 
-  test("does nothing where the browser has no clipboard", () => {
+  test("a refused copy says so on the button, then the button's own label comes back", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error("no"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     open();
-    expect(() => {
-      el<HTMLButtonElement>("[data-rc-copy]").click();
-    }).not.toThrow();
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
+    const before = button.innerHTML;
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(button.textContent).toBe("Copy failed");
+    expect(el("[data-copy-live]").textContent).toBe("Copy failed");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(button.innerHTML).toBe(before);
+    // The line read out is taken away too, so the next copy is read again.
+    expect(el("[data-copy-live]").textContent).toBe("");
+    vi.useRealTimers();
+  });
+
+  test("where the browser has no clipboard the button says the copy failed", async () => {
+    open();
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
+    button.click();
+    await vi.waitFor(() => {
+      expect(button.textContent).toBe("Copy failed");
+    });
   });
 });
 

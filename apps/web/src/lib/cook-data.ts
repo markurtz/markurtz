@@ -15,10 +15,16 @@ import type { Guide, Recipe } from "./content";
 
 /** A swap a recipe offers for one ingredient. */
 export interface Swap {
+  /** What to use instead; empty when the swap leaves the ingredient out. */
   readonly use: string;
+  /** How much, against the original: 1 is the same amount. */
   readonly ratio: number;
+  /** The swap's own amount at 1×, in place of a share of the original's. */
+  readonly amount?: number | undefined;
   readonly unit?: string | undefined;
   readonly note?: string | undefined;
+  /** The swap leaves the ingredient out: no amount, and nothing to shop for. */
+  readonly out?: boolean | undefined;
 }
 
 /** One ingredient as the dock carries it. */
@@ -94,7 +100,10 @@ const byPlain = (table: Readonly<Record<string, number>>): Map<string, number> =
  */
 export const cookRecipe = (r: Recipe, shared: Readonly<Record<string, number>>): CookRecipe => {
   const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
-  const names = [...r.ingredients.map((i) => i.name), ...swaps.flat().map((sw) => sw.use)];
+  const names = [
+    ...r.ingredients.map((i) => i.name),
+    ...swaps.flat().flatMap((sw) => (sw.out ? [] : [sw.use])),
+  ];
   const own = byPlain(r.weights);
   const all = byPlain(shared);
   return {
@@ -107,7 +116,14 @@ export const cookRecipe = (r: Recipe, shared: Readonly<Record<string, number>>):
       }),
     ),
     swaps: swaps.map((list) =>
-      list.map((sw) => ({ use: sw.use, ratio: sw.ratio, unit: sw.unit, note: sw.note })),
+      list.map((sw) => ({
+        use: sw.use,
+        ratio: sw.ratio,
+        amount: sw.amount,
+        unit: sw.unit,
+        note: sw.note,
+        out: sw.out || undefined,
+      })),
     ),
     ingredients: r.ingredients.map((i) => ({ name: i.name, amount: i.amount, words: i.words })),
     steps: r.sections.flatMap((sec) =>

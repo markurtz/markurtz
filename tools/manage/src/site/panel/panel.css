@@ -930,36 +930,6 @@ label.chip:has(input:focus-visible) {
   list-style: none;
 }
 
-.cl-link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.cl-link > .row-detail,
-.cl-link > .pic-actions {
-  grid-column: 1 / -1;
-}
-
-.cl-link[data-state="revoked"] > .row-name,
-.cl-link[data-state="expired"] > .row-name {
-  color: var(--color-ink-muted);
-}
-
-.cl-link .chip {
-  min-height: 0;
-  cursor: default;
-}
-
-.cl-link .chip[data-state="live"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent-fill);
-  border-color: var(--color-accent-fill);
-}
-
 .cl-check {
   display: flex;
   gap: var(--space-2);
@@ -1403,6 +1373,23 @@ fieldset.lib-form {
   .pl-table tr[aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+
+  /* Marks a shadow or a fill draws: forced colors drops both, so each gets a line of its own. */
+  .tool[aria-pressed="true"] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .row[data-failed],
+  .live-item {
+    border-inline-start: 3px solid Mark;
+  }
+
+  .row-item[data-open] > .k-row,
+  .card-box[data-open] > .k-card {
+    border-inline-start: 3px solid Highlight;
   }
 }
 

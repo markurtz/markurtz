@@ -69,7 +69,10 @@ describe("Base", { tags: ["smoke"] }, () => {
     expect(meta(head, "og:image:alt")).toBe("Mark Kurtz: Studio");
     expect(html).toContain(THEME_SCRIPT);
     expect(head.querySelector('script[type="application/ld+json"]')).toBeNull();
-    expect(head.querySelectorAll('link[rel="alternate"]')).toHaveLength(3);
+    // One feed: the blog's RSS.
+    expect(
+      [...head.querySelectorAll('link[rel="alternate"]')].map((l) => l.getAttribute("type")),
+    ).toEqual(["application/rss+xml"]);
     expect(JSON.parse(head.getElementById(CLIENT_STRINGS_ID)?.textContent ?? "")).toHaveProperty(
       "copy.done",
     );

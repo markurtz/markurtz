@@ -3,8 +3,8 @@
 // @vitest-environment jsdom
 
 // The kit every screen is drawn from: rows, cards, menus, hints, fill marks and picture states.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createElement as h } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement as h, StrictMode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Icon, iconName } from "../../../../../src/site/panel/kit/icons.tsx";
 import {
@@ -15,6 +15,7 @@ import {
   Fill,
   Group,
   Hint,
+  HINT_LINGER_MS,
   hintAt,
   Lock,
   Menu,
@@ -130,6 +131,31 @@ describe("a card's menu", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(button);
   });
 
+  test("the up arrow opens it on its last item, and it is named by its button", () => {
+    const { button } = draw();
+    fireEvent.keyDown(button, { key: "ArrowUp" });
+    const items = screen.getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items[2]);
+    expect(screen.getByRole("menu", { name: "Day one: more" })).toBeTruthy();
+  });
+
+  test("with nothing to pick it still takes the focus, so Escape closes it", () => {
+    render(
+      h(Menu, {
+        label: "Day one: more",
+        items: [{ label: "Move up", onPick: () => undefined, disabled: true }],
+      }),
+    );
+    const button = screen.getByRole("button", { name: "Day one: more" });
+    fireEvent.click(button);
+    const menu = screen.getByRole("menu");
+    expect(document.activeElement).toBe(menu);
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
   test("an item picked closes it; Tab and a press outside close it too", () => {
     const { up, button } = draw();
     fireEvent.click(button);
@@ -156,18 +182,46 @@ describe("hints", { tags: ["smoke"] }, () => {
     document.addEventListener("keydown", outside);
     render(h(Hint, { text: "Every album has this part", children: "?" }));
     const button = screen.getByRole("button", { name: "Every album has this part" });
-    fireEvent.mouseEnter(button);
-    expect(shown()).toBe("Every album has this part");
-    fireEvent.mouseLeave(button);
-    expect(shown()).toBeUndefined();
+    vi.useFakeTimers();
+    try {
+      fireEvent.mouseEnter(button);
+      expect(shown()).toBe("Every album has this part");
+      // The pointer crosses to the words and rests on them: they stay.
+      fireEvent.mouseLeave(button);
+      fireEvent.mouseEnter(document.querySelector(".k-tooltip") as Element);
+      act(() => void vi.advanceTimersByTime(HINT_LINGER_MS * 2));
+      expect(shown()).toBeDefined();
+      // Escape hides them though nothing has the focus, and goes no further.
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(shown()).toBeUndefined();
+      expect(outside).not.toHaveBeenCalled();
+      // Left for good, they go a moment later.
+      fireEvent.mouseEnter(button);
+      fireEvent.mouseLeave(button);
+      expect(shown()).toBeDefined();
+      act(() => void vi.advanceTimersByTime(HINT_LINGER_MS));
+      expect(shown()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
     fireEvent.focus(button);
     expect(shown()).toBeDefined();
     // Escape hides the words, and goes no further while they showed.
     fireEvent.keyDown(button, { key: "Escape" });
     expect(shown()).toBeUndefined();
     expect(outside).not.toHaveBeenCalled();
+    fireEvent.keyDown(button, { key: "a" });
     fireEvent.keyDown(button, { key: "Escape" });
-    expect(outside).toHaveBeenCalled();
+    expect(outside).toHaveBeenCalledTimes(2);
+    // A tap shows them (the press gives the focus first), and the next tap hides them.
+    fireEvent.pointerDown(button);
+    fireEvent.focus(button);
+    fireEvent.click(button);
+    expect(shown()).toBeDefined();
+    fireEvent.pointerDown(button);
+    fireEvent.click(button);
+    expect(shown()).toBeUndefined();
+    // Enter or Space, with no press before it, turns them over too.
     fireEvent.click(button);
     expect(shown()).toBeDefined();
     fireEvent.blur(button);
@@ -182,6 +236,16 @@ describe("hints", { tags: ["smoke"] }, () => {
       opened.push(this);
       this.dataset["open"] = "";
     };
+    const closed: HTMLElement[] = [];
+    proto["hidePopover"] = function (this: HTMLElement) {
+      closed.push(this);
+      delete this.dataset["open"];
+    };
+    // jsdom knows no :popover-open: the mark stands in for it.
+    const matches = HTMLElement.prototype.matches;
+    HTMLElement.prototype.matches = function (this: HTMLElement, q: string) {
+      return q === ":popover-open" ? "open" in this.dataset : matches.call(this, q);
+    } as typeof matches;
     try {
       render(h(Hint, { text: "Every album has this part", children: "?" }));
       const button = screen.getByRole("button", { name: "Every album has this part" });
@@ -193,10 +257,50 @@ describe("hints", { tags: ["smoke"] }, () => {
       // A scroll anywhere moves it with its icon.
       fireEvent.scroll(window);
       expect(words.style.left).toMatch(/px$/);
-      fireEvent.mouseLeave(button);
+      fireEvent.blur(button);
       expect(document.querySelector(".k-tooltip")).toBeNull();
     } finally {
       delete proto["showPopover"];
+      delete proto["hidePopover"];
+      HTMLElement.prototype.matches = matches;
+    }
+  });
+
+  test("words that go while they show are closed, and never opened twice", () => {
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const opened: HTMLElement[] = [];
+    proto["showPopover"] = function (this: HTMLElement) {
+      if ("open" in this.dataset) throw new DOMException("open already", "InvalidStateError");
+      opened.push(this);
+      this.dataset["open"] = "";
+    };
+    const closed: HTMLElement[] = [];
+    proto["hidePopover"] = function (this: HTMLElement) {
+      closed.push(this);
+      delete this.dataset["open"];
+    };
+    const matches = HTMLElement.prototype.matches;
+    HTMLElement.prototype.matches = function (this: HTMLElement, q: string) {
+      return q === ":popover-open" ? "open" in this.dataset : matches.call(this, q);
+    } as typeof matches;
+    try {
+      const drawn = render(
+        h(StrictMode, null, h(Hint, { text: "Every album has this part", children: "?" })),
+      );
+      fireEvent.focus(screen.getByRole("button", { name: "Every album has this part" }));
+      const words = document.querySelector(".k-tooltip") as HTMLElement;
+      // Open already (drawn over again, say), they aren't asked to open twice.
+      drawn.rerender(
+        h(StrictMode, null, h(Hint, { text: "Every album has this part", children: "!" })),
+      );
+      expect(opened).toEqual([words]);
+      // Taken off the page with the screen they are on, they leave the top layer first.
+      drawn.unmount();
+      expect(closed).toEqual([words]);
+    } finally {
+      delete proto["showPopover"];
+      delete proto["hidePopover"];
+      HTMLElement.prototype.matches = matches;
     }
   });
 

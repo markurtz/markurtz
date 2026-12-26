@@ -12,6 +12,7 @@
 import { content, guideOf, labProjects, recipes, workPath } from "./content";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { albumGearNames, gearFor, gearIndex, type Gear } from "./toolkit";
+import { entryPath } from "./entries";
 
 /** One page that uses gear from Toolkit. */
 export interface GearUse {
@@ -31,12 +32,12 @@ const PHOTOS = new Map(content.media.images.map((m) => [m.key, m]));
 export const gearUses: readonly GearUse[] = [
   // A project's gear, and the tools its guide names.
   ...labProjects().map((w) => ({
-    path: `lab/projects/${w.slug}/`,
+    path: entryPath.project(w.slug),
     title: w.title,
     gear: gearFor(GEAR, [...w.gear, ...(guideOf(w.slug)?.tools ?? [])]),
   })),
   ...recipes.map((r) => ({
-    path: `lab/recipes/${r.slug}/`,
+    path: entryPath.recipe(r.slug),
     title: r.title,
     gear: gearFor(GEAR, r.gear),
   })),

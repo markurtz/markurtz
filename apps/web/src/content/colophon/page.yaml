@@ -29,6 +29,8 @@ body:
 
       My writing, art, name and logo are all rights reserved ([notice](https://github.com/markurtz/markurtz/blob/main/LICENSES/LicenseRef-AllRightsReserved.txt)). Video thumbnails come from YouTube and belong to each video's owner.
 
+      Photos in a private client gallery are for that client's personal use, under the [gallery terms](../studio/clients/terms/).
+
       For any other use, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and pick "Request permission".
   - section: HDR photos
   - text: Some of my photos are HDR, so their highlights glow brighter than white on HDR screens in Safari, Chrome and Edge.
