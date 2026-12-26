@@ -38,9 +38,10 @@ export const CookCard = ({ page, row, go }: RowCardProps) => {
     let live = true;
     void readCook(address)
       .then((f) => {
-        if (!live) return;
-        setFile(f);
-        setProblem(undefined);
+        if (live) {
+          setFile(f);
+          setProblem(undefined);
+        }
         return undefined;
       })
       .catch((e: unknown) => live && setProblem(e instanceof Error ? e.message : String(e)));

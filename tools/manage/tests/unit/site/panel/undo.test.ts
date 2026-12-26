@@ -188,6 +188,10 @@ describe("Undo", { tags: ["sanity"] }, () => {
     // Escape closes the look alone: the panel behind it doesn't hear the key.
     const heard = vi.fn<(e: Event) => void>();
     document.addEventListener("keydown", heard);
+    fireEvent.keyDown(look, { key: "a" });
+    expect(heard).toHaveBeenCalledOnce();
+    heard.mockClear();
+    expect(screen.getByText("Puts back 2 fields:")).toBeTruthy();
     fireEvent.keyDown(look, { key: "Escape" });
     document.removeEventListener("keydown", heard);
     expect(heard).not.toHaveBeenCalled();

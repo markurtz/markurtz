@@ -872,8 +872,8 @@ const New = ({
   };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
-    const from = folder?.trim();
-    if (!title.trim() || !from) return;
+    // The button waits for a title and a folder; with no folder there is nothing to send.
+    const from = (folder ?? "").trim();
     void doing(async () => {
       setLook(
         await media<Looked & { made: MadeAlbum }>("/albums/new", {

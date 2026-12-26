@@ -199,6 +199,9 @@ addScreen({
   Screen: Tags,
 });
 
+/** What a key does while there is no panel to hear it. */
+const nothing = (): void => undefined;
+
 /**
  * Whether the page is one the site couldn't draw: it answered with an error, or is marked so, by the
  * site's own problem page or where the toolbar's head was put into it (heads.ts).
@@ -403,11 +406,7 @@ ${changedStyles}`;
   };
 
   /** What the keys do before the panel has drawn, or once it has gone. */
-  const NO_KEYS: PanelKeys = {
-    back: () => false,
-    search: () => undefined,
-    show: () => undefined,
-  };
+  const NO_KEYS: PanelKeys = { back: () => false, search: nothing, show: nothing };
   let keys = NO_KEYS;
   const onKeys = (given: PanelKeys | undefined): void => {
     keys = given ?? NO_KEYS;
