@@ -111,6 +111,26 @@ test.describe("a sample album", { tag: "@sanity" }, () => {
     await expect(rows).toHaveCount(2);
   });
 
+  for (const width of [390, 1280])
+    test(`a section with the row look keeps its photos on one line that scrolls, ${width} wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await withSample(page);
+      await page.goto(ALBUM);
+      const row = page.locator("#kayaking .pgrid");
+      await page.locator("#kayaking").evaluate((el) => el.setAttribute("data-look", "row"));
+      const cells = row.locator("> li");
+      await expect(cells).toHaveCount(5);
+      const tops = await cells.evaluateAll((all) => all.map((el) => (el as HTMLElement).offsetTop));
+      expect(new Set(tops).size).toBe(1);
+      const room = await row.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(room).toBeGreaterThan(0);
+      await row.scrollIntoViewIfNeeded();
+      await row.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+      await expect(cells.last()).toBeInViewport();
+    });
+
   test("the top's covers take turns once, then the first stays", async ({ page }) => {
     await page.clock.install();
     await withSample(page);

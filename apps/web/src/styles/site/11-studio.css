@@ -317,7 +317,6 @@
    words in the row, where it sits. */
 [data-look="row"] .gallery.pgrid {
   display: flex;
-  flex-wrap: wrap;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
