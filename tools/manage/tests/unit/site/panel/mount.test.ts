@@ -72,6 +72,8 @@ const key = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydo
 let reads = 0;
 /** How many times the page itself was served, to be redrawn in place. */
 let saves: string[] = [];
+/** The site's page as it is served next, when a test serves one of its own. */
+let servedAs: (() => Response) | undefined;
 let served = 0;
 /** What the page check answers. */
 let drawn: PageCheck = { ok: true };
@@ -92,6 +94,7 @@ beforeEach(() => {
   reads = 0;
   served = 0;
   drawn = { ok: true };
+  servedAs = undefined;
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   saves = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -99,6 +102,7 @@ beforeEach(() => {
     // The site's page itself, redrawn in place.
     if (new Headers(init?.headers).get("accept") === "text/html") {
       served += 1;
+      if (servedAs) return servedAs();
       return new Response(
         `<title>Drawn ${served}</title><main data-astro-source-loc="1:1">drawn ${served}</main>`,
         { headers: { "Content-Type": "text/html" } },
@@ -512,6 +516,52 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     expect(mounted.holdReload()).toBe(true);
     await waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
   });
+
+  test.each([
+    [
+      "changed shape",
+      (): Response =>
+        new Response(
+          `<title>New</title><main data-astro-source-loc="1:1">new</main><aside data-astro-source-loc="2:1">more</aside>`,
+          {
+            headers: { "Content-Type": "text/html" },
+          },
+        ),
+    ],
+    ["can't be served", (): Response => new Response("down", { status: 500 })],
+  ] as const)(
+    "a page that %s stays as it was while a field is typed in, and loads anew once it is left",
+    async (_why, second) => {
+      const { mounted, host: h, shadow } = await opened();
+      draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
+      const fields = await waitFor(() => {
+        const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
+        if (found.length < 2) throw new Error("not drawn");
+        return found;
+      });
+      const main = document.createElement("main");
+      main.textContent = "as served";
+      document.body.prepend(main);
+      fields[1]?.focus();
+      await waitFor(() => expect(served).toBe(1));
+      // The next serving can't be put on the page in place.
+      servedAs = second;
+      vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+      try {
+        expect(mounted.holdReload()).toBe(true);
+        await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+        // Nothing is redrawn and nothing reloads: the field keeps the focus and its words.
+        expect(main.textContent).toBe("as served");
+        expect(h.reload).not.toHaveBeenCalled();
+        expect(shadow.activeElement).toBe(fields[1]);
+        fields[1]?.blur();
+        await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+        await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
     const { mounted, host: h, shadow } = await opened();

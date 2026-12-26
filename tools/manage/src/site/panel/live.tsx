@@ -100,24 +100,29 @@ const keepView = (view: ChangesView): void => {
 let shared: Shared = keptView();
 const hearers = new Set<() => void>();
 let asking: { key: number; done: Promise<void> } | undefined;
-let pending = false;
+/** The newest ask, by count: an answer to an older one is dropped, however late it lands. */
+let asks = 0;
 
 /** Reads Changes again, once for each key however many parts ask. */
 export const askChanges = (key: number): Promise<void> => {
-  if (asking?.key === key && pending) return asking.done;
-  pending = true;
+  if (asking?.key === key) return asking.done;
+  asks += 1;
+  const mine = asks;
   const done = readChanges()
     .then((view) => {
       if (!Array.isArray(view.changes)) throw new Error("Changes gave no list");
+      if (mine !== asks) return undefined;
       shared = { view: withHeld(view) };
       keepView(view);
       return undefined;
     })
     .catch((e: Error) => {
-      shared = { ...shared, error: e.message };
+      if (mine === asks) shared = { ...shared, error: e.message };
     });
   const settled = done.finally(() => {
-    pending = false;
+    // Only the newest read's end means none is on its way.
+    if (mine !== asks) return;
+    asking = undefined;
     for (const h of hearers) h();
   });
   asking = { key, done: settled };
@@ -152,7 +157,7 @@ export const forgetChanges = (): void => {
   sessionStorage.removeItem(KEPT_KEY);
   shared = {};
   asking = undefined;
-  pending = false;
+  asks += 1;
 };
 
 /** Each read asked after held picture edits were kept: its own key, so it is read again. */

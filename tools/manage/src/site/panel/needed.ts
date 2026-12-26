@@ -10,7 +10,7 @@
  * @module
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AlbumList } from "../../app/albums/list.ts";
 import type { AlbumMedia } from "../../app/albums/types.ts";
 import type { Need, NeedsPage } from "../needs.ts";
@@ -71,13 +71,23 @@ export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): Needs
   return pages.filter((p) => attached.has(p.album));
 };
 
-/** What the pictures need across the site, read when `changed` moves; a page that can't be read is skipped. */
+/**
+ * How long `changed` must rest before the pictures are read again, in ms: it moves with every
+ * write and every file heard changing, and a read goes through every attached album.
+ */
+export const NEEDS_PAUSE_MS = 1500;
+
+/**
+ * What the pictures need across the site: read at once as the screen opens, and again once
+ * `changed` has rested a while. A page that can't be read is skipped.
+ */
 export const usePictureNeeds = (
   changed: number,
 ): { readonly needs?: readonly PictureNeed[]; readonly reading: boolean } => {
   const [got, setGot] = useState<{ needs?: readonly PictureNeed[]; reading: boolean }>({
     reading: true,
   });
+  const opened = useRef(false);
   useEffect(() => {
     let live = true;
     const read = async (): Promise<void> => {
@@ -95,9 +105,15 @@ export const usePictureNeeds = (
       }
       if (live) setGot({ needs: found, reading: false });
     };
-    void read().catch(() => live && setGot({ needs: [], reading: false }));
+    const start = (): void =>
+      void read().catch(() => live && setGot({ needs: [], reading: false }));
+    // The first read is the screen's own; one after it waits out a run of changes.
+    const timer = opened.current ? setTimeout(start, NEEDS_PAUSE_MS) : undefined;
+    if (!opened.current) start();
+    opened.current = true;
     return () => {
       live = false;
+      clearTimeout(timer);
     };
     // Read again for each write or change heard, which `changed` counts.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as above

@@ -280,6 +280,11 @@ const draw = (id: string, foot = false) => {
   return { go, view, props };
 };
 
+/** The pages of the Changes view kept for the next page load. */
+const kept = (): unknown =>
+  (JSON.parse(sessionStorage.getItem("manage:changes") ?? "{}") as { view?: ChangesView }).view
+    ?.changes;
+
 /** A count as the foot and the cards say it, the site's or one page's. */
 const Count = ({ folder }: { readonly folder?: string }) =>
   createElement(
@@ -608,6 +613,49 @@ describe("the foot", { tags: ["smoke"] }, () => {
   test("two parts asking at once read Changes once", async () => {
     await Promise.all([askChanges(7), askChanges(7)]);
     expect(tool.calls.filter((c) => c === "GET /changes")).toHaveLength(1);
+  });
+
+  test("an older read that answers last is dropped: the newest ask's answer stands", async () => {
+    const real = globalThis.fetch;
+    const slow = Promise.withResolvers<Response>();
+    let reads = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/changes")) return real(url, init);
+      reads += 1;
+      // The first read is slow and holds one page; the second is quick and holds none.
+      return reads === 1 ? slow.promise : Promise.resolve(Response.json({ ...VIEW, changes: [] }));
+    });
+    const heard = vi.fn<() => void>();
+    const first = askChanges(101);
+    const second = askChanges(102);
+    void first.then(heard);
+    await second;
+    expect(kept()).toEqual([]);
+    slow.resolve(Response.json(VIEW));
+    await first;
+    expect(heard).toHaveBeenCalled();
+    expect(kept()).toEqual([]);
+    // The older read's end doesn't mark the newest key as still being read: asked again, it reads.
+    await askChanges(102);
+    expect(reads).toBe(3);
+  });
+
+  test("an older read that fails late says nothing over the newest answer", async () => {
+    const real = globalThis.fetch;
+    const slow = Promise.withResolvers<Response>();
+    let reads = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/changes")) return real(url, init);
+      reads += 1;
+      return reads === 1 ? slow.promise : Promise.resolve(Response.json(VIEW));
+    });
+    const first = askChanges(201);
+    await askChanges(202);
+    slow.reject(new Error("offline"));
+    await first;
+    expect(reads).toBe(2);
+    // The newest answer is still the one kept.
+    expect(kept()).toHaveLength(VIEW.changes.length);
   });
 });
 

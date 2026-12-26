@@ -29,6 +29,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
+- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
+- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
+- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
 - the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
 - the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help

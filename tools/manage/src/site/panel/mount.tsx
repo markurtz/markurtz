@@ -298,6 +298,9 @@ ${changedStyles}`;
     // A page the site couldn't draw has no parts to redraw: it is drawn anew, the field put back.
     if (open && isField(canvas.activeElement) && !failed(doc)) {
       waitingToLeave = true;
+      // A page that changed shape, or one the site can't serve just now, can't be redrawn in
+      // place: the site shows the page as it was until the field is left, when it loads anew.
+      // The field being typed in comes first: a reload now would take it from under the hands.
       await redraws.redraw(location.href);
       noteClients();
       return;
