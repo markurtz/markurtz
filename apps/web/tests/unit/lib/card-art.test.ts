@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The drawings cards show when their record has no picture: three per kind, taking turns.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import {
@@ -18,14 +18,12 @@ import {
 const names = Object.values(CARD_ART).flat();
 
 describe("card drawings", { tags: ["sanity"] }, () => {
-  test("each name ships a drawing, a still and a place in its section's field motif", () => {
-    const page = readFileSync("src/scripts/art/art-page.js", "utf8");
+  test("each name ships a drawing and a still", () => {
     for (const n of names) {
       expect([
         existsSync(`src/scripts/art/subj/art-${n}.js`),
         existsSync(`src/assets/art/covers/${n}.svg`),
-        page.includes(`"${n}"`),
-      ]).toEqual([true, true, true]);
+      ]).toEqual([true, true]);
       // A trailing digit would be read as a variant number and dropped.
       expect(n).not.toMatch(/-\d$/);
     }

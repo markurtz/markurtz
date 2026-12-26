@@ -14,12 +14,12 @@ describe("initArt", { tags: ["sanity"] }, () => {
     await initArt();
     const w = window as unknown as {
       Field2?: unknown;
-      SUBJ?: Record<string, unknown>;
+      ART_DRAWINGS?: Record<string, unknown>;
       ArtMotion?: unknown;
       PageArt?: unknown;
     };
     expect(w.Field2).toBeDefined();
-    expect(Object.keys(w.SUBJ ?? {})).toContain("studio");
+    expect(Object.keys(w.ART_DRAWINGS ?? {})).toContain("studio");
     expect(w.ArtMotion).toBeDefined();
     expect(w.PageArt).toBeDefined();
   });
@@ -30,7 +30,7 @@ describe("initArt", { tags: ["sanity"] }, () => {
     // one a tab band brought in, and load nothing.
     delete (window as { PageArt?: unknown }).PageArt;
     await initArt();
-    const w = window as unknown as { SUBJ?: Record<string, unknown> };
-    expect(Object.keys(w.SUBJ ?? {}).toSorted()).toEqual(SUBJECTS);
+    const w = window as unknown as { ART_DRAWINGS?: Record<string, unknown> };
+    expect(Object.keys(w.ART_DRAWINGS ?? {}).toSorted()).toEqual(SUBJECTS);
   });
 });

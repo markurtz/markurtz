@@ -14,9 +14,6 @@ let reduce = false;
 const realMatchMedia = window.matchMedia.bind(window);
 const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-/** A subject no group lists. */
-const UNGROUPED = "ungrouped";
-
 const pageArt = () => art().PageArt as NonNullable<ReturnType<typeof art>["PageArt"]>;
 /** The art runtime's test hook. */
 const HOOK = "__pageArtTest";
@@ -56,10 +53,6 @@ beforeAll(async () => {
         } as unknown as MediaQueryList)
       : realMatchMedia(q);
   await loadSubjects();
-  // A drawing added without a place in a group: the runtime reads the subjects as it loads.
-  const scripts = (window as unknown as { ART_MOT: Record<string, unknown> }).ART_MOT;
-  art().SUBJ[UNGROUPED] = art().SUBJ["home"] as string;
-  scripts[UNGROUPED] = scripts["home"];
   await loadRuntime("art-motion");
   await loadRuntime("art-page");
 });
@@ -67,15 +60,6 @@ beforeAll(async () => {
 afterEach(() => {
   reduce = false;
   errors.mockClear();
-});
-
-describe("a drawing no group lists", { tags: ["sanity"] }, () => {
-  test("draws on the shared field with no motif, instead of throwing", () => {
-    expect(pageArt().MOTIF[UNGROUPED]).toBeUndefined();
-    const { st } = mount(UNGROUPED);
-    expect(st.k).toBe(UNGROUPED);
-    expect(st.svg.querySelectorAll("g path").length).toBeGreaterThan(0);
-  });
 });
 
 describe("mount", { tags: ["sanity"] }, () => {
@@ -111,8 +95,18 @@ describe("mount", { tags: ["sanity"] }, () => {
     expect(host.querySelector("svg")?.hasAttribute("aria-label")).toBe(false);
   });
 
-  test("every subject belongs to a group with its motif", () => {
-    expect(SUBJECTS.filter((k) => !pageArt().MOTIF[k])).toEqual([]);
+  test("the field behind a drawing carries its group's motif", () => {
+    const rows = ["home", "software"].map((k) => {
+      const { host } = mount(k);
+      const field = host.querySelector(".fld") as SVGGElement;
+      const seen = field.querySelectorAll("path[stroke-width]:not([opacity])").length;
+      host.remove();
+      return [k, art().ART_DRAWINGS[k]?.motif, seen > 0];
+    });
+    expect(rows).toEqual([
+      ["home", "dashdot", true],
+      ["software", "gantt", true],
+    ]);
   });
 });
 

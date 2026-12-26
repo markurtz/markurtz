@@ -38,7 +38,7 @@ export const artSubjects = (root: ParentNode): string[] => [
 /** The runtime, once loaded: its setup and the subjects whose scripts have loaded. */
 type ArtWindow = Window & {
   PageArt?: { init: (root?: ParentNode) => void };
-  SUBJ?: Record<string, string>;
+  ART_DRAWINGS?: Record<string, unknown>;
 };
 
 /** Loads one runtime script. */
@@ -85,7 +85,7 @@ const startArt = async (
 ): Promise<void> => {
   const art = window as ArtWindow;
   if (art.PageArt) {
-    const known = (): Record<string, string> => art.SUBJ ?? {};
+    const known = (): Record<string, unknown> => art.ART_DRAWINGS ?? {};
     const missing = subjects.filter((k) => !(k in known()));
     try {
       if (missing.length > 0) {

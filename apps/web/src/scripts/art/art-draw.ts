@@ -77,9 +77,8 @@ export type Phase = "pre" | "fn" | "post";
  * @param st The drawing on the page.
  * @param ph Its phase.
  * @param q How far the motion has played, 0 to 1.
- * @param e How much of the drawing has been undrawn, 0 to 1.
  */
-export type Motion = (st: Stage, ph: Phase, q: number, e: number) => void;
+export type Motion = (st: Stage, ph: Phase, q: number) => void;
 
 /** How the page art plays a drawing. */
 export interface Settings {

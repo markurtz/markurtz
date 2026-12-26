@@ -35,13 +35,13 @@ describe("card", { tags: ["sanity"] }, () => {
       if (q < 0.5) kit.T(on, [0], kit.tr(1, 2));
       else kit.V(on, [1], false);
     });
-    mot(st, "pre", 0, 0);
+    mot(st, "pre", 0);
     expect([transform(st), look(st, 1).shown]).toEqual([null, false]);
-    mot(st, "fn", 0.1, 0);
+    mot(st, "fn", 0.1);
     expect([transform(st), look(st, 1).shown]).toEqual(["translate(2.80 5.60)", true]);
-    mot(st, "fn", 0.9, 0);
+    mot(st, "fn", 0.9);
     expect([transform(st), look(st, 1).shown]).toEqual([null, false]);
-    mot(st, "post", 1, 0);
+    mot(st, "post", 1);
     expect(look(st, 1).shown).toBe(true);
   });
 
@@ -86,13 +86,13 @@ describe("card", { tags: ["sanity"] }, () => {
     const st = stage({ d, dots: [[10, 10, 1]] }, { d: "M0 0L5 5", dots: [[0, 0, 0]] });
     const mot = kit.def([], (on) => kit.REW(on, 0, ([x, y]) => [x * 2, y + 1]), [0]);
     const [part, open] = st.r.parts;
-    mot(st, "fn", 0.5, 0);
+    mot(st, "fn", 0.5);
     expect(part?.copies.map((c) => c.getAttribute("d"))).toEqual(
       Array(2).fill("M0.00 1.00L20.00 1.00L20.00 11.00Z"),
     );
     expect(part?.dots[0]?.el.getAttribute("cx")).toBe("20.00");
     expect(part?.dots[0]?.el.getAttribute("cy")).toBe("11.00");
-    mot(st, "post", 1, 0);
+    mot(st, "post", 1);
     expect(part?.path.getAttribute("d")).toBe(d);
     kit.REW(st, 1, ([x, y]) => [x, y]);
     expect(open?.path.getAttribute("d")).toBe("M0.00 0.00L5.00 5.00");

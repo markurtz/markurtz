@@ -5,12 +5,11 @@
    One teal marker tip draws a smooth line in from the left, draws the icon and leaves to the right; the icon works,
    then sets to ink and rests. A picture plays once: a page top as it comes on screen, a card each time it is pointed
    at or focused. Background = the shared field (art-field2.js).
-   Needs: art-field2.js (window.Field2), the subjects' scripts (window.SUBJ, window.ART_MOT), art-motion.js
-   (window.ArtMotion).
+   Needs: art-field2.js (window.Field2), the drawings (window.ART_DRAWINGS), art-motion.js (window.ArtMotion).
    Markup:  <div class="page-art" data-page-art="software"></div>
      data-page-art-mode="hover" (cards: one pass when pointed at or focused; without it, one pass on screen)
      data-page-art-aspect="2" (header, default) | "1.6667" (card 5:3)
-   API: PageArt.init(root=document), PageArt.mount(el, subject), PageArt.MOTIF (subject -> motif), PageArt.GROUPS.
+   API: PageArt.init(root=document), PageArt.mount(el, subject).
    The drawing is decoration, like the still it replaces (alt=""), so it is hidden from screen readers.
    A host that has left the page before it is set up is skipped.
    prefers-reduced-motion shows the finished still (the site does not load this script at all then). */
@@ -18,23 +17,17 @@
 "use strict";
 if(window.PageArt)return;
 function oops(x){try{console.error("[page-art]",x);}catch(_){}}
-const GROUPS=[
- {motif:"gantt",ks:["professional","software","research","speaking","paper-curve","paper-columns","paper-journal","patent-gear","patent-bulb","patent-diagram","talk-podium","talk-mic","talk-audience","sw-install","sw-package","sw-branch"]},
- {motif:"ruler",ks:["lab","projects","recipes","rec-pot","mn-carve","mn-burger","sd-sheet","sd-mash","sd-col","br-loaf","br-bowl","br-bag","sc-jar","sc-blend","sc-ladle","st-dip","st-skew","st-tart","sl-bowl","sl-bottle","sl-spin","dr-shaker","dr-glass","dr-pour","bk-skillet","bk-toast","bk-pancake","ds-cake","ds-pipe","ds-cone","experiments","ww-plane","ww-clamp","ww-chisel","p3-printer","p3-part","p3-spool","el-board","el-breadboard","el-scope","ex-magnet","ex-plot","ex-cradle","proj-plan","proj-box","proj-bracket"]},
- {motif:"focus",ks:["studio","ph-frame","ph-instant","ph-view","alb-stack","alb-sea","alb-city","film-play","film-phone","film-cap"]},
- {motif:"dashdot",ks:["home","about","blog","404","link-expired","toolkit","post-text","post-photo","post-code","xp-flow","xp-book","xp-puzzle","nt-check","nt-high","nt-tape"]}];
-/* every picture tells its own small story: each subject's script brings its settings and its motion, MOT[k](stage,
-   phase, q, e), in window.ART_MOT. Settings: which pieces the marker leaves to the motion (skip), how long the motion may
+/* every picture tells its own small story: each drawing (window.ART_DRAWINGS, art-draw.ts) brings its settings and its
+   motion, mot(stage, phase, q). Settings: which pieces the marker leaves to the motion (skip), how long the motion may
    run (max), points the picture reaches while it moves (env, so field rows stop around them), and where the marker
    comes in and leaves (jin, jout, or ends: the first part's two ends). */
 /* read when asked for, not copied once: a page brought in later loads more subjects' scripts */
-const part=f=>new Proxy({},{get:(_,k)=>((window.ART_MOT||{})[k]||{})[f]}),CFG=part("cfg"),MOT=part("mot");
-const MOTIF={};GROUPS.forEach(g=>g.ks.forEach(k=>MOTIF[k]=g.motif));
+const drawn=k=>(window.ART_DRAWINGS||{})[k];
 const SVGNS="http://www.w3.org/2000/svg",TH=Field2.TH,DX=Math.cos(TH),DY=Math.sin(TH),UX=DY,UY=-DX,f1=v=>(+v).toFixed(1);
 /* measure each subject once, when its first picture is set up: box, unit, and the two corners the stroke uses
    (top left in, bottom right out) */
 const M={};function measure(k){const h=document.createElementNS(SVGNS,"svg");Object.assign(h.style,{position:"absolute",left:"-9999px",top:"0",width:"10px",height:"10px",visibility:"hidden"});document.body.appendChild(h);
-  {h.innerHTML=SUBJ[k];const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
+  {h.innerHTML=drawn(k).svg;const b=h.getBBox(),m={bb:[b.x,b.y,b.x+b.width,b.y+b.height]};m.U=Math.max(b.width,b.height)/100;
     const dots=[...h.querySelectorAll("circle")].map(c=>[+c.getAttribute("cx"),+c.getAttribute("cy")]),line=[];
     {const seen=new Set();h.querySelectorAll("path").forEach(p=>{const d=p.getAttribute("d");if(seen.has(d))return;seen.add(d);const L=p.getTotalLength(),n=Math.max(8,Math.round(L/12));for(let i=0;i<=n;i++){const q=p.getPointAtLength(L*i/n);line.push([q.x,q.y]);}});}
     /* in at a top corner, out at a bottom corner on the other side; use a point on the line when no ink dot sits there */
@@ -96,16 +89,16 @@ function plan(r,jin,jout,cfg,U){
 function mkStage(host,k){
   if(!M[k])measure(k);
   const ar=+(host.dataset.pageArtAspect||2),vb=frameVB(k,ar,ar>=1.9?2.15:1.95);
-  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${SUBJ[k]}</svg>`;
+  host.innerHTML=`<svg xmlns="${SVGNS}" viewBox="${vb.map(f1).join(" ")}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${drawn(k).svg}</svg>`;
   const svg=host.firstElementChild;svg.dataset.view="page";svg.dataset.vb=vb.map(f1).join(" ");
-  const cfg=CFG[k],r=window.ArtMotion.rig(svg);
+  const cfg=drawn(k).cfg,r=window.ArtMotion.rig(svg);
   const bg=document.createElementNS(SVGNS,"g"),lg=document.createElementNS(SVGNS,"g"),tip=document.createElementNS(SVGNS,"path");
   r.oAttrs.forEach(a=>lg.setAttribute(a.name,a.value));lg.style.stroke="var(--mk)";
   const mk=()=>r.copyT.map(t=>{const p=document.createElementNS(SVGNS,"path");if(t)p.setAttribute("transform",t);p.setAttribute("pathLength","1");lg.appendChild(p);return p;});
   const inP=mk(),outP=mk();svg.insertBefore(lg,svg.firstChild);svg.insertBefore(bg,svg.firstChild);
   const mid=document.createElementNS(SVGNS,"path");mid.setAttribute("fill","none");mid.setAttribute("stroke","none");svg.appendChild(mid);
   tip.setAttribute("class","tip");tip.setAttribute("stroke-width",f1(M[k].U*1.2));svg.appendChild(tip);
-  bg.innerHTML=Field2.build(vb,cfg.env?Object.assign({},M[k],{pts:M[k].pts.concat(cfg.env)}):M[k],{motif:MOTIF[k]||"none"});
+  bg.innerHTML=Field2.build(vb,cfg.env?Object.assign({},M[k],{pts:M[k].pts.concat(cfg.env)}):M[k],{motif:drawn(k).motif});
   if(cfg.ends){const s=r.parts[0].samples;M[k].jin=s[0];M[k].jout=s[s.length-1];}
   if(cfg.jout)M[k].jout=cfg.jout;if(cfg.jin)M[k].jin=cfg.jin;
   const jin=joint(r,M[k].jin),jout=joint(r,M[k].jout),segs=plan(r,jin,jout,cfg,M[k].U);
@@ -146,9 +139,8 @@ function pen(st,t){const T=st.T;
 function draw(st,t){
   const T=st.T,still=t<0;
   const a=still?1:cl(t,T.ic),ph=still?"post":t<=T.fn[0]?"pre":t<T.fn[1]?"fn":"post",q=cl(t,T.fn);
-  /* pre: content the marker does not draw is held back. fn: the working motion plays once. post: the finished still.
-     A motion's fourth argument was how far the picture had been undrawn: nothing undraws, so it is always 0. */
-  MOT[st.k](st,ph,q,0);
+  /* pre: content the marker does not draw is held back. fn: the working motion plays once. post: the finished still. */
+  drawn(st.k).mot(st,ph,q);
   if(st.ph!==ph){st.ph=ph;extras(st,ph==="fn");}
   icon(st,still||ph==="fn"?1:a);
   /* teal while the marker draws and while the icon works, then it sets to ink */
@@ -186,7 +178,7 @@ const lazy=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting
 const CARD="li, article, .door, .card, figure",hoverCard=el=>el.closest(CARD)||el.parentElement;
 const playHover=e=>{const c=e.target.closest&&e.target.closest(CARD);if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
 addEventListener("pointerover",playHover,{passive:true});addEventListener("focusin",playHover);
-function init(root){prune();(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
-window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS};
+function init(root){prune();(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!drawn(el.dataset.pageArt)){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
+window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);}};
 /* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

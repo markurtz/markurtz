@@ -20,9 +20,9 @@ describe("scene", { tags: ["sanity"] }, () => {
     });
     const st = stage({}, {});
     expect(motif).toBe("dashdot");
-    mot(st, "fn", 0.5, 0);
+    mot(st, "fn", 0.5);
     expect(look(st, 0).transform).toBe("translate(5.00 0.00) translate(1.00 2.00)");
-    mot(st, "pre", 0, 0);
+    mot(st, "pre", 0);
     expect([look(st, 0).transform, look(st, 1).shown]).toEqual([null, false]);
   });
 });

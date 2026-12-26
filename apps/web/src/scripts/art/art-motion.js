@@ -3,7 +3,7 @@
 
 /**
  * art-motion.js: rigs every page-art picture into its parts, so the page art (art-page.js) can draw them with the
- * marker and each subject's own motion (window.ART_MOT, in its subj/ script) can move them.
+ * marker and each subject's own motion (its drawing's mot, in its subj/ script) can move them.
  *
  * API: ArtMotion.rig(svg) splits a picture into one wrapper per part (its marker copies and its ink dots) and
  * returns them with each part's samples, box and center.
