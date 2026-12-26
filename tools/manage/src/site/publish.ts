@@ -30,7 +30,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { parse } from "yaml";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import { localDay } from "../shared/words.ts";
@@ -44,7 +44,7 @@ import {
   type PageChanges,
 } from "./changes.ts";
 import { LIVE_NOTE } from "../catalog/upkeep.ts";
-import { type Failed, HELD } from "./checks.ts";
+import { type Failed, holdsMark } from "./checks.ts";
 import { pageFileOf, pagesIn, shownAt, stampOf } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
@@ -252,13 +252,12 @@ const tiesOf = (
   return ties;
 };
 
-/** Whether a page is a draft with facts still to confirm, held marks in its page file. */
+/** Whether a page is a draft with facts still to confirm: held marks in its page file or its steps. */
 const unfilledDraft = (content: string, p: PageChanges): boolean => {
   if (!p.folder) return false;
   const file = join(content, p.folder, "page.yaml");
   if (!existsSync(file)) return false;
-  const text = readFileSync(file, "utf8");
-  return /^draft:\s*true\b/m.test(text) && new RegExp(HELD.source, "m").test(text);
+  return /^draft:\s*true\b/m.test(readFileSync(file, "utf8")) && holdsMark(dirname(file));
 };
 
 /** Each chosen part and every part it needs, followed through. */

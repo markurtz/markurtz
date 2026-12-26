@@ -828,6 +828,18 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     expect((await publish(ctxOf(), all)).files).toEqual([`${PREFIX}/about/page.yaml`]);
   });
 
+  test("a draft whose steps alone hold a mark stays here too; a live page's goes", async () => {
+    write(repo.content, {
+      "lab/new/page.yaml": "title: New\ndraft: true\n",
+      "lab/new/recipe.cook": "Fry @onion{1}.\n\n[confirm the steps]\n",
+      "lab/live/page.yaml": "title: Live\n",
+      "lab/live/guide.cook": "[confirm the steps]\n",
+    });
+    expect((await planPublish(ctxOf(), all)).unfilled).toEqual(["lab/new"]);
+    write(repo.content, { "lab/new/recipe.cook": "Fry @onion{1}.\n" });
+    expect((await planPublish(ctxOf(), all)).unfilled).toEqual([]);
+  });
+
   test("a page that comes or goes checks every page; Settings too", async () => {
     write(repo.content, { "lab/new/page.yaml": "title: New\n" });
     const seen: string[] = [];

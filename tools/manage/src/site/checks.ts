@@ -60,6 +60,16 @@ export const privateKeyIn = (value: unknown): string | undefined => {
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
 export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
 
+/** The files a page's steps are written in, beside its page.yaml: a recipe's and a guide's. */
+const STEPS = ["recipe.cook", "guide.cook"];
+
+/** Whether a page folder's own file or its steps hold a mark still to confirm. */
+export const holdsMark = (dir: string): boolean =>
+  ["page.yaml", ...STEPS].some((name) => {
+    const file = join(dir, name);
+    return existsSync(file) && new RegExp(HELD.source, "m").test(readFileSync(file, "utf8"));
+  });
+
 /** The panel's row a place in page.yaml is about. */
 export const rowAt = (path: readonly (string | number)[]): string => {
   const [top, n] = path;
@@ -232,7 +242,7 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
   }
 
   // A mark left in its Cooklang file is held too: New leaves the steps of a recipe to confirm.
-  for (const name of ["recipe.cook", "guide.cook"]) {
+  for (const name of STEPS) {
     const steps = join(dir, name);
     if (!existsSync(steps)) continue;
     readFileSync(steps, "utf8")
