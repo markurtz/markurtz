@@ -13,7 +13,8 @@
  * - tells the panel when a content file changes, over the toolbar's channel to the dev server;
  * - checks for the panel that the site still draws a page, before the panel lets it reload, holding
  *   the dev server's error back from the browser meanwhile;
- * - holds the keys typed while a page reloads under the panel's typing (keys.ts).
+ * - holds the keys typed while a page reloads under the panel's typing (keys.ts);
+ * - has the dev server read the content again when a change reached it while it drew a page.
  *
  * It does nothing in a build, so nothing of the tool can reach markurtz.com.
  *
@@ -117,6 +118,51 @@ export const catcherOf = (channel: Channel): Catcher => {
       heard = h;
       return () => {
         heard = undefined;
+      };
+    },
+  };
+};
+
+/** Whether the dev server tells the browser to reload: it does once it dropped what it had read. */
+const isReload = (v: unknown): boolean =>
+  typeof v === "object" && v !== null && (v as { type?: unknown }).type === "full-reload";
+
+/** Counts the pages the dev server is drawing, to read again after a change that came meanwhile. */
+export interface Rereads {
+  /** A page's drawing began; the call it gives back says it ended. */
+  readonly began: () => () => void;
+}
+
+/**
+ * Keeps the dev server on the latest content. The server drops what it read when a file changes,
+ * and then tells the browser to reload. A page it is drawing at that moment was begun on what it
+ * read before, and what that drawing loads stays with the server: every page after shows the
+ * change before the last one, until another file changes. So a reload sent while a page is being
+ * drawn is followed, once none is, by dropping what the server ran and one more reload.
+ *
+ * @param channel The dev server's channel to the browser.
+ * @param drop Drops what the server ran.
+ */
+export const rereadsOf = (channel: Channel, drop: () => void): Rereads => {
+  let drawing = 0;
+  let owed = false;
+  const send = channel.send.bind(channel);
+  channel.send = (...args: unknown[]): void => {
+    if (drawing > 0 && isReload(args[0])) owed = true;
+    send(...args);
+  };
+  return {
+    began: () => {
+      drawing += 1;
+      let over = false;
+      return () => {
+        if (over) return;
+        over = true;
+        drawing -= 1;
+        if (drawing > 0 || !owed) return;
+        owed = false;
+        drop();
+        send({ type: "full-reload", path: "*" });
       };
     },
   };
@@ -291,8 +337,21 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       };
       // A page the site can't draw keeps the toolbar, and the panel with it.
       const heads = { route: "", handle: headsOf(HOLD_SCRIPT) };
+      const dropAll = (): void => {
+        for (const env of Object.values(server.environments ?? {})) env.moduleGraph.invalidateAll();
+      };
+      // What the site itself answers is counted while it is drawn; the tool's own addresses, which
+      // read no content of the site's and can stay open, are not.
+      const rereads = rereadsOf(server.ws, dropAll);
+      const drawn = {
+        route: "",
+        handle: (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
+          if (!isOwn(req.url) && !isWorkers(req.url)) res.once("close", rereads.began());
+          next();
+        },
+      };
       const first = (): void => {
-        server.middlewares.stack.unshift(workers, heads);
+        server.middlewares.stack.unshift(drawn, workers, heads);
       };
       if (server.httpServer) server.httpServer.once("listening", first);
       else first();
@@ -303,8 +362,7 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
         // so no module knows of them: drop what the server ran and reload, and the pages read the
         // files again.
         if (file.endsWith(".cook") || file.startsWith(join(manager.content, RECIPES, sep))) {
-          for (const env of Object.values(server.environments ?? {}))
-            env.moduleGraph.invalidateAll();
+          dropAll();
           server.ws.send({ type: "full-reload", path: "*" });
         }
       };

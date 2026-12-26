@@ -22,6 +22,7 @@ import {
   pageUrl,
   panelJsx,
   problemOf,
+  rereadsOf,
   type Manager,
   siteManager,
 } from "../../../src/site/integration.ts";
@@ -109,7 +110,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     uses[0]?.({ url: "/studio/" }, res, next);
     expect(next).toHaveBeenCalledOnce();
     // The client Worker's addresses go first of all, ahead of the site's.
-    const workers = stack[0]?.handle;
+    const workers = stack[1]?.handle;
     workers?.({ url: "/clients/api/session" }, res, next);
     expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
     workers?.({ url: "/s/abc" }, res, next);
@@ -190,9 +191,10 @@ describe("the integration", { tags: ["smoke"] }, () => {
     // The Worker's addresses go in front only once Astro has put its own there.
     expect(stack).toEqual(["astro"]);
     heard["listening"]?.();
-    // Then the failing pages' toolbar (heads.ts), also ahead of Astro's.
-    expect(stack).toHaveLength(3);
-    expect(stack[2]).toBe("astro");
+    // With them the count of pages being drawn, and the failing pages' toolbar (heads.ts), also
+    // ahead of Astro's.
+    expect(stack).toHaveLength(4);
+    expect(stack[3]).toBe("astro");
     // With no HTTP server, they go first at once.
     const bare = {
       ...server,
@@ -202,8 +204,8 @@ describe("the integration", { tags: ["smoke"] }, () => {
       server: { ...bare, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
-    expect(bare.middlewares.stack).toHaveLength(3);
-    expect(bare.middlewares.stack[2]).toBe("astro");
+    expect(bare.middlewares.stack).toHaveLength(4);
+    expect(bare.middlewares.stack[3]).toBe("astro");
   });
 
   test("knows its own addresses", () => {
@@ -289,6 +291,92 @@ const site = (ch: Channel): typeof fetch =>
     if (url.pathname === "/down/") throw new TypeError("fetch failed");
     return new Response("<p>ok</p>");
   }) as typeof fetch;
+
+describe("a change that reaches the dev server while it draws a page", { tags: ["smoke"] }, () => {
+  const RELOAD = { type: "full-reload", path: "*" };
+
+  test("is read again once the page is drawn, with one more reload", () => {
+    const { ch, sent } = channel();
+    const drop = vi.fn<() => void>();
+    const rereads = rereadsOf(ch, drop);
+    const ended = rereads.began();
+    ch.send(RELOAD);
+    // The page is still being drawn, on what the server read before.
+    expect(drop).not.toHaveBeenCalled();
+    expect(sent).toEqual([[RELOAD]]);
+    ended();
+    expect(drop).toHaveBeenCalledOnce();
+    expect(sent).toEqual([[RELOAD], [RELOAD]]);
+    // A page's end is heard once, and the reload it owed is paid once.
+    ended();
+    rereads.began()();
+    expect(drop).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(2);
+  });
+
+  test("waits for every page being drawn, and a reload between pages owes nothing", () => {
+    const { ch, sent } = channel();
+    const drop = vi.fn<() => void>();
+    const rereads = rereadsOf(ch, drop);
+    // No page is being drawn: the server reads the content anew for the next one by itself.
+    ch.send(RELOAD);
+    rereads.began()();
+    expect(drop).not.toHaveBeenCalled();
+    const first = rereads.began();
+    const second = rereads.began();
+    // Only a reload is the server dropping what it read.
+    ch.send({ type: "error", err: { message: "x" } });
+    ch.send("manage:changed", { file: "a" });
+    ch.send(null);
+    first();
+    second();
+    expect(drop).not.toHaveBeenCalled();
+    const third = rereads.began();
+    const fourth = rereads.began();
+    ch.send(RELOAD);
+    third();
+    expect(drop).not.toHaveBeenCalled();
+    fourth();
+    expect(drop).toHaveBeenCalledOnce();
+    expect(
+      sent.filter(([p]) => (p as { type?: string } | null)?.type === "full-reload"),
+    ).toHaveLength(3);
+  });
+
+  test("counts the site's own pages, not the tool's addresses or the client Worker's", async () => {
+    const { integration } = run("dev");
+    type Res = { once: (event: string, f: () => void) => void };
+    type Use = (req: { url?: string }, res: Res, next: () => void) => void;
+    const stack: { route: string; handle: Use }[] = [];
+    const send = vi.fn<(payload: unknown) => void>();
+    const invalidateAll = vi.fn<() => void>();
+    const watcher = { on: () => watcher };
+    const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
+    const server = {
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack },
+      watcher,
+      ws: { send },
+      environments: { ssr: { moduleGraph: { invalidateAll } } },
+    };
+    await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
+    const drawn = stack[0]?.handle;
+    const next = vi.fn<() => void>();
+    const closes: (() => void)[] = [];
+    const res: Res = { once: (event, f) => event === "close" && closes.push(f) };
+    drawn?.({ url: `${BASE}/api/site/changes` }, res, next);
+    drawn?.({ url: "/clients/api/session" }, res, next);
+    expect(closes).toHaveLength(0);
+    server.ws.send(RELOAD);
+    drawn?.({ url: "/studio/albums/antarctica/" }, res, next);
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(closes).toHaveLength(1);
+    server.ws.send(RELOAD);
+    expect(invalidateAll).not.toHaveBeenCalled();
+    closes[0]?.();
+    expect(invalidateAll).toHaveBeenCalledOnce();
+    expect(send.mock.calls).toEqual([[RELOAD], [RELOAD], [RELOAD]]);
+  });
+});
 
 describe("the page check", { tags: ["smoke"] }, () => {
   test("holds the dev server's errors back from the browser only while it catches", () => {

@@ -12,6 +12,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Changed
+
+- a line of release notes under Unreleased over 240 characters now fails the changelog check, a Breaking line aside, so the release pull request's text stays short
+
+### Fixed
+
+- Site manager: the page now follows every pause in typing; a save that reached the dev server while it drew a page left the page showing the save before, until the next change
+- two Site manager tests that could fail on a slow run now wait for what they check
+
 ## [0.6.0] - 2026-12-26
 
 This release follows a full review of 0.5.0. It is mostly fixes, about 350 of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce69c17f24d41be3de168b3e1c943a08202/CHANGELOG.md).
