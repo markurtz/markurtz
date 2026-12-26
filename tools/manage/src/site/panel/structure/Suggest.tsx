@@ -16,13 +16,13 @@ import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
-import { Card, Tip } from "../kit/parts.tsx";
 import { media } from "../pictures/model.ts";
 import type { BodyPartProps } from "../registry.ts";
 import { keepFocus, useFocusBack, useKept } from "./kept.ts";
 import { usePagePictures } from "./SectionCards.tsx";
 import { albumOfPage, hasPictures, viewOf } from "./sections.ts";
 import { SUGGEST as W, gearWords, offerName, tagWords } from "./words.ts";
+import { Card, Tip, useBusy } from "../kit/parts.tsx";
 
 /** A camera or lens Toolkit lacks: its name, its kind, and the group it would join there. */
 export interface GearOffer {
@@ -153,8 +153,8 @@ const Offer = ({
   readonly add?: string;
   readonly onAdd?: () => Promise<void>;
 }) => {
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const [busy, run] = useBusy(setProblem);
   return (
     <li className="k-suggest">
       <span className="k-suggest-words">
@@ -162,18 +162,7 @@ const Offer = ({
         {detail ? <span className="quiet">{detail}</span> : null}
       </span>
       {add && onAdd ? (
-        <button
-          type="button"
-          className="pill"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            setProblem(undefined);
-            onAdd()
-              .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)))
-              .finally(() => setBusy(false));
-          }}
-        >
+        <button type="button" className="pill" disabled={busy} onClick={() => void run(onAdd)}>
           {add}
         </button>
       ) : (

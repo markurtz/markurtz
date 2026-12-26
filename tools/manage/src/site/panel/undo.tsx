@@ -14,6 +14,7 @@ import type { HistoryEntry } from "../../app/cloud-edit/routes.ts";
 import { MANAGE_API, readJson } from "./api.ts";
 import { type CloudPreviewed, type Previewed, shownValue } from "./pictures/model.ts";
 import { factWords, UNDO_WORDS as W } from "./words.ts";
+import { useBusy } from "./kit/parts.tsx";
 
 /** A media route's answer: a read with no body, else a post. */
 const ask = <T,>(path: string, body?: unknown): Promise<T> =>
@@ -84,7 +85,7 @@ export const UndoEdit = ({
   readonly onDone: () => void;
 }) => {
   const [look, setLook] = useState<Look | "looking">();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy((error) => error !== undefined && setLook({ error }));
   const [said, setSaid] = useState<string>();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -123,20 +124,13 @@ export const UndoEdit = ({
     }
     if (here.current) setLook(got);
   };
-  const write = async (shown: Look): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
-    try {
+  const write = (shown: Look) =>
+    run(async () => {
       const kept = "files" in shown ? shown.files : "cloud" in shown ? shown.cloud : undefined;
       if (kept) await ask(`/previews/${kept.id}/run`, {});
-      if (here.current) setSaid(W.done(entry.title));
+      setSaid(W.done(entry.title));
       onDone();
-    } catch (e) {
-      if (here.current) setLook({ error: (e as Error).message });
-    } finally {
-      if (here.current) setBusy(false);
-    }
-  };
+    });
   if (look === undefined || look === "looking")
     return (
       <button

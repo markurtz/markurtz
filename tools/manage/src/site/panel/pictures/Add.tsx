@@ -15,6 +15,7 @@ import { PICTURE_WORDS as W } from "../words.ts";
 import { changeLocal, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
 import { WORKSPACE_WORDS } from "./words.ts";
+import { useBusy } from "../kit/parts.tsx";
 
 const FOLDERS = WORKSPACE_WORDS.foldersScreen;
 
@@ -29,7 +30,7 @@ export const Add = ({
   readonly onDone: (said?: string) => void;
 }) => {
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy(setError);
   const [folders, setFolders] = useState<readonly Attached[]>();
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
@@ -77,20 +78,16 @@ export const Add = ({
   }, [album, asked]);
   /** Makes one change, says so once it is made, and answers whether it was. */
   const changing = async (change: () => Promise<boolean>, said: string): Promise<boolean> => {
-    if (busy) return false;
-    setBusy(true);
-    setError(undefined);
-    try {
-      if (!(await change())) return false;
-      onDone(said);
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    } finally {
-      setBusy(false);
-      setAsked((n) => n + 1);
-    }
+    let made = false;
+    await run(async () => {
+      try {
+        made = await change();
+        if (made) onDone(said);
+      } finally {
+        setAsked((n) => n + 1);
+      }
+    });
+    return made;
   };
   const pick = () =>
     changing(async () => {

@@ -20,12 +20,12 @@ import { type FormEvent, useId, useMemo, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { parseShift, zoneFor } from "../../../meta/times.ts";
 import { Icon } from "../kit/icons.tsx";
-import { Seg, Tip } from "../kit/parts.tsx";
 import { type Held, media } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import { PlacePicker, type PlacePickerProps } from "./picker.tsx";
 import { movedText } from "./time-text.ts";
 import { movedOf, reachable, type Spot, spotOf, type TimeOp, timeEdits } from "./model.ts";
+import { Seg, Tip, useBusy } from "../kit/parts.tsx";
 
 export { shortTime } from "./time-text.ts";
 
@@ -47,21 +47,6 @@ const ANY_TIME = "2000-01-01 12:00:00";
 /** How many pictures the preview lists before "+N more". */
 export const PREVIEW_ROWS = 3;
 
-/** Runs a step of a form: busy while it runs, and what went wrong said if it fails. */
-const useRun =
-  (setBusy: (busy: boolean) => void, setError: (error: string | undefined) => void) =>
-  async (step: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await step();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
 /** The form's head: an icon, its name, and how many pictures it acts on. */
 const Head = ({ icon, name, n }: { icon: "clock" | "pin"; name: string; n: number }) => (
   <p className="tp-act-head">
@@ -78,9 +63,8 @@ export const ShiftTime = ({ spots, onHold, onDone }: ActionProps) => {
   const [shift, setShift] = useState("");
   const [zone, setZone] = useState("");
   const [keep, setKeep] = useState<"moment" | "clock">("moment");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const run = useRun(setBusy, setError);
+  const [busy, run] = useBusy(setError);
   const timed = useMemo(() => reachable(spots).filter((s) => s.taken), [spots]);
 
   // The op as typed, or none while it isn't one yet.

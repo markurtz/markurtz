@@ -58,6 +58,7 @@ import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
 import { UndoEdit, usePictureEdits } from "./undo.tsx";
 import { CHANGED_WORDS as CW, LIVE_WORDS as W } from "./words.ts";
+import { useBusy } from "./kit/parts.tsx";
 
 /** How long Publish's run is asked after, and its pull request's checks. */
 export const RUN_MS = 1000;
@@ -1291,22 +1292,16 @@ const useRead = <T,>(path: string, changed: number | string) => {
 
 /** A deleted page's Put back: its files come back from the trash, then the list reads again. */
 const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [busy, run] = useBusy(setFailed);
   if (!h.trash) return null;
   const trash = h.trash;
-  const back = async (): Promise<void> => {
-    setBusy(true);
-    try {
+  const back = () =>
+    run(async () => {
       await putBack(trash);
-      setFailed(undefined);
       await askChanges(-Date.now());
       onDone();
-    } catch (e) {
-      setFailed((e as Error).message);
-    }
-    setBusy(false);
-  };
+    });
   return (
     <span className="live-actions">
       <button
@@ -1329,8 +1324,8 @@ const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => 
 
 /** A live Publish's Take back: opens the pull request that puts its pages back, for Mark to merge. */
 const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [busy, run] = useBusy(setFailed);
   /** What goes back, read first: the question waits on it. */
   const [plan, setPlan] = useState<TakeBackPlan>();
   const [opened, setOpened] = useState<{ number: number; url: string }>();
@@ -1341,16 +1336,6 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
   }, [plan]);
   const number = h.kind === "publish" && h.url ? Number(/\/pull\/(\d+)$/.exec(h.url)?.[1]) : NaN;
   if (!Number.isInteger(number)) return null;
-  const run = async (step: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    try {
-      await step();
-      setFailed(undefined);
-    } catch (e) {
-      setFailed((e as Error).message);
-    }
-    setBusy(false);
-  };
   const ask = (): Promise<void> => run(async () => setPlan(await takeBackPlan(number)));
   const back = (): Promise<void> =>
     run(async () => {
