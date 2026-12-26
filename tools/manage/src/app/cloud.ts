@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The app's cloud jobs that aren't an album's own: an item's page, and the hosts' upkeep. Each is previewed first and run by its kept
+ * The app's cloud jobs that aren't an album's own: the hosts' upkeep. Each is previewed first and run by its kept
  * preview (see `sync/keep.ts`), so what runs is what was shown.
  *
  * @module

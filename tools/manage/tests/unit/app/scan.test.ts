@@ -35,10 +35,10 @@ import { siteCopy } from "../../helpers/site.ts";
 import { syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";
 
-/** Routes that send one folder's files where the list says, and every other folder nowhere. */
 /** An album the site has no file for. */
 const NEW = "studio/albums/not-made";
 
+/** Routes that send one folder's files where the list says, and every other folder nowhere. */
 const only =
   (folder: string, ...to: Route[]): Routes =>
   (dir) =>

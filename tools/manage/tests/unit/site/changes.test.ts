@@ -264,7 +264,6 @@ describe("undo", { tags: ["smoke"] }, () => {
     await expect(undoFile(ctx, "../../package.json", undefined)).rejects.toThrow(
       /isn't in the content/,
     );
-    writeFileSync(join(repo.content, "page.yaml"), "title: Again\n");
   });
 
   test("a folder linked to one outside the content folder is no way out of it", async () => {

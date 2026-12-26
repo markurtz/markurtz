@@ -4,11 +4,9 @@
 // A client gallery on the dev site: the client Worker's own code over a read-only view of the
 // client storage, its links signed for this launch alone, and nothing written anywhere.
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
+import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test, vi } from "vitest";
 import {
   bucketOf,
@@ -44,7 +42,7 @@ const GALLERY: Gallery = {
 
 /** A client storage folder holding one sent gallery and its thumbnail. */
 const sent = async () => {
-  const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+  const storage = localStorage(tempDir());
   await storage.put(keys.gallery(GALLERY.id), Buffer.from(JSON.stringify(GALLERY)), "");
   await storage.put(keys.size(GALLERY.id, "thumb", "p1"), Buffer.from("thumb-bytes"), "");
   return storage;
@@ -315,7 +313,7 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   });
 
   test("a gallery not sent yet shows from its draft, which the client storage never sees", async () => {
-    const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+    const storage = localStorage(tempDir());
     const draftStore = await sent();
     const writes = vi.spyOn(storage, "put");
     const draft = vi.fn<NonNullable<Parameters<typeof previewOf>[0]["draft"]>>(async () =>
@@ -337,8 +335,8 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   });
 
   test("a gallery with nothing to draft has no preview, and says why", async () => {
-    const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
-    const empty = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+    const storage = localStorage(tempDir());
+    const empty = localStorage(tempDir());
     for (const draft of [async () => undefined, async () => readingOf(empty)]) {
       const p = previewOf({ storage: () => readingOf(storage), site: blank, draft });
       // oxlint-disable-next-line no-await-in-loop -- one draft maker at a time

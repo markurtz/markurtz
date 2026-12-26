@@ -69,16 +69,16 @@ export interface Repo {
   quiet: () => Promise<void>;
 }
 
-/**
- * A scratch repository whose main holds these content files (by path in the content folder) and
- * a pull request template, cloned, with origin/main fetched.
- */
 /** Waits this many milliseconds. */
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** A stand-in gh with nothing to say: each call succeeds, printing nothing. */
 const NO_ANSWER: GhScript = () => undefined;
 
+/**
+ * A scratch repository whose main holds these content files (by path in the content folder) and
+ * a pull request template, cloned, with origin/main fetched.
+ */
 export const scratchRepo = (files: Record<string, string>): Repo => {
   const base = mkdtempSync(join(tmpdir(), "manage-repo-"));
   const origin = join(base, "origin.git");

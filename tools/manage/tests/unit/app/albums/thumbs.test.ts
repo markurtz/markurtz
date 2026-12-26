@@ -21,7 +21,7 @@ const bucket = (name: string, have: readonly string[]) => {
   return { storage: { name, bytes } as unknown as Storage, bytes };
 };
 
-/** The sources, with one album holding a picture, a film and a download. */
+/** The sources, with one album holding a picture and a film. */
 const sources = (media: Storage, client: Storage): ThumbSources => ({
   records: [
     {

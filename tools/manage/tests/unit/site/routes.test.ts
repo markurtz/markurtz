@@ -140,13 +140,13 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A content folder with a recipe list, two recipes, one using the other, and the settings. */
 /** Writes a file of the content folder. */
 const at = (file: string, text: string): void => {
   mkdirSync(join(site, "src/content", file, ".."), { recursive: true });
   writeFileSync(join(site, "src/content", file), text);
 };
 
+/** A content folder with a recipe list, two recipes, one using the other, and the settings. */
 const recipes = (): void => {
   at("site.yaml", "labels:\n  recipes:\n    course: [main, bread]\n");
   at("lab/recipes/page.yaml", "title: Recipes\nbody:\n  - cards: recipe\n");

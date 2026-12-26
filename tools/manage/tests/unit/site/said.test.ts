@@ -3,10 +3,10 @@
 
 // What a change to a page's pictures or the settings is, in the panel's terms, and the Undo of
 // one such line: only the pictures, or the part of them, or the setting it names.
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test } from "vitest";
 import { StaleError, stampOf } from "../../../src/site/document.ts";
 import { gearSaid, placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
@@ -110,7 +110,7 @@ describe("the settings' changes, said", { tags: ["smoke"] }, () => {
 
 /** A content folder holding one album's record as written here. */
 const folderWith = (text: string) => {
-  const content = mkdtempSync(join(tmpdir(), "manage-said-"));
+  const content = tempDir();
   mkdirSync(join(content, "studio/albums/a"), { recursive: true });
   writeFileSync(join(content, "studio/albums/a/media.yaml"), text);
   return content;
@@ -225,7 +225,7 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
   });
 
   test("a setting goes back as live has it, the rest of the file as written", () => {
-    const content = mkdtempSync(join(tmpdir(), "manage-said-"));
+    const content = tempDir();
     const now =
       "# Settings.\nlabels:\n  studio:\n    region: [Polar, Europe]\n    kind: [photo, video]\n";
     writeFileSync(join(content, "site.yaml"), now);
