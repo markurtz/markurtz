@@ -403,6 +403,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a download saved to disk makes the folder it goes to, and one cut off part way leaves no part of a file behind; a header named twice in different case is signed once
 - undoing one line of a page's pictures refuses a folder that is a link to one outside the content folder, as undoing a field does, and a path with a backslash
 - a mark left to confirm in a recipe's or guide's Cooklang file, such as the steps New leaves to confirm, is listed among the page's held marks
+- a label rename that fails part way puts back each file by itself, so one that can't be put back no longer leaves the rest as written, and site.yaml is put back only when its own write went through
 
 ## [0.5.0] - 2026-12-25
 
