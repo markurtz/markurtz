@@ -38,10 +38,14 @@ const onePicture = z
 const address = z
   .string()
   .regex(ADDRESS, "an address, such as /professional/software/guidellm")
-  .meta({ "x-takes": "a page's address, such as /professional/software/guidellm" });
+  .meta({
+    "x-takes": "a page's address, such as /professional/software/guidellm",
+    "x-pages": true,
+  });
 /** What a role or a school made: a software, paper, talk or project page's address. */
 const madeThere = address.meta({
   "x-takes": "a software, paper, talk or project page's address",
+  "x-pages": true,
   "x-kinds": ["software", "research", "talk", "project"],
 });
 /** A piece of gear, by its name on Toolkit (or one of its exif names there). */

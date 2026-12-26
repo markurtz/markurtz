@@ -96,11 +96,16 @@ describe("a typed field", { tags: ["smoke"] }, () => {
     type(screen.getByLabelText<HTMLInputElement>(/X/), "2020-10");
     expect(date.onChange).toHaveBeenLastCalledWith("2020-10");
     cleanup();
-    const plans = draw({ id: "facts.design.plans" }, null);
+    // A fact marked as taking a file's number hands a whole number on as one, by its mark alone.
+    const plans = draw({ id: "facts.any", fileOr: true }, null);
     type(screen.getByLabelText(/X/), " 3 ");
     expect(plans.onChange).toHaveBeenLastCalledWith(3);
     type(screen.getByLabelText(/X/), "soon");
     expect(plans.onChange).toHaveBeenLastCalledWith("soon");
+    cleanup();
+    const named = draw({ id: "facts.design.plans" }, null);
+    type(screen.getByLabelText(/X/), "3");
+    expect(named.onChange).toHaveBeenLastCalledWith("3");
   });
 
   test("takes a web address", () => {

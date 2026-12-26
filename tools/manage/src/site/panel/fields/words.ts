@@ -125,7 +125,7 @@ const PLAIN: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/^Too big: expected number to be <(-?[\d.]+)$/i, (m) => `less than ${m[1] as string}`],
   [
     /^Too big: expected string to have <=(\d+) characters?$/i,
-    (m) => `${m[1] as string} letters at most`,
+    (m) => `${m[1] as string} characters at most`,
   ],
   [/^until is before date$/i, () => "a day on or after the date"],
 ];

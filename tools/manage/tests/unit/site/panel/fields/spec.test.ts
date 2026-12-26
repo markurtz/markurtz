@@ -137,6 +137,30 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(inner.meta()).toEqual({ "x-takes": "a word" });
   });
 
+  test("picks pages where the rule says its items are pages, whatever its help reads", () => {
+    const odd = {
+      ...kindNamed("talk"),
+      name: "odd",
+      facts: () => ({
+        // Marked as pages, with help that doesn't say so.
+        near: z.array(z.string().meta({ "x-takes": "where it leads", "x-pages": true })).optional(),
+        // Help that happens to say so, on a plain list of words.
+        notes: z.array(z.string().meta({ "x-takes": "a note on a page's address" })).optional(),
+      }),
+    } satisfies Kind;
+    const types = Object.fromEntries(specsOf(odd, SITE).map((f) => [f.id, f.type]));
+    expect(types["facts.near"]).toBe("pages");
+    expect(types["facts.notes"]).toBe("list");
+    // The site's own: a role's built, by the mark on its rule.
+    expect(shape("experience")).toContain("facts.built:pages");
+  });
+
+  test("marks the one fact whose words may be a file's number", () => {
+    const design = specsOf(kindNamed("project"), SITE).find((f) => f.id === "facts.design");
+    const marked = design?.fields?.filter((f) => f.fileOr).map((f) => f.id);
+    expect(marked).toEqual(["facts.design.plans"]);
+  });
+
   test("leaves out the keys other screens hold, and can hold only some keys", () => {
     for (const kind of KINDS)
       for (const f of specsOf(kind, SITE))
@@ -198,7 +222,9 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(plainly("Too big: expected number to be <=5")).toBe("5 or less");
     expect(plainly("Too big: expected number to be <5")).toBe("less than 5");
     expect(plainly("Too small: expected string to have >=1 characters")).toBe("words");
-    expect(plainly("Too big: expected string to have <=80 characters")).toBe("80 letters at most");
+    expect(plainly("Too big: expected string to have <=80 characters")).toBe(
+      "80 characters at most",
+    );
     expect(plainly("Too small: expected array to have >=1 items")).toBe("at least 1");
     expect(plainly('Invalid option: expected one of "a"|"b"')).toBe("one of a, b");
     expect(plainly("Invalid input: expected boolean, received string")).toBe("on or off");

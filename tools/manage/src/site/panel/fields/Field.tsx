@@ -131,7 +131,7 @@ const numberOr = (words: string): string | number =>
  */
 const typedValue = (spec: FieldSpec, words: string): unknown => {
   if (spec.type === "date" && /^\d{4}$/.test(words.trim())) return Number(words.trim());
-  if (spec.id.endsWith(".plans")) return numberOr(words);
+  if (spec.fileOr) return numberOr(words);
   return words;
 };
 

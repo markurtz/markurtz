@@ -90,6 +90,8 @@ export interface FieldSpec {
   readonly kinds?: readonly string[];
   /** Where a names field's names come from, such as `toolkit`. */
   readonly names?: string;
+  /** Whether words typed that are a whole number name a file of the page's own by that number. */
+  readonly fileOr?: true;
 }
 
 /** A schema's definition, as zod keeps it. */
@@ -133,9 +135,8 @@ const unwrap = (
 const isUrl = (s: z.ZodType): boolean =>
   defOf(s).type === "string" && (s as unknown as { format?: string }).format === "url";
 
-/** Whether a schema is a page's address. */
-const isAddress = (meta: Record<string, unknown>): boolean =>
-  typeof meta["x-takes"] === "string" && meta["x-takes"].includes("page's address");
+/** Whether a schema is a page's address: its rule says so itself, whatever its help reads. */
+const isAddress = (meta: Record<string, unknown>): boolean => meta["x-pages"] === true;
 
 /** A key written as a word, for a value no list or filter names: `professional` reads "Professional". */
 const keyWords = (value: string): string =>
@@ -186,7 +187,7 @@ const fieldOf = (
     required: !optional,
     ...(help === undefined ? {} : { help }),
   };
-  if (hint?.type) return { ...base, type: hint.type };
+  if (hint?.type) return { ...base, type: hint.type, ...(hint.fileOr && { fileOr: true }) };
   if (typeof meta["x-labels"] === "string")
     return {
       ...base,
