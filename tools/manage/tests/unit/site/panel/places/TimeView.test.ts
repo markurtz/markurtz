@@ -450,6 +450,8 @@ describe("working through it", { tags: ["smoke"] }, () => {
         lngLat: { lat: -64.8, lng: -63.5 },
       }),
     );
+    // The map is asked for every picture the cluster holds, by its own count.
+    expect(m.sources["pins"]?.getClusterLeaves).toHaveBeenLastCalledWith(7, 2, 0);
     const group = screen.getByRole("region", { name: "2 pictures here" });
     expect(within(group).getByText("ice1.jpg, ice2.jpg")).toBeTruthy();
     fireEvent.click(within(group).getByRole("button", { name: "Select these" }));
@@ -478,6 +480,7 @@ describe("working through it", { tags: ["smoke"] }, () => {
         lngLat: { lat: 0, lng: 0 },
       }),
     );
+    expect(m.sources["pins"]?.getClusterLeaves).toHaveBeenLastCalledWith(8, Infinity, 0);
     expect(screen.getByRole("region", { name: "2 pictures here" })).toBeTruthy();
     fireEvent.click(within(group).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "2 pictures here" })).toBeNull();

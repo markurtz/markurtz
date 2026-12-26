@@ -23,6 +23,10 @@ export interface PlaceLine {
   readonly short: string;
   /** For a picture's own screen and the hover: every name, and the point to a hundredth. */
   readonly whole: string;
+  /** Its names alone, short and whole: empty with none. */
+  readonly names: { readonly short: string; readonly whole: string };
+  /** Its point alone in words, short and whole: none with no point to say. */
+  readonly pointText: { readonly short?: string; readonly whole?: string };
   /** The place's name alone, if it has one. */
   readonly name?: string;
   readonly point?: { readonly lat: number; readonly lon: number };
@@ -71,6 +75,17 @@ export const namesOf = (f: PlaceFacts): { short: string; whole: string } => {
 const joined = (words: string, where: string | undefined): string =>
   [words, where].filter(Boolean).join(" · ") || NO_PLACE;
 
+/** A line's words from its names and its point's, each kept apart as well as joined. */
+const worded = (
+  names: PlaceLine["names"],
+  pointText: PlaceLine["pointText"],
+): Pick<PlaceLine, "short" | "whole" | "names" | "pointText"> => ({
+  short: joined(names.short, pointText.short),
+  whole: joined(names.whole, pointText.whole),
+  names,
+  pointText,
+});
+
 /** A place's line from its facts and source. */
 export const lineOf = (f: PlaceFacts, source?: PlaceSource): PlaceLine => {
   const lat = numberOf(f.lat);
@@ -79,8 +94,7 @@ export const lineOf = (f: PlaceFacts, source?: PlaceSource): PlaceLine => {
   const names = namesOf(f);
   const name = f.location ?? f.town ?? f.state ?? f.country;
   return {
-    short: joined(names.short, point && degreesOf(point, 1)),
-    whole: joined(names.whole, point && degreesOf(point, 2)),
+    ...worded(names, point ? { short: degreesOf(point, 1), whole: degreesOf(point, 2) } : {}),
     ...(name ? { name } : {}),
     ...(point ? { point } : {}),
     ...(source ? { source, sourceText: SOURCE_WORDS[source] } : {}),
@@ -98,12 +112,23 @@ export const placeLine = (
   const f = picture.facts as PlaceFacts;
   const has = numberOf(f.lat) !== undefined || Boolean(f.location ?? f.town ?? f.country);
   if (!has && guess) {
-    const from = guess.reasons.some((r) => r === SOURCE_WORDS.track);
-    const line = lineOf({ ...guess.at }, guess.how === "guess" ? "guess" : from ? "track" : "file");
+    const line = lineOf(
+      { ...guess.at },
+      guess.how === "guess" ? "guess" : guess.track ? "track" : "file",
+    );
+    // A row says a guess's name alone, or its point when that is all it has; the whole says both.
+    const name = guess.name ?? "";
+    const point = line.point && degreesOf(line.point);
     return {
       ...line,
-      short: guess.text,
-      whole: [guess.text, line.point && degreesOf(line.point)].filter(Boolean).join(" · "),
+      ...worded(
+        { short: name, whole: name },
+        {
+          ...(name ? {} : { short: guess.text }),
+          ...(name ? (point ? { whole: point } : {}) : { whole: guess.text }),
+        },
+      ),
+      ...(name ? { name } : {}),
     };
   }
   if (!has) return lineOf(f);

@@ -39,14 +39,18 @@ export const LocationHistory = () => {
   const [error, setError] = useState<string>();
   const [typed, setTyped] = useState("");
   const id = useId();
-  const again = useCallback(() => {
-    media<{ files: TimelineFile[]; picker: boolean }>("/timeline", undefined)
-      .then(setRead)
-      .catch((e: unknown) => setError((e as Error).message));
-  }, []);
-  useEffect(again, [again]);
+  const again = useCallback(
+    (): Promise<void> =>
+      media<{ files: TimelineFile[]; picker: boolean }>("/timeline", undefined)
+        .then(setRead)
+        .catch((e: unknown) => setError((e as Error).message)),
+    [],
+  );
+  useEffect(() => {
+    void again();
+  }, [again]);
 
-  /** Runs a change, then reads the files again. */
+  /** Runs a change, then reads the files again: busy until the list is the new one. */
   const doing = (what: () => Promise<void>): void => {
     setBusy(true);
     setError(undefined);

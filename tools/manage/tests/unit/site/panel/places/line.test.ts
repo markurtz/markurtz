@@ -46,6 +46,8 @@ describe("a place's line", { tags: ["smoke"] }, () => {
     expect(lineOf(NEKO, "file")).toEqual({
       short: "Neko Harbor, AQ · 64.8°S 62.5°W",
       whole: "Neko Harbor, Antarctica · 64.84°S 62.53°W",
+      names: { short: "Neko Harbor, AQ", whole: "Neko Harbor, Antarctica" },
+      pointText: { short: "64.8°S 62.5°W", whole: "64.84°S 62.53°W" },
       name: "Neko Harbor",
       point: { lat: -64.8433, lon: -62.5289 },
       source: "file",
@@ -62,16 +64,42 @@ describe("a place's line", { tags: ["smoke"] }, () => {
     const guess = {
       how: "guess",
       text: "Ushuaia",
+      name: "Ushuaia",
       reasons: [],
       at: { lat: -54.8, lon: -68.3 },
     } as never;
     expect(placeLine(pic({}), { guess })).toMatchObject({
       short: "Ushuaia",
       whole: "Ushuaia · 54.80°S 68.30°W",
+      names: { short: "Ushuaia", whole: "Ushuaia" },
+      pointText: { whole: "54.80°S 68.30°W" },
+      name: "Ushuaia",
       source: "guess",
     });
-    const tracked = { how: "auto", text: "Ushuaia", reasons: ["From your track"] } as never;
-    expect(placeLine(pic({}), { guess: tracked }).source).toBe("track");
+    // A guess that is a point alone says the point, once.
+    const bare = {
+      how: "guess",
+      text: "54.80°S 68.30°W",
+      reasons: [],
+      at: { lat: -54.8, lon: -68.3 },
+    } as never;
+    expect(placeLine(pic({}), { guess: bare })).toMatchObject({
+      short: "54.80°S 68.30°W",
+      whole: "54.80°S 68.30°W",
+      names: { short: "", whole: "" },
+    });
+    // The track is its source by the fill's own mark, whatever the hover's words say.
+    const tracked = { how: "auto", text: "Ushuaia", name: "Ushuaia", reasons: [], track: true };
+    expect(placeLine(pic({}), { guess: tracked as never })).toMatchObject({
+      source: "track",
+      short: "Ushuaia",
+      whole: "Ushuaia",
+    });
+    expect(
+      placeLine(pic({}), {
+        guess: { how: "auto", text: "X", reasons: ["From your track"] } as never,
+      }).source,
+    ).toBe("file");
     expect(
       placeLine(pic({}), { guess: { how: "auto", text: "X", reasons: [] } as never }).source,
     ).toBe("file");
@@ -89,6 +117,21 @@ describe("a place's line", { tags: ["smoke"] }, () => {
     render(createElement(PlaceLabel, { line: lineOf({ lat: 1, lon: 2 }, "guess"), whole: true }));
     expect(screen.getByText("?")).toBeTruthy();
     expect(screen.getByText("1.00°N 2.00°E").className).toBe("pl-pt");
+    cleanup();
+    // A guessed place's name is the name, bold, and a name with " · " in it stays one name.
+    const guess = { how: "guess", text: "Ushuaia", name: "Ushuaia", reasons: [] } as never;
+    render(createElement(PlaceLabel, { line: placeLine(pic({}), { guess }) }));
+    expect(screen.getByText("Ushuaia").tagName).toBe("B");
+    cleanup();
+    render(createElement(PlaceLabel, { line: lineOf({ location: "Café · Bar", lat: 1, lon: 2 }) }));
+    expect(screen.getByText("Café · Bar").tagName).toBe("B");
+    expect(screen.getByText("1.0°N 2.0°E").className).toBe("pl-pt");
+    cleanup();
+    render(createElement(PlaceLabel, { line: lineOf({}) }));
+    expect(screen.getByText("No place").className).toBe("pl-pt");
+    cleanup();
+    render(createElement(PlaceLabel, { line: lineOf({}), whole: true }));
+    expect(screen.getByText("No place").className).toBe("pl-pt");
     cleanup();
     render(createElement(PlaceLabel, { line: lineOf({ country: "Chile" }, "you") }));
     expect(screen.queryByRole("button")).toBeNull();

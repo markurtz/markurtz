@@ -46,9 +46,6 @@ export interface PlaceMapProps {
   readonly focus?: { readonly lat: number; readonly lon: number } | undefined;
 }
 
-/** How many pictures a cluster gives at most. */
-const CLUSTER_MOST = 500;
-
 /** The map, or a line saying why it can't be drawn. */
 export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: PlaceMapProps) => {
   const box = useRef<HTMLDivElement>(null);
@@ -108,7 +105,8 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       if (typeof id !== "number" || !cluster.current) return;
       const at = { lat: e.lngLat.lat, lon: e.lngLat.lng };
       void (m.getSource("pins") as GeoJSONSource)
-        .getClusterLeaves(id, Math.min(typeof n === "number" ? n : CLUSTER_MOST, CLUSTER_MOST), 0)
+        // Every picture it holds: a group that said fewer than the cluster's own count would lie.
+        .getClusterLeaves(id, typeof n === "number" ? n : Infinity, 0)
         .then((leaves) => {
           const ids = leaves.flatMap((l) => {
             const pid = l.properties?.["id"];
@@ -153,12 +151,14 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       pinData(
         pins.filter((p) => !picked.has(p.id)),
         picked,
+        pins,
       ) as never,
     );
     (m.getSource("chosen") as GeoJSONSource).setData(
       pinData(
         pins.filter((p) => picked.has(p.id)),
         picked,
+        pins,
       ) as never,
     );
     if (!fitted.current && pins.length) {

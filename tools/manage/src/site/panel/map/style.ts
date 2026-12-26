@@ -116,8 +116,9 @@ const pinLayer = (
 
 /**
  * The map's base style: the background, the country outlines, the location history and the
- * pins, all from the app, so it draws with no network. The glyphs (for cluster counts) are
- * the only thing fetched; without them the clusters show as sized circles.
+ * pins, all from the app, so it draws with no network. The glyphs (for cluster counts and
+ * the count beside pins stacked on one spot) are the only thing fetched; without them the
+ * clusters show as sized circles and a stack as its top pin.
  */
 export const mapStyle = (c: MapColors): StyleSpecification => ({
   version: 8,

@@ -74,6 +74,8 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     expect(place).toEqual({
       how: "auto",
       text: "T",
+      name: "T",
+      track: true,
       reasons: ["From your track"],
       at: { lat: 1, lon: 2 },
     });
@@ -101,6 +103,7 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     ).toEqual({
       how: "auto",
       text: "U",
+      name: "U",
       reasons: ["From GPS in the file"],
     });
     const time = guessedOf(

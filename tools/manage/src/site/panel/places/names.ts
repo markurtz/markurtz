@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { media } from "../pictures/model.ts";
 
 /** A point. */
@@ -115,5 +115,6 @@ export const usePlaceNames = (points: readonly LatLon[]): ((p: LatLon) => string
       live = false;
     };
   }, [keys]);
-  return (p) => names.get(spotKey(p)) ?? degrees(p);
+  // The same function until a name arrives, so what is worked out from it holds between draws.
+  return useCallback((p: LatLon) => names.get(spotKey(p)) ?? degrees(p), [names]);
 };

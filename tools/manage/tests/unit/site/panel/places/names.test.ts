@@ -95,9 +95,13 @@ describe("asking for names", { tags: ["smoke"] }, () => {
 
   test("the hook gives degrees until a name is known", async () => {
     const points = [{ lat: 5, lon: 6 }];
-    const { result } = renderHook(() => usePlaceNames(points));
+    const { result, rerender } = renderHook(() => usePlaceNames(points));
     expect(result.current({ lat: 5, lon: 6 })).toBe("5.00°N 6.00°E");
     await waitFor(() => expect(result.current({ lat: 5, lon: 6 })).toBe("Port Lockroy"));
+    // Drawn again with nothing new, it is the same function: what was worked out from it holds.
+    const was = result.current;
+    rerender();
+    expect(result.current).toBe(was);
     renderHook(() => usePlaceNames([]));
     expect(asked).toHaveLength(1);
   });

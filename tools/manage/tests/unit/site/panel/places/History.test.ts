@@ -95,6 +95,14 @@ describe("Location history", { tags: ["smoke"] }, () => {
     tool.picked = "/h/new.gpx";
     fireEvent.click(screen.getByRole("button", { name: "Add another file…" }));
     await waitFor(() => expect(tool.timeline).toContain("/h/new.gpx"));
+    // Busy until the list is read again: its buttons come back with the new file's row.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add another file…" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Replace new.gpx" })).toBeTruthy();
     tool.picked = "/h/Timeline.json";
     fireEvent.click(await screen.findByRole("button", { name: "Replace bad.gpx" }));
     await waitFor(() =>

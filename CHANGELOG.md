@@ -28,6 +28,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a guessed place's name is drawn as a name, not as a point, and a place name with " · " in it stays whole; a map group gives every picture it counts, and pins stacked on one spot say the same count whether some are selected or not
+- a Toolkit group named with a number alone is refused with the reason, since its place in the order couldn't be kept; a change to one group writes that group only
+- Location history stays busy until its list is read again; the online lookups setting can be tried again when its first read fails, its account name can be changed while lookups are off, and two quick changes are saved in the order made
 - the place picker's results are a list a screen reader follows as the arrow keys move through it; a failed online search keeps the places found on this Mac; "Replace GPS" is offered once the place chosen differs from a picture's own GPS; and Escape in a day's Shift time or Set place form closes it, the focus back on the day's menu
 - on Home, a run of cards by rule with no limit is said and picked as the three the site shows ("Up to 3 of the …", "Left empty, Home shows the newest 3."), a single page card reads "1 page", and a new section says it needs pictures when none on the site has a place or tag
 - Choose's grid no longer fails to draw for a picture the site holds with no keywords; a film with the focus keeps the arrow keys to seek; the picture list keeps its arrow keys, Home, End and Escape after it changes between a table and rows, and a narrow panel no longer shows the table for a moment; ⇧-click selects the whole run

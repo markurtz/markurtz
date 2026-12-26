@@ -184,6 +184,32 @@ const median = (values: readonly number[]): number => {
     : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
 };
 
+/** Each camera's moments in order, kept while the camera's own list is. */
+const MOMENTS = new WeakMap<Stream, readonly (readonly [number, Spot])[]>();
+
+/** A camera's pictures with the moment each was taken, in order: worked out once a camera. */
+const momentsOf = (ref: Stream): readonly (readonly [number, Spot])[] => {
+  const had = MOMENTS.get(ref);
+  if (had) return had;
+  const sorted = ref.spots
+    .flatMap((s) => {
+      const at = momentOf(s, ref.zone);
+      return at === undefined ? [] : [[at, s] as const];
+    })
+    .toSorted((a, b) => a[0] - b[0]);
+  MOMENTS.set(ref, sorted);
+  return sorted;
+};
+
+/** The first fix a camera has against any of some others, read in turn and no further. */
+const firstFix = (own: Stream, refs: readonly Stream[]): ClockFix | undefined => {
+  for (const r of refs) {
+    const fix = clockFix(own, r);
+    if (fix) return fix;
+  }
+  return undefined;
+};
+
 /**
  * The fix for a camera read against another, or none when its clock agrees (or there is too
  * little to tell): the quarter-hour shift with the most shared moments, then refined to the
@@ -192,12 +218,7 @@ const median = (values: readonly number[]): number => {
 export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   // A camera that kept no zone is read in the other's, and takes it.
   const zone = own.zone ?? ref.zone;
-  const refAt = ref.spots
-    .flatMap((s) => {
-      const at = momentOf(s, ref.zone);
-      return at === undefined ? [] : [[at, s] as const];
-    })
-    .toSorted((a, b) => a[0] - b[0]);
+  const refAt = momentsOf(ref);
   if (refAt.length < FEWEST_MOMENTS) return undefined;
   const scored = SHIFTS.map((ms) => [ms, momentsAt(own.spots, refAt, ms, zone, LOOSE_MS)] as const);
   const asIs = scored.find(([ms]) => ms === 0)?.[1].length ?? 0;
@@ -364,9 +385,10 @@ export const streamsOf = (
     }
     // Read against the camera with the most pictures first, then any other that keeps a zone: one
     // that shares no proof with the first may share it with another.
-    const fix = [ref, ...bare.filter((o) => o !== ref && o !== s && o.zone && o.key !== NO_CAMERA)]
-      .map((r) => (r ? clockFix(s, r) : undefined))
-      .find(Boolean);
+    const fix = firstFix(s, [
+      ...(ref ? [ref] : []),
+      ...bare.filter((o) => o !== ref && o !== s && o.zone && o.key !== NO_CAMERA),
+    ]);
     if (fix) return told(s, "off", { ...fix, by: "moments" });
     if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
     const agrees = byTrack === "agrees" || (ref !== undefined && sharesAsIs(s, ref));
@@ -375,15 +397,8 @@ export const streamsOf = (
 };
 
 /** Whether a camera shares enough moments with the one read against as its clock reads now. */
-const sharesAsIs = (own: Stream, ref: Stream): boolean => {
-  const refAt = ref.spots
-    .flatMap((s) => {
-      const at = momentOf(s, ref.zone);
-      return at === undefined ? [] : [[at, s] as const];
-    })
-    .toSorted((a, b) => a[0] - b[0]);
-  return momentsAt(own.spots, refAt, 0, own.zone ?? ref.zone, MATCH_MS).length >= FEWEST_MOMENTS;
-};
+const sharesAsIs = (own: Stream, ref: Stream): boolean =>
+  momentsAt(own.spots, momentsOf(ref), 0, own.zone ?? ref.zone, MATCH_MS).length >= FEWEST_MOMENTS;
 
 /** The earliest year a picture's clock is believed: before it, a clock was never set. */
 export const EARLIEST_YEAR = 1990;

@@ -3,7 +3,13 @@
 
 // Pins as the map's data, each with its image and how many share its spot, and a path as lines.
 import { describe, expect, test } from "vitest";
-import { lineData, MAIN_KM, mainOf, pinData } from "../../../../../src/site/panel/map/pins.ts";
+import {
+  lineData,
+  MAIN_KM,
+  mainOf,
+  type Pin,
+  pinData,
+} from "../../../../../src/site/panel/map/pins.ts";
 
 describe("pins and paths", { tags: ["smoke"] }, () => {
   test("pins carry their image, picked or not, and how many share their spot", () => {
@@ -20,6 +26,17 @@ describe("pins and paths", { tags: ["smoke"] }, () => {
       ["b", 2],
       ["c", 1],
     ]);
+    // A stack split between the picked and the rest says its whole count on both.
+    const all = [
+      { id: "a", lat: 1, lon: 2, kind: "known" as const },
+      { id: "b", lat: 1, lon: 2, kind: "known" as const },
+      { id: "c", lat: 1, lon: 2, kind: "known" as const },
+    ];
+    const picked = new Set(["b"]);
+    expect(pinData([all[1] as Pin], picked, all).features[0]?.properties.here).toBe(3);
+    expect(
+      pinData([all[0] as Pin, all[2] as Pin], picked, all).features.map((f) => f.properties.here),
+    ).toEqual([3, 3]);
     expect(data.features[0]?.properties.image).not.toBe(data.features[1]?.properties.image);
     expect(data.features[2]?.geometry.coordinates).toEqual([4, 3]);
   });

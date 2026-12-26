@@ -69,6 +69,7 @@ export const PICK_WORDS = {
   account: "GeoNames account name",
   accountHint: "Your free account at geonames.org",
   noAccount: "Add an account name to look places up online.",
+  again: "Try again",
 } as const;
 
 /** The time fields of one picture. */

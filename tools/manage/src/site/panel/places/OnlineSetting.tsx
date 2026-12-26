@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Tip } from "../kit/parts.tsx";
 import { media } from "../pictures/model.ts";
 import { PICK_WORDS as W } from "./words.ts";
@@ -30,24 +30,37 @@ export const OnlineSetting = () => {
   const [account, setAccount] = useState("");
   const [error, setError] = useState<string>();
 
+  const live = useRef(true);
   useEffect(() => {
-    let live = true;
-    void media<OnlineState>("/places/online")
-      .then((got) => {
-        if (!live) return got;
-        setNow(got);
-        setAccount(got.account ?? "");
-        return got;
-      })
-      .catch((e: unknown) => live && setError(String((e as Error).message ?? e)));
+    live.current = true;
     return () => {
-      live = false;
+      live.current = false;
     };
   }, []);
+  /** Reads how it stands: at first, and again on asking when that failed. */
+  const read = useCallback(async (): Promise<void> => {
+    try {
+      const got = await media<OnlineState>("/places/online");
+      if (!live.current) return;
+      setError(undefined);
+      setNow(got);
+      setAccount(got.account ?? "");
+    } catch (e) {
+      if (live.current) setError(String((e as Error).message ?? e));
+    }
+  }, []);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- set once the tool has answered
+    void read();
+  }, [read]);
 
+  // Saves go one at a time, in the order made, so a later one is never answered over by an
+  // earlier one that took longer.
+  const turn = useRef<Promise<unknown>>(Promise.resolve());
   const save = (body: { account?: string | null; off?: boolean }): void => {
     setError(undefined);
-    void media<OnlineState>("/places/online", body, "PUT")
+    turn.current = turn.current
+      .then(() => media<OnlineState>("/places/online", body, "PUT"))
       .then((got) => {
         setNow(got);
         return got;
@@ -56,7 +69,7 @@ export const OnlineSetting = () => {
   };
 
   return (
-    <fieldset className="pl-online" disabled={!now}>
+    <fieldset className="pl-online">
       <legend className="vh">{W.online}</legend>
       <label className="pl-online-on">
         <input
@@ -77,7 +90,8 @@ export const OnlineSetting = () => {
           placeholder={W.accountHint}
           autoComplete="off"
           spellCheck={false}
-          disabled={Boolean(now?.off && now.account)}
+          // The name can be put right while lookups are off: that is often why they are.
+          disabled={!now}
           onChange={(e) => setAccount(e.target.value)}
           onBlur={() => {
             // A first name turns lookups on: that is why it was typed.
@@ -101,6 +115,12 @@ export const OnlineSetting = () => {
         <p className="tp-error" role="alert">
           {error}
         </p>
+      ) : null}
+      {/* A first read that failed is asked again here: nothing else in it can be used yet. */}
+      {error && !now ? (
+        <button type="button" className="action" onClick={() => void read()}>
+          {W.again}
+        </button>
       ) : null}
       {now ? <small className="pl-credit">{now.credit}</small> : null}
     </fieldset>
