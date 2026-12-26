@@ -14,7 +14,10 @@ import {
   CHANGED,
   catcherOf,
   checkerOf,
+  CONTENT_CHANGED,
+  CONTENT_MODULES,
   dockedCss,
+  dropContent,
   ICON,
   isOwn,
   originOf,
@@ -292,6 +295,33 @@ const site = (ch: Channel): typeof fetch =>
     return new Response("<p>ok</p>");
   }) as typeof fetch;
 
+/** An environment of the dev server, as far as the drop reads it: its modules by name. */
+const environment = (has: readonly string[], runs: readonly string[] | undefined) => {
+  const invalidated: unknown[][] = [];
+  const ranDropped: string[] = [];
+  const sent: unknown[][] = [];
+  return {
+    invalidated,
+    ranDropped,
+    sent,
+    env: {
+      moduleGraph: {
+        getModuleById: (id: string) => (has.includes(id) ? { id } : undefined),
+        invalidateModule: (...args: unknown[]) => invalidated.push(args),
+      },
+      hot: { send: (...args: unknown[]) => sent.push(args) },
+      ...(runs && {
+        runner: {
+          evaluatedModules: {
+            getModuleById: (id: string) => (runs.includes(id) ? { id } : undefined),
+            invalidateModule: (mod: { id: string }) => ranDropped.push(mod.id),
+          },
+        },
+      }),
+    },
+  };
+};
+
 describe("a change that reaches the dev server while it draws a page", { tags: ["smoke"] }, () => {
   const RELOAD = { type: "full-reload", path: "*" };
 
@@ -343,20 +373,39 @@ describe("a change that reaches the dev server while it draws a page", { tags: [
     ).toHaveLength(3);
   });
 
+  test("drops only the content the server read: its modules, what ran them, and the paths", () => {
+    const [store, metadata] = CONTENT_MODULES as [string, string];
+    const ssr = environment([store, metadata], [store]);
+    const client = environment([], undefined);
+    dropContent({ ssr: ssr.env, client: client.env } as never);
+    expect(ssr.invalidated.map(([mod, seen, , hmr]) => [mod, seen, hmr])).toEqual([
+      [{ id: store }, undefined, true],
+      [{ id: metadata }, undefined, true],
+    ]);
+    expect(ssr.ranDropped).toEqual([store]);
+    expect(ssr.sent).toEqual([[CONTENT_CHANGED, {}]]);
+    // An environment with none of them, which runs nothing here, is only told.
+    expect(client.invalidated).toEqual([]);
+    expect(client.sent).toEqual([[CONTENT_CHANGED, {}]]);
+    // A dev server with no environments has nothing to drop.
+    expect(() => dropContent(undefined)).not.toThrow();
+  });
+
   test("counts the site's own pages, not the tool's addresses or the client Worker's", async () => {
     const { integration } = run("dev");
     type Res = { once: (event: string, f: () => void) => void };
     type Use = (req: { url?: string }, res: Res, next: () => void) => void;
     const stack: { route: string; handle: Use }[] = [];
     const send = vi.fn<(payload: unknown) => void>();
-    const invalidateAll = vi.fn<() => void>();
+    const [store] = CONTENT_MODULES as [string];
+    const ssr = environment([store], [store]);
     const watcher = { on: () => watcher };
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const server = {
       middlewares: { use: vi.fn<(f: unknown) => void>(), stack },
       watcher,
       ws: { send },
-      environments: { ssr: { moduleGraph: { invalidateAll } } },
+      environments: { ssr: ssr.env },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
     const drawn = stack[0]?.handle;
@@ -371,9 +420,11 @@ describe("a change that reaches the dev server while it draws a page", { tags: [
     expect(next).toHaveBeenCalledTimes(3);
     expect(closes).toHaveLength(1);
     server.ws.send(RELOAD);
-    expect(invalidateAll).not.toHaveBeenCalled();
+    expect(ssr.ranDropped).toEqual([]);
     closes[0]?.();
-    expect(invalidateAll).toHaveBeenCalledOnce();
+    // The content is dropped, not all the server ran: the next page is drawn as fast as before.
+    expect(ssr.ranDropped).toEqual([store]);
+    expect(ssr.invalidated).toHaveLength(1);
     expect(send.mock.calls).toEqual([[RELOAD], [RELOAD], [RELOAD]]);
   });
 });

@@ -25,7 +25,12 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { join, relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
-import { type Plugin, transformWithOxc } from "vite";
+import {
+  type Plugin,
+  type RunnableDevEnvironment,
+  transformWithOxc,
+  type ViteDevServer,
+} from "vite";
 import { isWorkers } from "./clients/preview.ts";
 import { DOCKED_SCRIPT, toContainer } from "./docked.ts";
 import { headsOf } from "./heads.ts";
@@ -123,6 +128,37 @@ export const catcherOf = (channel: Channel): Catcher => {
   };
 };
 
+/** The modules Astro keeps the collections' content in, as Vite names them once found. */
+export const CONTENT_MODULES = [
+  "\0astro:data-layer-content",
+  "\0astro:collections-metadata",
+  "\0astro:collection-storage",
+];
+
+/** What Astro's dev server listens for to forget the pages' paths it worked out from the content. */
+export const CONTENT_CHANGED = "astro:content-changed";
+
+/**
+ * Drops the collections' content the dev server read, as Astro does itself when the content
+ * changes: the modules that hold it, in the server and in what runs them, and the paths worked
+ * out from it. Only these: the rest of what the server ran stays, so the next page is not slow.
+ */
+export const dropContent = (environments: ViteDevServer["environments"] | undefined): void => {
+  const at = Date.now();
+  for (const env of Object.values(environments ?? {})) {
+    for (const id of CONTENT_MODULES) {
+      const mod = env.moduleGraph.getModuleById(id);
+      if (mod) env.moduleGraph.invalidateModule(mod, undefined, at, true);
+      // Only an environment that runs its modules in this process has them to drop.
+      if (!("runner" in env)) continue;
+      const { evaluatedModules } = (env as RunnableDevEnvironment).runner;
+      const ran = evaluatedModules.getModuleById(id);
+      if (ran) evaluatedModules.invalidateModule(ran);
+    }
+    env.hot.send(CONTENT_CHANGED, {});
+  }
+};
+
 /** Whether the dev server tells the browser to reload: it does once it dropped what it had read. */
 const isReload = (v: unknown): boolean =>
   typeof v === "object" && v !== null && (v as { type?: unknown }).type === "full-reload";
@@ -138,10 +174,10 @@ export interface Rereads {
  * and then tells the browser to reload. A page it is drawing at that moment was begun on what it
  * read before, and what that drawing loads stays with the server: every page after shows the
  * change before the last one, until another file changes. So a reload sent while a page is being
- * drawn is followed, once none is, by dropping what the server ran and one more reload.
+ * drawn is followed, once none is, by dropping what the server read and one more reload.
  *
  * @param channel The dev server's channel to the browser.
- * @param drop Drops what the server ran.
+ * @param drop Drops what the server read.
  */
 export const rereadsOf = (channel: Channel, drop: () => void): Rereads => {
   let drawing = 0;
@@ -342,7 +378,7 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       };
       // What the site itself answers is counted while it is drawn; the tool's own addresses, which
       // read no content of the site's and can stay open, are not.
-      const rereads = rereadsOf(server.ws, dropAll);
+      const rereads = rereadsOf(server.ws, () => dropContent(server.environments));
       const drawn = {
         route: "",
         handle: (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
