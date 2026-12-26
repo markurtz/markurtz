@@ -155,8 +155,11 @@ describe("exiftool", { tags: ["sanity"] }, () => {
     );
     const tools = new ExifTools(once, 2);
     const lanes = [tools as ExifTool, ...(tools as unknown as { more: ExifTool[] }).more];
+    // Why each stopped one did, so a run where both stop says what ended the second.
+    const ends = (): string[] =>
+      lanes.flatMap((l) => (l as unknown as { ended?: Error }).ended?.message ?? []);
     // Starting exiftool can take seconds on a busy CI runner.
-    await expect.poll(() => lanes.filter((l) => l.stopped).length, { timeout: 10_000 }).toBe(1);
+    await expect.poll(ends, { timeout: 10_000 }).toEqual(["exiftool stopped (exit 3)"]);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     // Both answered by the running one: the stopped one waits until it is needed.
