@@ -70,6 +70,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - The dock on a project guide adds another from Projects and lists materials, and the Projects list keeps the dock.
 - One photo left by a client page's filters reads "Share this photo", copy buttons say the result to screen readers, picking out a recipe step's words no longer crosses it off, Toolkit's Clear keeps the keyboard, and a film preview that can't play shows its still again.
 - A recipe's tools link to Toolkit where Toolkit shows them, and a film card with no length no longer reads a comma to screen readers.
+- A page from the dev server no longer states its length from before its footer line was filled, and a content problem page is sent as it was drawn.
+- A blog list with no posts keeps the line and the buttons its page gives the header.
+- Tests: the dev server test keeps its copy of the page it breaks under this checkout's own name and puts it back when the file ends; the page-top drawing test fails if its hold stops matching the scripts; the tag filter is tested through the page's own script on markup the page tests pin; no interface string family is exempt from the unused check; the sitemap is read as addresses; the style checks read every stylesheet and the reduced-motion tokens.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.

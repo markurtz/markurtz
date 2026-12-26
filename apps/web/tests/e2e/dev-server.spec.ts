@@ -4,9 +4,11 @@
 // The dev server (mise run serve) styles its pages. Vite serves styles there as inline style
 // elements, which the built pages' CSP would block, so a page from the dev server has no CSP
 // (src/lib/config.ts DEV_SERVER). The other browser tests read the built site.
+import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DEV_PORT, devServer, expect, test } from "../helpers/e2e";
 
 /** A project page whose words a test may break for a while. */
@@ -15,9 +17,13 @@ const PAGE = new URL("../../src/content/lab/projects/coffee-table/page.yaml", im
 /**
  * The page's own words, kept outside the repository while the test has them broken (Playwright
  * empties its own results folder as it starts): a run stopped before it could put them back (a
- * kill, say) leaves them here, and the next run puts them back before anything else.
+ * kill, say) leaves them here, and the next run puts them back before anything else. The name
+ * holds this checkout's own path, so a copy kept from one checkout never lands in another.
  */
-const KEPT = join(tmpdir(), "markurtz-dev-server-coffee-table.page.yaml");
+const KEPT = join(
+  tmpdir(),
+  `markurtz-dev-server-${createHash("sha256").update(fileURLToPath(PAGE)).digest("hex").slice(0, 16)}.page.yaml`,
+);
 
 /** Puts back the words a stopped run left broken, if one did. */
 const putBack = async (): Promise<void> => {
@@ -38,8 +44,9 @@ test.describe("the dev server", { tag: ["@sanity"] }, () => {
   test.beforeAll(async () => {
     stop = await devServer();
   });
-  test.afterAll(() => {
+  test.afterAll(async () => {
     stop();
+    await putBack();
   });
 
   test("a page is styled, with no CSP to block Vite's inline styles", async ({ page }) => {
@@ -62,12 +69,15 @@ test.describe("the dev server", { tag: ["@sanity"] }, () => {
     const at = (path: string) => request.get(`http://127.0.0.1:${DEV_PORT}${path}`);
     await putBack();
     const written = await readFile(PAGE, "utf8");
+    const broken = written.replace(
+      "  - text: ",
+      "  - text: See [the plans](/lab/projects/no-such-page/). ",
+    );
+    // A page with no such line would leave the wait below to run out with nothing said.
+    expect(broken).not.toBe(written);
     await writeFile(KEPT, written);
     try {
-      await writeFile(
-        PAGE,
-        written.replace("  - text: ", "  - text: See [the plans](/lab/projects/no-such-page/). "),
-      );
+      await writeFile(PAGE, broken);
       await expect
         .poll(async () => (await at("/lab/projects/coffee-table/")).status(), { timeout: 30_000 })
         .toBe(500);

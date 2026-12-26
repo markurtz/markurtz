@@ -81,6 +81,27 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     expect(plain?.textContent?.trim()).toBe("aurora");
   });
 
+  test("its tag chips are the ones the browser tests show", async () => {
+    // The site's photos carry no tags yet, so the browser tests (apps/web/tests/e2e/tags.spec.ts)
+    // add this snapshot, tests/fixtures/photo-tags.snap, to a built photo page's chips. Rewrite
+    // it with `vitest run -u` when a chip's markup changes.
+    const pages = await withTaggedPhotos(3, () => import("../../../../../helpers/pages"));
+    const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
+    const chips = [...doc.querySelectorAll(".dv-chips > li")].filter((li) =>
+      ["penguin", "aurora"].includes(li.textContent?.trim() ?? ""),
+    );
+    expect(chips).toHaveLength(2);
+    const html = [
+      // REUSE-IgnoreStart
+      "<!-- SPDX-License-Identifier: Apache-2.0 -->",
+      "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+      // REUSE-IgnoreEnd
+      ...chips.map((li) => li.outerHTML),
+      "",
+    ].join("\n");
+    await expect(html).toMatchFileSnapshot("../../../../../fixtures/photo-tags.snap");
+  });
+
   test("with the penguin on two photos, it is plain text, not a link", async () => {
     const pages = await withTaggedPhotos(2, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });

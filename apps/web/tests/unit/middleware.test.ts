@@ -41,6 +41,13 @@ describe("middleware", { tags: ["sanity"] }, () => {
     expect(await res.text()).toContain("Video thumbnails © their owners");
   });
 
+  test("a page's stated length goes with its old footer line", async () => {
+    const headers = { "content-type": "text/html", "content-length": String(PAGE.length) };
+    const res = await run(new Response(PAGE, { headers }));
+    expect((await res.text()).length).toBeGreaterThan(PAGE.length);
+    expect(res.headers.has("content-length")).toBe(false);
+  });
+
   test("anything that isn't a page is passed on as it is", async () => {
     const feed = new Response(PAGE, { headers: { "content-type": "application/xml" } });
     expect(await run(feed)).toBe(feed);

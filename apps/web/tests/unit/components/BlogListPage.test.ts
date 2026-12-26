@@ -26,6 +26,19 @@ describe("BlogListPage", { tags: ["sanity"] }, () => {
     );
   });
 
+  test.each([
+    ["a list with posts", { list: "posts", copy: pageCopy("blog") }, "blog/"],
+    ["an empty list", {}, "blog/notes/"],
+  ])("%s shows the line and the buttons its page gives the header", async (_, props, path) => {
+    const root = await mountSample("BlogListPage.astro", props, path, {
+      meta: '<a href="feed.xml">The feed</a>',
+      actions: '<a class="btn" href="x/">Go</a>',
+    });
+    const header = root.querySelector(".ph, header") as HTMLElement;
+    expect(header.querySelector('a[href="feed.xml"]')?.textContent).toBe("The feed");
+    expect(header.querySelector('a.btn[href="x/"]')?.textContent).toBe("Go");
+  });
+
   test("Posts lists every post that isn't an explainer or a note, under the tabs", async () => {
     const root = await mountSample(
       "BlogListPage.astro",
