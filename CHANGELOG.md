@@ -296,6 +296,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the gallery preview's page rewriter takes an element out once (a second removal no longer takes its neighbor), ends the answer with a handler's error instead of hanging, and passes on no stale length; an album whose page is written already gets its record without a folder; a record's first write needs no journal folder; an item with no page of its own is refused a rename in words; a client link lasts at most 36,500 days
 - a place remembered by hand keeps its town, state and country code (the route takes them), so it comes back whole when picked again
 - Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
+- a one-line list in a page file that is given an item with words of its own (a thing in a Toolkit group with its why) is written a line an item, instead of a record inside a one-line list
 
 ## [0.5.0] - 2026-12-25
 
