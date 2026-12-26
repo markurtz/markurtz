@@ -66,7 +66,7 @@
   font: 500 0.8rem/1 var(--font-mono);
   font-style: normal;
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .tab-band a {
     gap: 8px;
     font-size: 1rem;
@@ -163,7 +163,7 @@
   border-color: var(--color-mark);
   box-shadow: 0 0 0 1px var(--color-mark);
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .toolbar .tb-search {
     flex: 1 1 100%;
   }
@@ -418,14 +418,14 @@
   color: color-mix(in srgb, var(--color-ink) 60%, var(--color-bg));
   font-variant-numeric: tabular-nums;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .rail {
     grid-template-columns: 96px minmax(0, 1fr);
   }
   .rail-y {
     padding-top: 14px;
     position: sticky;
-    top: 90px;
+    top: var(--stick);
     align-self: start;
   }
 }
@@ -449,7 +449,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .rail--subs > .rail-y {
     grid-area: 1 / 1;
     z-index: 1;
@@ -467,7 +467,7 @@
   }
   .rail-s {
     position: sticky;
-    top: calc(90px + var(--rail-h));
+    top: calc(var(--stick) + var(--rail-h));
     align-self: start;
     padding-top: 16px;
   }
@@ -576,8 +576,8 @@
 .seg button:hover {
   color: var(--color-ink);
 }
-/* The chosen one: a list's view (aria-current) or a recipe's scale and units (aria-pressed). */
-.seg button:is([aria-current], [aria-pressed="true"]) {
+/* The chosen one of a recipe's scales or units */
+.seg button[aria-pressed="true"] {
   background: var(--color-surface-raised);
   color: var(--color-ink);
   box-shadow:

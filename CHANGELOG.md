@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once
 - the justified-rows gallery component no page used is gone, with its styles, and so are style rules that matched nothing: a portrait caption, a second trail step, two reduced-motion blocks the tokens already cover, a view-transition block that could not apply, and repeated link-row and hidden rules
 - the page drawings' field keeps only the four row motifs and the one strength the pages use; seven unused motifs, two strengths and three values the drawing never read are gone
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget

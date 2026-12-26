@@ -55,37 +55,29 @@
   z-index: -1;
   width: min(44%, 900px);
   color: var(--plate-ink);
-  -webkit-mask-image:
+  /* Fades out at each edge: where the fade ends, across and down */
+  --ph-x0: 12%;
+  --ph-x1: 90%;
+  --ph-y0: 10%;
+  --ph-y1: 90%;
+  --ph-mask:
     linear-gradient(
       to right,
       transparent,
-      var(--palette-black) 12%,
-      var(--palette-black) 90%,
+      var(--palette-black) var(--ph-x0),
+      var(--palette-black) var(--ph-x1),
       transparent
     ),
     linear-gradient(
       to bottom,
       transparent,
-      var(--palette-black) 10%,
-      var(--palette-black) 90%,
+      var(--palette-black) var(--ph-y0),
+      var(--palette-black) var(--ph-y1),
       transparent
     );
+  -webkit-mask-image: var(--ph-mask);
   -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(
-      to right,
-      transparent,
-      var(--palette-black) 12%,
-      var(--palette-black) 90%,
-      transparent
-    ),
-    linear-gradient(
-      to bottom,
-      transparent,
-      var(--palette-black) 10%,
-      var(--palette-black) 90%,
-      transparent
-    );
+  mask-image: var(--ph-mask);
   mask-composite: intersect;
 }
 .ph-art svg {
@@ -101,7 +93,7 @@
 }
 
 /* art on the right, title and buttons on the left; stacked only on phones */
-@media (min-width: 720px) and (max-width: 1023px) {
+@media (720px <= width < 1024px) {
   .ph-art {
     width: 42%;
   }
@@ -151,7 +143,7 @@
   padding-top: 0;
 }
 
-@media (max-width: 719px) {
+@media (width < 720px) {
   .ph {
     flex-direction: column;
     align-items: stretch;
@@ -165,36 +157,10 @@
     width: 100%;
     aspect-ratio: 5 / 2;
     margin-bottom: 4px;
-    -webkit-mask-image:
-      linear-gradient(
-        to right,
-        transparent,
-        var(--palette-black) 14%,
-        var(--palette-black) 86%,
-        transparent
-      ),
-      linear-gradient(
-        to bottom,
-        transparent,
-        var(--palette-black) 18%,
-        var(--palette-black) 78%,
-        transparent
-      );
-    mask-image:
-      linear-gradient(
-        to right,
-        transparent,
-        var(--palette-black) 14%,
-        var(--palette-black) 86%,
-        transparent
-      ),
-      linear-gradient(
-        to bottom,
-        transparent,
-        var(--palette-black) 18%,
-        var(--palette-black) 78%,
-        transparent
-      );
+    --ph-x0: 14%;
+    --ph-x1: 86%;
+    --ph-y0: 18%;
+    --ph-y1: 78%;
   }
   .ph-art svg {
     position: absolute;
@@ -204,7 +170,7 @@
     max-width: 680px;
   }
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .ph-art {
     aspect-ratio: 2 / 1;
   }
@@ -282,7 +248,7 @@
   color: var(--color-ink);
   border-color: var(--color-line);
 }
-@media (min-width: 760px) {
+@media (width >= 760px) {
   .way {
     grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);
     grid-template-areas: "ic main val status act";

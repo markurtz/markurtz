@@ -159,19 +159,19 @@
 .row:hover .row-aside .art.page-art {
   transform: scale(1.04);
 }
-@media (min-width: 820px) {
+@media (width >= 820px) {
   .row--aside {
     grid-template-columns: minmax(0, 1fr) 240px;
     gap: 28px;
     align-items: center;
   }
 }
-@media (max-width: 819.98px) {
+@media (width < 820px) {
   .row-aside {
     order: -1;
   }
 }
-@media (max-width: 599px) {
+@media (width <= 600px) {
   .row {
     padding: 18px;
   }
@@ -283,7 +283,7 @@
   width: 42px;
   height: 42px;
 }
-@media (max-width: 599px) {
+@media (width <= 600px) {
   .repo .ltile {
     width: 36px;
     height: 36px;
@@ -520,11 +520,11 @@
 /* title on the photo */
 .gc--over {
   border-color: transparent;
-  border-radius: var(--r-lg);
+  border-radius: var(--radius-lg);
   background: transparent;
 }
 .gc--over .gc-main {
-  border-radius: var(--r-lg);
+  border-radius: var(--radius-lg);
 }
 /* The title sits on the photo in the same grid cell, not lifted out of it, so the link it holds
    covers the whole card. */
@@ -575,11 +575,6 @@
 .gc--over:focus-within {
   border-color: transparent;
   box-shadow: 0 0 0 2px var(--color-mark);
-}
-.gc--over:hover .gc-main > img:not(:where(.pic img)),
-.gc--over:hover .gc-main > span:where(.pic),
-.gc--over:hover .gc-main > .art.page-art {
-  transform: scale(1.04);
 }
 
 /* a film on a card: poster, then a muted preview while the pointer is over the card */

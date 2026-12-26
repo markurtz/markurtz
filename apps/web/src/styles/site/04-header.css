@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 68px;
+  height: var(--head-h);
 }
 .lockup {
   display: inline-flex;
@@ -75,7 +75,7 @@
 .nav-links a {
   display: inline-flex;
   align-items: center;
-  min-height: 68px;
+  min-height: var(--head-h);
   padding: 0 10px;
   color: var(--color-ink-muted);
   font-size: 0.95rem;
@@ -154,7 +154,7 @@
   color: var(--color-link);
   font-weight: 600;
 }
-@media (max-width: 1023.98px) {
+@media (width < 1024px) {
   .nav-links a {
     padding: 0 7px;
   }
@@ -193,7 +193,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 68px;
+  height: var(--head-h);
 }
 .menu ul {
   margin: 16px 0 0;
@@ -237,18 +237,24 @@
   font-weight: 500;
   letter-spacing: 0;
 }
-@media (min-width: 760px) {
+@media (width >= 760px) {
   .menu-btn,
   .menu {
     display: none !important;
   }
 }
-@media (max-width: 759.98px) {
+@media (width < 760px) {
   .primary {
     display: none;
   }
   .theme-btn {
     margin-left: auto;
+  }
+  .search-btn:not([hidden]) {
+    margin-left: auto;
+  }
+  .search-btn:not([hidden]) + .theme-btn {
+    margin-left: 0;
   }
 }
 
@@ -260,14 +266,6 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
 }
 
 /* Site search: the header button and the dialog it opens */
-@media (max-width: 759.98px) {
-  .search-btn:not([hidden]) {
-    margin-left: auto;
-  }
-  .search-btn:not([hidden]) + .theme-btn {
-    margin-left: 0;
-  }
-}
 .search-dlg {
   width: min(680px, calc(100vw - 24px));
   max-height: min(640px, calc(100dvh - 48px));
@@ -388,7 +386,7 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
   color: var(--color-ink-muted);
   font: 500 0.72rem/1.2 var(--font-mono);
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .search-dlg {
     width: 100vw;
     max-width: none;
