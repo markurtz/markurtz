@@ -33,7 +33,8 @@ This release follows a full review of 0.5.0. It is mostly fixes, about 350 of th
 - the nightly check of dev's client portal runs in two jobs with a secret of its own: **set `DEV_LINK_KEY`** in the `cloudflare-dev` and `dev-check` environments
 - infra: each zone says it takes no mail, a project download that isn't there is no longer answered as a file, and infra has no Trivy scan
 - each project has its own measured coverage bar in `.config/coverage.toml`
-- inside, with nothing changed on screen: the page drawings share one helper file and four kits (about 800 kB less in the repo), the panel, the site's styles, the client Worker and the packages each hold their repeated code once, tests reach code through what a module really exports, and the workflows share one firewall action and one failure notice
+- the page drawings share one helper file and four kits: about 800 kB less in the repo, with the same pictures
+- inside, with nothing changed on screen: the panel, the site's styles, the client Worker and the packages each hold their repeated code once, tests reach code through what a module really exports, and the workflows share one firewall action and one failure notice
 
 ### Removed
 
@@ -70,7 +71,8 @@ Website:
 
 Client galleries:
 
-- a share a client deletes stops opening at once, a film replaced while it plays is never sent in pieces of two files, a gallery file that is cut off is refused like a missing one, and a link that could never open is refused when it is signed
+- a share a client deletes stops opening at once, and a film replaced while it plays is never sent in pieces of two files
+- a gallery file that is cut off is refused like a missing one, and a link that could never open is refused when it is signed
 
 Releases, deploys and tools:
 
