@@ -9,16 +9,13 @@
  * @module
  */
 
-import { readFileSync } from "node:fs";
 import { Hono } from "hono";
-import { join } from "node:path";
-import { parseDocument } from "yaml";
 import { z } from "zod";
 import { siteOrder } from "@markurtz/content/dates";
-import { kindAt, KINDS } from "@markurtz/content/kinds";
+import { KINDS } from "@markurtz/content/kinds";
 import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
-import { pageFileOf, pageFolders, shownAt, stampOf } from "./document.ts";
+import { pageFolders, pagesOf, shownAt } from "./files.ts";
 import { type ListState, standingsOf } from "./needs.ts";
 import { isRecord } from "@markurtz/content/guards";
 
@@ -72,13 +69,7 @@ const matches = (entry: Entry, where: Readonly<Record<string, unknown>> | undefi
 
 /** Every entry of these kinds in the content folder, read from its page.yaml. */
 const entriesIn = (content: string, kinds: readonly string[]): Entry[] =>
-  pageFolders(content).flatMap((folder): Entry[] => {
-    // Every folder found holds its page.yaml.
-    const text = readFileSync(join(content, pageFileOf(folder)), "utf8");
-    const raw: unknown = parseDocument(text).toJS();
-    const doc = isRecord(raw) ? raw : {};
-    const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
-    const kind = kindAt(folder, facts);
+  pagesOf(content).flatMap(({ folder, doc, facts, kind, title, draft, stamp }): Entry[] => {
     if (!kind || !kinds.includes(kind.name) || !kind.folder.includes("<slug>")) return [];
     const date = dateOf(doc["date"]);
     const until = dateOf(doc["until"] ?? facts["until"]);
@@ -88,15 +79,15 @@ const entriesIn = (content: string, kinds: readonly string[]): Entry[] =>
         address: shownAt(folder).replace(/\/$/, ""),
         path: `/${folder}`,
         kind: kind.name,
-        title: typeof doc["title"] === "string" ? doc["title"] : folder,
+        title,
         ...(typeof doc["summary"] === "string" && { summary: doc["summary"] }),
         ...(date !== undefined && { date }),
         ...(until !== undefined && { until }),
         ...(doc["pin"] === true && { pin: true }),
         ...(typeof doc["priority"] === "number" && { priority: doc["priority"] }),
-        ...(doc["draft"] === true && { draft: true }),
+        ...(draft && { draft: true }),
         page: kind.page,
-        stamp: stampOf(text),
+        stamp,
         facts,
       },
     ];

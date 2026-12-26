@@ -6,7 +6,8 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { siteFileIn, StaleError, stampOf } from "../../../src/site/document.ts";
+import { StaleError } from "../../../src/site/document.ts";
+import { siteFileIn, stampOf } from "../../../src/site/files.ts";
 import { writeSettings } from "../../../src/site/settings.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";

@@ -54,7 +54,7 @@ import {
   pointersIn,
 } from "@markurtz/content/pointers";
 import { readPage as readShort, SHARED_KEYS } from "@markurtz/content/short";
-import { readSite, SITE_NAME, type Site, valuesOf } from "@markurtz/content/site";
+import { type Site, valuesOf } from "@markurtz/content/site";
 import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
 import { albumFacts, type FolderFacts, slugOf } from "../catalog/new.ts";
@@ -62,17 +62,17 @@ import { InputError } from "../shared/job.ts";
 import { localDay } from "../shared/words.ts";
 import { formatYaml } from "../shared/yaml.ts";
 import { confirmMark, markGuess, wordsOfKey } from "./fill.ts";
+import { type PageView, readPage as readView, StaleError } from "./document.ts";
 import {
+  type PageFile,
   pageFileOf,
-  pageFolders,
-  type PageView,
+  pagesOf,
   pathOf,
   picturesIn,
-  readPage as readView,
   shownAt,
-  StaleError,
+  siteIn,
   stampOf,
-} from "./document.ts";
+} from "./files.ts";
 import { isRecord } from "@markurtz/content/guards";
 
 /** A change refused because a file changed since its plan was shown: the plan as it is now. */
@@ -91,27 +91,17 @@ const PRINT = { lineWidth: 0, flowCollectionPadding: false, nullStr: "" } as con
 interface Pages {
   readonly content: string;
   readonly folders: readonly string[];
-  /** Each page's page.yaml as written, by folder. */
-  readonly texts: ReadonlyMap<string, string>;
-  /** Each page's page.yaml as YAML gives it, by folder. */
-  readonly data: ReadonlyMap<string, unknown>;
+  /** Each page's document, by folder. */
+  readonly page: (folder: string) => PageFile;
   /** Each page's Cooklang files as written, by folder, then by name. */
   readonly cooks: ReadonlyMap<string, Readonly<Record<string, string>>>;
 }
 
-/** A page's file under the content folder, read. */
-const read = (content: string, file: string): string => readFileSync(join(content, file), "utf8");
-
 /** Every page of the content folder, with its Cooklang files. */
 const readPages = (content: string): Pages => {
-  const folders = pageFolders(content);
-  const texts = new Map<string, string>();
-  const data = new Map<string, unknown>();
+  const pages = new Map(pagesOf(content).map((p) => [p.folder, p]));
   const cooks = new Map<string, Record<string, string>>();
-  for (const folder of folders) {
-    const text = read(content, pageFileOf(folder));
-    texts.set(folder, text);
-    data.set(folder, parseDocument(text).toJS());
+  for (const folder of pages.keys()) {
     const at = join(content, folder);
     const cook = Object.fromEntries(
       readdirSync(at)
@@ -121,23 +111,14 @@ const readPages = (content: string): Pages => {
     );
     if (Object.keys(cook).length > 0) cooks.set(folder, cook);
   }
-  return { content, folders, texts, data, cooks };
+  // A folder asked for is always one of these.
+  return { content, folders: [...pages.keys()], page: (f) => pages.get(f) as PageFile, cooks };
 };
-
-/** A page's title, or its folder when it has none. */
-const titleOf = (pages: Pages, folder: string): string => {
-  const data = pages.data.get(folder);
-  return isRecord(data) && typeof data["title"] === "string" ? data["title"] : folder || "Home";
-};
-
-/** A page's facts, as written. */
-const factsOf = (data: unknown): Record<string, unknown> =>
-  isRecord(data) && isRecord(data["facts"]) ? data["facts"] : {};
 
 /** Every place in the content folder that names a page. */
 const pointersTo = (pages: Pages, folder: string): Pointer[] =>
   pages.folders.flatMap((from) =>
-    pointersIn(from, pages.data.get(from), pages.folders, pages.cooks.get(from)).filter(
+    pointersIn(from, pages.page(from).doc, pages.folders, pages.cooks.get(from)).filter(
       (p) => p.to === folder,
     ),
   );
@@ -151,9 +132,6 @@ const stampOfFiles = (content: string, files: readonly string[]): string => {
   }
   return hash.digest("hex").slice(0, 16);
 };
-
-/** The settings, for the kinds' label checks. */
-const siteOf = (content: string): Site => readSite(parseDocument(read(content, SITE_NAME)).toJS());
 
 // ── Entries ────────────────────────────────────────────────────────────────────────────────────
 
@@ -221,7 +199,7 @@ const entryAt = (
   const path = pathOf(address);
   const folder = path === undefined ? undefined : folderOf(path, pages.folders);
   if (folder === undefined) return undefined;
-  const kind = kindAt(folder, factsOf(pages.data.get(folder)));
+  const { kind } = pages.page(folder);
   return { folder, kind: kind && ENTRY_KINDS.includes(kind) ? kind : undefined };
 };
 
@@ -258,7 +236,7 @@ const usesOf = (pages: Pages, folder: string): Use[] =>
   pointersTo(pages, folder).map((p) => ({
     id: idOf(p),
     address: seenAt(pages, p.from),
-    title: titleOf(pages, p.from),
+    title: pages.page(p.from).title,
     form: p.form,
     where: p.where,
   }));
@@ -270,22 +248,21 @@ const pictureKeyOf = (folder: string): string => folder || "home";
 const picturesUsedOf = (pages: Pages, folder: string): PictureUse[] => {
   const key = pictureKeyOf(folder);
   return pages.folders.flatMap((from) => {
-    const data = pages.data.get(from);
-    if (!isRecord(data)) return [];
+    const { doc: data, facts } = pages.page(from);
     // A number names a picture of the page's own; a key such as home/01 names any page's.
     const named = (v: unknown): number | undefined => {
       if (typeof v === "number") return from === folder ? v : undefined;
       const m = typeof v === "string" ? /^(.+)\/(\d+)$/.exec(v) : null;
       return m && m[1] === key ? Number(m[2]) : undefined;
     };
-    const at = { address: shownAt(from), title: titleOf(pages, from) };
+    const at = { address: shownAt(from), title: pages.page(from).title };
     const uses: PictureUse[] = [];
     const covers = Array.isArray(data["covers"]) ? data["covers"] : [];
     for (const c of covers) {
       const n = named(c);
       if (n !== undefined) uses.push({ n, ...at, as: "cover" });
     }
-    const img = named(factsOf(data)["img"]);
+    const img = named(facts["img"]);
     if (img !== undefined) uses.push({ n: img, ...at, as: "card" });
     let section: string | undefined;
     for (const row of Array.isArray(data["body"]) ? data["body"] : []) {
@@ -307,8 +284,8 @@ export const lifeOf = (content: string, address: string): Life => {
   const pages = readPages(content);
   const at = entryAt(pages, address);
   if (!at) throw new InputError(`${address} is no page of the site`);
-  const data = pages.data.get(at.folder);
-  const rows = isRecord(data) && Array.isArray(data["body"]) ? data["body"] : [];
+  const { doc, draft } = pages.page(at.folder);
+  const rows = Array.isArray(doc["body"]) ? doc["body"] : [];
   const makes = rows.flatMap((r) =>
     isRecord(r) && typeof r["cards"] === "string"
       ? ENTRY_KINDS.filter(
@@ -324,7 +301,7 @@ export const lifeOf = (content: string, address: string): Life => {
     folder: at.folder,
     kind: at.kind?.name,
     slug: at.kind ? ownSlug(at.folder) : undefined,
-    draft: isRecord(data) && data["draft"] === true,
+    draft,
     fixed: at.kind ? fixedOf(content, at.folder) : "it is one of the site's own pages",
     makes: [...new Set(makes)],
     usedBy: usesOf(pages, at.folder),
@@ -457,7 +434,7 @@ const changeFiles = (
       writes.set(file, change.cook(was));
       continue;
     }
-    const was = pages.texts.get(from) as string;
+    const was = pages.page(from).text;
     const doc = docOf(was);
     // Last first, so taking an item out of a list leaves the earlier paths as they were.
     const last = list.toSorted((a, b) => comparePaths(b.path, a.path));
@@ -561,7 +538,7 @@ const planRename = (pages: Pages, address: string, slug: string) => {
     changes: pointers.map((p) => ({
       id: idOf(p),
       address: seenAt(pages, p.from === folder ? to : p.from),
-      title: titleOf(pages, p.from),
+      title: pages.page(p.from).title,
       form: p.form,
       where: p.where,
       change: p.form === "cook" ? `./${slug}` : (movedAddress(p.written, folder, to) ?? p.written),
@@ -653,13 +630,13 @@ const planDelete = (pages: Pages, address: string) => {
   const pointers = pointersTo(pages, folder).filter((p) => p.from !== folder);
   const plan: DeletePlan = {
     address: shownAt(folder),
-    title: titleOf(pages, folder),
+    title: pages.page(folder).title,
     files: readdirSync(join(pages.content, folder)).toSorted(),
     hosted: picturesIn(join(pages.content, folder)) ?? 0,
     changes: pointers.map((p) => ({
       id: idOf(p),
       address: seenAt(pages, p.from),
-      title: titleOf(pages, p.from),
+      title: pages.page(p.from).title,
       form: p.form,
       where: p.where,
       change: p.form === "link" && p.how ? LEFT : DROPS[p.form],
@@ -852,22 +829,19 @@ const labelOf = (schema: z.ZodType): { path: string; many: boolean } | undefined
 };
 
 /** A key's value in an entry's page, at the top or under its facts. */
-const valueIn = (data: unknown, key: string): unknown =>
-  isRecord(data)
-    ? (data[key] ?? (isRecord(data["facts"]) ? data["facts"][key] : undefined))
-    : undefined;
+const valueIn = ({ doc, facts }: PageFile, key: string): unknown => doc[key] ?? facts[key];
 
 /** The entries of a kind as their pages read, drafts too, and never a folder kept aside (`_…`). */
-const entriesOf = (pages: Pages, kind: Kind): unknown[] =>
+const entriesOf = (pages: Pages, kind: Kind): PageFile[] =>
   pages.folders
     .filter((f) => f.startsWith(`${baseOf(kind)}/`) && !ownSlug(f).startsWith("_"))
-    .map((f) => pages.data.get(f));
+    .map(pages.page);
 
 /** A label's value most entries of a kind take, or its list's first: New's guess for it. */
 const likeliest = (pages: Pages, kind: Kind, key: string, values: readonly string[]): string => {
   const counts = new Map<string, number>();
-  for (const data of entriesOf(pages, kind)) {
-    const value = valueIn(data, key);
+  for (const page of entriesOf(pages, kind)) {
+    const value = valueIn(page, key);
     for (const v of Array.isArray(value) ? value : [value])
       if (typeof v === "string" && values.includes(v)) counts.set(v, (counts.get(v) ?? 0) + 1);
   }
@@ -929,7 +903,7 @@ const fillIn = (
 /** What + New asks for a kind, and what it starts with. */
 export const newForm = (content: string, name: string, now: Date = new Date()): NewForm => {
   const kind = entryKind(name);
-  const site = siteOf(content);
+  const site = siteIn(content);
   const pages = readPages(content);
   const starts = startOf(kind, site, now);
   // A draft needs only its title and date: whatever else can be guessed or held is, not asked.
@@ -995,14 +969,11 @@ const sharedValues = (
   kind: Kind,
   keys: readonly string[],
 ): Record<string, string> => {
-  const entries = pages.folders
-    .filter((f) => f.startsWith(`${baseOf(kind)}/`) && !ownSlug(f).startsWith("_"))
-    .map((f) => pages.data.get(f))
-    .map((d) => (isRecord(d) && isRecord(d["facts"]) ? d["facts"] : {}));
+  const entries = entriesOf(pages, kind);
   const found: Record<string, string> = {};
   for (const key of keys) {
     const counts = new Map<string, number>();
-    for (const facts of entries) {
+    for (const { facts } of entries) {
       const value = facts[key];
       if (typeof value === "string") counts.set(value, (counts.get(value) ?? 0) + 1);
     }
@@ -1077,7 +1048,7 @@ const folderFor = (
  */
 export const newEntry = (content: string, making: Making, now: Date = new Date()): Made => {
   const kind = entryKind(making.kind);
-  const site = siteOf(content);
+  const site = siteIn(content);
   const pages = readPages(content);
   const title = making.title.trim();
   if (!title) return { ok: false, problems: { title: "a page needs a title" } };
@@ -1220,7 +1191,7 @@ export const duplicateEntry = (
   const { folder, kind } = entryOf(pages, address);
   const name = title.trim();
   if (!name) return { ok: false, problems: { title: "a page needs a title" } };
-  const was = pages.texts.get(folder) as string;
+  const was = pages.page(folder).text;
   const doc = docOf(was);
   doc.set("title", name);
   setShared(doc, "draft", true);
@@ -1284,7 +1255,7 @@ export const duplicateRow = (
 ): PageView => {
   const page = readView(content, address);
   if (page.file === undefined) throw new InputError(`${address} has no page.yaml to write to`);
-  const was = read(content, page.file);
+  const was = readFileSync(join(content, page.file), "utf8");
   if (stampOf(was) !== stamp) throw new StaleError(`${page.file} changed since the panel read it`);
   writeChange(content, new Map([[page.file, duplicateRowIn(was, row)]]));
   return readView(content, address) as PageView;

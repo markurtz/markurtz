@@ -30,7 +30,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { parse } from "yaml";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import { localDay } from "../shared/words.ts";
@@ -45,7 +45,7 @@ import {
 } from "./changes.ts";
 import { LIVE_NOTE } from "../catalog/upkeep.ts";
 import { type Failed, holdsMark } from "./checks.ts";
-import { pageFileOf, pagesIn, shownAt, stampOf } from "./document.ts";
+import { pageAt, pageFileOf, shownAt, stampOf, titlesIn } from "./files.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
 import { pathOfFolder } from "@markurtz/media-contract/records";
@@ -253,12 +253,10 @@ const tiesOf = (
 };
 
 /** Whether a page is a draft with facts still to confirm: held marks in its page file or its steps. */
-const unfilledDraft = (content: string, p: PageChanges): boolean => {
-  if (!p.folder) return false;
-  const file = join(content, p.folder, "page.yaml");
-  if (!existsSync(file)) return false;
-  return /^draft:\s*true\b/m.test(readFileSync(file, "utf8")) && holdsMark(dirname(file));
-};
+const unfilledDraft = (content: string, p: PageChanges): boolean =>
+  p.folder !== undefined &&
+  Boolean(pageAt(content, p.folder)?.draft) &&
+  holdsMark(join(content, p.folder));
 
 /** Each chosen part and every part it needs, followed through. */
 const withTies = (chosen: Iterable<string | null>, ties: readonly Tie[]): Set<string | null> => {
@@ -341,7 +339,7 @@ export const planPublish = async (
     : changes.flatMap((p) =>
         p.folder !== undefined && p.files.some((f) => f.how !== "removed") ? [p.folder] : [],
       );
-  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titles = titlesIn(ctx.content);
   const found = pages.flatMap((folder) => {
     const address = shownAt(folder);
     const title = titles.get(address) ?? address;
@@ -737,7 +735,7 @@ export const publish = async (
       .join("\n") !== now.toSorted().join("\n")
   )
     throw new InputError("Changes moved since you looked: look at them again, then Publish");
-  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titles = titlesIn(ctx.content);
   const titled = (folder: string | null): string =>
     folder === null ? "the site's settings" : (titles.get(shownAt(folder)) ?? shownAt(folder));
   const short = [...withTies(chosen, plan.ties)].filter((part) => !chosen.has(part));

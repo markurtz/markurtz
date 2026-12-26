@@ -198,6 +198,7 @@ beforeEach(() => {
       case "GET /albums/media":
         return Response.json({
           album: "studio/clients/alex-sam",
+          ticked: { stamp: "list" },
           pictures: [
             {
               id: "studio/clients/alex-sam#3",

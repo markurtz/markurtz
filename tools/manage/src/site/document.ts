@@ -11,19 +11,29 @@
  * @module
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from "yaml";
+import { isMap, isScalar, isSeq, type Document, type YAMLMap } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { readTicked } from "../sync/ticked.ts";
-import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
+import { folderOf, kindAt } from "@markurtz/content/kinds";
 import { type Look, MAP_LOOKS } from "@markurtz/content/schema";
-import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
-import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
+import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
+import {
+  factsIn,
+  pageAt,
+  pageFileOf,
+  pageFolders,
+  parsed,
+  pathOf,
+  picturesIn,
+  shownFilesIn,
+  siteIn,
+  stampOf,
+} from "./files.ts";
 import { clearGuess, type ToFill, toFillIn } from "./fill.ts";
 import { checkFacts, type Short, specsOf } from "./panel/fields/spec.ts";
 import { isRecord } from "@markurtz/content/guards";
@@ -117,10 +127,6 @@ export interface Edit {
 /** A write refused because the file changed since it was read. */
 export class StaleError extends InputError {}
 
-/** A text's stamp: its hash, cut short. */
-export const stampOf = (text: string): string =>
-  createHash("sha256").update(text).digest("hex").slice(0, 16);
-
 /** A section title's jump link, as the site makes it. */
 export const anchorOf = (title: string): string =>
   title
@@ -179,55 +185,6 @@ export const underOf = (rows: readonly Row[]): Row[] => {
     const anchor = row.anchor ?? section.anchor;
     return { ...row, under: section.id, ...(anchor !== undefined && { anchor }) };
   });
-};
-
-/** A media record's files as parsed, while its file is unchanged: a big album's is slow to parse. */
-const recordFiles = new Map<string, { size: number; mtime: number; files: unknown[] }>();
-
-/** A page folder's media.yaml's files, parsed once while the file is unchanged; none without one. */
-const filesOfRecord = (folder: string): unknown[] | undefined => {
-  const file = join(folder, "media.yaml");
-  const at = statSync(file, { throwIfNoEntry: false });
-  if (!at) return undefined;
-  const hit = recordFiles.get(file);
-  if (hit && hit.size === at.size && hit.mtime === at.mtimeMs) return hit.files;
-  const got: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
-  const files = Array.isArray(got) ? got : [];
-  recordFiles.set(file, { size: at.size, mtime: at.mtimeMs, files });
-  return files;
-};
-
-/** How many files a page's media record lists; undefined for a page with none. */
-export const picturesIn = (folder: string): number | undefined => filesOfRecord(folder)?.length;
-
-/**
- * The numbers of the files a page folder's media.yaml shows on the site: those not drafts. None
- * when it has no media.yaml.
- */
-export const shownFilesIn = (folder: string, kind?: string): number[] | undefined =>
-  filesOfRecord(folder)
-    ?.filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
-    .filter((f) => kind === undefined || f["kind"] === kind)
-    .map((f) => f["n"])
-    .filter((n): n is number => Number.isInteger(n));
-
-/**
- * Every picture the site shows, by its key (`home/01`, `studio/albums/antarctica/03`): what a page
- * may name as a picture of the site's.
- */
-export const pictureKeysIn = (content: string): string[] =>
-  pageFolders(content).flatMap((folder) =>
-    (shownFilesIn(join(content, folder), "image") ?? []).map((n) =>
-      fileKey(pathOfFolder(folder), n),
-    ),
-  );
-
-/** A document that parses, or an error naming the file and its first fault. */
-export const parsed = (text: string, file: string): Document => {
-  const doc = parseDocument(text);
-  const [error] = doc.errors;
-  if (error) throw new InputError(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
-  return doc;
 };
 
 /** The keys a page document holds at its top: an edit may change only these. */
@@ -312,71 +269,6 @@ const placeKey = (map: YAMLMap, key: string, keys: ReadonlySet<string>): void =>
   map.items.splice(to < 0 ? map.items.length : to, 0, pair as (typeof map.items)[number]);
 };
 
-/** The settings of a content folder, as written: for Settings and the forms' label lists. */
-export const siteFileIn = (content: string): { raw: unknown; stamp: string } => {
-  const file = join(content, SITE_NAME);
-  const text = existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
-  return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
-};
-
-/** The settings last read, by their file's words: every page's check reads them. */
-let siteRead: { readonly file: string; readonly text: string; readonly site: Site } | undefined;
-
-/** The settings of a content folder, read; read again only once their file's words change. */
-export const siteIn = (content: string): Site => {
-  const file = join(content, SITE_NAME);
-  const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
-  if (siteRead && siteRead.file === file && siteRead.text === text) return siteRead.site;
-  const site = readSite(siteFileIn(content).raw);
-  if (text !== undefined) siteRead = { file, text, site };
-  return site;
-};
-
-/** The name of every page's document. */
-const PAGE_FILE = "page.yaml";
-
-/** A page document's path under the content folder. */
-export const pageFileOf = (folder: string): string =>
-  folder ? `${folder}/${PAGE_FILE}` : PAGE_FILE;
-
-/**
- * An address's path, without its query, hash, host or the slashes at either end: `""` for Home.
- * A path that climbs out (`..`) or names a hidden part gives undefined.
- */
-export const pathOf = (address: string): string | undefined => {
-  let path: string;
-  try {
-    path = decodeURIComponent(new URL(address, "http://site.invalid").pathname);
-  } catch {
-    return undefined;
-  }
-  const parts = path.split("/").filter(Boolean);
-  if (parts.some((p) => p.startsWith(".") || p.includes("\\"))) return undefined;
-  return parts.join("/");
-};
-
-/** The address the site shows a folder's page at, with the slash the site's addresses end in. */
-export const shownAt = (folder: string): string => {
-  const address = addressOf(folder);
-  return address === "/" ? address : `${address}/`;
-};
-
-/**
- * Every page folder of the content folder (`""` for Home), by walking it: a folder with a
- * page.yaml; templates (`_example`) and hidden folders, and anything inside them, are left out.
- */
-export const pageFolders = (content: string): string[] => {
-  const found: string[] = [];
-  const walk = (folder: string): void => {
-    if (existsSync(join(content, pageFileOf(folder)))) found.push(folder);
-    for (const entry of readdirSync(join(content, folder), { withFileTypes: true }))
-      if (entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("_"))
-        walk(folder ? `${folder}/${entry.name}` : entry.name);
-  };
-  if (existsSync(content)) walk("");
-  return found;
-};
-
 /** The folder of the page an address shows, in this content folder, if it is one of its pages. */
 const pageFolder = (content: string, address: string): string | undefined => {
   const path = pathOf(address);
@@ -398,10 +290,10 @@ export const topRow = (doc: Readonly<Record<string, unknown>>, fallback = ""): R
 /** The Clients page's folder, which lists the client galleries. */
 export const CLIENTS = ITEMS.gallery.folder;
 
-const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
+const rowsIn = (content: string, folder: string, doc: Readonly<Record<string, unknown>>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const kind = kindAt(folder, factsIn(doc));
   const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
   // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
   const cook =
@@ -460,15 +352,8 @@ export const pageChecks = (
   folder: string,
   folders: readonly string[] = pageFolders(content),
 ): Failed[] => {
-  let doc: Record<string, unknown> = {};
-  try {
-    const data: unknown = parseDocument(
-      readFileSync(join(content, pageFileOf(folder)), "utf8"),
-    ).toJS();
-    if (isRecord(data)) doc = data;
-  } catch {
-    // Its YAML check says why.
-  }
+  // A file that doesn't read lists what of it does; its YAML check says why.
+  const doc = pageAt(content, folder)?.doc ?? {};
   return checksOn(content, folder, rowsIn(content, folder, doc), folders);
 };
 
@@ -484,7 +369,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const doc = isRecord(data) ? data : {};
   const toFill = toFillIn(read);
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
-  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const kind = kindAt(folder, factsIn(doc));
   const rows = rowsIn(content, folder, doc);
   const failed = checksOn(content, folder, rows);
   const files = shownFilesIn(join(content, folder));
@@ -564,7 +449,7 @@ const factProblems = (
   folder: string,
   doc: Readonly<Record<string, unknown>>,
 ): Map<string, string> => {
-  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const kind = kindAt(folder, factsIn(doc));
   return kind ? checkFacts(kind, siteIn(content), doc as Short) : new Map();
 };
 
@@ -632,28 +517,3 @@ const pageWrite = (
   );
   return { path, was, now };
 };
-
-/** One page the site has, for Search: its address and title. */
-export interface PageLink {
-  readonly address: string;
-  readonly title: string;
-  /** Its kind, when its folder has one. */
-  readonly kind?: string;
-}
-
-/** Every page document in the content folder, Home first, then by address. */
-export const pagesIn = (content: string): PageLink[] =>
-  pageFolders(content)
-    .map((folder) => {
-      const data: unknown = parseDocument(
-        readFileSync(join(content, pageFileOf(folder)), "utf8"),
-      ).toJS();
-      const title = isRecord(data) && typeof data["title"] === "string" ? data["title"] : folder;
-      const facts = isRecord(data) && isRecord(data["facts"]) ? data["facts"] : {};
-      const kind = kindAt(folder, facts)?.name;
-      const link: PageLink = { address: shownAt(folder), title };
-      return kind === undefined ? link : Object.assign(link, { kind });
-    })
-    .toSorted((a, b) =>
-      a.address === "/" ? -1 : b.address === "/" ? 1 : a.address.localeCompare(b.address),
-    );

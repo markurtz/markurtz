@@ -24,7 +24,8 @@ import { recordText } from "../catalog/records.ts";
 import { tickAsUndone } from "../sync/ticked.ts";
 import { InputError } from "../shared/job.ts";
 import { writeYaml } from "../shared/yaml.ts";
-import { StaleError, stampOf } from "./document.ts";
+import { StaleError } from "./document.ts";
+import { stampOf } from "./files.ts";
 import { writeSettings } from "./settings.ts";
 import { isRecord } from "@markurtz/content/guards";
 

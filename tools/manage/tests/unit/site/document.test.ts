@@ -5,8 +5,8 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { anchorOf, readPage, rowOf, StaleError, writePage } from "../../../src/site/document.ts";
 import {
-  anchorOf,
   pageFileOf,
   pageFolders,
   pagesIn,
@@ -15,13 +15,9 @@ import {
   picturesIn,
   pictureKeysIn,
   shownFilesIn,
-  readPage,
   siteIn,
-  rowOf,
-  StaleError,
   stampOf,
-  writePage,
-} from "../../../src/site/document.ts";
+} from "../../../src/site/files.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { formatYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";

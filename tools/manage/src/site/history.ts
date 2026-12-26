@@ -14,12 +14,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "n
 import { dirname, join, posix } from "node:path";
 
 import { SITE_NAME } from "@markurtz/content/site";
-import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { kindAt } from "@markurtz/content/kinds";
 import { must, type Runner } from "./git.ts";
 import { writeWhole } from "../shared/yaml.ts";
 import { fieldName } from "./names.ts";
+import { recordIn } from "./files.ts";
 
 /** One line of a page's History. */
 export interface Happened {
@@ -269,18 +269,12 @@ const GALLERIES = "studio/clients/";
 
 /** A page's media record's runs, each in words. */
 const runsOf = (content: string, folder: string): Happened[] => {
-  const file = join(content, folder, RECORD_NAME);
-  if (!existsSync(file)) return [];
-  try {
-    const record = parse(readFileSync(file, "utf8")) as { runs?: Run[] };
-    const sent = folder.startsWith(GALLERIES);
-    return (record.runs ?? []).slice(0, KEEP).map((r) => {
-      const what = [runWords(r.command), countsWords(r.counts)].filter(Boolean).join(" · ");
-      return { at: r.at, kind: sent ? "sent" : "sync", what: what || "Nothing changed" };
-    });
-  } catch {
-    return [];
-  }
+  const runs = recordIn(join(content, folder))?.data["runs"];
+  const sent = folder.startsWith(GALLERIES);
+  return (Array.isArray(runs) ? (runs as Run[]) : []).slice(0, KEEP).map((r) => {
+    const what = [runWords(r.command), countsWords(r.counts)].filter(Boolean).join(" · ");
+    return { at: r.at, kind: sent ? "sent" : "sync", what: what || "Nothing changed" };
+  });
 };
 
 /** What git says about a page's files: each commit, newest first. */

@@ -10,14 +10,16 @@
 
 import type { HeldPage, PageChanges } from "../changes.ts";
 import type { SaidKey } from "../said.ts";
-import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
+import type { Edit, NoPage, PageView } from "../document.ts";
+import type { PageLink } from "../files.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
 import type { Publishing } from "../routes.ts";
 import type { PageCheck } from "../integration.ts";
 import type { StagedFile } from "../stage.ts";
 
-export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
+export type { Edit, NoPage, PageView, Row } from "../document.ts";
+export type { PageLink } from "../files.ts";
 export type { FieldChange, FileChange, HeldPage, PageChanges } from "../changes.ts";
 export type { Said, SaidKey } from "../said.ts";
 export type { ToFill } from "../fill.ts";

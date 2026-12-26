@@ -10,11 +10,10 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "yaml";
-import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
-import { pageChecks, pagesIn, shownAt } from "./document.ts";
+import { pathOfFolder } from "@markurtz/media-contract/records";
+import { pageChecks } from "./document.ts";
+import { pageAt, pagesIn, type RecordFile, recordIn, shownAt, titlesIn } from "./files.ts";
 
 /** One thing that needs a person. */
 export interface Need {
@@ -38,33 +37,9 @@ export interface NeedsPage {
   readonly title: string;
 }
 
-/** Whether a page's page.yaml says it is a draft. */
-const isDraft = (content: string, folder: string): boolean => {
-  try {
-    const doc = parse(readFileSync(join(content, folder, "page.yaml"), "utf8")) as {
-      draft?: unknown;
-    } | null;
-    return doc?.draft === true;
-  } catch {
-    return false;
-  }
-};
-
-/** How many pictures a page's record holds; undefined when it has no record or it can't be read. */
-const picturesOf = (content: string, folder: string): number | undefined => {
-  const file = join(content, folder, RECORD_NAME);
-  if (!existsSync(file)) return 0;
-  try {
-    const record = parse(readFileSync(file, "utf8")) as { files?: unknown[] } | null;
-    return Array.isArray(record?.files) ? record.files.length : 0;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Every page, by its album as the pictures name it, for the panel's part of Needs you. */
 export const needsPages = (content: string, folders: readonly string[]): NeedsPage[] => {
-  const titles = new Map(pagesIn(content).map((p) => [p.address, p.title]));
+  const titles = titlesIn(content);
   return folders.map((folder) => {
     const address = shownAt(folder);
     return { album: pathOfFolder(folder), address, title: titles.get(address) ?? address };
@@ -72,21 +47,10 @@ export const needsPages = (content: string, folders: readonly string[]): NeedsPa
 };
 
 /** The pictures of a page's record that wait as drafts, and what each lacks. */
-const draftsOf = (content: string, folder: string): string[] => {
-  const file = join(content, folder, RECORD_NAME);
-  if (!existsSync(file)) return [];
-  try {
-    const record = parse(readFileSync(file, "utf8")) as {
-      files?: { n: number; name: string; draft?: boolean; alt?: string }[];
-    };
-    return (record.files ?? [])
-      .filter((f) => f.draft === true)
-      .map((f) => `${f.name} waits as a draft${f.alt ? "" : ": it has no words"}`);
-  } catch {
-    // A record that can't be read is a failing check already.
-    return [];
-  }
-};
+const draftsOf = (record: RecordFile | undefined): string[] =>
+  (record?.files ?? [])
+    .filter((f) => f["draft"] === true)
+    .map((f) => `${f["name"]} waits as a draft${f["alt"] ? "" : ": it has no words"}`);
 
 /** Everything that needs a person, page by page: Home first, then by address. */
 export const needsOf = (
@@ -99,11 +63,12 @@ export const needsOf = (
   return pagesIn(content).flatMap(({ address, title, kind }) => {
     const folder = asked.get(address);
     if (folder === undefined || (only !== undefined && !only.has(folder))) return [];
-    const page: Need[] = isDraft(content, folder)
+    const record = recordIn(join(content, folder));
+    const page: Need[] = pageAt(content, folder)?.draft
       ? [{ address, title, row: "details", message: "A draft: not on the site yet", kind: "page" }]
       : [];
     const empty: Need[] =
-      kind === "album" && picturesOf(content, folder) === 0
+      kind === "album" && !record?.fault && !record?.files.length
         ? [{ address, title, row: "pictures", message: "No pictures yet", kind: "empty" }]
         : [];
     const checks = pageChecks(content, folder, folders).map((f): Need => ({
@@ -113,7 +78,7 @@ export const needsOf = (
       message: f.message,
       kind: f.warn ? "held" : "failed",
     }));
-    const drafts = draftsOf(content, folder).map((message): Need => ({
+    const drafts = draftsOf(record).map((message): Need => ({
       address,
       title,
       row: "pictures",
@@ -151,8 +116,8 @@ export const standingsOf = (
   return new Map(
     folders.map((folder) => {
       const own = byAddress.get(shownAt(folder)) ?? [];
-      const kept = existsSync(join(content, folder, RECORD_NAME));
-      const pictures = kept ? picturesOf(content, folder) : undefined;
+      const record = recordIn(join(content, folder));
+      const pictures = record?.fault ? undefined : record?.files.length;
       const state: ListState = own.some((n) => n.kind === "empty")
         ? "no pictures"
         : own.length

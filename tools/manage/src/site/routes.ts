@@ -45,17 +45,8 @@ import {
   undoField,
   undoFile,
 } from "./changes.ts";
-import {
-  pageChecks,
-  pageFolders,
-  pagesIn,
-  pictureKeysIn,
-  readPage,
-  shownAt,
-  siteFileIn,
-  StaleError,
-  writePage,
-} from "./document.ts";
+import { pageChecks, readPage, StaleError, writePage } from "./document.ts";
+import { pageFolders, pagesIn, pictureKeysIn, shownAt, siteFileIn, titlesIn } from "./files.ts";
 import {
   deleteEntry,
   deletePlan,
@@ -721,7 +712,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
       .get("/needs/pages", (c) => c.json(needsPages(ctx.content, all())))
       .get("/activity", (c) => {
-        const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+        const titles = titlesIn(ctx.content);
         return c.json(
           activityOf(ctx.content, saves, all()).map((h) => {
             // A page deleted, and not put back, has nowhere to open.

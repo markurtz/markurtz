@@ -12,25 +12,16 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
-import { KINDS, kindAt } from "@markurtz/content/kinds";
+import { KINDS } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME, wordsOf } from "@markurtz/content/site";
 import { InputError } from "../shared/job.ts";
 import { writeWhole } from "../shared/yaml.ts";
 import { type FieldSpec, specsOf, valueAt } from "./panel/fields/spec.ts";
-import {
-  type Edit,
-  pageFileOf,
-  pageFolders,
-  shownAt,
-  StaleError,
-  stampOf,
-  writePage,
-} from "./document.ts";
+import { type Edit, StaleError, writePage } from "./document.ts";
+import { type PageFile, pageFileOf, pagesOf, shownAt, siteTextIn, stampOf } from "./files.ts";
 import { writeSiteDoc } from "./settings.ts";
-import { isRecord } from "@markurtz/content/guards";
 
 /** One value of a list, with the pages that use it. */
 export interface LabelValue {
@@ -84,49 +75,13 @@ const labelFields = (site: Site): Map<string, LabelField[]> => {
   return out;
 };
 
-/** One page document, read. */
-interface PageDoc {
-  readonly folder: string;
-  /** Its page.yaml, as read. */
-  readonly file: string;
-  readonly text: string;
-  readonly address: string;
-  readonly kind: string | undefined;
-  readonly doc: Readonly<Record<string, unknown>>;
-  readonly stamp: string;
-}
-
 /** The list of organizations, which experience folders are named from. */
 const ORGS = "orgs";
 
-/** Every page document of the content folder. */
-const pagesOf = (content: string): PageDoc[] =>
-  pageFolders(content).map((folder) => {
-    const file = join(content, pageFileOf(folder));
-    const text = readFileSync(file, "utf8");
-    const data: unknown = parseDocument(text).toJS();
-    const doc = isRecord(data) ? data : {};
-    return {
-      folder,
-      file,
-      text,
-      address: shownAt(folder),
-      kind: kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {})?.name,
-      doc,
-      stamp: stampOf(text),
-    };
-  });
-
 /** Whether a page's field holds a value. */
-const holds = (page: PageDoc, field: LabelField, value: string): boolean => {
+const holds = (page: PageFile, field: LabelField, value: string): boolean => {
   const at = valueAt(page.doc, field.path);
   return field.many ? Array.isArray(at) && at.includes(value) : at === value;
-};
-
-/** site.yaml as written. */
-const siteText = (content: string): string => {
-  const file = join(content, SITE_NAME);
-  return existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
 };
 
 /**
@@ -139,14 +94,13 @@ const valueWords = (
   list: string,
   value: string,
   takes: readonly LabelField[],
-  pages: readonly PageDoc[],
+  pages: readonly PageFile[],
 ): string => {
   const own = wordsOf(site, list, value);
   if (own !== value) return own;
   if (list === ORGS) {
-    const title = pages.find((p) => p.kind === "experience" && basename(p.folder) === value)?.doc[
-      "title"
-    ];
+    const title = pages.find((p) => p.kind?.name === "experience" && basename(p.folder) === value)
+      ?.doc["title"];
     if (typeof title === "string" && title.trim()) return title.trim();
   }
   if (!value.includes("-")) return value;
@@ -157,7 +111,7 @@ const valueWords = (
 
 /** Every list of labels with the pages that use each value. */
 export const labelsIn = (content: string): Labels => {
-  const text = siteText(content);
+  const text = siteTextIn(content);
   const site = readSite(parseDocument(text).toJS());
   const fields = labelFields(site);
   const pages = pagesOf(content);
@@ -170,8 +124,8 @@ export const labelsIn = (content: string): Labels => {
         value,
         words: valueWords(site, list, value, takes, pages),
         pages: pages
-          .filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)))
-          .map((p) => p.address),
+          .filter((p) => takes.some((f) => f.kind === p.kind?.name && holds(p, f, value)))
+          .map((p) => shownAt(p.folder)),
       }));
       return field === undefined ? { list, values: shown } : { list, field, values: shown };
     });
@@ -252,7 +206,7 @@ export const changeLabel = (
   list: string,
   change: LabelChange,
 ): Labels & { readonly changed: number } => {
-  const was = siteText(content);
+  const was = siteTextIn(content);
   if (stampOf(was) !== stamp) throw new StaleError(`${SITE_NAME} changed since the panel read it`);
   const site = readSite(parseDocument(was).toJS());
   const values = site.labels.get(list)?.values;
@@ -262,11 +216,11 @@ export const changeLabel = (
   const doc = parseDocument(was);
   const takes = labelFields(site).get(list) ?? [];
   // The pages are read once, however many of the checks below look through them.
-  let read: PageDoc[] | undefined;
-  const pages = (): PageDoc[] => (read ??= pagesOf(content));
+  let read: PageFile[] | undefined;
+  const pages = (): PageFile[] => (read ??= pagesOf(content));
   const using = (value: string) =>
-    pages().filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)));
-  const edits: { page: PageDoc; edits: Edit[] }[] = [];
+    pages().filter((p) => takes.some((f) => f.kind === p.kind?.name && holds(p, f, value)));
+  const edits: { page: PageFile; edits: Edit[] }[] = [];
   /** site.yaml with the old value and the new, while a rename changes the pages. */
   const both = parseDocument(was);
 
@@ -290,7 +244,7 @@ export const changeLabel = (
     // Another page's org names a role by its folder, so that name stays as the folder is.
     if (
       list === ORGS &&
-      pages().some((p) => p.kind === "experience" && basename(p.folder) === change.from)
+      pages().some((p) => p.kind?.name === "experience" && basename(p.folder) === change.from)
     )
       throw new InputError(
         `${change.from} is the folder of a role on Experience, which other pages name it by`,
@@ -300,7 +254,7 @@ export const changeLabel = (
       joinIn(both, at, change.from, to);
     }
     for (const page of using(change.from)) {
-      const own = takes.filter((f) => f.kind === page.kind && holds(page, f, change.from));
+      const own = takes.filter((f) => f.kind === page.kind?.name && holds(page, f, change.from));
       edits.push({
         page,
         edits: own.map((f) => {
@@ -316,7 +270,7 @@ export const changeLabel = (
   // All or nothing: a write refused midway puts back every file written before it.
   // A change reaches here only for a list site.yaml has, so the file is there to put back.
   const siteFile = join(content, SITE_NAME);
-  const done: PageDoc[] = [];
+  const done: PageFile[] = [];
   let begun = false;
   try {
     if (edits.length) {
@@ -324,14 +278,14 @@ export const changeLabel = (
       begun = true;
     }
     for (const { page, edits: e } of edits) {
-      writePage(content, page.address, page.stamp, e);
+      writePage(content, shownAt(page.folder), page.stamp, e);
       done.push(page);
     }
     writeSiteDoc(content, was, doc);
   } catch (error) {
     // Each file is put back by itself: one that can't be leaves the rest put back all the same,
     // and the first refusal is the one told. site.yaml only if a write of it went through.
-    for (const page of done) back(page.file, page.text);
+    for (const page of done) back(join(content, pageFileOf(page.folder)), page.text);
     if (begun) back(siteFile, was);
     throw error;
   }

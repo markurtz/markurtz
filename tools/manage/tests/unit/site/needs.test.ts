@@ -6,7 +6,7 @@
 import { describe, expect, test } from "vitest";
 import { pageChecks } from "../../../src/site/document.ts";
 import { needsOf, needsPages } from "../../../src/site/needs.ts";
-import { pageFolders } from "../../../src/site/document.ts";
+import { pageFolders } from "../../../src/site/files.ts";
 import { RECORD, scratchRepo, TALK } from "../../helpers/repo.ts";
 
 const SITE = "labels:\n  orgs: [mit]\n  talks:\n    kind: [talk]\n";

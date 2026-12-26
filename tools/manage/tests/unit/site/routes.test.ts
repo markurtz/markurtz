@@ -15,7 +15,7 @@ import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
-import { stampOf } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";

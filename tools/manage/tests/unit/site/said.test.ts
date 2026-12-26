@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test } from "vitest";
-import { StaleError, stampOf } from "../../../src/site/document.ts";
+import { StaleError } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { gearSaid, placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
 import { readTicked, writeTicked } from "../../../src/sync/ticked.ts";
 

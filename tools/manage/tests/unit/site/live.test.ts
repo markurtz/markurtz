@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
-import { stampOf } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { heldDir } from "../../../src/app/albums/held.ts";
 import { localDir } from "../../../src/catalog/records.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";

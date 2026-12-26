@@ -16,7 +16,8 @@ import {
   undoField,
   undoFile,
 } from "../../../src/site/changes.ts";
-import { StaleError, stampOf } from "../../../src/site/document.ts";
+import { StaleError } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
 import { tempFolder } from "../../helpers/temp.ts";
