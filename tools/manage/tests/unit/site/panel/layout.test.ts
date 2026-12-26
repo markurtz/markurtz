@@ -366,6 +366,9 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(
       within(part).getByRole("button", { name: "Discard the waiting edits" }),
     );
+    fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
+    fireEvent.click(within(part).getByRole("button", { name: "Keep it" }));
+    expect(within(part).queryByRole("group")).toBeNull();
     expect(existsSync(draftsFile(local))).toBe(true);
     fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
     fireEvent.click(
