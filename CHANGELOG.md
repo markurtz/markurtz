@@ -49,6 +49,7 @@ All notable changes to markurtz are documented in this file. The format follows 
   mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a
   settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`,
   `subfolders`, `skipFolders`) is now refused, naming the key
+- the client Worker takes its addresses and a token's shape from the shared package, the same ones the client page uses
 
 ### Fixed
 
