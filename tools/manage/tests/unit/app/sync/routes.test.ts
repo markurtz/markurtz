@@ -174,7 +174,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] } });
 
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    expect(shown.title).toBe("Sync antarctica");
+    expect(shown.title).toBe("Sync Silence at the Bottom of the World");
     expect(shown.sync.send.map((l) => [l.name, l.outcome, l.file])).toEqual([
       ["a.jpg", "new", join(d, "a.jpg")],
       ["b.jpg", "new", join(d, "b.jpg")],
@@ -328,7 +328,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const two = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     const first = call(app, `/cloud/${one.id}/run`, {});
     await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
-      "Sync antarctica waits: another one is running for this album",
+      "Sync Silence at the Bottom of the World waits: another one is running for this album",
     );
     await first;
     // Kept, it is checked again once the first has ended: what it showed has changed since.
