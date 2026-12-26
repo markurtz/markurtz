@@ -4,9 +4,10 @@
 // Videos, copy buttons, printing and film previews: YouTube loads only on play,
 // from the no-cookie domain, and a film preview loads on first hover and never on touch.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
 import { initHoverplay, initMedia } from "../../../src/scripts/media";
 
-const writeText = vi.fn<(text: string) => Promise<void>>();
+const writeText: WriteText = vi.fn<(text: string) => Promise<void>>();
 let reduce = false;
 let lead: HTMLElement;
 let card: HTMLElement;
@@ -23,7 +24,7 @@ const point = (type: string, pointerType = "mouse"): void => {
 const video = (): HTMLVideoElement => lead.querySelector("video") as HTMLVideoElement;
 
 beforeAll(() => {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fakeClipboard(writeText);
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduce && q.includes("reduce") }));
   document.body.innerHTML = `<article class="gc"><div data-hoverplay><video muted data-src="/media/f-preview.mp4"></video></div></article>`;
   card = document.querySelector(".gc") as HTMLElement;

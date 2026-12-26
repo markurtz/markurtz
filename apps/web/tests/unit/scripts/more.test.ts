@@ -4,13 +4,14 @@
 // The More menu on photos and films: it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { initMore } from "../../../src/scripts/more";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { resetStrings } from "../../../src/scripts/strings";
 import { clientStrings } from "../../helpers/page";
 
-const writeText = vi.fn<(text: string) => Promise<void>>();
+const writeText: WriteText = vi.fn<(text: string) => Promise<void>>();
 const press = (el: Element | null | undefined): void => {
   el?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 };
@@ -20,7 +21,7 @@ const entries = (): string[] =>
 const more = (): HTMLElement => document.querySelector("#photo [data-more]") as HTMLElement;
 
 beforeAll(() => {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fakeClipboard(writeText);
   initMore();
 });
 
