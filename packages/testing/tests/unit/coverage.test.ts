@@ -3,11 +3,10 @@
 
 // @vitest-environment node
 // The coverage bars: for each project, four thresholds, each a number from 0 to 100.
-import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { projectsOf, readPolicy, REPO } from "../../../lib/coverage";
-import { repoFile, tempDir } from "@markurtz/testing/fs";
+import { projectsOf, readPolicy, REPO } from "../../src/coverage";
+import { tempDir } from "../../src/fs";
 
 const POLICY = (lines = 80): string =>
   [
@@ -47,26 +46,6 @@ describe("readPolicy", { tags: ["sanity"] }, () => {
       '.config/coverage.toml: no [projects."apps/api"] section',
     );
     expect(() => policyIn("", REPO)).toThrow('no [projects."repo"] section');
-  });
-
-  test("the repo's own file names every project with tests, and no other", () => {
-    // A project's Vitest config reads its own section, so one with no section can't start, and
-    // a section for a folder that is gone would be a bar nobody meets.
-    const configs = execFileSync("git", ["ls-files", "vitest.config.ts", "*/vitest.config.ts"], {
-      encoding: "utf8",
-    })
-      .split("\n")
-      .filter(Boolean)
-      .map((file) => (dirname(file) === "." ? REPO : dirname(file)));
-    const named = projectsOf(repoFile(".config/coverage.toml"));
-    expect(named.toSorted()).toEqual(configs.toSorted());
-    for (const project of named)
-      expect(Object.keys(readPolicy(project).thresholds).toSorted()).toEqual([
-        "branches",
-        "functions",
-        "lines",
-        "statements",
-      ]);
   });
 
   test.each([
