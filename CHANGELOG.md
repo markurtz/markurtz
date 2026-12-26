@@ -12,7 +12,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
-This release follows a full review of 0.5.0. It is mostly fixes, about four hundred of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce/CHANGELOG.md).
+This release follows a full review of 0.5.0. It is mostly fixes, about 350 of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce69c17f24d41be3de168b3e1c943a08202/CHANGELOG.md).
 
 ### Added
 
@@ -20,7 +20,7 @@ This release follows a full review of 0.5.0. It is mostly fixes, about four hund
 - a picture's time can be typed in the Site manager, to the hundredth of a second, so a picture with no time can be given one
 - an experiment takes pictures in the Site manager, and a new album is filed under Asia and Oceania when it was taken there
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing
-- the icon gallery at `/dev/icons/` filters by name or tag, copies an icon's tag and switches themes
+- the icon gallery (`/dev/icons/` in development) filters by name or tag, copies an icon's tag and switches themes
 
 ### Changed
 
@@ -38,7 +38,8 @@ This release follows a full review of 0.5.0. It is mostly fixes, about four hund
 ### Removed
 
 - the blog's Atom and JSON feeds: RSS is its one feed
-- the Site manager's one-time move of old folder settings out of `.env` and `.media.yaml`, and four routes the panel never called
+- the Site manager's one-time move of old folder settings out of `.env` and `.media.yaml`: a settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`, `subfolders`, `skipFolders`) is now refused, naming the key
+- four Site manager routes the panel never called
 - parts nothing used: a gallery component, three design tokens, a few package exports, `.github/labeler.yml`, the merge queue trigger, and the deploy script's support for the site's first layout
 
 ### Fixed
@@ -76,7 +77,7 @@ Releases, deploys and tools:
 - `mise run <verb>` fails when it ran nothing, and `mise run setup --settings` fails when GitHub refused a write
 - a production deploy stops instead of building `main`'s own content when it has no release to build; only a version tag is a release; a waiting release, deploy or scan is no longer dropped when a newer run queues behind it
 - the release pull request opens when a release's notes are longer than a description can hold
-- a pull request starts only the jobs its paths call for, and the Playwright browsers are cached under a key of their own
+- a pull request's `Infra plan` and `Released code` jobs start only when `infra/` or content changed, and the Playwright browsers are cached under a key of their own
 - the map's outlines are recorded as Natural Earth's public domain data, and `NOTICE` names Natural Earth
 
 ## [0.5.0] - 2026-12-25
