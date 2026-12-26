@@ -8,6 +8,8 @@ import {
   compose,
   itemWidth,
   passes,
+  placeItems,
+  placeLook,
   ruleMatches,
   sectionOf,
   unmatched,
@@ -171,6 +173,50 @@ describe("widths", { tags: ["smoke"] }, () => {
     const day1 = c.rows[0]?.cells ?? [];
     expect(day1.map((x) => x.width)).toEqual([1, 3, 1, 1]);
     expect(blockWidth({ id: "x", type: "note", text: "x", width: 2 })).toBe(2);
+  });
+});
+
+/** Some items' ids, in order. */
+const refs = (items: readonly ComposeItem[]): unknown[] => items.map((i) => i.id);
+
+describe("a place block's pictures", { tags: ["sanity"] }, () => {
+  const sections = [{ id: "ice", title: "Ice", rule: { what: ["Ice"] } }];
+  const block = (places: unknown): Extract<GalleryPage["blocks"][number], { type: "place" }> => {
+    const [b] = layout({
+      sections,
+      blocks: [{ id: "b", type: "place", places, at: { before: 1 } }],
+    }).blocks;
+    return b as Extract<GalleryPage["blocks"][number], { type: "place" }>;
+  };
+  const page = layout({ sections });
+
+  test("the page's, the row's or one section's, in the order they were taken", () => {
+    // ITEMS lists 2 before 1; the one with no time goes last.
+    expect(refs(placeItems(block("page"), page.sections, ITEMS))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const near = ITEMS.filter((i) => i.id === 6 || i.id === 2);
+    expect(refs(placeItems(block("nearby"), page.sections, ITEMS, near))).toEqual([2, 6]);
+    // With no row given, the row is the page.
+    expect(placeItems(block("nearby"), page.sections, ITEMS)).toHaveLength(ITEMS.length);
+    expect(refs(placeItems(block({ section: "ice" }), page.sections, ITEMS))).toEqual([4, 6]);
+  });
+
+  test("a block that names its own places reads none from the pictures", () => {
+    expect(placeItems(block([{ name: "Ushuaia" }]), page.sections, ITEMS)).toEqual([]);
+  });
+
+  test("a look says whether its places are a route and whether it carries a map", () => {
+    expect(
+      (["line", "text-card", "map-card", "route-line", "route-map"] as const).map((look) => {
+        const { route, map } = placeLook(look);
+        return `${look}:${route ? " route" : ""}${map ? " map" : ""}`;
+      }),
+    ).toEqual([
+      "line:",
+      "text-card:",
+      "map-card: map",
+      "route-line: route",
+      "route-map: route map",
+    ]);
   });
 });
 

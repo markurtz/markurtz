@@ -9,46 +9,11 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, $$, downloadInTurn, startDownload } from "./dom";
 import { uiText } from "./strings";
-
-/** The time between two downloads that Download all starts, in ms. */
-const DOWNLOAD_GAP_MS = 400;
 
 /** How long the line a screen reader hears after Download all stays, in ms. */
 const LIVE_MS = 4000;
-
-/** Starts one file's download, through a hidden copy of its link. */
-const start = (a: HTMLAnchorElement): void => {
-  const copy = document.createElement("a");
-  copy.href = a.href;
-  copy.download = a.download;
-  copy.hidden = true;
-  document.body.append(copy);
-  copy.click();
-  copy.remove();
-};
-
-/**
- * Starts each file's download in turn.
- *
- * @param links The files' links.
- * @param wait Waits between two downloads (a timer, or a stand-in in tests).
- */
-export const downloadAll = async (
-  links: readonly HTMLAnchorElement[],
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((go) => setTimeout(go, ms)),
-): Promise<void> => {
-  // One after another: the first at once, each later one after the gap.
-  const from = async (i: number): Promise<void> => {
-    const a = links[i];
-    if (!a) return;
-    if (i > 0) await wait(DOWNLOAD_GAP_MS);
-    start(a);
-    await from(i + 1);
-  };
-  await from(0);
-};
 
 /** Ends the last page's listener on the document, so a page brought in doesn't add a second. */
 let outside: AbortController | undefined;
@@ -85,7 +50,10 @@ export const initDownloads = (root: ParentNode = document): void => {
         summary?.focus();
         // Off while the files start: a second press would start each one twice.
         go.disabled = true;
-        void downloadAll(links).finally(() => (go.disabled = false));
+        void downloadInTurn(
+          links.map((a) => () => startDownload(a.href, a.download)),
+          outside?.signal,
+        ).finally(() => (go.disabled = false));
       });
     }
   }

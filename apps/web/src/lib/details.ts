@@ -21,6 +21,7 @@ import { placeHref, placeLabel, placesOf } from "./places";
 import { duration } from "./recipe-units";
 import { photoDetails, workPath, type ItemLink } from "./studio";
 import { tagsOfPhoto, type PhotoTag } from "./tags";
+import { entryPath } from "./entries";
 
 /** One chip in a details view: a plain fact, or a link when it has `href`. */
 export interface DetailChip {
@@ -214,22 +215,31 @@ export const listOf = (text: string | undefined): string[] =>
 export const projectChips = (
   ctx: PageContext,
   w: Project,
-  use: GearUse | undefined = gearUse(`lab/projects/${w.slug}/`),
+  use: GearUse | undefined = gearUse(entryPath.project(w.slug)),
 ): DetailChip[] => {
   return shown([
     { text: String(w.year) },
     ...w.tags.map((tag) => ({ text: cap(tag) })),
-    ...gearChips(ctx, `lab/projects/${w.slug}/`, "hammer", use),
+    ...gearChips(ctx, entryPath.project(w.slug), "hammer", use),
     ...listOf(w.materials).map((m) => ({ text: m })),
     { text: w.badge ?? t("lab.finished") },
   ]);
 };
 
-/** What an album's Share menu copies: its address and a credit line. */
-export const albumShare = (s: Work): ShareTarget => {
-  const page = absolute(workPath(s));
-  return { page, credit: pageCredit(s.title, page), label: s.title };
-};
+/**
+ * What a page's Share menu copies: its address and a credit line.
+ *
+ * @param title The page's title.
+ * @param page Its whole address.
+ */
+export const pageShare = (title: string, page: string): ShareTarget => ({
+  page,
+  credit: pageCredit(title, page),
+  label: title,
+});
+
+/** What an album's Share menu copies. */
+export const albumShare = (s: Work): ShareTarget => pageShare(s.title, absolute(workPath(s)));
 
 /**
  * What a photo's or film's Share menu copies: its page, an iframe of its embed page and its credit

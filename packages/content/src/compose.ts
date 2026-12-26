@@ -19,7 +19,17 @@
 
 import { allLevels } from "@markurtz/media-contract/tags";
 import { firstDay, lastDay } from "./dates.ts";
-import type { At, Block, ItemRef, MediaKind, PageLayout, Rule, Section, Width } from "./schema.ts";
+import type {
+  At,
+  Block,
+  ItemRef,
+  Look,
+  MediaKind,
+  PageLayout,
+  Rule,
+  Section,
+  Width,
+} from "./schema.ts";
 
 /** One picture or film as compose() needs it. */
 export interface ComposeItem {
@@ -209,6 +219,42 @@ export const sectionOf = (
   }
   return out;
 };
+
+/** An item's time by the clock where it was taken; one with none sorts last. */
+const clockOf = (i: ComposeItem): string => (i.taken ? wallTime(i.taken) : "\uffff");
+
+/**
+ * The pictures and films a place block reads its places from, in the order they were taken, so
+ * two or more places read as a route. None for a block that names its own places.
+ *
+ * @param block The block.
+ * @param sections Its page's sections, for one section's places.
+ * @param items Every picture and film of the page.
+ * @param near Those in the block's row, for `nearby`.
+ */
+export const placeItems = <I extends ComposeItem>(
+  block: Extract<Block, { type: "place" }>,
+  sections: readonly Section[],
+  items: readonly I[],
+  near: readonly I[] = items,
+): I[] => {
+  const { places } = block;
+  if (Array.isArray(places)) return [];
+  const owner = typeof places === "object" ? sectionOf(sections, items) : undefined;
+  const from =
+    places === "page"
+      ? items
+      : places === "nearby"
+        ? near
+        : items.filter((i) => owner?.get(i.id) === (places as { section: string }).section);
+  return from.toSorted((a, b) => (clockOf(a) < clockOf(b) ? -1 : clockOf(a) > clockOf(b) ? 1 : 0));
+};
+
+/** What a place block's look shows: its places as a route, and a small map of them. */
+export const placeLook = (look: Look): { readonly route: boolean; readonly map: boolean } => ({
+  route: look === "route-line" || look === "route-map",
+  map: look === "map-card" || look === "route-map",
+});
 
 /**
  * The sections whose rules take no item at all, which the Site manager flags. Only a page laid out
