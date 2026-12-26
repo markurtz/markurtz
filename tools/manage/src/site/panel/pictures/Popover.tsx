@@ -131,8 +131,10 @@ export const Popover = ({
       at?.closest<HTMLElement>("[data-row]");
     onClose(true);
     at?.focus({ preventScroll: true });
+    // Looked at once the change is drawn. The form itself is gone by then (closing it is what
+    // `done` does), so the look can't be tied to its life: it reads only what is still drawn.
     setTimeout(() => {
-      if (at && !at.isConnected) near?.focus({ preventScroll: true });
+      if (at && !at.isConnected && near?.isConnected) near.focus({ preventScroll: true });
     });
   };
   return (

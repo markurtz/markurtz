@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { changeLocal, media } from "../pictures/model.ts";
 import { HISTORY_WORDS as W } from "../words.ts";
 
@@ -39,21 +39,42 @@ export const LocationHistory = () => {
   const [error, setError] = useState<string>();
   const [typed, setTyped] = useState("");
   const id = useId();
-  const again = useCallback(() => {
-    media<{ files: TimelineFile[]; picker: boolean }>("/timeline", undefined)
-      .then(setRead)
-      .catch((e: unknown) => setError((e as Error).message));
+  // Whether the screen is still shown: an answer that comes after it closes is let go.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
   }, []);
-  useEffect(again, [again]);
+  const again = useCallback(
+    (): Promise<void> =>
+      media<{ files: TimelineFile[]; picker: boolean }>("/timeline", undefined)
+        .then((got) => {
+          if (live.current) setRead(got);
+          return undefined;
+        })
+        .catch((e: unknown) => {
+          if (live.current) setError((e as Error).message);
+        }),
+    [],
+  );
+  useEffect(() => {
+    void again();
+  }, [again]);
 
-  /** Runs a change, then reads the files again. */
+  /** Runs a change, then reads the files again: busy until the list is the new one. */
   const doing = (what: () => Promise<void>): void => {
     setBusy(true);
     setError(undefined);
     what()
       .then(again)
-      .catch((e: unknown) => setError((e as Error).message))
-      .finally(() => setBusy(false));
+      .catch((e: unknown) => {
+        if (live.current) setError((e as Error).message);
+      })
+      .finally(() => {
+        if (live.current) setBusy(false);
+      });
   };
   /** Opens the picker: the file chosen takes the place of `replacing`, or joins the list. */
   const choose = (replacing?: string): void =>
@@ -75,7 +96,7 @@ export const LocationHistory = () => {
     if (!path) return;
     doing(async () => {
       await writeFiles((files) => [...files.filter((f) => f !== path), path]);
-      setTyped("");
+      if (live.current) setTyped("");
     });
   };
 
@@ -83,7 +104,8 @@ export const LocationHistory = () => {
   /** A file's name, with its folder's when another file has the same name. */
   const shown = (f: TimelineFile): string => {
     if (files.filter((o) => o.name === f.name).length < 2) return f.name;
-    const folder = f.path.slice(0, f.path.lastIndexOf("/"));
+    // A path with no folder (a bare file name) has none to say.
+    const folder = f.path.slice(0, Math.max(f.path.lastIndexOf("/"), 0));
     return `${f.name} (${folder.slice(folder.lastIndexOf("/") + 1) || "/"})`;
   };
   return (

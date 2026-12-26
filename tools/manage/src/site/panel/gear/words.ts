@@ -26,6 +26,7 @@ export const GEAR_WORDS = {
   needed: "Needs words.",
   groupEmpty: "A group needs at least one thing, unless the row is hidden.",
   groupTwice: "Two groups have this name.",
+  groupNumber: "A group's name can't be a number alone: add a word.",
   refused: "Not saved:",
   fromPictures: "A camera or lens a picture names joins here from its file; the why is yours.",
   more: (name: string): string => `${name}: more`,

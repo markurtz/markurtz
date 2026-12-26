@@ -127,23 +127,18 @@ describe("a gear row", { tags: ["smoke"] }, () => {
       { path: ["body", 1, "summary"], value: "All Canon." },
     ]);
     type(screen.getByLabelText("Why, if worth saying, Canon bodies, line 1"), "My main body.");
-    expect(p.save.mock.lastCall?.[0]).toContainEqual({
-      path: ["body", 1, "groups"],
-      value: {
-        "Canon bodies": [{ "EOS R5": "My main body." }, { "EOS R8": "Light." }],
-        Editing: [{ Lightroom: { why: "Every photo.", exif: ["Lightroom Classic"] } }, "Odd"],
+    // Only the group that changed is written: the others stay as the file has them.
+    expect(p.save.mock.lastCall?.[0]).toEqual([
+      {
+        path: ["body", 1, "groups", "Canon bodies"],
+        value: [{ "EOS R5": "My main body." }, { "EOS R8": "Light." }],
       },
-    });
+    ]);
     type(screen.getByLabelText("Why, if worth saying, Editing, line 1"), "");
-    expect(p.save.mock.lastCall?.[0]).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          value: expect.objectContaining({
-            Editing: [{ Lightroom: { exif: ["Lightroom Classic"] } }, "Odd"],
-          }),
-        }),
-      ]),
-    );
+    expect(p.save.mock.lastCall?.[0]).toContainEqual({
+      path: ["body", 1, "groups", "Editing"],
+      value: [{ Lightroom: { exif: ["Lightroom Classic"] } }, "Odd"],
+    });
   });
 
   test("is hidden and shown by its switch", () => {
@@ -165,10 +160,7 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     const p = live();
     pick("EOS R5", "Move down");
     expect(p.save).toHaveBeenLastCalledWith([
-      {
-        path: ["body", 1, "groups"],
-        value: expect.objectContaining({ "Canon bodies": [{ "EOS R8": "Light." }, "EOS R5"] }),
-      },
+      { path: ["body", 1, "groups", "Canon bodies"], value: [{ "EOS R8": "Light." }, "EOS R5"] },
     ]);
     pick("EOS 5D", "Remove");
     expect(p.save.mock.lastCall?.[0]).toContainEqual({
@@ -183,10 +175,8 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     type(screen.getByLabelText("Name, Canon bodies, line 3"), "EOS R50");
     expect(p.save).toHaveBeenLastCalledWith([
       {
-        path: ["body", 1, "groups"],
-        value: expect.objectContaining({
-          "Canon bodies": [{ "EOS R8": "Light." }, "EOS R5", "EOS R50"],
-        }),
+        path: ["body", 1, "groups", "Canon bodies"],
+        value: [{ "EOS R8": "Light." }, "EOS R5", "EOS R50"],
       },
     ]);
   });
@@ -245,6 +235,14 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     type(screen.getByLabelText("Summary"), "Canon bodies.");
     type(screen.getAllByLabelText("Group name")[1] as HTMLElement, "Canon bodies");
     expect(screen.getByRole("alert").textContent).toBe("Not saved: Two groups have this name.");
+    // A name that is a whole number would be written ahead of the rest, wherever it was put.
+    p.save.mockClear();
+    type(screen.getAllByLabelText("Group name")[1] as HTMLElement, "2024");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Not saved: A group's name can't be a number alone: add a word.",
+    );
+    expect(p.save).not.toHaveBeenCalled();
+    type(screen.getAllByLabelText("Group name")[1] as HTMLElement, "Canon bodies");
     type(screen.getAllByLabelText("Group name")[0] as HTMLElement, "");
     type(screen.getByLabelText("Name, No longer used, line 1"), "");
     type(screen.getByLabelText("Why, if worth saying, No longer used, line 1"), "Sold.");
