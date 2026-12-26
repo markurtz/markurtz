@@ -123,7 +123,8 @@ const unwrap = (
       core = d.innerType as z.ZodType;
     } else if (d.type === "pipe" && d.out) core = d.out;
     else break;
-    meta = Object.assign(metaOf(core), meta);
+    // A new record each time: the one the schema's registry hands back is the live one.
+    meta = Object.assign({}, metaOf(core), meta);
   }
   return { core, optional, meta };
 };
@@ -172,6 +173,8 @@ const fieldOf = (
   if (hint?.hidden) return undefined;
   const { core, optional, meta } = unwrap(schema);
   const d = defOf(core);
+  // A key the kind's rule forbids (a post's until) has no field: nothing written there would pass.
+  if (d.type === "undefined") return undefined;
   const takes = meta["x-takes"];
   const help =
     hint?.help ??
@@ -344,12 +347,15 @@ export const checkFacts = (kind: Kind, site: Site, short: Short): Map<string, st
   const read = readPage(short, kind.shape);
   const found = new Map<string, string>();
   const put = (path: readonly PropertyKey[], message: string): void => {
-    const at = path
-      .filter((p): p is string | number => typeof p !== "symbol")
-      .map(String)
-      .slice(0, 2);
-    const id = at[0] === "facts" ? at.slice(0, 2).join(".") : (at[0] ?? "");
+    const at = path.filter((p): p is string | number => typeof p !== "symbol");
+    const id = at[0] === "facts" ? at.slice(0, 2).join(".") : String(at[0] ?? "");
     if (!found.has(id)) found.set(id, message);
+    if (at[0] !== "facts") return;
+    // Under a group's own field too (`facts.build.link`), so the field that broke the rule says so.
+    for (let deep = 3; deep <= at.length && typeof at[deep - 1] === "string"; deep += 1) {
+      const own = at.slice(0, deep).join(".");
+      if (!found.has(own)) found.set(own, message);
+    }
   };
   for (const i of read.issues) put(i.path, i.message);
   const checked = kindSchema(kind, labelsFrom(site)).safeParse(read.page);

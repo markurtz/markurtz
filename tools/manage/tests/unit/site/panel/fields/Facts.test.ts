@@ -463,6 +463,39 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "setup"], value: "Tried *it*.  " }]);
   });
 
+  test("a link to a file the page's own files don't show says so, and is held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      files: [1, 3],
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: 2, Slides: 3 } },
+      },
+    });
+    render(createElement(Facts, p));
+    await screen.findByLabelText("Web address or file number, Links, line 1");
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
+      "This page has no file 2 the site shows: add it under Pictures, or give a web address.",
+    );
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "4" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "1" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "links"], value: { Paper: 1, Slides: 3 } },
+    ]);
+  });
+
   test("a link added stays unwritten until it has an address, and words are trimmed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props({

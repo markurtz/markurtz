@@ -112,6 +112,31 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("has no Until on a post, whose rule takes one day only", () => {
+    expect(shape("talk")).toContain("until:date");
+    for (const kind of ["post", "external"]) {
+      const ids = specsOf(kindNamed(kind), SITE).map((f) => f.id);
+      expect(ids).toContain("date");
+      expect(ids).not.toContain("until");
+    }
+  });
+
+  test("reads a rule's notes without writing on the rule", () => {
+    const inner = z.string().meta({ "x-takes": "a word" });
+    const noted = inner.optional().meta({ "x-labels": "albums.tag" });
+    const odd = {
+      ...kindNamed("talk"),
+      name: "odd",
+      facts: () => ({ word: noted }),
+    } satisfies Kind;
+    expect(specsOf(odd, SITE).find((f) => f.id === "facts.word")).toMatchObject({
+      type: "label",
+      help: "A word",
+    });
+    // The inner rule's own notes are as they were: the outer one's weren't copied onto them.
+    expect(inner.meta()).toEqual({ "x-takes": "a word" });
+  });
+
   test("leaves out the keys other screens hold, and can hold only some keys", () => {
     for (const kind of KINDS)
       for (const f of specsOf(kind, SITE))
@@ -215,6 +240,20 @@ describe("facts checked as the site checks them", { tags: ["smoke"] }, () => {
     expect(found.get("date")).toBe(
       "a day, such as 2024-06-12, or a month or a year until the day is known",
     );
+  });
+
+  test("give a group's problem under the group and under its own field that broke the rule", () => {
+    const project = {
+      title: "P",
+      summary: "A bench.",
+      date: 2020,
+      facts: { type: "wood", build: { link: { text: "Plans", url: "nope" } } },
+    };
+    const found = checkFacts(kindNamed("project"), SITE, project);
+    // The group says its first problem; the field that holds another says its own.
+    expect(found.get("facts.build")).toBeTruthy();
+    expect(found.get("facts.build.link")).toBeTruthy();
+    expect(found.get("facts.build.link.url")).toBe("Invalid URL");
   });
 
   test("put a problem across the kind's keys under no field", () => {

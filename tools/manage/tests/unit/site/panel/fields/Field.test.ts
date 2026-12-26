@@ -51,6 +51,10 @@ const Held = ({ spec, start }: { readonly spec: FieldSpec; readonly start: unkno
   return createElement(Field, { spec, value, onChange: setValue });
 };
 
+/** What each text box on the screen holds, in order. */
+const lines = (): string[] =>
+  screen.getAllByRole<HTMLInputElement>("textbox").map((box) => box.value);
+
 /** Types into a box and waits out the pause. */
 const type = (box: HTMLElement, words: string): void => {
   fireEvent.change(box, { target: { value: words } });
@@ -355,6 +359,23 @@ describe("a list of lines", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(["2"]);
     fireEvent.click(screen.getByRole("button", { name: "Add a line" }));
     expect(onChange).toHaveBeenLastCalledWith(["one", "2", ""]);
+  });
+
+  test("words typed and not yet handed on go with their line as another is moved or taken off", () => {
+    const spec = { id: "did", path: ["did"], label: "Did", required: false, type: "list" } as const;
+    render(createElement(Held, { spec, start: ["a", "b", "c"] }));
+    // Typed in the last line, and the first taken off before the pause is over.
+    fireEvent.change(screen.getByLabelText("Did, line 3"), { target: { value: "see" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Did, line 1" }));
+    expect(lines()).toEqual(["b", "see"]);
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(lines()).toEqual(["b", "see"]);
+    // Typed again, and moved up before the pause: the words move with their line.
+    fireEvent.change(screen.getByLabelText("Did, line 2"), { target: { value: "sea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Did, line 2" }));
+    expect(lines()).toEqual(["sea", "b"]);
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(lines()).toEqual(["sea", "b"]);
   });
 
   test("holds no lines when the value isn't a list", () => {
@@ -728,6 +749,25 @@ describe("a group", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith({ gear: ["saw"] });
     fireEvent.click(screen.getByRole("button", { name: "Remove build" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+    // The group's problem that one of its own fields says already is said once, at that field.
+    cleanup();
+    render(
+      createElement(Field, {
+        spec: {
+          id: "facts.x",
+          path: ["facts", "x"],
+          label: "Build",
+          required: false,
+          ...GROUP,
+        } as FieldSpec,
+        value: { time: "A week" },
+        onChange,
+        error: "Too long.",
+        errors: new Map([["facts.x.time", "Too long."]]),
+      }),
+    );
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["Too long."]);
+    expect(screen.getByLabelText(/Time/).getAttribute("aria-invalid")).toBe("true");
   });
 
   test("with no fields of its own draws only its controls", () => {

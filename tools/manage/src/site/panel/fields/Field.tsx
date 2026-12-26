@@ -143,6 +143,40 @@ const moved = <T,>(list: readonly T[], from: number, by: -1 | 1): T[] => {
   return next;
 };
 
+/**
+ * A key for each row of a list that has none of its own, which goes with the row as it moves and
+ * goes away with the row taken off. Keyed by its place instead, a box with words typed and not yet
+ * handed on would stay put and hand them on as the row that took its place.
+ *
+ * @param count How many rows the list holds now.
+ */
+const useRowKeys = (count: number) => {
+  const [held, setHeld] = useState<{ readonly keys: readonly number[]; readonly next: number }>({
+    keys: [],
+    next: 0,
+  });
+  let now = held;
+  // Rows added, or changed in the file: the list keeps its first keys and grows or shrinks at its end.
+  if (held.keys.length !== count) {
+    const more = Math.max(0, count - held.keys.length);
+    now = {
+      keys: [
+        ...held.keys.slice(0, count),
+        ...Array.from({ length: more }, (_, i) => held.next + i),
+      ],
+      next: held.next + more,
+    };
+    setHeld(now);
+  }
+  return {
+    keys: now.keys,
+    move: (from: number, by: -1 | 1): void =>
+      setHeld({ keys: moved(now.keys, from, by), next: now.next }),
+    remove: (n: number): void =>
+      setHeld({ keys: now.keys.filter((_, i) => i !== n), next: now.next }),
+  };
+};
+
 /** Move up, Move down and Remove for one item of a list. */
 const ItemTools = ({
   name,
@@ -430,13 +464,12 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
 /** A growing list of lines. */
 const Lines = ({ spec, value, onChange }: FieldProps) => {
   const items = asList(value).map(asText);
+  const rows = useRowKeys(items.length);
   return (
     <>
       <ol className="items">
         {items.map((item, n) => (
-          // Lines have no key of their own; their place in the list is what the file holds.
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item">
+          <li key={rows.keys[n]} className="item">
             <Typed
               field={`${spec.id}.${n}`}
               aria-label={itemName(spec.label, n)}
@@ -447,8 +480,14 @@ const Lines = ({ spec, value, onChange }: FieldProps) => {
               name={itemName(spec.label, n)}
               n={n}
               count={items.length}
-              onMove={(by) => onChange(moved(items, n, by))}
-              onRemove={() => onChange(items.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                onChange(moved(items, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                onChange(items.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -706,6 +745,7 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
   const [typed, setTyped] = useState<readonly (readonly [string, string])[]>();
   const pairs = typed ?? written;
   const shared = sharedLabel(pairs);
+  const rows = useRowKeys(pairs.length);
   useUnsaved(shared === undefined ? 0 : 1);
   const note = useId();
   const write = (next: readonly (readonly [string, string])[]): void => {
@@ -720,8 +760,7 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
     <>
       <ol className="items">
         {pairs.map(([label, to], n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item pair">
+          <li key={rows.keys[n]} className="item pair">
             <Typed
               field={`${spec.id}.${n}.label`}
               aria-label={`${FIELD_WORDS.linkLabel}, ${itemName(spec.label, n)}`}
@@ -743,8 +782,14 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
               name={label || itemName(spec.label, n)}
               n={n}
               count={pairs.length}
-              onMove={(by) => write(moved(pairs, n, by))}
-              onRemove={() => write(pairs.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                write(moved(pairs, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                write(pairs.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -770,12 +815,12 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
   );
   const write = (next: { title: string; when: string }[]): void =>
     onChange(next.map((t) => (t.when.trim() ? { title: t.title, when: t.when } : t.title)));
+  const rows = useRowKeys(items.length);
   return (
     <>
       <ol className="items">
         {items.map((t, n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item pair">
+          <li key={rows.keys[n]} className="item pair">
             <Typed
               field={`${spec.id}.${n}.title`}
               aria-label={`${FIELD_WORDS.titleWords}, ${itemName(spec.label, n)}`}
@@ -794,8 +839,14 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
               name={t.title || itemName(spec.label, n)}
               n={n}
               count={items.length}
-              onMove={(by) => write(moved(items, n, by))}
-              onRemove={() => write(items.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                write(moved(items, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                write(items.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -811,12 +862,16 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
 const Rows = ({ spec, value, onChange }: FieldProps) => {
   const rows = asList(value).map((r) => asList(r).map(asText));
   const width = Math.max(1, rows[0]?.length ?? 1);
+  const held = useRowKeys(rows.length);
   return (
     <>
       <ol className="items">
         {rows.map((row, n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item cells" style={{ "--cells": width } as React.CSSProperties}>
+          <li
+            key={held.keys[n]}
+            className="item cells"
+            style={{ "--cells": width } as React.CSSProperties}
+          >
             {Array.from({ length: width }, (_, c) => (
               <Typed
                 // oxlint-disable-next-line react/no-array-index-key
@@ -841,8 +896,14 @@ const Rows = ({ spec, value, onChange }: FieldProps) => {
               name={row[0] || itemName(spec.label, n)}
               n={n}
               count={rows.length}
-              onMove={(by) => onChange(moved(rows, n, by))}
-              onRemove={() => onChange(rows.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                held.move(n, by);
+                onChange(moved(rows, n, by));
+              }}
+              onRemove={() => {
+                held.remove(n);
+                onChange(rows.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -859,6 +920,8 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
   const { spec, value, onChange, errors } = props;
   const own = isRecord(value) ? value : undefined;
   const id = useId();
+  // A problem one of its own fields says is said there, once.
+  const saidInside = (spec.fields ?? []).some((f) => errors?.get(f.id) === props.error);
   // Remove takes its own button away: the focus goes on to Add, which takes its place.
   const add = useRef<HTMLButtonElement>(null);
   const removed = useRef(false);
@@ -906,7 +969,7 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
           />
         );
       })}
-      {props.error ? (
+      {props.error && !saidInside ? (
         <p className="field-error" role="alert">
           {props.error}
         </p>

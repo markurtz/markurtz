@@ -28,6 +28,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- words typed in a list's row (lines, links, titles, table rows) and not yet saved stay with that row when another row is moved or removed, where they were written into the row that took its place or brought the removed row back
+- a post has no Until field, which its rule forbids; a problem inside a group of facts is said at the field that holds it, once; a link that names a file number the page doesn't show says so and isn't saved
 - a picture field stops saying what a staged picture lacked once that picture is taken off, takes the same file again after a failed drop, and ignores a drop that lands after a newer one; a note in the browser's storage that can't be read or kept no longer stops a field from drawing or the Site manager from starting
 - a number box takes only a plainly written number: `0x10` and `1e3` are refused by the fact's rule where they saved 16 and 1000, and New sends an empty number box as nothing where it sent 0
 - with the Site manager stopped, New, Duplicate, Rename, Delete and Copy row say why and can be tried again, where they stayed busy; a rename or delete that never ran no longer sends the next page load to the new address
