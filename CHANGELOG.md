@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- Site manager: the words of the panel's shared parts sit in one words file, like every screen's.
 - the panel drops a picture state the tool never sends (a file that can't be read), with its mark and words
 - the page's title and summary are typed through the same field as every other typed fact, where they had a copy of it
 - the client gallery screens, Storage and Location history run their steps through one helper: busy while a step runs, a second press let go, a failure said, and nothing set once the screen has gone

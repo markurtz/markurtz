@@ -19,6 +19,7 @@
 
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons.tsx";
+import { KIT_WORDS } from "./words.ts";
 
 /** A small label over a run of rows or cards, with an action on its right. */
 export const Group = ({
@@ -491,7 +492,7 @@ const CardOpen = ({
 };
 
 /** The word a best guess shows beside its value, so it reads at a glance. */
-export const GUESS_WORD = "Guess";
+export const GUESS_WORD = KIT_WORDS.guess;
 
 /** How a value was filled. */
 export type How = "file" | "typed" | "auto" | "guess" | "need";
@@ -529,12 +530,12 @@ export const Fill = ({
       {...((how === "file" || how === "typed") && why ? { title: why } : {})}
     >
       {how === "auto" ? (
-        <Hint text={why ?? "Filled for you"}>
+        <Hint text={why ?? KIT_WORDS.filled}>
           <Icon name="spark" />
         </Hint>
       ) : null}
       {how === "guess" ? (
-        <Hint text={why ? `Best guess: ${why}` : "Best guess"}>
+        <Hint text={KIT_WORDS.bestGuess(why)}>
           <b className="k-guess">{GUESS_WORD}</b>
         </Hint>
       ) : null}
@@ -543,8 +544,8 @@ export const Fill = ({
         <button
           type="button"
           className="k-accept"
-          aria-label={`Accept ${label ?? "the guess"}`}
-          title="Accept"
+          aria-label={KIT_WORDS.acceptOf(label)}
+          title={KIT_WORDS.accept}
           onClick={onAccept}
         >
           <Icon name="check" />
@@ -585,9 +586,9 @@ export const Tick = ({
 export type Lives = "both" | "mac" | "site";
 
 const LIVES: Readonly<Record<Lives, readonly [IconName, string]>> = {
-  both: ["both", "On this Mac and the site"],
-  mac: ["laptop", "On this Mac only"],
-  site: ["cloud", "On the site only"],
+  both: ["both", KIT_WORDS.onBoth],
+  mac: ["laptop", KIT_WORDS.onMac],
+  site: ["cloud", KIT_WORDS.onSite],
 };
 
 /** Where a picture lives, as one icon: words on hover. */
@@ -604,9 +605,9 @@ export const Where = ({ at }: { readonly at: Lives }) => {
 export type Syncing = "new" | "changed" | "blocked";
 
 const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
-  new: ["plus", "New: goes up at Publish"],
-  changed: ["edit", "Changed: updates at Publish"],
-  blocked: ["alert", "Blocked"],
+  new: ["plus", KIT_WORDS.isNew],
+  changed: ["edit", KIT_WORDS.isChanged],
+  blocked: ["alert", KIT_WORDS.isBlocked],
 };
 
 /**
@@ -709,11 +710,9 @@ export const Chip = ({
       <button
         type="button"
         // Its words name what goes; a chip drawn with more than words is named by the button alone.
-        aria-label={
-          typeof children === "string" || typeof children === "number"
-            ? `Take off ${children}`
-            : "Take off"
-        }
+        aria-label={KIT_WORDS.takeOff(
+          typeof children === "string" || typeof children === "number" ? children : undefined,
+        )}
         onClick={onRemove}
       >
         <Icon name="close" />
@@ -763,8 +762,8 @@ export const BackTo = ({ to, onBack }: { readonly to: string; readonly onBack: (
     type="button"
     className="k-back"
     onClick={onBack}
-    aria-label={`Back to ${to}`}
-    title="Back (Esc)"
+    aria-label={KIT_WORDS.backTo(to)}
+    title={KIT_WORDS.backKey}
   >
     <Icon name="left" />
     <span>{to}</span>
