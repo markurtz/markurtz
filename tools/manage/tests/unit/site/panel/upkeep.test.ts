@@ -139,6 +139,8 @@ describe("Storage", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(found.textContent).toContain(
       "Checked 2 items on local (/m): 1 file missing, 1 leftover file.",
     );
@@ -156,9 +158,13 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect(tool.ran).toEqual([]);
     fireEvent.click(look);
     const del = await within(verify).findByRole("button", { name: "Delete 1 leftover file" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(del.getAttribute("data-danger")).toBe("true");
     fireEvent.click(del);
     expect(await within(verify).findByText("Leftover files deleted.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(tool.ran).toEqual(["k1"]);
     expect(within(verify).queryByRole("group")).toBeNull();
   });
@@ -177,6 +183,8 @@ describe("Storage", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(found.textContent).toContain("Checked 1 item on r2 (media): 0 files missing");
     expect(found.textContent).toContain("this clone has no origin/main");
     expect(within(found).queryByRole("list", { name: "Missing" })).toBeNull();
@@ -194,17 +202,25 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect(
       await within(clean).findByText("2 old copies unused for 30 days. Deleting can't be undone."),
     ).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(within(clean).getByRole("button", { name: "Delete 2 copies" }));
     expect(await within(clean).findByText("Old copies deleted.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(tool.ran).toEqual(["k2"]);
     tool.cleaned = { old: [], unknown: "git lists no release tags here" };
     fireEvent.click(look);
     expect(await within(clean).findByText("No old copies to delete.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(within(clean).getByText("git lists no release tags here")).toBeTruthy();
     expect(within(clean).queryByRole("button", { name: /^Delete/ })).toBeNull();
     tool.cleaned = { old: ["a/1.webp"] };
     fireEvent.click(look);
     expect(await within(clean).findByRole("button", { name: "Delete 1 copy" })).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
   });
 
   test("Repair site data lists what it adds, or that nothing needs it", async () => {
@@ -240,9 +256,13 @@ describe("Storage", { tags: ["smoke"] }, () => {
     const clean = part("Delete old copies");
     fireEvent.click(within(clean).getByRole("button", { name: "Look" }));
     fireEvent.click(await within(clean).findByRole("button", { name: "Delete 2 copies" }));
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect((await within(clean).findByRole("alert")).textContent).toContain(
       "POST /cloud/k2/run refused",
     );
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     // What it found stays, to try again.
     expect(
       (within(clean).getByRole("button", { name: "Delete 2 copies" }) as HTMLButtonElement)
@@ -264,6 +284,8 @@ describe("Storage", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const run = await within(clean).findByRole("button", { name: "Delete 2 copies" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     const held = Promise.withResolvers<void>();
     tool.hold = held.promise;
     fireEvent.click(run);
