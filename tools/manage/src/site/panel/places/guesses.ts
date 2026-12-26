@@ -17,15 +17,8 @@ import type { Picture } from "../../../app/albums/types.ts";
 import { type Held, media } from "../pictures/model.ts";
 import { shortTime } from "./time-text.ts";
 import { SOURCE_WORDS } from "./words.ts";
-import {
-  fillEdits,
-  PLACE_FACTS,
-  placeText,
-  type Spot,
-  spotOf,
-  type Suggestion,
-  timeText,
-} from "./model.ts";
+import { fillEdits, placeText, type Spot, spotOf, type Suggestion, timeText } from "./model.ts";
+import { PLACE_FACTS, TIME_FACTS } from "../../../meta/fields.ts";
 
 /** How a value was filled for you: surely (a spark), or as a best guess (a "?"). */
 export type GuessHow = "auto" | "guess";
@@ -57,7 +50,6 @@ export interface Guesses {
 }
 
 /** The time facts a fill sets. */
-const TIME_FACTS = ["taken", "zone"] as const;
 
 /** The facts a note is about that make it a time's, not a place's. */
 const TIME_NOTE_FACTS: ReadonlySet<string> = new Set(["taken", "zone"]);

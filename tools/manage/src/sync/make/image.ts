@@ -30,6 +30,7 @@ import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { siteColor, type Space } from "./color.ts";
 import { run } from "../../shared/program.ts";
+import { COPIED_ROWS } from "../../meta/fields.ts";
 
 // sharp 0.35 has gain-map JPEG output, still marked experimental, but its types don't name it
 // yet: these are the two methods as its docs give them.
@@ -257,19 +258,8 @@ export const tagArgs = (tags: Tags | undefined): string[] => {
  * Every tag {@link sharedArgs} may write. The one list: a restamp clears each before writing the
  * facts again, and a client's file may keep each, so a fact taken away leaves every copy.
  */
-export const SHARED_TAGS = [
-  "XMP-iptcCore:Location",
-  "XMP-photoshop:City",
-  "XMP-photoshop:State",
-  "XMP-photoshop:Country",
-  "XMP-iptcCore:CountryCode",
-  "XMP-dc:Title",
-  "XMP-photoshop:Headline",
-  "XMP-dc:Description",
-  "XMP-iptcCore:AltTextAccessibility",
-  "XMP-dc:Creator",
-  "XMP-photoshop:Credit",
-  "XMP-dc:Rights",
+export const SHARED_TAGS: readonly string[] = [
+  ...COPIED_ROWS.map((field) => field.xmp),
   "XMP-xmpRights:WebStatement",
   "XMP-xmpRights:UsageTerms",
   "XMP-xmpRights:Marked",
@@ -277,7 +267,7 @@ export const SHARED_TAGS = [
   "XMP-lr:HierarchicalSubject",
   "XMP-dc:Subject",
   "XMP-iptcExt:PersonInImage",
-] as const;
+];
 
 /**
  * The exiftool arguments, in XMP, that a picture's and a film's copies share: the place, the
@@ -288,18 +278,7 @@ export const sharedArgs = (facts: Facts, more: Published = {}): string[] => {
   const put = (tag: string, value: string | undefined): void => {
     if (value !== undefined) args.push(`-${tag}=${value}`);
   };
-  put("XMP-iptcCore:Location", facts.location);
-  put("XMP-photoshop:City", facts.town);
-  put("XMP-photoshop:State", facts.state);
-  put("XMP-photoshop:Country", facts.country);
-  put("XMP-iptcCore:CountryCode", facts.countryCode);
-  put("XMP-dc:Title", facts.title);
-  put("XMP-photoshop:Headline", facts.headline);
-  put("XMP-dc:Description", facts.caption);
-  put("XMP-iptcCore:AltTextAccessibility", facts.alt);
-  put("XMP-dc:Creator", facts.creator);
-  put("XMP-photoshop:Credit", facts.credit);
-  put("XMP-dc:Rights", facts.copyright);
+  for (const { xmp, fact } of COPIED_ROWS) put(xmp, facts[fact]);
   put("XMP-xmpRights:WebStatement", more.license);
   put("XMP-xmpRights:UsageTerms", more.usage);
   if (more.usage !== undefined) put("XMP-xmpRights:Marked", "True");

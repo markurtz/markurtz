@@ -24,17 +24,7 @@ import type { CloudRef, FileEdit, Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 import { degrees } from "./names.ts";
 import { TIME_FIELD_WORDS } from "./words.ts";
-
-/** The facts a place is, as one. */
-export const PLACE_FACTS = [
-  "lat",
-  "lon",
-  "location",
-  "town",
-  "state",
-  "country",
-  "countryCode",
-] as const;
+import { PLACE_FACTS, PLACE_NAMES } from "../../../meta/fields.ts";
 
 /** A place as the picker sets it: a named place or a town, a region, and its point. */
 export interface Town {
@@ -187,7 +177,7 @@ export const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
   s.files.length ? { files: s.files } : { files: [], cloud: s.cloud ? [s.cloud] : [] };
 
 /** The facts of a place the site keeps without the file: all but the exact point. */
-const SITE_PLACE = new Set(["location", "town", "state", "country", "countryCode"]);
+const SITE_PLACE: ReadonlySet<string> = new Set(PLACE_NAMES);
 
 /**
  * The edits that put some pictures at a place: one for them all. A picture with its own GPS point

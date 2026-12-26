@@ -269,7 +269,6 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
 };
 
 /** The facts a picture's time is. */
-export const TIME_FACTS = ["taken", "zone"] as const;
 
 /**
  * The facts each need is the lack of. A place has none: it is never a need (a picture goes up

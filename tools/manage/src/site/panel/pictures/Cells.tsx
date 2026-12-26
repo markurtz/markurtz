@@ -19,8 +19,7 @@ import { shortTime } from "../places/time-text.ts";
 import { type FileEdit, nameOf as nameOfPicture } from "./model.ts";
 import { Popover } from "./Popover.tsx";
 import { placeLine } from "../places/line.ts";
-import { PLACE_FACTS } from "../places/model.ts";
-import { gearOf, type Guess, keywordsOf, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
+import { gearOf, type Guess, keywordsOf, setByYou, tagsOf, timeOf } from "./shape.ts";
 import {
   ALL_GROUPS,
   KeywordChip,
@@ -32,6 +31,7 @@ import {
   usePop,
 } from "./Tags.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
+import { PLACE_FACTS, TIME_FACTS } from "../../../meta/fields.ts";
 
 /** An edit of a picture's files, kept for Publish, with its words for History. */
 export type OnEdit = (title: string, edit: Omit<FileEdit, "files">) => void;

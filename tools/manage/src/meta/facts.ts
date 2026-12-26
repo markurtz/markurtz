@@ -18,6 +18,7 @@ import {
 import { basename } from "node:path";
 import { kindOf, type Kind } from "./files.ts";
 import { parseStamp, zoneMinutes, wallMs, wallText } from "./times.ts";
+import { FIELD_ROWS, tagsRead } from "./fields.ts";
 
 /** The facts meta fixes and the sheet edits. */
 export interface Facts {
@@ -199,6 +200,8 @@ export type Row = Readonly<Record<string, unknown>>;
 
 /** The tags meta asks for. */
 export const READ_TAGS = [
+  // The facts that are plain words, in every tag each may be kept in.
+  ...FIELD_ROWS.flatMap((field) => tagsRead(field).map((tag) => `-${tag}`)),
   "-File:FileType",
   "-File:FileTypeExtension",
   "-IFD0:Make",
@@ -206,7 +209,6 @@ export const READ_TAGS = [
   "-IFD0:Orientation",
   "-Composite:ImageSize",
   "-Composite:Rotation",
-  "-IFD0:ImageDescription",
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
   "-ExifIFD:OffsetTimeOriginal",
@@ -226,40 +228,14 @@ export const READ_TAGS = [
   "-XMP-exif:GPSLatitude",
   "-XMP-exif:GPSLongitude",
   "-ICC_Profile:ProfileDescription",
-  "-IPTC:Sub-location",
-  "-IPTC:City",
-  "-IPTC:Province-State",
-  "-IPTC:Country-PrimaryLocationName",
-  "-IPTC:Country-PrimaryLocationCode",
-  "-IPTC:ObjectName",
-  "-IPTC:Caption-Abstract",
   "-IPTC:Keywords",
   "-XMP-exif:DateTimeOriginal",
   "-XMP-photoshop:DateCreated",
-  "-XMP-iptcCore:Location",
-  "-XMP-photoshop:City",
-  "-XMP-photoshop:State",
-  "-XMP-photoshop:Country",
-  "-XMP-iptcCore:CountryCode",
-  "-XMP-dc:Title",
-  "-XMP-dc:Description",
   "-XMP-dc:Subject",
-  "-XMP-iptcCore:AltTextAccessibility",
   "-XMP-lr:HierarchicalSubject",
   "-XMP-xmp:Rating",
-  "-XMP-photoshop:Headline",
-  "-IPTC:Headline",
-  "-XMP-dc:Creator",
-  "-IPTC:By-line",
-  "-IFD0:Artist",
-  "-XMP-photoshop:Credit",
-  "-IPTC:Credit",
-  "-XMP-dc:Rights",
-  "-IPTC:CopyrightNotice",
-  "-IFD0:Copyright",
   "-XMP-plus:ModelReleaseStatus",
   "-XMP-xmp:CreatorTool",
-  "-XMP-xmp:Label",
   "-XMP-mwg-rs:RegionInfo",
   "-Keys:CreationDate",
   "-Keys:ContentIdentifier",
@@ -274,10 +250,6 @@ export const READ_TAGS = [
   "-UserData:Make",
   "-UserData:Model",
   "-GoPro:Model",
-  "-ItemList:Title",
-  "-ItemList:Description",
-  "-PDF:Title",
-  "-PDF:Subject",
   "-PDF:Keywords",
   "-PDF:Author",
   // Whether a picture is HDR: an ISO 21496-1 or Adobe gain map (a JPEG's second picture), Apple's
@@ -338,8 +310,8 @@ export const isTagGroup = (fact: string): fact is TagGroup =>
   (TAG_GROUPS as readonly string[]).includes(fact);
 
 /** A tag's group in the keyword tree, matched without case; nothing for a flat keyword. */
-const groupOf = (name: string): TagGroup | undefined =>
-  TAG_GROUPS.find((g) => g === name.toLowerCase());
+export const groupOf = (name: string): TagGroup | undefined =>
+  TAG_GROUPS.find((g) => g === name.trim().toLowerCase());
 
 /** Adds an item to a list unless it has it, ignoring case. */
 const addTo = (items: string[], item: string): void => {
@@ -414,28 +386,10 @@ export const readRow = (row: Row): Read => {
     const got = first(row, tags);
     if (got) set(fact, got[0] as never, got[1]);
   };
-  textFact("location", ["XMP-iptcCore:Location", "IPTC:Sub-location"]);
-  textFact("town", ["XMP-photoshop:City", "IPTC:City"]);
-  textFact("state", ["XMP-photoshop:State", "IPTC:Province-State"]);
-  textFact("country", ["XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"]);
-  textFact("countryCode", ["XMP-iptcCore:CountryCode", "IPTC:Country-PrimaryLocationCode"]);
-  textFact("title", ["XMP-dc:Title", "IPTC:ObjectName", "ItemList:Title", "PDF:Title"]);
-  textFact("caption", [
-    "XMP-dc:Description",
-    "IPTC:Caption-Abstract",
-    "IFD0:ImageDescription",
-    "ItemList:Description",
-    "PDF:Subject",
-  ]);
-  textFact("alt", ["XMP-iptcCore:AltTextAccessibility"]);
-  textFact("headline", ["XMP-photoshop:Headline", "IPTC:Headline"]);
-  textFact("creator", ["XMP-dc:Creator", "IPTC:By-line", "IFD0:Artist"]);
-  textFact("credit", ["XMP-photoshop:Credit", "IPTC:Credit"]);
-  textFact("copyright", ["XMP-dc:Rights", "IPTC:CopyrightNotice", "IFD0:Copyright"]);
+  for (const field of FIELD_ROWS) textFact(field.fact, tagsRead(field));
   const release = first(row, ["XMP-plus:ModelReleaseStatus"]);
   const status = release && releaseOf(release[0]);
   if (release && status) set("release", status, release[1]);
-  textFact("label", ["XMP-xmp:Label"]);
   const rating = num("XMP-xmp:Rating");
   if (rating !== undefined) set("rating", rating, "XMP-xmp:Rating");
 

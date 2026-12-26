@@ -51,14 +51,15 @@ import {
   zoneOf,
 } from "./times.ts";
 import { writesFor } from "./write.ts";
+import { PLACE_FACTS, PLACE_NAMES, TIME_FACTS } from "./fields.ts";
 
 /** What a fill works out: times (and zones), places, or both. */
 export type FixKind = "times" | "places";
 
 /** The facts each kind of fill may change. */
 const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
-  times: ["taken", "zone"],
-  places: ["lat", "lon", "location", "town", "state", "country", "countryCode"],
+  times: TIME_FACTS,
+  places: PLACE_FACTS,
 };
 
 /** How a fill fills gaps. */
@@ -702,9 +703,7 @@ export const planFix = async (
           // and country are filled.
           const named = Boolean(p.facts.town || p.facts.location);
           const missing = (
-            named
-              ? (["state", "country", "countryCode"] as const)
-              : (["location", "town", "state", "country", "countryCode"] as const)
+            named ? (["state", "country", "countryCode"] as const) : PLACE_NAMES
           ).filter((f) => !p.facts[f]);
           if (!missing.length) return;
           // The place service names it once per spot (a town within 25 km, a harbour, a sea);
@@ -769,8 +768,7 @@ export const finish = (planned: Planned[], unsure: string[], scope: ReadonlySet<
             !same(m.facts[f], p.facts[f]),
         ),
       );
-      if (m.info.kind === "pdf")
-        for (const f of FACTS_OF.times.concat(FACTS_OF.places)) changed.delete(f);
+      if (m.info.kind === "pdf") for (const f of [...TIME_FACTS, ...PLACE_FACTS]) changed.delete(f);
       for (const f of changed)
         changes.push({
           file: m.info.file,

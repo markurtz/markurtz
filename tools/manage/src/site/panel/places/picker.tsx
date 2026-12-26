@@ -38,11 +38,11 @@ import {
   type Spot,
   type Town,
   townText,
-  PLACE_FACTS,
 } from "./model.ts";
 import { PlaceLabel } from "./PlaceLabel.tsx";
 import { TIME_WORDS } from "../words.ts";
 import { PICK_WORDS as W } from "./words.ts";
+import { PLACE_FACTS } from "../../../meta/fields.ts";
 
 /** A place found by name, as the places routes give one. */
 export interface Found {

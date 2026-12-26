@@ -42,12 +42,12 @@ import {
   RELEASES,
   setFact,
 } from "./facts.ts";
-import type { FixResult } from "./fix.ts";
-import { resultOf } from "./fix.ts";
+import { type FixResult, resultOf } from "./fix.ts";
 import { ordered, pairUp } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { isReal, normalZone, parseStamp } from "./times.ts";
+import { PLACE_FACTS, PLACE_NAMES, TIME_FACTS } from "./fields.ts";
 
 /** One picture's edit. */
 export interface FileEdit {
@@ -261,9 +261,6 @@ export const unchangedSince = (stamps: ReadonlyMap<string, Stamp>): void => {
     );
 };
 
-/** The facts that name a place. */
-const PLACE_NAMES = ["location", "town", "state", "country", "countryCode"] as const;
-
 /** Whether an edit moves a picture without naming where it now is. */
 const movedOnly = (w: Checked): boolean =>
   (w.set.has("lat") || w.set.has("lon")) &&
@@ -417,17 +414,7 @@ export const undoOf = (plan: Plan): FileEdit[] => {
 };
 
 /** The facts read back after a write to see that they landed: times and places. */
-const LANDED: ReadonlySet<string> = new Set([
-  "taken",
-  "zone",
-  "lat",
-  "lon",
-  "location",
-  "town",
-  "state",
-  "country",
-  "countryCode",
-]);
+const LANDED: ReadonlySet<string> = new Set([...TIME_FACTS, ...PLACE_FACTS]);
 
 /** How far a point read back may be from the one written, in degrees: a file keeps fractions. */
 const POINT_SLACK = 0.000_01;

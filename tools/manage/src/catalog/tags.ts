@@ -27,6 +27,7 @@ import { andList } from "../shared/words.ts";
 import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
 import { itemFileOf, readFacts } from "./items.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
+import { groupOf } from "../meta/facts.ts";
 
 /** A tag: its group and name. */
 export interface Tag {
@@ -42,7 +43,7 @@ export const tagOf = (word: string): Tag => {
     if (!plain) throw new InputError("a tag needs a name");
     return { group: "what", name: plain };
   }
-  const group = TAG_GROUPS.find((g) => g === word.slice(0, at).trim().toLowerCase());
+  const group = groupOf(word.slice(0, at));
   const name = word
     .slice(at + 1)
     .split("|")
