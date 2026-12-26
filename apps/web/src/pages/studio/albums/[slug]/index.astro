@@ -35,7 +35,7 @@ import { pageItems } from "../../../../lib/page-items";
 import { slidesOf, topMode } from "../../../../lib/page-top";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
-import { placeHref, placesOf, type Country } from "../../../../lib/places";
+import { placeHref, placeLabel, placesOf, type Country } from "../../../../lib/places";
 import { comingSoon, itemLinks, photoAlt, workPath } from "../../../../lib/studio";
 import { fileKey } from "@markurtz/media-contract/records";
 
@@ -71,7 +71,7 @@ const chips = albumChips(ctx, s);
 // their countries.
 const places = placesOf(s);
 const pins = places.map(({ country, place }) => ({
-  label: country.split ? `${place.name}, ${country.name}` : country.name,
+  label: placeLabel(country, place),
   href: ctx.href(placeHref(country, place)),
   pin: place.pin,
   albums: [s.slug],
@@ -95,7 +95,7 @@ const facets = toolbarFacets(
 const fileOf = (key: string): number => Number(key.slice(key.lastIndexOf("/") + 1));
 const pinPhotos = Object.fromEntries(
   places.map(({ country, place }) => [
-    country.split ? `${place.name}, ${country.name}` : country.name,
+    placeLabel(country, place),
     (place.photos[s.slug] ?? []).map(fileOf),
   ]),
 );

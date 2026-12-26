@@ -108,6 +108,9 @@ export const splitList = (text: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** The name a page goes by in a link to Toolkit, and on Toolkit's marks: its path without the last slash. */
+export const toolkitKey = (path: string): string => path.replace(/\/$/, "");
+
 /**
  * The Toolkit link for a piece of gear a page used: Toolkit opens at it, with every piece that
  * page used marked.
@@ -116,7 +119,7 @@ export const toolkitHref = (
   ctx: { href(path: string): string },
   path: string,
   id: string,
-): string => ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${id}`);
+): string => ctx.href(`toolkit/?for=${toolkitKey(path)}#${id}`);
 
 /**
  * An album's gear: the cameras and lenses its facts and its photos name. Facts such as "Canon EOS R8

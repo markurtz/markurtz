@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- type ---------- */
 .display {
   font-size: clamp(2.5rem, 1.55rem + 3.9vw, 4.6rem);

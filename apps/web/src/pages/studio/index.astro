@@ -29,9 +29,14 @@ const regions = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Fi
 const tags = filterTags();
 // An album's group under a tag carries the album's own list attributes (year, words, region), so
 // the list's other filters narrow the tag's photos as they narrow the albums.
+const attrsOf = new Map<string, Record<string, string>>();
 const albumAttrs = (w: Work): Record<string, string> => {
+  const kept = attrsOf.get(w.slug);
+  if (kept) return kept;
   const { "data-item": _, ...attrs } = itemAttrs(studioItems([w])[0] as ListItem);
-  return { ...attrs, "data-album": w.slug };
+  const own = { ...attrs, "data-album": w.slug };
+  attrsOf.set(w.slug, own);
+  return own;
 };
 ---
 

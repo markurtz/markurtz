@@ -94,7 +94,9 @@ export const workMeta = (s: Work): string =>
     s.yt
       ? t("studio.metaFilm")
       : s.film
-        ? fill("studio.metaFilmAnd", { n: s.photos.length })
+        ? s.photos.length === 1
+          ? t("studio.metaFilmAndOne")
+          : fill("studio.metaFilmAnd", { n: s.photos.length })
         : photoCount(s)
   }`;
 

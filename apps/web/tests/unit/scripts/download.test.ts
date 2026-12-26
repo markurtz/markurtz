@@ -64,6 +64,15 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     expect(box.open).toBe(false);
   });
 
+  test("Download all with one file left says one file", async () => {
+    const box = await wired();
+    box.querySelectorAll("a[data-dl-file]")[1]?.closest("li")?.remove();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    box.open = true;
+    (box.querySelector("[data-dl-all]") as HTMLButtonElement).click();
+    expect(document.querySelector("[data-dl-live]")?.textContent).toBe("Downloading 1 file");
+  });
+
   test("Download all shows once wired, closes the list, says how many and downloads each", async () => {
     const box = await wired();
     const all = box.querySelector("[data-dl-all]") as HTMLButtonElement;

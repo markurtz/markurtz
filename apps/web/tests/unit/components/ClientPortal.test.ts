@@ -30,7 +30,8 @@ describe("ClientPortal.astro", { tags: ["sanity"] }, () => {
       string,
       string
     >;
-    expect(words["forget"]).toBe("Forget on this browser");
+    // Only words the page's scripts ask for are sent.
+    expect(words["forget"]).toBeUndefined();
     expect(words["delete"]).toBe("Delete");
     expect(doc.querySelectorAll("[data-gallery]")).toHaveLength(1);
   });

@@ -16,6 +16,8 @@ Astro.locals.ctx = pageContext("privacy/");
 const copy = pageCopy("privacy");
 const head = copy.rows?.["head"]?.[0] ?? [];
 const rows = copy.rows?.["collected"] ?? [];
+if (head.length === 0 || rows.length === 0)
+  throw new Error("Privacy's table needs its head and at least one row of what is collected");
 ---
 
 <Base>

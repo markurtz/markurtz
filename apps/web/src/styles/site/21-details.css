@@ -169,9 +169,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 .share {
   position: relative;
 }
-.share[hidden] {
-  display: none;
-}
 .share-btn[aria-expanded="true"] {
   border-color: var(--color-mark);
 }
@@ -193,9 +190,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   background: var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-overlay);
-}
-.share-menu[hidden] {
-  display: none;
 }
 .share-menu button {
   display: flex;
@@ -241,9 +235,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-panel {
   padding-block: clamp(20px, 2.5vw, 32px) 0;
-}
-.dv-panel[hidden] {
-  display: none;
 }
 /* On paper every part prints, one after another, as the tabs don't. */
 @media print {
@@ -323,9 +314,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 .dl-all {
   justify-self: start;
   margin: 2px 6px 4px;
-}
-.dl-all[hidden] {
-  display: none;
 }
 
 /* A top's cover slideshow: each other cover fades in over the first in turn

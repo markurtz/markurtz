@@ -22,6 +22,7 @@ const { id, title, sizes = "(min-width: 1000px) 33vw, 100vw", priority = false }
 <a
   class="video"
   href={`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`}
+  rel="noopener"
   data-yt={id}
   data-title={unmark(title)}
   aria-label={unmark(fill("video.play", { title }))}

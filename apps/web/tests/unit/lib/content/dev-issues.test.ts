@@ -4,9 +4,12 @@
 // The dev server's content problems, each held for the page it costs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  RELOAD_WAIT_MS,
   byPage,
   heldRead,
+  inFolder,
   issueAt,
+  oneAtATime,
   pageOfFolder,
   reportByPage,
   setIssues,
@@ -147,5 +150,66 @@ describe("dev issues", { tags: ["sanity"] }, () => {
       const broken = new TypeError("not content");
       expect(() => heldRead("one", "/lab/recipes", ROOT, fails(broken), [], true)).toThrow(broken);
     });
+  });
+});
+
+describe("the dev server's reloads", { tags: ["sanity"] }, () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("a burst of changes is one read, and a change during a read is one more after it", async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const gate: { open?: () => void } = {};
+    const run = vi.fn<() => Promise<void>>(async () => {
+      order.push("start");
+      await new Promise<void>((done) => {
+        gate.open = done;
+      });
+      order.push("end");
+    });
+    const changed = oneAtATime(run);
+    changed();
+    changed();
+    changed();
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    expect(run).toHaveBeenCalledOnce();
+    // Two changes while it reads: it is not started again until it ends, and then once.
+    changed();
+    changed();
+    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS * 3);
+    expect(run).toHaveBeenCalledOnce();
+    gate.open?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(["start", "end", "start"]);
+    gate.open?.();
+    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS * 3);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  test("a read that fails still lets the next change read again", async () => {
+    vi.useFakeTimers();
+    const run = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("mid-edit"))
+      .mockResolvedValue(undefined);
+    const changed = oneAtATime(async () => {
+      await run().catch(() => undefined);
+    });
+    changed();
+    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    changed();
+    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  test("a path counts as the content folder's only inside it, not beside it", () => {
+    expect(inFolder("src/content", "src/content/lab/page.yaml")).toBe(true);
+    expect(inFolder("src/content", "src/content")).toBe(true);
+    expect(inFolder("src/content", "src/content-old/page.yaml")).toBe(false);
+    expect(inFolder("src/content", "src/pages/index.astro")).toBe(false);
   });
 });

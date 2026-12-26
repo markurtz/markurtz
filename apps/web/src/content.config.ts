@@ -36,7 +36,7 @@ import {
   type OwnLookups,
   type OwnPageName,
 } from "./lib/content/static";
-import { pageOfFolder, setIssues } from "./lib/content/dev-issues";
+import { inFolder, oneAtATime, pageOfFolder, setIssues } from "./lib/content/dev-issues";
 import { ContentError } from "./lib/content/load";
 import { PAGE_DIRS } from "./lib/content/pages";
 import {
@@ -85,15 +85,18 @@ const folders = (name: string, load: Load): Loader => ({
       try {
         await load(context, { failed, ids });
       } catch (error) {
-        // A file mid-edit can fail to read as a whole: say so and keep what was loaded.
+        // A file mid-edit can fail to read as a whole: say so, and keep what was loaded and the
+        // problems already found, which this run did not get to check again.
         context.logger.error(String(error));
+        return;
       }
       setIssues(name, found);
     };
     await run();
+    // One read at a time, and one for a burst of changes, so an older read never lands last.
+    const changed = oneAtATime(run);
     watcher?.on("all", (_event, path) => {
-      if (!resolve(path).startsWith(resolve(CONTENT_DIR))) return;
-      void run();
+      if (inFolder(CONTENT_DIR, path)) changed();
     });
   },
 });
@@ -225,7 +228,10 @@ const contentFiles = defineCollection({
         else if (!entry.name.endsWith(".writing")) {
           const folder = relative(CONTENT_DIR, dir).split("\\").join("/");
           const list = found.get(folder) ?? [];
-          list.push(`${entry.name}@${statSync(at).mtimeMs}`);
+          // A file can go between the listing and this look at it (an editor's swap file).
+          const changed = statSync(at, { throwIfNoEntry: false })?.mtimeMs;
+          if (changed === undefined) continue;
+          list.push(`${entry.name}@${changed}`);
           found.set(folder, list);
         }
       }

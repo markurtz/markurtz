@@ -34,6 +34,10 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     expect(card.querySelector(".hm-play") !== null).toBe(external);
     expect(card.querySelector(".hm-tag") !== null).toBe(external);
     expect(card.querySelector("a")?.getAttribute("rel")).toBe(external ? "noopener" : null);
+    // A link elsewhere says so to a screen reader, in the link's own name.
+    expect(card.querySelector("a .vh")?.textContent ?? null).toBe(
+      external ? " (goes to another site)" : null,
+    );
   });
 
   test("a logo with colors brings them for hover", async () => {

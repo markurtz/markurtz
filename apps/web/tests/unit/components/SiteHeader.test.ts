@@ -29,6 +29,14 @@ describe("SiteHeader", { tags: ["sanity"] }, () => {
     // a labeled popover needs a role, or the label is dropped
     expect(h.querySelector("#menu")?.getAttribute("role")).toBe("dialog");
     expect(h.querySelector("#menu")?.getAttribute("aria-label")).toBe(t("menu.name"));
+    // On a phone the bar's links are hidden, so the menu's are the page's navigation.
+    const nav = h.querySelector("#menu nav") as HTMLElement;
+    // Named apart from the bar's own navigation: two landmarks never share a name.
+    expect(nav.getAttribute("aria-label")).toBe(t("menu.name"));
+    expect(h.querySelector("nav.primary")?.getAttribute("aria-label")).not.toBe(t("menu.name"));
+    expect(nav.querySelectorAll(".menu-list")).toHaveLength(
+      h.querySelectorAll(".menu-list").length,
+    );
   });
 
   test("a page outside the sections marks none", async () => {
