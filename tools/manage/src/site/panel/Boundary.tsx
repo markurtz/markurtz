@@ -9,6 +9,8 @@
  */
 
 import { Component, Fragment, type ReactNode } from "react";
+import { dockWidth } from "./kit/dock.ts";
+import { forgetPlace } from "./state.ts";
 import { WORDS } from "./words.ts";
 
 interface Props {
@@ -33,19 +35,31 @@ export class Boundary extends Component<Props, State> {
     const { error, run } = this.state;
     if (!error) return <Fragment key={run}>{this.props.children}</Fragment>;
     return (
-      <section className="panel" aria-label={WORDS.name}>
+      // At the narrowest width, as the panel opens: with no width it would be as wide as its words.
+      <section
+        className="panel"
+        data-dock="panel"
+        style={{ width: dockWidth("panel", window.innerWidth) }}
+        aria-label={WORDS.name}
+      >
         <div className="screen">
           <p role="alert">{WORDS.broke(error.message)}</p>
-          <button
-            type="button"
-            className="action"
-            onClick={() => this.setState({ error: undefined, run: run + 1 })}
-          >
-            {WORDS.restart}
-          </button>
-          <button type="button" className="action" onClick={this.props.onClose}>
-            {WORDS.close}
-          </button>
+          <div className="live-actions">
+            <button
+              type="button"
+              className="action"
+              onClick={() => {
+                // From the page's own screen: started on the screen that broke, it breaks again.
+                forgetPlace();
+                this.setState({ error: undefined, run: run + 1 });
+              }}
+            >
+              {WORDS.restart}
+            </button>
+            <button type="button" className="action" onClick={this.props.onClose}>
+              {WORDS.close}
+            </button>
+          </div>
         </div>
       </section>
     );

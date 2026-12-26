@@ -30,6 +30,28 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
+- a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
+- at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after
+- on a gallery's page two moves pressed in a row are each made from the page the one before left, and the way back from a row isn't kept once the page is off the screen
+- in a window the panel fills, Astro's toolbar is hidden, where it sat half off the edge
+- Needs you keeps its list shown while it is read again, where it emptied and filled with every change
+- Start the panel again opens on the page's own screen, where it opened the screen that broke; the panel that says so is the panel's width
+- a save over about 60 KB (a long recipe, say) is sent plainly, where the browser refused it outright; a clash whose answer can't be read is said as a refusal, not a crash
+- keys that are part of a word being composed (an accent, a character picked from a list) are left to the input method: Escape and Enter there no longer step back, close the panel or open a search result; ⌘⇧K is the browser's again
+- the page redrawn in place under a field waits for a redraw already out, drops an answer older than the newest, and leaves the client page's note be; a field already drawn gets its held keys at once, where they waited ten seconds
+- typing put back into an email field no longer stops at the caret, and Backspace held over an emoji takes the whole character
+- the panel started again on a page takes its old listeners off first
+- in high contrast a pressed tool, a row or a live item a check fails on, and an open row each keep a mark; in Changes the page title and Undo take the panel's full press size, and why a page is held back is on a button a key reaches
+- a client link's Revoked or Expired label is its words' size again, with no pointer
+- buttons that start a look or a write keep the focus while it runs, in Storage, Faces, Tags and a layout's convert, where they dropped it to the page
+- Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
+- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
+- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
+- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
+- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
+- the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
+- the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
 - a refused New puts the focus on the first choice when a group of choices is the problem, and on the folder button when the folder is, which now names its problem; the parts of one screen that read a page's steps together share one read
 - a place set by hand is remembered with its town, state and country code, so "Used before" hands it back whole

@@ -47,6 +47,10 @@ describe("a row on the site", { tags: ["smoke"] }, () => {
     expect(cardOf({ folder: "blog/posts/a", address: "/blog/a" })?.id).toBe("card");
     expect(cardOf({ folder: "blog/posts/b", address: "/blog/b" })?.id).toBe("bare");
     expect(cardOf({ folder: "", address: "/nowhere" })).toBeNull();
+    // An address written with its closing slash is the same page; another site's page is not.
+    expect(cardOf({ folder: "blog/posts/a", address: "/blog/a/" })?.id).toBe("card");
+    document.body.innerHTML = `<main><a id="far" href="https://example.com/blog/c/">C</a></main>`;
+    expect(cardOf({ folder: "blog/posts/c", address: "/blog/c" })).toBeNull();
   });
 
   test("scrolls there smoothly, or at once for less motion", () => {
@@ -61,26 +65,125 @@ describe("a row on the site", { tags: ["smoke"] }, () => {
   });
 });
 
+/** The frames asked for and not yet run, and the size watchers made. */
+let frames: FrameRequestCallback[];
+let sized: { readonly seen: Element[]; readonly tell: () => void; gone: boolean }[];
+
+/** Stands in for the browser's frames and size watcher, each run by the test. */
+const watchers = (): void => {
+  frames = [];
+  sized = [];
+  vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #me: (typeof sized)[number];
+      constructor(tell: () => void) {
+        this.#me = { seen: [], tell, gone: false };
+        sized.push(this.#me);
+      }
+      observe(el: Element): void {
+        this.#me.seen.push(el);
+      }
+      disconnect(): void {
+        this.#me.gone = true;
+      }
+    },
+  );
+};
+
+/** Runs the frames asked for, once each. */
+const nextFrame = (): void => {
+  const due = frames;
+  frames = [];
+  act(() => due.forEach((f) => f(0)));
+};
+
+/** An element on the page that says where it is. */
+const placed = (tag: string, at: { top: number }): HTMLElement => {
+  const el = document.createElement(tag);
+  el.getBoundingClientRect = () => ({ top: at.top, left: 20, width: 300, height: 40 }) as DOMRect;
+  document.body.append(el);
+  return el;
+};
+
 describe("the outline", { tags: ["smoke"] }, () => {
-  test("draws around its element and follows it each frame, until it goes", () => {
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
-    const cancel = vi.fn<(frame: number) => void>();
-    vi.stubGlobal("cancelAnimationFrame", cancel);
-    const el = document.createElement("h1");
-    let top = 100;
-    el.getBoundingClientRect = () => ({ top, left: 20, width: 300, height: 40 }) as DOMRect;
+  test("draws around its element, and measures again only when something moved", () => {
+    watchers();
+    const at = { top: 100 };
+    const el = placed("h1", at);
     const view = render(createElement(Outline, { target: el }));
     const box = (): HTMLElement => view.container.querySelector(".outline") as HTMLElement;
     expect(box().style.top).toBe("96px");
-    expect(box().getAttribute("aria-hidden")).toBe("true");
-    act(() => frames.at(-1)?.(0));
-    top = 200;
-    act(() => frames.at(-1)?.(0));
-    expect(box().style.top).toBe("196px");
     expect(box().style.width).toBe("308px");
+    expect(box().getAttribute("aria-hidden")).toBe("true");
+    // Nothing moved: no frame is asked for, so an open row costs nothing while idle.
+    expect(frames).toHaveLength(0);
+    expect(sized[0]?.seen).toEqual([el, document.documentElement]);
+    // The window scrolled: one frame for however many scroll events, then the new place.
+    at.top = 200;
+    globalThis.dispatchEvent(new Event("scroll"));
+    globalThis.dispatchEvent(new Event("scroll"));
+    expect(frames).toHaveLength(1);
+    nextFrame();
+    expect(box().style.top).toBe("196px");
+    // The window or the element changed size.
+    at.top = 300;
+    globalThis.dispatchEvent(new Event("resize"));
+    nextFrame();
+    expect(box().style.top).toBe("296px");
+    at.top = 400;
+    sized[0]?.tell();
+    nextFrame();
+    expect(box().style.top).toBe("396px");
+    // Measured where nothing moved, it draws the same box.
+    sized[0]?.tell();
+    nextFrame();
+    expect(box().style.top).toBe("396px");
+    // Gone with its row: it stops watching, and a frame still due is dropped.
+    globalThis.dispatchEvent(new Event("scroll"));
     view.rerender(createElement(Outline, { target: null }));
-    expect(cancel).toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+    expect(sized[0]?.gone).toBe(true);
+    expect(view.container.querySelector(".outline")).toBeNull();
+    globalThis.dispatchEvent(new Event("scroll"));
+    expect(frames).toHaveLength(0);
+  });
+
+  test("an element the site drew anew is found again; while none is found nothing is drawn", async () => {
+    watchers();
+    const el = placed("h1", { top: 100 });
+    let now: HTMLElement | null = null;
+    const again = vi.fn<() => HTMLElement | null>(() => now);
+    const view = render(createElement(Outline, { target: el, again }));
+    const box = (): HTMLElement | null => view.container.querySelector(".outline");
+    expect(box()?.style.top).toBe("96px");
+    // The site replaces the part: the element shown is off the page, and has no place to give.
+    el.getBoundingClientRect = () => ({ top: 0, left: 0, width: 0, height: 0 }) as DOMRect;
+    el.remove();
+    await vi.waitFor(() => expect(frames).toHaveLength(1));
+    nextFrame();
+    // Never a small box at the window's corner.
+    expect(box()).toBeNull();
+    expect(again).toHaveBeenCalled();
+    // Drawn anew: the new element is outlined, and watched for its size.
+    now = placed("h1", { top: 500 });
+    await vi.waitFor(() => expect(frames).toHaveLength(1));
+    nextFrame();
+    expect(box()?.style.top).toBe("496px");
+    expect(sized[0]?.seen).toContain(now);
+  });
+
+  test("with no way to find it again, an element gone from the page draws nothing", async () => {
+    watchers();
+    const el = placed("h1", { top: 100 });
+    const view = render(createElement(Outline, { target: el }));
+    el.remove();
+    await vi.waitFor(() => expect(frames).toHaveLength(1));
+    nextFrame();
     expect(view.container.querySelector(".outline")).toBeNull();
   });
 });
