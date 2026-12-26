@@ -87,7 +87,10 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
       const l = await layoutWith({ PUBLIC_MEDIA_BASE: base });
       for (const policy of [l.csp("public"), l.csp("private"), l.embedCsp()]) {
         expect(policy).not.toMatch(/ {2}| ;| $/);
-        expect(policy.includes("https://m.example.test")).toBe(base.startsWith("https"));
+        // The host as a source of its own, not as part of another.
+        expect(policy.split(/[ ;]+/).includes("https://m.example.test")).toBe(
+          base.startsWith("https"),
+        );
       }
     }
   });

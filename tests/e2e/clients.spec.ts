@@ -231,9 +231,9 @@ test.describe("your galleries", { tag: ["@sanity"] }, () => {
     // With several saved, the client page goes to Studio, which lists them.
     await page.goto(new URL("/studio/clients/", portal.url).href);
     await expect(page).toHaveURL(/\/studio\/$/);
-    const cards = page.locator("[data-saved-list] [data-gallery]");
+    const cards = page.locator("[data-saved-list] [data-saved-gallery]");
     await expect(cards).toHaveCount(2);
-    await page.locator('[data-gallery="engagement"] [data-forget]').click();
+    await page.locator('[data-saved-gallery="engagement"] [data-forget]').click();
     await expect(cards).toHaveCount(1);
     // One left: the client page opens straight on it, and its way back leads to Studio.
     await page.goto(new URL("/studio/clients/", portal.url).href);
