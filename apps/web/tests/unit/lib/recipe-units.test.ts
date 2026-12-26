@@ -6,6 +6,7 @@ import {
   amountText,
   celsius,
   convert,
+  swapAmount,
   duration,
   isoDuration,
   number,
@@ -123,7 +124,37 @@ describe("convert", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("swapAmount", { tags: ["sanity"] }, () => {
+  const sage = { from: 12, to: 15, unit: "leaves" };
+
+  test("is the original's amount times the swap's ratio, in the swap's unit when it names one", () => {
+    expect(swapAmount(sage, { ratio: 0.5 })).toEqual({ from: 6, to: 7.5, unit: "leaves" });
+    expect(swapAmount({ from: 1, unit: "tbsp" }, { ratio: 1, unit: "tsp" })).toEqual({
+      from: 1,
+      to: undefined,
+      unit: "tsp",
+    });
+  });
+
+  test("is the swap's own amount when it gives one, with no range", () => {
+    expect(swapAmount(sage, { ratio: 1, amount: 1, unit: "tbsp" })).toEqual({
+      from: 1,
+      unit: "tbsp",
+      fixed: undefined,
+    });
+  });
+
+  test("is nothing when the swap leaves the ingredient out", () => {
+    expect(swapAmount(sage, { ratio: 1, out: true })).toBeUndefined();
+  });
+});
+
 describe("amountText", { tags: ["sanity"] }, () => {
+  test("a can becomes cans past one", () => {
+    expect(amountText(convert({ from: 1, unit: "can" }, 2, "us"))).toBe("2 cans");
+    expect(amountText(convert({ from: 2, unit: "cans" }, 0.5, "us"))).toBe("1 can");
+  });
+
   test.each([
     [{ from: 1.5, unit: "cup" }, "1 ½ cups"],
     [{ from: 1, unit: "cup" }, "1 cup"],

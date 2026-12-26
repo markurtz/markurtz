@@ -97,6 +97,22 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
       "Enough for about 12 dozen ravioli",
     );
     expect(scaleCount("one 1½ lb loaf", 2)).toBe("one 1½ lb loaf");
+  });
+
+  test("scaleCount names one of a thing in the plural once it grows past one", () => {
+    expect(scaleCount("1 flatbread (12-inch)", 2)).toBe("2 flatbreads (12-inch)");
+    expect(scaleCount("1 loaf (1½ lb)", 2)).toBe("2 loaves (1½ lb)");
+    expect(scaleCount("1 loaf (1½ lb)", 1.5)).toBe("1.5 loaves (1½ lb)");
+    expect(scaleCount("About 1 batch", 3)).toBe("About 3 batches");
+    expect(scaleCount("1 pastry", 2)).toBe("2 pastries");
+    // One that stays one, or shrinks, keeps its word; so does a count that never was one.
+    expect(scaleCount("1 loaf (1½ lb)", 1)).toBe("1 loaf (1½ lb)");
+    expect(scaleCount("1 loaf (1½ lb)", 0.5)).toBe("0.5 loaf (1½ lb)");
+    expect(scaleCount("2 loaves", 2)).toBe("4 loaves");
+    expect(scaleCount("1", 2)).toBe("2");
+  });
+
+  test("scaleCount keeps eighths for a fraction written with spaces", () => {
     // A fraction written with spaces is read whole, and halves and quarters keep their eighths.
     expect(scaleCount("3 / 4 cup", 2)).toBe("1 1/2 cups");
     expect(scaleCount("2 1/4 cups", 0.5)).toBe("1 1/8 cups");

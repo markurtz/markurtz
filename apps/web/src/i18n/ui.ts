@@ -259,6 +259,7 @@ export const ui = {
     "recipe.timerLeft": "{time} left",
     "recipe.timeUp": "Time's up: {step}",
     "recipe.swapFor": "Swap for {ingredient}",
+    "recipe.leaveOut": "Leave it out",
     "recipe.adapted": "Adapted from {source}",
     "recipe.more": "More recipes",
     "recipe.optional": "optional",
