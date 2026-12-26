@@ -53,10 +53,13 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
   const ref = useRef<Box>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Words typed and not handed on yet: typed back to what the file held, they still wait.
+  const [waiting, setWaiting] = useState(false);
+
   // The file changed under the field: its words follow, unless it holds words of its own.
   if (value !== written) {
     setWritten(value);
-    if (text === written) setText(value);
+    if (text === written && !waiting) setText(value);
   }
 
   const latest = useRef(commit);
@@ -82,6 +85,7 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     const now = pending.current;
     if (!now) return;
     pending.current = undefined;
+    setWaiting(false);
     latest.current(now.words);
     onTyping(now.at);
   }, [onTyping]);
@@ -103,6 +107,7 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     setText(now);
     const at = { field, start: e.target.selectionStart ?? 0, end: e.target.selectionEnd ?? 0 };
     pending.current = { words: now, at };
+    setWaiting(true);
     onTyping({ ...at, unsaved: now, kept: Date.now() });
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, PAUSE_MS);
