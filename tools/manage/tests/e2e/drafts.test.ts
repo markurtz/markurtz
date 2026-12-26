@@ -58,14 +58,20 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
         expect({ kind, ...result }).toMatchObject({ kind, ok: true });
         return result.ok ? result.address : "";
       });
-      const built = spawnSync("npx", ["astro", "build"], {
+      // The site's own astro, with room for a long build's output and an end before the test's own.
+      const built = spawnSync(join(site, "node_modules/.bin/astro"), ["build"], {
         cwd: site,
         encoding: "utf8",
         env: { ...process.env, NODE_ENV: "production" },
+        maxBuffer: 20 * 1024 * 1024,
+        timeout: BUILD_MS - 10_000,
       });
       expect({
         status: built.status,
-        output: built.status === 0 ? "" : built.stdout + built.stderr,
+        output:
+          built.status === 0
+            ? ""
+            : [built.error?.message, built.stdout, built.stderr].filter(Boolean).join("\n"),
       }).toEqual({ status: 0, output: "" });
       const dist = join(site, "dist");
       // A card-only entry has no page of its own to leave out.
@@ -73,7 +79,9 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
         (address) => !address.includes("#") && existsSync(join(dist, address, "index.html")),
       );
       expect(shown).toEqual([]);
-      for (const html of pagesIn(dist)) expect(html).not.toMatch(/Draft \w+ zz/);
+      const titles = ENTRY_KINDS.map((kind) => `Draft ${kind} zz`);
+      for (const html of pagesIn(dist))
+        expect(titles.filter((title) => html.includes(title))).toEqual([]);
     },
   );
 });

@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import { keys } from "@markurtz/media-contract/gallery";
-import type { RecordFile } from "@markurtz/media-contract/records";
+import { recordFile, type RecordFile } from "@markurtz/media-contract/records";
 import {
   fillFile,
   type Gh,
@@ -73,7 +73,19 @@ const MAIN = { [ANT]: { files: [] } };
 const name = (ref: string): string =>
   ref.replace(/^refs\/(heads|remotes\/origin)\//, "").replace(/^origin\//, "");
 
-/** git with releases whose records name some keys, main's records and other branches' records. */
+/** A record written before page folders, at `media/<page path>.yaml`: its key in the fake git. */
+const before = (path: string): string => `old:${path}`;
+
+/** A record's file in the fake git, by its page folder: today's place, or the one before page folders. */
+const fileOf = (folder: string): string =>
+  folder.startsWith("old:")
+    ? `apps/web/src/content/media/${folder.slice("old:".length)}.yaml`
+    : `apps/web/${recordFile(folder)}`;
+
+/**
+ * git with releases whose records name some keys, main's records and other branches' records.
+ * Each record is given by its page folder (Home's is ""), and sits where a record does today.
+ */
 const fakeGit =
   (
     releases: Record<string, { at: number; files?: Record<string, unknown> }>,
@@ -105,16 +117,13 @@ const fakeGit =
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
       const files = refs[name(args[args.indexOf("--") - 1] as string)]?.files;
-      return files
-        ? Object.keys(files)
-            .map((f) => `apps/web/src/content/media/${f}.yaml`)
-            .join("\n")
-        : "";
+      return files ? Object.keys(files).map(fileOf).join("\n") : "";
     }
     const at = (args[1] as string).lastIndexOf(":");
     const ref = (args[1] as string).slice(0, at);
-    const path = (args[1] as string).slice(at + 1 + "apps/web/src/content/media/".length, -5);
-    const body = refs[name(ref)]?.files?.[path];
+    const file = (args[1] as string).slice(at + 1);
+    const files = refs[name(ref)]?.files ?? {};
+    const body = files[Object.keys(files).find((f) => fileOf(f) === file) ?? ""];
     if (body === undefined) return undefined;
     return body === null ? "" : JSON.stringify(body);
   };
@@ -165,6 +174,32 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       GH,
     );
     expect("keys" in use && [...use.keys]).toContain(imageFile(`${ANT}-pr/01`, "0123abcd", 480));
+  });
+
+  test("reads Home's record, a dated post's, and a release's from before page folders", () => {
+    const POST = "blog/posts/2025-06-the-post";
+    const git = fakeGit(
+      {
+        v1: {
+          at: NOW - DAY,
+          files: { [before(ANT)]: { files: [imageEntry(1, { widths: [480] })] } },
+        },
+      },
+      {
+        "": { files: [imageEntry(2, { widths: [480] })] },
+        [POST]: { files: [imageEntry(3, { widths: [480] })] },
+        [ANT]: { files: [imageEntry(4, { widths: [480] })] },
+      },
+    );
+    const use = inUse(git, NOW, GH);
+    expect("keys" in use && [...use.keys].toSorted()).toEqual(
+      [
+        imageFile("blog/posts/the-post/03", "0123abcd", 480),
+        imageFile("home/02", "0123abcd", 480),
+        imageFile(`${ANT}/01`, "0123abcd", 480),
+        imageFile(`${ANT}/04`, "0123abcd", 480),
+      ].toSorted(),
+    );
   });
 
   test("read from the tags' records", () => {

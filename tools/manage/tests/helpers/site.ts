@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Document, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
@@ -34,7 +34,7 @@ export const siteCopy = (readable = false): string => {
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
     filter: (from) =>
-      !from.endsWith(RECORD_NAME) || (readable && !synced.some((d) => from.includes(d))),
+      basename(from) !== RECORD_NAME || (readable && !synced.some((d) => from.includes(d))),
   });
   return dir;
 };
@@ -45,8 +45,17 @@ const STUDIO = join("src", "content", "studio", "");
 /** The caches the site's dev server keeps in its node_modules. */
 const CACHES = new Set([".vite", ".astro"]);
 
-/** What the site builds or installs, which a copy to run leaves out. */
-const BUILT = new Set(["node_modules", "dist", ".astro"]);
+/** What the site builds, installs, tests with or reports into, which a copy to run leaves out. */
+const BUILT = new Set([
+  "node_modules",
+  "dist",
+  ".astro",
+  ".lighthouseci",
+  "coverage",
+  "test-results",
+  "tests",
+  "tmp",
+]);
 
 /**
  * A scratch copy of the whole site, for the Site manager to run its dev server on, with the real
@@ -63,7 +72,7 @@ export const siteToRun = (): string => {
     recursive: true,
     filter: (from) => {
       const [top] = relative(SITE, from).split(sep);
-      return !BUILT.has(top ?? "") && !(from.endsWith(RECORD_NAME) && from.includes(STUDIO));
+      return !BUILT.has(top ?? "") && !(basename(from) === RECORD_NAME && from.includes(STUDIO));
     },
   });
   // Its own node_modules of links to the site's packages: Vite and Astro keep their caches in it,
