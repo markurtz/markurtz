@@ -17,6 +17,7 @@ import { bodyIssues } from "@markurtz/content/rows";
 import { galleryPageSchema, type PageLayout } from "@markurtz/content/schema";
 import { readPage as readShort, writePage as writeShort } from "@markurtz/content/short";
 import { type Flow, galleryKind } from "../site/clients/kind.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** The keys a gallery.yaml lays its page out with, in the order it writes them. */
 export const LAYOUT_KEYS = ["flow", "top", "covers", "body", "rest"] as const;
@@ -26,9 +27,6 @@ const LONG_KEYS = ["intro", "sections", "blocks"] as const;
 
 /** The layout's own keys, as a gallery's page (and gallery.json) holds them. */
 const PAGE_PARTS = ["top", "intro", "flow", "sections", "blocks", "rest"] as const;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Whether a gallery.yaml holds its page in the long form, from before the short one. */
 export const isLong = (raw: Readonly<Record<string, unknown>>): boolean =>

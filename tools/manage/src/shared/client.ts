@@ -16,9 +16,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { localStorage, r2Storage, type Storage } from "../storage.ts";
+import { writeWhole } from "./yaml.ts";
 
 /** Where each environment's links open. */
 export const ORIGINS = {
@@ -131,8 +132,7 @@ export const fileKv =
     }
     if (verb !== "put") throw new Error(`the local KV has no "${verb}"`);
     all[key] = { value: args[2] ?? "" };
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
+    writeWhole(file, `${JSON.stringify(all, null, 2)}\n`);
     return "";
   };
 

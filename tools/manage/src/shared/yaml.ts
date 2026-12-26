@@ -159,7 +159,7 @@ export const formatYamlAsync = (
   });
 
 /** The end of a file's name while it is being written: the site's loader passes these by. */
-export const WRITING = ".writing";
+const WRITING = ".writing";
 
 /**
  * Writes a file whole or not at all. The text goes to a file of its own beside it, named for this

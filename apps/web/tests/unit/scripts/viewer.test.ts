@@ -4,6 +4,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeDialogs } from "../../helpers/stand-ins";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
@@ -34,18 +35,8 @@ const key = (k: string): void => {
   dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 };
 
-/** jsdom has no modal dialogs: opening and closing just set the open flag. */
-function showModal(this: HTMLDialogElement): void {
-  this.open = true;
-}
-function close(this: HTMLDialogElement): void {
-  this.open = false;
-  this.dispatchEvent(new Event("close"));
-}
-
 beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = showModal;
-  HTMLDialogElement.prototype.close = close;
+  fakeDialogs();
   // The viewer is wired on a first page with no photos, as a tab band's first page can be; the
   // photos come with the page brought in after it.
   document.body.innerHTML = "<main><p>Just words.</p></main>";

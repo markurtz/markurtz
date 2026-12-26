@@ -18,6 +18,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the panel's style sheets drop the rules of 41 class names nothing draws any more (the old picture grid, the row grips and their drop line, the include picker), and write three doubled rules once; a test now fails when a sheet draws a class the code doesn't name
 - the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
+- the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
 - the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
 - a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
@@ -45,6 +46,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 - an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
+- the client Worker takes its addresses and a token's shape from the shared package, the same ones the client page uses
 
 ### Removed
 
@@ -52,6 +54,9 @@ All notable changes to markurtz are documented in this file. The format follows 
   mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a
   settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`,
   `subfolders`, `skipFolders`) is now refused, naming the key
+- four Site manager routes the panel never called: the folder tree, the held-edit counts for
+  every album, a town by name, and an album's details by route (the panel edits a page's details
+  in its page file)
 
 ### Fixed
 
@@ -390,6 +395,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 - start-up no longer waits five seconds on a taken port when it found nothing to stop
+- held edits, ticked lists, the place caches and the needs-attention counts are flushed to the disk before they take the old file's place, so a power cut leaves the old file whole
 
 ## [0.5.0] - 2026-12-25
 

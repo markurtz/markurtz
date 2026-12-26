@@ -73,6 +73,7 @@ import {
   StaleError,
   stampOf,
 } from "./document.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** A change refused because a file changed since its plan was shown: the plan as it is now. */
 export class PlanChangedError<T> extends StaleError {
@@ -85,9 +86,6 @@ export class PlanChangedError<T> extends StaleError {
 
 /** How the tool writes YAML: no line folded, flow lists with no inner spaces, empty left empty. */
 const PRINT = { lineWidth: 0, flowCollectionPadding: false, nullStr: "" } as const;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Every page of the content folder, read once for one plan. */
 interface Pages {

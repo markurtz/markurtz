@@ -19,6 +19,7 @@ import type { Storage } from "../../../../src/storage.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { heldCounts } from "../../../../src/app/albums/held.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -165,12 +166,6 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     ctx.jobs.tell({ type: "changed", folder: pics });
     await Promise.all([read, json(`/albums/media?id=${ANT}`)]);
     expect(ctx.jobs.list()[0]).toMatchObject({ state: "done" });
-    // The folders inside an attached folder, and none of any other folder.
-    expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
-      path: pics,
-      files: 1,
-    });
-    expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
     // The pictures ticked to go: a page sent before ticking starts with what is on the site.
     type Ticked = { stamp: string; ticked: { name: string }[]; from: string };
     const first = await json<Ticked>(`/albums/ticked?album=${ANT}`);
@@ -422,7 +417,7 @@ const heldAsk = async (path: string, method = "GET", body?: unknown) => {
 
 describe("held edits' routes", { tags: ["sanity"] }, () => {
   test("kept over their version, refused over an older one, and counted by album", async () => {
-    expect((await heldAsk("/held/all")).json).toEqual({});
+    expect(heldCounts(ctx.localFile)).toEqual({});
     const first = await heldAsk("/held", "PUT", {
       album: ANT,
       held: [EDIT],
@@ -435,7 +430,7 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json).toMatchObject({
       held: [EDIT],
     });
-    expect((await heldAsk("/held/all")).json).toEqual({ [ANT]: 1 });
+    expect(heldCounts(ctx.localFile)).toEqual({ [ANT]: 1 });
   });
 
   test("an album typed with a slash at an end is the same album", async () => {
@@ -446,7 +441,7 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json).toMatchObject({
       held: [EDIT],
     });
-    expect((await heldAsk("/held/all")).json).toEqual({ [ANT]: 1 });
+    expect(heldCounts(ctx.localFile)).toEqual({ [ANT]: 1 });
     // Its history and waiting edits are read under the one name too.
     expect((await heldAsk(`/cloud-edit/waiting?album=${encodeURIComponent(typed)}`)).status).toBe(
       200,
@@ -473,7 +468,7 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
       });
     expect((await put([EDIT], "../outside")).status).toBe(400);
     expect((await heldAsk(`/held?album=${encodeURIComponent("../outside")}`)).status).toBe(400);
-    expect((await heldAsk("/held/all")).json).toEqual({});
+    expect(heldCounts(ctx.localFile)).toEqual({});
     // What the page keeps beside the edit passes: an edit made on the site, waiting, has no files.
     const waiting = { title: "Waiting", waiting: "w1", edit: { files: [], cloud: { alt: "Ice" } } };
     expect((await put([EDIT, waiting])).status).toBe(200);
@@ -501,12 +496,12 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     const refused = await Promise.all(bad.map((body) => heldAsk("/held", "PUT", body)));
     expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
     expect((await heldAsk("/held?album=")).status).toBe(400);
-    expect((await heldAsk("/held/all")).json).toEqual({});
+    expect(heldCounts(ctx.localFile)).toEqual({});
     expect((await heldAsk("/held", "PUT", whole)).status).toBe(200);
     const over = String((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["version"]);
     const cleared = await heldAsk("/held", "PUT", { album: ANT, held: [], carried: [], over });
     expect(cleared).toMatchObject({ status: 200, json: { kept: true } });
     expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["held"]).toEqual([]);
-    expect((await heldAsk("/held/all")).json).toEqual({});
+    expect(heldCounts(ctx.localFile)).toEqual({});
   });
 });

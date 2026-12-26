@@ -220,6 +220,9 @@ export interface Made {
   readonly hdr?: true | undefined;
 }
 
+/** A picture's words, in the order every list of them keeps. */
+export const WORD_FIELDS = ["title", "headline", "caption", "alt"] as const;
+
 /** The fields of Made, in the record's order. */
 const MADE_FIELDS = [
   "width",
@@ -234,32 +237,21 @@ const MADE_FIELDS = [
 ] as const;
 
 /** The fields sync works out for a picture each run; any other field is left as it was. */
-const SET_BY_SYNC = new Set([
+const SET_BY_SYNC = new Set<string>([
+  ...MADE_FIELDS,
+  ...WORD_FIELDS,
   "n",
   "kind",
   "name",
   "fingerprint",
   "version",
   "draft",
-  "width",
-  "height",
-  "widths",
-  "hdr",
-  "copies",
-  "duration",
-  "pages",
-  "bytes",
-  "type",
   "taken",
   "place",
   "camera",
   "lens",
   "exposure",
-  "title",
-  "caption",
-  "alt",
   "tags",
-  "headline",
   "creator",
   "credit",
   "copyright",
@@ -310,8 +302,7 @@ export const entryFor = (
   mode: (typeof TAG_MODES)[number],
   item?: ItemKind,
 ): RecordFile => {
-  const word = (k: "title" | "headline" | "caption" | "alt"): string | undefined =>
-    p.facts[k] ?? before?.[k];
+  const word = (k: (typeof WORD_FIELDS)[number]): string | undefined => p.facts[k] ?? before?.[k];
   const alt = word("alt");
   const shot = isShot(p.kind);
   const taken = shot ? takenOf(p.facts) : undefined;
