@@ -16,6 +16,7 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
+import { fakeClipboard } from "../../helpers/stand-ins";
 import { BARE, BEANS, RECIPE, buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -556,8 +557,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
   test("holds several recipes: one card each, one shopping list, Remove and Clear", async () => {
     addToDock(BEANS);
     localStorage.setItem("recipe.beans", JSON.stringify({ system: "metric", swaps: { 1: 0 } }));
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const writeText = fakeClipboard();
     const page = await openRecipe();
     expect(page.status()).toEqual(["Beans · step 1 of 3"]);
     page.press();

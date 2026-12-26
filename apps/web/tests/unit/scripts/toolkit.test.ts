@@ -4,6 +4,7 @@
 // Toolkit opened from a page's "From my toolkit" link: the gear that page used is marked, the line
 // at the top says whose it is, and Clear puts the page back.
 import { describe, expect, test, vi } from "vitest";
+import { fakeScrollIntoView } from "../../helpers/stand-ins";
 import { initToolkit } from "../../../src/scripts/toolkit";
 
 /** A piece of gear, marked with the pages that used it. */
@@ -36,8 +37,7 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
   });
 
   test("marks only what the page used, focuses the line and brings the first piece's kind into view", () => {
-    const scroll = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scroll;
+    const scroll = fakeScrollIntoView();
     usedPage();
     history.replaceState(null, "", "?for=studio/albums/a#cameras-eos-r8");
     initToolkit();
@@ -54,8 +54,7 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
   });
 
   test("a link that names a piece brings that piece into view", () => {
-    const scroll = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scroll;
+    const scroll = fakeScrollIntoView();
     usedPage();
     (document.querySelectorAll("#lenses li")[0] as HTMLElement).id = "lenses-rf24-240mm";
     history.replaceState(null, "", "?for=studio/albums/a#lenses-rf24-240mm");
@@ -65,8 +64,7 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
   });
 
   test("a link with broken escapes after # still marks the page's pieces", () => {
-    const scroll = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scroll;
+    const scroll = fakeScrollIntoView();
     usedPage();
     history.replaceState(null, "", "?for=studio/albums/a#%");
     expect(() => initToolkit()).not.toThrow();
@@ -102,8 +100,7 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
 
   test("while the page is still loading, it scrolls and focuses in a task after the load", () => {
     vi.useFakeTimers();
-    const scroll = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scroll;
+    const scroll = fakeScrollIntoView();
     usedPage();
     history.replaceState(null, "", "?for=studio/albums/a");
     const state = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");

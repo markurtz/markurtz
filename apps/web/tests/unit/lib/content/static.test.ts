@@ -3,12 +3,11 @@
 
 // The site's own pages read from their page.yaml into the words their page code reads, and
 // Toolkit's and the accessibility statement's documents from theirs.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { contentCopy, draftsCopy, errorOf } from "../../../helpers/content-copy";
 import { CONTENT_DIR } from "../../../../src/lib/content/files";
-import { ContentError } from "../../../../src/lib/content/load";
 import { readSiteFile } from "../../../../src/lib/content/short";
 import {
   accessibilityOf,
@@ -25,16 +24,9 @@ const site = readSiteFile(CONTENT_DIR);
 const lookups = ownLookups(CONTENT_DIR, site);
 const copy = (name: OwnPageName) => copyOf(readOwnPage(CONTENT_DIR, name, site), site, lookups);
 
-const roots: string[] = [];
-afterAll(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
-
 /** A copy of the content folder with one page's page.yaml written anew. */
 const withPage = (folder: string, text: string): string => {
-  const root = mkdtempSync(join(tmpdir(), "own-"));
-  roots.push(root);
-  cpSync(CONTENT_DIR, root, { recursive: true });
+  const root = contentCopy();
   writeFileSync(join(root, folder, "page.yaml"), text);
   return root;
 };
@@ -43,17 +35,6 @@ const withPage = (folder: string, text: string): string => {
 const readOwnFacts = (folder: string): string => {
   const text = readFileSync(join(CONTENT_DIR, folder, "page.yaml"), "utf8");
   return /^facts:\n(?:  .*\n|\n)*/m.exec(text)?.[0] ?? "";
-};
-
-/** The ContentError a read throws. */
-const errorOf = (read: () => unknown): ContentError => {
-  try {
-    read();
-  } catch (error) {
-    if (error instanceof ContentError) return error;
-    throw error;
-  }
-  throw new Error("expected a ContentError");
 };
 
 /** Home's page code, handed a page with this one row that no kind's checks have read. */
@@ -391,17 +372,6 @@ describe("Toolkit and the accessibility statement", { tags: ["sanity"] }, () => 
   });
 });
 
-/** A copy of the content folder with these folders' pages marked as drafts. */
-const withDrafts = (...folders: string[]): string => {
-  const root = mkdtempSync(join(tmpdir(), "own-"));
-  roots.push(root);
-  cpSync(CONTENT_DIR, root, { recursive: true });
-  for (const folder of folders) {
-    const file = join(root, folder, "page.yaml");
-    writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
-  }
-  return root;
-};
 /** Home's hand-picked rows in a content folder, read as a build or, shown, the dev site. */
 const picksOf = (root: string, shown?: boolean) =>
   copyOf(readOwnPage(root, "home", site), site, ownLookups(root, site, shown)).data.parts?.flatMap(
@@ -410,7 +380,7 @@ const picksOf = (root: string, shown?: boolean) =>
 
 describe("draft picks", { tags: ["sanity"] }, () => {
   test("a build skips a pick that names a draft; the dev site keeps it", () => {
-    const root = withDrafts(
+    const root = draftsCopy(
       "professional/software/guidellm",
       "blog/posts/2024-08-llm-compressor-is-here-faster-inference-with-vllm",
     );
@@ -423,7 +393,7 @@ describe("draft picks", { tags: ["sanity"] }, () => {
   });
 
   test("a row whose every pick is a draft keeps its kind and shows none", () => {
-    const root = withDrafts(
+    const root = draftsCopy(
       "studio/albums/eclipse-cruise-2026",
       "studio/albums/antarctica",
       "studio/albums/egypt-2026",
@@ -432,7 +402,7 @@ describe("draft picks", { tags: ["sanity"] }, () => {
   });
 
   test("a list by rule leaves drafts out of what it narrows to, and keeps them where drafts show", () => {
-    const root = withDrafts("professional/software/guidellm");
+    const root = draftsCopy("professional/software/guidellm");
     const ids = (showDrafts: boolean): string[] =>
       ownLookups(root, site, showDrafts)
         .entries("software")

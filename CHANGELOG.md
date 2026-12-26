@@ -15,6 +15,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 ### Changed
 
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
+- the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
 - the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
 - a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
