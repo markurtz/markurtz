@@ -55,16 +55,27 @@ export const REGION_KM = 250;
 /** A coordinate to six places, about 10 cm. */
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 
+/**
+ * A longitude part of the way from one to another, the short way round: across the date line a
+ * point between 179° and -179° is at 180°, not at 0°.
+ */
+const lonBetween = (a: number, b: number, f: number): number => {
+  const lon = a + (((b - a + 540) % 360) - 180) * f;
+  return lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon;
+};
+
 /** The points of a GPX file's tracks, in time order. */
 export const parseGpx = (xml: string): TrackPoint[] => {
   const points: TrackPoint[] = [];
   for (const m of xml.matchAll(/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g)) {
     const [, attrs = "", body = ""] = m;
-    const lat = /\blat="([^"]+)"/.exec(attrs)?.[1];
-    const lon = /\blon="([^"]+)"/.exec(attrs)?.[1];
+    // Either kind of quote, as XML allows; a point needs two real numbers and a time.
+    const lat = Number(/\blat=(["'])([^"']+)\1/.exec(attrs)?.[2] ?? Number.NaN);
+    const lon = Number(/\blon=(["'])([^"']+)\1/.exec(attrs)?.[2] ?? Number.NaN);
     const time = /<time>([^<]+)<\/time>/.exec(body)?.[1];
     const at = time ? Date.parse(time) : Number.NaN;
-    if (lat && lon && !Number.isNaN(at)) points.push({ lat: Number(lat), lon: Number(lon), at });
+    if (Number.isFinite(lat) && Number.isFinite(lon) && !Number.isNaN(at))
+      points.push({ lat, lon, at });
   }
   return points.toSorted((a, b) => a.at - b.at);
 };
@@ -104,7 +115,7 @@ export const trackAt = (track: readonly TrackPoint[], at: number): Point | undef
   const stay = a.stay !== undefined && a.stay === b.stay && meters(a, b) <= SAME_PLACE_METERS;
   if (b.at - a.at > TRACK_GAP_MS && !stay) return undefined;
   const f = b.at === a.at ? 0 : (at - a.at) / (b.at - a.at);
-  return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(a.lon + (b.lon - a.lon) * f) };
+  return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(lonBetween(a.lon, b.lon, f)) };
 };
 
 export { meters };
@@ -187,7 +198,7 @@ const lend = (
     const f = (at - before.at) / (after.at - before.at);
     return {
       lat: round6(before.lat + (after.lat - before.lat) * f),
-      lon: round6(before.lon + (after.lon - before.lon) * f),
+      lon: round6(lonBetween(before.lon, after.lon, f)),
       reason: `between ${before.name} (${gap(before)} ${side(before)}) and ${after.name} (${gap(after)} ${side(after)})`,
     };
   }
@@ -409,8 +420,9 @@ export class Gazetteer {
     if (got && typeof got === "object") return { ...got, source: "online" };
     // Asked and nothing named there keeps the fallback for good; else it is asked again.
     const later = got === null ? {} : { later: true as const };
-    // Without the service, exiftool's own towns within 25 km, which it has offline.
-    const town = got === null ? undefined : await this.nearest(p);
+    // Without a name from the service, exiftool's own towns within 25 km, which it has offline:
+    // in a city the service may list only buildings near a point, and name nothing.
+    const town = await this.nearest(p);
     if (town?.town && (town.km ?? 0) <= TOWN_KM)
       return {
         town: town.town,
@@ -458,7 +470,9 @@ export class Gazetteer {
     if (town?.at) return town.at;
     const kept = spot ? this.online?.kept(spot) : undefined;
     if (kept?.town === facts.town) return kept.at;
-    return spot ? (await this.nearest(spot))?.at : undefined;
+    // The nearest town only when it is near: a far city is no pin for a village not listed.
+    const near = spot ? await this.nearest(spot) : undefined;
+    return near && (near.km ?? 0) <= TOWN_KM ? near.at : undefined;
   }
 
   /** A town by name, such as `Ushuaia` or `Paris,FR`. */

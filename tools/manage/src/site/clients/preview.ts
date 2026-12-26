@@ -140,12 +140,15 @@ export interface PreviewBucket extends ReadOnlyBucket {
 export const bucketOf = (
   storage: Pick<Reading, "save">,
   now: () => Date = () => new Date(),
+  later: (remove: () => void) => void = (remove) => void setTimeout(remove, KEPT_MS).unref(),
 ): PreviewBucket => {
   const files = new Map<string, { at: number; file: Promise<KeptFile | undefined> }>();
   let made = 0;
+  // A file let go leaves the disk a while later, not at once: an answer made from it a moment
+  // ago may not have read its body yet. The whole folder goes when the tool stops.
   const drop = (file: Promise<KeptFile | undefined>): void => {
     void file.then(
-      (f) => f && rm(f.path, { force: true }),
+      (f) => f && later(() => void rm(f.path, { force: true })),
       () => undefined,
     );
   };
@@ -292,6 +295,11 @@ export interface Preview {
    * else everything.
    */
   readonly link: (gallery: string, as?: Rights, job?: Job) => Promise<string>;
+  /**
+   * Forgets what it read of the galleries, after a Send or a sync changed them: a link already
+   * open shows the gallery as it is now at its next request.
+   */
+  readonly forget: () => void;
 }
 
 /** What a client link allows its client, for a preview seen as that link. */
@@ -345,6 +353,11 @@ export const previewOf = (options: PreviewOptions): Preview => {
   // One bucket for each link made, over whichever storage is in use at each read: the Worker
   // keeps what it read of a gallery by its bucket, so a page's many requests share one read.
   let photos = bucketOf(withDrafts(options.storage, drafts));
+  // A new bucket each time: the Worker reads a gallery again for a bucket it hasn't seen.
+  const forget = (): void => {
+    photos.forget();
+    photos = bucketOf(withDrafts(options.storage, drafts));
+  };
   const env = (): WorkerEnv => ({
     PHOTOS: photos,
     LINKS: kv,
@@ -358,12 +371,12 @@ export const previewOf = (options: PreviewOptions): Preview => {
       worker ??= (options.worker ?? loadWorker)();
       return (await worker).fetch(request, env());
     },
+    forget,
     link: async (gallery, as = ALL, job = {}) => {
       // Sent, the gallery shows as its clients see it; not yet, as its first Send would send it.
       drafts.delete(gallery);
       // A link asked for again shows the gallery as it is now, not as it was read a moment ago.
-      photos.forget();
-      photos = bucketOf(withDrafts(options.storage, drafts));
+      forget();
       if (!(await options.storage().bytes(keys.gallery(gallery)))) {
         const draft = await options.draft?.(gallery, job);
         if (!(await draft?.bytes(keys.gallery(gallery))))

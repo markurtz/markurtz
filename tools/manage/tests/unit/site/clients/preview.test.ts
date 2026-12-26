@@ -95,7 +95,12 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
     const whole = vi.spyOn(storage, "bytes");
     const saves = vi.spyOn(storage, "save");
     let at = 0;
-    const bucket = bucketOf(readingOf(storage), () => new Date(at));
+    const removals: (() => void)[] = [];
+    const bucket = bucketOf(
+      readingOf(storage),
+      () => new Date(at),
+      (remove) => void removals.push(remove),
+    );
     const film = "galleries/lee/films/f1.mp4";
     const head = await bucket.head(film);
     expect(head).toMatchObject({ size: 10, httpMetadata: { contentType: "video/mp4" } });
@@ -113,10 +118,16 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
     // The same bytes have the same etag as R2 gives a file sent in one piece: their MD5.
     expect(head?.etag).toBe(createHash("md5").update("0123456789").digest("hex"));
     // Kept a short while only: asked for again later, or once forgotten, the storage is read anew.
+    // An answer made from the kept file before it is let go still reads its body after: the
+    // file leaves the disk a while later, not at once.
+    const unread = await bucket.get(film);
     at = KEPT_MS;
     await storage.put(film, Buffer.from("new"), "");
     expect((await bucket.head(film))?.size).toBe(3);
     expect(saves).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(removals).toHaveLength(1));
+    expect(await new Response(unread?.body).text()).toBe("0123456789");
+    removals[0]?.();
     await storage.put(film, Buffer.from("newer"), "");
     expect((await bucket.head(film))?.size).toBe(3);
     bucket.forget();
@@ -218,6 +229,10 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
     const again = await p.link(GALLERY.id);
     await session(p, again.slice(again.indexOf("#") + 1));
     expect(reads.mock.calls.map(([key]) => key)).toEqual([keys.gallery(GALLERY.id)]);
+    // After a Send, the link already open reads the gallery anew too.
+    p.forget();
+    await session(p, again.slice(again.indexOf("#") + 1));
+    expect(reads).toHaveBeenCalledTimes(2);
     reads.mockRestore();
     const body = (await res.json()) as { gallery: Gallery; base: string; link: { id: string } };
     expect(body.gallery.title).toBe("Alex and Sam");

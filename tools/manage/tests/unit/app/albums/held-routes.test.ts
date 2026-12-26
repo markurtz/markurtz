@@ -90,7 +90,7 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     expect((await ask(`/history?album=${encodeURIComponent("not/an/album")}`)).status).toBe(400);
   });
 
-  test("an edit a sync couldn't read, or a page that is none, is refused and nothing is kept", async () => {
+  test("an edit a sync couldn't read is passed over and counted; a page that is none is refused", async () => {
     const put = (held: unknown[], album = ALBUM) =>
       ask("/held", "PUT", { album, held, carried: [], over: "" });
     for (const bad of [
@@ -101,12 +101,25 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
       { title: "A fact that is no words", edit: { files: ["/f/a.jpg"], set: { alt: 3 } } },
     ])
       // oxlint-disable-next-line no-await-in-loop -- one request after another
-      expect((await put([bad])).status).toBe(400);
+      expect(await put([bad])).toEqual({
+        status: 200,
+        json: { kept: true, version: "", passed: 1 },
+      });
     expect((await put([EDIT], "../outside")).status).toBe(400);
     expect((await ask(`/held?album=${encodeURIComponent("../outside")}`)).status).toBe(400);
     expect((await ask("/held/all")).json).toEqual({});
     // What the page keeps beside the edit passes: an edit made on the site, waiting, has no files.
     const waiting = { title: "Waiting", waiting: "w1", edit: { files: [], cloud: { alt: "Ice" } } };
     expect((await put([EDIT, waiting])).status).toBe(200);
+    // A list kept by an older version, with one odd entry among its edits, saves again without it.
+    const over = String((await ask(`/held?album=${encodeURIComponent(ALBUM)}`)).json["version"]);
+    const again = await ask("/held", "PUT", {
+      album: ALBUM,
+      held: [EDIT, { title: "Old", edit: "words" }],
+      carried: [],
+      over,
+    });
+    expect(again).toMatchObject({ status: 200, json: { kept: true, passed: 1 } });
+    expect((await ask(`/held?album=${encodeURIComponent(ALBUM)}`)).json["held"]).toEqual([EDIT]);
   });
 });

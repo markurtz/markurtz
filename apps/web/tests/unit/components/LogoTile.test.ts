@@ -54,7 +54,10 @@ describe("LogoTile", { tags: ["sanity"] }, () => {
       ".ltile",
     ) as HTMLElement;
     expect(book.className).toBe("ltile ltile--md ltile--icon");
-    expect(book.querySelector(".icon-book")).not.toBeNull();
+    // It shows at 22 px, so it is the medium drawing, in the page and not from the small sprite.
+    const drawn = book.querySelector(".icon-book");
+    expect(drawn?.getAttribute("width")).toBe("28");
+    expect(drawn?.querySelector("use")).toBeNull();
     expect(book.querySelector("mask")).toBeNull();
     const lock = (
       await mountSample("LogoTile.astro", { logo: "none", icon: "lock" })

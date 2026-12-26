@@ -42,6 +42,21 @@ export const parseStamp = (text: string, sub?: string): Stamp | undefined => {
   return z ? { local, zone: z } : { local };
 };
 
+/** Whether a `YYYY-MM-DD HH:MM:SS` time is one the calendar and the clock have. */
+export const isReal = (local: string): boolean => {
+  const [y, mo, d, h, mi, s] = (local.match(/\d+/g) ?? []).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const day = new Date(Date.UTC(2000, mo - 1, d));
+  day.setUTCFullYear(y);
+  return h < 24 && mi < 60 && s < 60 && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
+};
+
 /** Minutes east of UTC for a `±HH:MM` zone. */
 export const zoneMinutes = (zone: string): number => {
   const sign = zone.startsWith("-") ? -1 : 1;
@@ -109,10 +124,11 @@ export const parseShift = (text: string): number | undefined => {
 
 /** A shift for people: `+1h02m`. */
 export const shiftText = (ms: number): string => {
-  const a = Math.abs(ms) / 1000;
+  // Whole seconds first, so a rounded-up second carries into the minutes and hours.
+  const a = Math.round(Math.abs(ms) / 1000);
   const h = Math.floor(a / 3600);
   const m = Math.floor((a % 3600) / 60);
-  const s = Math.round(a % 60);
+  const s = a % 60;
   const parts = `${h ? `${h}h` : ""}${m ? `${String(m).padStart(h ? 2 : 1, "0")}m` : ""}${s ? `${s}s` : ""}`;
   return `${ms < 0 ? "-" : "+"}${parts || "0s"}`;
 };

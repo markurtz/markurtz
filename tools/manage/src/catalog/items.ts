@@ -42,7 +42,10 @@ import { formatYaml, writeWhole } from "../shared/yaml.ts";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
 const PLACES: Partial<Record<ItemKind, string>> = Object.fromEntries(
-  (["album", "project", "recipe", "talk", "paper"] as const).map((k) => [k, ITEMS[k].folder]),
+  (["album", "project", "recipe", "experiment", "talk", "paper"] as const).map((k) => [
+    k,
+    ITEMS[k].folder,
+  ]),
 );
 
 /** Where posts' folders are, hosted or published elsewhere: `<yyyy-mm>-<slug>/page.yaml`. */
@@ -69,8 +72,8 @@ const postFiles = (): { slug: string; file: string }[] => {
 /**
  * Where an item's own file would be, whether or not it is there yet.
  *
- * @returns The path, or undefined for a kind with no files in the site (galleries, experiments)
- *   and a post that has no file.
+ * @returns The path, or undefined for a kind with no files in the site (galleries) and a post
+ *   that has no file.
  */
 export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
   if (item.kind === "post") return postFiles().find((f) => f.slug === item.slug)?.file;
@@ -96,8 +99,8 @@ const itemsIn = (kind: ItemKind, dir: string): ItemFile[] => {
 };
 
 /**
- * Every item the site has a file for: albums, projects, recipes, talks, papers and posts, whether
- * or not any media has been sent for it yet. Client galleries and experiments have no files here.
+ * Every item the site has a file for: albums, projects, recipes, experiments, talks, papers and
+ * posts, whether or not any media has been sent for it yet. Client galleries have no files here.
  */
 export const allItems = (): ItemFile[] => {
   const all = [

@@ -258,10 +258,8 @@ export const readFolder = async (folder: string): Promise<FolderFacts> => {
   return folderFacts(folder, reads);
 };
 
-/** The kinds an item can be made as: galleries come from a sync, experiments have no pages, and Home is there already. */
-export const NEW_KINDS = ITEM_KINDS.filter(
-  (k) => k !== "gallery" && k !== "experiment" && k !== "home",
-);
+/** The kinds an item can be made as: galleries come from a sync, and Home is there already. */
+export const NEW_KINDS = ITEM_KINDS.filter((k) => k !== "gallery" && k !== "home");
 
 /** An item to make. */
 export interface NewInput {

@@ -26,6 +26,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
+- an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
 
 ### Fixed
 
@@ -175,6 +176,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colors
 - copying a client link says it couldn't when the browser has no clipboard
 - the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
+- three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
 - the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
 - pão de queijo's blending step and broccoli rabe's ice bath have timers
 - the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
@@ -336,6 +338,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a place remembered by hand keeps its town, state and country code (the route takes them), so it comes back whole when picked again
 - Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
 - a one-line list in a page file that is given an item with words of its own (a thing in a Toolkit group with its why) is written a line an item, instead of a record inside a one-line list
+- the toolbar put into a page the site could not draw: the page's length is the final text's whatever was set before, headers given as lists are read, the caller's headers are left as given, a compressed page passes untouched, a redirect gives no head, and a page that is not there (404) gets the toolbar without the problem mark
+- Update this copy: a merge that changed no file no longer lists the whole repository, a file that became a folder comes in, a file whose mode changed counts as changed, and a long list of files is asked in parts and staged from git's input
+- place lookups: a point the service names nothing at (in a city it may list only buildings) takes the offline town near it, names are kept on a 1 km grid instead of 5 km so a landmark no longer names pictures several km away, and a far city is no longer the pin for a village that is not listed
+- times and tracks: a typed time must be one the calendar has and a zone after it a real zone; a shift that rounds up reads `+1m` or `+1h`, not `+60s` or `+59m60s`; a GPX file may quote with either mark and a point whose numbers are not numbers is left out; a track or neighbors across the date line are followed the short way round; a Timeline segment timed in UTC keeps its zone, and a missing point or offset is no longer read as zero; a country inside another (Lesotho) is named by its own outline
+- Fill in fits each camera's clock against the location track by itself, so a camera whose clock is hours off no longer moves the right times of another, and is still set right when the other has as many pictures; with a Timeline, the unused lookup of the track's middle is skipped
+- the gallery preview forgets what it read after a Send or a sync, so a link already open shows the gallery as sent; a file it let go leaves the disk a while later, so an answer made a moment before still reads; and saving held edits passes over an entry a sync could not read (counted in the answer) instead of refusing the whole list
+- the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
+- `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
+- an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 
 ## [0.5.0] - 2026-12-25
 

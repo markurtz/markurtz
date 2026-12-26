@@ -520,41 +520,48 @@ export const planFix = async (
     }
     const unplaced = timed.filter((p) => p.facts.lat === undefined);
     if (track.length && unplaced.length) {
-      const mid = track[Math.floor(track.length / 2)] as TrackPoint;
-      const there = await gazetteer.nearest(mid);
-      const zoneThere =
-        there?.timeZone && (there.km ?? 0) <= REGION_KM
-          ? offsetAt(there.timeZone, mid.at)
-          : undefined;
-      // Those with a zone before the fit: only their clocks can be off by whole hours.
-      const zoned = unplaced.filter((u) => u.facts.taken && u.facts.zone);
-      const fit = fitTrack(
-        options.track.zones.length ? zoned : unplaced,
-        track,
-        zoneThere ? zoneMinutes(zoneThere) : undefined,
-      );
       // A Timeline keeps the phone's own zones, which the zone round reads for each picture: a
-      // track that long fits every zone, so a fit would only guess.
-      if (fit.zone !== undefined && !options.track.zones.length) {
-        const zoneless = unplaced.filter((u) => u.facts.taken && !u.facts.zone);
-        const zone = await agreeingZone(zoneless, fit.zones ?? [fit.zone], track, gazetteer);
-        if (zone !== undefined)
-          for (const p of zoneless) {
-            p.facts.zone = zone;
-            guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
-          }
+      // track that long fits every zone, so a fit would only guess, and only clocks are fitted.
+      const clocksOnly = options.track.zones.length > 0;
+      let local: number | undefined;
+      if (!clocksOnly) {
+        const mid = track[Math.floor(track.length / 2)] as TrackPoint;
+        const there = await gazetteer.nearest(mid);
+        const zoneThere =
+          there?.timeZone && (there.km ?? 0) <= REGION_KM
+            ? offsetAt(there.timeZone, mid.at)
+            : undefined;
+        if (zoneThere) local = zoneMinutes(zoneThere);
       }
-      if (fit.shiftHours !== undefined) {
-        const ms = fit.shiftHours * 3_600_000;
-        for (const p of zoned) {
-          p.facts.taken = shiftLocal(p.facts.taken as string, ms);
-          guess(
-            p,
-            ["taken"],
-            `the camera clock looks ${shiftText(ms)} off: the track fits only after moving it`,
-          );
+      // Each camera by itself: a clock is one camera's own, so one that is hours off neither
+      // moves another's right times nor hides among them. A film moves with its camera's files.
+      /* oxlint-disable no-await-in-loop -- one camera at a time, each asking about its zone */
+      for (const camera of Map.groupBy(unplaced, (u) => cameraKey(u) ?? "").values()) {
+        // Those with a zone before the fit: only their clocks can be off by whole hours.
+        const zoned = camera.filter((u) => u.facts.taken && u.facts.zone);
+        const fit = fitTrack(clocksOnly ? zoned : camera, track, local);
+        if (fit.zone !== undefined && !clocksOnly) {
+          const zoneless = camera.filter((u) => u.facts.taken && !u.facts.zone);
+          const zone = await agreeingZone(zoneless, fit.zones ?? [fit.zone], track, gazetteer);
+          if (zone !== undefined)
+            for (const p of zoneless) {
+              p.facts.zone = zone;
+              guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
+            }
+        }
+        if (fit.shiftHours !== undefined) {
+          const ms = fit.shiftHours * 3_600_000;
+          for (const p of zoned) {
+            p.facts.taken = shiftLocal(p.facts.taken as string, ms);
+            guess(
+              p,
+              ["taken"],
+              `the camera clock looks ${shiftText(ms)} off: the track fits only after moving it`,
+            );
+          }
         }
       }
+      /* oxlint-enable no-await-in-loop */
     }
   }
   // Only a place a file knows itself, or the track gives it, is lent to neighbors: a guess lent

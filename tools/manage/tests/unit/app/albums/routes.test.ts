@@ -101,6 +101,29 @@ const post = (path: string, body: unknown) =>
   ask(path, { method: "POST", body: JSON.stringify(body) });
 
 describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("what needs attention is counted in the background for albums not opened, and kept over a restart", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    type Rows = { albums: { id: string; attention?: number }[] };
+    const row = async () => (await json<Rows>("/albums")).albums.find((r) => r.id === ANT);
+    // Not counted unless the app is told to: tests of other things read no album behind them.
+    expect(await row()).not.toHaveProperty("attention");
+    app = undefined;
+    ctx = { ...ctx, countUnopened: true };
+    const told = new Promise<void>((done) => {
+      ctx.jobs.listen((heard) => (heard.type === "library" ? done() : undefined));
+    });
+    expect(await row()).not.toHaveProperty("attention");
+    await told;
+    // Counted without the album being opened, and with no job in the tray.
+    expect(await row()).toMatchObject({ attention: 0 });
+    expect(ctx.jobs.list()).toEqual([]);
+    // A restart reads the counts back.
+    app = undefined;
+    ctx = { ...ctx, countUnopened: false };
+    expect(await row()).toMatchObject({ attention: 0 });
+  });
+
   test("list the albums, and read one's media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });

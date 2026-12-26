@@ -22,7 +22,9 @@ import { followDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
 import { content, imageEntry, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
-import { refused, tick } from "../../helpers/sync.ts";
+import { refused, syncNow, tick, tickAll } from "../../helpers/sync.ts";
+import { allItems } from "../../../src/catalog/items.ts";
+import { planSync } from "../../../src/sync/send.ts";
 import { readTicked } from "../../../src/sync/ticked.ts";
 
 let site = "";
@@ -188,10 +190,51 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("an experiment written by hand takes pictures: its record is made, and a sync sends them", async () => {
+    const path = "lab/experiments/cold-brew";
+    await expect(newItem({ kind: "experiment", name: "cold-brew" })).rejects.toThrow(
+      `${path} has no experiment yet: write`,
+    );
+    mkdirSync(join(site, "src/content", path), { recursive: true });
+    writeFileSync(
+      join(site, "src/content", path, "page.yaml"),
+      "title: Cold brew\ndate: 2025-06-01\nfacts:\n  status: Running\n  question: How long?\n  setup: Steeped.\n",
+    );
+    expect(await newItem({ kind: "experiment", name: "cold-brew" })).toMatchObject({
+      path,
+      made: true,
+    });
+    expect(record(path)).toMatchObject({ kind: "experiment", files: [] });
+    // It lists among the site's items, by its own file.
+    expect(allItems().find((i) => i.item.path === path)).toMatchObject({
+      item: { kind: "experiment", slug: "cold-brew" },
+    });
+    const d = join(scratch(), "Cold brew");
+    mkdirSync(d);
+    await picture(d, "jar.jpg", {
+      "ExifIFD:DateTimeOriginal": "2025:06:01 09:00:00",
+      "ExifIFD:OffsetTimeOriginal": "-05:00",
+      "XMP-iptcCore:AltTextAccessibility": "A jar of coffee steeping.",
+    });
+    tickAll(path, d);
+    await syncNow([d], { to: path });
+    expect(record(path).files).toMatchObject([
+      { kind: "image", n: 1, alt: "A jar of coffee steeping." },
+    ]);
+    // A film too, and nothing else: an experiment takes pictures and films only.
+    writeFileSync(join(d, "notes.pdf"), "%PDF-1.4");
+    tickAll(path, d);
+    const more = await planSync([d], { to: path });
+    expect(more.items.map((i) => ("kept" in i ? i.kept.join("\n") : ""))).toEqual([
+      expect.stringContaining("notes.pdf"),
+    ]);
+    expect(record(path).files).toHaveLength(1);
+  });
+
   test("refuses what it can't make", async () => {
     const cases: [Parameters<typeof newItem>[0], string][] = [
       [{ kind: "gallery" }, "the kinds an item can be made as are album, project"],
-      [{ kind: "experiment" }, "the kinds an item can be made as"],
+      [{ kind: "home" }, "the kinds an item can be made as"],
       [{ kind: "album", name: "lab/projects/desk" }, "is a project's page path, not an album's"],
       [{ kind: "album", name: "Not A Slug" }, "is not a short name"],
       [{ kind: "project" }, "name the item, or give a folder"],

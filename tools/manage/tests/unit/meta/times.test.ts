@@ -82,6 +82,9 @@ describe("times", { tags: ["sanity"] }, () => {
     expect(shiftText(-1_800_000)).toBe("-30m");
     expect(shiftText(5000)).toBe("+5s");
     expect(shiftText(0)).toBe("+0s");
+    // A second rounded up carries into the minutes and the hours.
+    expect(shiftText(59_600)).toBe("+1m");
+    expect(shiftText(3_599_600)).toBe("+1h");
   });
 
   test("zone names at a date, daylight saving included", () => {

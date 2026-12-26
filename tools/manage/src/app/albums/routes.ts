@@ -30,7 +30,8 @@ import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { albumPath, albumWord, type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
-import { InputError } from "../../shared/job.ts";
+import { InputError, type Job } from "../../shared/job.ts";
+import { attentionOf } from "./attention.ts";
 import { heldCounts, heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
@@ -89,9 +90,49 @@ export const albumApiOf = (ctx: AppContext) => {
    * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
    * galleries are other ones.
    */
-  const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
-  const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
+  const attention = attentionOf(ctx.localFile);
+  const attentionNow = () => attention.of(ctx.mode.dev);
   const readMedia = sharedReads<Awaited<ReturnType<typeof albumMedia>>>();
+  /** An album's media as its screen reads it, under a job when it is asked for by the page. */
+  const mediaOf = (album: AlbumId, job: Job): ReturnType<typeof albumMedia> =>
+    albumMedia(
+      ctx.scanner,
+      readLocal(ctx.localFile),
+      album,
+      {
+        records: readableRecords().records,
+        gallery: ctx.scanner.gallery,
+        url: filmUrlOf(thumbs()),
+      },
+      job,
+      heldEditsOf(readHeld(ctx.localFile, album).held),
+    );
+  /**
+   * Counts what needs Mark in the albums not counted yet, one at a time, so the list shows a
+   * number for an album before it is first opened. One pass at a time; an album that can't be
+   * read (a drive unplugged) is passed over and tried again at the next pass.
+   */
+  let counting: Promise<void> | undefined;
+  const countRest = (): void => {
+    if (!ctx.countUnopened || counting) return;
+    const dev = ctx.mode.dev;
+    const rest = (Object.keys(readLocal(ctx.localFile).albums) as AlbumId[]).filter(
+      (album) => !attention.of(dev).has(album),
+    );
+    if (!rest.length) return;
+    counting = (async () => {
+      /* oxlint-disable no-await-in-loop -- one album at a time, behind whatever the page asks */
+      for (const album of rest)
+        try {
+          attention.set(dev, album, (await mediaOf(album, {})).attention);
+        } catch {
+          // Passed over: counted when it is opened, or at the next pass.
+        }
+      /* oxlint-enable no-await-in-loop */
+      counting = undefined;
+      ctx.jobs.tell({ type: "library" });
+    })();
+  };
   /**
    * The fingerprints of the files in each item's folders, as its media was last read: a tick or
    * an untick is of the pictures that read showed.
@@ -133,9 +174,11 @@ export const albumApiOf = (ctx: AppContext) => {
     ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
   return (
     new Hono()
-      .get("/albums", async (c) =>
-        c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
-      )
+      .get("/albums", async (c) => {
+        const listed = await listAlbums(readLocal(ctx.localFile), await cloud());
+        countRest();
+        return c.json(listed);
+      })
       // The pictures ticked to go up: an album or gallery with no list starts with what it has.
       .get("/albums/ticked", checked("query", z.strictObject({ album: albumPath })), async (c) =>
         c.json(await tickedNow(c.req.valid("query").album)),
@@ -227,8 +270,7 @@ export const albumApiOf = (ctx: AppContext) => {
       // One read of an album at a time, however many parts of the page ask for it.
       .get("/albums/media", checked("query", id), async (c) => {
         const album = c.req.valid("query").id;
-        const local = readLocal(ctx.localFile);
-        const counts = attentionNow();
+        const { dev } = ctx.mode;
         const held = readHeld(ctx.localFile, album);
         const { attention: needs, ...media } = await readMedia(
           album,
@@ -241,26 +283,10 @@ export const albumApiOf = (ctx: AppContext) => {
             heard,
           ],
           (signal) =>
-            ctx.jobs.run(
-              `Loading ${albumTitleOf(album)}`,
-              (job) =>
-                albumMedia(
-                  ctx.scanner,
-                  local,
-                  album,
-                  {
-                    records: readableRecords().records,
-                    gallery: ctx.scanner.gallery,
-                    url: filmUrlOf(thumbs()),
-                  },
-                  job,
-                  heldEditsOf(held.held),
-                ),
-              signal,
-            ),
+            ctx.jobs.run(`Loading ${albumTitleOf(album)}`, (job) => mediaOf(album, job), signal),
           c.req.raw.signal,
         );
-        counts.set(album, needs);
+        attention.set(dev, album, needs);
         here.set(itemOf(album).path, printsOf(media.pictures.filter((p) => p.where !== "cloud")));
         return c.json(media);
       })
@@ -290,17 +316,24 @@ export const albumApiOf = (ctx: AppContext) => {
           "json",
           z.strictObject({
             album: albumPath,
-            // Each edit as a sync will read it: one it couldn't read is refused here, not kept.
-            held: z.array(z.looseObject({ edit: heldEditSchema })).max(5000),
+            // Each edit as a sync will read it: one it couldn't read is passed over here, as the
+            // read passes over it, so a list kept by an older version can still be saved again.
+            held: z.array(z.unknown()).max(5000),
             carried: z.array(z.record(z.string(), z.unknown())).max(5000),
             // The version the edits were made over: another tab's write since is a 409.
             over: z.string(),
           }),
         ),
         (c) => {
-          const { album, held, carried, over } = c.req.valid("json");
+          const { album, carried, over, held: sent } = c.req.valid("json");
+          const held = sent.filter(
+            (h) => z.looseObject({ edit: heldEditSchema }).safeParse(h).success,
+          );
           const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
-          return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
+          if (!wrote.kept) return c.json(wrote.now, 409);
+          // How many were passed over, so the page can say an edit wasn't kept.
+          const passed = sent.length - held.length;
+          return c.json(passed ? { ...wrote, passed } : wrote);
         },
       )
       .get("/local", (c) => {
