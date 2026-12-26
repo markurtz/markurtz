@@ -605,9 +605,11 @@ export const PictureWorkspace = ({
       setTool(t);
     },
   });
+  // The album's pictures, for the place picker: the places it uses, and the pins around.
+  const around = useMemo(() => spotsOf(pictures), [pictures]);
   const editorsFrom = useMemo(
-    () => ({ picture: (id: string) => byId.get(id), onHold, guesses }),
-    [byId, guesses, onHold],
+    () => ({ picture: (id: string) => byId.get(id), onHold, guesses, around }),
+    [byId, guesses, onHold, around],
   );
 
   if (error) return <p role="alert">{W.unread(error)}</p>;
@@ -734,7 +736,6 @@ export const PictureWorkspace = ({
             ) : bar.view === "time" ? (
               <TimeView
                 pictures={shownItems.map((x) => x.picture)}
-                held={held}
                 onHold={onHold}
                 selected={selected}
                 onSelect={setSelected}
@@ -773,6 +774,7 @@ export const PictureWorkspace = ({
             onHold={onHold}
             onDone={() => setTool(undefined)}
             guesses={guesses}
+            around={around}
           />
         }
         shift={

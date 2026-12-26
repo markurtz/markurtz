@@ -23,7 +23,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { Icon } from "../kit/icons.tsx";
 import { lineData, mainOf, type Pin, pinData } from "../map/pins.ts";
-import { colorsNow, mapStyle, STREETS, streetLayers } from "../map/style.ts";
+import { mapStyle, STREETS, streetLayers, useMapColors } from "../map/style.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 
@@ -46,9 +46,6 @@ export interface PlaceMapProps {
   readonly focus?: { readonly lat: number; readonly lon: number } | undefined;
 }
 
-/** How many pictures a cluster gives at most. */
-const CLUSTER_MOST = 500;
-
 /** The map, or a line saying why it can't be drawn. */
 export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: PlaceMapProps) => {
   const box = useRef<HTMLDivElement>(null);
@@ -65,9 +62,9 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
   const [broken, setBroken] = useState(false);
   const fitted = useRef(false);
   const help = useId();
+  const c = useMapColors();
 
   useEffect(() => {
-    const c = colorsNow();
     let m: MapLibre;
     try {
       m = new MapLibre({
@@ -108,13 +105,15 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       if (typeof id !== "number" || !cluster.current) return;
       const at = { lat: e.lngLat.lat, lon: e.lngLat.lng };
       void (m.getSource("pins") as GeoJSONSource)
-        .getClusterLeaves(id, Math.min(typeof n === "number" ? n : CLUSTER_MOST, CLUSTER_MOST), 0)
+        // Every picture it holds: a group that said fewer than the cluster's own count would lie.
+        .getClusterLeaves(id, typeof n === "number" ? n : Infinity, 0)
         .then((leaves) => {
           const ids = leaves.flatMap((l) => {
             const pid = l.properties?.["id"];
             return typeof pid === "string" ? [pid] : [];
           });
-          cluster.current?.(ids, at);
+          // A map gone while it was asked has no group to show.
+          if (!gone) cluster.current?.(ids, at);
           return leaves;
         })
         .catch(() => undefined);
@@ -138,7 +137,8 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       fitted.current = false;
       setLoaded(false);
     };
-  }, []);
+    // Made again when the theme changes: its colors are written into its style and images.
+  }, [c]);
 
   useEffect(() => {
     const m = map.current;
@@ -153,12 +153,14 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       pinData(
         pins.filter((p) => !picked.has(p.id)),
         picked,
+        pins,
       ) as never,
     );
     (m.getSource("chosen") as GeoJSONSource).setData(
       pinData(
         pins.filter((p) => picked.has(p.id)),
         picked,
+        pins,
       ) as never,
     );
     if (!fitted.current && pins.length) {

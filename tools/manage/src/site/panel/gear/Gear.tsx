@@ -131,6 +131,22 @@ const writtenOf = (run: Run) => ({
 /** Whether two values are written differently. */
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
+/**
+ * The edits that turn one set of groups into another. With the same names in the same order,
+ * only the groups that changed are written, so the rest of the file's groups stay as typed;
+ * a group added, taken out, renamed or moved writes them all.
+ */
+const groupEdits = (
+  now: Readonly<Record<string, unknown>>,
+  was: Readonly<Record<string, unknown>>,
+): { path: string[]; value: unknown }[] => {
+  if (!differs(now, was)) return [];
+  if (differs(Object.keys(now), Object.keys(was))) return [{ path: [], value: now }];
+  return Object.keys(now)
+    .filter((name) => differs(now[name], was[name]))
+    .map((name) => ({ path: [name], value: now[name] }));
+};
+
 /** Whether two rows write the same. */
 const same = (a: Run, b: Run): boolean =>
   JSON.stringify(writtenOf(a)) === JSON.stringify(writtenOf(b));
@@ -138,6 +154,9 @@ const same = (a: Run, b: Run): boolean =>
 /** Whether a row has a thing still to fill in. */
 const hasBlanks = (run: Run): boolean =>
   run.past.some(blank) || run.groups.some((g) => g.things.some(blank));
+
+/** A name that is a whole number, which a list written by name puts first. */
+const WHOLE_NUMBER = /^(0|[1-9]\d*)$/;
 
 /** Why the site would refuse the row, by the place it's about; empty when it takes it. */
 const problemsOf = (run: Run): Map<string, string> => {
@@ -149,6 +168,9 @@ const problemsOf = (run: Run): Map<string, string> => {
     const name = g.name.trim();
     if (!name) found.set(`group.${n}`, GEAR_WORDS.needed);
     else if (seen.has(name)) found.set(`group.${n}`, GEAR_WORDS.groupTwice);
+    // The groups are written by name, and a name that is a whole number goes ahead of the
+    // rest however they were ordered, so its place could not be kept.
+    else if (WHOLE_NUMBER.test(name)) found.set(`group.${n}`, GEAR_WORDS.groupNumber);
     seen.add(name);
     if (!run.hidden && g.things.every(blank)) found.set(`group.${n}.things`, GEAR_WORDS.groupEmpty);
     g.things.forEach((t, i) => {
@@ -346,7 +368,10 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
       ...(differs(now.hidden, was.hidden)
         ? [{ path: [...at, "hidden"], value: now.hidden || undefined }]
         : []),
-      ...(differs(now.groups, was.groups) ? [{ path: [...at, "groups"], value: now.groups }] : []),
+      ...groupEdits(now.groups, was.groups).map((e) => ({
+        path: [...at, "groups", ...e.path],
+        value: e.value,
+      })),
       ...(differs(now.past, was.past)
         ? [{ path: [...at, "past"], value: now.past.length ? now.past : undefined }]
         : []),

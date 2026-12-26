@@ -24,6 +24,7 @@ import { Icon } from "../kit/icons.tsx";
 import { Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
 import { type Held, media } from "../pictures/model.ts";
+import { setByYou } from "../pictures/shape.ts";
 import type { Guesses } from "./guesses.ts";
 import { backFrom, giveBack } from "./back.ts";
 import { degreesOf, lineOf, placeLine } from "./line.ts";
@@ -37,6 +38,7 @@ import {
   type Spot,
   type Town,
   townText,
+  PLACE_FACTS,
 } from "./model.ts";
 import { PlaceLabel } from "./PlaceLabel.tsx";
 import { TIME_WORDS } from "../words.ts";
@@ -177,6 +179,16 @@ const clockOf = (ms: number): string =>
 /** No pictures around. */
 const NONE: readonly Spot[] = [];
 
+/** Keys for a list drawn from these, each with how many the same came before it. */
+const uniqueKeys = (keys: readonly string[]): string[] => {
+  const seen = new Map<string, number>();
+  return keys.map((k) => {
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return `${k}-${n}`;
+  });
+};
+
 /** The place picker. */
 export const PlacePicker = ({
   spots,
@@ -243,15 +255,26 @@ export const PlacePicker = ({
   const wantsOnline = !point && text.length >= ONLINE_LETTERS;
 
   // Why the place service didn't answer, and when it will again.
-  const noteOffline = (why: Offline | undefined): void => {
+  const noteOffline = (why: Offline | undefined, turn: number): void => {
     if (!why || why === "off") {
       setOffline(why ? { why } : undefined);
       return;
     }
+    // Said only while the search it is about is still the one shown.
+    const say = (resumes?: number): void => {
+      if (turn === asked.current) setOffline({ why, ...(resumes ? { resumes } : {}) });
+    };
     void media<{ resumes?: number }>("/places/online")
-      .then((o) => setOffline({ why, ...(o.resumes ? { resumes: o.resumes } : {}) }))
-      .catch(() => setOffline({ why }));
+      .then((o) => say(o.resumes))
+      .catch(() => say());
   };
+  // Closed, every answer still out is let go.
+  useEffect(
+    () => () => {
+      asked.current += 1;
+    },
+    [],
+  );
 
   // Results as you type: what is here at once, the place service after a pause; a point, named.
   useEffect(() => {
@@ -274,10 +297,15 @@ export const PlacePicker = ({
       )
         .then((got) => {
           answer(got.places, online);
-          if (online && turn === asked.current) noteOffline(got.offline);
+          if (online && turn === asked.current) noteOffline(got.offline, turn);
           return got;
         })
-        .catch(() => answer([], online));
+        // A search here that fails finds nothing; one online that fails leaves what was found here.
+        .catch(() => {
+          if (!online) answer([], online);
+          else if (turn === asked.current)
+            setResults((had) => (had.for === text ? { ...had, online: true } : had));
+        });
     void ask(false);
     if (!wantsOnline) return undefined;
     const wait = setTimeout(() => void ask(true), ONLINE_PAUSE_MS);
@@ -326,38 +354,41 @@ export const PlacePicker = ({
           });
         return got;
       })
-      .catch(() => undefined);
+      // With no answer the place goes without a country: the wait for one ends.
+      .catch(() => {
+        if (live) setLand({ key: landKey });
+      });
     return () => {
       live = false;
     };
   }, [landKey]);
+  // The place as it would be set: its own facts, with the country its pin is in when it has none.
+  const there = landKey && land.key === landKey ? land : undefined;
+  const own = choose ? townOf(choose) : undefined;
+  const town: Town | undefined =
+    !own || own.country || !there?.country
+      ? own
+      : {
+          ...own,
+          country: there.country,
+          ...(there.countryCode ? { countryCode: there.countryCode } : {}),
+        };
+  // Its country is still being looked up: set now, it would go without one.
+  const landing = Boolean(landKey) && land.key !== landKey;
+  // Two results can share a name and a point (a town found here and online), and two places
+  // used before a name: each takes how many like it came first, so no two keys are the same.
+  const optionKeys = uniqueKeys(
+    options.map((f) => `${f.kind}-${f.name}-${f.lat ?? ""}-${f.lon ?? ""}`),
+  );
+  const beforeKeys = uniqueKeys(before.map((f) => `y-${f.name}`));
   const keeps = reach.filter(ownGps);
+  // Whether the place chosen would move some picture's GPS: it has a point, and not theirs.
+  const moves =
+    choose?.lat !== undefined && keeps.some((s) => s.lat !== choose.lat || s.lon !== choose.lon);
   const accepts = reach.flatMap((s) => guesses?.get(s.picture.id)?.place?.accept ?? []);
 
-  const onKey = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (!options.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const f = options[active];
-      if (f) pick(f);
-    }
-  };
-
   const set = (): void => {
-    if (!choose) return;
-    const own = townOf(choose);
-    const there = landKey && land.key === landKey ? land : undefined;
-    const town: Town =
-      own.country || !there?.country
-        ? own
-        : {
-            ...own,
-            country: there.country,
-            ...(there.countryCode ? { countryCode: there.countryCode } : {}),
-          };
+    if (!town || landing) return;
     onHold(
       placeEdits(reach, town, { replace, keepCountry: !town.country }),
       W.placeSet(townText(town), reach.length),
@@ -373,19 +404,38 @@ export const PlacePicker = ({
     close(true);
   };
 
+  const onKey = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (!options.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      // Enter that picks a word while composing text is the keyboard's, not the list's.
+      e.preventDefault();
+      const f = options[active];
+      // Enter picks the result the arrows are on; Enter again, on the one picked, sets it.
+      if (f && f === picked) set();
+      else if (f) pick(f);
+    }
+  };
+
   const listId = `${id}-list`;
   const now = one
     ? placeLine(one.picture, {
         guess: guesses?.get(one.picture.id)?.place,
+        // A place set in an edit waiting is the person's own, not the file's GPS.
+        yours: setByYou(one.picture, PLACE_FACTS),
       })
     : undefined;
-  const named = reach.filter((s) => s.location || s.town || s.country);
+  const named = reach.filter((s) => s.location || s.town || s.state || s.country);
   const clearing = placeClearEdits(named, W.clear);
   const placedCount = reach.filter(
-    (s) => s.lat !== undefined || s.location || s.town || s.country,
+    (s) => s.lat !== undefined || s.location || s.town || s.state || s.country,
   ).length;
+  // The album's other pictures: not those being placed, whichever copy of them this was given.
+  const placing = new Set(reach.map((s) => s.picture.id));
   const context: Pin[] = around
-    .filter((s) => s.lat !== undefined && s.lon !== undefined && !reach.includes(s))
+    .filter((s) => s.lat !== undefined && s.lon !== undefined && !placing.has(s.picture.id))
     .slice(0, 300)
     .map((s) => ({ id: s.picture.id, lat: s.lat as number, lon: s.lon as number, kind: "known" }));
 
@@ -425,7 +475,11 @@ export const PlacePicker = ({
           type="search"
           autoComplete="off"
           spellCheck={false}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={options.length > 0}
           aria-controls={listId}
+          aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the picker opens to be typed in
           autoFocus
           onKeyDown={onKey}
@@ -439,14 +493,21 @@ export const PlacePicker = ({
         {looking ? <span className="pl-looking">{W.looking}</span> : null}
       </label>
       {options.length ? (
-        <ul className="pl-results" id={listId} aria-label={W.results}>
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the box above is its combobox: a select can't be typed in
+        <div className="pl-results" id={listId} role="listbox" aria-label={W.results}>
           {options.map((f, i) => (
-            <li
-              key={`${f.kind}-${f.name}-${f.lat ?? ""}-${f.lon ?? ""}`}
+            <div
+              key={optionKeys[i]}
+              id={`${listId}-${i}`}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an option of the list above
+              role="option"
+              aria-selected={i === active}
               className={i === active ? "active" : undefined}
             >
               <button
                 type="button"
+                // The box keeps the keys: the arrows move through the list and Enter picks.
+                tabIndex={-1}
                 aria-pressed={same(picked, f)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(f)}
@@ -461,9 +522,9 @@ export const PlacePicker = ({
                   <small>{f.kind === "typed" ? W.useHint : detailOf(f)}</small>
                 </span>
               </button>
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
       ) : null}
       {error ? (
         <p className="tp-error" role="alert">
@@ -475,7 +536,7 @@ export const PlacePicker = ({
           {album.length ? <p className="pl-offer-k">{W.inAlbum}</p> : null}
           {album.map((f) => (
             <button
-              key={`a-${f.name}-${f.country ?? ""}`}
+              key={`a-${f.name}-${f.country ?? ""}-${f.lat ?? ""}-${f.lon ?? ""}`}
               type="button"
               className={same(picked, f) ? "k-chip on" : "k-chip"}
               onClick={() => pick(f)}
@@ -486,9 +547,9 @@ export const PlacePicker = ({
             </button>
           ))}
           {before.length ? <p className="pl-offer-k">{W.yours}</p> : null}
-          {before.map((f) => (
+          {before.map((f, i) => (
             <button
-              key={`y-${f.name}`}
+              key={beforeKeys[i]}
               type="button"
               className={same(picked, f) ? "k-chip on" : "k-chip"}
               onClick={() => pick(f)}
@@ -509,11 +570,12 @@ export const PlacePicker = ({
       />
       {choose ? (
         <p className="pl-choice">
-          <PlaceLabel line={lineOf({ ...townOf(choose) })} whole />
+          <PlaceLabel line={lineOf({ ...town })} whole />
           {reach.some((s) => !s.files.length) ? <Tip text={TIME_WORDS.siteTown} /> : null}
         </p>
       ) : null}
-      {keeps.length && choose && choose.kind !== "region" ? (
+      {/* Offered only where the place chosen has a point that isn't the GPS's own already. */}
+      {keeps.length && choose && choose.kind !== "region" && moves ? (
         <p className="pl-replace">
           <label>
             <input
@@ -537,7 +599,8 @@ export const PlacePicker = ({
           ) : null}
         </p>
       ) : null}
-      {offline ? (
+      {/* Only about a search by words: a point typed, or nothing, asks the service for nothing. */}
+      {offline && wantsOnline ? (
         <p className="tp-quiet">
           {offline.why === "off"
             ? W.off
@@ -579,7 +642,12 @@ export const PlacePicker = ({
         <button type="button" className="tp-btn" onClick={() => close()}>
           {W.cancel}
         </button>
-        <button type="submit" className="tp-btn primary" disabled={!choose || !reach.length}>
+        <button
+          type="submit"
+          className="tp-btn primary"
+          disabled={!choose || !reach.length || landing}
+          aria-busy={landing}
+        >
           {W.set}
         </button>
       </p>

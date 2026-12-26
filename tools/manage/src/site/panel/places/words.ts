@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The words of the place picker, a place's line, the mini map and the time fields. Every new
- * word is listed in the lane's panel-text for Mark's OK.
+ * The words of the place picker, a place's line, the mini map and the time fields.
  *
  * @module
  */
@@ -35,7 +34,7 @@ export const PICK_WORDS = {
   town: "Town",
   usedBefore: "Used before",
   looking: "Looking…",
-  offline: "Offline: showing places on this Mac",
+  offline: "Offline: showing places on this machine",
   limit: (at: string): string => `Online lookups resume at ${at}`,
   off: "Online lookups are off",
   notOnEarth: "Not a place on Earth.",
@@ -69,6 +68,7 @@ export const PICK_WORDS = {
   account: "GeoNames account name",
   accountHint: "Your free account at geonames.org",
   noAccount: "Add an account name to look places up online.",
+  again: "Try again",
 } as const;
 
 /** The time fields of one picture. */

@@ -23,10 +23,18 @@ export interface Pin {
 /** Where a pin is, as a key: pins at the same spot share it. */
 const keyOf = (p: Pin): string => `${p.lat},${p.lon}`;
 
-/** Pins as the map's data, each with its image and how many pins share its spot (`here`). */
-export const pinData = (pins: readonly Pin[], picked: ReadonlySet<string>) => {
+/**
+ * Pins as the map's data, each with its image and how many pins share its spot (`here`). The
+ * count is over `all` the map's pins, so a stack split between two sources (picked and not)
+ * says the same whole number on both.
+ */
+export const pinData = (
+  pins: readonly Pin[],
+  picked: ReadonlySet<string>,
+  all: readonly Pin[] = pins,
+) => {
   const here = new Map<string, number>();
-  for (const p of pins) here.set(keyOf(p), (here.get(keyOf(p)) ?? 0) + 1);
+  for (const p of all) here.set(keyOf(p), (here.get(keyOf(p)) ?? 0) + 1);
   return {
     type: "FeatureCollection" as const,
     features: pins.map((p) => ({
