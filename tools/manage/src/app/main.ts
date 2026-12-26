@@ -28,6 +28,7 @@ import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts"
 import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
+import { refuseOldNames } from "../shared/old-names.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
@@ -73,6 +74,7 @@ export const launchOf = (args: readonly string[]): Launch => {
 
 /* v8 ignore start -- the launch itself; its parts are tested on their own */
 const main = async (): Promise<void> => {
+  refuseOldNames();
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
   // The end-to-end test points the app at local settings of its own.

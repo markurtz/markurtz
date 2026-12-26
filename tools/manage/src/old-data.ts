@@ -38,6 +38,7 @@ import {
   ledgerKey,
   readJson,
 } from "./shared/client.ts";
+import { refuseOldNames } from "./shared/old-names.ts";
 import { isLong } from "./sync/gallery-page.ts";
 import { GALLERY_YAML } from "./sync/gallery.ts";
 
@@ -164,6 +165,7 @@ export const report = (found: OldData, where: string): string => {
 
 /* v8 ignore if -- runs only as a command */
 if (import.meta.main) {
+  refuseOldNames();
   const dev = process.argv.includes("--dev");
   const found = await oldData(readLocal(), clientFromEnv(dev));
   process.stdout.write(report(found, dev ? "Dev" : "Production"));
