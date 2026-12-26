@@ -39,7 +39,17 @@ import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
 import { fieldName, rowNames } from "./names.ts";
-import { gearSaid, type GearSaid, recordSaid, type Said, siteSaid } from "./said.ts";
+import {
+  gearSaid,
+  type GearSaid,
+  inside,
+  readYaml,
+  recordSaid,
+  type Said,
+  same,
+  siteSaid,
+} from "./said.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** What live is: the site's main branch, as last fetched. */
 export const LIVE = "origin/main";
@@ -96,12 +106,6 @@ export interface ChangesContext {
   /** The versions (blobs) of a file, by its path from the root, this machine has published. */
   readonly ours?: (path: string) => ReadonlySet<string>;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** Whether two values read the same. */
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The rows each side has that the other doesn't, by the longest run of rows the two share in order. */
 const unshared = (
@@ -212,16 +216,6 @@ export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldCh
       });
   }
   return out;
-};
-
-/** A YAML text read, or undefined when it doesn't parse. */
-const readYaml = (text: string | undefined): unknown => {
-  if (text === undefined) return undefined;
-  try {
-    return parse(text);
-  } catch {
-    return undefined;
-  }
 };
 
 /** A file as live has it, or undefined when live has none. */
@@ -391,10 +385,6 @@ const checkStamp = (ctx: ChangesContext, file: string, stamp: string | undefined
   const now = text === undefined ? undefined : stampOf(text);
   if (now !== stamp) throw new StaleError(`${file} changed since Changes was read`);
 };
-
-/** Whether a path in the content folder stays inside it: no climbing out, no hidden part. */
-const inside = (file: string): boolean =>
-  file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
 
 /**
  * Whether a path from the content folder stays in it on disk too: its nearest folder that is

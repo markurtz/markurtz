@@ -23,8 +23,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { entryFiles, keys, ZIPS, type Gallery } from "@markurtz/media-contract/gallery";
@@ -44,7 +43,7 @@ import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
 import { byOf, confirmed, InputError, type Job, noDevHost, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
-import { withExifTool } from "../shared/run.ts";
+import { withExifTool, withScratch } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
 import { agedOf, storageFromEnv, type Storage } from "../storage.ts";
 import { makePreview } from "../sync/make/image.ts";
@@ -545,15 +544,13 @@ export const fillFile = async (
   if (dry && source !== undefined && (await storage.has(source))) added.push("preview");
   const bytes = source === undefined || dry ? undefined : await storage.bytes(source);
   if (bytes) {
-    const dir = mkdtempSync(join(tmpdir(), "media-fill-"));
-    try {
+    const preview = await withScratch("media-fill", async (dir) => {
       const at = join(dir, "copy");
       writeFileSync(at, bytes);
-      file = { ...file, preview: await makePreview(at) };
-      added.push("preview");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+      return makePreview(at);
+    });
+    file = { ...file, preview };
+    added.push("preview");
   }
   const place = f.place;
   // The pin a sync would give it: its named place's, else its town's.

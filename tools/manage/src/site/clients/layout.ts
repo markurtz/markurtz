@@ -51,6 +51,7 @@ import {
   underOf,
 } from "../document.ts";
 import { GALLERY } from "./kind.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** The keys of gallery.yaml, in the order it writes them: its details, then its page. */
 export const GALLERY_KEYS: ReadonlySet<string> = new Set([
@@ -128,9 +129,6 @@ export const needsOf = (layout: PageLayout): Need[] =>
       (s.rule?.[group] ?? []).map((value) => ({ section: s.title ?? s.id, group, value })),
     ),
   );
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A file's nth kept copy: `.old` goes before its own extension, whatever its folders are named. */
 const oldName = (file: string, n: number): string => {

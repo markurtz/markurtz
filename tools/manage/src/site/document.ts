@@ -26,6 +26,7 @@ import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-con
 import { checksOf, type Failed } from "./checks.ts";
 import { clearGuess, type ToFill, toFillIn } from "./fill.ts";
 import { checkFacts, type Short, specsOf } from "./panel/fields/spec.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -135,9 +136,6 @@ const lineOf = (text: string): string => {
   const plain = first.replace(/^#+\s*/, "").trim();
   return plain.length > 80 ? `${plain.slice(0, 79).trimEnd()}…` : plain;
 };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A body row as the panel lists it; undefined for one that starts with no known word. */
 export const rowOf = (row: unknown, n: number): Row | undefined => {
