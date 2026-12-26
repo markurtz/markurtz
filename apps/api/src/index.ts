@@ -37,6 +37,7 @@ import { readGalleryPage } from "@markurtz/content/checks";
 import { pageForPhotos } from "@markurtz/content/gallery";
 import type { GalleryPage } from "@markurtz/content/schema";
 import { HSTS } from "@markurtz/media-contract/headers";
+import { DAY_S, HOUR_S, MINUTE_S } from "@markurtz/media-contract/limits";
 import {
   importSecret,
   LINK_ID,
@@ -48,13 +49,10 @@ import {
   type Claims,
 } from "@markurtz/media-contract/token";
 import {
-  DAY_S,
   deleteShare,
-  HOUR_S,
   liveRecord,
   listShares,
   LISTED_PHOTOS,
-  MINUTE_S,
   noteOpened,
   putShare,
   SHARES_PER_DAY,

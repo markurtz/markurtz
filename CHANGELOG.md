@@ -25,6 +25,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the nightly check of the live domains runs in Vitest with plain requests; infra no longer needs Playwright
 - infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
+- the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 
 ### Fixed
 
