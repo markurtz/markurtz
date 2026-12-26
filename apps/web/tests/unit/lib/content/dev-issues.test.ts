@@ -14,7 +14,7 @@ import {
   reportByPage,
   setIssues,
 } from "../../../../src/lib/content/dev-issues";
-import { ContentError } from "../../../../src/lib/content/load";
+import { ContentError } from "../../../../src/lib/content/problems";
 
 /** A read that stops with a problem. */
 const fails = (error: unknown) => (): never => {

@@ -22,8 +22,9 @@ import { bodyIssues, pickedOf } from "@markurtz/content/rows";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
-import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
-import { ContentError, hostedSlug } from "./load.ts";
+import { modelOf, readFolders } from "./short.ts";
+import { hostedSlug } from "./load.ts";
+import { ContentError } from "./problems.ts";
 import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** One of the site's own pages: its folder and its kind. */
@@ -203,15 +204,14 @@ export const ownLookups = (
 ): OwnLookups => {
   const read = new Map<string, readonly OwnEntry[]>();
   return {
-    postKey: postKeys(root, KIND_DIRS.post),
+    postKey: postKeys(root, dirOf("post")),
     drafts: showDrafts ? new Set() : draftFolders(root),
     entries: (kind) => {
-      const dir = KIND_DIRS[kind as keyof typeof KIND_DIRS];
-      if (!dir) throw new Error(`no kind "${kind}" with entries`);
       // Posts here and elsewhere share a folder, and a list of posts takes both.
       const kinds = kind === "post" ? ["post", "external"] : [kind];
       const found =
-        read.get(kind) ?? readFolders(root, dir, kinds, site, undefined, undefined, showDrafts);
+        read.get(kind) ??
+        readFolders(root, dirOf(kind), kinds, site, undefined, undefined, showDrafts);
       read.set(kind, found);
       return found;
     },

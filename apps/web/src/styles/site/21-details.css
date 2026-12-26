@@ -60,7 +60,6 @@ html:root .dv-art.page-art {
   --plate-line: var(--palette-teal-400);
   --mk: var(--palette-art-glow);
   opacity: 0.85;
-  -webkit-mask-image: linear-gradient(to right, transparent, var(--palette-black) 35%);
   mask-image: linear-gradient(to right, transparent, var(--palette-black) 35%);
 }
 /* The still is drawn for a light page; on the dark plate it turns over, keeping its hues. */

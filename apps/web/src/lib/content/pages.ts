@@ -9,13 +9,14 @@
  * @module
  */
 
-import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
+import { type MediaRecord, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { pageIssues } from "@markurtz/content/checks";
 import { firstDay, siteOrder, yearOf } from "@markurtz/content/dates";
 import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
-import { ContentError, type Entry } from "./load.ts";
+import type { Content, Entry } from "./load.ts";
+import { ContentError, MEDIA_RECORDS } from "./problems.ts";
 import type {
   AlbumPage,
   HostedPage,
@@ -24,14 +25,6 @@ import type {
   ProjectRecord,
   WorkRecord,
 } from "./schema.ts";
-
-/** Where each kind of page keeps its folders, inside the content folder. */
-export const PAGE_DIRS = {
-  albums: dirOf("album"),
-  projects: dirOf("project"),
-  recipes: dirOf("recipe"),
-  posts: dirOf("post"),
-} as const;
 
 /** A page document's layout, by its page path: what the page checks read. */
 export interface PageOf {
@@ -202,4 +195,29 @@ const firstRanOf = (
       `first ran: "${url}" isn't a web address (https://…)`,
     ]);
   return { source: link[1] as string, date, url };
+};
+
+/**
+ * Stops on a media record whose folder holds no item: a record left behind, or one misnamed.
+ *
+ * @param kind The items' kind.
+ * @param list The items read.
+ * @param content The live records, and the page paths of the draft ones.
+ * @param left The slugs of the drafts the build left out, which are no strays.
+ * @throws ContentError, naming each record.
+ */
+export const checkStrays = (
+  kind: "recipe" | "experiment",
+  list: readonly { readonly slug: string }[],
+  content: Pick<Content, "records" | "drafts">,
+  left: ReadonlySet<string>,
+): void => {
+  const known = new Set([...list.map((item) => item.slug), ...left]);
+  const issues = [...content.records.keys(), ...content.drafts].flatMap((path) => {
+    const at = parseItemPath(path);
+    return at?.kind === kind && !known.has(at.slug)
+      ? [`${path}/media.yaml: no ${kind} "${at.slug}"`]
+      : [];
+  });
+  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
 };

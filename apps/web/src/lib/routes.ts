@@ -9,7 +9,7 @@
  * @module
  */
 
-import { pageIssues } from "@markurtz/content/checks";
+import { linkIssues as linksIn } from "@markurtz/content/checks";
 import type { PageLayout } from "@markurtz/content/schema";
 import { fill } from "./cards";
 import { posterKey } from "./html";
@@ -24,7 +24,7 @@ import {
   type PageCopy,
 } from "./content";
 import { reportByPage } from "./content/dev-issues";
-import type { Report } from "./content/load";
+import type { Report } from "./content/problems";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {
@@ -219,18 +219,14 @@ const BY_PATH = new Map(routes.map((r) => [r.path, r]));
  * @param have The site's pages, by path inside the site (`studio/`).
  */
 export const linkIssues = (
-  layouts: Iterable<readonly [string, Pick<PageLayout, "top" | "intro" | "sections" | "blocks">]>,
+  layouts: Iterable<readonly [string, Pick<PageLayout, "intro" | "sections" | "blocks">]>,
   have: Iterable<string> = routes.map((r) => r.path),
 ): string[] => {
   const pages = new Set([...have].map((p) => p.replace(/^\/+|\/+$/g, "")));
   return [...layouts].flatMap(([path, layout]) =>
-    pageIssues(
-      { top: undefined, intro: layout.intro, sections: layout.sections, blocks: layout.blocks },
-      // Only links: what the document names in its record was checked as the content loaded.
-      { items: [], pageExists: (to) => pages.has(to) },
-    )
-      .filter((line) => line.includes("goes to no page"))
-      .map((line) => `${path}/page.yaml: ${line}`),
+    linksIn(layout, { pageExists: (to) => pages.has(to) })
+      .filter((link) => link.kind === "missing")
+      .map(({ line }) => `${path}/page.yaml: ${line}`),
   );
 };
 

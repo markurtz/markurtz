@@ -13,7 +13,7 @@
 
 import { resolve, sep } from "node:path";
 import { dirOf } from "@markurtz/content/kinds";
-import { ContentError, type Report } from "./load.ts";
+import { ContentError, type Report } from "./problems.ts";
 
 /** Shared by the content loaders and the pages, which the dev server runs as separate modules. */
 const KEY = Symbol.for("markurtz.content.dev-issues");

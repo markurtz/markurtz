@@ -16,7 +16,7 @@ import {
   readProjects,
   readRecords,
 } from "../../src/lib/content/files";
-import { PAGE_DIRS } from "../../src/lib/content/pages";
+import { dirOf } from "@markurtz/content/kinds";
 import { MARKDOWN } from "../../src/lib/markdown";
 
 /** The site's content, wherever the tests run from (the repo's README tests run from the root). */
@@ -70,7 +70,7 @@ const realCollection = (name: Name) => {
   // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
   if (name === "hosted") return (docs.hosted ??= readHosted(CONTENT));
   if (name === "projects") return (docs.projects ??= readProjects(CONTENT));
-  if (name === "studio") return (docs.studio ??= readPageDocs(CONTENT, PAGE_DIRS.albums));
+  if (name === "studio") return (docs.studio ??= readPageDocs(CONTENT, dirOf("album")));
   // The site's posts collection is the external posts; the content module adds the hosted ones.
   if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
   const value = collections[name];

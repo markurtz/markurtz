@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { itemPath, type MediaRecord } from "@markurtz/media-contract/records";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { ContentError } from "./load.ts";
+import { ContentError } from "./problems.ts";
 import { readSteps, unitIssues, type RecipeIngredient, type RecipeSection } from "./recipes.ts";
 import type { Gear } from "../toolkit.ts";
 

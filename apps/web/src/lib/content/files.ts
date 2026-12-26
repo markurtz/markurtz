@@ -24,7 +24,6 @@ import {
   type MediaRecord,
 } from "./schema.ts";
 import { folderOfRecord, pathOfFolder, recordSchema } from "@markurtz/media-contract/records";
-import { PAGE_DIRS } from "./pages.ts";
 import { dirOf } from "@markurtz/content/kinds";
 import { SITE_NAME, type Site } from "@markurtz/content/site";
 import {
@@ -45,7 +44,6 @@ import {
 } from "./short.ts";
 import {
   assemble,
-  ContentError,
   collectionsOf,
   type PlainCollection,
   POSTS_DIR,
@@ -53,6 +51,7 @@ import {
   type Content,
   type Entry,
 } from "./load.ts";
+import { ContentError } from "./problems.ts";
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
@@ -125,7 +124,7 @@ export const readPageDocs = <T>(root: string, dir: string, site = readSiteFile(r
 
 /** Every hosted post's page document, checked, by folder. */
 export const readHosted = (root = CONTENT_DIR, site?: Site): Entry<HostedPage>[] =>
-  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, site);
+  readPageDocs<HostedPage>(root, dirOf("post"), site);
 
 export { POSTS_DIR };
 
@@ -134,7 +133,7 @@ export const readProjects = (
   root = CONTENT_DIR,
   site?: Site,
 ): (Entry<ProjectPage> & { body: string })[] =>
-  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, site).map(({ id, data }) => ({
+  readPageDocs<ProjectPage>(root, dirOf("project"), site).map(({ id, data }) => ({
     id,
     data,
     body: data.intro ?? "",
@@ -188,7 +187,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
         : name === "toolkit"
           ? toolkitOf(own.toolkit)
           : accessibilityOf(own.accessibility),
-    albums: readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, site),
+    albums: readPageDocs<AlbumPage>(root, dirOf("album"), site),
     projects: readProjects(root, site),
     hosted: readHosted(root, site),
     media: readRecords(root),

@@ -19,7 +19,7 @@ import {
   readProjects,
   readRecords,
 } from "../../../../src/lib/content/files";
-import { ContentError } from "../../../../src/lib/content/load";
+import { ContentError } from "../../../../src/lib/content/problems";
 import { readFolders, readSiteFile } from "../../../../src/lib/content/short";
 import { tempDir } from "@markurtz/testing/fs";
 import { contentCopy } from "../../../helpers/content-copy";

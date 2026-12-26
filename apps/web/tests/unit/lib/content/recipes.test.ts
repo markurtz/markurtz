@@ -11,10 +11,9 @@ import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
 import { CONTENT_DIR, readCollections, readLabels } from "../../../../src/lib/content/files";
 import { gearIndex } from "../../../../src/lib/toolkit";
-import { ContentError } from "../../../../src/lib/content/load";
+import { ContentError } from "../../../../src/lib/content/problems";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 import {
-  draftRecipes,
   linkRecipes,
   readRecipe,
   readRecipes,
@@ -244,7 +243,7 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
       ]);
     expect(read("@bread{2}", `${FACTS}\nprep time: 1 hr 15 min`).prep).toBe(75);
     expect(issuesOf("@bread{2}", FACTS.replace("breakfast", "brunch")).join(" ")).toMatch(
-      /unknown recipe course label "brunch"/,
+      /unknown recipes\.course label "brunch"/,
     );
     expect(() =>
       readRecipe(
@@ -630,7 +629,6 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
     expect(
       withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
     ).toHaveLength(2);
-    expect(draftRecipes("src/content", true)).toEqual(new Set());
   });
 });
 

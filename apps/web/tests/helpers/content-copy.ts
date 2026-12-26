@@ -5,7 +5,7 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@markurtz/testing/fs";
-import { ContentError } from "../../src/lib/content/load";
+import { ContentError } from "../../src/lib/content/problems";
 
 /**
  * Copies src/content/ to a folder that goes when the test ends.

@@ -9,7 +9,7 @@ import { contentCopy, errorOf } from "../../../helpers/content-copy";
 import { parse, stringify } from "yaml";
 import { content } from "../../../../src/lib/content";
 import { readContent, readPages } from "../../../../src/lib/content/files";
-import { COMING_SOON } from "../../../../src/lib/content/load";
+import { COMING_SOON } from "../../../../src/lib/content/pictures";
 import * as fc from "fast-check";
 import { modelOf, readSiteFile } from "../../../../src/lib/content/short";
 import { ALBUM, POST, PROJECT } from "@markurtz/content/kinds";

@@ -6,7 +6,7 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { describe, expect, test } from "vitest";
 import ContentProblem from "../../../src/integrations/content-problem.astro";
-import { ContentError } from "../../../src/lib/content/load";
+import { ContentError } from "../../../src/lib/content/problems";
 import { pageContext } from "../../../src/lib/html";
 
 describe("the content problem page", { tags: ["sanity"] }, () => {

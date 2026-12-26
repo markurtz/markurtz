@@ -145,7 +145,7 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     // A post's card is named by its title.
     expect(shown.every((key) => !/^\d{4}-\d{2}-/.test(key))).toBe(true);
     expect(projects?.row === "list" && projects.only).toContain("queen-bed");
-    expect(() => lookups.entries("nothing")).toThrow('no kind "nothing" with entries');
+    expect(() => lookups.entries("nothing")).toThrow('no kind "nothing"');
   });
 
   test("a lone link in a text row is a see-all link, inside the site or out", () => {

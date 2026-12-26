@@ -11,16 +11,16 @@
 import { getCollection } from "astro:content";
 import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
+import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
-import { DRAFTS_SHOWN } from "./drafts";
+import { DRAFTS_SHOWN, draftSlugs } from "./drafts";
 import { assemble, collectionsOf, PLAIN, type Entry } from "./load";
 import { heldRead, reportByPage } from "./dev-issues";
-import { PAGE_DIRS } from "./pages";
 import { DOCUMENTS } from "./schema";
 import { readGuides, type Guide } from "./guides";
-import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
-import { EXPERIMENTS_DIR, draftExperiments, readExperiments, withPictures } from "./experiments";
+import { readRecipes, readWeights, withPhotos } from "./recipes";
+import { EXPERIMENTS_DIR, readExperiments, withPictures } from "./experiments";
 import { DEV_SERVER } from "../env";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
@@ -43,7 +43,8 @@ import type {
 
 export type * from "./schema";
 export type { Content, Site } from "./load";
-export { COMING_SOON, ContentError } from "./load";
+export { COMING_SOON } from "./pictures";
+export { ContentError } from "./problems";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
 export type { Experiment } from "./experiments";
 export type { Guide } from "./guides";
@@ -92,9 +93,9 @@ export const content = assemble(
 const LAYOUTS = new Map<string, PageLayout>(
   (
     [
-      [PAGE_DIRS.albums, albumDocs],
-      [PAGE_DIRS.projects, projectDocs],
-      [PAGE_DIRS.posts, hostedDocs],
+      [dirOf("album"), albumDocs],
+      [dirOf("project"), projectDocs],
+      [dirOf("post"), hostedDocs],
     ] as const
   ).flatMap(([dir, docs]) =>
     (docs as readonly Entry<PageLayout>[]).map(({ id, data }): [string, PageLayout] => [
@@ -128,14 +129,14 @@ export const labels = (await document("labels")) as Labels;
 /** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
 export const recipes = heldRead(
   "recipes",
-  `/${PAGE_DIRS.recipes}`,
+  `/${dirOf("recipe")}`,
   CONTENT_DIR,
   () =>
     withPhotos(
       readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
       content,
       DRAFTS_SHOWN,
-      draftRecipes(CONTENT_DIR),
+      draftSlugs(CONTENT_DIR, "recipe"),
     ),
   [],
   DEV_SERVER,
@@ -146,7 +147,7 @@ export const experiments = heldRead(
   "experiments",
   `/${EXPERIMENTS_DIR}`,
   CONTENT_DIR,
-  () => withPictures(readExperiments(CONTENT_DIR), content, draftExperiments(CONTENT_DIR)),
+  () => withPictures(readExperiments(CONTENT_DIR), content, draftSlugs(CONTENT_DIR, "experiment")),
   [],
   DEV_SERVER,
 );
@@ -154,11 +155,11 @@ export const experiments = heldRead(
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = heldRead(
   "guides",
-  `/${PAGE_DIRS.projects}`,
+  `/${dirOf("project")}`,
   CONTENT_DIR,
   () =>
     readGuides(
-      join(CONTENT_DIR, PAGE_DIRS.projects),
+      join(CONTENT_DIR, dirOf("project")),
       projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
       gearIndex(content.toolkit),
       content.records,
@@ -178,7 +179,7 @@ export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 /** Grams in a cup, by ingredient (site.yaml's weights). */
 export const weights = heldRead(
   "weights",
-  `/${PAGE_DIRS.recipes}`,
+  `/${dirOf("recipe")}`,
   CONTENT_DIR,
   () => readWeights(CONTENT_DIR),
   {},

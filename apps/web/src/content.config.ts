@@ -37,8 +37,7 @@ import {
   type OwnPageName,
 } from "./lib/content/static";
 import { inFolder, oneAtATime, pageOfFolder, setIssues } from "./lib/content/dev-issues";
-import { ContentError } from "./lib/content/load";
-import { PAGE_DIRS } from "./lib/content/pages";
+import { ContentError } from "./lib/content/problems";
 import {
   readFolders,
   readSiteFile,
@@ -48,6 +47,7 @@ import {
   type ReadFolder,
 } from "./lib/content/short";
 import { labelsSchema } from "./lib/content/schema";
+import { dirOf } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 
 /**
@@ -253,9 +253,9 @@ export const collections = {
   research: records("research"),
   talks: records("talks"),
   /** Lab's projects' page documents, by slug. */
-  projects: pages(PAGE_DIRS.projects, "project"),
+  projects: pages(dirOf("project"), "project"),
   /** Studio's albums' page documents, by slug. */
-  studio: pages(PAGE_DIRS.albums, "album"),
+  studio: pages(dirOf("album"), "album"),
   posts: records("posts"),
   /** The labels, from site.yaml. */
   labels: defineCollection({
@@ -299,7 +299,7 @@ export const collections = {
     schema: recordSchema,
   }),
   /** Hosted posts' page documents, by folder. */
-  hosted: pages(PAGE_DIRS.posts, "post"),
+  hosted: pages(dirOf("post"), "post"),
   /**
    * The site's own pages' words, by `<lang>/<page>`: Home, the section and list pages and the plain
    * pages, each from its page.yaml, with its prose rendered by the site's processor.

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
 import { readCollections } from "../../../../src/lib/content/files";
-import { ContentError } from "../../../../src/lib/content/load";
+import { ContentError } from "../../../../src/lib/content/problems";
 import { hasGuide, readGuide, readGuides, stepCount } from "../../../../src/lib/content/guides";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
