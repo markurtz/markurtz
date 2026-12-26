@@ -3,7 +3,7 @@
 
 // The storage drivers syncs and the catalog work through.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
@@ -112,6 +112,33 @@ describe("the local driver's lists", { tags: ["regression"] }, () => {
     // Another run deletes a file between the list and its age.
     const racing: Storage = { ...s, list: async () => ["a/b/1.txt", "a/gone.txt"] };
     expect((await racing.listAged?.("a/"))?.map((o) => o.key)).toEqual(["a/b/1.txt"]);
+  });
+});
+
+describe("the local driver's writes", { tags: ["regression"] }, () => {
+  test("a write cut short leaves the file as it was, and nothing beside it", async () => {
+    const dir = tempFolder("manage-put-");
+    const s = localStorage(dir);
+    await s.put("a/film.mp4", bytes("whole"), "video/mp4");
+    // The copy stops: what it is copied from isn't there.
+    await expect(s.put("a/film.mp4", { path: join(dir, "gone.mp4") }, "video/mp4")).rejects.toThrow(
+      "ENOENT",
+    );
+    expect(await s.read("a/film.mp4")).toBe("whole");
+    expect(readdirSync(join(dir, "a"))).toEqual(["film.mp4"]);
+    // What a crash left half written is no file of the host.
+    writeFileSync(join(dir, "a/film.mp4.1-x.writing"), "wh");
+    expect(await s.list("a/")).toEqual(["a/film.mp4"]);
+  });
+
+  test("of two writes over one version, only the first goes through", async () => {
+    const dir = tempFolder("manage-put-");
+    // Two drivers of one folder, as two parts of the tool each make their own.
+    const tries = ["1", "2", "3"].map((n) =>
+      localStorage(dir).putIf?.("a.json", bytes(n), "application/json", undefined),
+    );
+    expect(await Promise.all(tries)).toEqual([true, false, false]);
+    expect(await localStorage(dir).read("a.json")).toBe("1");
   });
 });
 

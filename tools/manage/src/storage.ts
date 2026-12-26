@@ -10,15 +10,16 @@
  * @module
  */
 
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { REAL_BASE, siteDir } from "./shared/site.ts";
 import { refuseInDev } from "./shared/dev.ts";
+import { WRITING, writeWhole } from "./shared/yaml.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
 export type Body = Uint8Array | { readonly path: string };
@@ -85,15 +86,45 @@ const checkKey = (key: string): string => {
 /** A local file's version tag: its contents' hash. */
 const tagOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
+/** The last write under way of each local file, by its path: the next one of that file waits for it. */
+const writes = new Map<string, Promise<unknown>>();
+
+/** Runs a write of a local file once every write of it before has ended. */
+const inTurn = async <T>(path: string, write: () => Promise<T>): Promise<T> => {
+  const before = writes.get(path) ?? Promise.resolve();
+  const mine = before.then(write, write);
+  writes.set(path, mine);
+  try {
+    return await mine;
+  } finally {
+    if (writes.get(path) === mine) writes.delete(path);
+  }
+};
+
+/** Writes a local file whole or not at all, from memory or as a copy of a file on disk. */
+const writeLocal = async (path: string, body: Body): Promise<void> => {
+  if (!("path" in body)) {
+    writeWhole(path, body);
+    return;
+  }
+  await mkdir(dirname(path), { recursive: true });
+  const next = `${path}.${process.pid}-${randomUUID()}${WRITING}`;
+  try {
+    await copyFile(body.path, next);
+    await rename(next, path);
+  } catch (error) {
+    await rm(next, { force: true });
+    throw error;
+  }
+};
+
 /** The local driver: files in a folder, served by the site under `media/`. */
 export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
   name: `local (${dir})`,
   async put(key, body, _type, signal) {
     signal?.throwIfAborted();
     const path = join(dir, checkKey(key));
-    await mkdir(dirname(path), { recursive: true });
-    if ("path" in body) await copyFile(body.path, path);
-    else await writeFile(path, body);
+    await inTurn(path, () => writeLocal(path, body));
   },
   async has(key) {
     try {
@@ -113,12 +144,16 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     const text = await this.read(key);
     return text === undefined ? undefined : { text, tag: tagOf(text) };
   },
-  async putIf(key, body, type, tag) {
-    // One machine writes a local folder: what is there now is compared, then written.
-    const now = await this.read(key);
-    if ((now === undefined ? undefined : tagOf(now)) !== tag) return false;
-    await this.put(key, body, type);
-    return true;
+  async putIf(key, body, _type, tag) {
+    // One machine writes a local folder, one write of a file at a time: what is there is compared,
+    // then written, with no other write between.
+    const path = join(dir, checkKey(key));
+    return inTurn(path, async () => {
+      const now = await this.read(key);
+      if ((now === undefined ? undefined : tagOf(now)) !== tag) return false;
+      await writeLocal(path, body);
+      return true;
+    });
   },
   async bytes(key) {
     try {
@@ -151,10 +186,13 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     // From the prefix's deepest folder, not the whole host: a prefix names one item's files.
     const under = prefix.slice(0, prefix.lastIndexOf("/") + 1);
     const from = under.split("/").includes("..") ? dir : join(dir, under);
-    return (await walk(from))
-      .map((f) => relative(dir, f).split("\\").join("/"))
-      .filter((k) => k.startsWith(prefix))
-      .toSorted();
+    return (
+      (await walk(from))
+        .map((f) => relative(dir, f).split("\\").join("/"))
+        // A write cut short may have left its unfinished copy: no file of the host.
+        .filter((k) => k.startsWith(prefix) && !k.endsWith(WRITING))
+        .toSorted()
+    );
   },
   async listAged(prefix = "") {
     const keys = await this.list(prefix);
