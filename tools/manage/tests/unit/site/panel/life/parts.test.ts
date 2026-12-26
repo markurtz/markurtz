@@ -15,6 +15,7 @@ import {
   goTo,
   type Life,
   type PlannedChange,
+  readLife,
 } from "../../../../../src/site/panel/life/api.ts";
 import {
   CopyRow,
@@ -151,6 +152,18 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     entry();
     await screen.findByRole("switch", { name: LIFE.draft });
     expect(calls[0]?.path).toBe("/life?address=%2Flab%2Frecipes%2Fguacamole%2F&version=s1");
+  });
+
+  test("the parts of a screen that ask together share one read; the next asks anew", async () => {
+    const both = [readLife("/a/", "s1"), readLife("/a/", "s1"), readLife("/a/", "s2")];
+    expect(both[1]).toBe(both[0]);
+    await Promise.all(both);
+    expect(calls.map((c) => c.path)).toEqual([
+      "/life?address=%2Fa%2F&version=s1",
+      "/life?address=%2Fa%2F&version=s2",
+    ]);
+    await readLife("/a/", "s1");
+    expect(calls).toHaveLength(3);
   });
 
   test("shows nothing while its life is read, or when it can't be", async () => {

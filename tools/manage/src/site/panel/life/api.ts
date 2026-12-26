@@ -77,8 +77,21 @@ const post = <T>(path: string, body: unknown): Promise<Answer<T>> =>
  *
  * @param version The page's file as last read (its stamp): a changed file is asked for anew.
  */
-export const readLife = (address: string, version = ""): Promise<Answer<Life>> =>
-  ask(`/life${query({ address, version })}`);
+export const readLife = (address: string, version = ""): Promise<Answer<Life>> => {
+  // The parts of one screen that ask together (the page's steps, its details, where it is used)
+  // share one read; the next to ask reads anew.
+  const key = `${address}\n${version}`;
+  const going = lifeReads.get(key);
+  if (going) return going;
+  const mine = ask<Life>(`/life${query({ address, version })}`).finally(() =>
+    lifeReads.delete(key),
+  );
+  lifeReads.set(key, mine);
+  return mine;
+};
+
+/** The reads of a page's life on their way, by the page and its version. */
+const lifeReads = new Map<string, Promise<Answer<Life>>>();
 
 export const readNewForm = (kind: string): Promise<Answer<NewForm>> =>
   ask(`/new${query({ kind })}`);

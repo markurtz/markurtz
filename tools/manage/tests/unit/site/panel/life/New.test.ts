@@ -72,6 +72,16 @@ const open = async () => {
 };
 
 describe("newScreenFor", { tags: ["sanity"] }, () => {
+  test("a refused draft whose first problem is a group of choices puts the focus on its first choice", async () => {
+    made = { body: { ok: false, problems: { tags: "pick one" } } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Buns" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    expect(await screen.findByText("pick one")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Grill")));
+    made = { body: {} };
+  });
+
   test("sends a number fact as the number typed, and other words as they are to be refused", async () => {
     form = { body: { ...FORM, asks: ["question", "course"], numbers: ["question", "course"] } };
     made = { body: { ok: false, problems: {} } };
@@ -380,6 +390,18 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
     await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
     expect(local).toEqual({ albums: {} });
+  });
+
+  test("a refused album whose folder is the problem puts the focus on the folder button", async () => {
+    made = { body: { ok: false, problems: { folder: "this folder is an album already" } } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Patagonia" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    const said = await screen.findByText("this folder is an album already");
+    const pick = screen.getByRole("button", { name: LIFE.pickFolder });
+    expect(pick.getAttribute("aria-describedby")).toBe(said.id);
+    await waitFor(() => expect(document.activeElement).toBe(pick));
+    made = { body: {} };
   });
 
   test("a folder that can't be read says why; none chosen changes nothing", async () => {

@@ -28,6 +28,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a refused New puts the focus on the first choice when a group of choices is the problem, and on the folder button when the folder is, which now names its problem; the parts of one screen that read a page's steps together share one read
 - a place set by hand is remembered with its town, state and country code, so "Used before" hands it back whole
 - an entry's facts start again when its screen is shown for another entry, where the last entry's form and Saved line showed until the next was read; a role added, renamed or deleted shows in Written at and the Organization lists the next time a form opens, and a role with no title yet no longer blanks its name
 - words typed in a list's row (lines, links, titles, table rows) and not yet saved stay with that row when another row is moved or removed, where they were written into the row that took its place or brought the removed row back
