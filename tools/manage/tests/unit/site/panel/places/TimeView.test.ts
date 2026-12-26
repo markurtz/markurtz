@@ -59,11 +59,14 @@ const PICTURES: Picture[] = [
 let calls: string[];
 /** Whether the location history answers. */
 let historyFails = false;
+/** Why a location history file wasn't read. */
+let historyUnread: string[] = [];
 /** What Fill in suggests. */
 let filled: unknown[] = [];
 beforeEach(() => {
   filled = [];
   historyFails = false;
+  historyUnread = [];
   forgetMaps();
   forgetNames();
   forgetAside();
@@ -84,6 +87,7 @@ beforeEach(() => {
       return Response.json({
         timeline: true,
         points: [[Date.UTC(2024, 11, 24, 12, 40), -64.82, -63.49]],
+        unread: historyUnread,
       });
     if (path === "/places/near") return Response.json({ name: { location: "Port Lockroy" } });
     if (path === "/places/countries")
@@ -278,6 +282,16 @@ describe("Wide", { tags: ["smoke"] }, () => {
     // Its cameras and Location are one more than fit.
     expect(scroll.hasAttribute("data-many")).toBe(true);
     expect(scroll.style.getPropertyValue("--tp-columns")).toBe(String(COLUMNS_FIT + 1));
+  });
+
+  test("a location history file that can't be read is named", async () => {
+    historyUnread = ["couldn't read /p/Timeline.json: is its drive connected?"];
+    await draw("wide");
+    expect(
+      screen.getByText(
+        "Location history not used: couldn't read /p/Timeline.json: is its drive connected?",
+      ),
+    ).toBeTruthy();
   });
 
   test("with no location history, Location reads from the pictures", async () => {

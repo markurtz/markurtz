@@ -87,6 +87,15 @@ const seedStamp = (ticked: readonly TickedEntry[]): string =>
     .digest("hex")
     .slice(0, 16)}`;
 
+/** The items whose list was moved aside and whose pictures weren't told of yet: see {@link tellAside}. */
+const asides = new Set<string>();
+
+/**
+ * Whether an item's list was moved aside since this last answered yes: whichever read of the list
+ * met the broken file, the page's pictures are the ones to say so, once.
+ */
+export const tellAside = (item: string): boolean => asides.delete(itemOf(item).path);
+
 /**
  * An item's ticked pictures. An item with no list kept starts from what its page has (or `seed`,
  * for a client gallery, whose photos the caller has read), and nothing is written for it. A file
@@ -111,6 +120,7 @@ export const readTicked = (item: string, seed?: () => readonly TickedEntry[]): T
       };
     aside = `${file}.unreadable-${Date.now()}`;
     renameSync(file, aside);
+    asides.add(itemOf(item).path);
     console.warn(
       `${itemOf(item).path}'s ticked list couldn't be read, so it starts again from its page. The file is kept as ${aside}`,
     );

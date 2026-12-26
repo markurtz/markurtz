@@ -12,6 +12,18 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Fixed
+
+Site manager:
+
+- renaming or merging a label keeps the old name in the site's settings until every page has the new one, so a rename cut short leaves no page with a label the site doesn't know
+- a draft whose only mark left to confirm is in its recipe or guide steps is held back from Publish, like one with a mark in its facts
+- a drive that is plugged back in shows what changed on it while it was away
+- thumbnails kept in the system's scratch folder, for a folder that can't be written, are cleared with their pictures or after 30 days unused
+- a file on the local media host is written whole or not at all, and two writes of one file at a time no longer lose one
+- a client gallery changed while its preview is made is refused before any photo goes up
+- the panel says when a location history file can't be read, when a waiting edit wasn't kept, and when a list of ticked pictures couldn't be read and started again; one location history file that can't be read no longer stops Fill in
+
 ## [0.6.0] - 2026-12-26
 
 This release follows a full review of 0.5.0. It is mostly fixes, about 350 of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce69c17f24d41be3de168b3e1c943a08202/CHANGELOG.md).

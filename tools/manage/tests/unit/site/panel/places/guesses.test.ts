@@ -185,7 +185,7 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
       { id: "a#1", where: "cloud", facts: {}, cloud: { name: "c" } } as unknown as Picture,
     ];
     const { result } = renderHook(() => useGuesses(pictures));
-    expect(result.current.size).toBe(0);
+    expect(result.current.guesses.size).toBe(0);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(GUESS_WAIT);
     });
@@ -197,7 +197,10 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
         known: [{ file: "/p/a.jpg", set: { taken: "2024-12-24 10:00:00", zone: "-03:00" } }],
       },
     ]);
-    expect(result.current.get("/p/a.jpg")?.place).toMatchObject({ how: "guess", text: "T" });
+    expect(result.current.guesses.get("/p/a.jpg")?.place).toMatchObject({
+      how: "guess",
+      text: "T",
+    });
   });
 
   test("a named place needs no town; a number held as text is the file's own value", async () => {
@@ -228,7 +231,7 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
       await vi.advanceTimersByTimeAsync(GUESS_WAIT);
     });
     expect(asked).toHaveLength(2);
-    expect(result.current.size).toBeGreaterThanOrEqual(0);
+    expect(result.current.guesses.size).toBeGreaterThanOrEqual(0);
   });
 
   test("asks nothing when every file has its place and time", async () => {
@@ -237,7 +240,7 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
       await vi.advanceTimersByTimeAsync(GUESS_WAIT);
     });
     expect(asked).toEqual([]);
-    expect(result.current.size).toBe(0);
+    expect(result.current.guesses.size).toBe(0);
   });
 
   test("a fill that fails leaves no guesses", async () => {
@@ -246,6 +249,6 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(GUESS_WAIT);
     });
-    expect(result.current.size).toBe(0);
+    expect(result.current.guesses.size).toBe(0);
   });
 });

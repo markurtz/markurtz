@@ -383,6 +383,8 @@ export const NEEDED_WORDS = {
 export const PICTURE_WORDS = {
   pictures: "Pictures",
   notKept: (why: string): string => `Edits not kept on this Mac: ${why}`,
+  passedOver: (n: number): string =>
+    `${n === 1 ? "1 edit" : `${n} edits`} not kept on this Mac: the Site manager can't read ${n === 1 ? "it" : "them"}`,
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
   none: "No pictures yet. Add pictures attaches a folder of yours.",
@@ -746,6 +748,7 @@ export const TIME_WORDS = {
   location: "Location",
   locationTip: "Where your location history puts you each hour.",
   noHistory: "No location history for these days. Add one in Settings, Location history.",
+  historyUnread: (why: string): string => `Location history not used: ${why}`,
   noCamera: "Unknown camera",
   zoneNone: "no zone",
   camerasSwitch: "Cameras",

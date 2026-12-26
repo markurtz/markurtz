@@ -175,8 +175,8 @@ export class Tracks {
   }
 
   /**
-   * The tracks of the files that read, as one, and the problem with each that didn't; only when
-   * none reads is that a problem for the caller.
+   * The tracks of the files that read, as one, and the problem with each that didn't, for the
+   * caller to say.
    */
   async readable(
     files: readonly string[],
@@ -192,9 +192,7 @@ export class Tracks {
         unread.push({ file, problem: (error as Error).message });
       }
     }
-    if (files.length && !tracks.length)
-      throw new InputError(unread[0]?.problem ?? "The location history can't be read");
-    return { track: joinTracks(tracks), unread };
+    return { track: tracks.length ? joinTracks(tracks) : NO_TRACK, unread };
   }
 
   /** The track kept on disk, if it is of the file as it is now. */

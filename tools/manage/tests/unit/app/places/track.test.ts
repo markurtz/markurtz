@@ -63,14 +63,14 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     expect(await tracks.readable([])).toEqual({ track: NO_TRACK, unread: [] });
     const both = await tracks.readable([file, join(FIXTURES, "track.gpx")]);
     expect(both.track.points.length).toBeGreaterThan(4);
-    // One that doesn't read is named and leaves the rest; none that reads is the asker's problem.
+    // One that doesn't read is named and leaves the rest; with none that reads, there is no track.
     const gone = join(d, "gone.json");
     const some = await tracks.readable([gone, file]);
     expect(some.track.points).toHaveLength(2);
     expect(some.unread).toEqual([
       { file: gone, problem: expect.stringMatching(/is its drive connected/) },
     ]);
-    await expect(tracks.readable([gone])).rejects.toThrow(InputError);
+    expect(await tracks.readable([gone])).toEqual({ track: NO_TRACK, unread: some.unread });
   });
 
   test("a read begun before the file changed isn't given for the file as it is now", async () => {

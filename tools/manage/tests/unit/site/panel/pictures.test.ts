@@ -160,6 +160,10 @@ interface Tool {
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
+  /** Why each location history file the fill couldn't read wasn't used. */
+  unread?: string[];
+  /** How many edits a write says the tool passed over. */
+  passed?: { passed: number };
   /** How many tick writes the album's list refuses as changed elsewhere first. */
   tickConflict: number;
   /** The edits held for Publish, as this machine keeps them. */
@@ -215,7 +219,7 @@ beforeEach(() => {
         };
         if (over !== (tool.disk.version ?? "")) return Response.json(tool.disk, { status: 409 });
         tool.disk = { held, carried, version: `v${tool.calls.length}` };
-        return Response.json({ kept: true, version: tool.disk.version });
+        return Response.json({ kept: true, version: tool.disk.version, ...tool.passed });
       }
       const read = tool.disk;
       await tool.late;
@@ -252,7 +256,8 @@ beforeEach(() => {
         staged: 0,
         held: [],
       });
-    if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
+    if (path === "/places/fill")
+      return Response.json({ suggestions: tool.fill, gaps: [], unread: tool.unread });
     if (path === "/places/path") return Response.json({ points: [] });
     if (path === "/places/search")
       return Response.json({
@@ -650,6 +655,34 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
+  });
+
+  test("an edit the machine can't read is said, once for as many", async () => {
+    tool.passed = { passed: 1 };
+    drawIn("fill");
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    const said = "1 edit not kept on this Mac: the Site manager can't read it";
+    expect(await screen.findByText(said)).toBeTruthy();
+    tool.passed = { passed: 2 };
+    wordsOf("a.jpg", "Pack ice, blue");
+    expect(
+      await screen.findByText("2 edits not kept on this Mac: the Site manager can't read them"),
+    ).toBeTruthy();
+  });
+
+  test("a ticked list started again, and history that can't be read, are said", async () => {
+    tool.media = { ...MEDIA, ticked: { stamp: "t1", restarted: true } };
+    tool.unread = ["couldn't read Timeline.json"];
+    drawIn("fill");
+    await grid();
+    expect(
+      await screen.findByText("Location history not used: couldn't read Timeline.json"),
+    ).toBeTruthy();
+    toStage("Choose");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The list of ticked pictures couldn't be read",
+    );
   });
 
   test("everything that asks at once shares one read, so none comes back older", async () => {

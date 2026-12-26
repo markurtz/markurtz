@@ -284,8 +284,8 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(some.json["unread"]).toEqual([expect.stringMatching(/is its drive connected/)]);
     settings([join(pics, "gone.json")]);
     const none = await ask("/places/fill", { kind: "places", targets: [[near]] });
-    expect(none.status).toBe(400);
-    expect(none.json).toEqual({ error: expect.stringMatching(/is its drive connected/) });
+    expect(none.status).toBe(200);
+    expect(none.json["unread"]).toEqual([expect.stringMatching(/is its drive connected/)]);
   });
 
   test("the location history as a path, and whether a Timeline file is named", async () => {
@@ -301,7 +301,7 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((json["points"] as unknown[]).length).toBeGreaterThan(0);
     expect(json["unread"]).toEqual([]);
     expect((await ask(`/places/path?from=${to}&to=${from}`)).status).toBe(400);
-    // A file that doesn't read leaves the others' path and is named; with none read, it fails.
+    // A file that doesn't read leaves the others' path and is named; with none read, there is no path.
     const bad = join(FIXTURES, "IMG_0001.xmp");
     settings([bad, join(FIXTURES, "track.gpx")]);
     const some = (await ask(`/places/path?from=${from}&to=${to}`)).json;
@@ -309,8 +309,11 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(some["unread"]).toEqual([expect.stringContaining("IMG_0001.xmp")]);
     settings([bad]);
     const noneRead = await ask(`/places/path?from=${from}&to=${to}`);
-    expect(noneRead.status).toBe(400);
-    expect(noneRead.json["error"]).toEqual(expect.stringContaining("IMG_0001.xmp"));
+    expect(noneRead.json).toMatchObject({
+      timeline: true,
+      points: [],
+      unread: [expect.stringContaining("IMG_0001.xmp")],
+    });
   });
 
   test("the country outlines, from the site, and none when it has none", async () => {

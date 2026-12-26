@@ -205,6 +205,8 @@ interface Disk {
   writing: Promise<unknown>;
   /** A read of the machine's copy on its way: everything that asks meanwhile waits on this one. */
   reading?: Promise<void>;
+  /** How many of the edits the machine passed over at the last write. */
+  passed?: number;
   /** A write failed: it is tried again at the next change or read, and as the tab is left. */
   unsaved: boolean;
 }
@@ -328,7 +330,10 @@ class Moved extends Error {
   }
 }
 
-/** Writes this tab's edits over the copy it last saw; another tab's write since is refused. */
+/**
+ * Writes this tab's edits over the copy it last saw; another tab's write since is refused. Answers
+ * the copy's new version, and how many of the edits the machine couldn't read and so passed over.
+ */
 const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: string) => {
   const text = JSON.stringify({ album, ...body, over });
   const res = await fetch(`${MANAGE_API}/held`, {
@@ -341,7 +346,7 @@ const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: strin
   });
   if (res.status === 409) throw new Moved(onDiskOf((await res.json()) as Partial<OnDisk>));
   if (!res.ok) throw new Error(await reasonOf(res));
-  return ((await res.json()) as { version: string }).version;
+  return (await res.json()) as { version: string; passed?: number };
 };
 
 /** The most a write may hold for the browser to finish it after its page is gone (64 KiB in all). */
@@ -372,11 +377,16 @@ const writeDisk = (album: string): void => {
       const body = { held: keptOf(album).held, carried: d.carried };
       try {
         // oxlint-disable-next-line no-await-in-loop -- tried again only once refused
-        const version = await putHeld(album, body, d.base.version);
+        const { version, passed = 0 } = await putHeld(album, body, d.base.version);
         d.base = { ...body, version };
         d.writes += 1;
         d.unsaved = false;
         if (d.changes === at) setPending(album);
+        // Said when their number changes, not again at every write after.
+        if (passed && passed !== d.passed)
+          // oxlint-disable-next-line no-use-before-define -- the row's own store, set below
+          keep(album, (k) => ({ ...k, said: W.passedOver(passed) }), false);
+        d.passed = passed;
         for (const hear of keptHearers) hear();
         return;
       } catch (error) {

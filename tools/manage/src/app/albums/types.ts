@@ -255,6 +255,9 @@ export interface AlbumMedia {
   /** Files in the folders that no picture shows (a film an album doesn't take, notes, hidden
    * files), by their path from the folder that holds them. */
   readonly skipped: { readonly count: number; readonly names: readonly string[] };
-  /** The ticked list's stamp, for a tick's write to name. */
-  readonly ticked: { readonly stamp: string };
+  /**
+   * The ticked list's stamp, for a tick's write to name; and whether the list kept couldn't be
+   * read, so it started again from the page.
+   */
+  readonly ticked: { readonly stamp: string; readonly restarted?: true };
 }

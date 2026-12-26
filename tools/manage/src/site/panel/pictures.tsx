@@ -94,6 +94,7 @@ import { dropRow, keepRow, keptRow } from "./pictures/screen.ts";
 import { Send } from "./pictures/Send.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
+import { TIME_WORDS } from "./words.ts";
 import { coversOf, coversKept } from "./structure/TopScreen.tsx";
 
 /** The album a page is, as the live view names it. */
@@ -279,7 +280,7 @@ export const PictureWorkspace = ({
   // Fill in has the ticked pictures, a client gallery's too: only those are sent.
   const fillItems = useMemo(() => items.filter((x) => x.state.on), [items]);
   const fillPictures = useMemo(() => fillItems.map((x) => x.picture), [fillItems]);
-  const guesses = useGuesses(fillPictures);
+  const { guesses, unread: historyUnread } = useGuesses(fillPictures);
   const counts = useMemo(() => countsOf(items, guesses), [items, guesses]);
 
   const shownItems =
@@ -713,6 +714,7 @@ export const PictureWorkspace = ({
         />
         {got.offline.length ? <p className="pw-quiet">{W.offline(got.offline)}</p> : null}
         {skippedFiles ? <p className="pw-quiet">{W.notShown(skippedFiles)}</p> : null}
+        {got.ticked.restarted ? <p role="alert">{W.restarted}</p> : null}
         {shownItems.length ? (
           <ChooseView list={chooseBar.view === "list"} props={viewProps} />
         ) : (
@@ -728,6 +730,11 @@ export const PictureWorkspace = ({
           sections={Boolean(sectionOf)}
           searchOnly={bare}
         />
+        {(bar.view === "time" ? [] : historyUnread).map((why) => (
+          <p key={why} className="pw-quiet">
+            {TIME_WORDS.historyUnread(why)}
+          </p>
+        ))}
         <div className={drawer ? "pw-split" : "pw-main"}>
           <div className="pw-views">
             {shownItems.length === 0 ? (
