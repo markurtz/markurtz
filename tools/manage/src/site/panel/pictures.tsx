@@ -487,7 +487,6 @@ export const PictureWorkspace = ({
     (title: string, edit: Omit<FileEdit, "files">): void => {
       const files = filesOf(ids);
       const cloud = cloudOf(ids);
-      /* v8 ignore next -- a guard: every picture shown has its files or its site entry */
       if (!files.length && !cloud.length) return;
       keep(album, (k) => ({
         ...k,

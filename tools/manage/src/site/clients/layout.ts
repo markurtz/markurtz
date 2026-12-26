@@ -426,14 +426,12 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
   saveFacts(file, doc, was);
   // Kept only if it lays out the very same page; else the file goes back as it was.
   const back = layoutOf(openFacts(file).toJS() as Record<string, unknown>);
-  /* v8 ignore start -- convertedOf read the very same keys back already: a guard on the writer */
   if (back.problems || !sameLayout(back.layout, layout)) {
     if (was !== undefined) writeWhole(file, was);
     throw new InputError(
       `it can't be converted: the file written lays out ${back.problems ? `no page (${back.problems.join("; ")})` : "a different page"}, so ${GALLERY_YAML} is as it was`,
     );
   }
-  /* v8 ignore stop */
   if (converting.waiting.length) keepDraft(localFile, read.album, null);
   return readLayout(localFile, path);
 };

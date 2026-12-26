@@ -151,9 +151,7 @@ export interface TagsFrom {
 /** Settings' Tags screen, by its id. */
 export const TAGS_SCREEN = "tags";
 
-/* v8 ignore start -- a stand-in: the workspace always gives its own */
 const From = createContext<TagsFrom>({ options: [], recent: [], used: () => undefined });
-/* v8 ignore stop */
 
 /** Gives the picker the workspace's tags. */
 export const TagsProvider = From.Provider;
@@ -235,7 +233,6 @@ export const TagPicker = ({
   });
   useEffect(() => {
     const el = box.current;
-    /* v8 ignore next -- a guard: drawn before this runs */
     if (!el) return undefined;
     const key = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || !typed.current) return;
