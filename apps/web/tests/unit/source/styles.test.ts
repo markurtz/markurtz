@@ -35,6 +35,17 @@ describe("the stylesheets", { tags: ["sanity"] }, () => {
     const own = SHEETS.filter((f) => f.startsWith("site/"));
     expect(own.filter((f) => !imports.includes(f))).toEqual([]);
   });
+
+  test("the viewer and a photo's own page use an HDR photo's whole headroom in both themes", () => {
+    const css = cssOf("site/01-base.css");
+    const rules = [...css.matchAll(/([^{}]+)\{[^}]*dynamic-range-limit:\s*([\w-]+)/g)].map(
+      ([, selector, limit]) => [(selector ?? "").trim().split("\n").at(-1), limit],
+    );
+    expect(rules).toEqual([
+      ["img", "constrained"],
+      [":is(.pv-frame img, img.hdr-full)", "no-limit"],
+    ]);
+  });
 });
 
 /** The color roles a block of CSS sets, by name. */

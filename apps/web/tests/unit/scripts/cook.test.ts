@@ -16,6 +16,7 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
+import { buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
@@ -46,7 +47,7 @@ type Cook = typeof import("../../../src/scripts/cook");
 
 const t = useTranslations();
 
-const RECIPE: CookRecipe = {
+const RECIPE: CookRecipe = buildCookRecipe({
   slug: "cake",
   title: "Cake",
   weights: { flour: 120 },
@@ -57,10 +58,10 @@ const RECIPE: CookRecipe = {
     { name: "salt", words: "a pinch" },
   ],
   steps: [{ n: 1, parts: [{ kind: "text", text: "Mix." }], uses: [0, 1, 2] }],
-};
+});
 
 /** A recipe with every kind of step part: words, ingredients, a tool and a timer. */
-const BEANS: CookRecipe = {
+const BEANS: CookRecipe = buildCookRecipe({
   slug: "beans",
   title: "Beans",
   weights: {},
@@ -97,17 +98,17 @@ const BEANS: CookRecipe = {
     },
     { n: 3, parts: [{ kind: "text", text: "Serve." }], uses: [] },
   ],
-};
+});
 
 /** A recipe whose steps are still to be written. */
-const BARE: CookRecipe = {
+const BARE: CookRecipe = buildCookRecipe({
   slug: "bare",
   title: "Bare",
   weights: {},
   swaps: [],
   ingredients: [],
   steps: [],
-};
+});
 
 /* ---------- a fresh script, and what it leaves behind ---------- */
 
@@ -317,7 +318,11 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     const kept = JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}") as Record<string, unknown>;
     localStorage.setItem(
       DATA_KEY,
-      JSON.stringify({ ...kept, cake: { slug: "cake", title: "Cake" }, old: null }),
+      JSON.stringify({
+        ...kept,
+        cake: { ...RECIPE, ingredients: undefined, steps: undefined },
+        old: null,
+      }),
     );
     expect(dockRecipes().map((r) => r.slug)).toEqual(["beans"]);
     localStorage.setItem(DATA_KEY, JSON.stringify([BEANS]));
@@ -1022,7 +1027,7 @@ describe("pages with less", { tags: ["regression"] }, () => {
 /* ---------- Build mode: a project's guide in the dock ---------- */
 
 /** A guide as a project's Guide carries it: two steps, the first with a photo and two tools. */
-const GUIDE: CookRecipe = {
+const GUIDE: CookRecipe = buildCookRecipe({
   slug: "lab/projects/bench",
   title: "Bench",
   kind: "guide",
@@ -1063,7 +1068,7 @@ const GUIDE: CookRecipe = {
       uses: [1],
     },
   ],
-};
+});
 
 describe("Build mode", { tags: ["sanity"] }, () => {
   beforeAll(async () => {

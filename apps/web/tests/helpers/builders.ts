@@ -18,6 +18,7 @@ import {
 } from "@markurtz/content/kinds";
 import { content } from "../../src/lib/content";
 import { readContent } from "../../src/lib/content/files";
+import type { Experiment } from "../../src/lib/content/experiments";
 import type { Content } from "../../src/lib/content/load";
 import type {
   AlbumPage,
@@ -334,3 +335,18 @@ export const withMedia = (more: { images?: Image[]; films?: Film[] }): void => {
     films.splice(f);
   });
 };
+
+/** An experiment: a question and a setup, no result yet written, an empty written page. */
+export const buildExperiment = (overrides: Partial<Experiment> = {}): Experiment => ({
+  slug: "four-bit",
+  title: "Does 4-bit hold up?",
+  date: "2026-11",
+  year: 2026,
+  status: "Done",
+  tags: [],
+  question: "Q",
+  setup: "S",
+  related: [],
+  layout: { flow: "written", sections: [], blocks: [] },
+  ...overrides,
+});

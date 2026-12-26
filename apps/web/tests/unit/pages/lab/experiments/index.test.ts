@@ -3,6 +3,7 @@
 
 // Lab's Experiments: the tab band, then the shared empty state where the list will go.
 import { describe, expect, test } from "vitest";
+import { buildExperiment } from "../../../../helpers/builders";
 import { renderRoute } from "../../../../helpers/pages";
 import { useTranslations } from "../../../../../src/i18n/utils";
 
@@ -43,20 +44,7 @@ describe("lab/experiments/index.astro with experiments", { tags: ["sanity"] }, (
     vi.resetModules();
     vi.doMock("../../../../../src/lib/content/experiments", async (load) => ({
       ...(await load<typeof import("../../../../../src/lib/content/experiments")>()),
-      readExperiments: () => [
-        {
-          slug: "four-bit",
-          title: "Does 4-bit hold up?",
-          date: "2026-11",
-          year: 2026,
-          status: "Done",
-          tags: [],
-          question: "Q",
-          setup: "S",
-          related: [],
-          layout: { flow: "written", sections: [], blocks: [] },
-        },
-      ],
+      readExperiments: () => [buildExperiment()],
     }));
     onTestFinished(() => {
       vi.doUnmock("../../../../../src/lib/content/experiments");

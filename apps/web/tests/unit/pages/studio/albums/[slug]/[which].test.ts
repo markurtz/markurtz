@@ -10,6 +10,7 @@ import { hasRoute, renderRoute } from "../../../../../helpers/pages";
 import { withTaggedPhotos } from "../../../../../helpers/tags";
 import { withSampleRecord } from "../../../../../helpers/page-sample";
 import { useTranslations } from "../../../../../../src/i18n/utils";
+import { withHdrPhoto } from "../../../../../helpers/hdr";
 
 const t = useTranslations();
 
@@ -118,5 +119,41 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
     expect(doc.querySelector("figure.item-fig")?.lastElementChild?.tagName).toBe("FIGCAPTION");
     expect(doc.querySelector("figure .dv-chips")).toBeNull();
+  });
+});
+
+describe("HDR photos", { tags: ["sanity"] }, () => {
+  test("an HDR photo's page shows it in HDR, opens the viewer in HDR and says it is HDR", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/[which].astro", {
+      slug: "hdr-album",
+      which: "01",
+    });
+    expect(doc.querySelector(".item-media source")?.getAttribute("media")).toBe(
+      "(dynamic-range: high)",
+    );
+    expect(doc.querySelector(".item-media img.hdr-full")).not.toBeNull();
+    expect(doc.querySelector("[data-full-hdr]")?.getAttribute("data-full-hdr")).toMatch(
+      /hdr-album\/01\/2400-0123abcd-hdr\.jpg$/,
+    );
+    const chip = [...doc.querySelectorAll(".dv-chips a.chip")].find(
+      (a) => a.textContent?.trim() === "HDR",
+    );
+    expect(chip?.getAttribute("href")).toBe("../../../../colophon/#hdr-photos");
+  });
+
+  test("an SDR photo's page is as it was: no HDR source, copy or chip", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/[which].astro", {
+      slug: "hdr-album",
+      which: "02",
+    });
+    expect(doc.querySelector("picture, source, [data-full-hdr]")).toBeNull();
+    const chips = [...doc.querySelectorAll(".dv-chips .chip")].map((c) => c.textContent?.trim());
+    expect(chips).not.toContain("HDR");
   });
 });
