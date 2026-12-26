@@ -24,6 +24,11 @@ describe("the world map", { tags: ["sanity"] }, () => {
     expect(WORLD).toEqual([0, 0, WORLD_W, WORLD_H]);
   });
 
+  test("a map with no pins to fit shows the whole world, never a view of no numbers", () => {
+    expect(fit([])).toEqual(WORLD);
+    expect(fit([], 1, 100)).toEqual(WORLD);
+  });
+
   test("fits a view around pins, wide pins or tall ones, at least its smallest size", () => {
     const [, , w, h] = fit([[41.9, 12.5]]);
     expect([w, h]).toEqual([40, 20]);
@@ -79,5 +84,21 @@ describe("the world map", { tags: ["sanity"] }, () => {
     const odd = regions.map((r) => r.n).filter((n) => /[?+]|^[A-Z]{3}\b/.test(n));
     expect(odd).toEqual([]);
     expect(regions.filter((r) => r.n === "Antarctica")).toHaveLength(1);
+  });
+
+  test("a region off the view is not drawn, and one in it leaves out its parts too small to see", () => {
+    const spots = [
+      { pin: [37.1, -113.6], photos: 200 }, // St. George, Utah
+      { pin: [21.31, -157.86], photos: 3 }, // Honolulu, Hawaii
+    ] as const;
+    const utah = fit([[37.1, -113.6]]);
+    expect(regionPaths(utah, 600, spots).map((r) => [r.name, r.level])).toEqual([["Utah", 3]]);
+    // Hawaii's islands: every one drawn close in, only the big ones on a map of the world.
+    const rings = (view: Parameters<typeof regionPaths>[0], px: number): number =>
+      regionPaths(view, px, spots)
+        .find((r) => r.name === "Hawaii")
+        ?.d.split("M").length ?? 0;
+    expect(rings(fit([[21.31, -157.86]], 2, 30), 1200)).toBeGreaterThan(rings(WORLD, 300));
+    expect(rings(WORLD, 300)).toBeGreaterThan(0);
   });
 });

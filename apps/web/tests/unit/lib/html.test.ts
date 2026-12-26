@@ -12,6 +12,7 @@ import {
   heldHtml,
   heldText,
   imgAttrs,
+  jsonScript,
   longDate,
   posterFilm,
   posterKey,
@@ -52,6 +53,19 @@ describe("esc", { tags: ["sanity"] }, () => {
     [`<a href="x">'&'</a>`, "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;"],
   ])("%j → %j", (value, want) => {
     expect(esc(value)).toBe(want);
+  });
+});
+
+describe("jsonScript", { tags: ["sanity"] }, () => {
+  test("reads back as the value and holds no tag, for any text (fast-check)", () => {
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        const value = { text, list: [text, "</script><b>"] };
+        const written = jsonScript(value);
+        expect(written).not.toContain("<");
+        expect(JSON.parse(written)).toEqual(value);
+      }),
+    );
   });
 });
 

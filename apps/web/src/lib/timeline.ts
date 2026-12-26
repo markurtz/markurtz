@@ -86,14 +86,16 @@ const order3 = (ps: readonly Priority[], a: number, b: number, c: number): numbe
 const solveExact = (ps: readonly Priority[]): Fit => {
   const n = ps.length;
   const full = (1 << n) - 1;
-  // Each set of placed items, as a bit mask: the cheapest cost of the rest (NaN until known) and
-  // the next row that gets it, packed as up to three 5-bit places and their count.
-  const memo = new Float64Array(1 << n).fill(Number.NaN);
-  const next = new Int32Array(1 << n);
+  // Each set of placed items reached, as a bit mask: the cheapest cost of the rest and the next row
+  // that gets it, packed as up to three 5-bit places and their count. A row takes only from the
+  // first REACH items waiting, so few of the sets are ever reached: a map holds those alone, where
+  // a list of every set took 12 MB for a group of EXACT items.
+  const memo = new Map<number, number>();
+  const next = new Map<number, number>();
   const go = (mask: number): number => {
     if (mask === full) return 0;
-    const known = memo[mask] as number;
-    if (!Number.isNaN(known)) return known;
+    const known = memo.get(mask);
+    if (known !== undefined) return known;
     // A row takes only from the first REACH items still to place, so every item it passes is there.
     const near: number[] = [];
     let done = 0;
@@ -144,14 +146,14 @@ const solveExact = (ps: readonly Priority[]): Fit => {
         for (let z = y + 1; z < k; z++) tryRow(a, b, near[z] as number);
       }
     }
-    memo[mask] = best;
-    next[mask] = pick;
+    memo.set(mask, best);
+    next.set(mask, pick);
     return best;
   };
   const cost = go(0);
   const rows: Row[] = [];
   for (let mask = 0; mask !== full && rows.length < n;) {
-    const packed = next[mask] as number;
+    const packed = next.get(mask) ?? 0;
     const ids = Array.from({ length: packed >> 15 }, (_, k) => (packed >> (5 * k)) & 31);
     rows.push({ ids, widths: widths(ids.map((i) => ps[i] as Priority)) });
     for (const i of ids) mask |= 1 << i;

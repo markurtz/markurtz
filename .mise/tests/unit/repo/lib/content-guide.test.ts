@@ -7,11 +7,8 @@
 // what they mean from the registry's comments, and the settings.
 import { describe, expect, test } from "vitest";
 import {
-  contentGuide,
   fieldRows,
   KIND_WORDS,
-  KINDS_FILE,
-  kindDocs,
   kindOf,
   repoGuide,
   ROWS,
@@ -25,7 +22,7 @@ import {
   SHARED_KEYS,
   TOP_WORDS,
 } from "../../../../../packages/content/src/short";
-import { repoFile } from "@markurtz/testing/fs";
+import { repoFile, tempDir } from "@markurtz/testing/fs";
 
 /** The site's settings, read from the root. */
 const SITE = readSiteFile("apps/web/src/content");
@@ -68,21 +65,27 @@ describe("the guide's words on the shared keys", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("kindDocs", { tags: ["sanity"] }, () => {
-  const docs = kindDocs(REGISTRY);
+/** The guide written from a registry with this source text, in place of the repo's own. */
+const guideFrom = (registry: string): string =>
+  repoGuide(
+    SITE,
+    tempDir({ "packages/content/src/kinds.ts": registry }),
+    repoFile("apps/web/src/content/README.md"),
+  );
 
-  test("keys each key's comment by the kind it's defined in, by kind() or own()", () => {
-    expect([...docs.byVariable]).toEqual([
-      ["toolkit.updated", "When it was checked."],
-      ["talk.venue", "Where it was given."],
-      ["talk.first ran", "Its first run."],
-    ]);
+describe("the key comments", { tags: ["sanity"] }, () => {
+  test("each key's comment is read from the kind it's defined in, by kind() or own()", () => {
+    const guide = guideFrom(REGISTRY);
+    expect(guide).toContain("| `updated` | yes | text | When it was checked. |");
+    expect(guide).toContain("Where it was given.");
+    // A key with no comment, a kind with no plain name, and a call that names no kind give none.
+    for (const lost of ["Lost.", "Nobody's.", "Its first run."]) expect(guide).not.toContain(lost);
   });
 
-  test("finds the comments of the real registry", () => {
-    const real = kindDocs(repoFile(KINDS_FILE)).byVariable;
-    expect(real.get("software.repo")).toContain("owner/name");
-    expect(real.get("accessibility.issue")).toBe("The report button's words.");
+  test("the real registry's comments are in the checked-in guide", () => {
+    const guide = repoGuide(SITE);
+    expect(guide).toMatch(/\| `repo` \| no \| [^|]+ \| [^|]*owner\/name/);
+    expect(guide).toContain("The report button's words. |");
   });
 });
 
@@ -151,7 +154,7 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("contentGuide", { tags: ["sanity"] }, () => {
+describe("the guide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(SITE);
 
   test("is the checked-in apps/web/src/content/README.md", () => {
@@ -219,7 +222,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
   });
 
   test("works from sources with no comments at all", () => {
-    const bare = contentGuide("", SITE);
+    const bare = guideFrom("");
     expect(bare).toContain(`| \`stars\` | no | a whole number | ${SHARED["stars"]} |`);
     expect(bare).toContain("| `updated` | yes | text |  |");
   });

@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- header ---------- */
 .site-head {
   position: sticky;
@@ -337,6 +335,7 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
 }
 .search-results {
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0 8px 8px;
 }
 .search-results:empty {
@@ -382,9 +381,6 @@ body:has(.home-hero) .site-head:not(.is-scrolled) {
   margin: 8px 0 0;
   padding: 0 20px 12px;
   list-style: none;
-}
-.search-none[hidden] {
-  display: none;
 }
 .search-keys {
   margin: 0;

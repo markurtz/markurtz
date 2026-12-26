@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, closest } from "./dom";
+import { $, closest, $$ } from "./dom";
 import type { OpenSearch } from "./search-dialog";
 
 /** The dialog's script, as much of it as the way in uses. */
@@ -34,8 +34,9 @@ export const initSearch = (loadDialog: () => Promise<DialogScript> = importDialo
   const button = $<HTMLButtonElement>("[data-search-open]");
   const dialog = $<HTMLDialogElement>("[data-search-dialog]");
   if (!button || !dialog) return;
-  // Without script there is no search, so the button shows only now.
+  // Without script there is no search, so the button, and a page's own box, show only now.
   button.hidden = false;
+  for (const form of $$("form[data-search-from]")) form.hidden = false;
   let ready: Promise<OpenSearch | undefined> | undefined;
   const open = (words?: string): void => {
     // What has focus now gets it back on close, even if the dialog takes a moment to load.
@@ -57,7 +58,6 @@ export const initSearch = (loadDialog: () => Promise<DialogScript> = importDialo
     }
   });
   // A search box elsewhere on the page, such as the not-found page's, opens this one with its words.
-  // Without JavaScript it submits as a plain form instead.
   // The listener is on the document, so a page a tab band brings in has its box wired too.
   document.addEventListener("submit", (e) => {
     const form = closest<HTMLFormElement>(e, "form[data-search-from]");

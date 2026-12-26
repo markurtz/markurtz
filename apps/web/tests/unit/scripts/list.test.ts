@@ -223,8 +223,8 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect($("[data-filters-n]").textContent).toBe("2");
     const chips = [...document.querySelectorAll<HTMLElement>("[data-chips] button")];
     expect(chips.map((c) => [c.textContent, c.getAttribute("aria-label")])).toEqual([
-      ["Professional", "Remove filter: Professional"],
-      ["About Software", "Remove filter: About Software"],
+      ["Professional", "Remove filter Professional"],
+      ["About Software", "Remove filter About Software"],
     ]);
     expect($("[data-list]").classList.contains("is-narrowed")).toBe(true);
   });
@@ -362,6 +362,32 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("?sort=az&q=Serv");
     write.mockRestore();
     vi.useRealTimers();
+  });
+
+  test("Back while a search waits shows the list the address now names, not what was typed", async () => {
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const all = shown().length;
+    const input = $<HTMLInputElement>("#q");
+    input.value = "Serv";
+    input.dispatchEvent(new Event("input"));
+    expect(shown().length).toBeLessThan(all);
+    // Back has already moved the address to an entry with no search.
+    dispatchEvent(new PopStateEvent("popstate"));
+    expect(shown()).toHaveLength(all);
+    expect(input.value).toBe("");
+    vi.useRealTimers();
+  });
+
+  test("a chip whose value holds an equals sign removes that value whole", async () => {
+    await open("?section=professional&sub=research");
+    const chip = $<HTMLButtonElement>('[data-drop="sub=research"]');
+    history.replaceState(null, "", "/blog/?section=professional&sub=a%3Db&sub=research");
+    dispatchEvent(new PopStateEvent("popstate"));
+    chip.dataset["drop"] = "sub=a=b";
+    document.querySelector("[data-drop]")?.parentElement?.append(chip);
+    chip.click();
+    expect(location.search).toBe("?section=professional&sub=research");
   });
 
   test("Back or a page swap drops what was typed from the address; a link writes it first", async () => {

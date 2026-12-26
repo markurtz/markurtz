@@ -26,7 +26,15 @@ interface Back {
   readonly label: string;
   readonly nth: number;
   readonly at: number;
+  /** Which hand-back this is, so a screen takes each one once. */
+  readonly turn?: string;
 }
+
+/** Hand-backs counted, to tell two made in the same moment apart. */
+let turns = 0;
+
+/** The hand-back this page's screen has taken: it takes the focus for it once, not on each draw. */
+let taken: string | undefined;
 
 const labelOf = (el: Element): string =>
   el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
@@ -48,22 +56,37 @@ export const backFrom = (form: HTMLElement, opener: Element | null): HTMLElement
   return controlsIn(form.getRootNode() as ParentNode).findLast(
     (el) =>
       !form.contains(el) &&
-      form.compareDocumentPosition(el) === Node.DOCUMENT_POSITION_PRECEDING &&
+      (form.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0 &&
       !(el as HTMLButtonElement).disabled,
   );
 };
 
 /**
- * Hands the focus back now, and keeps the control by its name so it is found again once the write
- * has redrawn the page; meanwhile a screen's heading leaves the focus alone.
+ * Hands the focus back now. With `keep`, when an edit was made, the control is also kept by its
+ * name so it is found again once the write has redrawn the page; meanwhile a screen's heading
+ * leaves the focus alone. A picker put away with nothing changed keeps nothing: no page is drawn
+ * again for it.
  */
-export const giveBack = (to: HTMLElement | undefined, now = Date.now()): void => {
+export const giveBack = (to: HTMLElement | undefined, now = Date.now(), keep = true): void => {
   if (!to) return;
-  const label = labelOf(to);
-  const same = controlsIn(to.getRootNode() as ParentNode).filter((el) => labelOf(el) === label);
-  const back: Back = { label, nth: Math.max(0, same.indexOf(to)), at: now };
-  sessionStorage.setItem(`manage:kept:${KEY}`, JSON.stringify(back));
-  keepFocus(KEY, now);
+  if (keep) {
+    const label = labelOf(to);
+    const same = controlsIn(to.getRootNode() as ParentNode).filter((el) => labelOf(el) === label);
+    turns += 1;
+    const back: Back = {
+      label,
+      nth: Math.max(0, same.indexOf(to)),
+      at: now,
+      turn: `${now}:${turns}`,
+    };
+    taken = undefined;
+    try {
+      sessionStorage.setItem(`manage:kept:${KEY}`, JSON.stringify(back));
+      keepFocus(KEY, now);
+    } catch {
+      // Nowhere to keep it: the focus still goes back now.
+    }
+  }
   // Once the picker has left the page.
   queueMicrotask(() => {
     if (to.isConnected) to.focus({ preventScroll: true });
@@ -71,8 +94,8 @@ export const giveBack = (to: HTMLElement | undefined, now = Date.now()): void =>
 };
 
 /**
- * Puts the focus back on the kept control as the box the ref holds is drawn again, once: never
- * from a field being typed in.
+ * Puts the focus back on the kept control as the box the ref holds is drawn again, once for each
+ * hand-back: never from a field being typed in, and never again after the focus has moved on.
  */
 export const usePlaceBack = (ref: RefObject<HTMLElement | null>): void => {
   useLayoutEffect(() => {
@@ -82,11 +105,14 @@ export const usePlaceBack = (ref: RefObject<HTMLElement | null>): void => {
       sessionStorage.removeItem(`manage:kept:${KEY}`);
       return;
     }
+    const turn = back.turn ?? String(back.at);
+    if (taken === turn) return;
     const box = ref.current;
     const to = box
       ? controlsIn(box).filter((el) => labelOf(el) === back.label)[back.nth]
       : undefined;
     if (!to) return;
+    taken = turn;
     const at = (to.getRootNode() as Document | ShadowRoot).activeElement;
     if (at && ["input", "textarea", "select"].includes(at.localName)) return;
     if (at !== to) to.focus({ preventScroll: true });

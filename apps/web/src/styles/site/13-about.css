@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- about ---------- */
 .about-grid {
   display: grid;
@@ -25,7 +23,7 @@
   border-radius: 16px;
 }
 
-/* Colophon: type samples and color swatches (About final picks) */
+/* Colophon: type samples and color swatches */
 .colo-h {
   margin: 0 0 16px;
 }
@@ -104,9 +102,6 @@
 }
 .privacy-table td:last-child {
   white-space: normal;
-}
-.foot-base a {
-  color: inherit;
 }
 /* Toolkit: three groups, each a run of kinds. A kind's name and line on the left, its sub-groups
    (a small label over its chips) on the right; on a phone they stack. */
@@ -191,9 +186,6 @@
   border: 1px solid var(--color-mark);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-}
-.tk-for[hidden] {
-  display: none;
 }
 .tk-for-t {
   flex: 1 1 260px;

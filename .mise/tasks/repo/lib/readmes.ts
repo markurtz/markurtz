@@ -21,15 +21,14 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { eventSettings } from "./act.ts";
 
-export const TODO = "TODO: describe it";
+const TODO = "TODO: describe it";
 
 /** One managed table: where it lives, its header, and how to build each row. */
-export interface Table {
+interface Table {
   readme: string;
   name: string;
   header: string[];
@@ -61,6 +60,61 @@ export const read = (file: string): string => {
   }
 };
 
+/**
+ * Replaces each marked block's body in a file's text, keeping whether it sits on lines of its
+ * own. A block is what lies between `<!-- >>> <group>:<name> -->` and `<!-- <<< <group>:<name> -->`.
+ *
+ * @param text The file's text.
+ * @param bodies Each block's new body, by name.
+ * @param group The word before the colon in the markers.
+ * @param file The file, for the error.
+ * @throws When a block's markers are missing.
+ */
+export const fill = (
+  text: string,
+  bodies: Readonly<Record<string, string>>,
+  group: string,
+  file: string,
+): string =>
+  Object.entries(bodies).reduce((filled, [name, body]) => {
+    const re = new RegExp(
+      `(<!-- >>> ${group}:${name} -->)(\\n?)[\\s\\S]*?(\\n?)(<!-- <<< ${group}:${name} -->)`,
+    );
+    if (!re.test(filled)) throw new Error(`${file} has no ${group}:${name} block`);
+    return filled.replace(re, (_m, open: string, a: string, b: string, close: string) => {
+      const nl = a || b ? "\n" : "";
+      return `${open}${nl}${body}${nl}${close}`;
+    });
+  }, text);
+
+/**
+ * Brings a generated file up to date: writes it when its text changed, or with `check` only says
+ * that it is stale.
+ *
+ * @param file The file, as the message names it.
+ * @param next The text it should hold.
+ * @param check Whether to report instead of write.
+ * @param stale What to say when a check finds it out of date.
+ * @param root The folder `file` is in.
+ * @returns 1 for a failed check, else 0.
+ */
+export const settle = (
+  file: string,
+  next: string,
+  check: boolean,
+  stale: string,
+  root = ".",
+): number => {
+  if (read(join(root, file)) === next) return 0;
+  if (check) {
+    console.error(stale);
+    return 1;
+  }
+  writeFileSync(join(root, file), next);
+  console.log(`Wrote ${file}`);
+  return 0;
+};
+
 /** Each mise file's text, kept for one run of main: every table row asks for every one again. */
 const texts = new Map<string, string>();
 
@@ -78,7 +132,7 @@ const once = (file: string): string => {
 export const escaped = (text: string): string => text.replace(/\|/g, "\\|");
 
 /** The first sentence of a file's header comment, after the SPDX lines. */
-export const headerSentence = (file: string, comment: string): string => {
+const headerSentence = (file: string, comment: string): string => {
   const lines: string[] = [];
   for (const line of read(file).split("\n").slice(2)) {
     // A blank line or a `/**` before a block comment starts nothing yet.
@@ -146,7 +200,7 @@ const configTasks = (all: string[], file: string, needle: string): string[] => {
  * project's .mise/lib/ is looked for in that project's .mise/ only; the root's, everywhere. The
  * shared Vitest config belongs to every project's test task, `*:test`.
  */
-export const owners = (all: string[], file: string, seen = new Set<string>()): string[] => {
+const owners = (all: string[], file: string, seen = new Set<string>()): string[] => {
   const task = taskOf(file);
   if (task) return [task];
   if (file === PACKAGE_CONFIG) return ["*:test"];
@@ -184,7 +238,7 @@ const shown = (task: string): string =>
  * The tasks (and the commit hook) whose files name `file`, or undefined when none does: a tool
  * that finds its own configuration then keeps the hand-written cell.
  */
-export const readers = (all: string[], file: string): string | undefined => {
+const readers = (all: string[], file: string): string | undefined => {
   const tasks = new Set<string>();
   let hook = false;
   for (const path of all.filter((f) => isMise(f) || f === ".pre-commit-config.yaml")) {
@@ -294,7 +348,7 @@ const descriptionOf = (action: string): string => {
 };
 
 /** The lines inside a README's managed tables, between each table's markers. */
-export const tableLines = (text: string): string[] =>
+const tableLines = (text: string): string[] =>
   [...text.matchAll(/<!-- table:[\w-]+ -->\n([\s\S]*?)<!-- \/table -->/g)].flatMap((m) =>
     (m[1] ?? "").split("\n"),
   );
@@ -310,10 +364,10 @@ export const cells = (row: string): string[] =>
     .split(/(?<!\\)\|/)
     .map((c) => c.trim());
 
-export const strip = (cell: string): string => cell.replace(/`/g, "");
+const strip = (cell: string): string => cell.replace(/`/g, "");
 
 /** The README text with every table of its rebuilt. */
-export const render = (readme: string, text: string, all: string[]): string => {
+const render = (readme: string, text: string, all: string[]): string => {
   for (const table of TABLES.filter((t) => t.readme === readme)) {
     const open = `<!-- table:${table.name} -->`;
     const start = text.indexOf(open);
@@ -365,19 +419,13 @@ export const main = (mode: string): number => {
         console.error(`${readme}: fill in the TODO: ${line}`);
         status = 1;
       }
-    } else if (next !== text) {
-      if (mode === "--check") {
-        console.error(`${readme}: its file tables are out of date: run \`mise run format\`.`);
-        status = 1;
-      } else {
-        writeFileSync(readme, next);
-        console.log(`Wrote ${readme}`);
-      }
+    } else {
+      const stale = `${readme}: its file tables are out of date: run \`mise run format\`.`;
+      status = Math.max(status, settle(readme, next, mode === "--check", stale));
     }
   }
   return status;
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2] ?? "");
+if (import.meta.main) process.exitCode = main(process.argv[2] ?? "");

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Rules every component keeps (3 and 13): each has a sample and a test file
+// Rules every component keeps: each has a sample and a test file
 // of its own, renders it, writes no style attribute (the CSP allows none), and gives every image an
 // alt.
 import { existsSync } from "node:fs";
@@ -19,6 +19,10 @@ describe("every component", { tags: ["smoke"] }, () => {
   test.each(COMPONENTS)("%s has a sample and its own test file", (name) => {
     expect(SAMPLES[name]).toBeDefined();
     expect(existsSync(`tests/unit/components/${name.replace(".astro", ".test.ts")}`)).toBe(true);
+  });
+
+  test("no sample is left for a component that is gone", () => {
+    expect(Object.keys(SAMPLES).toSorted()).toEqual([...COMPONENTS]);
   });
 
   test.each(COMPONENTS)(

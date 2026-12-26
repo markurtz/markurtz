@@ -9,7 +9,7 @@
  const T=(x,y)=>[1,0,0,1,x,y],isI=m=>Math.abs(m[0]-1)+Math.abs(m[1])+Math.abs(m[2])+Math.abs(m[3]-1)+Math.abs(m[4])+Math.abs(m[5])<1e-4;
  const mstr=m=>`matrix(${m.map(v=>+v.toFixed(4)).join(" ")})`,f2=v=>Math.round(v*100)/100;
  const cl=x=>Math.min(1,Math.max(0,x)),seg=(p,a,b)=>cl((p-a)/(b-a)),ease=t=>{t=cl(t);return t*t*(3-2*t);};
- const teal=w=>w>.02?`color-mix(in srgb, var(--palette-art-glow) ${Math.round(w*85)}%, currentColor)`:"";
+ const teal=w=>w>.02?`color-mix(in srgb, var(--mk) ${Math.round(w*85)}%, currentColor)`:"";
  /* the loop: phase p runs 0..1 and is the approved still at both ends. The picture drifts a little with it and one
     teal pulse runs through it. ms holds each part's own matrix; o may add per part: warp (a function that moves
     points), reveal (how much of the line shows), alpha (opacity) and tint (teal). */
@@ -27,7 +27,7 @@
        else if(n.warped){n.el.setAttribute("cx",n.x);n.el.setAttribute("cy",n.y);n.warped=false;}
        /* along a line being drawn, the dots ahead are hidden and the newest glow */
        const t=rv==null?0:n.t>rv+.004?-1.2:rv<1?Math.max(0,1-(rv-n.t)/.07):0;
-       if(t>.01){n.el.style.fill=`color-mix(in srgb, var(--palette-art-glow-soft) ${Math.round(t*100)}%, currentColor)`;n.el.style.opacity="";n.tinted=true;}
+       if(t>.01){n.el.style.fill=`color-mix(in srgb, var(--mk) ${Math.round(t*100)}%, currentColor)`;n.el.style.opacity="";n.tinted=true;}
        else if(t<-.01){n.el.style.fill="";n.el.style.opacity=String(Math.max(0,1+t*.85));n.tinted=true;}
        else if(n.tinted){n.el.style.fill="";n.el.style.opacity="";n.tinted=false;}}});}
  /* The monogram's teal marker tip (@markurtz/icons/mark.svg), placed on the stroke by matching the stroke's two ends. */
@@ -38,7 +38,7 @@
    const pts=TIP.map(([x,y])=>{const u=x-m0[0],w=y-m0[1];return [s0[0]+ar*u-ai*w,s0[1]+ai*u+ar*w];}),sc=Math.hypot(ar,ai);
    const NS="http://www.w3.org/2000/svg",g=document.createElementNS(NS,"g"),tip=document.createElementNS(NS,"path");
    tip.setAttribute("d","M"+pts.map(q=>`${f2(q[0])} ${f2(q[1])}`).join("L")+"Z");tip.setAttribute("stroke-width",f2(.4*sc));tip.setAttribute("stroke-linejoin","round");
-   tip.style.fill=tip.style.stroke="var(--palette-art-glow-soft)";g.appendChild(tip);r.svg.insertBefore(g,r.end);r.tipG=g;r.tipEnd=s1;}
+   tip.style.fill=tip.style.stroke="var(--mk)";g.appendChild(tip);r.svg.insertBefore(g,r.end);r.tipG=g;r.tipEnd=s1;}
  /* Quick sign: the page top starts empty and the marker tip from the icon signs the stroke in, riding its head and
     coming to rest at its end, as in the icon (Mark, 2026-11-23). */
  return (st,ph,q,e)=>{const r=st.r,p=ph==="fn"?.45*q:ph==="pre"?0:.45,key=ph+p;if(!r.tipG)addTip(r);
@@ -46,5 +46,7 @@
    if(st.key===key)return;st.key=key;
    const v=ease(seg(p,.05,.42)),S=r.parts[0].samples,at=S[Math.round(cl(v)*(S.length-1))];r.tipG.style.opacity=String(Math.min(1,p/.05));
    r.tipG.setAttribute("transform",v>=.999?"":`translate(${f2(at[0]-r.tipEnd[0])} ${f2(at[1]-r.tipEnd[1])})`);
-   put(st,p,{},{reveal:v<.999?{0:Math.max(.002,v)}:null});};
+   /* the drift and the teal pulse run their whole loop while the stroke is signed, so the finished monogram
+      rests unmoved and in ink */
+   put(st,ph==="fn"?q:0,{},{reveal:v<.999?{0:Math.max(.002,v)}:null});};
 })()};

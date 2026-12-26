@@ -3,7 +3,7 @@
 
 // A recipe's page: one per recipe, with its ingredients and its steps; its intro from its page
 // document, and a Photos tab once its record has more than its cover.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { renderRoute, routesOf } from "../../../../helpers/pages";
 import { recipes, type Recipe } from "../../../../../src/lib/content";
 import { withSampleRecord } from "../../../../helpers/page-sample";
@@ -89,5 +89,32 @@ describe("lab/recipes/[slug].astro", { tags: ["sanity"] }, () => {
     } finally {
       r.layout = layout;
     }
+  });
+
+  // Last in the file: it loads the page afresh with a stand-in Toolkit.
+  test("a tool Toolkit shows links there, in the tools line and in the steps; the rest stay words", async () => {
+    vi.resetModules();
+    vi.doMock("../../../../../src/lib/gear", async (actual) => {
+      const gear = await actual<typeof import("../../../../../src/lib/gear")>();
+      return {
+        ...gear,
+        // Toolkit holds the pastry cutter for this test, and none of the recipe's other tools.
+        gearNamed: (name: string) =>
+          name === "pastry cutter" ? { ...gear.gearNamed("EOS R8"), id: "cutter" } : undefined,
+      };
+    });
+    onTestFinished(() => {
+      vi.doUnmock("../../../../../src/lib/gear");
+      vi.resetModules();
+    });
+    const { doc } = await renderRoute(FILE, { slug: "biscuits" });
+    const line = [...doc.querySelectorAll(".rc-tools a")];
+    expect(line.map((a) => a.textContent)).toEqual(["pastry cutter"]);
+    expect(line[0]?.getAttribute("href")).toMatch(/toolkit\/\?for=lab\/recipes\/biscuits#cutter$/);
+    expect(doc.querySelector(".rc-tools")?.textContent).toContain("large bowl");
+    const inStep = [...doc.querySelectorAll(".rc-step a")].find(
+      (a) => a.textContent === "pastry cutter",
+    );
+    expect(inStep?.getAttribute("href")).toBe(line[0]?.getAttribute("href"));
   });
 });

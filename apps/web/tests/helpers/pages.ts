@@ -53,12 +53,24 @@ export interface Rendered {
 /** Renders one route. */
 export const render = async (route: Route): Promise<Rendered> => {
   const html = await renderPage(route.mod, route.params, route.props);
+  const body = html.indexOf("<body");
   return {
     html,
     head: /<head>([\s\S]*)<\/head>/.exec(html)?.[1] ?? "",
-    body: html.slice(html.indexOf("<body")),
+    body: body < 0 ? "" : html.slice(body),
     doc: new DOMParser().parseFromString(html, "text/html"),
   };
+};
+
+/** Whether a route's params are the ones asked for, in any order; a param with no value is none. */
+const sameParams = (
+  own: Record<string, string | undefined>,
+  asked: Record<string, string>,
+): boolean => {
+  const set = Object.entries(own).filter(([, v]) => v !== undefined);
+  return (
+    set.length === Object.keys(asked).length && set.every(([key, value]) => asked[key] === value)
+  );
 };
 
 /**
@@ -70,17 +82,11 @@ export const renderRoute = async (
   file: string,
   params: Record<string, string> = {},
 ): Promise<Rendered> => {
-  const want = JSON.stringify(params);
-  const route = (await routesOf(file)).find(
-    (r) =>
-      JSON.stringify(
-        Object.fromEntries(Object.entries(r.params).filter(([, v]) => v !== undefined)),
-      ) === want,
-  );
-  if (!route) throw new Error(`${file} has no route ${want}`);
+  const route = (await routesOf(file)).find((r) => sameParams(r.params, params));
+  if (!route) throw new Error(`${file} has no route ${JSON.stringify(params)}`);
   return render(route);
 };
 
 /** Whether a page file has a route with these params. */
 export const hasRoute = async (file: string, params: Record<string, string>): Promise<boolean> =>
-  (await routesOf(file)).some((r) => JSON.stringify(r.params) === JSON.stringify(params));
+  (await routesOf(file)).some((r) => sameParams(r.params, params));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The art runtime in a real browser (art-scripts map, artHost): its scripts loaded in the order
+// The art runtime in a real browser: its scripts loaded in the order
 // the site loads them, its pictures as text, and a host on the page for a picture to draw in.
 
 /** The runtime's globals, as the scripts set them. */

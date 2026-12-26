@@ -67,6 +67,22 @@ describe("the row with the focus as the site's page goes", { tags: ["sanity"] },
     expect(keptRow(ALBUM)).toBeUndefined();
   });
 
+  test("storage that can't be written keeps nothing and throws nothing", () => {
+    const root = list();
+    (root.querySelectorAll("[data-row]")[1] as HTMLElement).focus();
+    const full = {
+      setItem: () => {
+        throw new Error("full");
+      },
+      removeItem: () => {
+        throw new Error("denied");
+      },
+    } as unknown as Storage;
+    expect(() => keepRow(ALBUM, root, full)).not.toThrow();
+    expect(() => keepRow(ALBUM, null, full)).not.toThrow();
+    expect(() => dropRow(full)).not.toThrow();
+  });
+
   test("what was kept and can't be read is nothing", () => {
     sessionStorage.setItem(ROW_KEY, "{");
     expect(keptRow(ALBUM)).toBeUndefined();

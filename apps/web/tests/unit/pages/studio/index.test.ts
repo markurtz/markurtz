@@ -10,6 +10,12 @@ import { TAG_ALBUMS, withTaggedPhotos } from "../../../helpers/tags";
 const t = useTranslations();
 
 const FILE = "studio/index.astro";
+const HEADER = [
+  // REUSE-IgnoreStart
+  "<!-- SPDX-License-Identifier: Apache-2.0 -->",
+  "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+  // REUSE-IgnoreEnd
+];
 
 describe("studio/index.astro", { tags: ["sanity"] }, () => {
   test("shows a card for every album", async () => {
@@ -68,6 +74,22 @@ describe("studio/index.astro's tag filter", { tags: ["sanity"] }, () => {
     expect(south?.getAttribute("data-f-region")).toBe("polar");
     expect(south?.getAttribute("data-year")).toBe(TAG_ALBUMS.south.date.slice(0, 4));
     expect(south?.hasAttribute("data-item")).toBe(false);
+  });
+
+  test("its menu and its photos are the ones the browser tests show", async () => {
+    // The site's photos carry no tags yet, so the browser tests (apps/web/tests/e2e/tags.spec.ts)
+    // put this snapshot, tests/fixtures/studio-tags.snap, into the built Studio page. Rewrite it
+    // with `vitest run -u` when the page's tag markup changes.
+    const pages = await withTaggedPhotos(3, () => import("../../../helpers/pages"));
+    const { doc } = await pages.renderRoute(FILE);
+    const html = [
+      ...HEADER,
+      doc.querySelector(".tag-pick")?.outerHTML,
+      "<!-- results -->",
+      doc.querySelector("[data-tag-results]")?.outerHTML,
+      "",
+    ].join("\n");
+    await expect(html).toMatchFileSnapshot("../../../fixtures/studio-tags.snap");
   });
 
   test("leaves out a tag on only two photos, and with it the whole filter", async () => {

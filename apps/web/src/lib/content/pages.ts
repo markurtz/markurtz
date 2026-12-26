@@ -15,7 +15,7 @@ import { firstDay, siteOrder, yearOf } from "@markurtz/content/dates";
 import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
-import type { Entry } from "./load.ts";
+import { ContentError, type Entry } from "./load.ts";
 import type {
   AlbumPage,
   HostedPage,
@@ -165,8 +165,13 @@ export const projectRecord = (slug: string, p: ProjectPage, order: number): Proj
   ...(p.steps && { steps: p.steps }),
 });
 
-/** A hosted post as the blog reads it. */
-export const hostedPost = (p: HostedPage): HostedPost => ({
+/**
+ * A hosted post as the blog reads it.
+ *
+ * @param p Its page document.
+ * @param id Its folder's name, to name it in a problem with its facts.
+ */
+export const hostedPost = (p: HostedPage, id: string = p.title): HostedPost => ({
   title: p.title,
   date: p.date,
   section: p.section,
@@ -177,13 +182,24 @@ export const hostedPost = (p: HostedPage): HostedPost => ({
   ...(p.read && { read: p.read }),
   ...(p.pin && { pin: true }),
   ...(p.list && { list: p.list }),
-  ...(p["first ran"] && { firstRan: firstRanOf(p["first ran"], p.date) }),
+  ...(p["first ran"] && { firstRan: firstRanOf(p["first ran"], p.date, id) }),
 });
 
-/** Where a post first ran, from its Markdown link (`[Medium](https://…)`) or the name alone. */
-const firstRanOf = (written: string, date: string): NonNullable<HostedPost["firstRan"]> => {
+/**
+ * Where a post first ran, from its Markdown link (`[Medium](https://…)`) or the name alone. The
+ * link becomes the page's canonical address, so it must be a web address.
+ */
+const firstRanOf = (
+  written: string,
+  date: string,
+  id: string,
+): NonNullable<HostedPost["firstRan"]> => {
   const link = /^\[([^\]]+)\]\((\S+)\)$/.exec(written);
-  return link
-    ? { source: link[1] as string, date, url: link[2] as string }
-    : { source: written, date };
+  if (!link) return { source: written, date };
+  const url = link[2] as string;
+  if (!/^https?:\/\/\S/i.test(url) || !URL.canParse(url))
+    throw new ContentError(`${dirOf("post")}/${id}`, [
+      `first ran: "${url}" isn't a web address (https://…)`,
+    ]);
+  return { source: link[1] as string, date, url };
 };

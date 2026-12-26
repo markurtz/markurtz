@@ -27,6 +27,7 @@ mise run build --block api   # the bundle a deploy would send, in apps/api/dist
 | File              | What it holds                                                                                                                              |
 | :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/index.ts`    | The routes: opening a link, its photos, films (by byte range) and zip, making, listing and deleting shares, and the share page             |
+| `src/files.ts`    | The files a photo's address sends: each size, download and film copy, what a browser may keep, and a film in pieces                        |
 | `src/links.ts`    | The client links, revoked links and shares in KV, and the limit on new shares                                                              |
 | `src/page.ts`     | The share page: the site's own page with the gallery's preview written into its head                                                       |
 | `src/range.ts`    | A film request's byte range, read as RFC 9110 says                                                                                         |

@@ -29,10 +29,14 @@
   "overrides": [
     {
       "files": [
-        "apps/web/**",
+        "apps/web/src/**",
+        "apps/web/tests/**",
         "packages/icons/**",
         "tools/manage/src/site/panel/**",
-        "tools/manage/tests/unit/site/panel/**"
+        "tools/manage/tests/unit/site/panel/**",
+        "tools/manage/tests/unit/site/keys.test.ts",
+        "tools/manage/tests/helpers/maps.ts",
+        "tools/manage/tests/e2e/**"
       ],
       "env": {
         "browser": true

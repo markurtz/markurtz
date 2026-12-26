@@ -133,7 +133,7 @@ const about = fileKey?.startsWith(`${page}/`)
           )
         )}
         <figcaption class="item-cap">
-          {name} ·{" "}
+          <Held text={name} /> ·{" "}
           <a href={workHref}>
             <Held text={fill("item.seeAll", { title: s.title })} />
           </a>{" "}

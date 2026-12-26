@@ -71,7 +71,11 @@ export const recipePage = (labels: Labels) =>
     /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
     group: one(labels.recipes.group, "recipe group").optional(),
     tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
-    video: text.optional(),
+    /** A YouTube video's id, as talks and projects give theirs. */
+    video: z
+      .string()
+      .regex(/^[\w-]{11}$/, "a YouTube video's id is its 11 letters, numbers, - and _")
+      .optional(),
     /** The gear it's made with, by its names in toolkit/page.yaml: its page links to them there. */
     gear: z.array(text).default([]),
   });
@@ -86,7 +90,9 @@ export const cookFacts = (labels: Labels) =>
     "cook time": time.optional(),
     cuisine: text.optional(),
     diet: z.array(one(labels.recipes.diet, "recipe diet")).default([]),
-    source: z.strictObject({ label: text, url: z.url().optional() }).optional(),
+    source: z
+      .strictObject({ label: text, url: z.url({ protocol: /^https?$/ }).optional() })
+      .optional(),
     /** Alternatives, by the ingredient they replace. */
     swaps: z
       .record(

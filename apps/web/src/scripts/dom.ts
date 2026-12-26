@@ -131,6 +131,14 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
     ok = false;
   }
   if (!target || !button) return ok;
+  // A button named by its aria-label keeps that name, so the result is said in a polite live
+  // region of the page's own, made the first time something is copied.
+  const live =
+    $("[data-copy-live]") ??
+    document.body.appendChild(Object.assign(document.createElement("span"), { className: "vh" }));
+  live.setAttribute("aria-live", "polite");
+  live.dataset["copyLive"] = "";
+  live.textContent = uiText(ok ? "copy.done" : "copy.failed");
   const last = said.get(target);
   if (last) clearTimeout(last.timer);
   const before = last ? last.before : target.innerHTML;
@@ -140,6 +148,7 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
     said.delete(target);
     target.innerHTML = before;
     button.classList.remove("is-said");
+    live.textContent = "";
   }, SAID_MS);
   said.set(target, { before, timer });
   return ok;

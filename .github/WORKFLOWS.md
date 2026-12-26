@@ -21,9 +21,9 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit to dev, and to production too when its content changed; an infra plan applied when it has anything to apply |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
-| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
+| `pr-hygiene.yml` | Pull request; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
 | `pr-report.yml` | After `PR` | Labels the PR by path and keeps one report comment current, saying whether a change to content goes live on merge |
-| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
+| `pr.yml` | Pull request; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
 | `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers (the client Worker only with the site), notes on production's deployment the content it put live, then checks its live pages; keeps production's "Content waiting on a release" issue |
@@ -45,7 +45,12 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice `ci-failure.yml` runs through actions/github-script |
 | `scripts/content.mjs` | What counts as content, which goes live without a release, and its `content:` commit type |
-| `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits, reading what is live from the notes deploys leave on production's deployments; checks what a Workers deploy put live |
+| `scripts/deploy-build.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether a content merge changed anything since what is live, and tries a pull request's content on the released code |
+| `scripts/deploy-check.mjs` | Checks what a Workers deploy put live: the home page, each page whose content changed, the client page and the Worker's refusal of a made-up link |
+| `scripts/deploy-live.mjs` | Says what content is live, from the notes deploys leave on production's deployments, and writes a deploy's note |
+| `scripts/deploy-notice.mjs` | Opens, rewrites or closes production's "Content waiting on a release" issue |
+| `scripts/deploy-run.mjs` | What the deploy's parts share: running a command, what git says about `main` and the releases, and trying GitHub or a page again |
+| `scripts/deploy.mjs` | The production deploy's command line (`root`, `changed`, `try`, `note`, `check`), over the `deploy-*.mjs` parts |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
 | `scripts/network.mjs` | The Network check |

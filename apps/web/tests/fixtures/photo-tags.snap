@@ -1,0 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->
+<li><a class="chip chip--link" href="../../../../studio/?tag=penguin#tag-penguin" title="penguin"><svg class="icon icon-search" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="/_astro/icons.d47008cef8.svg#search"></use></svg><span class="chip-n"><span>penguin</span></span></a></li>
+<li><span class="chip chip--fact" title="aurora"><span class="chip-n"><span>aurora</span></span></span></li>

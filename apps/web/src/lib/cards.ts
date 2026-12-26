@@ -47,6 +47,9 @@ const t = useTranslations();
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
   fillIn(t(key), values);
 
+/** The ending a counted word takes in a line that counts two things: none for one, `s` otherwise. */
+export const plural = (n: number): string => (n === 1 ? "" : "s");
+
 /** Fills a page's own words, such as "Built at {value}", the way `fill` fills the site's. */
 export const fillIn = (text: string, values: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));

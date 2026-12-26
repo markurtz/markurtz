@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { tempDir, writeIn } from "@markurtz/testing/fs";
+import { gitIn, tempDir, writeIn } from "@markurtz/testing/fs";
 
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 /** A task that sources the helpers, then prints the files it would work on. */
@@ -39,7 +39,7 @@ const projectRepo = () => {
     "probe.sh": PROBE,
   });
   copyFileSync(".mise/lib/task.sh", join(dir, "task.sh"));
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const git = (...args: string[]) => gitIn(dir, ...args);
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "start");
@@ -82,7 +82,7 @@ describe("task.sh step_files", { tags: ["sanity"] }, () => {
     const own = new RegExp(pattern ?? "nothing");
     expect(
       [
-        ".mise/lib/coverage.ts",
+        ".mise/lib/ts/helper.ts",
         ".github/scripts/deploy.mjs",
         ".mise/tests/unit/a.test.ts",
         // The root's own, which no project's tasks reach.
@@ -174,8 +174,8 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
   test("before the first commit, --changed lists every file: each one is new", () => {
     const { dir, probe } = projectRepo();
     rmSync(join(dir, ".git"), { recursive: true });
-    execFileSync("git", ["init", "-q"], { cwd: dir });
-    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    gitIn(dir, "init", "-q");
+    gitIn(dir, "add", "README.md");
     const run = probe(".", { usage_changed: "true" });
     expect(run.err).toBe("");
     expect(run.out.split("\n")).toEqual(

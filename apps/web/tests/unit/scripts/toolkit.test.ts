@@ -87,6 +87,19 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("");
   });
 
+  test("Clear, pressed from the keyboard, hands the keyboard to the page's heading", () => {
+    usedPage();
+    document.body.insertAdjacentHTML("afterbegin", "<h1>Toolkit</h1>");
+    history.replaceState(null, "", "?for=lab/projects/b");
+    initToolkit();
+    const clear = document.querySelector<HTMLElement>(
+      '[data-tk-for="lab/projects/b"] [data-tk-clear]',
+    ) as HTMLElement;
+    clear.focus();
+    clear.click();
+    expect(document.activeElement).toBe(document.querySelector("h1"));
+  });
+
   test("while the page is still loading, it scrolls and focuses in a task after the load", () => {
     vi.useFakeTimers();
     const scroll = vi.fn<() => void>();

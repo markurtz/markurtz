@@ -17,7 +17,7 @@ The root's `.mise/` holds what the whole repo shares and the repo's own tasks. E
 | `conf.d/<block>.toml` | The root's tool pins (`repo.toml`, `node.toml`); a project pins its own tools in its `.mise/config.toml` |
 | `tasks/<block>/<verb>` | The repo's own tasks and the hidden node tasks, one file each, such as `tasks/repo/lint` |
 | `tasks/<block>/lib/` | Helpers only that block's tasks use |
-| `lib/` | Helpers every project's tasks use: `task.sh` (`step`, `select_files`), `verb.sh` (the root verbs), and `ts/`, the scripts behind the TypeScript task templates; and `coverage.ts`, which no task runs: the Vitest configs read each project's coverage bar through it |
+| `lib/` | Helpers every project's tasks use: `task.sh` (`step`, `select_files`), `verb.sh` (the root verbs), and `ts/`, the scripts behind the TypeScript task templates |
 | `locks/` | The lockfiles of tools mise installs through another package manager |
 | `tests/` | The tests of all of the above, and the rules over the whole repo |
 | `<project>/.mise/config.toml` | A project's tools and tasks: a task that is the shared one says `extends = "ts:<verb>"`, a one-line task says its `run` |

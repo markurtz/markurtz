@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- pager ---------- */
 .pager {
   display: grid;
@@ -31,8 +29,25 @@
   align-items: flex-end;
   text-align: right;
 }
+/* the arrow sits on the title's line: every svg is a block, so the two are laid out in a row */
 .pager-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+.pager-title svg {
+  flex: none;
+}
+/* a narrow phone stacks the two, and a side with no page takes no row */
+@media (max-width: 520px) {
+  .pager {
+    grid-template-columns: 1fr;
+  }
+  .pager > span:empty {
+    display: none;
+  }
 }

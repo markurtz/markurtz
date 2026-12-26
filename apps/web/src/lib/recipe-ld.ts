@@ -12,6 +12,8 @@ import { absolute } from "./config";
 import type { Recipe } from "./content";
 import type { PageContext } from "./html";
 import { amountText, isoDuration } from "./recipe-units";
+import { unmark } from "./held";
+import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
 
 /**
@@ -25,25 +27,26 @@ export const recipeLd = (r: Recipe, ctx: PageContext, photo: string): Record<str
   const steps = (s: Recipe["sections"][number]) =>
     s.steps.map((st) => ({
       "@type": "HowToStep",
-      text: st.parts
-        .map((p) =>
-          p.kind === "text"
-            ? p.text
-            : p.kind === "tool"
-              ? p.name
-              : p.kind === "timer"
-                ? amountText(p.amount)
-                : (r.ingredients[p.index]?.name ?? ""),
-        )
-        .join("")
-        .trim(),
+      text: unmark(
+        st.parts
+          .map((p) =>
+            p.kind === "text"
+              ? p.text
+              : p.kind === "tool"
+                ? p.name
+                : p.kind === "timer"
+                  ? amountText(p.amount)
+                  : (r.ingredients[p.index]?.name ?? ""),
+          )
+          .join(""),
+      ).trim(),
     }));
   const named = r.sections.some((s) => s.name);
   return {
     "@context": "https://schema.org",
     "@type": "Recipe",
-    name: r.title,
-    description: r.line,
+    name: unmark(r.title),
+    description: unmark(r.line),
     image: [new URL(ctx.src(photo), absolute(`lab/recipes/${r.slug}/`)).href],
     author: { "@type": "Person", name: siteConfig.name },
     datePublished: String(r.year),
@@ -55,15 +58,17 @@ export const recipeLd = (r: Recipe, ctx: PageContext, photo: string): Record<str
     ...(r.cuisine ? { recipeCuisine: r.cuisine } : {}),
     ...(r.tags.length > 0 ? { keywords: r.tags.join(", ") } : {}),
     recipeIngredient: r.ingredients.map((i) =>
-      [i.amount ? amountText(i.amount) : i.words, i.name, i.note && `, ${i.note}`]
-        .filter(Boolean)
-        .join(" ")
-        .replace(" ,", ","),
+      unmark(
+        [i.amount ? amountText(i.amount) : i.words, i.name, i.note && `, ${i.note}`]
+          .filter(Boolean)
+          .join(" ")
+          .replace(" ,", ","),
+      ),
     ),
     recipeInstructions: named
       ? r.sections.map((s) => ({
           "@type": "HowToSection",
-          name: s.name ?? r.title,
+          name: unmark(s.name ?? r.title),
           itemListElement: steps(s),
         }))
       : r.sections.flatMap(steps),
@@ -74,7 +79,9 @@ export const recipeLd = (r: Recipe, ctx: PageContext, photo: string): Record<str
       ? {
           video: {
             "@type": "VideoObject",
-            name: r.title,
+            name: unmark(r.title),
+            description: unmark(r.line),
+            thumbnailUrl: ytThumb(`yt-${r.video}`),
             embedUrl: `https://www.youtube-nocookie.com/embed/${r.video}`,
           },
         }

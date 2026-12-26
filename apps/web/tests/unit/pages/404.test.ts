@@ -25,6 +25,13 @@ describe("404.astro", { tags: ["sanity"] }, () => {
     const local = hrefs.filter((h) => !/^(https?:|#|mailto:)/.test(h));
     expect(local.length).toBeGreaterThan(5);
     expect(local.filter((h) => !h.startsWith(base))).toEqual([]);
-    expect(body).toMatch(new RegExp(`action="${base}blog/"`));
+  });
+
+  test("its search box waits for the script that runs the search, and goes to no other page", async () => {
+    const { doc } = await renderRoute(FILE);
+    const box = doc.querySelector("form[data-search-from]") as HTMLFormElement;
+    expect(box.hidden).toBe(true);
+    expect(box.hasAttribute("action")).toBe(false);
+    expect(box.querySelector('input[name="q"]')).not.toBeNull();
   });
 });

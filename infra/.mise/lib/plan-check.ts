@@ -17,7 +17,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The addresses a plan may change or destroy: the file, wherever the command runs. */
@@ -197,5 +196,5 @@ export const main = (
   });
 
 /* v8 ignore if -- runs only as a command, on a real plan */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (import.meta.main)
   process.exitCode = process.argv.includes("--changes") ? changesMain() : main();

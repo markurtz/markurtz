@@ -5,27 +5,15 @@
 // comments, rewritten after each run, and added when it isn't there; its content line. The block
 // labels a PR gets from the paths it changes.
 import { describe, expect, test } from "vitest";
-import {
-  blockLabels,
-  contentLine,
-  MARKER,
-  matchesFilter,
-  readFilters,
-  RELEASED_JOB,
-  reportBody,
-  syncLabels,
-  upsertReport,
-} from "../../../scripts/pr-report.mjs";
+import { blockLabels, readFilters, syncLabels, upsertReport } from "../../../scripts/pr-report.mjs";
 import { fakeScript } from "../../helpers/github-script";
 
 const RUN = { number: 4, conclusion: "success", runUrl: "https://example.test/run" };
-const BODY = reportBody(RUN);
+/** The marker the report comment starts with, and the report for RUN: the run, linked. */
+const MARKER = "<!-- pr-report -->";
+const BODY = `${MARKER}\n### PR report\n\n- **CI:** [success](https://example.test/run)`;
 
 describe("upsertReport", { tags: ["sanity"] }, () => {
-  test("the report starts with its marker and links the run", () => {
-    expect(BODY).toBe(`${MARKER}\n### PR report\n\n- **CI:** [success](https://example.test/run)`);
-  });
-
   test("rewrites the bot's own report comment", async () => {
     const fake = fakeScript({
       lists: {
@@ -55,19 +43,28 @@ describe("upsertReport", { tags: ["sanity"] }, () => {
 
 /** pr.yml's Released code job, with the step that ran: "live", "wait" or neither. */
 const job = (ran: string) => ({
-  name: RELEASED_JOB,
+  name: "Released code",
   steps: [
     { name: "Content goes live on merge", conclusion: ran === "live" ? "success" : "skipped" },
     { name: "Content waits for a release", conclusion: ran === "wait" ? "success" : "skipped" },
   ],
 });
 
+/** The report written for a run with these jobs. */
+const body = async (jobs: object[]) => {
+  const fake = fakeScript({ lists: { "actions.listJobsForWorkflowRun": jobs } });
+  await upsertReport(fake.api, { ...RUN, runId: 12 });
+  return String(fake.writes[0]?.[1]["body"]);
+};
+
 describe("the content line", { tags: ["sanity"] }, () => {
-  test("says whether the content goes live on merge, from the step that ran", () => {
-    expect(contentLine([job("live")])).toBe("goes live on markurtz.com when this merges");
-    expect(contentLine([job("wait")])).toContain("waits");
-    expect(contentLine([job("none")])).toBe("");
-    expect(contentLine([{ name: "Other" }])).toBe("");
+  test("says whether the content goes live on merge, from the step that ran", async () => {
+    expect(await body([job("live")])).toBe(
+      `${BODY}\n- **Content:** goes live on markurtz.com when this merges`,
+    );
+    expect(await body([job("wait")])).toMatch(/\n- \*\*Content:\*\* .*waits/);
+    expect(await body([job("none")])).toBe(BODY);
+    expect(await body([{ name: "Other" }])).toBe(BODY);
   });
 
   test("the report reads the run's jobs and adds the line", async () => {
@@ -125,7 +122,9 @@ describe("the block labels", { tags: ["sanity"] }, () => {
     ["CHANGELOG.md", "!**/CHANGELOG.md", false],
     ["README.md", "!**/CHANGELOG.md", true],
   ])("%s against %s is %s", (path, pattern, matches) => {
-    expect(matchesFilter(path, pattern)).toBe(matches);
+    const quote = pattern.includes('"') ? "'" : '"';
+    const filters = readFilters(`x:\n  - ${quote}${pattern}${quote}\n`);
+    expect(blockLabels(filters, [path])).toEqual(matches ? ["block:x"] : []);
   });
 
   test("a change gets a label for each block it touches, never for all or repo", () => {

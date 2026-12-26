@@ -1,7 +1,7 @@
 {
   "extends": "../../../tsconfig.json",
   "compilerOptions": {
-    "lib": ["DOM", "DOM.Iterable", "ES2024"],
+    "lib": ["DOM", "DOM.Iterable", "ES2025"],
     "types": ["@cloudflare/workers-types", "node", "vitest/globals"]
   },
   "include": [".", "../*.ts"],

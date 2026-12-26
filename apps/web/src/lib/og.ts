@@ -171,10 +171,13 @@ export const checkMedia = async (
   base: string = MEDIA_BASE,
 ): Promise<string[]> => {
   if (!files.length) return [];
-  if (!base) {
+  // A host with no https:// in front can't be asked: every file would come back as missing from it.
+  if (!/^https?:\/\//.test(base)) {
     missing(
       rule,
-      `${files.length} real file(s) are in the media records, and PUBLIC_MEDIA_BASE is not set`,
+      base
+        ? `${files.length} real file(s) are in the media records, and PUBLIC_MEDIA_BASE ("${base}") is not a web address`
+        : `${files.length} real file(s) are in the media records, and PUBLIC_MEDIA_BASE is not set`,
     );
     return [...files];
   }
@@ -223,5 +226,7 @@ export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Pr
   if (file === undefined) return encode(await loadSource(source, rule));
   const made = fromFile.get(file) ?? loadSource({ file }, rule).then(encode);
   fromFile.set(file, made);
+  // A read that failed is not kept: the next key that shows the file reads it again.
+  made.catch(() => fromFile.delete(file));
   return made;
 };

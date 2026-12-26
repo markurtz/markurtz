@@ -241,6 +241,100 @@ describe("the clock", { tags: ["regression"] }, () => {
     host.remove();
   }, 15_000);
 
+  test.each(SUBJECTS)(
+    "%s rests whole: it settles before its undraw starts, as a page top and as a card",
+    (k) => {
+      for (const [attrs, size] of [
+        [{}, [960, 480]],
+        [{ "data-page-art-aspect": "1.6667" }, [640, 384]],
+      ] as const) {
+        const { host, st } = mount(k, attrs, [...size]);
+        const at = (name: string): number[] => st.T[name] as number[];
+        expect(at("set")[1]).toBeLessThanOrEqual(at("eIn")[0] as number);
+        expect(at("fn")[1]).toBeGreaterThan(at("fn")[0] as number);
+        host.remove();
+      }
+    },
+  );
+
+  test("the Home monogram works in the theme's marker color, then rests unmoved and in ink", () => {
+    const { host, st } = mount("home", { "data-page-art-once": "" });
+    const fn = st.T["fn"] as number[];
+    const inline = (): string =>
+      [...host.querySelectorAll<SVGElement>("svg [style], svg [transform]")]
+        .map((el) => `${el.getAttribute("style") ?? ""} ${el.getAttribute("transform") ?? ""}`)
+        .join(" ");
+    try {
+      pageArt()["_test"](((fn[0] as number) + (fn[1] as number)) / 2);
+      expect(inline()).toContain("var(--mk)");
+      expect(inline()).not.toContain("--palette-art-glow");
+      pageArt()["_test"]((st.T["set"] as number[])[1] as number);
+      expect(inline()).not.toContain("color-mix");
+      expect(inline()).not.toContain("matrix(");
+    } finally {
+      pageArt()["_test"](null);
+      host.remove();
+    }
+  });
+
+  test("a finished picture is not measured again on each frame it holds still", () => {
+    const { host, st } = mount("software");
+    const read = vi.spyOn(SVGGraphicsElement.prototype, "getScreenCTM");
+    const rest = ((st.T["set"] as number[])[1] as number) + 50;
+    try {
+      pageArt()["_test"](rest);
+      read.mockClear();
+      pageArt()["_test"](rest + 16);
+      pageArt()["_test"](rest + 32);
+      expect(read).not.toHaveBeenCalled();
+      // While it works, its joints move with it and are read.
+      const fn = st.T["fn"] as number[];
+      pageArt()["_test"](((fn[0] as number) + (fn[1] as number)) / 2);
+      expect(read).toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+      pageArt()["_test"](null);
+      host.remove();
+    }
+  });
+
+  test("a picture whose host has left the page is let go, and its host can be set up again", () => {
+    const gone = mount("blog", { "data-page-art-mode": "hover" });
+    const kept = mount("studio");
+    const live = (): number => {
+      try {
+        return pageArt()["_test"](0).length;
+      } finally {
+        pageArt()["_test"](null);
+      }
+    };
+    const before = live();
+    gone.host.remove();
+    // The runtime looks at the page again, as when a tab brings in another page.
+    pageArt().init();
+    expect(live()).toBeLessThan(before);
+    expect(live()).toBeGreaterThan(0);
+    expect(gone.host.dataset["pageArtReady"]).toBeUndefined();
+    expect(kept.host.dataset["pageArtReady"]).toBe("1");
+    kept.host.remove();
+  });
+
+  test("a picture beside a page's title, in a figure, replays when the figure is pointed at", async () => {
+    const figure = document.createElement("figure");
+    document.body.append(figure);
+    const host = artHost({ "data-page-art-mode": "hover", "data-page-art-aspect": "1.6667" });
+    figure.append(host);
+    pageArt().mount(host, "projects");
+    await wait(200);
+    const rest = host.querySelector("svg")?.innerHTML;
+    figure.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, relatedTarget: document.body }),
+    );
+    await wait(300);
+    expect(host.querySelector("svg")?.innerHTML).not.toBe(rest);
+    figure.remove();
+  });
+
   test("hovering a card replays its picture; moving within the card does not", async () => {
     const card = document.createElement("article");
     document.body.append(card);

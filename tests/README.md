@@ -85,7 +85,7 @@ What act can't prove: it is looser than GitHub about a run's shape. It accepted 
 
 ## Coverage
 
-`.config/coverage.toml` holds the policy: fixed at 100% of lines, statements and functions and 95% of branches. Each project checks its own code against it with `test --unit --cov`: its `src/` and its `.mise/lib/`, and for the repo block `.github/scripts/` and the root's mise helpers. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
+`.config/coverage.toml` holds each project's bar: the share of its lines, statements, functions and branches its unit tests must reach, set by hand. Each project checks its own code against its own bar with `test --unit --cov`: its `src/` and its `.mise/lib/`, and for the repo block `.github/scripts/` and the root's mise helpers. Astro components can't be measured, so each has a render test instead. A line no test can reach takes a `/* v8 ignore next -- <reason> */` comment that says why.
 
 ## Helpers
 

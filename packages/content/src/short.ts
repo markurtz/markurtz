@@ -31,14 +31,8 @@
  * @module
  */
 
-import {
-  COOK_FILES,
-  LAYOUTS,
-  type Block,
-  type Flow,
-  type GearItem,
-  type Section,
-} from "./schema.ts";
+import { COOK_FILES, LAYOUTS } from "./constants.ts";
+import type { Block, Flow, GearItem, Section } from "./schema.ts";
 import { isRecord } from "./guards.ts";
 
 /** The words a body row starts with, one per kind of row. */

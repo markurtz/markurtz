@@ -17,7 +17,18 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, onTestFinished, test } from "vitest";
-import { inDir, readIn, REPO, repoCopy, repoFile, tempDir, tempRepo, writeIn } from "../../src/fs";
+import {
+  commitAll,
+  gitIn,
+  inDir,
+  readIn,
+  REPO,
+  repoCopy,
+  repoFile,
+  tempDir,
+  tempRepo,
+  writeIn,
+} from "../../src/fs";
 
 /**
  * A small repo laid out as a pnpm workspace: tracked files, and installed packages git doesn't
@@ -88,6 +99,18 @@ describe("fs", { tags: ["sanity"] }, () => {
     const dir = tempRepo({ "a.txt": "a" });
     expect(realpathSync(process.cwd())).toBe(realpathSync(dir));
     expect(execFileSync("git", ["ls-files"], { encoding: "utf8" })).toBe("a.txt\n");
+  });
+
+  test("gitIn runs git in a folder, and commitAll commits unsigned even where signing is on", () => {
+    const dir = tempRepo({ "a.txt": "a" });
+    // A machine that signs every commit, with a key that isn't there.
+    gitIn(dir, "config", "commit.gpgsign", "true");
+    gitIn(dir, "config", "user.signingkey", "none");
+    const first = commitAll(dir, "first");
+    expect(first).toMatch(/^[0-9a-f]{40}$/);
+    expect(gitIn(dir, "log", "--format=%s")).toBe("first");
+    // With nothing changed it still commits.
+    expect(commitAll(dir, "second")).not.toBe(first);
   });
 
   test("tempRepo with no files is an empty repo", () => {

@@ -4,7 +4,7 @@
 // The failure notice against a fake GitHub API: a failed run opens or comments on the issue, and
 // a passing run closes it only when every job it reported ran and passed.
 import { describe, expect, test } from "vitest";
-import { keepOpenReason, report, reportedJobs } from "../../../scripts/ci-failure.mjs";
+import { report } from "../../../scripts/ci-failure.mjs";
 import { withEnv } from "@markurtz/testing/env";
 import { fakeScript } from "../../helpers/github-script";
 
@@ -60,34 +60,6 @@ const PASSED: Job[] = [{ name: "CI / Test (web)", conclusion: "success" }];
 /** What closing an issue writes. */
 const CLOSES = ["issues.createComment", "issues.update"];
 
-describe("reportedJobs and keepOpenReason", { tags: ["sanity"] }, () => {
-  test("reads the failed jobs from the body and comments", () => {
-    expect([
-      ...reportedJobs([
-        ISSUE.body,
-        "- [Deploy / Pages](u): cancelled\n- [x](u): success",
-        undefined,
-      ]),
-    ]).toEqual(["CI / Test (web)", "Deploy / Pages"]);
-  });
-
-  test("keeps the issue open while a reported job didn't run and pass", () => {
-    const reported = new Set(["a", "b"]);
-    expect(
-      keepOpenReason(reported, [
-        { name: "a", conclusion: "success" },
-        { name: "b", conclusion: "success" },
-      ]),
-    ).toBe("");
-    expect(
-      keepOpenReason(reported, [
-        { name: "a", conclusion: "success" },
-        { name: "b", conclusion: "skipped" },
-      ]),
-    ).toBe("these jobs didn't run and pass in this run: b");
-  });
-});
-
 describe("report", { tags: ["sanity"] }, () => {
   test("a skipped run changes nothing", async () => {
     const f = fake({ issues: [ISSUE] });
@@ -139,7 +111,39 @@ describe("report", { tags: ["sanity"] }, () => {
     const f = fake({ jobs: [{ name: "CI / E2E (web)", conclusion: "timed_out", html_url: "u" }] });
     await report(f.api, { status: "failure" });
     expect(f.writes[0]?.[1]["body"]).toContain("- [CI / E2E (web)](u): timed_out");
-    expect([...reportedJobs(["- [CI / E2E (web)](u): timed_out"])]).toEqual(["CI / E2E (web)"]);
+    // The line it wrote is one the next passing run reads back: the job must run and pass.
+    const after = fake({
+      issues: [{ ...ISSUE, body: "- [CI / E2E (web)](u): timed_out" }],
+      jobs: PASSED,
+    });
+    await report(after.api, { status: "success" });
+    expect(after.notices).toEqual([
+      "Kept #3 open: these jobs didn't run and pass in this run: CI / E2E (web).",
+    ]);
+  });
+
+  test("the reported jobs are the failed lines of the body and every comment, and no other line", async () => {
+    // A cancelled job in a comment counts; a line that says success, and a comment with no
+    // body, name no job to wait for.
+    const f = fake({
+      issues: [ISSUE],
+      comments: [
+        { body: "- [Deploy / Pages](u): cancelled\n- [x](u): success" },
+        {} as { body: string },
+      ],
+      jobs: [...PASSED, { name: "Deploy / Pages", conclusion: "success" }],
+    });
+    await report(f.api, { status: "success" });
+    expect(f.writes.map(([kind]) => kind)).toEqual(CLOSES);
+    const missing = fake({
+      issues: [ISSUE],
+      comments: [{ body: "- [Deploy / Pages](u): cancelled" }],
+      jobs: PASSED,
+    });
+    await report(missing.api, { status: "success" });
+    expect(missing.notices).toEqual([
+      "Kept #3 open: these jobs didn't run and pass in this run: Deploy / Pages.",
+    ]);
   });
 
   test("a run that skipped a reported job keeps the issue open", async () => {

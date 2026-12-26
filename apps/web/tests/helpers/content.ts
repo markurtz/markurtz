@@ -41,7 +41,7 @@ export const withCollections = async <T>(
  *
  * @param more Records to add, by collection: each an entry (`{ id, data }`), or a record whose id is
  *   its `id` or `slug`. For a single
- *   document such as media, the lists to add to it, such as `{ media: { films: [...] } }`.
+ *   document such as labels, the lists to add to it, by their names.
  * @param load Imports the module.
  */
 export const withRecords = async <T>(

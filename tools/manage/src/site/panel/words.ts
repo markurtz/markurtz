@@ -424,9 +424,10 @@ export const PICTURE_WORDS = {
   movedOld: (dropped: number, report: string): string =>
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
   stage: "Stage",
-  looking: "Looking at what Stage would do…",
-  leftOut: (n: number): string =>
-    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: ${n === 1 ? "it isn't" : "they aren't"} ticked.`,
+  looking: "Looking at what would change…",
+  sendLooking: "Looking at what Send would do…",
+  sendNoZip:
+    'A photo is left out, so this gallery has no "Download all" until every photo is sent.',
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
   sendSays: (c: { add: number; change: number; off: number }): string =>
@@ -451,24 +452,6 @@ export const PICTURE_WORDS = {
   sendNow: "Send now",
   sent: "Sent. The client sees it on their link now.",
   sending: "Sending…",
-  heldOut: (n: number): string =>
-    `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
-  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
-  besides: "Stage also changes:",
-  replacing: "These files' own words replace what the site has:",
-  replaced: (name: string, field: string, site: string, file: string): string =>
-    file
-      ? `${name}: its ${field} "${site}" becomes "${file}"`
-      : `${name}: its ${field} "${site}" is taken off`,
-  wordField: {
-    title: "title",
-    headline: "short title",
-    caption: "caption",
-    alt: "alt text",
-  } as Readonly<Record<string, string>>,
-  newTags: (tags: readonly string[]): string =>
-    `New tags join the site's labels: ${tags.join(", ")}`,
-  pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
   discard: "Discard edits",

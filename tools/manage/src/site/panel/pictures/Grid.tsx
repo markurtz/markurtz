@@ -32,14 +32,14 @@ import {
   type ViewProps,
 } from "./parts.tsx";
 import { useRowKeys } from "./select.ts";
-import { cameraOf, tagsOf, timeOf } from "./shape.ts";
+import { cameraOf, keywordsOf, tagsOf, timeOf } from "./shape.ts";
 import { Page, pagesOf } from "./window.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** A tag count, its tags on hover. */
 const TagCount = ({ item }: { readonly item: Item }) => {
   const tags = tagsOf(item.picture);
-  const words = [...tags.map((t) => `${W[t.group]}: ${t.name}`), ...item.picture.facts.keywords];
+  const words = [...tags.map((t) => `${W[t.group]}: ${t.name}`), ...keywordsOf(item.picture)];
   return words.length ? (
     <Hint text={words.join(" · ")} className="pw-tag-count">
       <Icon name="tag" />
@@ -113,12 +113,14 @@ const Line = memo(
   ({
     item,
     selected,
+    cover,
     ticks,
     calls,
     dated,
   }: {
     readonly item: Item;
     readonly selected: boolean;
+    readonly cover: boolean;
     readonly ticks: boolean;
     readonly calls: Calls;
     readonly dated: boolean;
@@ -145,6 +147,12 @@ const Line = memo(
             <b className="pw-file">{nameOf(p)}</b>
             <Where at={item.state.lives} />
             <Marks state={item.state} choose />
+            {cover ? (
+              <span className="pw-line-cover" title={W.cover}>
+                <Icon name="star" />
+                <span className="vh">{W.cover}</span>
+              </span>
+            ) : null}
             <span className="pw-bar-gap" />
             <small>{timeOf(p, dated ? "whole" : "short")}</small>
           </span>
@@ -213,6 +221,7 @@ export const ChooseView = ({
                       key={x.picture.id}
                       item={x}
                       selected={props.selected.has(x.picture.id)}
+                      cover={isCover(x.picture, props.covers)}
                       ticks={props.ticks}
                       calls={props.calls}
                       dated={props.dated}

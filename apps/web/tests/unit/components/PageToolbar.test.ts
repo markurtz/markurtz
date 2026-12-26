@@ -21,6 +21,12 @@ describe("PageToolbar", { tags: ["sanity"] }, () => {
       ["what", true],
       ["scene", true],
     ]);
+    // Each group of choices is a named group, not a heading, so a page's headings skip no level.
+    expect(facets.map((f) => [f.tagName, f.querySelector("legend")?.textContent])).toContainEqual([
+      "FIELDSET",
+      "Who",
+    ]);
+    expect(bar.querySelector("h1, h2, h3, h4")).toBeNull();
     const chips = [...bar.querySelectorAll<HTMLElement>(".chip")];
     expect(chips.map((c) => [c.dataset["f"], c.dataset["v"], c.textContent?.trim()])).toEqual([
       ["who", "Ali", "Ali 2"],

@@ -300,13 +300,14 @@ export const Check = ({
           {page}
         </>
       ) : (
-        <div className="pw-check-grid">
+        // Nothing blocked: what goes takes the whole width, with no empty column beside it.
+        <div className="pw-check-grid" data-one={blocks ? undefined : ""}>
           <div>
             {goes}
             {leaves}
             {page}
           </div>
-          <div>{blocks}</div>
+          {blocks ? <div>{blocks}</div> : null}
         </div>
       )}
       {actions}

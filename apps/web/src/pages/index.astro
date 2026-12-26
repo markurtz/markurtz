@@ -41,6 +41,12 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
           .slice(0, cards.limit ?? 3);
   return { kind, keys: kind === "studio" ? photosFirst(keys, workBySlug) : keys };
 };
+
+// The sections that are drawn: a row left with no cards, its picks all drafts a build skips, isn't.
+// Every second one of these is tinted, so a skipped row never puts two alike together.
+const shown = sections
+  .map((section) => ({ section, cards: homeCards(section.cards) }))
+  .filter(({ cards }) => cards?.keys.length !== 0);
 ---
 
 <Base>
@@ -72,19 +78,18 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
     </div>
   </section>
 
-  {sections.map((section, i) => {
-    const cards = homeCards(section.cards);
-    // A row left with no cards, its picks all drafts a build skips, isn't drawn.
-    if (cards?.keys.length === 0) return null;
+  {shown.map(({ section, cards }, i) => {
     return section.cards.row === "pages" ? (
       <section class="section" aria-labelledby={`${section.id}-h`}>
         <div class="frame">
           <div class="section-h">
             <div>
               <h2 class="h2" id={`${section.id}-h`}>
-                {section.title}
+                <Held text={section.title} />
               </h2>
-              <p class="section-intro">{section.intro}</p>
+              <p class="section-intro">
+                <Held text={section.intro} />
+              </p>
             </div>
           </div>
           <ul class="doors" role="list">
@@ -104,7 +109,7 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
                   </span>
                   <h3 class="door-title">
                     <a class="stretch" href={ctx.href(path)}>
-                      {name}
+                      <Held text={name} />
                     </a>
                   </h3>
                   <p>

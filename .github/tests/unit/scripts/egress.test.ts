@@ -9,15 +9,14 @@ import {
   covering,
   groupHosts,
   HOSTS_FILE,
-  jobHosts,
   lineFor,
   lookup,
   main,
   matches,
-  parseHosts,
   readHosts,
   SETUP_GROUPS,
 } from "../../../scripts/egress.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, tempDir } from "@markurtz/testing/fs";
 
@@ -31,7 +30,10 @@ github.com     Checkout and the API
 markurtz.com   The site
 `;
 
-describe("parseHosts", { tags: ["sanity"] }, () => {
+/** A list file holding this text, read as the scripts read the repo's. */
+const parseHosts = (text: string) => readHosts(join(tempDir({ "hosts.txt": text }), "hosts.txt"));
+
+describe("readHosts", { tags: ["sanity"] }, () => {
   test("reads each host with its group, reason and line", () => {
     expect(parseHosts(LIST)).toEqual([
       { group: "github", host: "github.com", reason: "Checkout and the API", line: 4 },
@@ -85,32 +87,35 @@ describe("matching", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("jobHosts", { tags: ["sanity"] }, () => {
-  const entries = parseHosts(
-    "[github]\ngithub.com a\n[tools]\nnpmjs.org b\n[site]\nmarkurtz.com c\n",
-  );
-
-  test("the setup groups, site's with `site`, then `allow`'s lines without blanks", () => {
-    expect(jobHosts(entries, "false", "")).toEqual(["github.com", "npmjs.org"]);
-    expect(jobHosts(entries, "true", "  api.cloudflare.com \n\n*.r2.x.com\n")).toEqual([
-      "github.com",
-      "npmjs.org",
-      "markurtz.com",
-      "api.cloudflare.com",
-      "*.r2.x.com",
-    ]);
-  });
-});
-
 describe("main", { tags: ["sanity"] }, () => {
+  test("runs its command line when node runs it as a script", async () => {
+    const { code, error } = await asCommand("egress.mjs");
+    expect(code).toBe(2);
+    expect(error).toHaveLength(1);
+  });
+
   test("job writes the hosts and mode for the network report, and prints the hosts", () => {
     const dir = tempDir({ "hosts.txt": LIST });
     const out = join(dir, "egress");
     const printed = captureConsole();
-    expect(main(["job", out, "audit", "true", "extra.org\n"], join(dir, "hosts.txt"))).toBe(0);
-    expect(readIn(out, "allowed")).toBe("github.com\n*.ubuntu.com\nmarkurtz.com\nextra.org\n");
+    // The setup groups, the site's with `site`, then `allow`'s lines without blanks or spaces.
+    const allow = "  extra.org \n\n*.r2.x.com\n";
+    expect(main(["job", out, "audit", "true", allow], join(dir, "hosts.txt"))).toBe(0);
+    expect(readIn(out, "allowed")).toBe(
+      "github.com\n*.ubuntu.com\nmarkurtz.com\nextra.org\n*.r2.x.com\n",
+    );
     expect(readIn(out, "mode")).toBe("audit\n");
-    expect(printed.log).toEqual(["github.com", "*.ubuntu.com", "markurtz.com", "extra.org"]);
+    expect(printed.log).toEqual([
+      "github.com",
+      "*.ubuntu.com",
+      "markurtz.com",
+      "extra.org",
+      "*.r2.x.com",
+    ]);
+    // Without `site` and with nothing allowed, only the setup groups' hosts.
+    const plain = join(dir, "plain");
+    expect(main(["job", plain, "block", "false", ""], join(dir, "hosts.txt"))).toBe(0);
+    expect(readIn(plain, "allowed")).toBe("github.com\n*.ubuntu.com\n");
   });
 
   test("job lets through only the groups it names, and refuses one the list doesn't have", () => {

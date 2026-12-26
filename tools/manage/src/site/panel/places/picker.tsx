@@ -210,8 +210,8 @@ export const PlacePicker = ({
   const [opener] = useState(activeNow);
   const root = useRef<HTMLFormElement>(null);
   /** Closes the picker, the focus going back to where it was opened from. */
-  const close = (): void => {
-    if (root.current) giveBack(backFrom(root.current, opener));
+  const close = (held = false): void => {
+    if (root.current) giveBack(backFrom(root.current, opener), undefined, held);
     onDone();
   };
 
@@ -370,7 +370,7 @@ export const PlacePicker = ({
         lon: town.lon,
         ...(town.country ? { country: town.country } : {}),
       }).catch(() => undefined);
-    close();
+    close(true);
   };
 
   const listId = `${id}-list`;
@@ -553,7 +553,7 @@ export const PlacePicker = ({
             className="tp-btn guess"
             onClick={() => {
               onHold(accepts, W.accepted(accepts.length));
-              close();
+              close(true);
             }}
           >
             <Icon name="check" />
@@ -567,7 +567,7 @@ export const PlacePicker = ({
               className="tp-btn"
               onClick={() => {
                 onHold(clearing, W.cleared(named.length));
-                close();
+                close(true);
               }}
             >
               {W.clear}
@@ -576,7 +576,7 @@ export const PlacePicker = ({
           </>
         ) : null}
         <span className="tp-fsp" />
-        <button type="button" className="tp-btn" onClick={close}>
+        <button type="button" className="tp-btn" onClick={() => close()}>
           {W.cancel}
         </button>
         <button type="submit" className="tp-btn primary" disabled={!choose || !reach.length}>

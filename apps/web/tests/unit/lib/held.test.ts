@@ -22,6 +22,26 @@ describe("held marks, shown in PR and dev builds", { tags: ["sanity"] }, () => {
     expect(html).toContain('<span class="tbd tbd--ask">[confirm year]</span>');
   });
 
+  test.each([
+    ["[confirm year] built", '<span class="tbd tbd--ask">[confirm year]</span> built'],
+    ["([confirm year])", '(<span class="tbd tbd--ask">[confirm year]</span>)'],
+    ["Built [confirm year]", 'Built <span class="tbd tbd--ask">[confirm year]</span>'],
+    ["Built\n[confirm year]", 'Built\n<span class="tbd tbd--ask">[confirm year]</span>'],
+  ])("a missing fact in %j keeps the space it had in front and gains none", (text, html) => {
+    expect(markHeld(text)).toBe(html);
+  });
+
+  test("a script's and a style's text is code: marks in it are left as written", () => {
+    const page =
+      '<p>⟦Guess⟧</p><script type="application/json">{"a":"⟦one⟧ [confirm two]"}</script>' +
+      '<style>.a::after{content:"⟦x⟧"}</style><p>[confirm three]</p>';
+    const html = markHeld(page);
+    expect(html).toContain('<script type="application/json">{"a":"⟦one⟧ [confirm two]"}</script>');
+    expect(html).toContain('<style>.a::after{content:"⟦x⟧"}</style>');
+    expect(html).toContain('<span class="tbd" title="Placeholder: held for launch">Guess</span>');
+    expect(html).toContain('<p><span class="tbd tbd--ask">[confirm three]</span></p>');
+  });
+
   test("findHeld names the line and kind of every mark", () => {
     expect(findHeld("a.yaml", "x: ⟦one⟧\ny: fine\nz: [confirm two] ⟦three⟧")).toEqual([
       { file: "a.yaml", line: 1, text: "⟦one⟧", kind: "guess" },

@@ -4,10 +4,13 @@
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
+  barOf,
   blockedShort,
+  cameraOf,
   groupsOf,
   needsPlace,
   passes,
+  placeOf,
   sorted,
   stateOf,
   timeOf,
@@ -280,6 +283,11 @@ describe("the views' order", { tags: ["smoke"] }, () => {
     expect(
       groupsOf(items, "section", "time", sectionOf, ["Sea", "Land"]).map((g) => g.title),
     ).toEqual(["Sea", "Land"]);
+    // A section the page's order doesn't name goes after those it does, not ahead of the first.
+    expect(groupsOf(items, "section", "time", sectionOf, ["Land"]).map((g) => g.title)).toEqual([
+      "Land",
+      "Sea",
+    ]);
   });
 
   test("filtered by what Fill in shows, or a search over names, words, places and tags", () => {
@@ -290,5 +298,97 @@ describe("the views' order", { tags: ["smoke"] }, () => {
     expect(passes(x, { fill: fillKind(x, none) === "done" ? "needs" : "done" }, none)).toBe(false);
     expect(passes(x, { search: "lockroy" }, none)).toBe(true);
     expect(passes(x, { search: "ushuaia" }, none)).toBe(false);
+  });
+});
+
+describe("a picture's facts, read as they come", { tags: ["sanity"] }, () => {
+  test("a picture only the site has says its camera", () => {
+    const site = {
+      ...picture("a.jpg"),
+      stack: undefined,
+      where: "cloud",
+      cloud: {
+        ref: { album: "drake", entry: "1" },
+        name: "a.jpg",
+        kind: "photo",
+        camera: "EOS R8",
+      },
+    } as unknown as Picture;
+    expect(cameraOf(site)).toBe("EOS R8");
+    expect(cameraOf(picture("b.jpg"))).toBeUndefined();
+  });
+
+  test("a time written with a T keeps its clock", () => {
+    const p = picture("a.jpg", { taken: "2024-12-24T10:18:00", zone: "-03:00" });
+    expect(timeOf(p, "short")).toBe("10:18");
+    expect(timeOf(p, "zone")).toBe("10:18 \u221203:00");
+    expect(timeOf(p)).toBe(
+      timeOf(picture("b.jpg", { taken: "2024-12-24 10:18:00", zone: "-03:00" })),
+    );
+  });
+
+  test("a place: an empty name is none, a country said once, a point only of real numbers", () => {
+    expect(placeOf(picture("a.jpg", { location: "", town: "Ushuaia", country: "Argentina" }))).toBe(
+      "Ushuaia, Argentina",
+    );
+    expect(placeOf(picture("b.jpg", { state: "Singapore", country: "Singapore" }))).toBe(
+      "Singapore",
+    );
+    expect(placeOf(picture("c.jpg", { lat: "", lon: "" }))).toBe("");
+    expect(placeOf(picture("d.jpg", { lat: "-54.8", lon: "-68.3" }))).toBe("54.80°S 68.30°W");
+    expect(placeOf(picture("e.jpg", { lat: -54.8, lon: -68.3 }))).toBe("54.80°S 68.30°W");
+    expect(placeOf(picture("f.jpg", { lat: "south", lon: 3 }))).toBe("");
+  });
+
+  test("a kept bar is taken only in the parts this panel knows", () => {
+    expect(
+      barOf({ view: "time", group: "camera", sort: "name", shown: { search: "ice" } }),
+    ).toEqual({ view: "time", group: "camera", sort: "name", shown: { search: "ice" } });
+    expect(barOf({ view: "map", group: "mood", sort: 3, shown: { search: 7, fill: "x" } })).toEqual(
+      { view: "list", group: "day", sort: "time", shown: {} },
+    );
+    expect(barOf("list")).toBeUndefined();
+  });
+});
+
+/** A picture on the site, shown with `facts`, whose files say `own`. */
+const onSite = (facts: Record<string, unknown>, own: Record<string, unknown>): Picture =>
+  picture("a.jpg", facts, {
+    where: "both",
+    standing: { state: "on", ticked: true },
+    stack: { files: [{ file: "/f/a.jpg", name: "a.jpg" }], standings: [], sources: [], facts: own },
+  });
+
+describe(
+  "a picture on the site whose waiting edit emptied what the site needs",
+  { tags: ["sanity"] },
+  () => {
+    test("is blocked, and says what it needs", () => {
+      const { alt: _gone, ...rest } = FULL;
+      const state = stateOf(onSite(rest, FULL), JUDGE);
+      expect(state.needs).toEqual(["words"]);
+      expect(state.sync).toBe("blocked");
+    });
+
+    test("one that never had them is left as it stands on the site", () => {
+      const { alt: _gone, ...rest } = FULL;
+      expect(stateOf(onSite(rest, rest), JUDGE).sync).toBeUndefined();
+      expect(stateOf(onSite(FULL, FULL), JUDGE).sync).toBeUndefined();
+    });
+  },
+);
+
+describe("a ticked picture whose file is gone", { tags: ["sanity"] }, () => {
+  test("can be unticked, though it has no file here", () => {
+    const missing = {
+      ...picture("a.jpg", FULL),
+      stack: undefined,
+      where: "cloud",
+      standing: { state: "on", ticked: true, staged: true, missing: true },
+    } as unknown as Picture;
+    expect(stateOf(missing, JUDGE)).toMatchObject({ on: true, canTick: true, missing: true });
+    // One the site alone has, with nothing missing, still can't.
+    const site = { ...missing, standing: { state: "on", ticked: true } } as unknown as Picture;
+    expect(stateOf(site, JUDGE).canTick).toBe(false);
   });
 });

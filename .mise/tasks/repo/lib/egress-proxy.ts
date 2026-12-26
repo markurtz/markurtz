@@ -18,8 +18,6 @@
 import { appendFileSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   covering,
   groupHosts,
@@ -39,7 +37,7 @@ type Entry = { readonly group: string; readonly host: string };
  * The patterns act's jobs may reach: every group but unneeded and runner. act can't tell which job turns
  * on `site` or `cloudflare` through the setup action, so every job gets them all.
  */
-export const allowedHosts = (entries: readonly Entry[]): string[] => {
+const allowedHosts = (entries: readonly Entry[]): string[] => {
   const groups = [...new Set(entries.map((e) => e.group))].filter(
     (g) => g !== UNNEEDED && g !== RUNNER,
   );
@@ -56,7 +54,7 @@ export const unneededHosts = (entries: readonly Entry[]): string[] =>
  *
  * @throws When the text is anything but a host and an optional port.
  */
-export const target = (authority: string, port = 443): { host: string; port: number } => {
+const target = (authority: string, port = 443): { host: string; port: number } => {
   const m = /^(?:\[([0-9a-f:.]+)\]|([a-z0-9._-]+))(?::(\d{1,5}))?$/i.exec(authority);
   const to = m?.[3] === undefined ? port : Number(m[3]);
   if (!m || to < 1 || to > 65_535) throw new Error(`not a host and port: ${authority}`);
@@ -64,19 +62,20 @@ export const target = (authority: string, port = 443): { host: string; port: num
 };
 
 /** The 403 body for a refused host. */
-export const refusal = (host: string): string => `egress proxy: ${host} is not in ${HOSTS_FILE}\n`;
+const refusal = (host: string): string => `egress proxy: ${host} is not in ${HOSTS_FILE}\n`;
 
 /** What the proxy lets through and where it tells of what it refused. */
-export type Options = {
-  /** The patterns it lets through, matched as egress.mjs matches them. */
-  readonly allowed: readonly string[];
+type Options = {
+  /** The hosts file's entries: it lets through every group's but unneeded's and runner's. */
+  readonly entries: readonly Entry[];
   /** Called with each refused host. */
   readonly refused: (host: string) => void;
 };
 
 /** A proxy server, not yet listening. */
-export const proxy = ({ allowed, refused }: Options): Server => {
-  const allows = (host: string): boolean => covering(host, [...allowed]) !== undefined;
+export const proxy = ({ entries, refused }: Options): Server => {
+  const allowed = allowedHosts(entries);
+  const allows = (host: string): boolean => covering(host, allowed) !== undefined;
   const server = createServer((req, res) => {
     let url: URL;
     try {
@@ -159,14 +158,14 @@ export const listen = (server: Server, host: string): Promise<number> =>
   });
 
 /* v8 ignore start -- runs only as act.ts's child process */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [file = HOSTS_FILE, log, address] = process.argv.slice(2);
   if (!log || !address) {
     console.error("usage: egress-proxy.ts <hosts-file> <log> <address>");
     process.exit(2);
   }
   const server = proxy({
-    allowed: allowedHosts(readHosts(file)),
+    entries: readHosts(file),
     refused: (host) => appendFileSync(log, `${host}\n`),
   });
   console.log(await listen(server, address));

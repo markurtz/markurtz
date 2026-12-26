@@ -15,8 +15,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const UNRELEASED = "## [Unreleased]";
 /** A number as SemVer writes one: no leading zero. */
@@ -63,7 +61,7 @@ const comparePart = (a: string, b: string): number => {
  * Compares two versions as SemVer 2.0.0 does: by their numbers, then a release above any of its
  * pre-releases, which compare part by part (0.5.0-rc.9 < 0.5.0-rc.10 < 0.5.0).
  */
-export const compareVersions = (a: Version, b: Version): number => {
+const compareVersions = (a: Version, b: Version): number => {
   for (let i = 0; i < 3; i++) {
     const d = (a.core[i] ?? 0) - (b.core[i] ?? 0);
     if (d) return d;
@@ -123,5 +121,4 @@ export const main = (file = "CHANGELOG.md"): number => {
 };
 
 /* v8 ignore if -- runs only as a command; repo:lint runs it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2]);
+if (import.meta.main) process.exitCode = main(process.argv[2]);

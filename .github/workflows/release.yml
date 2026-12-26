@@ -205,13 +205,10 @@ jobs:
     name: Deploy
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
-    # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
-    # environment, empty while no caller passed secrets on. The repository has no
-    # secrets of its own, so this passes on nothing else.
+    # Passes on the environment's deploy token and nothing else: deploy.yml says why.
     secrets: inherit # zizmor: ignore[secrets-inherit]
     with:
-      # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
-      # for the called workflow's boolean input before the job starts.
+      # A real boolean, as in main.yml.
       dry_run: ${{ inputs.dry_run == true }}
       # The merge's own main.yml run deploys dev; this deploys the release, once, with the content
       # main had when it merged (or newer, when that is already live).

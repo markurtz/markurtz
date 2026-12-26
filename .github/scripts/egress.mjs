@@ -47,7 +47,7 @@ const HOST = /^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
  * @param {string} text The file's text.
  * @returns {Entry[]}
  */
-export const parseHosts = (text) => {
+const parseHosts = (text) => {
   /** @type {Entry[]} */
   const entries = [];
   const seen = new Map();
@@ -77,13 +77,21 @@ export const parseHosts = (text) => {
 /** Reads and parses the list from `file`. */
 export const readHosts = (file = HOSTS_FILE) => parseHosts(readFileSync(file, "utf8"));
 
-/** The hosts of the named groups, in file order. */
+/**
+ * The hosts of the named groups, in file order.
+ *
+ * @param {readonly Pick<Entry, "group" | "host">[]} entries
+ * @param {readonly string[]} groups
+ */
 export const groupHosts = (entries, groups) =>
   entries.filter((e) => groups.includes(e.group)).map((e) => e.host);
 
 /**
  * Whether `host` is covered by `pattern`: the same name, or a subdomain of a `*.` pattern's
  * domain (bullfrog's rule; the bare domain itself is not covered).
+ *
+ * @param {string} host
+ * @param {string} pattern
  */
 export const matches = (host, pattern) => {
   const name = host.toLowerCase().replace(/\.$/, "");
@@ -91,13 +99,28 @@ export const matches = (host, pattern) => {
   return name.endsWith(pattern.slice(1)) && name.length > pattern.length - 1;
 };
 
-/** The first pattern in `patterns` that covers `host`, or undefined. */
+/**
+ * The first pattern in `patterns` that covers `host`, or undefined.
+ *
+ * @param {string} host
+ * @param {readonly string[]} patterns
+ */
 export const covering = (host, patterns) => patterns.find((p) => matches(host, p));
 
-/** The list entry that covers `host`, or undefined. */
+/**
+ * The list entry that covers `host`, or undefined.
+ *
+ * @template {Pick<Entry, "host">} T
+ * @param {string} host
+ * @param {readonly T[]} entries
+ */
 export const lookup = (host, entries) => entries.find((e) => matches(host, e.host));
 
-/** The line to add to the list for an unknown host, with a placeholder reason. */
+/**
+ * The line to add to the list for an unknown host, with a placeholder reason.
+ *
+ * @param {string} host
+ */
 export const lineFor = (host, reason = "<why the job needs it>") => `${host.padEnd(31)} ${reason}`;
 
 /** The firewall modes. */
@@ -106,12 +129,12 @@ const MODES = ["block", "audit"];
 /**
  * A job's hosts: its groups', site's when `site` is "true", then `allow`'s non-blank lines.
  *
- * @param {Entry[]} entries The list.
+ * @param {readonly Entry[]} entries The list.
  * @param {string} site The firewall action's `site` input.
  * @param {string} allow The firewall action's `allow` input.
  * @param {string[]} [groups] The job's groups: the setup action's unless named.
  */
-export const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
+const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
   ...groupHosts(entries, site === "true" ? [...groups, "site"] : groups),
   ...allow
     .split("\n")
@@ -119,7 +142,11 @@ export const jobHosts = (entries, site, allow, groups = SETUP_GROUPS) => [
     .filter(Boolean),
 ];
 
-/** Runs the CLI; returns the exit status. */
+/**
+ * Runs the CLI; returns the exit status.
+ *
+ * @param {string[]} argv
+ */
 export const main = (argv, file = HOSTS_FILE) => {
   const [command, ...args] = argv;
   if (command === "job" && args.length >= 4) {
@@ -159,6 +186,5 @@ export const main = (argv, file = HOSTS_FILE) => {
   return 0;
 };
 
-/* v8 ignore next -- runs only as a command */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
   process.exitCode = main(process.argv.slice(2));

@@ -34,7 +34,7 @@ const SMALL: Recipe = {
   cuisine: undefined,
   tags: [],
   tools: [],
-  video: "abc123",
+  video: "abc123def45",
   source: { label: "A friend" },
   ingredients: [
     { name: "bread", amount: { from: 2, unit: "slices" }, optional: false },
@@ -115,9 +115,52 @@ describe("recipeLd", { tags: ["sanity"] }, () => {
     expect(ld["video"]).toEqual({
       "@type": "VideoObject",
       name: "Toast",
-      embedUrl: "https://www.youtube-nocookie.com/embed/abc123",
+      description: "Bread, toasted.",
+      thumbnailUrl: "https://i.ytimg.com/vi/abc123def45/hqdefault.jpg",
+      embedUrl: "https://www.youtube-nocookie.com/embed/abc123def45",
     });
     expect(ld["isBasedOn"]).toBe("A friend");
+  });
+
+  test("held marks stay out of what search engines read: a guess keeps its words, an ask goes", () => {
+    const held: Recipe = {
+      ...SMALL,
+      title: "⟦Toast⟧",
+      line: "Bread, toasted [confirm how long].",
+      ingredients: [
+        { name: "⟦rye⟧ bread", amount: { from: 2, unit: "slices" }, optional: false },
+        { name: "butter", words: "a knob", optional: false, note: "⟦softened⟧" },
+      ],
+      sections: [
+        {
+          name: "⟦First⟧",
+          steps: [
+            {
+              n: 1,
+              uses: [0],
+              parts: [
+                { kind: "text", text: "Toast the " },
+                { kind: "ingredient", index: 0 },
+                { kind: "text", text: " [confirm setting] until ⟦golden⟧." },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const text = JSON.stringify(ldOf(held));
+    expect(text).not.toMatch(/[⟦⟧]|\[confirm/);
+    const ld = ldOf(held);
+    expect([ld["name"], ld["description"]]).toEqual(["Toast", "Bread, toasted."]);
+    expect(ld["recipeIngredient"]).toEqual(["2 slices rye bread", "a knob butter, softened"]);
+    expect(ld["recipeInstructions"]).toEqual([
+      {
+        "@type": "HowToSection",
+        name: "First",
+        itemListElement: [{ "@type": "HowToStep", text: "Toast the rye bread until golden." }],
+      },
+    ]);
+    expect(ld["video"]).toMatchObject({ name: "Toast", description: "Bread, toasted." });
   });
 
   test("leaves out what the recipe doesn't have", () => {

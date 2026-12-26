@@ -16,7 +16,7 @@
  * @param {string} headSha The run's head commit.
  * @param {string} headRepo The run's head repository, owner/name.
  */
-export const matchPr = (pulls, headSha, headRepo) =>
+const matchPr = (pulls, headSha, headRepo) =>
   pulls.find((pr) => pr.head.sha === headSha && pr.head.repo?.full_name === headRepo);
 
 /**
