@@ -398,6 +398,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - accepting some of the suggested face tags checks only the accepted pictures' files for changes; one left unticked that changed since no longer refuses the write
 - an edit of what the site says of a picture holds its album the way a Sync does, so the two never write one album at once; its new tags join the site's lists only once its checks have passed, and a run refused after its copies began to change is not run again
 - History has a line for a page renamed, a row copied, a recipe or guide edited, and a change to the site settings or its labels, which left none before
+- a client gallery's Sync and its draft read and check only the gallery's own storage, so they no longer need the public host's keys; a folder named beside a gallery's folder is no longer taken for one above it
+- a download saved to disk makes the folder it goes to, and one cut off part way leaves no part of a file behind; a header named twice in different case is signed once
 
 ## [0.5.0] - 2026-12-25
 

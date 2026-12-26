@@ -89,6 +89,15 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(await (await draft("lee-party", {}))?.bytes(keys.gallery("lee-party"))).toBeTruthy();
   });
 
+  test("is made in its own folder alone: the public host and the client bucket are never set up", async () => {
+    writeTicked(LEE, { on: [{ name: "a.jpg" }] }, "");
+    // Neither host can be reached here: one asked for would refuse for its missing keys.
+    vi.stubEnv("MEDIA_DRIVER", "r2");
+    vi.stubEnv("R2_BUCKET", "");
+    const reading = await drafter({ scanner, localFile: local, dir: scratch() })("lee-party", {});
+    expect(await reading?.bytes(keys.gallery("lee-party"))).toBeTruthy();
+  });
+
   test("is none for a gallery with no folder attached", async () => {
     const draft = drafter({ scanner, localFile: local });
     expect(await draft("nobody", {})).toBeUndefined();
