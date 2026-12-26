@@ -14,6 +14,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- Site manager: every icon is named by the panel's one set; the table of older names and its second import path are gone, so a wrong icon name fails the type check.
+- Site manager: the form that adds a row has one reset and closes on Escape through the panel's shared helper.
 - Site manager: the words of the panel's shared parts sit in one words file, like every screen's.
 - the panel drops a picture state the tool never sends (a file that can't be read), with its mark and words
 - the page's title and summary are typed through the same field as every other typed fact, where they had a copy of it

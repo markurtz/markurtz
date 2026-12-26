@@ -34,7 +34,7 @@ import {
   readPages,
   writePage,
 } from "./api.ts";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./kit/icons.tsx";
 import {
   type Dock,
   DockContext,

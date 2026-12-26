@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import {
   type CookFile,
   readCook,

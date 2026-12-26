@@ -18,7 +18,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Kind } from "@markurtz/content/kinds";
 import type { Picture } from "../../../app/albums/types.ts";
 import { addAt, formOf, PICKED } from "@markurtz/content/rows";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Seg, useEscape } from "../kit/parts.tsx";
 import type { Edit, PageView } from "../api.ts";
 import type { MakeEdits } from "../registry.ts";

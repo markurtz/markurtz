@@ -14,7 +14,7 @@
 
 import { useId, useMemo, useState } from "react";
 import type { EditorProps } from "../registry.ts";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Menu, Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { FIELD_WORDS } from "../fields/words.ts";

@@ -22,7 +22,7 @@ import {
   type SiteFile,
   writeSettings,
 } from "../api.ts";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { settingsOf, type ToolProps } from "../registry.ts";
 import { WORDS } from "../words.ts";
 import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
@@ -112,7 +112,7 @@ const Value = ({
             setRenaming(true);
           }}
         >
-          <Icon name="pen" />
+          <Icon name="edit" />
         </button>
         <button
           type="button"
@@ -122,7 +122,7 @@ const Value = ({
           disabled={pages.length > 0}
           onClick={() => void onChange(list, { drop: value })}
         >
-          <Icon name="x" />
+          <Icon name="close" />
         </button>
       </span>
     </li>
@@ -173,7 +173,7 @@ const List = ({
             setOpen(!open);
           }}
         >
-          <Icon name="chevron-down" flip={open} />
+          <Icon name="down" flip={open} />
           {listName(list, field)}
           <span className="row-detail"> {values.length}</span>
         </button>
@@ -252,7 +252,7 @@ const Weights = ({
                   title={SETTINGS_WORDS.remove}
                   onClick={() => void onWrite(ingredient, undefined)}
                 >
-                  <Icon name="x" />
+                  <Icon name="close" />
                 </button>
               </td>
             </tr>
@@ -440,7 +440,7 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
                   onClick={() => go({ name: "tool", tool: t.id })}
                 >
                   <span className="row-name">{t.name}</span>
-                  <Icon name="arrow-right" />
+                  <Icon name="right" />
                 </button>
               </li>
             ))}

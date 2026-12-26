@@ -6,7 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement as h, StrictMode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Icon, iconName } from "../../../../../src/site/panel/kit/icons.tsx";
+import { Icon } from "../../../../../src/site/panel/kit/icons.tsx";
 import {
   Add,
   BackTo,
@@ -31,10 +31,7 @@ import {
 afterEach(cleanup);
 
 describe("icons", { tags: ["smoke"] }, () => {
-  test("one set, old names mapped, an unknown name an info mark", () => {
-    expect(iconName("search")).toBe("search");
-    expect(iconName("chevron-down")).toBe("down");
-    expect(iconName("nothing-like-it")).toBe("info");
+  test("one set, drawn by its own names, turned over when asked", () => {
     const { container } = render(h(Icon, { name: "up", flip: true }));
     expect(container.querySelector("svg")?.getAttribute("class")).toBe("ic flip");
   });
