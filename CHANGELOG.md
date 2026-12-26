@@ -37,6 +37,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- "Open client galleries", pressed with the panel open, steps the panel to the list and keeps what it holds unsaved, where it drew the panel anew
 - In the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
 - A client gallery that has gone is forgotten and has a way back to the list; a recipe card says when a later read fails; a time or a day that is none is shown as written, where it stopped the screen; Keep it live waits while a Take back runs
 - The map draws no line for a single point between two gaps, and holds a group of pins together across the date line

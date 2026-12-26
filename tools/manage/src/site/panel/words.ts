@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Every word the panel's frame shows, in one place.
+ * The words the panel's frame and its own screens show. The kit and the screens with a folder of
+ * their own (fields, pictures, places, structure, life, cook) keep theirs beside them.
  *
  * @module
  */

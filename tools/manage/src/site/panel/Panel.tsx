@@ -105,6 +105,8 @@ export interface PanelKeys {
   readonly back: () => boolean;
   /** Opens Search. */
   readonly search: () => void;
+  /** Steps to a screen of the page shown: what a button on the site asks of an open panel. */
+  readonly show: (screen: Screen) => void;
 }
 
 /** No checks failing. */
@@ -674,6 +676,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
+      show: go,
     });
   }, [onKeys, screen, go, toolBack, inner, peeking]);
   useEffect(() => () => onKeys(undefined), [onKeys]);

@@ -213,10 +213,12 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(kept()).toEqual(list);
     expect(h.toggle).toHaveBeenLastCalledWith(true);
     await waitFor(() => expect(shadow.querySelector(".panel")).toBeTruthy());
-    // Open already: the panel is drawn again on the list, not closed.
+    // Open already: the panel steps to the list, not closed and not drawn anew.
     sessionStorage.removeItem("manage:place");
     const calls = vi.mocked(h.toggle).mock.calls.length;
+    const before = shadow.querySelector(".panel");
     draw(() => open.click());
+    expect(shadow.querySelector(".panel")).toBe(before);
     expect(kept()).toEqual(list);
     expect(h.toggle).toHaveBeenCalledTimes(calls);
     await waitFor(() => expect(shadow.querySelector(".panel")).toBeTruthy());

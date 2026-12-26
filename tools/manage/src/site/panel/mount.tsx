@@ -4,7 +4,8 @@
 /**
  * Puts the panel into the toolbar app's shadow root: the brand's tokens and the panel's styles,
  * light or dark as the site is, and the keys that reach it from anywhere on the site. The panel is
- * drawn only while it is open, so a closed panel leaves the site as visitors see it.
+ * drawn only while it is open, so a closed panel leaves the site as visitors see it, but for a
+ * note on the client galleries page that says where they are made.
  *
  * While it is open, the site's reload after a write waits on the panel: until typing pauses, and
  * then only if the site still draws the page. A page it can't draw stays as it was, the panel with
@@ -402,7 +403,11 @@ ${changedStyles}`;
   };
 
   /** What the keys do before the panel has drawn, or once it has gone. */
-  const NO_KEYS: PanelKeys = { back: () => false, search: () => undefined };
+  const NO_KEYS: PanelKeys = {
+    back: () => false,
+    search: () => undefined,
+    show: () => undefined,
+  };
   let keys = NO_KEYS;
   const onKeys = (given: PanelKeys | undefined): void => {
     keys = given ?? NO_KEYS;
@@ -466,12 +471,9 @@ ${changedStyles}`;
       "min-height:44px;padding:0 1rem;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer";
     button.addEventListener("click", () => {
       keepPlace(GALLERIES_PLACE);
-      // Open already: drawn again, on the list.
-      if (open) {
-        root?.unmount();
-        root = undefined;
-        toggled(true);
-      } else host.toggle(true);
+      // Open already: the panel steps there, and keeps what it holds unsaved.
+      if (open) keys.show(GALLERIES_PLACE.screen);
+      else host.toggle(true);
     });
     note.append(CLIENT_WORDS.pageNote, button);
     (doc.querySelector("main") ?? doc.body).prepend(note);
