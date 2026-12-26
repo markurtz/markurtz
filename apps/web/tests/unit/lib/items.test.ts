@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";

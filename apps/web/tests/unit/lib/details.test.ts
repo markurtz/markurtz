@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What a page about one thing shows in its details view: its one row of chips, its line, and what
 // its Share menu copies.
 import { describe, expect, onTestFinished, test } from "vitest";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The one HTML escaper: every character that could end text or an attribute early, and nothing
 // for a missing value.
 import { describe, expect, test } from "vitest";

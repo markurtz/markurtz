@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Studio's addresses and lines, its trip days, and an album's tags from its photos.
 import { describe, expect, test } from "vitest";
 import type { Media } from "../../../src/lib/content";

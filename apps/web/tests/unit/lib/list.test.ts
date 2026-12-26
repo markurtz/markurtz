@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A list's groups, jump marks, filter counts and the data attributes its script reads.
 import {
   NAME,

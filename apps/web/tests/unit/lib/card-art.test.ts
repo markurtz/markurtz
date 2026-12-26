@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The drawings cards show when their record has no picture: three per kind, taking turns.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";

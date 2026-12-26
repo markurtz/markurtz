@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A page toolbar's Filter menu: each facet's tags in the order the photos first carry them, with
 // how many have each; a facet whose tags would pick out every photo has nothing to choose. The build's toolbar adds each
 // facet's heading and its words.

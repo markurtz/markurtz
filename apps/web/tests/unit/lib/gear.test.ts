@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Which pages use gear from Toolkit: every album with a camera Toolkit lists, and nothing else
 // unless its file names gear.
 import { describe, expect, test } from "vitest";

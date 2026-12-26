@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The dock's copy of a recipe: its steps, amounts, swaps and grams in a cup; and of a project's
 // guide: its materials, and each step's photo and tools.
 import { readFileSync } from "node:fs";

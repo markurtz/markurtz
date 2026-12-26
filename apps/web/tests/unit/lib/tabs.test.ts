@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The tabbed sections: each one's tabs and counts, and which pages switch in place.
 import { describe, expect, test } from "vitest";
 import { content, labProjects, recipes } from "../../../src/lib/content";

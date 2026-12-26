@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The middleware: every page's footer license line names what the page holds; anything that
 // isn't a page goes through untouched.
 import { describe, expect, onTestFinished, test, vi } from "vitest";

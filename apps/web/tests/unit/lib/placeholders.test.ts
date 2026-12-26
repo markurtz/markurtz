@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The placeholder drawings: which one each key shows, and that each is drawn in the palette for
 // both themes.
 import { readFileSync } from "node:fs";

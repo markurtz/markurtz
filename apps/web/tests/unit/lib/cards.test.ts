@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What each card shows, for every kind of record, including the records the site has none of yet
 // (a talk with no recording, a hosted post): those are added to the real content for the test.
 import { describe, expect, test } from "vitest";

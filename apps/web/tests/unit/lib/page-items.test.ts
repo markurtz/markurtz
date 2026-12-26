@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A page's photos and films for compose(), from its media record.
 import { describe, expect, test } from "vitest";
 import { pageItems } from "../../../src/lib/page-items";

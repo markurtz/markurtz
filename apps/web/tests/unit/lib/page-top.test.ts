@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // How a page opens: its covers from its record, the slideshow after its first picture, its layout.
 import { describe, expect, test } from "vitest";
 import { coverKeys, hasMore, slidesOf, topMode } from "../../../src/lib/page-top";

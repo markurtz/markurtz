@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The footer's license line, page by page: code and writing always, photos, films and YouTube
 // thumbnails only on a page that shows them, and never from the head or the footer itself.
 import { describe, expect, test } from "vitest";

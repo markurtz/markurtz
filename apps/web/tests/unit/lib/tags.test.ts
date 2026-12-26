@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Photo tags as Studio shows them: a tag joins the filter at three public photos, its photos come
 // grouped by album in album order, tags follow site.yaml's labels's order, and a tag's address is URL-safe.
 // Every tag here is fixture content; the site's own photos carry none yet.

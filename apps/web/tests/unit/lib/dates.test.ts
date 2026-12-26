@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Dates as pages show them: a day is the one written, wherever the reader is.
 import { describe, expect, test } from "vitest";
 import { shortDay, spanText } from "../../../src/lib/dates";

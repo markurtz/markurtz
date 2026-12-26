@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The one list of pages that are not public, and the rules that read it: no search on a private
 // page, the strict policy, and no place in the sitemap.
 import { describe, expect, test } from "vitest";

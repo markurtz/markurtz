@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The priority timeline's fitter: rows, widths, order, empty space, joined years and sub-groups.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";

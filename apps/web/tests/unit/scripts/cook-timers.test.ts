@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A step timer's arithmetic: how long it runs and how the time left reads. The timers at work,
 // with the dock that shows them, are in cook.test.ts.
 import { describe, expect, test } from "vitest";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The site's own pages read from their page.yaml into the words their page code reads, and
 // Toolkit's and the accessibility statement's documents from theirs.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Page documents as the pages read them: albums in their place by date, projects and hosted posts
 // with their keys under the names the pages use.
 import { describe, expect, test } from "vitest";

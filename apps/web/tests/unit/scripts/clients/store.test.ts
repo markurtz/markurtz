@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What this browser remembers: one entry per gallery, newest first, each forgettable on its own.
 import { describe, expect, test, vi } from "vitest";
 import { forget, loadSaved, save } from "../../../../src/scripts/clients/store";

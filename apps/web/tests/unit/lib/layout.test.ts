@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The head's parts: the theme script's hash, the CSP, link previews and the
 // Person data on Home.
 import { createHash } from "node:crypto";

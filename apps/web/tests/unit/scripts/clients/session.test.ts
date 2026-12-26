@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What counts as a link's token, and what the Worker's answers mean.
 import { describe, expect, test, vi } from "vitest";
 import {

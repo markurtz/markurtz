@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The dev server's content problems, each held for the page it costs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
