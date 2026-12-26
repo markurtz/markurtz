@@ -142,62 +142,31 @@ registerStructure();
 registerLife();
 addJobs();
 addLive();
-addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
-addScreen({
-  id: "client-galleries",
-  name: CLIENT_WORDS.galleries,
-  order: 3.5,
-  Screen: GalleriesDoor,
-});
-// The library's own screens, listed under Pictures in Settings, in the order they show.
-addScreen({
-  id: "location-history",
-  name: HISTORY_WORDS.name,
-  order: 10,
-  menu: false,
-  settings: true,
-  Screen: LocationHistory,
-});
-addScreen({
-  id: "places-online",
-  name: PICK_WORDS.onlineName,
-  order: 10.5,
-  menu: false,
-  settings: true,
-  Screen: PlacesOnline,
-});
-addScreen({
-  id: "writes-to",
-  name: UPKEEP_WORDS.writesName,
-  order: 13,
-  menu: false,
-  settings: true,
-  Screen: WritesTo,
-});
-addScreen({
-  id: "storage",
-  name: UPKEEP_WORDS.storageName,
-  order: 14,
-  menu: false,
-  settings: true,
-  Screen: Storage,
-});
-addScreen({
-  id: "faces",
-  name: LIBRARY_WORDS.facesName,
-  order: 11,
-  menu: false,
-  settings: true,
-  Screen: Faces,
-});
-addScreen({
-  id: "tags",
-  name: LIBRARY_WORDS.tagsName,
-  order: 12,
-  menu: false,
-  settings: true,
-  Screen: Tags,
-});
+// The frame's own screens. Those with `settings` are the library's, listed under Pictures in
+// Settings and not in the head's menu, in the order they show.
+for (const screen of [
+  { id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings },
+  { id: "client-galleries", name: CLIENT_WORDS.galleries, order: 3.5, Screen: GalleriesDoor },
+  {
+    id: "location-history",
+    name: HISTORY_WORDS.name,
+    order: 10,
+    Screen: LocationHistory,
+    settings: true,
+  },
+  {
+    id: "places-online",
+    name: PICK_WORDS.onlineName,
+    order: 10.5,
+    Screen: PlacesOnline,
+    settings: true,
+  },
+  { id: "faces", name: LIBRARY_WORDS.facesName, order: 11, Screen: Faces, settings: true },
+  { id: "tags", name: LIBRARY_WORDS.tagsName, order: 12, Screen: Tags, settings: true },
+  { id: "writes-to", name: UPKEEP_WORDS.writesName, order: 13, Screen: WritesTo, settings: true },
+  { id: "storage", name: UPKEEP_WORDS.storageName, order: 14, Screen: Storage, settings: true },
+])
+  addScreen("settings" in screen ? { ...screen, menu: false } : screen);
 
 /** What a key does while there is no panel to hear it. */
 const nothing = (): void => undefined;

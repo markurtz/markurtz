@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
