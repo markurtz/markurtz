@@ -89,7 +89,7 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 
 [[annotations]]
 # The content guide is documentation, like the other READMEs, though it sits with my
-# writing (generated from the content schema, so it has no header of its own).
+# writing (its tables are written from the content schema, and it has no header of its own).
 path = ["apps/web/src/content/README.md"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"

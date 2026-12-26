@@ -21,7 +21,7 @@ const addLine = (text: string): string => `${text}\n/* a hand edit */\n`;
 const dropExtension = (text: string): string => text.replace('"editorconfig.editorconfig",', "");
 
 const inBlock = (text: string): string =>
-  text.replace(/(<!-- >>> site:[^>]+-->\n)/, "$1A hand edit.\n");
+  text.replace(/(<!-- >>> (?:site|guide):[^>]+-->\n)/, "$1A hand edit.\n");
 
 const dropRow = (text: string): string =>
   text.replace(/(<!-- table:[^>]+-->\n(?:.*\n){2})\|.*\n/, "$1");
@@ -31,7 +31,7 @@ describe("the generators", { tags: ["sanity"] }, () => {
   const GENERATORS = [
     ["packages/tokens/src/generate.ts", "packages/tokens/src/tokens.css", addLine],
     [".mise/tasks/repo/lib/readme.ts", "README.md", inBlock],
-    [".mise/tasks/repo/lib/readme.ts", "apps/web/src/content/README.md", addLine],
+    [".mise/tasks/repo/lib/readme.ts", "apps/web/src/content/README.md", inBlock],
     [".mise/tasks/repo/lib/readmes.ts", ".github/WORKFLOWS.md", dropRow],
     [".mise/tasks/repo/lib/devcontainer.ts", ".devcontainer/devcontainer.json", dropExtension],
   ] as const;

@@ -45,7 +45,12 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice `ci-failure.yml` runs through actions/github-script |
 | `scripts/content.mjs` | What counts as content, which goes live without a release, and its `content:` commit type |
-| `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits, reading what is live from the notes deploys leave on production's deployments; checks what a Workers deploy put live |
+| `scripts/deploy-build.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether a content merge changed anything since what is live, and tries a pull request's content on the released code |
+| `scripts/deploy-check.mjs` | Checks what a Workers deploy put live: the home page, each page whose content changed, the client page and the Worker's refusal of a made-up link |
+| `scripts/deploy-live.mjs` | Says what content is live, from the notes deploys leave on production's deployments, and writes a deploy's note |
+| `scripts/deploy-notice.mjs` | Opens, rewrites or closes production's "Content waiting on a release" issue |
+| `scripts/deploy-run.mjs` | What the deploy's parts share: running a command, what git says about `main` and the releases, and trying GitHub or a page again |
+| `scripts/deploy.mjs` | The production deploy's command line (`root`, `changed`, `try`, `note`, `check`), over the `deploy-*.mjs` parts |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
 | `scripts/network.mjs` | The Network check |

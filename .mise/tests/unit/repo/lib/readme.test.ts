@@ -9,7 +9,7 @@ import { cpSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { GUIDE } from "../../../../tasks/repo/lib/content-guide";
-import { and, blocks, fill, main, md, README } from "../../../../tasks/repo/lib/readme";
+import { and, blocks, main, md, README } from "../../../../tasks/repo/lib/readme";
 import { buildContent, buildRepo } from "../../../../../apps/web/tests/helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir, writeIn } from "@markurtz/testing/fs";
@@ -61,34 +61,6 @@ describe("blocks", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("fill", { tags: ["sanity"] }, () => {
-  test("replaces a block on lines of its own and keeps everything around it", () => {
-    const readme = "top\n<!-- >>> site:a -->\nold\n<!-- <<< site:a -->\nbottom\n";
-    expect(fill(readme, { a: "new" })).toBe(
-      "top\n<!-- >>> site:a -->\nnew\n<!-- <<< site:a -->\nbottom\n",
-    );
-  });
-
-  test("an empty block on lines of its own gets its body on a line of its own", () => {
-    expect(fill("<!-- >>> site:a -->\n<!-- <<< site:a -->", { a: "new" })).toBe(
-      "<!-- >>> site:a -->\nnew\n<!-- <<< site:a -->",
-    );
-  });
-
-  test("replaces a block inside a sentence and keeps it inline", () => {
-    const readme = "I made <!-- >>> site:a -->old<!-- <<< site:a -->, then more.";
-    expect(fill(readme, { a: "x and y" })).toBe(
-      "I made <!-- >>> site:a -->x and y<!-- <<< site:a -->, then more.",
-    );
-  });
-
-  test("a block with no markers stops, naming it", () => {
-    expect(() => fill("nothing", { featured: "x" })).toThrow(
-      "README.md has no site:featured block",
-    );
-  });
-});
-
 describe("main", { tags: ["regression"] }, () => {
   test("the README and src/content/README.md are current", () => {
     captureConsole();
@@ -102,7 +74,11 @@ describe("main", { tags: ["regression"] }, () => {
     });
     cpSync("apps/web/src/content", join(dir, "apps/web/src/content"), { recursive: true });
     writeIn(dir, README, repoFile(README).replace(/(site:featured -->)[^<]*/, "$1stale"));
-    writeIn(dir, GUIDE, "stale");
+    // A table edited by hand; the words around it are the guide's own and are kept.
+    const edited = repoFile(GUIDE)
+      .replace("| Key | What it is |", "| Key | Its meaning |")
+      .replace("# Content", "# The content");
+    writeIn(dir, GUIDE, edited);
     expect(main(true, dir)).toBe(1);
     expect(printed.error).toEqual([
       `${README} is out of date with apps/web/src/content/: run \`mise run format\`.`,
@@ -110,7 +86,7 @@ describe("main", { tags: ["regression"] }, () => {
     ]);
     expect(main(false, dir)).toBe(0);
     expect(readIn(dir, README)).toBe(repoFile(README));
-    expect(readIn(dir, GUIDE)).toBe(repoFile(GUIDE));
+    expect(readIn(dir, GUIDE)).toBe(repoFile(GUIDE).replace("# Content", "# The content"));
     expect(main(false, dir)).toBe(0);
     // A second write finds both current and touches neither.
     expect(printed.log).toEqual([`Wrote ${README}`, `Wrote ${GUIDE}`]);

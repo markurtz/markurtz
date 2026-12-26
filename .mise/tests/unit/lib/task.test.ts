@@ -82,7 +82,7 @@ describe("task.sh step_files", { tags: ["sanity"] }, () => {
     const own = new RegExp(pattern ?? "nothing");
     expect(
       [
-        ".mise/lib/coverage.ts",
+        ".mise/lib/ts/helper.ts",
         ".github/scripts/deploy.mjs",
         ".mise/tests/unit/a.test.ts",
         // The root's own, which no project's tasks reach.

@@ -3,7 +3,7 @@
 
 /**
  * The coverage bars in `.config/coverage.toml`: for each project, the four thresholds its tests
- * must meet. `vitest.config.ts` and the shared package config read their own project's.
+ * must meet. Each project's Vitest config reads its own, the root's included.
  *
  * @module
  */

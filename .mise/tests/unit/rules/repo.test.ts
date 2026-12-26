@@ -3,12 +3,14 @@
 
 // Rules over the repo's files, tracked or new: no agent instruction files, nothing
 // that invites outside contributions, no citation of the build plans, no React package, the map
-// outlines' own license, what counts as generated or vendored, the dev container's ports, and
-// the Sunday link check covers the site's own address.
+// outlines' own license, what counts as generated or vendored, the dev container's ports,
+// the Sunday link check covers the site's own address, and a coverage bar for every project.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
+import { projectsOf, readPolicy, REPO } from "@markurtz/testing/coverage";
 import { trackedFiles } from "../../helpers/tracked";
 
 const TRACKED = trackedFiles();
@@ -117,7 +119,7 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
         says.test(readFileSync(f, "utf8").split("\n").slice(0, 8).join("\n")),
     );
     const locks = /(^|\/)(pnpm-lock\.yaml|[^/]+\.lock)$|^\.mise\/locks\//;
-    expect(generated.length).toBeGreaterThan(2);
+    expect(generated.length).toBeGreaterThan(1);
     expect(marked("linguist-generated", TRACKED).filter((f) => !locks.test(f))).toEqual(generated);
   });
 
@@ -152,5 +154,24 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
         (r) => r.test("https://markurtz.com/") || r.test("https://markurtz.com/about/"),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the coverage bars", { tags: ["sanity"] }, () => {
+  test("the repo's file names every project with tests, and no other", () => {
+    // A project's Vitest config reads its own section, so one with no section can't start, and
+    // a section for a folder that is gone would be a bar nobody meets.
+    const configs = trackedFiles("vitest.config.ts", "*/vitest.config.ts").map((file) =>
+      dirname(file) === "." ? REPO : dirname(file),
+    );
+    const named = projectsOf(readFileSync(".config/coverage.toml", "utf8"));
+    expect(named.toSorted()).toEqual(configs.toSorted());
+    for (const project of named)
+      expect(Object.keys(readPolicy(project).thresholds).toSorted()).toEqual([
+        "branches",
+        "functions",
+        "lines",
+        "statements",
+      ]);
   });
 });
