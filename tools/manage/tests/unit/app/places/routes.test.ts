@@ -3,7 +3,7 @@
 
 // The places routes through the app: towns by name and nearest a point, a place's zone, Fill
 // places as a job, the location history, and the country outlines. Nothing is written.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -160,19 +160,6 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
       town: null,
       region: "Antarctica",
     });
-  });
-
-  test("the online setting isn't saved while the old folder settings wait to move", async () => {
-    const d = scratch();
-    const env = join(d, ".env");
-    writeFileSync(env, `MEDIA_LIBRARY="${join(d, "Drive")}"\n`);
-    const fresh = join(d, "fresh.yaml");
-    ctx = { ...ctx, localFile: fresh, envFile: env };
-    const put = await ask("/places/online", { off: true }, "PUT");
-    expect(put.status).toBe(400);
-    expect(put.json["error"]).toContain("haven't moved yet");
-    // The settings file isn't made, so the old settings can still move.
-    expect(existsSync(fresh)).toBe(false);
   });
 
   test("the online setting: an account name in the local settings, and off", async () => {

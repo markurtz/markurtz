@@ -27,6 +27,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 
+### Removed
+
+- the Site manager's one-time move of folder settings out of `.env` and `.media.yaml`: the
+  mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a
+  settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`,
+  `subfolders`, `skipFolders`) is now refused, naming the key
+
 ### Fixed
 
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
@@ -318,6 +325,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
+- start-up no longer waits five seconds on a taken port when it found nothing to stop
 
 ## [0.5.0] - 2026-12-25
 

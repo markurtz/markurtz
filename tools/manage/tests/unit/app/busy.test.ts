@@ -190,4 +190,27 @@ describe("a taken port", { tags: ["smoke"] }, () => {
       "Couldn't stop it. Stop it with Ctrl-C where it started, then run manage again.",
     ]);
   });
+
+  test("with nothing found to stop, the port is asked once and nothing is waited for", async () => {
+    let waits = 0;
+    const lost = machine("manage", {
+      listeners: () => Promise.resolve([]),
+      free: () => Promise.resolve(false),
+      wait: () => {
+        waits++;
+        return Promise.resolve();
+      },
+    });
+    expect(await claimPort(5180, lost.m)).toBe(false);
+    expect(waits).toBe(0);
+    expect(lost.said).toEqual([
+      "Couldn't stop it. Stop it with Ctrl-C where it started, then run manage again.",
+    ]);
+    // One that ended by itself in the meantime: the port is free, and the app starts.
+    const ended = machine("manage", {
+      listeners: () => Promise.resolve([]),
+      free: () => Promise.resolve(true),
+    });
+    expect(await claimPort(5180, ended.m)).toBe(true);
+  });
 });
