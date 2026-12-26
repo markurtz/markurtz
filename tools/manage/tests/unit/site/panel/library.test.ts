@@ -257,6 +257,20 @@ describe("Faces", { tags: ["smoke"] }, () => {
 });
 
 describe("Tags", { tags: ["smoke"] }, () => {
+  test("ticks tags of one group at a time, and offers the group's other tags to merge into", async () => {
+    render(createElement(Tags));
+    const who = await screen.findByRole("group", { name: "Who" });
+    const ana = within(who).getByRole<HTMLInputElement>("checkbox", { name: "Ana 2 pictures" });
+    const seal = screen.getByRole<HTMLInputElement>("checkbox", { name: "Seal 4 pictures" });
+    fireEvent.click(seal);
+    fireEvent.click(ana);
+    // A change can't take both: the tick in Who starts over there.
+    expect([seal.checked, ana.checked]).toEqual([false, true]);
+    const form = screen.getByRole("group", { name: "Change 1 tag" });
+    const into = within(form).getByRole<HTMLInputElement>("combobox");
+    expect([...(into.list?.options ?? [])].map((o) => o.value)).toEqual(["Family"]);
+  });
+
   test("renames a tag across the pictures and the records, on confirm", async () => {
     render(createElement(Tags));
     expect(screen.getByText("Loading tags…")).toBeTruthy();
@@ -273,7 +287,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     const form = screen.getByRole("group", { name: "Change 1 tag" });
     const rename = within(form).getByRole("button", { name: "Rename" });
     expect(disabled(rename)).toBe(true);
-    fireEvent.change(within(form).getByRole("textbox", { name: "New name" }), {
+    fireEvent.change(within(form).getByRole("combobox", { name: "New name" }), {
       target: { value: " Fur seal " },
     });
     fireEvent.click(rename);
@@ -301,7 +315,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
     let form = screen.getByRole("group", { name: "Change 2 tags" });
     expect(within(form).queryByRole("button", { name: "Rename" })).toBeNull();
-    fireEvent.change(within(form).getByRole("textbox", { name: "Merge into" }), {
+    fireEvent.change(within(form).getByRole("combobox", { name: "Merge into" }), {
       target: { value: "Kin" },
     });
     fireEvent.click(within(form).getByRole("button", { name: "Merge" }));
@@ -314,7 +328,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Leave as is" }));
     // Left as it is, what was ticked and typed is still there to change and try again.
     form = screen.getByRole("group", { name: "Change 2 tags" });
-    expect(value(within(form).getByRole("textbox", { name: "Merge into" }))).toBe("Kin");
+    expect(value(within(form).getByRole("combobox", { name: "Merge into" }))).toBe("Kin");
     // Picked twice is picked no more.
     fireEvent.click(within(who).getByRole("checkbox", { name: "Family 3 pictures" }));
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
