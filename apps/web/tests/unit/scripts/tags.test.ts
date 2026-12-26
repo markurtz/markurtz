@@ -4,7 +4,8 @@
 // Studio's tag filter in the page: the address opens a tag's photos in place of the timeline, the
 // menu changes it, the list's own filters narrow the tag's albums, and a tag the menu does not
 // offer leaves the list as it is. Over Studio rendered with fixture tags.
-import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { fakeScrollIntoView } from "../../helpers/stand-ins";
 import { initList } from "../../../src/scripts/list";
 import { initTagFilter } from "../../../src/scripts/tags";
 import { withTaggedPhotos } from "../../helpers/tags";
@@ -98,8 +99,7 @@ describe("initTagFilter", { tags: ["sanity"] }, () => {
   });
 
   test("a photo's tag link, which names the photos by fragment, scrolls to them", async () => {
-    const scroll = vi.fn<() => void>();
-    Element.prototype.scrollIntoView = scroll;
+    const scroll = fakeScrollIntoView();
     onTestFinished(() => {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     });

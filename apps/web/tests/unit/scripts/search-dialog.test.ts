@@ -5,6 +5,7 @@
 // count are written, and how the keyboard moves through them. Over the header as the site writes
 // it, with a stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeDialogs, fakeScrollIntoView } from "../../helpers/stand-ins";
 import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
 import { resetStrings } from "../../../src/scripts/strings";
@@ -65,15 +66,8 @@ const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}): Keyb
 
 beforeAll(async () => {
   HEADER = (await mountSample("SiteHeader.astro")).innerHTML;
-  // jsdom has no modal dialogs: opening and closing just set the open flag.
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
-  Element.prototype.scrollIntoView = (): void => undefined;
+  fakeDialogs();
+  fakeScrollIntoView();
 });
 
 beforeEach(() => {

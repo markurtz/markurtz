@@ -4,7 +4,7 @@
 // Reading content files outside Astro: bad YAML and bad front matter name their file (content map
 // rows 9 to 12).
 // @vitest-environment node
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
@@ -22,14 +22,11 @@ import {
 import { ContentError } from "../../../../src/lib/content/load";
 import { readFolders, readSiteFile } from "../../../../src/lib/content/short";
 import { tempDir } from "@markurtz/testing/fs";
+import { contentCopy } from "../../../helpers/content-copy";
 import { buildHostedEntry } from "../../../helpers/builders";
 
 /** A copy of src/content/ to break. */
-const copy = (): string => {
-  const root = tempDir();
-  cpSync("src/content", root, { recursive: true });
-  return root;
-};
+const copy = contentCopy;
 
 describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   test("a YAML syntax error names the file", () => {

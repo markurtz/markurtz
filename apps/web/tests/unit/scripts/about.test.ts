@@ -4,19 +4,11 @@
 // The About panel's script: the info button shows and opens the panel; its close button or a click
 // beside it closes it, and focus goes back to the button.
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { fakeDialogs } from "../../helpers/stand-ins";
 import { mountSample } from "../../helpers/components";
 import { initAbout } from "../../../src/scripts/about";
 
-/** jsdom has no modal dialogs: opening and closing just set the open flag. */
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
-});
+beforeAll(fakeDialogs);
 
 let open: HTMLButtonElement;
 let dlg: HTMLDialogElement;

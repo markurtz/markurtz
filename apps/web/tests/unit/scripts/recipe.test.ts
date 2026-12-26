@@ -4,6 +4,7 @@
 // The cooking aids on a recipe's page, run on the page as the build renders it: scale, servings,
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard } from "../../helpers/stand-ins";
 import { resetCook } from "../../../src/scripts/cook";
 import { choicesOf } from "../../../src/scripts/cook-store";
 import { initRecipe } from "../../../src/scripts/recipe";
@@ -229,8 +230,7 @@ describe("swaps", { tags: ["sanity"] }, () => {
   });
 
   test("a swap that leaves the ingredient out strikes it, hides its amount and keeps its note", async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const writeText = fakeClipboard();
     open();
     const sel = el<HTMLSelectElement>('[data-rc-swap="7"]');
     expect([...sel.options].map((o) => o.textContent)).toEqual(["beef broth", "Leave it out"]);
@@ -329,8 +329,7 @@ describe("ticking off ingredients", { tags: ["sanity"] }, () => {
 
 describe("the shopping list", { tags: ["sanity"] }, () => {
   test("copies every ingredient as shown now, one a line, and says so", async () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const writeText = fakeClipboard();
     open();
     el<HTMLButtonElement>('[data-rc-scale="2"]').click();
     el<HTMLButtonElement>("[data-rc-copy]").click();
@@ -347,8 +346,7 @@ describe("the shopping list", { tags: ["sanity"] }, () => {
 
   test("a refused copy says so on the button, then the button's own label comes back", async () => {
     vi.useFakeTimers();
-    const writeText = vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error("no"));
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fakeClipboard(vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error("no")));
     open();
     const button = el<HTMLButtonElement>("[data-rc-copy]");
     const before = button.innerHTML;

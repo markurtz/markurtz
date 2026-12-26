@@ -5,6 +5,7 @@
 // one menu at a time, and a pick copies its text and has the button say what it copied for a
 // moment.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
 import { initShare } from "../../../src/scripts/share";
 
 const share = (id: string): string =>
@@ -24,11 +25,10 @@ const key = (el: Element, k: string): void => {
   el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 };
 
-let writeText: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>;
+let writeText: WriteText;
 
 beforeEach(() => {
-  writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  writeText = fakeClipboard();
   document.body.innerHTML = `${share("a")}${share("b")}<p id="away">Away</p>`;
   initShare();
 });
