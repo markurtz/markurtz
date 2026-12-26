@@ -23,6 +23,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a hosted post's place blocks, a section's own picks and map, and pictures nothing names now show, since its body is laid out by the same composer as an album; a section title with Markdown characters in it is a plain heading
+- a photo in a hosted post or experiment has its words for screen readers (its record's alt text, else its name); before, every such photo had none
 - Escape on an open Share menu, toolbar Filter menu or list filter panel closes only that, not the cook dock under it as well
 - a recipe's and the cook dock's Copy list buttons say "Copy failed" when the browser refuses the copy, and "Copied" on the button when it works; before, a refused copy said nothing
 - The client portal reads the waits behind "try again in a minute, an hour or tomorrow" from the same place the Worker does, instead of keeping its own copy of the hour.
