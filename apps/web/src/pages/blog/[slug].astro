@@ -42,8 +42,8 @@ Astro.locals.ctx = pageContext(path);
 const page = absolute(path);
 const t = useTranslations();
 // Its words: its page's sections and blocks, in the order written.
-const { top, flow, sections, blocks } = data;
-const layout = { flow, sections, blocks };
+const { top, flow, sections, blocks, rest } = data;
+const layout = { flow, sections, blocks, ...(rest && { rest }) };
 // Its top: its covers from its media record, else its picture of the site's own.
 const record = `blog/posts/${slug}`;
 // A picture of its own by number is its key as put together: none while still a draft.
@@ -83,7 +83,11 @@ const cover =
     </DetailTop>
     <section class="section section--flush dv-after">
       <div class="frame prose">
-        <PostBody path={record} layout={layout} />
+        <PostBody
+          path={record}
+          layout={layout}
+          top={(top?.covers ?? []).filter((n) => typeof n === "number")}
+        />
       </div>
     </section>
   </article>

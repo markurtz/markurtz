@@ -9,6 +9,7 @@
  */
 
 import { CLIENT_STRINGS_ID, type ClientKey } from "../i18n/ui";
+import { fillSlots } from "../lib/fill";
 
 /** Each script string by key, read once from the page. */
 let strings: Partial<Record<ClientKey, string>> | undefined;
@@ -32,5 +33,5 @@ export const uiText = (
   strings ??= JSON.parse(
     document.getElementById(CLIENT_STRINGS_ID)?.textContent || "{}",
   ) as Partial<Record<ClientKey, string>>;
-  return (strings[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
+  return fillSlots(strings[key] ?? key, vars, true);
 };

@@ -116,7 +116,7 @@ html.dock-shown {
   align-items: start;
   gap: 20px;
 }
-@media (min-width: 760px) {
+@media (width >= 760px) {
   .dock-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -140,7 +140,7 @@ html.dock-shown {
   justify-self: start;
 }
 
-@media (max-width: 759px) {
+@media (width < 760px) {
   .dock-status {
     display: none;
   }

@@ -7,20 +7,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { art, loadRuntime } from "../../../helpers/art-host";
 
-const MOTIFS = [
-  "bars",
-  "gantt",
-  "miles",
-  "ruler",
-  "dims",
-  "center",
-  "film",
-  "focus",
-  "wave",
-  "sig",
-  "dashdot",
-  "each",
-];
+const MOTIFS = ["gantt", "ruler", "focus", "dashdot"];
 const VB = [0, 0, 1000, 500];
 /** An icon 200 units wide in the middle of the frame, with a ring of outline points. */
 const ICON = {
@@ -37,9 +24,9 @@ beforeAll(async () => {
 
 describe("Field2.build", { tags: ["sanity"] }, () => {
   test("the same seed gives the same field, and another seed a different one", () => {
-    const a = art().Field2.build(VB, ICON, { motif: "bars", seed: 3 });
-    expect(art().Field2.build(VB, ICON, { motif: "bars", seed: 3 })).toBe(a);
-    expect(art().Field2.build(VB, ICON, { motif: "bars", seed: 4 })).not.toBe(a);
+    const a = art().Field2.build(VB, ICON, { motif: "gantt", seed: 3 });
+    expect(art().Field2.build(VB, ICON, { motif: "gantt", seed: 3 })).toBe(a);
+    expect(art().Field2.build(VB, ICON, { motif: "gantt", seed: 4 })).not.toBe(a);
   });
 
   test.each(MOTIFS)("%s draws its rows beside the shared lines", (motif) => {
@@ -48,14 +35,6 @@ describe("Field2.build", { tags: ["sanity"] }, () => {
     expect(field).not.toBe(plain);
     expect(field).toMatch(/^<g class="fld" opacity="0\.5">/);
     expect(field).toContain('<path class="f"');
-  });
-
-  test.each([
-    ["whisper", "0.3"],
-    ["quiet", "0.5"],
-    ["present", "0.78"],
-  ])("the %s strength sets the field's opacity", (strength, opacity) => {
-    expect(art().Field2.build(VB, ICON, { strength })).toContain(`opacity="${opacity}"`);
   });
 
   test("with no outline points, rows run straight through; the default is plain lines", () => {

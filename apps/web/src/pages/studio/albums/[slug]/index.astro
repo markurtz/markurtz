@@ -19,7 +19,7 @@ import PageTimeline from "../../../../components/PageTimeline.astro";
 import PageToolbar from "../../../../components/PageToolbar.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
-import StudioUp from "../../../../components/StudioUp.astro";
+import UpTitle from "../../../../components/UpTitle.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
 import PlaceList from "../../../../components/PlaceList.astro";
 import StudioMap from "../../../../components/StudioMap.astro";
@@ -135,10 +135,7 @@ const more3 = content.studio
         </div>
         <div class="cin-text">
           <h1 class="wk-title">
-            <StudioUp />
-            <span class="ph-here">
-              <Held text={s.title} />
-            </span>
+            <UpTitle up={[t("nav.studio"), "studio/"]} title={s.title} />
           </h1>
         </div>
       </header>

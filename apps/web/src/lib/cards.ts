@@ -33,6 +33,7 @@ import {
 import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { logoOf } from "./assets";
+import { fillSlots } from "./fill";
 import { builtOf, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
@@ -45,14 +46,10 @@ const t = useTranslations();
 
 /** An interface string with `{name}` slots filled in. */
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
-  fillIn(t(key), values);
+  fillSlots(t(key), values);
 
 /** The ending a counted word takes in a line that counts two things: none for one, `s` otherwise. */
 export const plural = (n: number): string => (n === 1 ? "" : "s");
-
-/** Fills a page's own words, such as "Built at {value}", the way `fill` fills the site's. */
-export const fillIn = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /**
  * A profile elsewhere, by its service's name in src/site.config.ts.

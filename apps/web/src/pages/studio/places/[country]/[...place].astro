@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A country's page (or a region's, such as Antarctica), and a page for each place inside a country
+// that has two or more: every album and photo taken there.
+import PlacePage from "../../../../components/PlacePage.astro";
+import Base from "../../../../layouts/Base.astro";
+import { pageContext } from "../../../../lib/html";
+import { countriesOf, placePath, type Country, type Place } from "../../../../lib/places";
+
+export const getStaticPaths = () =>
+  countriesOf().flatMap((country) => {
+    // The country's own page, then one for each of its places when it has several.
+    const pages: (Place | undefined)[] = [undefined];
+    return pages.concat(country.split ? country.places : []).map((place) => ({
+      params: { country: country.slug, place: place?.slug },
+      props: { country, place },
+    }));
+  });
+
+const { country, place } = Astro.props as { country: Country; place?: Place };
+Astro.locals.ctx = pageContext(placePath(country, place));
+---
+
+<Base>
+  <PlacePage country={country} place={place} />
+</Base>

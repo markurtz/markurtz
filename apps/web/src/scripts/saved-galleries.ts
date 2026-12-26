@@ -15,6 +15,7 @@
 
 import { $, $$ } from "./dom";
 import { shortDay } from "../lib/dates";
+import { fillSlots } from "../lib/fill";
 import { API, linkAlive } from "./clients/session";
 import { forget, loadSaved, type Saved } from "./clients/store";
 
@@ -66,7 +67,7 @@ const card = (tpl: HTMLTemplateElement, box: HTMLElement, s: Saved): HTMLElement
   ($(".saved-count", li) as HTMLElement).textContent =
     s.count === 1
       ? (box.dataset["one"] ?? "")
-      : (box.dataset["many"] ?? "").replace("{n}", String(s.count));
+      : fillSlots(box.dataset["many"] ?? "", { n: s.count });
   return li;
 };
 

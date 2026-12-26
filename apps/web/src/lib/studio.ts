@@ -32,6 +32,15 @@ export const studioItemsOf = (s: Work): Which[] =>
     ? []
     : [...(s.film ? (["film"] as const) : []), ...s.photos.map((_, i) => i + 1)];
 
+/** An item's film, when it is the work's film, and its photo's media key, when it is a photo. */
+export const itemMedia = (
+  s: Work,
+  which: Which,
+): { readonly film: Work["film"] | undefined; readonly key: string | undefined } => ({
+  film: which === "film" ? s.film : undefined,
+  key: typeof which === "number" ? (s.photos[which - 1] as string) : undefined,
+});
+
 /**
  * An item's part of its address: `film`, or a photo's permanent number, the last part of its media
  * key (`studio/albums/<album>/07` is `07`), which never changes when photos are added, removed or
@@ -44,6 +53,21 @@ export const itemSlug = (s: Work, which: Which): string => {
     ? own
     : String(which);
 };
+
+/**
+ * Every photo's and film's own page, as a route's paths: its album and its part of the address,
+ * with the work and the item for the page. The embed pages are the same list.
+ */
+export const studioItemPaths = (): {
+  params: { slug: string; which: string };
+  props: { s: Work; which: Which };
+}[] =>
+  content.studio.flatMap((s) =>
+    studioItemsOf(s).map((which) => ({
+      params: { slug: s.slug, which: itemSlug(s, which) },
+      props: { s, which },
+    })),
+  );
 
 /** A Studio item's path inside the site. */
 export const itemPath = (s: Work, which: Which): string => `${workPath(s)}${itemSlug(s, which)}/`;

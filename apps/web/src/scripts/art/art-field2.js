@@ -3,32 +3,25 @@
 
 /* Shared marker-line field, round 6 (2026-11-24). 70% of rows are the same broken, stepped rising lines (breaks with end dots, 45 degree jogs) in every picture;
    30% (rows 1, 4 and 8 of every 10) carry a motif for the group the page belongs to.
-   Field2.build(vb, S, {motif, strength, seed}) -> SVG markup in the subject's coordinates.
-   motif: bars | gantt | miles | ruler | dims | center | film | focus | wave | sig | dashdot | each | none
+   Field2.build(vb, S, {motif, seed}) -> SVG markup in the subject's coordinates.
+   motif: gantt | ruler | focus | dashdot | none
    Classes: f (line), fd (filled dot). */
 (function () {
   function rng(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const f1 = v => { const s = v.toFixed(1); return s.endsWith(".0") ? s.slice(0, -2) : s; };
-  const TH = -.13; let uid = 0;
+  const TH = -.13;
   const CUSTOM = i => { const m = ((i % 10) + 10) % 10; return m === 1 || m === 4 || m === 8; };
   /* each motif returns lines [{p:[[u,v],...], w}] and dots [{u,v,r,ring}] for one row at height v */
   const MOTIF = {
-    bars(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 60 * U; while (u < sp) { const len = (90 + r() * 90) * U, fr = .25 + r() * .6; L.push({ p: [[u, v], [u + len, v]], w: .55 }, { p: [[u, v], [u + len * fr, v]], w: 2.7 }); D.push({ u: u + len, v, r: 2.6 }); u += len + (34 + r() * 40) * U; } return { L, D }; },
     gantt(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 60 * U, lane = 1; while (u < sp) { const len = (38 + r() * 70) * U, gap = (16 + r() * 16) * U, a = v + lane * .2 * g, b = v - lane * .2 * g; L.push({ p: [[u, a], [u + len, a]], w: 2.9 }, { p: [[u + len, a], [u + len + gap / 2, a], [u + len + gap / 2, b], [u + len + gap, b]], w: .55 }); u += len + gap; lane = -lane; } return { L, D }; },
-    miles(v, sp, g, U, r) { const L = [{ p: [[-sp, v], [sp, v]], w: .8 }], D = []; let k = 0; for (let u = -sp + r() * 30 * U; u < sp; u += 46 * U, k++) { if (k % 3 === 1) { D.push({ u, v, r: 4.2 }); L.push({ p: [[u, v], [u, v - .5 * g], [u + 9 * U, v - .38 * g], [u, v - .26 * g]], w: .7 }); } else D.push({ u, v, r: 3.2, ring: 1 }); } return { L, D }; },
     ruler(v, sp, g, U, r) { const L = [{ p: [[-sp, v], [sp, v]], w: 1.1 }], D = []; let k = Math.floor(r() * 10); for (let u = -sp; u < sp; u += 6 * U, k++) L.push({ p: [[u, v], [u, v - (k % 10 === 0 ? 8.5 : k % 5 === 0 ? 5.5 : 2.6) * U]], w: .6 }); return { L, D }; },
-    dims(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 80 * U; while (u < sp) { const len = (80 + r() * 90) * U, b = u + len, m = (u + b) / 2, e = .46 * g; for (const x of [u, b]) L.push({ p: [[x, v - e], [x, v + e]], w: .6 }, { p: [[x - 3.6 * U, v + 3.6 * U], [x + 3.6 * U, v - 3.6 * U]], w: .9 }); L.push({ p: [[u, v], [m - 9 * U, v]], w: .7 }, { p: [[m + 9 * U, v], [b, v]], w: .7 }, { p: [[m - 3 * U, v], [m + 3 * U, v]], w: 1.5 }); u = b + (36 + r() * 40) * U; } return { L, D }; },
-    center(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 30 * U, k = 0; const mark = Math.floor(r() * 6); while (u < sp) { L.push({ p: [[u, v], [u + 34 * U, v]], w: .9 }, { p: [[u + 39 * U, v], [u + 44 * U, v]], w: .9 }); if (k % 6 === mark) { const c = u + 41.5 * U; D.push({ u: c, v, r: 8, ring: 1 }); L.push({ p: [[c, v - 12 * U], [c, v + 12 * U]], w: .6 }); } u += 49 * U; k++; } return { L, D }; },
-    film(v, sp, g, U, r) { const L = [], D = [], e = .3 * g, h = .2 * g; for (const s of [-1, 1]) { L.push({ p: [[-sp, v + s * e], [sp, v + s * e]], w: .8 }); for (let u = -sp; u < sp; u += 9 * U) L.push({ p: [[u, v + s * h], [u + 3.6 * U, v + s * h]], w: 1.5 }); } for (let u = -sp + r() * 20 * U; u < sp; u += 36 * U) L.push({ p: [[u, v - .1 * g], [u, v + .1 * g]], w: .6 }); return { L, D }; },
     focus(v, sp, g, U, r) { const L = [], D = [], h = .34 * g; let u = -sp - r() * 60 * U; while (u < sp) { const len = (110 + r() * 80) * U, c = u + len; L.push({ p: [[u, v], [c - 22 * U, v]], w: .7 }); for (const s of [-1, 1]) L.push({ p: [[c + s * 11 * U, v - h], [c + s * 16 * U, v - h], [c + s * 16 * U, v + h], [c + s * 11 * U, v + h]], w: .9 }); D.push({ u: c, v, r: 5.5, ring: 1 }, { u: c, v, r: 1.6 }); u = c + 22 * U; } return { L, D }; },
-    wave(v, sp, g, U, r) { const p = [], ph = r() * 6.28, a = .3 * g; for (let u = -sp; u <= sp; u += 5 * U) p.push([u, v + a * Math.sin(u * .03 / U + ph)]); return { L: [{ p, w: 1 }], D: [] }; },
-    sig(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 80 * U; while (u < sp) { const run = (70 + r() * 90) * U; L.push({ p: [[u, v], [u + run, v]], w: 1 }); u += run; const n = 2 + Math.floor(r() * 3), R = 5.2 * U, p = []; for (let t = 0; t <= n * 6.2832; t += .3) p.push([u + R * (1.25 * t - 1.9 * Math.sin(t)), v - .5 * g * (1 - Math.cos(t)) * (.6 + .4 * Math.cos(t / n / 2))]); p.push([u + R * 1.25 * n * 6.2832, v]); L.push({ p, w: 1 }); u += R * 1.25 * n * 6.2832; } return { L, D }; },
     dashdot(v, sp, g, U, r) { const L = [], D = []; let u = -sp - r() * 30 * U; while (u < sp) { const len = (18 + r() * 26) * U; L.push({ p: [[u, v], [u + len, v]], w: 1.4 }); D.push({ u: u + len + 9 * U, v, r: 2.4 }); u += len + 18 * U; } return { L, D }; }
   };
   function build(vb, S, o) {
-    o = Object.assign({ motif: "none", strength: "quiet", seed: 3 }, o);
+    o = Object.assign({ motif: "none", seed: 3 }, o);
     const [vx, vy, vw, vh] = vb, bw = S.bb[2] - S.bb[0], bh = S.bb[3] - S.bb[1], cx = (S.bb[0] + S.bb[2]) / 2, cy = (S.bb[1] + S.bb[3]) / 2;
-    const U = Math.max(bw, bh) / 100, g = 16 * U, cs = Math.cos(TH), sn = Math.sin(TH), ST = { whisper: [.3, 2], quiet: [.5, 2.5], present: [.78, 3.1] }[o.strength], SW = ST[1] * U;
+    const U = Math.max(bw, bh) / 100, g = 16 * U, cs = Math.cos(TH), sn = Math.sin(TH), ST = [.5, 2.5], SW = ST[1] * U;
     const span = Math.hypot(vw, vh) * .8, n = Math.ceil(span / g);
     const map = (u, v) => [cx + u * cs - v * sn, cy + u * sn + v * cs];
     /* reserved space: each row stops before the icon and starts again after it, hugging the icon's own outline */
@@ -40,10 +33,10 @@
             for (const t of ts) { const m = [o[0] + du * t, o[1] + (q[1] - o[1]) * t], mid = o[0] + du * (t - 1e-4); if (!inside(mid)) { cur.push(m); if (cur.length > 1) res.push(cur); cur = []; } else cur = [m]; } } }
         if (!inside(q[0])) cur.push(q); else { /* v8 ignore next -- a run reaches the gap through a crossing, which has already ended it */ if (cur.length > 1) res.push(cur); cur = []; } }
       if (cur.length > 1) res.push(cur); return res; };
-    const out = [], base = rng(4242), each = ["bars", "ruler", "film"]; let ci = 0;
+    const out = [], base = rng(4242);
     for (let i = -n; i <= n; i++) {
       const v = (i + .5) * g, a = (.72 + .28 * base()).toFixed(2), rr = rng(o.seed * 7919 + i * 131 + 17);
-      let m = null; if (CUSTOM(i) && o.motif !== "none") { const key = o.motif === "each" ? each[((ci++ % 3) + 3) % 3] : o.motif; m = MOTIF[key](v, span, g, U, rr); }
+      let m = null; if (CUSTOM(i) && o.motif !== "none") m = MOTIF[o.motif](v, span, g, U, rr);
       if (!m) { /* shared row: the same broken, stepped line in every picture (fixed seed, icon units) */
         const q = rng(9001 + i * 7717), jog = Math.min(5 * U, g * .36), segs = [], dots = []; let u = -span - q() * 80 * U, l = 0, p = [[u, v]];
         while (u < span) { u += (3 + Math.floor(q() * 8)) * 12 * U; p.push([u, v + l * jog]);

@@ -61,7 +61,7 @@
   align-items: start;
   padding-block: clamp(40px, 5vw, 64px);
 }
-@media (min-width: 960px) {
+@media (width >= 960px) {
   .trip-intro {
     grid-template-columns: minmax(0, 1fr) 320px;
     gap: 64px;
@@ -77,30 +77,22 @@
   font-size: 0.875rem;
 }
 
-/* Justified photo rows: each photo grows with its aspect ratio, so every row is one height */
+/* A list of photos: an album's grid (below) or a row of them */
 .gallery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.gallery::after {
-  content: "";
-  flex-grow: 1000000;
-}
 .gallery > li {
   position: relative;
-  flex-grow: calc(var(--r) * 100);
-  flex-basis: calc(var(--r) * 200px);
   min-width: 0;
   overflow: hidden;
   border-radius: 6px;
   background: var(--color-surface-sunken);
 }
 
-/* Each photo's aspect ratio, to the nearest 1/20, from ratioClass() in src/lib/gallery.ts */
+/* Each photo's aspect ratio, to the nearest 1/20, from ratioClass() in src/lib/ratio.ts: a photo
+   in a row (the row look, below) is as wide as its shape */
 .gallery .r-6 {
   --r: 0.3;
 }
@@ -266,11 +258,6 @@
 .gallery .r-60 {
   --r: 3;
 }
-@media (min-width: 900px) {
-  .gallery > li {
-    flex-basis: calc(var(--r) * 300px);
-  }
-}
 /* A photo's or film's tile; a link in a block's words stays in its line. */
 .gallery > :where(li:not(.pg-b, .cg-blk)) a {
   display: block;
@@ -296,9 +283,6 @@
   grid-auto-flow: row dense;
   grid-auto-rows: minmax(calc((var(--pg-row) - 3 * var(--pg-gap)) / 4), auto);
   gap: var(--pg-gap);
-}
-.gallery.pgrid::after {
-  content: none;
 }
 /* A photo is as tall as its rows, whatever its picture's own size. */
 .pgrid > .pg-l,
@@ -333,6 +317,7 @@
    words in the row, where it sits. */
 [data-look="row"] .gallery.pgrid {
   display: flex;
+  flex-wrap: wrap;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -440,7 +425,7 @@
   background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
 }
 /* On a phone everything is full width: a landscape photo one photo row, a portrait one two. */
-@container (max-width: 560px) {
+@container (width <= 560px) {
   .gallery.pgrid {
     --pg-row: calc(100cqi * 2 / 3);
     grid-template-columns: minmax(0, 1fr);
@@ -614,7 +599,7 @@
   width: clamp(34px, 6vw, 60px);
   aspect-ratio: 3 / 2;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   opacity: 0.6;
   transition: opacity var(--duration-fast);
 }
@@ -655,7 +640,7 @@
   width: 14px;
   height: 14px;
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .pv-strip {
     display: none;
   }
@@ -677,9 +662,9 @@
   aspect-ratio: 16 / 9;
   background: var(--palette-black);
 }
-@media (min-width: 700px) {
+@media (width >= 700px) {
   .cin-in video {
-    border-radius: var(--r-lg);
+    border-radius: var(--radius-lg);
   }
 }
 .cin-text {
@@ -728,7 +713,7 @@
 /* A phone shows a timeline's cards one under another in the sort's order, not the rows' order.
    The script writes each card's place as --o; without it, the first 21 places come from here and
    any later card goes after them. */
-@media (max-width: 899.98px) {
+@media (width < 900px) {
   .view--priority > [data-o] {
     order: var(--o, 99);
   }
@@ -796,7 +781,7 @@
     --o: 20;
   }
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .view--priority {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -908,7 +893,7 @@
   min-width: 36px;
   padding: 0 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-white) 16%, transparent);
   color: var(--palette-white);
@@ -970,7 +955,7 @@
   min-width: 200px;
   padding: 6px;
   border: 1px solid var(--color-line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-overlay);
@@ -978,7 +963,7 @@
 .tile-menu button {
   padding: 9px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: none;
   color: inherit;
   font: 500 0.92rem/1.2 var(--font-body);
@@ -1021,14 +1006,8 @@
   opacity: 1;
   height: 44px;
   min-width: 44px;
-  background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--palette-white) 16%, transparent);
-  color: var(--palette-white);
-}
-.pv-acts .tile-link:hover {
-  background: var(--palette-teal-600);
 }
 .tile-menu.is-fixed {
   position: fixed;
@@ -1040,7 +1019,7 @@
 .item-media {
   position: relative;
   display: block;
-  border-radius: var(--r-lg);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--palette-navy-950);
 }
@@ -1084,38 +1063,39 @@
   letter-spacing: 0;
   color: var(--color-ink-muted);
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .ptl-m.rail {
     grid-template-columns: 150px minmax(0, 1fr);
   }
   .ptl-y {
     position: sticky;
-    top: 90px;
+    top: var(--stick);
     align-self: start;
     padding-top: 0;
   }
 }
 
 /* three-part line on the photo and film tops (Studio works) */
-.media-hero .ph-trail ol,
-.cin .ph-trail ol {
+.media-hero .ph-trail ol {
   margin-bottom: 6px;
 }
-.media-hero .ph-trail li:last-child > *,
-.cin .ph-trail li:last-child > * {
+.media-hero .ph-trail li:last-child > * {
   color: var(--palette-art-glow);
 }
 
-/* path title on the Studio photo and film tops */
+/* path title on the Studio photo and film tops, and on a detail page's top with its cover behind */
 .media-hero .ph-up,
+.dv--behind .ph-up,
 .cin .ph-up {
   color: color-mix(in srgb, var(--palette-slate-100) 72%, transparent);
 }
 .media-hero .ph-up:hover,
+.dv--behind .ph-up:hover,
 .cin .ph-up:hover {
   color: var(--palette-white);
 }
 .media-hero .ph-sep,
+.dv--behind .ph-sep,
 .cin .ph-sep {
   color: color-mix(in srgb, var(--palette-slate-100) 45%, transparent);
 }
@@ -1153,7 +1133,7 @@
   gap: 20px;
   min-height: 262px;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .saved-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1398,7 +1378,7 @@
   height: 240px;
   object-fit: cover;
 }
-@media (min-width: 640px) {
+@media (width >= 640px) {
   .places {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1406,7 +1386,7 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .places,
   .place-photos {
     grid-template-columns: repeat(3, 1fr);

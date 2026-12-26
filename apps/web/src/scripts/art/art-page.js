@@ -38,7 +38,7 @@ const M={};function measure(k){const h=document.createElementNS(SVGNS,"svg");Obj
     /* in at a top corner, out at a bottom corner on the other side; use a point on the line when no ink dot sits there */
     const ny=p=>(p[1]-b.y)/(b.height||1),sc=p=>(p[0]-b.x)/(b.width||1)+ny(p),lo=a=>a.reduce((x,c)=>sc(c)<sc(x)?c:x),hi=a=>a.reduce((x,c)=>sc(c)>sc(x)?c:x);
     m.pts=line;m.jin=dots.length?lo(dots):lo(line);if(ny(m.jin)>.4)m.jin=lo(line);m.jout=dots.length?hi(dots):hi(line);/* v8 ignore next -- every 0.1.0 subject has its lowest-right dot in its lower half */ if(ny(m.jout)<.6)m.jout=hi(line);
-    m.open=SUBJ[k].match(/^<g[^>]*>/)[0];m.T=[...new Set([...SUBJ[k].matchAll(/transform="([^"]*)"/g)].map(x=>x[1]))];/* v8 ignore next -- every 0.1.0 subject is drawn with marker copies, so it has transforms */ if(!m.T.length)m.T=[""];M[k]=m;}h.remove();}
+    M[k]=m;}h.remove();}
 function frameVB(k,ar,zoom){const S=M[k],bw=S.bb[2]-S.bb[0],bh=S.bb[3]-S.bb[1],vh=Math.max(bh*zoom,bw*zoom*1.05/ar),vw=vh*ar;return [(S.bb[0]+S.bb[2])/2-vw*.5,(S.bb[1]+S.bb[3])/2-vh*.5,vw,vh];}
 /* the marker line: straight along a rising line, then one smooth S curve into the top corner; mirrored on the way out */
 function leadD(k,vb,J){const S=M[k],U=S.U,j=S.jin,h=30*U;J=J||j;
@@ -78,7 +78,7 @@ function plan(r,jin,jout,cfg,U){
     for(const a of main0)for(const b of main0){if(a===b||kids.includes(a)||kids.includes(b)||info(a).closed||info(b).closed)continue;const la=LEN.get(a),lb=LEN.get(b);
       /* v8 ignore next -- no 0.1.0 subject has twin lines this close */ if(lb<=la&&lb>la*.4&&dist(a.c,b.c)<14*U&&b!==jin.p&&b!==jout.p)kids.push(b);}
   }
-  const left=mine.filter(p=>!kids.includes(p)),hosts=left.slice(),segs=[];let pen=[jin.x,jin.y];const last=left.length>1&&jout.p!==jin.p&&left.includes(jout.p)?jout.p:null;
+  const left=mine.filter(p=>!kids.includes(p)),segs=[];let pen=[jin.x,jin.y];const last=left.length>1&&jout.p!==jin.p&&left.includes(jout.p)?jout.p:null;
   while(left.length){let p=null;
     if(!segs.length&&left.includes(jin.p))p=jin.p;else{let bd=1e9;for(const c of left){if(c===last&&left.length>1)continue;const i=info(c),d=i.closed?near(c,pen).d:Math.min(dist(pen,i.a),dist(pen,i.b));if(d<bd){bd=d;p=c;}}}
     left.splice(left.indexOf(p),1);const i=info(p),L=LEN.get(p),o={p,L,rev:false,s0:0,closed:i.closed,kids:[]};

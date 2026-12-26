@@ -147,6 +147,8 @@ export const initToolbar = (
   const menu = $<HTMLDetailsElement>("[data-tb-filter]", root);
   root.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !menu?.open) return;
+    // The key is spent here: the cook dock under the page stays open.
+    e.preventDefault();
     menu.open = false;
     $("summary", menu)?.focus();
   });

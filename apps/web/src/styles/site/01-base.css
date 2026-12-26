@@ -2,8 +2,10 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* ---------- base ---------- */
+/* The header's height, and where what sticks under it sits */
 :root {
-  --r-lg: 12px;
+  --head-h: 68px;
+  --stick: calc(var(--head-h) + 20px);
 }
 *,
 *::before,
@@ -13,7 +15,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-padding-top: 88px;
+  scroll-padding-top: var(--stick);
   background: var(--color-bg);
 }
 body {
@@ -159,7 +161,7 @@ code {
 :focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 main {
   flex: 1;

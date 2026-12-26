@@ -10,7 +10,7 @@
 
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
-import { fillIn } from "./cards";
+import { fillSlots } from "./fill";
 import {
   content,
   experiments,
@@ -72,7 +72,9 @@ export const byCount = (
   return {
     group: floor ?? 0,
     label:
-      floor === undefined ? fillIn(few, { n: compact(last) }) : fillIn(band, { n: compact(floor) }),
+      floor === undefined
+        ? fillSlots(few, { n: compact(last) })
+        : fillSlots(band, { n: compact(floor) }),
     rank: -n,
   };
 };
