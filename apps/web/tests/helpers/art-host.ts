@@ -3,17 +3,17 @@
 
 // The art runtime in a real browser: its scripts loaded in the order
 // the site loads them, its pictures as text, and a host on the page for a picture to draw in.
+import type { Drawing } from "../../src/scripts/art/art-draw";
+import { loadSubjects as loadDrawings } from "../../src/scripts/art/art-subjects";
 
 /** The runtime's globals, as the scripts set them. */
 export interface ArtWindow {
   Field2: { build: (vb: number[], S: unknown, o: Record<string, unknown>) => string; TH: number };
-  SUBJ: Record<string, string>;
+  ART_DRAWINGS: Record<string, Drawing>;
   ArtMotion: { rig: (svg: SVGSVGElement) => Rig };
   PageArt?: {
     init: (root?: ParentNode) => void;
     mount: (el: HTMLElement, k: string) => Stage;
-    MOTIF: Record<string, string>;
-    GROUPS: { motif: string; ks: string[] }[];
   };
   /** Holds every picture at one time on its clock (null frees it) and names the live pictures. */
   __pageArtTest?: (t: number | null) => string[];
@@ -64,9 +64,7 @@ export const loadRuntime = async (
 /** Loads the field and every subject's script (what the page-art runtime needs first). */
 export const loadSubjects = async (): Promise<void> => {
   await loadRuntime("art-field2");
-  await Promise.all(
-    Object.values(import.meta.glob("../../src/scripts/art/subj/*.js")).map(async (load) => load()),
-  );
+  await loadDrawings(SUBJECTS);
 };
 
 /** A host element on the page, sized like a page top or a card. */
