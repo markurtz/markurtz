@@ -108,6 +108,18 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a third save joined to a page's line leaves another page's line alone", () => {
+    const saves = saveLog(log());
+    saves.add("about", ["Title"], new Date("2026-12-23T10:00:00Z"));
+    saves.add("home", ["Summary"], new Date("2026-12-23T10:01:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:02:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:03:00Z"));
+    expect(saves.all().toSorted((a, b) => a.at.localeCompare(b.at))).toEqual([
+      { at: "2026-12-23T10:01:00.000Z", kind: "save", what: "Summary", folder: "home" },
+      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "Title", folder: "about" },
+    ]);
+  });
+
   test("its record's runs and git's commits of its own files, newest first", async () => {
     const repo = scratchRepo({
       "about/page.yaml": "title: About\n",

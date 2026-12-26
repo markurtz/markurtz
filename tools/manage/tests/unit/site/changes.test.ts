@@ -291,6 +291,7 @@ describe("pages with picture edits held", { tags: ["sanity"] }, () => {
       "page.yaml": "title: Home\n",
       "studio/albums/ice/page.yaml": "title: Ice\n",
       "studio/albums/bare/page.yaml": "- a list\n",
+      "studio/albums/torn/page.yaml": "title: [\n",
     });
     expect(heldPages(dir, {})).toEqual([]);
     expect(
@@ -303,6 +304,15 @@ describe("pages with picture edits held", { tags: ["sanity"] }, () => {
         held: 1,
       },
       { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice", held: 2 },
+    ]);
+    // A page whose file can't be read just now is listed by its folder, not a failed answer.
+    expect(heldPages(dir, { "studio/albums/torn": 3 })).toEqual([
+      {
+        folder: "studio/albums/torn",
+        address: "/studio/albums/torn/",
+        title: "studio/albums/torn",
+        held: 3,
+      },
     ]);
     rmSync(dir, { recursive: true });
   });

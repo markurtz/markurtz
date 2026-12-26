@@ -65,7 +65,14 @@ export class Jobs {
 
   /** Sends news to everyone listening. */
   tell(news: News): void {
-    for (const l of this.listeners) l(news);
+    // Each on its own: one listener that throws (a page that has gone) never keeps the news
+    // from the rest.
+    for (const l of this.listeners)
+      try {
+        l(news);
+      } catch (error) {
+        console.warn(`a listener could not take the news: ${(error as Error).message}`);
+      }
   }
 
   /** The tray: running jobs, then the newest finished. */
@@ -90,7 +97,11 @@ export class Jobs {
     this.next += 1;
     const id = this.next;
     const stop = new AbortController();
-    if (signal) signal.addEventListener("abort", () => stop.abort(signal.reason), { once: true });
+    // A request that has already gone stops the job at its first step; a listener added to a
+    // signal that has fired would never hear it.
+    const gone = (): void => stop.abort(signal?.reason);
+    if (signal?.aborted) gone();
+    else signal?.addEventListener("abort", gone, { once: true });
     this.stops.set(id, stop);
     let view: JobView = {
       id,
@@ -122,6 +133,7 @@ export class Jobs {
       });
       throw error;
     } finally {
+      signal?.removeEventListener("abort", gone);
       this.stops.delete(id);
     }
   }

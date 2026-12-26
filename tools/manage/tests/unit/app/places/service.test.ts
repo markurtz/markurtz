@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
-import { ACCOUNT_MS, accountOf, placesOf } from "../../../../src/app/places/service.ts";
+import {
+  ACCOUNT_MS,
+  accountOf,
+  accountSaved,
+  placesOf,
+} from "../../../../src/app/places/service.ts";
 import { GeoNamesService } from "../../../../src/meta/online.ts";
 import type { ExifTool } from "../../../../src/shared/exiftool.ts";
 
@@ -41,6 +46,11 @@ describe("the place service's account", { tags: ["sanity"] }, () => {
     saveLocal(EMPTY, file);
     now += ACCOUNT_MS + 1;
     expect(account()).toBeUndefined();
+    // A save says so, and the name is read again at once.
+    saveLocal({ ...EMPTY, places: { account: "saved" } }, file);
+    expect(account()).toBeUndefined();
+    accountSaved(file);
+    expect(account()).toBe("saved");
   });
 
   test("the gazetteer asks the service first, and keeps its answers beside the settings", () => {

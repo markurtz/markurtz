@@ -75,4 +75,38 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     });
     expect((await ask("/held/all")).json).toEqual({ [ALBUM]: 1 });
   });
+
+  test("an album typed with a slash at an end is the same album", async () => {
+    const typed = `/${ALBUM}/`;
+    expect(
+      (await ask("/held", "PUT", { album: typed, held: [EDIT], carried: [], over: "" })).status,
+    ).toBe(200);
+    expect((await ask(`/held?album=${encodeURIComponent(ALBUM)}`)).json).toMatchObject({
+      held: [EDIT],
+    });
+    expect((await ask("/held/all")).json).toEqual({ [ALBUM]: 1 });
+    // Its history and waiting edits are read under the one name too.
+    expect((await ask(`/cloud-edit/waiting?album=${encodeURIComponent(typed)}`)).status).toBe(200);
+    expect((await ask(`/history?album=${encodeURIComponent("not/an/album")}`)).status).toBe(400);
+  });
+
+  test("an edit a sync couldn't read, or a page that is none, is refused and nothing is kept", async () => {
+    const put = (held: unknown[], album = ALBUM) =>
+      ask("/held", "PUT", { album, held, carried: [], over: "" });
+    for (const bad of [
+      { title: "No edit" },
+      { title: "Not an edit", edit: "words" },
+      { title: "No files", edit: { set: { alt: "Ice" } } },
+      { title: "An unknown fact", edit: { files: ["/f/a.jpg"], set: { shade: "blue" } } },
+      { title: "A fact that is no words", edit: { files: ["/f/a.jpg"], set: { alt: 3 } } },
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one request after another
+      expect((await put([bad])).status).toBe(400);
+    expect((await put([EDIT], "../outside")).status).toBe(400);
+    expect((await ask(`/held?album=${encodeURIComponent("../outside")}`)).status).toBe(400);
+    expect((await ask("/held/all")).json).toEqual({});
+    // What the page keeps beside the edit passes: an edit made on the site, waiting, has no files.
+    const waiting = { title: "Waiting", waiting: "w1", edit: { files: [], cloud: { alt: "Ice" } } };
+    expect((await put([EDIT, waiting])).status).toBe(200);
+  });
 });

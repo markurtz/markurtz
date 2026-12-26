@@ -28,10 +28,10 @@ import {
 } from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
-import { type AppContext, checked } from "../server.ts";
+import { albumPath, albumWord, type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { heldCounts, heldEditsOf, readHeld, writeHeld } from "./held.ts";
+import { heldCounts, heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -127,7 +127,7 @@ export const albumApiOf = (ctx: AppContext) => {
     client: () => clientFromEnv(ctx.mode.dev).storage,
     ...ctx.thumbs,
   });
-  const id = z.object({ id: z.string().min(1) });
+  const id = z.object({ id: albumWord });
   /** Whether the old folder settings still wait to move, and for which folders. */
   const waiting = () =>
     ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
@@ -137,17 +137,15 @@ export const albumApiOf = (ctx: AppContext) => {
         c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
       )
       // The pictures ticked to go up: an album or gallery with no list starts with what it has.
-      .get(
-        "/albums/ticked",
-        checked("query", z.strictObject({ album: z.string().min(1) })),
-        async (c) => c.json(await tickedNow(c.req.valid("query").album)),
+      .get("/albums/ticked", checked("query", z.strictObject({ album: albumPath })), async (c) =>
+        c.json(await tickedNow(c.req.valid("query").album)),
       )
       .post(
         "/albums/ticked",
         checked(
           "json",
           z.strictObject({
-            album: z.string().min(1),
+            album: albumPath,
             // The stamp the ticks were made over: another tab's write since is a 409.
             stamp: z.string(),
             on: z.array(entrySchema).max(10_000).default([]),
@@ -283,16 +281,17 @@ export const albumApiOf = (ctx: AppContext) => {
       )
       // How many edits each album holds, as the site's Changes counts them.
       .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
-      .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
-        c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
-      )
+      .get("/held", checked("query", z.strictObject({ album: albumPath })), (c) => {
+        return c.json(readHeld(ctx.localFile, c.req.valid("query").album));
+      })
       .put(
         "/held",
         checked(
           "json",
           z.strictObject({
-            album: z.string().min(1),
-            held: z.array(z.record(z.string(), z.unknown())).max(5000),
+            album: albumPath,
+            // Each edit as a sync will read it: one it couldn't read is refused here, not kept.
+            held: z.array(z.looseObject({ edit: heldEditSchema })).max(5000),
             carried: z.array(z.record(z.string(), z.unknown())).max(5000),
             // The version the edits were made over: another tab's write since is a 409.
             over: z.string(),

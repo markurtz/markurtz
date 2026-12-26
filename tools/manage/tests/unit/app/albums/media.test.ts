@@ -350,11 +350,18 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media.pictures[0]).not.toHaveProperty("outOf");
     // A client gallery that can't be read says what went wrong.
     const failing: Scanner = { ...s, gallery: () => Promise.reject(new Error("no bucket")) };
-    const lee = await albumMedia(failing, checkLocal({ albums: { [LEE]: [{ path: d }] } }), LEE, {
-      ...side(s),
-      gallery: () => Promise.resolve(undefined),
-    });
+    // The app hands the album's read the same reader the scan uses, so both fail as one.
+    const lee = await albumMedia(
+      failing,
+      checkLocal({ albums: { [LEE]: [{ path: d }] } }),
+      LEE,
+      side(failing),
+    );
     expect(lee.unchecked).toEqual({ reason: "no bucket" });
+    expect(shown(lee.pictures).map(([name]) => name)).toEqual(["a.jpg"]);
+    // With no folder here to scan, the read still answers, and still says why.
+    const bare = await albumMedia(failing, checkLocal({ albums: {} }), LEE, side(failing));
+    expect(bare).toMatchObject({ pictures: [], unchecked: { reason: "no bucket" } });
     // A record that can't be read: why, as its own read says it.
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] } as never);
     const d2 = scratch();

@@ -137,20 +137,37 @@ const REGIONS: readonly [region: string, codes: string][] = [
     "Europe",
     "ADALATBABEBGBYCHCYCZDEDKEEESFIFOFRGBGIGRHRHUIEIMISITLILTLULVMCMDMEMKMTNLNOPLPTRORSSESISKSMTRUAVAXK",
   ],
-  ["Africa and Middle East", "AEBHDZEGILIQJOKEKWLBMAOMPSQASASNTNTZZA"],
+  [
+    "Africa and Middle East",
+    "AEAOBFBHBIBJBWCDCFCGCICMCVDJDZEGERETGAGHGMGNGQGWILIQIRJOKEKMKWLBLRLSLYMAMGMLMRMUMWMZNANENGOMPSQARERWSASCSDSLSNSOSSSTSYSZTDTGTNTZUGYEYTZAZMZW",
+  ],
+  [
+    "Asia and Oceania",
+    "AFAMASAUAZBDBNBTCKCNFJFMGEGUHKIDINJPKGKHKIKPKRKZLALKMHMMMNMOMPMVMYNCNFNPNRNUNZPFPGPHPKPNPWSBSGTHTJTKTLTMTOTVTWUZVNVUWFWS",
+  ],
+  [
+    "Americas",
+    "AGAIARAWBBBLBMBOBQBRBSBZCACLCOCRCUCWDMDOECFKGDGFGPGTGYHNHTJMKNKYLCMFMQMSMXNIPAPEPMPRPYSRSVSXTCTTUSUYVCVEVGVI",
+  ],
 ];
 
-/** The region a country code is in; the Americas for any other. */
-export const regionOf = (code: string | undefined): string =>
-  REGIONS.find(([, codes]) => code !== undefined && codes.match(/../g)?.includes(code))?.[0] ??
-  "Americas";
+/**
+ * The region a country code is in; none for a code no region lists, and for no code at all, so
+ * a new album asks for its region instead of taking a wrong one.
+ */
+export const regionOf = (code: string | undefined): string | undefined =>
+  REGIONS.find(([, codes]) => code !== undefined && codes.match(/../g)?.includes(code))?.[0];
 
 /**
  * A new album's page document: what the files say, and a mark on each key they can't, which a
  * release won't pass until Mark writes it. Its dates are its first and last pictures' days; the
  * site lists albums newest first by them.
  */
-export const albumFacts = (title: string, f: FolderFacts): Record<string, unknown> => {
+export const albumFacts = (
+  title: string,
+  f: FolderFacts,
+  region: string | undefined = regionOf(f.towns.find((t) => t.code !== undefined)?.code),
+): Record<string, unknown> => {
   // Only an album whose files have capture times is made, so these are there.
   const first = (f.first as string).slice(0, 10);
   const last = (f.last as string).slice(0, 10);
@@ -161,7 +178,8 @@ export const albumFacts = (title: string, f: FolderFacts): Record<string, unknow
     date: first,
     ...(last === first ? {} : { until: last }),
     tags: f.videos ? (f.videos === f.files ? ["video"] : ["photo", "video"]) : ["photo"],
-    region: regionOf(f.towns.find((t) => t.code !== undefined)?.code),
+    // Left out when its pictures name no country a region lists: it is asked for, never guessed.
+    ...(region === undefined ? {} : { region }),
     place: f.towns.length
       ? andList(f.towns.map((t) => t.town)) +
         (countries.length === 1 ? `, ${countries[0] as string}` : "")
@@ -194,6 +212,26 @@ const projectTags = (): string[] => labelValues("projects.tag");
 
 /** The kinds of making a project can be (its type), from the site's labels. */
 export const projectTypes = (): string[] => labelValues("projects.type");
+
+/** The regions an album can be in, from the site's labels. */
+export const albumRegions = (): string[] => labelValues("studio.region");
+
+/**
+ * A new album's region: the one given, else the one its pictures' country is in.
+ *
+ * @throws InputError when it is none of the site's regions, or none was given and the pictures
+ *   name no country a region lists.
+ */
+const albumRegion = (given: string | undefined, f: FolderFacts): string => {
+  const regions = albumRegions();
+  const found = regionOf(f.towns.find((t) => t.code !== undefined)?.code);
+  const region = given ?? (found !== undefined && regions.includes(found) ? found : undefined);
+  if (region === undefined || !regions.includes(region))
+    throw new InputError(
+      `${region === undefined ? "a new album needs its region, which its pictures' country doesn't tell" : `"${region}" isn't a region`}: ${andList(regions)}`,
+    );
+  return region;
+};
 
 /** A kind with its article, as a message names it: "an album", "a project". */
 const aKind = (kind: string): string => `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;
@@ -238,6 +276,8 @@ export interface NewInput {
   readonly tags?: readonly string[];
   /** A new project's kind of making, one of the site's project types: the site needs one. */
   readonly type?: string;
+  /** A new album's region, one of the site's: asked for when its pictures' country tells none. */
+  readonly region?: string;
   /** Keep it off every page until it is switched live. */
   readonly draft?: boolean;
 }
@@ -282,7 +322,8 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     throw new InputError(
       `${path} has no ${kind} yet: write ${file ?? `its folder in blog/posts/ (<yyyy-mm>-${slug}/page.yaml)`} first`,
     );
-  if (kind === "album" && !facts)
+  // Only an album whose page is made here needs the folder: one written already has its facts.
+  if (makes && kind === "album" && !facts)
     throw new InputError("a new album needs the folder its files are in, to fill its facts");
   if (makes && kind === "album" && !facts?.first)
     throw new InputError(
@@ -303,12 +344,15 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     throw new InputError(
       `${input.type === undefined ? "a new project needs its type" : `"${input.type}" isn't a project type`}: ${andList(types)}`,
     );
+  if (input.region !== undefined && kind !== "album")
+    throw new InputError(`a region is given for albums, not ${aKind(kind)}`);
+  const region = makes && kind === "album" ? albumRegion(input.region, facts as FolderFacts) : "";
   const draft = input.draft === true;
   const itemFacts =
     !makes || !file
       ? undefined
       : kind === "album"
-        ? albumFacts(title, facts as FolderFacts)
+        ? albumFacts(title, facts as FolderFacts, region)
         : projectFacts(title || slug, facts, tags, input.type as string);
   const made = (done: boolean): Made => ({
     path,

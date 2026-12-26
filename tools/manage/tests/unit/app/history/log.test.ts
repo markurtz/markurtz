@@ -81,6 +81,11 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);
     expect(albumsOf(local, join(inner, "b.jpg"))).toEqual([BENCH]);
     expect(albumsOf(local, join(d, "away", "c.jpg"))).toEqual([]);
+    // Nearest by where each folder really is: a short link to the inner folder is still nearer.
+    const short = join(d, "l");
+    symlinkSync(inner, short);
+    const linked = { ...EMPTY, albums: { [ANT]: [{ path: trip }], [BENCH]: [{ path: short }] } };
+    expect(albumsOf(linked, join(inner, "b.jpg"))).toEqual([BENCH]);
 
     expect(logWrite(file, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
     const at = new Date("2026-12-17T10:00:00Z");
@@ -129,6 +134,8 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       "Rename changed the media records too, so it can't be undone here: change the tags back",
     );
     expect(logTo(file, [], { title: "Nowhere", files: 0, undo: [], wrote: [] })).toBeUndefined();
+    // An id names its process, so two launches writing in one millisecond never share one.
+    expect(records?.id.endsWith(`-${process.pid}`)).toBe(true);
   });
 
   test("reads no history before there is any", () => {

@@ -83,12 +83,36 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
     expect(html).toContain("<p>kept</p>");
   });
 
+  test("an element taken out twice takes no other with it, and a handler that fails ends the answer", async () => {
+    const html = await rewrite(
+      "<html><head></head><body><div>gone</div><p>kept</p></body></html>",
+      new NodeRewriter().on("div", {
+        element(el) {
+          el.remove();
+          el.remove();
+        },
+      }),
+    );
+    expect(html).not.toContain("gone");
+    expect(html).toContain("<p>kept</p>");
+    const failing = new NodeRewriter()
+      .on("p", {
+        element() {
+          throw new Error("the handler broke");
+        },
+      })
+      .transform(new Response("<p></p>"));
+    await expect(failing.text()).rejects.toThrow("the handler broke");
+  });
+
   test("keeps the page's status and headers", () => {
     const res = new NodeRewriter().transform(
-      new Response("<p></p>", { status: 201, headers: { "x-kept": "1" } }),
+      new Response("<p></p>", { status: 201, headers: { "x-kept": "1", "content-length": "7" } }),
     );
     expect(res.status).toBe(201);
     expect(res.headers.get("x-kept")).toBe("1");
+    // The body's length changes with it, so the old one is not passed on.
+    expect(res.headers.get("content-length")).toBeNull();
   });
 });
 

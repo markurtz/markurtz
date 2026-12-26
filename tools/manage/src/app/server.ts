@@ -29,6 +29,9 @@ import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
+import { itemOf } from "../catalog/records.ts";
+import { parseItemPath } from "@markurtz/media-contract/records";
+import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { kindOf } from "../meta/files.ts";
 import { followDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
@@ -39,6 +42,7 @@ import { placesApiOf } from "./places/routes.ts";
 import { timelineApiOf } from "./timeline.ts";
 import { heldCounts } from "./albums/held.ts";
 import { albumApiOf } from "./albums/routes.ts";
+import { albumGone, albumMoved } from "./sync/albums.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
 import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
@@ -123,6 +127,27 @@ export const rangeOf = (
   return start <= end && start < size ? { start, end, partial: true } : undefined;
 };
 
+/**
+ * An album as a request names it, tidied once to its item's page path, so the same album typed
+ * two ways (a slash at an end) is one album to every file kept for it.
+ *
+ * @throws InputError for a word that names no item.
+ */
+export const albumPath = z
+  .string()
+  .min(1)
+  .transform((word) => itemOf(word).path);
+
+/**
+ * An album as a request names it where a folder's path can stand in its place (a folder the
+ * list shows that is no album yet): an item is tidied to its page path, as {@link albumPath}
+ * does, and anything else passes as typed, for the route to refuse in its own words.
+ */
+export const albumWord = z
+  .string()
+  .min(1)
+  .transform((word) => (parseItemPath(word) ? itemOf(word).path : word));
+
 /** Checks a request's body or query against a schema; a mismatch is an InputError. */
 export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
   validator(target, (value) => {
@@ -182,6 +207,9 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
+/** The header every answer of the app carries: how a later launch knows this one holds the port. */
+export const MANAGE_HEADER = "X-Site-Manager";
+
 /** Headers every answer carries. */
 export const SAFE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
@@ -194,6 +222,7 @@ export const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
+    c.header(MANAGE_HEADER, "1");
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The Site manager answers only at 127.0.0.1.", 403);
@@ -240,6 +269,12 @@ const apiOf = (ctx: AppContext) => {
   // Every write to the live site asks this app's Dev switch, wherever it is made.
   followDev(() => ctx.mode.dev);
   moveOldSaves(ctx.localFile);
+  /** Tells the app and the page of settings a page's rename or delete wrote, when it wrote any. */
+  const settled = (saved: Local | undefined): void => {
+    if (!saved) return;
+    ctx.onLocal?.(saved);
+    ctx.jobs.tell({ type: "library" });
+  };
   return new Hono()
     .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
@@ -282,8 +317,11 @@ const apiOf = (ctx: AppContext) => {
     .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
       const file = inFolders(c.req.valid("query").file, ctx.localFile);
       if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
-      const size = statSync(file, { throwIfNoEntry: false })?.size;
-      if (size === undefined) throw new InputError(`${file} isn't there any more`);
+      const stat = statSync(file, { throwIfNoEntry: false });
+      if (!stat) throw new InputError(`${file} isn't there any more`);
+      // A folder named like a film is no film to play.
+      if (!stat.isFile()) throw new InputError(`${file} isn't a film`);
+      const { size } = stat;
       const range = rangeOf(c.req.header("range"), size);
       if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
       const { start, end, partial } = range;
@@ -306,7 +344,7 @@ const apiOf = (ctx: AppContext) => {
       checked(
         "json",
         z.strictObject({
-          gallery: z.string().min(1),
+          gallery: z.string().regex(GALLERY_ID, "not a gallery's id"),
           as: z
             .strictObject({
               download: z.boolean(),
@@ -355,6 +393,9 @@ const apiOf = (ctx: AppContext) => {
         ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
         // How many picture edits each album holds, read as Changes is: its count includes them.
         held: heldCounts.bind(undefined, ctx.localFile),
+        // A page renamed or deleted in the panel: its folders, waiting edits and history follow.
+        moved: (from, to) => settled(albumMoved(ctx.localFile, from, to)),
+        gone: (path) => settled(albumGone(ctx.localFile, path)),
       }),
     )
     .get("/events", (c) => {
@@ -365,20 +406,23 @@ const apiOf = (ctx: AppContext) => {
         return c.json({ error: `${MOST_STREAMS} pages are hearing the news already` }, 429);
       streams.set(ctx.jobs, open + 1);
       return streamSSE(c, async (stream) => {
-        const send = (news: News): void => {
-          void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
+        const gone = Promise.withResolvers<void>();
+        stream.onAbort(() => gone.resolve());
+        // A line that can't be written means the page has gone: the stream ends.
+        const write = (event: string, data: string): void => {
+          stream.writeSSE({ event, data }).catch(gone.resolve);
         };
-        const stop = ctx.jobs.listen(send);
+        const stop = ctx.jobs.listen((news: News) => write(news.type, JSON.stringify(news)));
         // A line now and then keeps the stream open through quiet spells, and finds a page gone.
-        const beat = setInterval(() => {
-          void stream.writeSSE({ event: "beat", data: "" });
-        }, ctx.heartbeat ?? HEARTBEAT_MS);
-        await new Promise<void>((done) => {
-          stream.onAbort(() => done());
-        });
-        clearInterval(beat);
-        stop();
-        streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+        const beat = setInterval(() => write("beat", ""), ctx.heartbeat ?? HEARTBEAT_MS);
+        try {
+          // A page that left before this point is never waited for.
+          if (!stream.aborted) await gone.promise;
+        } finally {
+          clearInterval(beat);
+          stop();
+          streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+        }
       });
     });
 };
@@ -411,5 +455,10 @@ export const appOf = (ctx: AppContext) =>
     .route("/api", apiOf(ctx))
     // The address manage prints: the guard has traded its key for the cookie, so on to the site.
     .get("/start", (c) => c.redirect("/", 303))
-    .onError((error, c) => c.json({ error: error.message }, statusOf(error)))
+    .onError((error, c) => {
+      const status = statusOf(error);
+      // A fault of the tool's own is said in the terminal too, with where it came from.
+      if (status === 500) console.warn(`${c.req.method} ${c.req.path} failed:`, error);
+      return c.json({ error: error.message }, status);
+    })
     .all("*", (c) => c.text("Not found", 404));

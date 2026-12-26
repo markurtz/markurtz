@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Place names from the GeoNames web service, with a stubbed service: nothing here calls the network.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -12,6 +12,7 @@ import {
   GeoNamesService,
   HOUR_LIMIT,
   IN_FLIGHT,
+  SEARCHES_KEPT,
   SPOTS_KEPT,
   spotOf,
 } from "../../../src/meta/online.ts";
@@ -264,6 +265,28 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(asked[0]?.searchParams.get("q")).toBe("Neko");
     s.save();
     expect(JSON.parse(readFileSync(file, "utf8")).spots).toEqual([]);
+    // Nothing typed asks nothing; another limit is another question; only so many are kept.
+    expect(await s.search("   ")).toEqual([]);
+    expect(asked).toHaveLength(1);
+    await s.search("neko", 3);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.searchParams.get("maxRows")).toBe("3");
+    await Promise.all(Array.from({ length: SEARCHES_KEPT }, (_, i) => s.search(`place ${i}`)));
+    const before = asked.length;
+    await s.search("neko");
+    expect(asked).toHaveLength(before + 1);
+  });
+
+  test("a name looked up just before the tool stops is written as it stops", async () => {
+    const { fetcher } = stub(() => ({ geonames: [NEKO] }));
+    const file = join(scratch(), "names.json");
+    const s = service(fetcher, { file });
+    // Nothing waiting writes nothing.
+    s.flush();
+    expect(existsSync(file)).toBe(false);
+    await s.nameAt({ lat: -64.84, lon: -62.53 });
+    s.flush();
+    expect(JSON.parse(readFileSync(file, "utf8")).spots).toHaveLength(1);
   });
 
   test("at most a few calls at once; the rest wait their turn", async () => {

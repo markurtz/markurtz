@@ -4,7 +4,7 @@
 // Media records: their run history kept short, a sync's journal folded in, and one parse while a
 // record's file is unchanged.
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import {
@@ -137,6 +137,15 @@ describe("media records", { tags: ["smoke"] }, () => {
     expect(existsSync(journalFile(ANT))).toBe(true);
     expect(setJournalAside(ANT)).toBeDefined();
     expect(setJournalAside(ANT)).toBeUndefined();
+  });
+
+  test("a first write with no journal folder yet makes none and needs none", async () => {
+    putRecord(site, ANT, { kind: "album", files: [], next: 1 });
+    const snapshot = readRecord(ANT)!;
+    // Nothing was ever journalled on this machine: the folder isn't there.
+    await writeRecordAsync(ANT, snapshot, null);
+    expect(existsSync(dirname(journalFile(ANT)))).toBe(false);
+    expect(readRecord(ANT)?.next).toBe(1);
   });
 
   test("a journal that ends leaves no note of the record it began over", async () => {
