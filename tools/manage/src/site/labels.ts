@@ -212,6 +212,22 @@ const changeIn = (doc: Document, path: readonly string[], from: string, to?: str
   }
 };
 
+/**
+ * A value of a list or map node joined by another beside it, for the time a rename takes: both are
+ * then the site's. One the node holds already is left as it is.
+ */
+const joinIn = (doc: Document, path: readonly string[], from: string, to: string): void => {
+  const node = doc.getIn(path, true);
+  if (isSeq(node)) {
+    const n = node.items.findIndex((i) => isScalar(i) && i.value === from);
+    if (n >= 0 && !node.items.some((i) => isScalar(i) && i.value === to))
+      node.items.splice(n + 1, 0, doc.createNode(to));
+  } else if (isMap(node)) {
+    const words = node.get(from);
+    if (words !== undefined && !node.has(to)) node.set(doc.createNode(to), words);
+  }
+};
+
 /** Puts a file back as it was; one that can't be is left, the refusal that began it being told. */
 const back = (file: string, text: string): void => {
   try {
@@ -223,7 +239,8 @@ const back = (file: string, text: string): void => {
 
 /**
  * Changes one list of labels over the version of site.yaml read as `stamp`, and for a rename or a
- * merge, every page and filter value that uses the old value.
+ * merge, every page and filter value that uses the old value. site.yaml holds both values until
+ * every page has the new one, so a run cut short leaves each page naming a label the site has.
  *
  * @returns The lists as they are now, and how many pages changed.
  * @throws StaleError when site.yaml changed since it was read; InputError for a list or value
@@ -250,6 +267,8 @@ export const changeLabel = (
   const using = (value: string) =>
     pages().filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)));
   const edits: { page: PageDoc; edits: Edit[] }[] = [];
+  /** site.yaml with the old value and the new, while a rename changes the pages. */
+  const both = parseDocument(was);
 
   if ("add" in change) {
     const value = change.add.trim();
@@ -276,8 +295,10 @@ export const changeLabel = (
       throw new InputError(
         `${change.from} is the folder of a role on Experience, which other pages name it by`,
       );
-    changeIn(doc, path, change.from, to);
-    for (const at of filterValues(site, takes)) changeIn(doc, at, change.from, to);
+    for (const at of [path, ...filterValues(site, takes)]) {
+      changeIn(doc, at, change.from, to);
+      joinIn(both, at, change.from, to);
+    }
     for (const page of using(change.from)) {
       const own = takes.filter((f) => f.kind === page.kind && holds(page, f, change.from));
       edits.push({
@@ -296,19 +317,22 @@ export const changeLabel = (
   // A change reaches here only for a list site.yaml has, so the file is there to put back.
   const siteFile = join(content, SITE_NAME);
   const done: PageDoc[] = [];
-  let settled = false;
+  let begun = false;
   try {
-    writeSiteDoc(content, was, doc);
-    settled = true;
+    if (edits.length) {
+      writeSiteDoc(content, was, both);
+      begun = true;
+    }
     for (const { page, edits: e } of edits) {
       writePage(content, page.address, page.stamp, e);
       done.push(page);
     }
+    writeSiteDoc(content, was, doc);
   } catch (error) {
     // Each file is put back by itself: one that can't be leaves the rest put back all the same,
-    // and the first refusal is the one told. site.yaml only if its own write went through.
+    // and the first refusal is the one told. site.yaml only if a write of it went through.
     for (const page of done) back(page.file, page.text);
-    if (settled) back(siteFile, was);
+    if (begun) back(siteFile, was);
     throw error;
   }
   return { ...labelsIn(content), changed: edits.length };
