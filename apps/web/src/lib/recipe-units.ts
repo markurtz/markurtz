@@ -47,6 +47,8 @@ const SPELL: Readonly<Record<string, string>> = {
   inch: "inch",
   inches: "inch",
   in: "inch",
+  can: "can",
+  cans: "can",
 };
 
 /** Milliliters in each US volume. */
@@ -102,7 +104,7 @@ export const number = (n: number, exact = false): string => {
 /** A unit's name for an amount, made plural where English does. */
 const unitWord = (unit: string, n: number): string => {
   if (unit === "cup" && n > 1) return "cups";
-  if (["pint", "quart", "inch"].includes(unit) && n > 1)
+  if (["pint", "quart", "inch", "can"].includes(unit) && n > 1)
     return unit === "inch" ? "inches" : `${unit}s`;
   return unit;
 };
@@ -144,6 +146,28 @@ export const convert = (
     fixed: a.fixed,
     metric: true,
   };
+};
+
+/** What a swap says about its amount: a share of the original's, its own, or none at all. */
+interface SwapAmount {
+  readonly ratio: number;
+  readonly amount?: number | undefined;
+  readonly unit?: string | undefined;
+  readonly out?: boolean | undefined;
+}
+
+/**
+ * The amount a swap asks for at 1×: its own amount when it gives one, else the original's times
+ * its ratio, in the swap's unit when it names one. None when the swap leaves the ingredient out.
+ *
+ * @param base The original ingredient's amount.
+ * @param sw The swap chosen.
+ */
+export const swapAmount = (base: Amount, sw: SwapAmount): Amount | undefined => {
+  if (sw.out) return undefined;
+  const unit = sw.unit ?? base.unit;
+  if (sw.amount !== undefined) return { from: sw.amount, unit, fixed: base.fixed };
+  return { ...base, from: base.from * sw.ratio, to: base.to && base.to * sw.ratio, unit };
 };
 
 /**
