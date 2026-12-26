@@ -14,6 +14,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
+- a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
 - the page art's script no longer carries the loop and undraw it never ran: a picture plays once on screen, or once each time its card is pointed at, exactly as before

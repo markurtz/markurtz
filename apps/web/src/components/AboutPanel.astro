@@ -33,7 +33,15 @@ const groups = {
 const place = about.place;
 ---
 
-<button class="btn about-open" type="button" data-about-open={id} aria-haspopup="dialog" hidden>
+<button
+  class="btn about-open"
+  type="button"
+  commandfor={id}
+  command="show-modal"
+  data-about-open={id}
+  aria-haspopup="dialog"
+  hidden
+>
   <Icon name="note" />
   {t("about.open")}
 </button>
@@ -42,7 +50,14 @@ const place = about.place;
     <h2 class="h3" id={`${id}-h`}>
       {t(film ? "about.titleFilm" : "about.title")}
     </h2>
-    <button class="icon-btn" type="button" data-about-close aria-label={t("about.close")}>
+    <button
+      class="icon-btn"
+      type="button"
+      commandfor={id}
+      command="close"
+      data-about-close
+      aria-label={t("about.close")}
+    >
       <Icon name="x" />
     </button>
   </div>
