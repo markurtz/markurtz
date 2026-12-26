@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { initSavedGalleries } from "../../../src/scripts/saved-galleries";
-import { save, STORE, type Saved } from "../../../src/scripts/clients/store";
+import { save, type Saved } from "../../../src/scripts/clients/store";
 import { savedGallery } from "../../helpers/portal";
 
 /** Every saved link still opens. */
@@ -202,8 +202,11 @@ describe("Your client galleries", { tags: ["sanity"] }, () => {
 
   test("one stored entry with no date doesn't stop the others from showing", async () => {
     save(savedGallery("a"));
-    const stored = JSON.parse(localStorage.getItem(STORE) ?? "[]") as object[];
-    localStorage.setItem(STORE, JSON.stringify([{ token: "t", gallery: "broken" }, ...stored]));
+    const stored = JSON.parse(localStorage.getItem("clients.galleries") ?? "[]") as object[];
+    localStorage.setItem(
+      "clients.galleries",
+      JSON.stringify([{ token: "t", gallery: "broken" }, ...stored]),
+    );
     await mountStudio();
     expect(cards().map((card) => card.dataset["savedGallery"])).toEqual(["a"]);
   });

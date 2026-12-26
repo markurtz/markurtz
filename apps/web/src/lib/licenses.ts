@@ -23,7 +23,7 @@ import {
 } from "@markurtz/media-contract/files";
 
 /** What a page can hold beyond code and writing. */
-export type Held = "photos" | "films" | "thumbs";
+type Held = "photos" | "films" | "thumbs";
 
 /** The mark on the footer's license link, whose words {@link withLicenses} writes. */
 export const LINE_MARK = "data-licenses";

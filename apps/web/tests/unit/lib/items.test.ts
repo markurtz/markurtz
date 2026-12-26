@@ -14,7 +14,6 @@ import {
 } from "../../../src/lib/content";
 import {
   BLOG_LISTS,
-  NOT_PUBLIC,
   blogListOf,
   blogListPath,
   postsIn,
@@ -46,7 +45,7 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
     const items = softwareItems();
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
-      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
+      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, "not-public"] : [r.kind]);
       expect(items[i]?.text).toContain(repoName(r).name);
       expect(items[i]?.time).toBeUndefined();
       expect(items[i]?.year).toBe(yearOf(r.date));

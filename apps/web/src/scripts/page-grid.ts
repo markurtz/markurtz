@@ -13,7 +13,7 @@
 import { $$ } from "./dom";
 
 /** How many grid rows make a photo row (src/styles/site/11-studio.css). */
-export const ROWS_PER_PHOTO = 4;
+const ROWS_PER_PHOTO = 4;
 
 /** The blocks albums draw (PageBlock.astro). */
 const BLOCKS = ".pg-b";

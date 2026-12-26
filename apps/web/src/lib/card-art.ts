@@ -31,7 +31,7 @@ export const CARD_ART = {
 } as const;
 
 /** A kind of card with drawings of its own. */
-export type PlaceholderSet = keyof typeof CARD_ART;
+type PlaceholderSet = keyof typeof CARD_ART;
 
 /**
  * The drawing for the card at a place in a row.

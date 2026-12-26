@@ -6,12 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { fill } from "../../../src/lib/cards";
-import {
-  DOWNLOAD_GAP_MS,
-  downloadAll,
-  initDownloads,
-  LIVE_MS,
-} from "../../../src/scripts/download";
+import { downloadAll, initDownloads } from "../../../src/scripts/download";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -98,12 +93,12 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     box.open = true;
     all.click();
     expect(clicked).toEqual(["plans.pdf|true"]);
-    await vi.advanceTimersByTimeAsync(DOWNLOAD_GAP_MS);
+    await vi.advanceTimersByTimeAsync(400);
     expect(clicked).toEqual(["plans.pdf|true", "top.step|true"]);
     // Once all have started, it works again.
     expect(all.disabled).toBe(false);
     // The line empties, so the next press is read out again.
-    await vi.advanceTimersByTimeAsync(LIVE_MS);
+    await vi.advanceTimersByTimeAsync(4000);
     expect(live.textContent).toBe("");
     all.click();
     expect(live.textContent).toBe(fill("lab.downloading", { n: 2 }));

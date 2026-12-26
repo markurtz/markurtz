@@ -4,7 +4,6 @@
 // The dev server's content problems, each held for the page it costs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
-  RELOAD_WAIT_MS,
   byPage,
   heldRead,
   inFolder,
@@ -174,19 +173,19 @@ describe("the dev server's reloads", { tags: ["sanity"] }, () => {
     changed();
     changed();
     expect(run).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(40);
     expect(run).toHaveBeenCalledOnce();
     // Two changes while it reads: it is not started again until it ends, and then once.
     changed();
     changed();
-    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS * 3);
+    await vi.advanceTimersByTimeAsync(40 * 3);
     expect(run).toHaveBeenCalledOnce();
     gate.open?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledTimes(2);
     expect(order).toEqual(["start", "end", "start"]);
     gate.open?.();
-    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS * 3);
+    await vi.advanceTimersByTimeAsync(40 * 3);
     expect(run).toHaveBeenCalledTimes(2);
   });
 
@@ -200,9 +199,9 @@ describe("the dev server's reloads", { tags: ["sanity"] }, () => {
       await run().catch(() => undefined);
     });
     changed();
-    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(40);
     changed();
-    await vi.advanceTimersByTimeAsync(RELOAD_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(40);
     expect(run).toHaveBeenCalledTimes(2);
   });
 

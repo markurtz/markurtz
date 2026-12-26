@@ -18,7 +18,7 @@ import recipe from "../assets/placeholders/recipe.svg";
 import { content } from "./content";
 
 /** The kinds of placeholder drawing. */
-export type PlaceholderKind = "album" | "film" | "build" | "design" | "recipe";
+type PlaceholderKind = "album" | "film" | "build" | "design" | "recipe";
 
 /** Each drawing, imported so it gets a hashed name and a missing file fails the build. */
 export const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {

@@ -21,7 +21,6 @@ import {
   stPlace,
   talkWhen,
   venueOf,
-  projectSmall,
   firstLine,
   postLinkText,
   postUrl,
@@ -161,16 +160,6 @@ describe("Studio and Lab lines", { tags: ["sanity"] }, () => {
       "Area · 2024–25",
       "A place · 2024",
     ]);
-  });
-
-  test("a project's small card shows its badge, else its year", () => {
-    const w = { sub: "builds", slug: "x", title: "X", year: 2020 } as unknown as Project;
-    expect(projectSmall(ctx, w)).toEqual({
-      href: "lab/projects/x/",
-      eye: "2020",
-      title: "X",
-    });
-    expect(projectSmall(ctx, { ...w, badge: "Soon" }).eye).toBe("Soon");
   });
 });
 

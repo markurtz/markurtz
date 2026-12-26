@@ -13,10 +13,10 @@ import { $, $$ } from "./dom";
 import { uiText } from "./strings";
 
 /** The time between two downloads that Download all starts, in ms. */
-export const DOWNLOAD_GAP_MS = 400;
+const DOWNLOAD_GAP_MS = 400;
 
 /** How long the line a screen reader hears after Download all stays, in ms. */
-export const LIVE_MS = 4000;
+const LIVE_MS = 4000;
 
 /** Starts one file's download, through a hidden copy of its link. */
 const start = (a: HTMLAnchorElement): void => {

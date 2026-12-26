@@ -36,14 +36,14 @@ export type CookPart =
   | { readonly kind: "timer"; readonly amount: Amount };
 
 /** A tool a guide's step names, with its place on Toolkit's page. */
-export interface CookTool {
+interface CookTool {
   readonly name: string;
   /** From the site's root (`toolkit/?for=…#id`): the dock shows it on pages at any depth. */
   readonly href?: string | undefined;
 }
 
 /** A guide step's photo, as the dock shows it. */
-export interface CookPhoto {
+interface CookPhoto {
   readonly src: string;
   readonly srcset?: string | undefined;
   readonly width: number;
@@ -52,7 +52,7 @@ export interface CookPhoto {
 }
 
 /** One step as the dock carries it. */
-export interface CookStep {
+interface CookStep {
   readonly n: number;
   readonly parts: readonly CookPart[];
   readonly uses: readonly number[];

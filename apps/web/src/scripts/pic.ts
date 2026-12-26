@@ -12,7 +12,7 @@
 import { $$ } from "./dom";
 
 /** The class that hides a photo while it loads (src/styles/site/01-base.css). */
-export const WAITING = "pic-wait";
+const WAITING = "pic-wait";
 
 /** Wires every photo over a preview that has not loaded yet. */
 export const initPics = (): void => {

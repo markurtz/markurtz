@@ -69,7 +69,7 @@ const noteDeleted = (s: Session, id: string): void => {
 };
 
 /** The Worker's list with this page's own changes the list doesn't show yet, newest first. */
-export const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[] => {
+const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[] => {
   const known = pendingFor(s);
   const ids = new Set(listed.map((link) => link.id));
   for (const id of known.made.keys()) if (ids.has(id)) known.made.delete(id);

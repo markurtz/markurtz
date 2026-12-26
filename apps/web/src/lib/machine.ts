@@ -182,12 +182,9 @@ Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 `;
 };
 
-// HSTS, the same value the client Worker sends on its own answers.
-export { HSTS };
-
 /** The folder the build puts its hash-named files in, and how long a copy of one stays good. */
-export const BUNDLED = "_astro";
-export const IMMUTABLE = "public, max-age=31536000, immutable";
+const BUNDLED = "_astro";
+const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /** The plain-text files the build writes, by their path from the site's root. */
 export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];

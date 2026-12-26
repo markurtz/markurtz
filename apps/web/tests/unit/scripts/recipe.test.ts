@@ -4,7 +4,6 @@
 // The cooking aids on a recipe's page, run on the page as the build renders it: scale, servings,
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { SCALE_MAX } from "../../../src/lib/recipe-scale";
 import { choicesOf, resetCook } from "../../../src/scripts/cook";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
@@ -362,7 +361,7 @@ describe("saved choices", { tags: ["sanity"] }, () => {
 
   test.each([
     [{ scale: "lots" }, "1"],
-    [{ scale: 1000 }, String(SCALE_MAX)],
+    [{ scale: 1000 }, String(20)],
   ])("a saved scale out of reach, %j, comes back as %s", (value, scale) => {
     localStorage.setItem("recipe.weeknight-chili", JSON.stringify(value));
     open();

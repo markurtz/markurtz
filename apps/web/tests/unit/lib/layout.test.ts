@@ -72,7 +72,7 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
       l
         .csp("public")
         .replace(" 'wasm-unsafe-eval'", "")
-        .replace(` ${l.YT_THUMBS}`, "")
+        .replace(" https://i.ytimg.com", "")
         .replace("frame-src https://www.youtube-nocookie.com", "frame-src 'none'"),
     ).toBe(l.csp("private"));
     expect(l.csp("private")).not.toMatch(/youtube|ytimg/);

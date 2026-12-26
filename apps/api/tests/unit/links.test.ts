@@ -5,7 +5,8 @@
 // opening once deleted and are listed over as many pages as KV gives.
 import { newLinkId } from "@markurtz/media-contract/token";
 import { describe, expect, test, vi } from "vitest";
-import { DAY_S, deleteShare, listShares, liveRecord, noteOpened, putShare } from "../../src/links";
+import { deleteShare, listShares, liveRecord, noteOpened, putShare } from "../../src/links";
+import { DAY_S } from "@markurtz/media-contract/limits";
 import { fakeKv, revoke } from "../helpers/fakes";
 
 const PARENT = newLinkId();
