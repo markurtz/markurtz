@@ -64,7 +64,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const dateOf = (v: unknown): string | undefined =>
   typeof v === "number" || typeof v === "string" ? String(v) : undefined;
 
-/** Whether an entry matches a list's narrowing: each key, as written under facts or on top. */
+/** Whether an entry matches a list's narrowing: each key, as written under facts. */
 const matches = (entry: Entry, where: Readonly<Record<string, unknown>> | undefined): boolean =>
   Object.entries(where ?? {}).every(([key, want]) => {
     const has = entry.facts[key];

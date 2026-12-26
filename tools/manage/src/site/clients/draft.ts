@@ -50,7 +50,7 @@ export interface DraftOptions {
   readonly dir?: string;
 }
 
-/** Makes a gallery's draft, as {@link PreviewOptions.draft} asks. */
+/** Makes a gallery's draft, as the preview's `draft` option asks. */
 export const drafter = (options: DraftOptions) => {
   let dir = options.dir;
   const root = (): string => {

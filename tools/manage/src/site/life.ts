@@ -245,7 +245,6 @@ const fixedOf = (content: string, folder: string): string | undefined =>
 /** A pointer's id, unique on the site. */
 const idOf = (p: Pointer): string => `${p.from}/${p.file}#${p.path.join(".")}:${p.written}`;
 
-/** The uses of a page, as the panel lists them. */
 /**
  * Where a page that names another is seen: its own address, or for an entry shown only as a card
  * (a role, a paper), its card on its list.
@@ -522,10 +521,10 @@ export interface RenamePlan {
   readonly stamp: string;
 }
 
-/** Why a slug can't be an entry's, or undefined when it can. */
 /** The longest slug an entry takes: an address stays readable, and a folder's name a disk takes. */
 export const SLUG_MAX = 80;
 
+/** Why a slug can't be an entry's, or undefined when it can. */
 const slugProblem = (slug: string): string | undefined =>
   !SLUG.test(slug)
     ? `"${slug}" is not a slug: lower-case letters and digits, words joined by hyphens`
@@ -1211,7 +1210,7 @@ const withoutMedia = (doc: Document): void => {
 
 /**
  * Copies an entry as a new draft under a new title and slug: its page.yaml and Cooklang, never
- * its media. Its place in the list is after every entry there.
+ * its media.
  */
 export const duplicateEntry = (
   content: string,

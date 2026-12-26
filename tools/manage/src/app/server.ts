@@ -127,7 +127,6 @@ export const rangeOf = (
   return start <= end && start < size ? { start, end, partial: true } : undefined;
 };
 
-/** Checks a request's body or query against a schema; a mismatch is an InputError. */
 /**
  * An album as a request names it, tidied once to its item's page path, so the same album typed
  * two ways (a slash at an end) is one album to every file kept for it.
@@ -149,6 +148,7 @@ export const albumWord = z
   .min(1)
   .transform((word) => (parseItemPath(word) ? itemOf(word).path : word));
 
+/** Checks a request's body or query against a schema; a mismatch is an InputError. */
 export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
   validator(target, (value) => {
     const got = schema.safeParse(value);

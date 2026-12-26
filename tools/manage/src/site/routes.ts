@@ -154,7 +154,6 @@ const answered = async <T>(c: Context, work: () => Promise<T>) => {
   }
 };
 
-/** Whether a write was refused because the file changed since it was read. */
 /** Why a dropped picture can't go on its page, in the person's words. */
 const dropRefusal = (name: string, why: string): string =>
   /exiftool|fingerprint|pixels/iu.test(why)

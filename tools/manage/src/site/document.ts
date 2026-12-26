@@ -382,7 +382,6 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
-/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
 /**
  * A page's Layout and cover row: its layout as written, else its kind's, and its covers by number.
  */
