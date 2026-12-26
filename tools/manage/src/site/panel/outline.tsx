@@ -78,21 +78,56 @@ const same = (a: Box | undefined, b: Box): boolean =>
 /**
  * An outline drawn over the site around an element, following it as the site scrolls and
  * reflows. It takes no clicks, so the site under it works as it does for visitors.
+ *
+ * It measures only when something moved: the window scrolled or changed size, the element or the
+ * page changed size, or the site drew part of the page anew. An element the site replaced is off
+ * the page, so it is found again; while none is found, nothing is drawn.
+ *
+ * @param target The element to draw around.
+ * @param again Finds the element again once the site has drawn it anew.
  */
-export const Outline = ({ target }: { readonly target: HTMLElement | null }) => {
+export const Outline = ({
+  target,
+  again,
+}: {
+  readonly target: HTMLElement | null;
+  readonly again?: () => HTMLElement | null;
+}) => {
   const [box, setBox] = useState<Box>();
   useEffect(() => {
     if (!target) return undefined;
+    const doc = target.ownerDocument;
+    let el: HTMLElement | null = target;
     let frame = 0;
     let last: Box | undefined;
-    const follow = (): void => {
-      const next = boxOf(target);
-      if (!same(last, next)) setBox((last = next));
-      frame = requestAnimationFrame(follow);
+    const soon = (): void => {
+      frame ||= requestAnimationFrame(measure);
     };
-    follow();
-    return () => cancelAnimationFrame(frame);
-  }, [target]);
+    const sized = new ResizeObserver(soon);
+    const measure = (): void => {
+      frame = 0;
+      if (!el?.isConnected) {
+        el = again?.() ?? null;
+        if (el) sized.observe(el);
+      }
+      const next = el?.isConnected ? boxOf(el) : undefined;
+      if (next ? !same(last, next) : last !== undefined) setBox((last = next));
+    };
+    sized.observe(target);
+    sized.observe(doc.documentElement);
+    const drawn = new MutationObserver(soon);
+    drawn.observe(doc.body, { childList: true, subtree: true });
+    globalThis.addEventListener("scroll", soon, { capture: true, passive: true });
+    globalThis.addEventListener("resize", soon);
+    measure();
+    return () => {
+      cancelAnimationFrame(frame);
+      sized.disconnect();
+      drawn.disconnect();
+      globalThis.removeEventListener("scroll", soon, { capture: true });
+      globalThis.removeEventListener("resize", soon);
+    };
+  }, [target, again]);
   if (!target || !box) return null;
   return (
     <div

@@ -141,6 +141,14 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   Element.prototype.setPointerCapture = vi.fn<Element["setPointerCapture"]>();
   vi.stubGlobal("innerWidth", 1440);
+  // The outline on the site watches sizes, which jsdom never changes.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
 });
 
 afterEach(() => {

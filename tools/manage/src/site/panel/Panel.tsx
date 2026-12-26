@@ -629,8 +629,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(
-    () =>
+  const find = useCallback(
+    (): HTMLElement | null =>
       row
         ? targetOf(row)
         : entry !== undefined
@@ -638,6 +638,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           : null,
     [row, entry],
   );
+  const target = useMemo(() => find(), [find]);
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -841,7 +842,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     <DockContext value={dock}>
       <ChangedContext value={changed}>
         <ChecksContext value={failed}>
-          <Outline target={target} />
+          <Outline target={target} again={find} />
           {peeking ? (
             <button
               type="button"

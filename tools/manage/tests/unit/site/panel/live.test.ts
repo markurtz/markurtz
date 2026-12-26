@@ -1567,9 +1567,14 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("group")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(takeBackButton()));
     fireEvent.click(takeBackButton());
+    // The question takes Escape itself: the panel's own Escape, on the page, never hears it.
+    const heard = vi.fn<(e: KeyboardEvent) => void>();
+    document.addEventListener("keydown", heard);
     fireEvent.keyDown(await screen.findByRole("button", { name: "Open the pull request" }), {
       key: "Escape",
     });
+    document.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
     expect(screen.queryByRole("group")).toBeNull();
     expect(tool.calls.filter((c) => c === "POST /publish/take-back")).toEqual([]);
     // Open the pull request: refused, it says why in the question; then it puts the page back,

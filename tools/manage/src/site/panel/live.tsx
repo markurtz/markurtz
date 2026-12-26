@@ -1322,6 +1322,8 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
   const escape = (e: KeyboardEvent<HTMLButtonElement>): void => {
     if (e.key === "Escape") {
       e.preventDefault();
+      // The question takes Escape: the panel's own, on the page, would step back from History too.
+      e.stopPropagation();
       keep();
     }
   };

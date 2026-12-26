@@ -456,6 +456,15 @@ ${changedStyles}`;
       if (!steppedBack) host.toggle(false);
     }
   });
+  // Astro closes the app as Escape is let go, and only while its toolbar shows. With the toolbar
+  // hidden it never asks, so the step back is forgotten once the key is up and Astro has had its
+  // turn: left standing, it would refuse the next real close from the toolbar's button.
+  doc.addEventListener("keyup", (e) => {
+    if (e.key === "Escape")
+      setTimeout(() => {
+        steppedBack = false;
+      }, 0);
+  });
 
   const holdReload = (): boolean => {
     if (!open) return false;

@@ -28,6 +28,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
+- the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
 - a refused New puts the focus on the first choice when a group of choices is the problem, and on the folder button when the folder is, which now names its problem; the parts of one screen that read a page's steps together share one read
 - a place set by hand is remembered with its town, state and country code, so "Used before" hands it back whole

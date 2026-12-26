@@ -334,6 +334,21 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(mounted.closing()).toBe(true);
   });
 
+  test("a step back Astro never asked about is forgotten once the key is up", async () => {
+    const { host: h, mounted, shadow } = host();
+    h.toggle(true);
+    await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+    press({ metaKey: true, key: "k" });
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
+    // Astro's toolbar is hidden, so Escape let go asks nothing of the panel.
+    press({ key: "Escape" });
+    document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "a" }));
+    document.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "Escape" }));
+    await new Promise((done) => setTimeout(done, 0));
+    // The toolbar's own button closes the panel at the first press.
+    expect(mounted.closing()).toBe(true);
+  });
+
   test("keys pressed before the panel has drawn do no harm", () => {
     // A page of its own, so no other panel's keys draw this one.
     const doc = document.implementation.createHTMLDocument();
