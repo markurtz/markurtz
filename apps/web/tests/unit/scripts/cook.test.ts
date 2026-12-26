@@ -21,6 +21,7 @@ import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
 import {
   AT_KEY,
+  SAY_AGAIN_MS,
   DATA_KEY,
   SET_KEY,
   TICKS_KEY,
@@ -818,6 +819,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.uses(0).hidden).toBe(true);
     expect($("[data-dock-shop-note]").hidden).toBe(false);
     expect(text($("[data-dock-shop-note]"))).toBe(fill("recipe.shopAll", { n: 2 }));
+    expect($<HTMLAnchorElement>("[data-dock-add]").getAttribute("href")).toMatch(/lab\/recipes\/$/);
     const shop = $$("[data-dock-shop] li").map(text);
     expect(shop).toContain("½ tsp + a pinch salt");
     expect(shop).toContain("water");
@@ -877,6 +879,23 @@ describe("the dock", { tags: ["sanity"] }, () => {
     window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
     expect(page.status()).toHaveLength(2);
     expect(page.cook.initDock()).toBe(page.cook.initDock());
+    // A step another tab moved to shows here once that tab's change arrives.
+    localStorage.setItem(AT_KEY, JSON.stringify({ "garlic-green-beans": 2 }));
+    window.dispatchEvent(new StorageEvent("storage", { key: TICKS_KEY }));
+    expect(page.status()[0]).toBe(`${TITLE} · step 3 of 3`);
+    // Another tab clearing everything (an event with no key) empties this dock too.
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    expect(page.status()).toHaveLength(0);
+    expect(document.documentElement).not.toHaveClass("has-dock");
+  });
+
+  test("the bar's lines are written again only when one has changed", async () => {
+    const page = await openRecipe();
+    page.press();
+    const line = $("[data-dock-status] li");
+    window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
+    expect($("[data-dock-status] li")).toBe(line);
   });
 
   test("a page a tab band brings in gets its own dock; the old one lets go of the screen", async () => {
@@ -895,10 +914,42 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(fresh).not.toBe(old);
     expect($("[data-dock='cook']").hidden).toBe(false);
     expect(text($("[data-dock-status] li"))).toBe(`${TITLE} · step 1 of 3`);
-    // A page with no dock drops it.
+    // A page with no dock drops it, and nothing of the dock is left on the page.
+    document.documentElement.classList.add("dock-shown");
     document.body.innerHTML = "<main></main>";
     page.cook.initCookDock();
     expect(page.cook.initDock()).toBeUndefined();
+    expect(document.documentElement).not.toHaveClass("has-dock");
+    expect(document.documentElement).not.toHaveClass("dock-shown");
+  });
+
+  test("two timers that end together are both said, and the same words twice are said twice", async () => {
+    vi.useFakeTimers();
+    const page = await openRecipe();
+    page.press();
+    const end = Date.now() + 1000;
+    localStorage.setItem(
+      TIMERS_KEY,
+      JSON.stringify({ "a-t0": { what: "Rice", end }, "b-t0": { what: "Beans", end } }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    vi.advanceTimersByTime(1250);
+    const both = `${fill("recipe.timeUp", { step: "Rice" })} ${fill("recipe.timeUp", { step: "Beans" })}`;
+    expect(page.live()).toBe(both);
+    // The same two end together again: the line empties, then says them again.
+    const again = Date.now() + 1000;
+    localStorage.setItem(
+      TIMERS_KEY,
+      JSON.stringify({
+        "a-t0": { what: "Rice", end: again },
+        "b-t0": { what: "Beans", end: again },
+      }),
+    );
+    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    vi.advanceTimersByTime(1000);
+    expect(page.live()).toBe("");
+    vi.advanceTimersByTime(SAY_AGAIN_MS);
+    expect(page.live()).toBe(both);
   });
 
   test("a recipe with no steps shows an empty card", async () => {
@@ -1046,6 +1097,25 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     const kept = $<HTMLAnchorElement>("[data-dock-tools] a", page.panels()[0] as HTMLElement);
     expect(new URL(kept.href).pathname).toBe("/base/toolkit/");
     expect(new URL(kept.href).hash).toBe("#saw");
+  });
+
+  test("a dock of guides alone speaks of projects and materials, and adds another from Projects", async () => {
+    addToDock(GUIDE);
+    addToDock({ ...GUIDE, slug: "lab/projects/shelf", title: "Shelf" });
+    const page = await openRecipe();
+    page.openBtn.click();
+    const add = $<HTMLAnchorElement>("[data-dock-add]");
+    expect(add.getAttribute("href")).toBe(add.dataset["projects"]);
+    expect(add.getAttribute("href")).toMatch(/lab\/projects\/$/);
+    expect(text($("[data-dock-shop-h]"))).toBe(fill("build.shopCount", { n: 2 }));
+    expect(text($("[data-dock-shop-note]"))).toBe(fill("build.shopAll", { n: 2 }));
+  });
+
+  test("a list of one thing counts it as one item", async () => {
+    addToDock({ ...GUIDE, ingredients: GUIDE.ingredients.slice(0, 1) });
+    const page = await openRecipe();
+    page.openBtn.click();
+    expect(text($("[data-dock-shop-h]"))).toBe("Materials · 1 item");
   });
 
   test("shows one step at a time with its photo, its tools and a checklist it keeps", async () => {

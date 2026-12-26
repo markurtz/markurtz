@@ -18,8 +18,6 @@
 import { appendFileSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import { connect, type AddressInfo, type Socket } from "node:net";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   covering,
   groupHosts,
@@ -160,7 +158,7 @@ export const listen = (server: Server, host: string): Promise<number> =>
   });
 
 /* v8 ignore start -- runs only as act.ts's child process */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [file = HOSTS_FILE, log, address] = process.argv.slice(2);
   if (!log || !address) {
     console.error("usage: egress-proxy.ts <hosts-file> <log> <address>");

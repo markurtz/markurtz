@@ -40,6 +40,12 @@ describe("getStaticPaths", { tags: ["sanity"] }, () => {
     await mod.getStaticPaths();
     expect(checkMedia).toHaveBeenCalledWith({ strict: true });
   });
+
+  test("a checked build with a file missing from the media host stops, with no path given", async () => {
+    const { mod, checkMedia } = await page(true);
+    checkMedia.mockRejectedValueOnce(new Error("2 files are not on the media host"));
+    await expect(mod.getStaticPaths()).rejects.toThrow("2 files are not on the media host");
+  });
 });
 
 describe("GET", { tags: ["sanity"] }, () => {

@@ -47,7 +47,7 @@ import {
 import { hasGuide } from "../../../lib/content/guides";
 import { pageCredit, projectChips } from "../../../lib/details";
 import { gearNamed } from "../../../lib/gear";
-import { imgAttrs, pageContext, unmark } from "../../../lib/html";
+import { imgAttrs, pageContext, unmark, jsonScript } from "../../../lib/html";
 import { ownPicture } from "../../../lib/card-art";
 import { planArt, projectParts } from "../../../lib/items";
 import { pageItems } from "../../../lib/page-items";
@@ -206,7 +206,7 @@ const related = relatedTo(w, labProjects(), [(o) => o.tags, (o) => [o.type]]);
             />
           </section>
         )}
-        {guide && cook && (
+        {cook && (
           <section
             class="dv-panel guide"
             id="guide"
@@ -303,11 +303,7 @@ const related = relatedTo(w, labProjects(), [(o) => o.tags, (o) => [o.type]]);
                 )}
               </section>
             </div>
-            <script
-              type="application/json"
-              data-cook-recipe
-              set:html={JSON.stringify(cook).replace(/</g, "\\u003c")}
-            />
+            <script type="application/json" data-cook-recipe set:html={jsonScript(cook)} />
           </section>
         )}
       </div>

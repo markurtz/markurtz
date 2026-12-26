@@ -11,6 +11,7 @@ import PageHeader from "./PageHeader.astro";
 import SectionTabs from "./SectionTabs.astro";
 import { useTranslations } from "../i18n/utils";
 import type { PageCopy } from "../lib/content";
+import { unmark } from "../lib/html";
 import { TOPIC_SORT, postItems, postsIn, roleFilters, wordsOf, type BlogList } from "../lib/items";
 import { postRole } from "../lib/roles";
 import type { Filter } from "../lib/list";
@@ -25,7 +26,11 @@ const { ctx } = Astro.locals;
 const t = useTranslations();
 const posts = postsIn(list);
 const topics = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[], "sub");
-const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes";
+const EMPTY = {
+  posts: "blog.emptyPosts",
+  explainers: "blog.emptyExplainers",
+  notes: "blog.emptyNotes",
+} as const;
 ---
 
 {posts.length > 0 ? (
@@ -44,11 +49,18 @@ const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes"
   </ListPage>
 ) : (
   <>
-    <PageHeader title={copy.title} lede={copy.lede} />
+    <PageHeader title={copy.title} lede={copy.lede}>
+      {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
+      {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
+    </PageHeader>
     <SectionTabs section="blog" />
-    <section class="section section--list" aria-label={copy.title}>
+    <section class="section section--list" aria-label={unmark(copy.title)}>
       <div class="frame">
-        <EmptyState title={t(empty)} icon="blog" link={[ctx.href("blog/"), t("blog.emptyLink")]} />
+        <EmptyState
+          title={t(EMPTY[list])}
+          icon="blog"
+          link={list === "posts" ? undefined : [ctx.href("blog/"), t("blog.emptyLink")]}
+        />
       </div>
     </section>
   </>

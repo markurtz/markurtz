@@ -36,6 +36,7 @@ import { factKeys, type Kind, kindAt } from "@markurtz/content/kinds";
 import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/content/short";
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
+import { InputError } from "../shared/job.ts";
 import { contentDir } from "../shared/site.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 
@@ -373,9 +374,20 @@ export const keepCover = (
   return shown;
 };
 
+/**
+ * The folder an item's page is in.
+ *
+ * @throws InputError for an item that has no page of its own to move.
+ */
+const pageFolderOf = (item: Item): string => {
+  const file = itemFileOf(item);
+  if (file === undefined) throw new InputError(`${item.path} has no page of its own to rename`);
+  return dirname(file);
+};
+
 /** The folder an item's page moves to under a new short name. */
 export const renamedFolder = (item: Item, slug: string): string => {
-  const at = dirname(itemFileOf(item) as string);
+  const at = pageFolderOf(item);
   // A post keeps its month in front of the new name.
   const name = basename(at);
   return join(
@@ -390,7 +402,7 @@ export const renamedFolder = (item: Item, slug: string): string => {
  * @returns The new page document.
  */
 export const renameItemFile = (item: Item, slug: string): string => {
-  const at = dirname(itemFileOf(item) as string);
+  const at = pageFolderOf(item);
   const moveTo = renamedFolder(item, slug);
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
   renameSync(at, moveTo);

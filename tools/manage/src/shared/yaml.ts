@@ -151,8 +151,8 @@ export const formatYamlAsync = (
     });
     child.on("error", (e: NodeJS.ErrnoException) => {
       error ??= e;
-      // A program that never started never closes.
-      if (e.code === "ENOENT") end(null, null);
+      // A program that never started never closes, whatever kept it from starting.
+      if (child.pid === undefined) end(null, null);
     });
     child.on("close", end);
     child.stdin.end(text);

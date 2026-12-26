@@ -78,8 +78,12 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
     const line = moved.doc.querySelector(".dv-line") as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, " ")).toContain("· First published on Medium");
     expect(line.querySelector("a")?.getAttribute("href")).toBe(original);
+    // The link leaves the site and says so; a link preview is told the same address.
+    expect(line.querySelector("a .vh")?.textContent).toBe(" (goes to another site)");
+    expect(moved.head).toContain(`<meta property="og:url" content="${original}">`);
     const gone = await pages.renderRoute(FILE, { slug: "b-post" });
     expect(gone.head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/b-post\/">/);
+    expect(gone.head).toMatch(/<meta property="og:url" content="[^"]+\/blog\/b-post\/">/);
     expect(gone.doc.querySelector(".dv-line")?.textContent).toContain("First published on Reddit");
     expect(gone.doc.querySelector(".dv-line a")).toBeNull();
   });

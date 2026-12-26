@@ -37,7 +37,11 @@ export interface Tag {
 /** A tag as typed: `group|path`, or a plain name for a what. */
 export const tagOf = (word: string): Tag => {
   const at = word.indexOf("|");
-  if (at < 0) return { group: "what", name: word.trim() };
+  if (at < 0) {
+    const plain = word.trim();
+    if (!plain) throw new InputError("a tag needs a name");
+    return { group: "what", name: plain };
+  }
   const group = TAG_GROUPS.find((g) => g === word.slice(0, at).trim().toLowerCase());
   const name = word
     .slice(at + 1)

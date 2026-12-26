@@ -16,7 +16,7 @@ import { fill } from "../../lib/cards";
 import { pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { WORLD } from "../../lib/map";
-import { countriesOf, photoCount, photosAt, placeHref } from "../../lib/places";
+import { countriesOf, photoCount, photosAt, placeHref, placeLabel } from "../../lib/places";
 
 const ctx = pageContext("studio/map/");
 Astro.locals.ctx = ctx;
@@ -27,7 +27,7 @@ const albums = new Set(countries.flatMap((c) => c.albums.map((a) => a.slug)));
 const visited = new Map(countries.map((c) => [c.name, c.places.map((p) => p.pin)]));
 const pins = countries.flatMap((c) =>
   c.places.map((p) => ({
-    label: c.split ? `${p.name}, ${c.name}` : c.name,
+    label: placeLabel(c, p),
     href: ctx.href(placeHref(c, p)),
     pin: p.pin,
     albums: p.albums.map((a) => a.slug),
@@ -42,8 +42,11 @@ const line =
     ? fill(one ? "map.lineOne" : "map.line", {
         located: n(located),
         photos: n(photos),
-        albums: albums.size,
-        countries: countries.length,
+        albums: albums.size === 1 ? t("map.albumsOne") : fill("map.albums", { n: albums.size }),
+        countries:
+          countries.length === 1
+            ? t("map.countriesOne")
+            : fill("map.countries", { n: countries.length }),
       })
     : photos > 0
       ? fill(one ? "map.noneOne" : "map.none", { photos: n(photos) })

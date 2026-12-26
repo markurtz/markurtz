@@ -17,7 +17,7 @@ import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
 import { creditLine, embedFrame, type Attribution } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
-import { placeHref, placesOf } from "./places";
+import { placeHref, placeLabel, placesOf } from "./places";
 import { duration } from "./recipe-units";
 import { photoDetails, workPath, type ItemLink } from "./studio";
 import { tagsOfPhoto, type PhotoTag } from "./tags";
@@ -95,16 +95,18 @@ export const albumChips = (
   const gear = all.filter((c) => gearKey(c.text) !== editor);
   const edit = all.find((c) => gearKey(c.text) === editor);
   const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
+  const lead = stPlace(s, false);
+  const placeChips = places.map(({ country, place }) => ({
+    text: placeLabel(country, place),
+    href: ctx.href(placeHref(country, place)),
+    icon: "pin" as const,
+  }));
+  const same = (c: { readonly text: string }): boolean => c.text === lead;
   return shown([
-    // The place the album names leads: its pictures' places follow, linked, and never replace it.
-    ...(stPlace(s, false) ? [{ text: stPlace(s, false), icon: "pin" as const }] : []),
-    ...places
-      .map(({ country, place }) => ({
-        text: country.split ? `${place.name}, ${country.name}` : country.name,
-        href: ctx.href(placeHref(country, place)),
-        icon: "pin" as const,
-      }))
-      .filter((c) => c.text !== stPlace(s, false)),
+    // The place the album names leads, with the link of the place page of the same name when
+    // there is one: its pictures' other places follow, linked, and never replace it.
+    ...(lead ? [{ text: lead, icon: "pin" as const, href: placeChips.find(same)?.href }] : []),
+    ...placeChips.filter((c) => !same(c)),
     { text: s.dates },
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
@@ -255,31 +257,20 @@ export const itemShare = (
 });
 
 /**
- * A recipe's chips: its course, cuisine, time and servings. Its total time stands alone; without
- * one, its prep and cook times say which is which. The servings carry `data-rc-serves`, so they
- * scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves".
+ * A recipe's chips: its course, cuisine, time and servings. The time is its total, which reading
+ * the recipe works out whenever it has a prep or a cook time. The servings carry `data-rc-serves`,
+ * so they scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves".
  *
  * @param course The course's name on the page.
  */
 export const recipeChips = (
-  r: Pick<Recipe, "prep" | "cook" | "total" | "yield" | "servings" | "cuisine">,
+  r: Pick<Recipe, "total" | "yield" | "servings" | "cuisine">,
   course: string,
 ): DetailChip[] =>
   shown([
     { text: course, icon: "recipes" },
     { text: r.cuisine ?? "" },
-    ...(r.total === undefined
-      ? [
-          r.prep !== undefined && {
-            label: t("recipe.prep"),
-            text: duration(r.prep),
-          },
-          r.cook !== undefined && {
-            label: t("recipe.cook"),
-            text: duration(r.cook),
-          },
-        ]
-      : [{ text: duration(r.total) }]),
+    r.total !== undefined && { text: duration(r.total) },
     {
       label: r.yield ? undefined : t("recipe.servings"),
       text: r.yield ?? String(r.servings),

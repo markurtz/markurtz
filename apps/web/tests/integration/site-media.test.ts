@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// What the built site says about media and held facts (8 and 12): the
+// What the built site says about media and held facts: the
 // launch build holds no held mark; every media address in a page is a file a media record lists, on
 // the media host; every photo sits over its blurred preview; the build made its link previews with
 // the media host unreachable.
@@ -27,9 +27,10 @@ const TEXT_FILES = site.files.filter((f) => /\.(html|xml|json|txt|webmanifest)$/
 
 describe("held facts", { tags: ["sanity"] }, () => {
   test("the launch build holds no held mark, in any page or file", () => {
-    const found = TEXT_FILES.filter(
-      (f) => hasHeld(site.text(f)) || site.text(f).includes('class="tbd'),
-    );
+    const found = TEXT_FILES.filter((f) => {
+      const text = site.text(f);
+      return hasHeld(text) || text.includes('class="tbd');
+    });
     expect(found).toEqual([]);
   });
 });
@@ -88,8 +89,7 @@ describe("blurred previews", { tags: ["sanity"] }, () => {
     const problems: string[] = [];
     let photos = 0;
     for (const [path, page] of site.pages) {
-      const doc = new DOMParser().parseFromString(page.html, "text/html");
-      for (const img of doc.querySelectorAll("img:not(.pic-blur)")) {
+      for (const img of page.doc.querySelectorAll("img:not(.pic-blur)")) {
         if (!isPhoto(img)) continue;
         photos++;
         const blur = img.parentElement?.matches(".pic") ? img.previousElementSibling : null;

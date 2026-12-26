@@ -24,7 +24,9 @@ describe("CompactCard", { tags: ["sanity"] }, () => {
     ).querySelector(".cp") as HTMLElement;
     expect(card.querySelector(".cp-media--icon svg")).not.toBeNull();
     expect(card.querySelector("a")?.getAttribute("rel")).toBe("noopener");
-    expect(card.querySelector(".ext")).not.toBeNull();
+    // The mark is in the link, so its words are part of the link's name.
+    expect(card.querySelector("a .ext")).not.toBeNull();
+    expect(card.querySelector("a .vh")).not.toBeNull();
   });
 
   test("a project's logo sits in the large logo tile in place of the media", async () => {

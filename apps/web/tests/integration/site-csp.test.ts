@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The built site's two Content Security Policies, with no browser: public pages may run the
-// search's WebAssembly; the client portal and the shared-link page may not, in their meta element
-// and in the one policy the built _headers sends them, worked out as Cloudflare does.
+// The built site's Content Security Policies, with no browser: public pages may run the search's
+// WebAssembly; the client portal and the shared-link page may not, in their meta element and in
+// the one policy the built _headers sends them, worked out as Cloudflare does; and every page,
+// the photo embeds among them, says who may frame it.
 // @vitest-environment jsdom
 import { describe, expect, test } from "vitest";
 import { headersFor } from "../helpers/headers";

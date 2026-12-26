@@ -14,7 +14,7 @@
 // one intent tag and at most one cadence tag. Coverage thresholds come from .config/coverage.toml.
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { readPolicy, REPO } from "./.mise/lib/coverage.ts";
+import { readPolicy, REPO } from "@markurtz/testing/coverage";
 import { TAGS } from "@markurtz/testing/tags";
 
 const SETUP = ["@markurtz/testing/setup-node"];

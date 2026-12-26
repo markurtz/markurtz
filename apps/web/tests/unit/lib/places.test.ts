@@ -10,6 +10,7 @@ import {
   photoCount,
   photosAt,
   placeHref,
+  placeLabel,
   placePath,
   placesOf,
 } from "../../../src/lib/places";
@@ -77,6 +78,9 @@ describe("places", { tags: ["sanity"] }, () => {
     expect(placeHref(jordan, jordan.places[0] as (typeof italy.places)[number])).toBe(
       "studio/places/jordan/",
     );
+    // A place is named with its country where the country has several, else by its country.
+    expect(placeLabel(italy, naples)).toBe("Naples, Italy");
+    expect(placeLabel(jordan, jordan.places[0] as (typeof italy.places)[number])).toBe("Jordan");
     expect(placesOf(a, countries).map((p) => p.place.name)).toEqual(["Rome", "Naples"]);
     expect(placesOf(c, countries)).toEqual([]);
   });

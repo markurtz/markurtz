@@ -100,8 +100,9 @@ export const albumsOf = (local: Local, file: string): AlbumId[] => {
     .flat()
     .map((f) => f.path)
     .filter((m) => isIn(at, realOf(m)))
+    // The nearest by where each folder really is: a short link to a deep folder is the deep one.
     .reduce<string | undefined>(
-      (a, m) => (a === undefined || m.length > a.length ? m : a),
+      (a, m) => (a === undefined || realOf(m).length > realOf(a).length ? m : a),
       undefined,
     );
   if (nearest === undefined) return [];
@@ -164,7 +165,9 @@ export const logTo = (
   if (!own.length) return undefined;
   count += 1;
   const at = now.toISOString();
-  const kept: LogEntry = { id: `${at}-${String(count).padStart(4, "0")}`, at, ...entry };
+  // The process is in the id: two launches writing in one millisecond never share one.
+  const id = `${at}-${String(count).padStart(4, "0")}-${process.pid}`;
+  const kept: LogEntry = { id, at, ...entry };
   mkdirSync(historyDir(localFile), { recursive: true });
   for (const album of own)
     appendFileSync(historyFile(localFile, album), `${JSON.stringify(kept)}\n`);

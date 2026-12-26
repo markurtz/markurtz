@@ -16,6 +16,7 @@ import {
   MEDIA_BASE,
   absolute,
 } from "./config";
+import { FILM_COPIES } from "@markurtz/media-contract/files";
 import { palette } from "@markurtz/tokens";
 import type { PageMeta } from "./routes";
 import { isPrivate, isQuiet } from "./private-paths";
@@ -146,6 +147,18 @@ export const sentCsp = (kind: CspKind | "embed"): string =>
 export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>
   // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.
   page.film ? `${page.film.key}-poster` : page.image && !ytThumb(page.image) ? page.image : "";
+
+/**
+ * The size a link preview states for a film: the copy it plays, whose short side is 1080 pixels, in
+ * the film's own shape. Nothing for a film whose size isn't known.
+ */
+export const previewFilmSize = (
+  film: { readonly width: number; readonly height: number } | undefined,
+): { readonly width: number; readonly height: number } | null => {
+  if (!film || !(film.width > 0) || !(film.height > 0)) return null;
+  const scale = FILM_COPIES[0] / Math.min(film.width, film.height);
+  return { width: Math.round(film.width * scale), height: Math.round(film.height * scale) };
+};
 
 /** The schema.org Person on the home page. */
 export const personLd = (): Record<string, unknown> => ({

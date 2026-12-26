@@ -3,7 +3,7 @@
 
 // What a page about one thing shows in its details view: its one row of chips, its line, and what
 // its Share menu copies.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { buildProject, buildWork } from "../../helpers/builders";
 import { withPlaces } from "../../helpers/places";
 import { content, type Image, type Work } from "../../../src/lib/content";
@@ -43,6 +43,20 @@ describe("albumChips", { tags: ["sanity"] }, () => {
     ]);
     expect(chips[0]?.href).toBeUndefined();
     expect(chips[0]?.icon).toBe("pin");
+  });
+
+  test("an album whose place has a place page of the same name links there from its leading chip", () => {
+    withPlaces();
+    const jordan = content.studio.find((s) => s.slug === "jordan-2026") as Work;
+    const named = jordan.place;
+    onTestFinished(() => {
+      (jordan as { place: string }).place = named;
+    });
+    // Named for the country its one place is in, as an album of a whole country is.
+    (jordan as { place: string }).place = "Jordan";
+    const pins = albumChips(ctx, jordan).filter((c) => c.icon === "pin");
+    expect(texts(pins)).toEqual(["Jordan"]);
+    expect(pins[0]?.href).toMatch(/^studio\/places\/jordan\/$/);
   });
 
   test("the cameras and lenses Toolkit lists link there; the rest stay as words", () => {
@@ -234,12 +248,10 @@ describe("recipeChips", { tags: ["sanity"] }, () => {
     expect(chips.at(-1)).toMatchObject({ label: "Serves", attrs: { "data-rc-serves": "" } });
   });
 
-  test("without a total, its prep and cook times say which; a yield stands alone", () => {
-    const chips = recipeChips({ prep: 10, cook: 20, servings: 1, yield: "One loaf" }, "Breads");
+  test("a recipe with no time shows none; a yield stands alone", () => {
+    const chips = recipeChips({ total: undefined, servings: 1, yield: "One loaf" }, "Breads");
     expect(chips.map((c) => [c.label, c.text])).toEqual([
       [undefined, "Breads"],
-      ["Prep", "10 min"],
-      ["Cook", "20 min"],
       [undefined, "One loaf"],
     ]);
     expect(texts(recipeChips({ servings: 2 }, "Sides"))).toEqual(["Sides", "2"]);

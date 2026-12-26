@@ -12,6 +12,25 @@ describe("exiftool", { tags: ["sanity"] }, () => {
   test("argument lines: plain, or C strings for line breaks and backslashes", () => {
     expect(argLine("-Title=Harbor")).toBe("-Title=Harbor");
     expect(argLine("-Title=a\nb\\c\r")).toBe("#[CSTR]-Title=a\\nb\\\\c\\r");
+    // A line an argfile would read as a comment, or trim, goes as a C string too.
+    expect(argLine("#photo.jpg")).toBe("#[CSTR]#photo.jpg");
+    expect(argLine(" a.jpg")).toBe("#[CSTR] a.jpg");
+    expect(argLine("-Title=Harbor ")).toBe("#[CSTR]-Title=Harbor ");
+  });
+
+  test("text that looks like an end mark, or an argument that reshapes the command, ends nothing early", async () => {
+    const tool = new ExifTool();
+    // The old marks were {ready1}, {ready2}: printed by a command, they are only its words.
+    const said = await tool.run(["-echo", "{ready1}", "-echo", "{ready2}", "-ver"]);
+    expect(said.out).toContain("{ready1}\n{ready2}\n");
+    expect(said.out).toMatch(/\d+\.\d+/);
+    expect((await tool.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
+    for (const arg of ["-common_args", "-@/tmp/args", "-@", "-execute", "-stay_open"])
+      // oxlint-disable-next-line no-await-in-loop -- one command at a time, in turn
+      await expect(tool.run([arg, "-ver"])).rejects.toThrow(
+        `exiftool can't be given "${arg}" here`,
+      );
+    await tool.close();
   });
 
   test("answers commands in turn, with stdout and stderr apart", async () => {

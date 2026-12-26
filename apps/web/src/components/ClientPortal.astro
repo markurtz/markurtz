@@ -16,6 +16,7 @@ import Dock from "./Dock.astro";
 import MessageView from "./MessageView.astro";
 import PageToolbar, { type ToolbarWords } from "./PageToolbar.astro";
 import { useTranslations } from "../i18n/utils";
+import { jsonScript } from "../lib/html";
 import { pageCopy } from "../lib/content";
 import { FACETS } from "../scripts/clients/filter";
 
@@ -63,11 +64,7 @@ const WORDS: ToolbarWords = {
   data-place={t("page.place")}
   data-places={t("page.places")}
 >
-  <script
-    type="application/json"
-    id="cg-strings"
-    set:html={JSON.stringify(s).replace(/</g, "\\u003c")}
-  />
+  <script type="application/json" id="cg-strings" set:html={jsonScript(s)} />
   <noscript>
     <section class="cg-page">
       <MessageView level={2} art="link-expired" title={str("headingNone")} lede={str("needsJs")} />

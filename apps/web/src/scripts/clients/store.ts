@@ -22,6 +22,20 @@ export interface Saved {
   readonly last?: string;
 }
 
+/** Whether a stored entry has all a card draws from: one that doesn't is left out, not drawn broken. */
+const isSaved = (entry: unknown): entry is Saved => {
+  const s = entry as Partial<Record<keyof Saved, unknown>> | null;
+  return (
+    typeof s === "object" &&
+    s !== null &&
+    (["token", "link", "gallery", "title", "date", "cover"] as const).every(
+      (key) => typeof s[key] === "string",
+    ) &&
+    typeof s.count === "number" &&
+    (s.place === undefined || typeof s.place === "string")
+  );
+};
+
 /** Local storage's key for the galleries opened on this browser. */
 export const STORE = "clients.galleries";
 
@@ -29,7 +43,7 @@ export const STORE = "clients.galleries";
 export const loadSaved = (store?: Pick<Storage, "getItem">): Saved[] => {
   try {
     const list = JSON.parse((store ?? localStorage).getItem(STORE) ?? "[]") as unknown;
-    return Array.isArray(list) ? (list as Saved[]).filter((s) => typeof s?.token === "string") : [];
+    return Array.isArray(list) ? list.filter(isSaved) : [];
   } catch {
     return [];
   }

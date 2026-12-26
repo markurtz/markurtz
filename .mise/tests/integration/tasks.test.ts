@@ -6,12 +6,12 @@
 // only the files that differ, and a project's failure fails the verb. The tests share one copy
 // and remove what they add; only the --changed test, which commits, has a copy of its own.
 // @vitest-environment node
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
-import { readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
+import { gitIn, readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
 
 /** The nine verbs, at the root. */
 const VERBS = ["build", "check", "clean", "format", "lint", "scan", "serve", "setup", "test"];
@@ -49,7 +49,7 @@ const TIDY = "export const a = { b: 1 };\n";
 /** A copy of the repo with everything committed, and mise run in it. */
 const taskRepo = (into?: string) => {
   const dir = repoCopy(undefined, into);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  const git = (...args: string[]) => gitIn(dir, ...args);
   git("commit", "-qm", "start");
   const mise = (...args: string[]) => {
     // A run inside another mise task would read that task's own flags and name.

@@ -75,7 +75,9 @@ export const initDownloads = (root: ParentNode = document): void => {
         // read out too.
         const live = box.nextElementSibling;
         if (live instanceof HTMLElement && "dlLive" in live.dataset) {
-          live.textContent = uiText("lab.downloading", { n: links.length });
+          live.textContent = uiText(links.length === 1 ? "lab.downloadingOne" : "lab.downloading", {
+            n: links.length,
+          });
           setTimeout(() => (live.textContent = ""), LIVE_MS);
         }
         // The pressed button hides with the menu: its own button takes the focus.

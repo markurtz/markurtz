@@ -44,6 +44,7 @@ import {
   wallTime,
   type Shot,
   type ShotTags,
+  galleryKeeps,
   galleryWithout,
   keptFile,
   sendGallery,
@@ -1272,7 +1273,21 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       "plans.3mf: a client gallery takes pictures and films only, so it stays",
     );
     expect(kept).toContain("notime.jpg: it has no capture time; set one first");
-    expect(kept).toContain("phone.heic: export it as a JPEG to send it");
+    // A HEIC goes, as an album's does, where a Mac converts it; anywhere else it stays.
+    expect(kept).toContain(
+      "phone.heic: it is HEIC, which only a Mac can convert: send it from your Mac, or export it as a JPEG",
+    );
+    const heic = {
+      kind: "image",
+      name: "phone.heic",
+      file: join(d, "phone.heic"),
+      facts: { taken: "2026-06-14 18:00:00" },
+    } as unknown as Upload;
+    expect(galleryKeeps(heic, true, "darwin")).toBeUndefined();
+    expect(galleryKeeps(heic, true, "linux")).toContain("only a Mac can convert");
+    expect(galleryKeeps({ ...heic, name: "raw.dng" }, true, "darwin")).toBe(
+      "export it as a JPEG to send it",
+    );
     expect(p.todo).toBe(false);
     expect(r.results[0]).toMatchObject({ sent: 0, written: false });
   });

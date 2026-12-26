@@ -15,8 +15,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const UNRELEASED = "## [Unreleased]";
 /** A number as SemVer writes one: no leading zero. */
@@ -123,5 +121,4 @@ export const main = (file = "CHANGELOG.md"): number => {
 };
 
 /* v8 ignore if -- runs only as a command; repo:lint runs it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2]);
+if (import.meta.main) process.exitCode = main(process.argv[2]);

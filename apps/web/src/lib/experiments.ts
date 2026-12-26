@@ -62,7 +62,9 @@ export const relatedCards = (
       const kind = HOME_KIND[built.kind];
       if (card && kind) {
         const { media, tag } = homeCard(ctx, kind, built.id, i);
-        return { href: card.href, eye: card.eye, title: card.title, media, tag };
+        // A part of the page the address names stays named.
+        const href = hash && !card.href.includes("#") ? `${card.href}#${hash}` : card.href;
+        return { href, eye: card.eye, title: card.title, media, tag };
       }
     }
     const route = routes.find((r) => r.path === (path ? `${path.replace(/\/$/, "")}/` : ""));

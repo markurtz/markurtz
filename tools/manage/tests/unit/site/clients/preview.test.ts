@@ -3,6 +3,7 @@
 
 // A client gallery on the dev site: the client Worker's own code over a read-only view of the
 // client storage, its links signed for this launch alone, and nothing written anywhere.
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/tok
 import { describe, expect, test, vi } from "vitest";
 import {
   bucketOf,
+  KEPT_MS,
   isWorkers,
   loadWorker,
   memoryKv,
@@ -83,8 +85,54 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
   test("is handed the reading half of the storage only", async () => {
     const storage = await sent();
     const reading = readingOf(storage);
-    expect(Object.keys(reading).toSorted()).toEqual(["bytes", "name"]);
+    expect(Object.keys(reading).toSorted()).toEqual(["bytes", "name", "save"]);
     expect(reading.name).toBe(storage.name);
+  });
+
+  test("a file is saved to disk once and read from there, never whole into memory", async () => {
+    const storage = await sent();
+    await storage.put("galleries/lee/films/f1.mp4", Buffer.from("0123456789"), "");
+    const whole = vi.spyOn(storage, "bytes");
+    const saves = vi.spyOn(storage, "save");
+    let at = 0;
+    const bucket = bucketOf(readingOf(storage), () => new Date(at));
+    const film = "galleries/lee/films/f1.mp4";
+    const head = await bucket.head(film);
+    expect(head).toMatchObject({ size: 10, httpMetadata: { contentType: "video/mp4" } });
+    const part = await bucket.get(film, { range: { offset: 2, length: 3 } });
+    expect(await new Response(part?.body).text()).toBe("234");
+    // Past its end there is nothing to read, and a stream let go before it ends is closed.
+    const past = await bucket.get(film, { range: { offset: 50 } });
+    expect(await new Response(past?.body).text()).toBe("");
+    const left = (await bucket.get(film))?.body?.getReader();
+    await left?.read();
+    await left?.cancel();
+    await (await bucket.get(film))?.body?.cancel();
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect(whole).not.toHaveBeenCalled();
+    // The same bytes have the same etag as R2 gives a file sent in one piece: their MD5.
+    expect(head?.etag).toBe(createHash("md5").update("0123456789").digest("hex"));
+    // Kept a short while only: asked for again later, or once forgotten, the storage is read anew.
+    at = KEPT_MS;
+    await storage.put(film, Buffer.from("new"), "");
+    expect((await bucket.head(film))?.size).toBe(3);
+    expect(saves).toHaveBeenCalledTimes(2);
+    await storage.put(film, Buffer.from("newer"), "");
+    expect((await bucket.head(film))?.size).toBe(3);
+    bucket.forget();
+    expect((await bucket.head(film))?.size).toBe(5);
+    // A file that isn't there is asked for again, and one whose read fails says so each time.
+    expect(await bucket.head("galleries/lee/none.jpg")).toBeNull();
+    await storage.put("galleries/lee/none.jpg", Buffer.from("x"), "");
+    expect((await bucket.head("galleries/lee/none.jpg"))?.httpMetadata?.contentType).toBe(
+      "image/jpeg",
+    );
+    saves.mockRejectedValueOnce(new Error("the drive went away"));
+    const failing = bucket.head("galleries/lee/gone.jpg");
+    // Forgotten while it is still being read, a read that fails leaves nothing to take away.
+    bucket.forget();
+    await expect(failing).rejects.toThrow("the drive went away");
+    expect(await bucket.head("galleries/lee/gone.jpg")).toBeNull();
   });
 });
 
@@ -132,7 +180,7 @@ const preview = async () => {
     Response.json({}, { status: 404 }),
   );
   const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
-  return { p, writes, deletes, site };
+  return { p, writes, deletes, site, storage };
 };
 const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Response> =>
   p.answer(
@@ -158,11 +206,19 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   });
 
   test("a preview link opens the gallery and its photos, and writes nothing", async () => {
-    const { p, writes, deletes, site } = await preview();
+    const { p, writes, deletes, site, storage } = await preview();
     const url = await p.link(GALLERY.id);
     expect(url).toMatch(/^\/studio\/clients\/#[\w-]+\.[\w-]+$/);
     const res = await session(p, url.slice(url.indexOf("#") + 1));
     expect(res.status).toBe(200);
+    // One link's requests share one read of the gallery; a link made again reads it anew.
+    const reads = vi.spyOn(storage, "save");
+    await session(p, url.slice(url.indexOf("#") + 1));
+    expect(reads).not.toHaveBeenCalled();
+    const again = await p.link(GALLERY.id);
+    await session(p, again.slice(again.indexOf("#") + 1));
+    expect(reads.mock.calls.map(([key]) => key)).toEqual([keys.gallery(GALLERY.id)]);
+    reads.mockRestore();
     const body = (await res.json()) as { gallery: Gallery; base: string; link: { id: string } };
     expect(body.gallery.title).toBe("Alex and Sam");
     const cookie = res.headers.get("set-cookie") ?? "";

@@ -73,7 +73,11 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       image: "",
       description: undefined,
       current: "blog/",
+      article: true,
     });
+    // Only a hosted post is an article: Blog's own page and its lists, one folder under it, are not.
+    for (const path of ["blog/", "blog/explainers/", "blog/notes/"])
+      expect(metaOf(path).article).toBeUndefined();
     expect(metaOf("blog/pictured/")).toMatchObject({
       image: PHOTO,
       description: "Has a photo.",

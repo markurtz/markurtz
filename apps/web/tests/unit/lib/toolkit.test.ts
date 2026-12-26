@@ -12,6 +12,8 @@ import {
   gearId,
   gearIndex,
   gearIssues,
+  toolkitHref,
+  toolkitKey,
   toolkitSections,
 } from "../../../src/lib/toolkit";
 
@@ -68,6 +70,15 @@ describe("toolkit gear", { tags: ["sanity"] }, () => {
         past: false,
       },
     ]);
+  });
+
+  test("a link to Toolkit names the page it came from as Toolkit's marks name it", () => {
+    const ctx = { href: (path: string): string => `/${path}` };
+    expect(toolkitKey("lab/projects/bench/")).toBe("lab/projects/bench");
+    expect(toolkitKey("lab/projects/bench")).toBe("lab/projects/bench");
+    expect(toolkitHref(ctx, "lab/projects/bench/", "saw")).toBe(
+      `/toolkit/?for=${toolkitKey("lab/projects/bench/")}#saw`,
+    );
   });
 
   test("a piece's address is its card and its name, in lower case with dashes", () => {

@@ -210,12 +210,16 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
     expect(shown.dev).toBe(false);
     // Dev on now refuses a new clean-up, but this one was shown on production and runs there.
     mode.dev = true;
-    await expect(call(app, "/hosts/clean", {})).rejects.toThrow("has no dev host");
-    const [one, two] = await Promise.allSettled([
-      call(app, `/cloud/${shown.id}/run`, {}),
-      call(app, `/cloud/${shown.id}/run`, {}),
-    ]);
-    expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
+    try {
+      await expect(call(app, "/hosts/clean", {})).rejects.toThrow("has no dev host");
+      const [one, two] = await Promise.allSettled([
+        call(app, `/cloud/${shown.id}/run`, {}),
+        call(app, `/cloud/${shown.id}/run`, {}),
+      ]);
+      expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
+    } finally {
+      mode.dev = false;
+    }
   });
 });
 

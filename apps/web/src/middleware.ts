@@ -4,7 +4,9 @@
 /**
  * Runs on every page the build writes (and the dev server serves): the footer's license line names
  * what the page holds, once the page is whole. On the dev server, a page whose content has a
- * problem answers with it, naming the file, while every other page draws as usual.
+ * problem answers with it, naming the file, while every other page draws as usual. The page's
+ * length changes with its footer line, so the header that states it is dropped; a build keeps no
+ * headers, so that matters only on the dev server.
  *
  * @module
  */
@@ -21,10 +23,13 @@ export const onRequest = defineMiddleware(async ({ url, locals }, next) => {
   // The problem page is drawn at the page's own address, as any page is, so the dev server's
   // scripts and toolbar load on it too.
   const res = await (issue ? next(`${PROBLEM_ROUTE}/`) : next());
-  if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
+  // A problem page has no footer line to fill.
+  if (issue || !res.headers.get("content-type")?.startsWith("text/html")) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
   return new Response(withLicenses(await res.text()), {
     status: res.status,
     statusText: res.statusText,
-    headers: res.headers,
+    headers,
   });
 });

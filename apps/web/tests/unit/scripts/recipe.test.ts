@@ -248,6 +248,19 @@ describe("crossing off steps", { tags: ["sanity"] }, () => {
     expect(step).not.toHaveClass("rc-done");
   });
 
+  test("picking out a step's words with the pointer doesn't cross it off; its number still does", () => {
+    open();
+    const step = el('[data-rc-step="1"]');
+    const picked = vi.spyOn(window, "getSelection").mockReturnValue({
+      toString: () => "simmer",
+    } as Selection);
+    el("p", step).click();
+    expect(step).not.toHaveClass("rc-done");
+    el<HTMLButtonElement>(".rc-n", step).click();
+    expect(step).toHaveClass("rc-done");
+    picked.mockRestore();
+  });
+
   test("a step's number is a button that crosses it off and says so", () => {
     open();
     const step = el('[data-rc-step="2"]');

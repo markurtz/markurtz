@@ -13,8 +13,8 @@ import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 import { siteConfig } from "../../src/site.config";
 
 /**
- * The recipe courses' rails and the groups of Mains, from the real recipes. Breakfast and Desserts
- * have one recipe each, so they share a rail.
+ * The recipe courses' rails, one a course in the page's order, and the groups of Mains, from the
+ * real recipes.
  */
 const COURSES = [
   "Mains",
@@ -41,10 +41,10 @@ test(
   },
 );
 
-/** An element's laid-out size, before any transform. */
 /** A box's middle, across. */
 const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
 
+/** An element's laid-out size, before any transform. */
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
 
 test(
@@ -454,7 +454,7 @@ test(
     const aids = page.locator("[data-rc-aids]");
     const custom = aids.getByRole("textbox", { name: "Scale by" });
     const servings = aids.getByRole("textbox", { name: "Servings" });
-    const flour = page.locator('.rc-list [data-rc-ing="0"] .amt');
+    const quinoa = page.locator('.rc-list [data-rc-ing="0"] .amt');
     const fact = page.locator("[data-rc-serves]");
     const pick = (name: string) => aids.getByRole("button", { name, exact: true });
     await expect(servings).toHaveValue("4");
@@ -463,7 +463,7 @@ test(
 
     await servings.fill("6");
     await expect(custom).toHaveValue("1.5");
-    await expect(flour).toHaveText("1 ½ cups");
+    await expect(quinoa).toHaveText("1 ½ cups");
     await expect(fact).toHaveText("6");
     await expect(pick("1×")).toHaveAttribute("aria-pressed", "false");
 
@@ -484,17 +484,13 @@ test(
     await pick("2×").click();
     await expect(servings).toHaveValue("8");
     await expect(custom).toHaveValue("2");
-    await expect(flour).toHaveText("2 cups");
+    await expect(quinoa).toHaveText("2 cups");
     await page.reload();
     await expect(servings).toHaveValue("8");
     await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
   },
 );
-/**
- * The cooking dock. Not getByRole("region", { name }): Playwright 1.65's Firefox crashes when axe
- * runs on a page where Playwright has worked out a region's name (1.66 doesn't). The first test
- * checks the role and the name as attributes instead.
- */
+/** The cooking dock, by its own mark; the first test checks its role and its name. */
 const cookDock = (page: Page): Locator => page.locator('[data-dock="cook"]');
 
 test.describe("cooking", { tag: "@sanity" }, () => {

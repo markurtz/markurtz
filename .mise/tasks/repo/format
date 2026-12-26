@@ -11,20 +11,48 @@
 # then each formatter runs over its file type: rumdl (Markdown), yamlfmt (YAML),
 # tombi (TOML), shfmt (shell) and node:format (JSON and the TypeScript helpers).
 # Last, the dev container's VS Code settings and extensions are copied from .vscode/.
+# A whole run starts every generator; with paths or --changed a generator runs only when what it
+# reads or writes is among the files, so a commit of one unrelated file starts none.
 set -euo pipefail
 # shellcheck source=.mise/lib/task.sh
 source .mise/lib/task.sh
 
 check=${usage_check:-false}
 if [ "$check" = "true" ]; then
-	gen=(--check) rumdl=(--check) yamlfmt=(-lint) tombi=(--check) shfmt=(--diff) node=(--check)
+	mode=(--check) rumdl=(--check) yamlfmt=(-lint) tombi=(--check) shfmt=(--diff) node=(--check)
 else
-	gen=() rumdl=() yamlfmt=() tombi=() shfmt=(--write) node=()
+	mode=() rumdl=() yamlfmt=() tombi=() shfmt=(--write) node=()
 fi
 
-step tokens node packages/tokens/src/generate.ts ${gen[@]+"${gen[@]}"}
-step "README blocks" node .mise/tasks/repo/lib/readme.ts ${gen[@]+"${gen[@]}"}
-step "README tables" node .mise/tasks/repo/lib/readmes.ts ${gen[@]+"${gen[@]}"}
+# Whether a file that matches is among the chosen ones: any file on a whole run, and with
+# --changed a deleted one too (a table of files changes when one goes).
+chosen() {
+	if [ "$OUTSIDE" = "true" ]; then return 1; fi
+	if [ "$CHANGED" != "true" ] && [ -z "${PATHS[*]:-}" ]; then return 0; fi
+	select_files "$1"
+	if [ -n "${FILES[*]:-}" ]; then return 0; fi
+	if [ "$CHANGED" != "true" ]; then return 1; fi
+	local gone
+	gone=$(git -c core.quotepath=off diff --relative --name-only --diff-filter=D HEAD \
+		-- ${PATHS[@]+"${PATHS[@]}"} 2>/dev/null) || gone=
+	grep -qE "$1" <<<"$gone"
+}
+
+# generate <label> <what it reads and writes> <script>
+generate() {
+	if chosen "$2"; then step "$1" node "$3" ${mode[@]+"${mode[@]}"}; fi
+}
+
+# Each formats what it writes with the repo's formatter config.
+generate tokens '^(packages/tokens/|\.config/oxfmtrc\.json$)' packages/tokens/src/generate.ts
+# The site's content and the code that reads it, the content kinds, and the two files it fills.
+generate "README blocks" \
+	'^(README\.md$|apps/web/src/(content|lib)/|packages/content/|\.mise/tasks/repo/lib/)' \
+	.mise/tasks/repo/lib/readme.ts
+# The folders whose files the tables list and describe (the READMEs with a table are in them).
+generate "README tables" \
+	'^(\.config|\.github)/|(^|/)\.mise/|^\.pre-commit-config\.yaml$|^packages/testing/src/package-config\.ts$' \
+	.mise/tasks/repo/lib/readmes.ts
 
 step_files markdown '\.md$' rumdl fmt ${rumdl[@]+"${rumdl[@]}"} --config .config/rumdl.toml
 step_files yaml '\.ya?ml$' yamlfmt -conf .config/yamlfmt.yaml ${yamlfmt[@]+"${yamlfmt[@]}"}
@@ -35,5 +63,7 @@ if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:format ${node[@]+"${node[@]}"} -- "${FILES[@]}" || STATUS=1
 fi
 # After the formatters, so it reads the formatted .vscode/ files.
-step "dev container" node .mise/tasks/repo/lib/devcontainer.ts ${gen[@]+"${gen[@]}"}
+generate "dev container" \
+	'^(\.(vscode|devcontainer)/|\.config/oxfmtrc\.json$|\.mise/tasks/repo/lib/(devcontainer|readmes)\.ts$)' \
+	.mise/tasks/repo/lib/devcontainer.ts
 exit "$STATUS"

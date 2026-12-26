@@ -61,6 +61,8 @@ export interface PageMeta {
   readonly film?: { readonly key: string } | null | undefined;
   /** Where search engines should look instead: the original of a post brought over. */
   readonly canonical?: string | undefined;
+  /** A post hosted here: its link preview says article, where every other page says website. */
+  readonly article?: boolean | undefined;
 }
 
 /** The menu entry a path sits under, if any. */
@@ -164,6 +166,7 @@ export const routes: readonly PageMeta[] = [
       current: "blog/",
       image: p.img ?? "",
       canonical: p.firstRan?.url,
+      article: true,
     })),
   // Explainers and Notes stay out of the sitemap and site search until each has its first entry.
   // An empty list stays out of the sitemap and search until it has a post.

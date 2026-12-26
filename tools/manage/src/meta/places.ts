@@ -340,6 +340,12 @@ export class Gazetteer {
     this.saving.unref?.();
   }
 
+  /** Writes the kept answers, and the online service's, if a write still waits: as the tool stops. */
+  flush(): void {
+    if (this.saving) this.save();
+    this.online?.flush();
+  }
+
   /** Writes the kept answers now. */
   save(): void {
     clearTimeout(this.saving);

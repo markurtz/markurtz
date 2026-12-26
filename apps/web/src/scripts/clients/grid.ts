@@ -235,7 +235,9 @@ const rowTitle = (c: Context, row: Row): string | undefined => {
   const { first, last } = row.span ?? {};
   const from = first && "part" in first ? part(first.part) : "";
   const to = last && "part" in last ? part(last.part) : "";
-  return from === to ? from || c.p.t("railRest") : c.p.t("span", { from, to });
+  // A span with one end unnamed is named by the end that has a name, never "Ceremony to" nothing.
+  if (!from || !to || from === to) return from || to || c.p.t("railRest");
+  return c.p.t("span", { from, to });
 };
 
 /** One row of the timeline: its heading with its hours and what it holds, its words, its grid. */
@@ -307,6 +309,8 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const { root, state } = p;
   const stick = p.el("[data-stick]");
   const timeline = p.el("[data-ptl]");
+  /** The Timeline tab's panel, which the Map tab hides. */
+  const panel = p.el("#timeline");
   let context: Context | undefined;
   let stopSlides: (() => void) | undefined;
 
@@ -322,7 +326,8 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   };
 
   const follow = (): void => {
-    if (!state.session || p.el("[data-view='gallery']").hidden) return;
+    // Under the Map tab the timeline is hidden: there is nothing to follow, and nothing to measure.
+    if (!state.session || p.el("[data-view='gallery']").hidden || panel.hidden) return;
     const top = headHeight();
     stick.classList.toggle("is-stuck", stick.getBoundingClientRect().top <= top + 1);
     const line = top + stick.offsetHeight;
@@ -391,7 +396,12 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       state.session?.link.whole === true && !on ? p.t("downloadAll") : downloadLabel(n);
     const shareView = $("[data-share-view]", root);
     if (shareView) {
-      p.el("[data-share-label]").textContent = on ? p.t("shareThese", { n }) : p.t("share");
+      // One photo left by the filters is "this photo", as its Download says "1 photo".
+      p.el("[data-share-label]").textContent = !on
+        ? p.t("share")
+        : n === 1
+          ? p.t("shareOne")
+          : p.t("shareThese", { n });
       shareView.hidden = n === 0 || !canShare(state.session, on ? n : null);
     }
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
@@ -482,6 +492,14 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       ...(page.intro ? paragraphs(page.intro) : []),
     );
   };
+
+  // The timeline drawn while hidden (a town picked on the map filters it under the Map tab) has
+  // no sizes to measure: its blocks and the bar's height are measured when it shows again.
+  new MutationObserver(() => {
+    if (panel.hidden) return;
+    measure();
+    follow();
+  }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
 
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", () => {

@@ -21,8 +21,6 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 
 const FILE = ".github/settings.toml";
@@ -772,5 +770,4 @@ export const cli = async (mode: string): Promise<number> => {
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = await cli(process.argv[2] ?? "");
+if (import.meta.main) process.exitCode = await cli(process.argv[2] ?? "");

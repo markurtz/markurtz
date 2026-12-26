@@ -64,6 +64,43 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a run of cards by rule can't be switched to a rule with no kind, shows "Up to N" when it has a limit, and its door's words are written to the door they were typed for
 - a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
 - the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
+- A page's data for scripts and search engines is written one way, so text with `</script>` in it can't end the block early; a page's address in link previews is the address search engines are given; the missing page's search box shows only when the search can run; and the site's name in its install card comes from the site settings.
+- Counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list, 1 file in a download and 1 photo with a film; a removed filter's button says Remove filter and its name.
+- A filter menu's groups are named groups instead of headings out of order, an outside link on a Home card, a compact card and a post's first-ran line says it leaves the site inside the link, the phone menu is a navigation landmark, and profile and video buttons that leave the site carry `noopener`.
+- The Posts list has its own words when empty, keeps its feed links and Subscribe there, and no longer links to itself; a recipe's intro is rendered before the page is drawn.
+- A very small scaled amount in a recipe reads ⅛ instead of 0, and a time just under an hour reads 1 hr instead of 60 min.
+- Cooking timers that end together are announced together, a timer said twice in a row is said again, checks and timers changed in another tab show at once, and a dismissed dock leaves no gap at the foot of the page.
+- The dock's Remove button is a full-size target and a long status line is cut with an ellipsis; the footer is one column at every width; styles that repeated a browser default or another rule are gone.
+- The dev server reads a burst of saves once and one read at a time, keeps the problems it had when a whole read fails, ignores a file that went away mid-read, and no longer takes a folder beside the content folder for part of it.
+- A paper's citations are matched by its whole title words with any HTML code in the title read as a break, the closest title winning; a repository whose stars could not be fetched counts by its stored number; a related card keeps the part of the page its address names; and photos on a page's map are ordered by the clock where each was taken.
+- The search, the image library, the recipe parser and the Markdown plugin are runtime dependencies of the site, so the license scan reads them; two unused test libraries are gone; and the stored star and citation counts carry the day they were fetched.
+- Home's, the lists' and the section pages' own rows follow the drafts setting, so a preview that shows drafts shows them in those rows too.
+- A post's "first ran" address must be a web address, a recipe's video must be a YouTube id and a recipe's source link must be a web address; each now fails the build with the page named.
+- HDR photos in a page top's slides, and the cover behind them, show in HDR on a screen that can.
+- A page drawing always settles before it is undrawn, a drawing whose page was swapped out by a tab is let go, and a drawing beside a page's title replays when pointed at.
+- Home's monogram rests in ink and unmoved once signed, and the five moving page-top drawings use the light theme's marker color in light mode.
+- Only a post hosted here is an article in link previews (the Explainers and Notes lists said so too), and a film's preview states the size of the copy it plays.
+- A page's prose is rendered again only when the page changed, and the script every page loads has a size limit of its own.
+- A list page with a row before its first section, and a section with two links after its cards, now fail the build with the page named.
+- The dev server's problem page is filed under Home, a paper's, talk's, role's or software entry's list, and a recipe, experiment, guide or cup weight problem costs only its own pages.
+- A `[confirm …]` mark keeps the space it had and gains none, marks in a script or a style are left alone, and a recipe's data for search engines carries no held marks and names its video's thumbnail.
+- A map with no pins shows the world, a media host that is not a web address is said so, and a preview whose file could not be read is read again.
+- A long year on a timeline no longer takes 12 MB to lay out, and region outlines off the map or too small to see are not drawn.
+- Home tints every second section it draws, also when a row is skipped, and held marks show properly in Home's section titles, chip tooltips, a photo's caption and a talk's speaker.
+- A table in a post stays a table for screen readers and scrolls in a box of its own, and the privacy page's table style no longer reaches post tables.
+- The previous and next arrows under a photo sit on the title's line, and the two links stack on a narrow phone.
+- The page behind a dialog or the cooking sheet stays put while it is scrolled, with no sideways shift.
+- A client page's timeline is measured again when it shows after a town was picked on the map, a hidden timeline is not read on each scroll, and a section that runs into an unnamed part is named by the part that has a name.
+- One broken saved gallery in the browser's storage no longer stops Your client galleries from showing, and a saved gallery's card is no longer taken for a set of photos by the photo viewer.
+- Back while a search waits shows the list the address names, a filter value with an equals sign can be removed, a tab opened with Ctrl or a middle click opens in a new tab, a link into a hidden part shows it, a pin with no album no longer adds to a count, and `_word?_` is emphasized in a gallery's words.
+- A finished page drawing is no longer measured on every frame it holds still.
+- An album named for a place that has a page links there from its first chip, and the Plans filter counts only projects whose plans can be opened.
+- The dock on a project guide adds another from Projects and lists materials, and the Projects list keeps the dock.
+- One photo left by a client page's filters reads "Share this photo", copy buttons say the result to screen readers, picking out a recipe step's words no longer crosses it off, Toolkit's Clear keeps the keyboard, and a film preview that can't play shows its still again.
+- A recipe's tools link to Toolkit where Toolkit shows them, and a film card with no length no longer reads a comma to screen readers.
+- A page from the dev server no longer states its length from before its footer line was filled, and a content problem page is sent as it was drawn.
+- A blog list with no posts keeps the line and the buttons its page gives the header.
+- Tests: the dev server test keeps its copy of the page it breaks under this checkout's own name and puts it back when the file ends; the page-top drawing test fails if its hold stops matching the scripts; the tag filter is tested through the page's own script on markup the page tests pin; no interface string family is exempt from the unused check; the sitemap is read as addresses; the style checks read every stylesheet and the reduced-motion tokens.
 - A new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray.
 - A page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need.
 - A visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card.
@@ -233,7 +270,38 @@ All notable changes to markurtz are documented in this file. The format follows 
 - browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
 - `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
 - the branch bar of the repo's own scripts, the shared packages, the client Worker and infra is what their tests measure today, rounded down (96 to 100 by project, where every project had 95); their only coverage skip marks are the lines that run a file as a command
+- `pr.yml` and `pr-hygiene.yml` no longer start on a merge queue, which the repository does not use; turning a queue on means adding `merge_group` back to both
+- `mise run format` with paths or `--changed` starts a generator (tokens, README blocks, README tables, dev container) only when a file it reads or writes is among them, so the commit hook no longer loads the site's content for an unrelated file; a whole run still starts all four
+- `mise run format` no longer rewrites the two token files when nothing in them changed, and the README and dev container generators share one write-or-check (a file that is current is left alone and no longer printed)
+- TypeScript checks the repo's own scripts, the browser tests, the Worker's tests and the Site manager's tests against ES2025, in step with Node 26, where four configs held ES2023 or ES2024
+- The content guide's words are written in the guide itself (`apps/web/src/content/README.md`), and `mise run format` writes only its tables, between markers, where the whole guide was built from text held in a script
 - the 0.5.0 section of this file was edited once: repeated lines are said once (Changes, Needs you, Settings, a cover that hasn't gone up yet), what breaks and how to move from 0.4.0 lead its Changed list, and three statements now match what shipped (the third picture stage is Check, and a picture never needs a town or a place to go up)
+- a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
+- a request that has already gone no longer leaves its job or its album read running, a request that ends late no longer stops a newer read of the same album, one listener that breaks keeps the news from no one else, and the news stream always gives its place back
+- held picture edits are checked when they are kept (an edit a sync couldn't read is refused), and one that is already bad in the file is passed over instead of stopping the album from opening
+- a page renamed or deleted in the panel takes what this machine keeps for it along. A rename moves its folders, its waiting edits, its history and its run log to the new address; a delete drops its folders, its held and waiting edits, its sync journal, run log and ticked list, so a new page at the same address starts clean.
+- an album named with a slash at either end is the same album on every route, and a name that is no page is refused instead of read as an empty album.
+- an album whose site copy could not be read says why instead of failing the whole album read.
+- the online setting is not saved while the old folder settings in `.env` still wait to move.
+- a staged picture or film is shown only to the Site manager's own page (not to another site open on this machine), a staged film answers the part a player asks for so it plays and seeks, and an answer that sends the browser on to the media host carries the same headers as one that serves
+- Activity no longer writes a third save of one page over another page's line
+- a test that switches Dev on no longer leaves it on for the tests after it
+- a named place cleared in a cloud edit leaves the web copies too, as do usage terms taken away: the restamp clears every tag the writer may set, from one shared list that the client clean-up reads as well
+- an empty recipe file is refused as the note beside it says, taking one item out of a list is checked against the list, a page whose `page.yaml` can't be read no longer fails Changes, and a `gallery.yaml` that is a list or a word is said on the read and refused on the write
+- a gallery shown as its client sees it reads each file from disk, not into memory: a file is saved once and kept a short while, so a long film's size, parts and tag cost no memory, the page's many requests share one read of the gallery, an original downloads with its own type, and a word that is no gallery's id is refused before anything is read
+- one picture record that can't be read no longer stops Sync, a gallery draft or an album delete for every other album: only its own album's sync stops, naming the file and what is wrong, and it can still be deleted
+- a new album or gallery and an album delete look again at what is on the site when they run, so one made in another window since the preview is not written over; a write is filed under the nearest folder by where each folder really is, a short link to a deep folder included
+- place names looked up in the last second before the Site manager stops are written as it stops, with the credits they cost; a search for nothing asks nothing, a search with another limit is its own question, only the newest searches are kept, and a lookup that waits its turn is handed the place of the one that ends
+- a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
+- a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
+- a second launch knows a running Site manager by a header on its answers, not by their wording; a history entry's id names its process, so two launches writing in the same millisecond never share one
+- Repair site data uses the app's own places (saved and online names included) for a pin, and draws a missing preview once, when it is written, not at the look as well; a look at a client link that lasts some days says when it would end
+- a new album is filed under Asia and Oceania (a new region in `site.yaml`) when its pictures were taken there, every other country of Africa and the Middle East is listed, and an album whose pictures name no country a region lists asks for its region instead of going under Americas
+- ExifTool answers end on a mark no file's own text can guess, a value that starts with `#` or has a space at an end arrives as given, and `-@file` and `-common_args` are refused; a blank tag name is no tag; the local stand-in for the links store lists every key when no prefix is given
+- turning place lookups on or off answers with the new state at once; a folder named like a film is refused instead of failing mid-play; a fault of the Site manager's own (a 500) is printed in the terminal with its request; a missing repository folder is said as that, not as git or gh not being installed
+- the gallery preview's page rewriter takes an element out once (a second removal no longer takes its neighbor), ends the answer with a handler's error instead of hanging, and passes on no stale length; an album whose page is written already gets its record without a folder; a record's first write needs no journal folder; an item with no page of its own is refused a rename in words; a client link lasts at most 36,500 days
+- a place remembered by hand keeps its town, state and country code (the route takes them), so it comes back whole when picked again
+- Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
 
 ## [0.5.0] - 2026-12-25
 

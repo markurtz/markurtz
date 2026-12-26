@@ -11,6 +11,9 @@ import { expect, sitemapPages, test } from "../helpers/e2e";
 const ROUNDING = 1;
 
 test.describe("at phone size", { tag: ["@sanity", "@phone"] }, () => {
+  // One test a page, none of which depends on another.
+  test.describe.configure({ mode: "parallel" });
+
   test("the menu opens from its button and closes again", async ({ page }) => {
     await page.goto("./");
     const menu = page.locator("#menu");

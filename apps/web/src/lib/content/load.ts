@@ -234,7 +234,7 @@ export const collectionsOf = (from: Sources): Collections => {
           : name === "posts"
             ? mergePosts(
                 from.records(name) as Entry<ExternalPost>[],
-                from.hosted.map(({ id, data }) => ({ id, data: hostedPost(data) })),
+                from.hosted.map(({ id, data }) => ({ id, data: hostedPost(data, id) })),
               )
             : from.records(name),
     ]),

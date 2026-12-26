@@ -73,6 +73,8 @@ describe("where galleries live", { tags: ["smoke"] }, () => {
     kv(["put", "a:1", "1"]);
     expect(kv(["get", "a:1"])).toBe("1");
     expect(JSON.parse(kv(["list", "--prefix", "a:"]))).toEqual([{ name: "a:1" }]);
+    // With no prefix it lists every key, not only those that start with the word "list".
+    expect(JSON.parse(kv(["list"]))).toEqual([{ name: "a:1" }]);
     expect(() => kv(["delete", "a"])).toThrow(/no "delete"/);
   });
 
@@ -94,6 +96,10 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(linkGallery("studio/albums/antarctica", {})).rejects.toThrow(
       "is not a client gallery",
     );
+    // More days than a date can say would break every later list of the links.
+    await expect(linkGallery(G, { days: 10 ** 15 })).rejects.toThrow(
+      "a link lasts a whole number of days, at most 36500",
+    );
     const zero = linkGallery(G, { days: 0 });
     await expect(zero).rejects.toBeInstanceOf(InputError);
     await expect(zero).rejects.toThrow("whole number of days");
@@ -105,6 +111,10 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       shareSets: true,
     });
 
+    // A look at a link that lasts some days says when it would end.
+    const looked = await linkGallery(G, { days: 30 }, { dryRun: true });
+    expect(looked.expires).toBeGreaterThan(Date.now() / 1000 + 29 * 86_400);
+    expect(looked).not.toHaveProperty("url");
     const link = await linkGallery(G, { download: true, days: 30, note: "for Lee" });
     expect(link.url).toMatch(/^http:\/\/localhost:4321\/studio\/clients\/#/);
     expect(link.expires).toBeGreaterThan(Date.now() / 1000);

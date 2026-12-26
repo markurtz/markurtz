@@ -40,11 +40,12 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONTENT_TYPE, isContent } from "./content.mjs";
+import { addOutput, addSummary } from "./summary.mjs";
 
 const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
@@ -490,9 +491,7 @@ const pushBranch = (/** @type {string} */ branch) =>
   });
 
 /** Adds a line to the job's summary, when there is one. */
-const summary = (/** @type {string} */ line) => {
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
-};
+const summary = (/** @type {string} */ line) => addSummary([line]);
 
 /** The open pull request from `head` into `base`: { number, body }, or {} when there is none. */
 const openPull = (/** @type {string} */ head, /** @type {string} */ base) =>
@@ -616,7 +615,7 @@ const openRelease = (/** @type {string} */ base, forced = "") => {
   startChecks(head, number);
   summary(`- release PR #${number}: v${version}`);
   // The dry run's next step shows the tag and release this version would get.
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+  addOutput({ version });
   return version;
 };
 

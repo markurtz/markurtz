@@ -15,7 +15,7 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { format } from "oxfmt";
@@ -318,14 +318,14 @@ export const main = async (check: boolean, root = REPO): Promise<number> => {
   let status = 0;
   for (const [name, text] of outputs) {
     const file = join(root, name);
+    let current = "";
+    try {
+      current = readFileSync(file, "utf8");
+    } catch {
+      /* missing counts as out of date */
+    }
+    if (current === text) continue;
     if (check) {
-      let current = "";
-      try {
-        current = readFileSync(file, "utf8");
-      } catch {
-        /* missing counts as out of date */
-      }
-      if (current === text) continue;
       console.error(`${name} is out of date with ${SOURCE}: run \`mise run format\`.`);
       status = 1;
     } else {
@@ -337,11 +337,5 @@ export const main = async (check: boolean, root = REPO): Promise<number> => {
   return status;
 };
 
-// Run as a command: compared by the real path of each, since a temp folder on macOS sits under a
-// link (/var is /private/var).
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-)
-  process.exitCode = await main(process.argv.includes("--check"));
+if (import.meta.main) process.exitCode = await main(process.argv.includes("--check"));

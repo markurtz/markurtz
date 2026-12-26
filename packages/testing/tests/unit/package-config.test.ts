@@ -5,7 +5,7 @@
 // project when asked, the repo-root setup when asked, and the shared coverage policy.
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readPolicy } from "../../../../.mise/lib/coverage";
+import { readPolicy } from "../../src/coverage";
 import { inDir, REPO } from "../../src/fs";
 import { packageConfig } from "../../src/package-config";
 

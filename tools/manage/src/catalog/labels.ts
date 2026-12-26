@@ -71,6 +71,13 @@ export const writeTagLists = (lists: TagLists): void => {
   writeYaml(file(), doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
 };
 
+/** A tag as a list spells it, whatever its case; undefined when the list lacks it. */
+const listed = (list: readonly string[], name: string): string | undefined =>
+  list.find((x) => x.toLowerCase() === name.toLowerCase());
+
+/** Whether a list has a tag, whatever its case: one rule for every check of the lists. */
+const inList = (list: readonly string[], name: string): boolean => listed(list, name) !== undefined;
+
 /** The tags not yet in the site's lists, added to them; returns the new ones as `group|name`. */
 export const learnTags = (
   tags: readonly { group: TagGroup; name: string }[],
@@ -79,7 +86,7 @@ export const learnTags = (
   const lists: TagLists = readTagLists();
   const fresh: string[] = [];
   for (const t of tags)
-    if (!lists[t.group].some((x) => x.toLowerCase() === t.name.toLowerCase())) {
+    if (!inList(lists[t.group], t.name)) {
       lists[t.group].push(t.name);
       fresh.push(`${t.group}|${t.name}`);
     }
@@ -106,9 +113,15 @@ export const listedTags = (
   if (!tags) return undefined;
   const kept = Object.fromEntries(
     TAG_GROUPS.flatMap((g) => {
-      const names = (tags[g] ?? []).filter(
-        (name) => lists[g].includes(name) || (had[g] ?? []).includes(name),
-      );
+      // A tag the lists have in another case is written as the lists spell it.
+      const names = [
+        ...new Set(
+          (tags[g] ?? []).flatMap((name) => {
+            if ((had[g] ?? []).includes(name)) return [name];
+            return listed(lists[g], name) ?? [];
+          }),
+        ),
+      ];
       return names.length ? [[g, names]] : [];
     }),
   ) as FileTags;
@@ -166,7 +179,7 @@ export const acceptTag = (tag: string): boolean => {
   if (!group || !isPlainTag(name))
     throw new Error(`"${tag}" is not a tag: use who|name, what|name or scene|name`);
   const lists = readTagLists();
-  if (lists[group].includes(name)) return false;
+  if (inList(lists[group], name)) return false;
   lists[group].push(name);
   writeTagLists(lists);
   return true;

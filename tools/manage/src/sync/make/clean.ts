@@ -28,7 +28,7 @@ import { publicPaths } from "@markurtz/media-contract/tags";
 import { ORIGINS } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
-import { hasGainMap, publishedArgs, sizeOf, writeCopies } from "./image.ts";
+import { hasGainMap, publishedArgs, SHARED_TAGS, sizeOf, writeCopies } from "./image.ts";
 import { filmArgs } from "./video.ts";
 
 const run = promisify(execFile);
@@ -224,25 +224,7 @@ export const SHOWN = new Set([
   "XMP-tiff:Model",
   "XMP-exifEX:LensModel",
   "XMP-exif:DateTimeOriginal",
-  "XMP-iptcCore:Location",
-  "XMP-photoshop:City",
-  "XMP-photoshop:State",
-  "XMP-photoshop:Country",
-  "XMP-iptcCore:CountryCode",
-  "XMP-dc:Title",
-  "XMP-photoshop:Headline",
-  "XMP-dc:Description",
-  "XMP-iptcCore:AltTextAccessibility",
-  "XMP-dc:Creator",
-  "XMP-photoshop:Credit",
-  "XMP-dc:Rights",
-  "XMP-xmpRights:WebStatement",
-  "XMP-xmpRights:UsageTerms",
-  "XMP-xmpRights:Marked",
-  "XMP-xmp:CreatorTool",
-  "XMP-lr:HierarchicalSubject",
-  "XMP-dc:Subject",
-  "XMP-iptcExt:PersonInImage",
+  ...SHARED_TAGS,
 ]);
 
 /**

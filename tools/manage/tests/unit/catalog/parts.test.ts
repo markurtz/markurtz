@@ -80,8 +80,23 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       regionOf("IS"),
       regionOf("KE"),
       regionOf("US"),
+      regionOf("JP"),
+      regionOf("NZ"),
+      regionOf("NA"),
+      // No code, or one no region lists, is no region: it is asked for, never guessed.
       regionOf(undefined),
-    ]).toEqual(["Polar", "Europe", "Africa and Middle East", "Americas", "Americas"]);
+      regionOf("RU"),
+    ]).toEqual([
+      "Polar",
+      "Europe",
+      "Africa and Middle East",
+      "Americas",
+      "Asia and Oceania",
+      "Asia and Oceania",
+      "Africa and Middle East",
+      undefined,
+      undefined,
+    ]);
   });
 
   test("a folder's facts, and an album's and a project's from them", () => {
@@ -351,6 +366,10 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(() =>
       renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
     ).toThrow("is there already");
+    // An item with no page of its own has none to rename.
+    expect(() =>
+      renameItemFile({ kind: "gallery", slug: "lee", path: "studio/clients/lee" } as never, "kim"),
+    ).toThrow("studio/clients/lee has no page of its own to rename");
     expect(() => writeItemFile(join(c, "nowhere/x/y/page.yaml"), { title: "X" })).toThrow(
       "in no kind's folder",
     );

@@ -54,6 +54,8 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".vlead")?.hasAttribute("data-hoverplay")).toBe(false);
     expect(c.querySelector("video")).toBeNull();
     expect(c.querySelector(".vm-hover")?.textContent).not.toContain("1:00");
+    // No length follows, so the hidden word is "Film" alone, with no comma left hanging.
+    expect(c.querySelector(".vm-hover .vh")?.textContent?.trim()).toBe("Film");
     expect(c.querySelector(".gc-last b")).toBeNull();
   });
 
@@ -65,6 +67,7 @@ describe("PhotoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector("video.vm-clip")?.getAttribute("aria-hidden")).toBe("true");
     expect(c.querySelector(".vm-hover")?.textContent).toContain(t("film.hover").trim());
     expect(c.querySelector(".vm-hover")?.textContent).toContain("2:30");
+    expect(c.querySelector(".vm-hover .vh")?.textContent?.trim()).toBe("Film,");
     expect(c.querySelector(".gc-last b")?.textContent).toBe("+3");
     expect((await card({ film, hover: false })).querySelector("video")).toBeNull();
   });

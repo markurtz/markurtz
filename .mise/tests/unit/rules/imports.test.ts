@@ -92,7 +92,7 @@ describe("imports between folders", { tags: ["sanity"] }, () => {
 
   test("a file of the repo's own, outside every project, may be imported", () => {
     expect(
-      badImports("packages/testing/src/a.ts", 'import x from "../../../.mise/lib/coverage.ts";'),
+      badImports("packages/testing/src/a.ts", 'import x from "../../../.mise/lib/helper.ts";'),
     ).toEqual([]);
   });
 
@@ -111,5 +111,28 @@ describe("imports between folders", { tags: ["sanity"] }, () => {
       badImports(f, readFileSync(f, "utf8")).map((spec) => `${f}: ${spec}`),
     );
     expect(bad).toEqual([]);
+  });
+
+  test("what the site's code imports, and its search, are its runtime dependencies", () => {
+    // The license scan reads runtime dependencies only, so a package the site is built from, or
+    // one whose files reach visitors (the search), has to be listed there.
+    const { dependencies } = JSON.parse(readFileSync("apps/web/package.json", "utf8")) as {
+      dependencies: Record<string, string>;
+    };
+    const used = SOURCES.filter((f) => f.startsWith("apps/web/src/")).flatMap((f) =>
+      [...readFileSync(f, "utf8").matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g)]
+        .map(([, spec]) => spec as string)
+        .filter(
+          (spec) => /^(@[a-z\d-]+\/)?[a-z\d][\w.-]*(\/|$)/.test(spec) && !/^[a-z]+:/.test(spec),
+        )
+        .map((spec) =>
+          spec
+            .split("/")
+            .slice(0, spec.startsWith("@") ? 2 : 1)
+            .join("/"),
+        ),
+    );
+    const missing = [...new Set([...used, "pagefind"])].filter((name) => !(name in dependencies));
+    expect(missing).toEqual([]);
   });
 });

@@ -382,7 +382,6 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
-/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
 /**
  * A page's Layout and cover row: its layout as written, else its kind's, and its covers by number.
  */
@@ -525,7 +524,8 @@ export const editDocument = (
       throw new InputError(`${what} has no ${String(at[0])}`);
     // A fact written is a fact looked at: a guess New made for it is a guess no more.
     clearGuess(doc, at);
-    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
+    // A count names items of a list, one item too: it is checked against the list it names.
+    if (edit.insert !== undefined || edit.moveTo !== undefined || edit.count !== undefined)
       listEdit(doc, edit);
     else if (
       at[0] === "title" &&

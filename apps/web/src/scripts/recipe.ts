@@ -202,6 +202,8 @@ const initOne = (root: HTMLElement): void => {
     li.addEventListener("click", (e) => {
       const hit = (e.target as HTMLElement).closest("button, a");
       if (hit && hit !== n) return;
+      // Words picked out with the pointer end in a click too: that is a selection, not a tap.
+      if (hit !== n && getSelection()?.toString()) return;
       const done = li.classList.toggle("rc-done");
       n?.setAttribute("aria-pressed", String(done));
     });

@@ -28,11 +28,18 @@ describe("running git and gh", { tags: ["smoke"] }, () => {
   });
 
   test("a program that can't start ends 127; must names a failure", async () => {
-    const run = runnerIn(join(tmpdir(), "no-such-folder-here"));
-    const ran = await run("gh", ["--version"]);
-    expect(ran.code).toBe(127);
-    await expect(must(run, "gh", ["--version"])).rejects.toThrow("gh isn't installed here");
     const dir = mkdtempSync(join(tmpdir(), "manage-git-"));
+    const run = runnerIn(dir);
+    const ran = await run("no-such-program-here" as "gh", ["--version"]);
+    expect(ran.code).toBe(127);
+    await expect(must(run, "no-such-program-here" as "gh", ["--version"])).rejects.toThrow(
+      "no-such-program-here isn't installed here",
+    );
+    // A folder that isn't there is said as that, not as a program that isn't installed.
+    const nowhere = join(tmpdir(), "no-such-folder-here");
+    await expect(must(runnerIn(nowhere), "git", ["--version"])).rejects.toThrow(
+      `git --version failed: the folder ${nowhere} isn't there`,
+    );
     await expect(must(runnerIn(dir), "git", ["log", "-1"])).rejects.toBeInstanceOf(RunError);
     await expect(must(runnerIn(dir), "git", ["log", "-1"])).rejects.toThrow(
       /^git log -1 failed: fatal/,

@@ -28,6 +28,14 @@ describe("lab/projects/index.astro", { tags: ["sanity"] }, () => {
     expect(hrefs.some((h) => h?.includes("workshop"))).toBe(false);
   });
 
+  test("carries the dock, so a build in progress stays within reach from the list", async () => {
+    const { doc } = await renderRoute(FILE);
+    expect(doc.querySelector("[data-dock-add]")?.getAttribute("data-projects")).toMatch(
+      /lab\/projects\/$/,
+    );
+    expect(doc.querySelector("[data-dock-panels]")).not.toBeNull();
+  });
+
   test("has no toolkit button, and no separate row of what's coming after the list", async () => {
     const { doc, body } = await renderRoute(FILE);
     expect(doc.querySelector(".actions")).toBeNull();

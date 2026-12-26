@@ -9,7 +9,7 @@
 //   regression, and at most one cadence override (on_pr, on_main, on_nightly or on_weekly).
 // - Test titles state the behavior.
 // - Arrange, act, assert. `test.each` where only the data differs.
-// - Content comes from tests/helpers/builders.ts; files from tests/helpers/fs.ts. No network
+// - Content comes from tests/helpers/builders.ts; files from @markurtz/testing/fs. No network
 //   (MSW answers anything a test fakes and refuses the rest), no shared state, no whole-page
 //   snapshots.
 import { describe, expect, test } from "vitest";

@@ -8,7 +8,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
 import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels.ts";
-import { allRecords, readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
+import {
+  allRecords,
+  logRun,
+  readRecord,
+  recordPath,
+  runLogFile,
+  writeRecord,
+} from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { followDev } from "../../../src/shared/dev.ts";
@@ -203,6 +210,50 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       "have no capture times",
     );
   });
+
+  test("an album whose page is written already gets its record with no folder", async () => {
+    mkdirSync(join(site, "src/content/studio/albums/by-hand"), { recursive: true });
+    writeFileSync(
+      join(site, "src/content/studio/albums/by-hand/page.yaml"),
+      "title: By hand\nsummary: s\ndate: 2025-01-01\ntags: [photo]\nregion: Polar\nplace: p\ncamera: c\n",
+    );
+    const made = await newItem({ kind: "album", name: "by-hand" });
+    expect(made).toMatchObject({ path: "studio/albums/by-hand", made: true });
+    expect(record("studio/albums/by-hand")).toMatchObject({ kind: "album", files: [] });
+  });
+
+  test(
+    "an album whose pictures name no country asks for its region",
+    { timeout: 30_000 },
+    async () => {
+      const d = join(scratch(), "At sea");
+      mkdirSync(d);
+      await picture(d, "a.jpg", { "ExifIFD:DateTimeOriginal": "2025:08:31 10:00:00" });
+      await expect(newItem({ kind: "album", from: d }, { dryRun: true })).rejects.toThrow(
+        "a new album needs its region, which its pictures' country doesn't tell: Polar, Europe, Americas, Africa and Middle East and Asia and Oceania",
+      );
+      await expect(newItem({ kind: "album", from: d, region: "Atlantis" })).rejects.toThrow(
+        '"Atlantis" isn\'t a region: Polar, ',
+      );
+      await expect(
+        newItem({ kind: "project", name: "x", type: "woodworking", region: "Polar" }),
+      ).rejects.toThrow("a region is given for albums, not a project");
+      const made = await newItem({ kind: "album", from: d, region: "Polar" });
+      expect(made.facts).toMatchObject({ region: "Polar" });
+      // One taken in Japan is filed there without asking.
+      const j = join(scratch(), "Kyoto");
+      mkdirSync(j);
+      await picture(j, "a.jpg", {
+        "ExifIFD:DateTimeOriginal": "2025:08:31 10:00:00",
+        "XMP-photoshop:City": "Kyoto",
+        "XMP-photoshop:Country": "Japan",
+        "XMP-iptcCore:CountryCode": "JP",
+      });
+      expect((await newItem({ kind: "album", from: j }, { dryRun: true })).facts).toMatchObject({
+        region: "Asia and Oceania",
+      });
+    },
+  );
 });
 
 describe("catalog set", { tags: ["sanity"] }, () => {
@@ -302,6 +353,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
   test("renames an item with no files, and refuses one with files", () => {
     putRecord(site, ANT, { kind: "album" });
     tick(ANT, ["/f/a.jpg"]);
+    logRun(ANT, { at: "2026-01-01T00:00:00Z", command: "sync" });
     expect(setItem(ANT, { name: "south-pole" })).toMatchObject({
       path: "studio/albums/south-pole",
       notes: [`renamed from ${ANT}`],
@@ -313,6 +365,9 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       { name: "a.jpg", file: "/f/a.jpg" },
     ]);
     expect(readTicked(ANT).ticked).toEqual([]);
+    // Its run log goes with it too, and nothing of the old address stays on this machine.
+    expect(existsSync(runLogFile("studio/albums/south-pole"))).toBe(true);
+    expect(existsSync(runLogFile(ANT))).toBe(false);
     // The page folder moves whole, its page document with it.
     expect(content(site, "studio/albums/south-pole/page.yaml")).toContain("title: ");
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
@@ -492,6 +547,11 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       what: ["penguin", "seal"],
       scene: ["Wildlife"],
     });
+    // A tag the list has in another case is no second entry, and is written as the list has it.
+    expect(acceptTag("what|Seal")).toBe(false);
+    expect(
+      listedTags({ what: ["SEAL", "seal", "whale"] }, { who: [], what: ["seal"], scene: [] }),
+    ).toEqual({ what: ["seal"] });
     expect(() => acceptTag("seal")).toThrow("is not a tag");
     expect(() => acceptTag("what|a||b")).toThrow("is not a tag");
     // Over a file that can't be read there is nothing a file had: only listed tags are written.
@@ -552,6 +612,8 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(refusal(() => renameTag("who|Pets", "who|Family", { dryRun: true }))).toContain(named);
     setItem(ANT, { numbers: [3], tags: "who|Family|Bo" });
     expect(refusal(() => mergeTags(["who|Pets|Bo"], "who|Family|Bo"))).toContain(named);
+    // A tag with no name is no tag to merge into.
+    expect(refusal(() => mergeTags(["who|Pets|Bo"], "  "))).toBe("a tag needs a name");
     expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
   });
 

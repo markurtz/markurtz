@@ -13,7 +13,7 @@ import Section from "../../components/Section.astro";
 import SectionTabs from "../../components/SectionTabs.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
-import { fill } from "../../lib/cards";
+import { fill, plural } from "../../lib/cards";
 import { content, pageCopy } from "../../lib/content";
 import { listSections } from "../../lib/content/parts";
 import { pageContext } from "../../lib/html";
@@ -21,8 +21,6 @@ import { pageContext } from "../../lib/html";
 Astro.locals.ctx = pageContext("professional/");
 const t = useTranslations();
 const copy = pageCopy("professional");
-const roles = content.roles.length;
-const schools = content.education.length;
 const everyone = [...content.roles, ...content.education];
 /** Each section and the jobs and schools its experience row lists, in their lists' order. */
 const sections = listSections(copy.file, copy.parts, "experience").map((section) => {
@@ -35,6 +33,10 @@ const sections = listSections(copy.file, copy.parts, "experience").map((section)
   };
 });
 const marks = sections.map((s, at) => ({ id: `${s.id}-h`, label: s.title, at }));
+// The line counts what the sections show, each job and school once.
+const listed = new Set(sections.flatMap((s) => s.shown));
+const roles = content.roles.filter((r) => listed.has(r)).length;
+const schools = content.education.filter((r) => listed.has(r)).length;
 ---
 
 <Base>
@@ -49,8 +51,8 @@ const marks = sections.map((s, at) => ({ id: `${s.id}-h`, label: s.title, at }))
           {fill("pro.count", {
             roles,
             schools,
-            r: roles === 1 ? "" : "s",
-            s: schools === 1 ? "" : "s",
+            r: plural(roles),
+            s: plural(schools),
           })}
         </p>
         <JumpBar marks={marks} label={t("list.jump")} min={2} />

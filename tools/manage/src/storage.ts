@@ -303,6 +303,8 @@ export const r2Storage = (o: R2Options): Storage => {
   const doFetch = o.fetch ?? fetch;
   const now = o.now ?? (() => new Date());
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  /** Each download's timer for its body, cleared when the body has been read. */
+  const bodyTimers = new WeakMap<Response, NodeJS.Timeout>();
   /** One request, signed afresh, with a file body opened afresh, on each attempt. */
   const once = async (
     method: string,
@@ -341,7 +343,8 @@ export const r2Storage = (o: R2Options): Storage => {
         signal: stop ? AbortSignal.any([limit, stop]) : limit,
         ...(method === "PUT" ? payload : {}),
       } as RequestInit);
-      if (download) within(timeoutFor(Number(res.headers.get("content-length")) || 0)).unref();
+      if (download)
+        bodyTimers.set(res, within(timeoutFor(Number(res.headers.get("content-length")) || 0)));
       return res;
     } finally {
       clearTimeout(answer);
@@ -469,11 +472,15 @@ export const r2Storage = (o: R2Options): Storage => {
     },
     async save(key, path) {
       const res = await call("GET", `/${checkKey(key)}`, "", {}, "", undefined, true);
-      if (!res.ok) await discard(res);
-      if (res.status === 404) return false;
-      if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
-      await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
-      return true;
+      try {
+        if (!res.ok) await discard(res);
+        if (res.status === 404) return false;
+        if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
+        await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
+        return true;
+      } finally {
+        clearTimeout(bodyTimers.get(res));
+      }
     },
     list: async (prefix = "") => (await listed(prefix)).map((object) => object.key),
     listAged: listed,

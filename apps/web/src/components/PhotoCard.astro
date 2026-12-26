@@ -110,7 +110,10 @@ const [a, b, d] = film ? [undefined, ...tiles] : tiles;
                   />
                 )}
                 <span class="vm-hover">
-                  <span class="vh">{t("film.hover")}</span>
+                  {/* "Film, 2:30" with its length; "Film" alone when no length follows. */}
+                  <span class="vh">
+                    {f.src && film?.dur ? t("film.hover") : t("film.hover").replace(/,\s*$/, "")}
+                  </span>
                   <Icon name="play" />
                   {f.src && film?.dur}
                 </span>

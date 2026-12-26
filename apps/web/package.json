@@ -12,6 +12,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@astrojs/markdown-satteri": "catalog:",
+    "@cooklang/cooklang": "catalog:",
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/source-serif-4": "catalog:",
@@ -20,21 +22,19 @@
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
+    "pagefind": "catalog:",
+    "sharp": "catalog:",
     "yaml": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@astrojs/markdown-satteri": "catalog:",
     "@axe-core/playwright": "catalog:",
-    "@cooklang/cooklang": "catalog:",
     "@lhci/cli": "catalog:",
     "@markurtz/testing": "workspace:*",
     "@playwright/test": "catalog:",
     "@size-limit/file": "catalog:",
-    "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
-    "@testing-library/user-event": "catalog:",
     "@types/node": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -42,13 +42,16 @@
     "html-validate": "catalog:",
     "jsdom": "catalog:",
     "msw": "catalog:",
-    "pagefind": "catalog:",
-    "sharp": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "size-limit": [
+    {
+      "name": "Site script (every page loads it)",
+      "path": "dist/_astro/Base.astro_astro_type_script_*.js",
+      "limit": "7 kB"
+    },
     {
       "name": "JavaScript",
       "path": [

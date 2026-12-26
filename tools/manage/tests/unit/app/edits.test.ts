@@ -392,13 +392,13 @@ describe.each(["linux", "darwin"] as const)(
 
     test("by a fault between files, lists what it wrote in History at once", async () => {
       const { files, preview } = await six();
-      // Something that hears the write's progress breaks after the second file.
-      const breaks = ctx.jobs.listen((news) => {
+      // Telling the write's progress breaks after the second file.
+      const breaks = vi.spyOn(ctx.jobs, "tell").mockImplementation((news) => {
         if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
-          throw new Error("a listener broke");
+          throw new Error("the news broke");
       });
       await ask(`/api/previews/${preview.json.id}/write`, {});
-      breaks();
+      breaks.mockRestore();
       expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
       const [entry] = await history();
       expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });

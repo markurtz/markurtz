@@ -55,7 +55,8 @@ const LOOP=6000,SPEED=.36,SET=250,ERASE=800,BLANK=300,FNMAX=2600;
 function mkT(st){const c=st.cfg,U=M[st.k].U,len=d=>{st.mid.setAttribute("d",d);return st.mid.getTotalLength()/U;};
   const Li=len(leadD(st.k,st.vb)),Lo=len(exitD(st.k,st.vb)),Lm=st.segs.len/U,T={};
   T.in=[0,Li/SPEED];T.ic=[T.in[1],T.in[1]+Lm/SPEED];T.out=[T.ic[1],T.ic[1]+Lo/SPEED];
-  const e0=LOOP-BLANK-ERASE,f0=c.skip?T.out[1]+60:T.ic[1],f1=f0+Math.max(900,Math.min(e0-SET-150-f0,c.max||FNMAX));T.fn=[f0,f1];T.set=[f1,f1+SET];
+  const e0=LOOP-BLANK-ERASE,f0=c.skip?T.out[1]+60:T.ic[1],/* the working motion gets at least 900 ms, but the picture always settles before the undraw starts */
+  f1=Math.min(e0-SET,f0+Math.max(900,Math.min(e0-SET-150-f0,c.max||FNMAX)));T.fn=[f0,f1];T.set=[f1,f1+SET];
   const tot=Li+Lm+Lo,a=e0+ERASE*Li/tot,b=a+ERASE*Lm/tot;T.eIn=[e0,a];T.eIc=[a,b];T.eOut=[b,e0+ERASE];T.loop=LOOP;return T;}
 const cl=(t,w)=>Math.max(0,Math.min(1,(t-w[0])/(w[1]-w[0])));
 const TIP=[[23.78,19.58],[26.18,17.97],[27.04,16.51],[24.89,15.24],[24.02,16.7]],TIP0=[23.4,19.7];
@@ -130,13 +131,15 @@ function icon(st,a,e){
   for(const c of st.segs.content){if(c.p.wrap.style.visibility==="hidden"){clearSeg(c);continue;}if(e>0&&e<1)setSeg(c,1,e);else clearSeg(c);}
 }
 function extras(st,on){for(const x of st.r.extras||[]){if(x&&x.style)x.style.visibility=on?"":"hidden";}}
+/* the measuring path set to a line, and that line's length: written and measured only when the line changes */
+function midLen(st,d){if(st.midD!==d){st.mid.setAttribute("d",d);st.midD=d;st.midL=st.mid.getTotalLength();}return st.midL;}
 /* where the marker tip is right now, in picture coordinates */
 function pen(st,t){const T=st.T;
   try{
-    if(t<T.in[1]){st.mid.setAttribute("d",st.d1);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.in));return [q.x,q.y];}
+    if(t<T.in[1]){const L=midLen(st,st.d1),q=st.mid.getPointAtLength(L*cl(t,T.in));return [q.x,q.y];}
     if(t<T.ic[1]&&st.segs.length){const a=cl(t,T.ic),o=st.segs.find(s=>a<s.a1)||st.segs[st.segs.length-1],pa=cl(a,[o.a0,o.a1]),s=o.split?(o.s0+pa*o.L/2)%o.L:o.closed?(o.s0+pa*o.L)%o.L:(o.rev?o.L*(1-pa):pa*o.L),q=o.p.path.getPointAtLength(s);
       const A=st.svg.getScreenCTM(),B=o.p.og.getScreenCTM();if(A&&B){const m=A.inverse().multiply(B);return [m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f];}/* v8 ignore next -- a picture on the page always has a screen matrix */ return [q.x,q.y];}
-    if(t<T.out[1]){st.mid.setAttribute("d",st.d2);const L=st.mid.getTotalLength(),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
+    if(t<T.out[1]){const L=midLen(st,st.d2),q=st.mid.getPointAtLength(L*cl(t,T.out));return [q.x,q.y];}
   }catch(e){}return null;
 }
 function draw(st,t){
@@ -149,7 +152,10 @@ function draw(st,t){
   /* teal while the marker draws and while the icon works, then it sets to ink */
   const live=still?0:(t<T.set[0]?1:1-cl(t,T.set)),key=Math.round(live*20);
   if(st.live!==key){st.live=key;st.svg.style.color=key?`color-mix(in srgb, var(--mk) ${key*5}%, var(--plate-ink))`:"";}
-  const ji=jpos(st,st.jin,M[st.k].jin),jo=jpos(st,st.jout,M[st.k].jout),d1=leadD(st.k,st.vb,ji),d2=exitD(st.k,st.vb,jo);
+  /* the finished picture holds still, so its joints are read from the page once and kept: reading them each
+     frame, between the writes above and below, made the browser lay the page out again every time */
+  if(ph!=="post")st.rest=null;else if(!st.rest)st.rest=[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)];
+  const [ji,jo]=st.rest||[jpos(st,st.jin,M[st.k].jin),jpos(st,st.jout,M[st.k].jout)],d1=leadD(st.k,st.vb,ji),d2=exitD(st.k,st.vb,jo);
   if(st.d1!==d1){st.d1=d1;st.inP.forEach(p=>p.setAttribute("d",d1));}if(st.d2!==d2){st.d2=d2;st.outP.forEach(p=>p.setAttribute("d",d2));}
   if(still){dash(st.inP,1,0);dash(st.outP,1,0);}else{dash(st.inP,cl(t,T.in),cl(t,T.eIn));dash(st.outP,cl(t,T.out),cl(t,T.eOut));}
   const pq=still?null:pen(st,t);
@@ -167,13 +173,17 @@ function tick(now){raf=0;if(frozen!=null)return;let any=false;
     try{draw(st,t);}catch(x){oops(x);st.vis=false;}}
   if(any)raf=requestAnimationFrame(tick);}
 const kick=()=>{if(!raf)raf=requestAnimationFrame(tick);};
-const io=new IntersectionObserver(es=>{for(const en of es){const st=stages.find(s=>s.host===en.target);if(st){if(en.isIntersecting&&!st.vis)st.t0=performance.now();st.vis=en.isIntersecting;}}kick();},{rootMargin:"40px"});
+/* a picture whose host has left the page (a tab brought in another page) is let go: off the list and the watch,
+   and its host free to be set up again if it comes back */
+const prune=()=>{for(let i=stages.length;i--;){const h=stages[i].host;if(!h.isConnected){io.unobserve(h);delete h.dataset.pageArtReady;stages.splice(i,1);}}};
+const io=new IntersectionObserver(es=>{prune();for(const en of es){const st=stages.find(s=>s.host===en.target);if(st){if(en.isIntersecting&&!st.vis)st.t0=performance.now();st.vis=en.isIntersecting;}}kick();},{rootMargin:"40px"});
 
 const lazy=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){lazy.unobserve(en.target);if(!en.target.isConnected)continue;try{mkStage(en.target,en.target.dataset.pageArt);}catch(x){oops(x);}}},{rootMargin:"300px"});
-const hoverCard=el=>el.closest("li, article, .door, .card")||el.parentElement;
-const playHover=e=>{const c=e.target.closest&&e.target.closest("li, article, .door, .card");if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
+/* what a hover picture plays for: the card, row or figure it sits in */
+const CARD="li, article, .door, .card, figure",hoverCard=el=>el.closest(CARD)||el.parentElement;
+const playHover=e=>{const c=e.target.closest&&e.target.closest(CARD);if(!c||(e.type==="pointerover"&&c.contains(e.relatedTarget)))return;for(const st of stages)if(st.mode==="hover"&&st.play==null&&hoverCard(st.host)===c){st.play=performance.now();kick();}};
 addEventListener("pointerover",playHover,{passive:true});addEventListener("focusin",playHover);
-function init(root){(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
+function init(root){prune();(root||document).querySelectorAll("[data-page-art]").forEach(el=>{if(el.dataset.pageArtReady)return;el.dataset.pageArtReady="1";if(!SUBJ[el.dataset.pageArt]){oops("unknown subject "+el.dataset.pageArt);return;}lazy.observe(el);});}
 window.PageArt={init,mount:(el,k)=>{el.dataset.pageArt=k;el.dataset.pageArtReady="1";return mkStage(el,k);},MOTIF,GROUPS,LOOP,_test:t=>window.__pageArtTest(t)};
 /* v8 ignore next -- the site loads the runtime after the page has loaded */ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>init());else init();
 })();

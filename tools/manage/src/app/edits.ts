@@ -342,10 +342,9 @@ export const editApiOf = (ctx: AppContext) => {
           ctx.jobs.run(preview.title, async (job) => {
             if (preview.kind === "edit" && preview.pictures && accept) {
               const { edits, leads } = preview.pictures;
-              const want = new Set(accept);
-              const chosen = edits.filter((e) =>
-                [...want].some((k) => k.startsWith(`${leads.get(e.files[0] as string)}\u0000`)),
-              );
+              // The pictures accepted, each by the lead its keys start with.
+              const want = new Set(accept.map((k) => k.slice(0, k.indexOf("\u0000"))));
+              const chosen = edits.filter((e) => want.has(leads.get(e.files[0] as string) ?? ""));
               if (!chosen.length) throw new InputError("accept a change to write");
               unchangedSince(preview.plan.stamps);
               return write(preview.title, await planEdits(tool, chosen), job, { begin });

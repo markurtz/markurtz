@@ -93,7 +93,7 @@ import {
   type Source,
 } from "./make/clean.ts";
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
-import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
+import { HDR_QUALITY, hasGainMap, needsSips, readable, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
@@ -147,8 +147,8 @@ const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
   ".m4v": "video/mp4",
   ".mov": "video/quicktime",
 };
-/** Pictures sharp can't read, so they need exporting first. */
-const UNSIZED = /\.(?:hei[cf]|dng)$/i;
+/** Pictures sharp can't read and nothing here converts, so they need exporting first. */
+const UNSIZED = /\.dng$/i;
 
 /** gallery.yaml: the title, date, place and cover, each optional. Tags come from the photos. */
 export const gallerySchema = z.strictObject({
@@ -613,10 +613,17 @@ const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o ===
  * Why a file of the folder stays out of a client gallery, or nothing for one that goes: the one
  * list sync and the app's statuses both keep to.
  */
-export const galleryKeeps = (u: Upload, ticked = true): string | undefined => {
+export const galleryKeeps = (
+  u: Upload,
+  ticked = true,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined => {
   if (u.kind !== "image" && u.kind !== "video")
     return "a client gallery takes pictures and films only, so it stays";
   if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
+  // A HEIC is turned into a JPEG by the Mac's sips, as an album's is; nothing else here can.
+  if (u.kind === "image" && needsSips(u.name) && platform !== "darwin")
+    return "it is HEIC, which only a Mac can convert: send it from your Mac, or export it as a JPEG";
   if (!u.facts.taken) return "it has no capture time; set one first";
   if (!ticked) return "it isn't ticked for the gallery";
   if (statSync(u.file).size > PUT_LIMIT_BYTES)
@@ -651,10 +658,19 @@ export const makeDownload = async (
   tool: ExifTool,
   u: Source,
   out: string,
-  { edge, hdr = false }: { readonly edge?: number; readonly hdr?: boolean },
+  {
+    edge,
+    hdr = false,
+    pixels,
+  }: {
+    readonly edge?: number;
+    readonly hdr?: boolean;
+    /** The file its pixels are read from, when the export itself can't be read (a HEIC's JPEG). */
+    readonly pixels?: string;
+  },
 ): Promise<void> => {
   const { file } = u;
-  const turned = sharp(file).autoOrient();
+  const turned = sharp(pixels ?? file).autoOrient();
   const sized = edge
     ? turned.resize(edge, edge, { fit: "inside", withoutEnlargement: true })
     : turned;
@@ -714,7 +730,9 @@ const sendPhotoIn = async (
 ): Promise<Sent> => {
   const { file } = u;
   let film: (Film & { w: number; h: number }) | undefined;
-  let still = file;
+  // A HEIC's pixels are read from a JPEG of it; its original goes up as it is.
+  const pixels = u.kind === "image" ? await readable(file, dir, process.platform, signal) : file;
+  let still = pixels;
   if (u.kind === "video") {
     const made = await makeFilm(file, u.probe as Probe, dir, signal);
     for (const c of made.copies)
@@ -769,8 +787,8 @@ const sendPhotoIn = async (
   if (u.kind === "image") {
     const share = join(dir, "share.jpg");
     const screen = join(dir, "screen.jpg");
-    await makeDownload(tool, u, share, { edge: SHARE_EDGE, hdr });
-    await makeDownload(tool, u, screen, { hdr });
+    await makeDownload(tool, u, share, { edge: SHARE_EDGE, hdr, pixels });
+    await makeDownload(tool, u, screen, { hdr, pixels });
     await storage.put(keys.share(gallery, photo), { path: share }, "image/jpeg");
     await storage.put(keys.screen(gallery, photo), { path: screen }, "image/jpeg");
     if (keep) {
@@ -801,7 +819,7 @@ const sendPhotoIn = async (
       print: undefined,
       clean: true,
     };
-  const meta = await sharp(file).metadata();
+  const meta = await sharp(pixels).metadata();
   const sideways = (meta.orientation ?? 1) >= 5;
   return {
     w: (sideways ? meta.height : meta.width) as number,
