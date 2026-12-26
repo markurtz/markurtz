@@ -291,6 +291,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - times and tracks: a typed time must be one the calendar has and a zone after it a real zone; a shift that rounds up reads `+1m` or `+1h`, not `+60s` or `+59m60s`; a GPX file may quote with either mark and a point whose numbers are not numbers is left out; a track or neighbors across the date line are followed the short way round; a Timeline segment timed in UTC keeps its zone, and a missing point or offset is no longer read as zero; a country inside another (Lesotho) is named by its own outline
 - Fill in fits each camera's clock against the location track by itself, so a camera whose clock is hours off no longer moves the right times of another, and is still set right when the other has as many pictures; with a Timeline, the unused lookup of the track's middle is skipped
 - the gallery preview forgets what it read after a Send or a sync, so a link already open shows the gallery as sent; a file it let go leaves the disk a while later, so an answer made a moment before still reads; and saving held edits passes over an entry a sync could not read (counted in the answer) instead of refusing the whole list
+- the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
 
 ## [0.5.0] - 2026-12-25
 

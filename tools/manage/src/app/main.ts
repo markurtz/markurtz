@@ -124,6 +124,7 @@ const main = async (): Promise<void> => {
       wide: (file) => caches.answer(file, "wide", () => header.wide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
+    countUnopened: true,
     forgetGalleries: () => {
       galleries.dev.forget();
       galleries.production.forget();
