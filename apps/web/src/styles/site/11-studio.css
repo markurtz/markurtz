@@ -77,30 +77,22 @@
   font-size: 0.875rem;
 }
 
-/* Justified photo rows: each photo grows with its aspect ratio, so every row is one height */
+/* A list of photos: an album's grid (below) or a row of them */
 .gallery {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.gallery::after {
-  content: "";
-  flex-grow: 1000000;
-}
 .gallery > li {
   position: relative;
-  flex-grow: calc(var(--r) * 100);
-  flex-basis: calc(var(--r) * 200px);
   min-width: 0;
   overflow: hidden;
   border-radius: 6px;
   background: var(--color-surface-sunken);
 }
 
-/* Each photo's aspect ratio, to the nearest 1/20, from ratioClass() in src/lib/gallery.ts */
+/* Each photo's aspect ratio, to the nearest 1/20, from ratioClass() in src/lib/ratio.ts: a photo
+   in a row (the row look, below) is as wide as its shape */
 .gallery .r-6 {
   --r: 0.3;
 }
@@ -266,11 +258,6 @@
 .gallery .r-60 {
   --r: 3;
 }
-@media (min-width: 900px) {
-  .gallery > li {
-    flex-basis: calc(var(--r) * 300px);
-  }
-}
 /* A photo's or film's tile; a link in a block's words stays in its line. */
 .gallery > :where(li:not(.pg-b, .cg-blk)) a {
   display: block;
@@ -296,9 +283,6 @@
   grid-auto-flow: row dense;
   grid-auto-rows: minmax(calc((var(--pg-row) - 3 * var(--pg-gap)) / 4), auto);
   gap: var(--pg-gap);
-}
-.gallery.pgrid::after {
-  content: none;
 }
 /* A photo is as tall as its rows, whatever its picture's own size. */
 .pgrid > .pg-l,
@@ -333,6 +317,7 @@
    words in the row, where it sits. */
 [data-look="row"] .gallery.pgrid {
   display: flex;
+  flex-wrap: wrap;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -1097,12 +1082,10 @@
 }
 
 /* three-part line on the photo and film tops (Studio works) */
-.media-hero .ph-trail ol,
-.cin .ph-trail ol {
+.media-hero .ph-trail ol {
   margin-bottom: 6px;
 }
-.media-hero .ph-trail li:last-child > *,
-.cin .ph-trail li:last-child > * {
+.media-hero .ph-trail li:last-child > * {
   color: var(--palette-art-glow);
 }
 

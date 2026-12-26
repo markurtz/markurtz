@@ -120,19 +120,6 @@
   letter-spacing: 0.04em;
   color: var(--color-ink-muted);
 }
-.ph-trail li + li::before {
-  content: "›";
-  margin-right: 12px;
-  color: var(--color-ink-muted);
-  opacity: 0.7;
-}
-.ph-trail a {
-  color: var(--color-ink-muted);
-  text-decoration: none;
-}
-.ph-trail a:hover {
-  color: var(--color-ink);
-}
 .ph-trail li:last-child > * {
   color: var(--color-link);
 }
@@ -272,9 +259,9 @@
 }
 .way {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas: "ic main status" "ic val val" "ic act act";
-  gap: 6px 12px;
+  gap: 6px 16px;
   align-items: center;
   padding: 12px 0;
   border-bottom: 1px solid var(--color-line);
@@ -297,7 +284,7 @@
 }
 @media (min-width: 760px) {
   .way {
-    grid-template-columns: 36px minmax(0, 1fr) minmax(0, 220px) 96px auto;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);
     grid-template-areas: "ic main val status act";
   }
 }

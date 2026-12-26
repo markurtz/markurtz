@@ -236,12 +236,6 @@
   outline: 3px solid var(--color-mark);
   outline-offset: -3px;
 }
-/* The download link is a gallery link too, but a round button, not a photo. */
-.cg .gallery a.tile-link {
-  display: inline-flex;
-  height: 36px;
-  cursor: pointer;
-}
 .cg-num,
 .cg-time {
   position: absolute;
@@ -384,11 +378,6 @@
 }
 
 /* "Links you've made": the "Your sets" rows, each with a few of its photos. */
-.cg-links .way {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "ic main status" "ic val val" "ic act act";
-  gap: 6px 16px;
-}
 .cg-lk-th {
   display: flex;
   grid-area: ic;
@@ -430,12 +419,6 @@
   grid-area: act;
   justify-content: flex-end;
   gap: 8px;
-}
-@media (min-width: 760px) {
-  .cg-links .way {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);
-    grid-template-areas: "ic main val status act";
-  }
 }
 
 /* The gallery's top in its layout: the cover behind the title (behind, film), beside it (side), or

@@ -60,22 +60,6 @@
   border-radius: 16px;
   box-shadow: var(--shadow-overlay);
 }
-.portrait figcaption {
-  position: absolute;
-  left: -12px;
-  bottom: 20px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-full);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-overlay);
-  font-size: 0.82rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
 @media (min-width: 900px) {
   .home-hero-in {
     grid-template-columns: minmax(0, 1fr) 320px;
@@ -407,11 +391,6 @@
 .hm-c:hover .hm-field .hm-logo:not(.hm-logo-col, :has(+ .logo--accent)),
 .hm-c:focus-within .hm-field .hm-logo:not(.hm-logo-col, :has(+ .logo--accent)) {
   color: var(--mk);
-}
-@media (prefers-reduced-motion: reduce) {
-  .hm-field .hm-logo {
-    transition: none;
-  }
 }
 .hm-play {
   position: absolute;

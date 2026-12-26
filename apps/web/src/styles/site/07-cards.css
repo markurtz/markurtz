@@ -294,12 +294,6 @@
     height: 26px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ltile-ink,
-  .ltile .logo {
-    transition: none;
-  }
-}
 
 /* Paper or patent: a full-width card */
 .rc-one {

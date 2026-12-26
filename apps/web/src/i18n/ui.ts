@@ -327,7 +327,6 @@ export const ui = {
     "share.embedDone": "Embed code copied",
     "share.creditDone": "Credit line copied",
     "share.pageCredit": "{title} by Mark Kurtz. {url}",
-    "gallery.alt": "{caption}, photo {n}",
     "gallery.jump": "Jump to a moment in {caption}",
     "studio.day": "Day {n}",
     "studio.dayPhoto": "{n} photo",

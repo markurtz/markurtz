@@ -130,16 +130,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "studio/albums/antarctica/",
   },
   "FilmTag.astro": { props: { film: ctx.film(PLANNED_FILM), label: "Film" } },
-  "Gallery.astro": {
-    props: {
-      caption: filmed.title,
-      items: filmed.photos.slice(0, 3).map((key, i) => ({ key, n: i + 1 })),
-      film: filmed.film,
-      alt: (n: number) => photoAlt(filmed, n),
-      links,
-    },
-    path: workPath(filmed),
-  },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
   "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
   "HomeRow.astro": {

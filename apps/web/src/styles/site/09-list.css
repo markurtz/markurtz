@@ -87,17 +87,6 @@
 .tab-sum + .section {
   padding-top: 24px;
 }
-/* The tabs switch in place: the site header stays put, the band and page cross-fade */
-.site-head {
-  view-transition-name: site-head;
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none;
-  }
-}
 
 /* ---------- list template ---------- */
 /* One toolbar row: search takes the room, then Sort and Filters; on a phone search takes a row and

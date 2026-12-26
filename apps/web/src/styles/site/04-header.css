@@ -2,7 +2,9 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /* ---------- header ---------- */
+/* A section's tabs switch in place: the site header stays put, the band and page cross-fade */
 .site-head {
+  view-transition-name: site-head;
   position: sticky;
   top: 0;
   z-index: 50;
@@ -160,9 +162,6 @@
     margin-left: 6px;
     padding-left: 6px;
   }
-}
-.menu-top {
-  display: none;
 }
 .theme-btn .icon {
   display: none;
