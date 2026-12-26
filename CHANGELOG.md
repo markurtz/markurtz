@@ -226,6 +226,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the gallery preview's page rewriter takes an element out once (a second removal no longer takes its neighbor), ends the answer with a handler's error instead of hanging, and passes on no stale length; an album whose page is written already gets its record without a folder; a record's first write needs no journal folder; an item with no page of its own is refused a rename in words; a client link lasts at most 36,500 days
 - a place remembered by hand keeps its town, state and country code (the route takes them), so it comes back whole when picked again
 - Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
+- the toolbar put into a page the site could not draw: the page's length is the final text's whatever was set before, headers given as lists are read, the caller's headers are left as given, a compressed page passes untouched, a redirect gives no head, and a page that is not there (404) gets the toolbar without the problem mark
 
 ## [0.5.0] - 2026-12-25
 
