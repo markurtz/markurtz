@@ -8,13 +8,14 @@
  * @module
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
 
 import { meters, type Outline, regionAt } from "./geo.ts";
 import type { GeoNamesService, Named } from "./online.ts";
+import { writeWhole } from "../shared/yaml.ts";
 /** A point on the earth. */
 export interface Point {
   readonly lat: number;
@@ -362,10 +363,7 @@ export class Gazetteer {
     clearTimeout(this.saving);
     this.saving = undefined;
     if (!this.file) return;
-    mkdirSync(dirname(this.file), { recursive: true });
-    const part = `${this.file}.part`;
-    writeFileSync(part, JSON.stringify([...this.known]));
-    renameSync(part, this.file);
+    writeWhole(this.file, JSON.stringify([...this.known]));
   }
 
   private async lookUp(query: string): Promise<Town | undefined> {

@@ -367,6 +367,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 - start-up no longer waits five seconds on a taken port when it found nothing to stop
+- held edits, ticked lists, the place caches and the needs-attention counts are flushed to the disk before they take the old file's place, so a power cut leaves the old file whole
 
 ## [0.5.0] - 2026-12-25
 

@@ -10,9 +10,10 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AlbumId } from "./types.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 
 /** The counts' file, beside the local settings. */
 export const attentionFile = (localFile: string): string =>
@@ -54,13 +55,10 @@ export const attentionOf = (localFile: string): AttentionCounts => {
     set(dev, album, count) {
       if (side(dev).get(album) === count) return;
       side(dev).set(album, count);
-      mkdirSync(dirname(file), { recursive: true });
-      const aside = `${file}.${process.pid}.tmp`;
-      writeFileSync(
-        aside,
+      writeWhole(
+        file,
         `${JSON.stringify({ prod: Object.fromEntries(sides.prod), dev: Object.fromEntries(sides.dev) })}\n`,
       );
-      renameSync(aside, file);
     },
   };
 };
