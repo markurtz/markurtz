@@ -158,7 +158,6 @@ interface Tool {
   staged: number[];
   tree: unknown;
   local: Local;
-  waits: string[] | null;
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
@@ -197,7 +196,6 @@ beforeEach(() => {
     staged: [],
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
-    waits: null,
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
@@ -236,9 +234,7 @@ beforeEach(() => {
       return "error" in tool.media
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
-    if (path === "/local")
-      return Response.json({ local: tool.local, stamp: "s", waits: tool.waits });
-    if (path === "/local/move") return Response.json({ dropped: ["/old"], report: "/s/moved.txt" });
+    if (path === "/local") return Response.json({ local: tool.local, stamp: "s" });
     if (path === "/edits")
       return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
     if (path === "/previews/e1/write") return Response.json(tool.wrote);
@@ -933,6 +929,8 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     // Asked first: Keep leaves the edits, focus back on Discard edits.
     fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    // The question opens on its safe answer.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep" }));
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard edits" }));
@@ -1733,6 +1731,24 @@ describe("several selected", { tags: ["smoke"] }, () => {
 });
 
 describe("a bulk tool", { tags: ["regression"] }, () => {
+  test("Escape on the words tool's Apply closes the tool alone; its words stay as the selection grows", async () => {
+    drawIn("fill");
+    await grid();
+    select("a.jpg");
+    let bulk = screen.getByRole("region", { name: "1 selected" });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Words" }));
+    const box = within(bulk).getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(box, { target: { value: "Pack ice" } });
+    // One more picture selected: what was typed is still there.
+    select("b.jpg", "add");
+    bulk = screen.getByRole("region", { name: "2 selected" });
+    expect(within(bulk).getByRole<HTMLInputElement>("textbox").value).toBe("Pack ice");
+    fireEvent.keyDown(within(bulk).getByRole("button", { name: "Apply" }), { key: "Escape" });
+    expect(within(bulk).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(screen.getByRole("region", { name: "2 selected" })).toBeTruthy();
+    expect(document.activeElement).toBe(within(bulk).getByRole("button", { name: "Words" }));
+  });
+
   test("Escape in Shift time closes it alone: the selection stays, focus back on its button", async () => {
     const timed = { taken: "2024-12-24 10:00:00", zone: "-03:00" };
     tool.media = {
@@ -1964,55 +1980,6 @@ describe("Folders, when a write is refused or has nothing to do", { tags: ["sani
     expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
-
-  test("while old settings wait to move, no folder is asked for", async () => {
-    tool.waits = ["/Volumes/Photos"];
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    await screen.findByRole("region", { name: /haven't moved yet/ });
-    const pick = screen.getByRole("button", { name: "Pick a folder" });
-    expect(pick.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(pick);
-    await idle();
-    expect(heard("POST /pick-folders")).toHaveLength(0);
-  });
-});
-
-describe("folder settings waiting to move from .env", { tags: ["smoke"] }, () => {
-  test("named with the folders they wait for; moved without them once sure; refused", async () => {
-    tool.waits = ["/Volumes/Photos", "/Volumes/Old"];
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    const part = await screen.findByRole("region", { name: /haven't moved yet/ });
-    expect(within(part).getByRole("list", { name: "Folders not plugged in" }).textContent).toBe(
-      "/Volumes/Photos/Volumes/Old",
-    );
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    expect(within(part).getByText(/leaves those folders' settings behind/)).toBeTruthy();
-    fireEvent.click(within(part).getByRole("button", { name: "Keep waiting" }));
-    expect(heard("POST /local/move")).toHaveLength(0);
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    tool.fail.add("POST /local/move");
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    expect((await within(part).findByRole("alert")).textContent).toBe("POST /local/move refused");
-    tool.fail.delete("POST /local/move");
-    const sure = within(part).getByRole("button", { name: "Move without them" });
-    fireEvent.click(sure);
-    fireEvent.click(sure);
-    tool.waits = null;
-    expect(
-      await screen.findByText(
-        "Moved the folder settings from .env. 1 not kept whole. The full report is in /s/moved.txt.",
-      ),
-    ).toBeTruthy();
-    expect(heard("POST /local/move")).toHaveLength(2);
-    expect(heard("POST /local/move")[0]?.body).toEqual({ without: true });
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: /haven't moved yet/ })).toBeNull(),
-    );
-  });
 });
 
 /** A waiting edit for a picture's site copy. */
@@ -2179,6 +2146,16 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     // Enter keeps what was typed; Shift-Enter is a new line.
     fireEvent.keyDown(words, { key: "Enter" });
     expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
+    // Escape from the box, with nothing to put back, steps out to the picture's name: the
+    // picture stays open, and the screen behind it.
+    const heardOutside = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", heardOutside);
+    fireEvent.keyDown(words, { key: "Escape" });
+    fireEvent.keyDown(words, { key: "Escape" });
+    document.removeEventListener("keydown", heardOutside);
+    expect(heardOutside).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "b.jpg" })).toBe(one);
+    expect(document.activeElement?.classList.contains("pw-one-name")).toBe(true);
     // Fill in ticks nothing, on one picture too; in Choose the picture open has its tick.
     expect(within(one).queryByRole("checkbox")).toBeNull();
     fireEvent.keyDown(one, { key: "Escape" });
@@ -3015,6 +2992,34 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     );
     expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
     await idle();
+  });
+
+  test("a list of choices opens on the one that is on, stays open for the arrows, closes on Enter", async () => {
+    drawIn("fill");
+    await grid();
+    const sort = screen.getByRole("button", { name: "Sort" });
+    fireEvent.click(sort);
+    const time = screen.getByRole<HTMLInputElement>("radio", { name: "Time" });
+    expect(time.checked).toBe(true);
+    expect(document.activeElement).toBe(time);
+    // As a browser does it: the arrow moves to the next choice and picks it.
+    fireEvent.keyDown(time, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("radio", { name: "Name" }));
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Name" }).checked).toBe(true);
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Name" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("radio", { name: "Rating" }));
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Rating" }), { key: "Enter" });
+    expect(screen.queryByRole("radio", { name: "Rating" })).toBeNull();
+    expect(document.activeElement).toBe(sort);
+    // A press picks and closes.
+    fireEvent.click(sort);
+    fireEvent.click(screen.getByRole("radio", { name: "Time" }));
+    expect(screen.queryByRole("radio", { name: "Time" })).toBeNull();
+    // At the panel's left edge the box hangs from the button's left side.
+    const bars = document.querySelector(".pw-bars") as HTMLElement;
+    vi.spyOn(bars, "getBoundingClientRect").mockReturnValue({ left: 10 } as DOMRect);
+    fireEvent.click(sort);
+    expect(screen.getByRole("dialog", { name: "Sort" }).dataset["side"]).toBe("start");
   });
 
   test("a disclosure closes on Escape, its button focused, or on a press outside", async () => {

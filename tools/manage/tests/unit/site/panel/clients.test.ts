@@ -642,7 +642,8 @@ describe("its links", { tags: ["smoke"] }, () => {
     const ask = await screen.findByRole("group", { name: /Revoke the link “For Alex”\?/ });
     // It looked at the dev bucket: it says so.
     expect(ask.textContent).toContain("(On the preview.)");
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    // Escape is the safe answer.
+    fireEvent.keyDown(within(ask).getByRole("button", { name: "Keep it" }), { key: "Escape" });
     expect(screen.queryByRole("group")).toBeNull();
     expect(heard("POST /cloud/c-revoke/run")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));

@@ -14,7 +14,7 @@ import { useEffect, useId, useRef } from "react";
 import { removingKey, useKept } from "./kept.ts";
 import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
-import { Tip } from "../kit/parts.tsx";
+import { Tip, useEscape } from "../kit/parts.tsx";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
 import { bodyIndex, bodyOf, kindOfPage, moveNow, rowNow, savingBy } from "./PageRows.tsx";
 import { hasPictures } from "./sections.ts";
@@ -35,12 +35,19 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
 export const RowActions = (props: EditorProps & { readonly still?: boolean }) => {
   const { page, row, save, saveBy, go } = props;
   const [asking, setAsking] = useKept(removingKey(page.address, row.id), false);
-  // Asked from the card's menu or here, the sheet comes into sight with its Remove in focus.
+  // Asked from the card's menu or here, the sheet comes into sight with its safe answer in focus;
+  // Escape answers Cancel, the focus back on Remove.
   const sure = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLFieldSetElement>(null);
+  const asker = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEscape(sheet, () => setAsking(false));
   useEffect(() => {
-    if (!asking) return;
-    sure.current?.scrollIntoView({ block: "nearest" });
-    sure.current?.focus({ preventScroll: true });
+    if (asking) {
+      sure.current?.scrollIntoView({ block: "nearest" });
+      sure.current?.focus({ preventScroll: true });
+    } else if (wasAsking.current) asker.current?.focus({ preventScroll: true });
+    wasAsking.current = asking;
   }, [asking]);
   const saveNow = savingBy(page, save, saveBy);
   const n = bodyIndex(row.id);
@@ -87,17 +94,16 @@ export const RowActions = (props: EditorProps & { readonly still?: boolean }) =>
         </>
       ) : null}
       {rules.removes && !asking ? (
-        <button type="button" className="pill danger" onClick={() => setAsking(true)}>
+        <button type="button" className="pill danger" ref={asker} onClick={() => setAsking(true)}>
           {STRUCTURE.remove}
         </button>
       ) : null}
       {asking ? (
-        <fieldset className="confirm" aria-label={STRUCTURE.remove}>
+        <fieldset className="confirm" aria-label={STRUCTURE.remove} ref={sheet}>
           <p>{row.kind === "section" ? STRUCTURE.removeSection(span - 1) : STRUCTURE.removeRow}</p>
           <button
             type="button"
             className="pill danger"
-            ref={sure}
             onClick={() => {
               setAsking(false);
               saveNow((now) => {
@@ -111,7 +117,7 @@ export const RowActions = (props: EditorProps & { readonly still?: boolean }) =>
           >
             {STRUCTURE.removeGo(span)}
           </button>
-          <button type="button" className="pill" onClick={() => setAsking(false)}>
+          <button type="button" className="pill" ref={sure} onClick={() => setAsking(false)}>
             {STRUCTURE.cancel}
           </button>
         </fieldset>

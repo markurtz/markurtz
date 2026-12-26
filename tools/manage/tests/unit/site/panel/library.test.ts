@@ -210,7 +210,10 @@ describe("Faces", { tags: ["smoke"] }, () => {
       fireEvent.click(within(found).getByRole("checkbox", { name }));
     expect(disabled(within(found).getByRole("button", { name: "Write into 0 files" }))).toBe(true);
     fireEvent.click(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }));
-    fireEvent.click(within(found).getByRole("button", { name: "Leave as is" }));
+    // Escape leaves it as it is, as the button does.
+    fireEvent.keyDown(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }), {
+      key: "Escape",
+    });
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.getByRole("form", { name: "Tag Ana" })).toBeTruthy();
   });

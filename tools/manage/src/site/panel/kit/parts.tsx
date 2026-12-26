@@ -769,3 +769,29 @@ export const BackTo = ({ to, onBack }: { readonly to: string; readonly onBack: (
     <span>{to}</span>
   </button>
 );
+
+/**
+ * Closes a box on Escape pressed inside it, before the panel's own Escape steps back a screen: a
+ * question, a sheet or a list that opened over a screen hears the key first, being inside it.
+ */
+export const useEscape = (
+  box: { readonly current: HTMLElement | null },
+  close: () => void,
+): void => {
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      latest.current();
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  });
+};
