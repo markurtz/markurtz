@@ -13,6 +13,7 @@
 
 import { resolve, sep } from "node:path";
 import { dirOf } from "@markurtz/content/kinds";
+import { hostedSlug } from "./load.ts";
 import { ContentError, type Report } from "./problems.ts";
 
 /** Shared by the content loaders and the pages, which the dev server runs as separate modules. */
@@ -63,8 +64,9 @@ const CARD_ONLY = (["experience", "software", "research", "talk"] as const).map(
 export const pageOfFolder = (folder: string, own: boolean): string => {
   // Home's folder is the site's first page.
   if (folder === "home") return "/";
-  const post = /^blog\/posts\/(?:\d{4}-\d{2}-)?(.+)$/.exec(folder);
-  if (post) return own ? `/blog/${post[1] as string}` : "/blog";
+  const posts = `${dirOf("post")}/`;
+  if (folder.startsWith(posts))
+    return own ? `/blog/${hostedSlug(folder.slice(posts.length))}` : "/blog";
   // A paper, talk, role or software entry is a card on its list, whatever file of its folder is wrong.
   if (own && !CARD_ONLY.some((dir) => folder.startsWith(`${dir}/`))) return `/${folder}`;
   const list = folder.split("/").slice(0, -1).join("/");
