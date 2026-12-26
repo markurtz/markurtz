@@ -28,6 +28,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- an entry's facts start again when its screen is shown for another entry, where the last entry's form and Saved line showed until the next was read; a role added, renamed or deleted shows in Written at and the Organization lists the next time a form opens, and a role with no title yet no longer blanks its name
 - words typed in a list's row (lines, links, titles, table rows) and not yet saved stay with that row when another row is moved or removed, where they were written into the row that took its place or brought the removed row back
 - a post has no Until field, which its rule forbids; a problem inside a group of facts is said at the field that holds it, once; a link that names a file number the page doesn't show says so and isn't saved
 - a picture field stops saying what a staged picture lacked once that picture is taken off, takes the same file again after a failed drop, and ignores a drop that lands after a newer one; a note in the browser's storage that can't be read or kept no longer stops a field from drawing or the Site manager from starting

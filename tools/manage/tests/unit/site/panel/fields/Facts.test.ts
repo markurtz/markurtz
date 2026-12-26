@@ -616,6 +616,43 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(api.writePage).toHaveBeenCalledOnce());
   });
 
+  test("shown for another entry, start again: nothing of the last entry shows over the next", async () => {
+    const other = { ...TALK, address: "/professional/speaking/other/", title: "Other" };
+    const slow = Promise.withResolvers<api.PageView>();
+    vi.mocked(api.readPage).mockResolvedValueOnce(TALK).mockReturnValueOnce(slow.promise);
+    vi.mocked(api.writePage).mockResolvedValue({ ok: true, page: TALK });
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    fireEvent.change(await screen.findByLabelText(/^Organization/), { target: { value: "washu" } });
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    view.rerender(createElement(EntryFacts, { address: other.address }));
+    // The last entry's form and its Saved line are gone while the next is read.
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.queryByLabelText(/^Venue/)).toBeNull();
+    await act(async () => slow.resolve({ ...other, doc: { ...DOC, facts: { venue: "Boone" } } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Venue/).value).toBe("Boone");
+  });
+
+  test("a write that lands after its entry's screen is gone says nothing", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const wrote = Promise.withResolvers<api.Wrote>();
+    vi.mocked(api.writePage).mockReturnValueOnce(wrote.promise);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    const org = await screen.findByLabelText(/^Organization/);
+    fireEvent.change(org, { target: { value: "washu" } });
+    await screen.findByText("Saving…");
+    // A second change is queued behind the first; the screen goes before either lands.
+    fireEvent.change(org, { target: { value: "burst" } });
+    view.unmount();
+    vi.mocked(api.writePage).mockResolvedValueOnce({ ok: true, page: { ...TALK, stamp: "s3" } });
+    await act(async () => wrote.resolve({ ok: true, page: { ...TALK, stamp: "s2" } }));
+    // The queued write still goes, over the page as the first left it.
+    await waitFor(() => expect(api.writePage).toHaveBeenCalledTimes(2));
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything());
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   test("write nothing for an entry with no file, and read nothing once gone", async () => {
     vi.mocked(api.readPage).mockResolvedValue(TALK);
     render(createElement(EntryFacts, { address: "/a/" })).unmount();

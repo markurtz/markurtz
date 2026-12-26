@@ -71,13 +71,7 @@ export interface EntryLayout {
   readonly groups?: readonly FactGroup[];
 }
 
-export const EntryFacts = ({
-  address,
-  typing,
-  onTyping,
-  layout,
-  fallback,
-}: {
+interface EntryFactsProps {
   /** The entry's folder's address, such as /professional/speaking/genai-at-scale. */
   readonly address: string;
   readonly typing?: Typing | undefined;
@@ -89,7 +83,17 @@ export const EntryFacts = ({
   readonly layout?: (page: PageView, fields: readonly FieldSpec[]) => EntryLayout;
   /** What shows over the form until the entry is read, or when it can't be: its heading. */
   readonly fallback?: ReactNode;
-}) => {
+}
+
+/**
+ * An entry's facts. Each entry's is a screen of its own: shown for another address, it starts
+ * again, so nothing read, held or said for the last entry shows over the next.
+ */
+export const EntryFacts = (props: EntryFactsProps) => (
+  <EntryFactsOf key={props.address} {...props} />
+);
+
+const EntryFactsOf = ({ address, typing, onTyping, layout, fallback }: EntryFactsProps) => {
   const [page, setPage] = useState<PageView | NoPage>();
   const [site, setSite] = useState<Site>();
   const [pages, setPages] = useState<readonly PageLink[]>();
@@ -122,13 +126,21 @@ export const EntryFacts = ({
     };
   }, [address]);
 
+  // Gone from the screen: a write still on its way finishes, and says nothing here.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const save = useCallback(
     (edits: readonly Edit[]): void => {
       queue.current = queue.current.then(async (): Promise<void> => {
         const now = latest.current;
         if (now?.file === undefined) return undefined;
-        setSaved("saving");
+        if (!gone.current) setSaved("saving");
         let wrote = await writePage(address, now.stamp, edits).catch((e: unknown) => ({
           ok: false as const,
           clash: false as const,
@@ -142,10 +154,10 @@ export const EntryFacts = ({
             clash: false as const,
             message: e instanceof Error ? e.message : String(e),
           }));
-        if (wrote.ok || wrote.clash) {
-          latest.current = wrote.page;
-          setPage(wrote.page);
-        }
+        // The page as written is kept for the write after it, drawn or not.
+        if (wrote.ok || wrote.clash) latest.current = wrote.page;
+        if (gone.current) return undefined;
+        if (wrote.ok || wrote.clash) setPage(wrote.page);
         setSaved(wrote.ok ? "saved" : wrote.clash ? "clash" : { failed: wrote.message });
         return undefined;
       });
