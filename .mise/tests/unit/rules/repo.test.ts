@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Rules over the repo's files, tracked or new: no agent instruction files, nothing
-// that invites outside contributions, no citation of the build plans, no React package, the map
+// that invites outside contributions, no citation of the build plans, no React package, no
+// catalog version nothing uses, the map
 // outlines' own license, what counts as generated or vendored, the dev container's ports,
 // the Sunday link check covers the site's own address, and a coverage bar for every project.
 import { execFileSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { projectsOf, readPolicy, REPO } from "@markurtz/testing/coverage";
 import { trackedFiles } from "../../helpers/tracked";
 
@@ -80,6 +82,25 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
         .map((d) => `${f}: ${d}`);
     });
     expect(react).toEqual([]);
+  });
+
+  test("the catalog lists only packages something depends on", () => {
+    const { catalog } = parseYaml(readFileSync("pnpm-workspace.yaml", "utf8")) as {
+      catalog: Record<string, string>;
+    };
+    const used = new Set(
+      TRACKED.filter((f) => /(^|\/)package\.json$/.test(f)).flatMap((f) => {
+        const { dependencies, devDependencies } = JSON.parse(readFileSync(f, "utf8")) as Record<
+          string,
+          Record<string, string> | undefined
+        >;
+        return Object.entries({ ...dependencies, ...devDependencies })
+          .filter(([, version]) => version === "catalog:")
+          .map(([name]) => name);
+      }),
+    );
+    expect(used.size).toBeGreaterThan(0);
+    expect(Object.keys(catalog).filter((name) => !used.has(name))).toEqual([]);
   });
 
   test("the map outlines are Natural Earth's, in the public domain, not the project's work", () => {

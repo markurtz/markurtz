@@ -12,6 +12,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Changed
+
+- pnpm no longer warns about a setting it is dropping: the version catalog stays a plain list, which Renovate can read, and a test finds an entry nothing uses
+
+### Fixed
+
+- a section of an album set to show as a row scrolls sideways on one line, where its photos wrapped onto the next
+
 ## [0.6.0] - 2026-12-26
 
 This release follows a full review of 0.5.0. It is mostly fixes, about 350 of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce69c17f24d41be3de168b3e1c943a08202/CHANGELOG.md).
