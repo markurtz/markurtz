@@ -211,6 +211,13 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(within(table).getByRole("rowheader", { name: "flour" }));
     expect(grams.getAttribute("aria-invalid")).toBeNull();
     fireEvent.change(name, { target: { value: " Sugar " } });
+    // A thousands comma, or a comma beside a point, is asked again: it would save 1.2.
+    for (const thousands of ["1,200", "1,200.5"]) {
+      fireEvent.change(grams, { target: { value: thousands } });
+      fireEvent.click(add);
+      expect(screen.getByRole("alert").textContent).toBe("Grams in one cup, above 0, such as 120.");
+    }
+    expect(api.writeSettings).not.toHaveBeenCalled();
     fireEvent.change(grams, { target: { value: "200,5" } });
     fireEvent.click(add);
     await waitFor(() =>

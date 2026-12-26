@@ -631,11 +631,14 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     await screen.findByRole("heading", { name: "Antarctica" });
     const button = screen.getByRole("button", { name: "Menu" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
+    // Closed, there is no list in the page for the button to name.
+    expect(button.hasAttribute("aria-controls")).toBe(false);
     fireEvent.click(button);
     const items = screen.getAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(["Needs you", "History"]);
     expect(document.activeElement).toBe(items[0]);
     expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).toBeTruthy();
     press("ArrowDown");
     expect(document.activeElement).toBe(items[1]);
     press("ArrowDown");

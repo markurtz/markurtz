@@ -174,7 +174,7 @@ export const Pop = ({
         aria-label={words ? `${label}: ${words}` : label}
         title={title ?? (words ? `${label}: ${words}` : label)}
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         data-on={on || undefined}
         disabled={disabled}
         onClick={() => setState(open ? "shut" : "open")}

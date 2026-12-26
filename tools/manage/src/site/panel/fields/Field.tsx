@@ -21,7 +21,7 @@ import {
   useState,
 } from "react";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Chip, Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
@@ -200,7 +200,7 @@ const ItemTools = ({
       disabled={n === 0}
       onClick={() => onMove(-1)}
     >
-      <Icon name="chevron-down" flip />
+      <Icon name="down" flip />
     </button>
     <button
       type="button"
@@ -210,7 +210,7 @@ const ItemTools = ({
       disabled={n === count - 1}
       onClick={() => onMove(1)}
     >
-      <Icon name="chevron-down" />
+      <Icon name="down" />
     </button>
     <button
       type="button"
@@ -219,7 +219,7 @@ const ItemTools = ({
       title={FIELD_WORDS.remove}
       onClick={onRemove}
     >
-      <Icon name="x" />
+      <Icon name="close" />
     </button>
   </span>
 );
@@ -404,7 +404,7 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
             aria-label={`${FIELD_WORDS.remove}: ${pictureWords(value)}`}
             onClick={() => onChange(undefined)}
           >
-            <Icon name="x" />
+            <Icon name="close" />
           </button>
         </div>
       ) : (
@@ -982,7 +982,7 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
           onChange(undefined);
         }}
       >
-        <Icon name="x" /> {removeOne(spec.label)}
+        <Icon name="close" /> {removeOne(spec.label)}
       </button>
     </fieldset>
   );

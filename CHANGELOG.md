@@ -14,6 +14,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- Site manager: every icon is named by the panel's one set; the table of older names and its second import path are gone, so a wrong icon name fails the type check.
+- Site manager: the form that adds a row has one reset and closes on Escape through the panel's shared helper.
+- Site manager: the words of the panel's shared parts sit in one words file, like every screen's.
+- the panel drops a picture state the tool never sends (a file that can't be read), with its mark and words
+- the page's title and summary are typed through the same field as every other typed fact, where they had a copy of it
+- the client gallery screens, Storage and Location history run their steps through one helper: busy while a step runs, a second press let go, a failure said, and nothing set once the screen has gone
+- the panel's style sheets drop the rules of 41 class names nothing draws any more (the old picture grid, the row grips and their drop line, the include picker), and write three doubled rules once; a test now fails when a sheet draws a class the code doesn't name
 - the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
 - the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
@@ -58,6 +65,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Site manager: a rule value's count is no longer drawn under 11 px, a switch takes the same accent as every other tick, and a blocked strip's picture shares the strip's own rule.
+- Site manager: in Settings, grams typed with a thousands comma ("1,200") are asked again instead of saved as 1.2, and the page is read once, not twice, after a weight is saved.
+- Site manager: a closed menu's button no longer names a list that is not in the page.
+- Site manager: a question about a client gallery or link always opens with the focus on Keep it, also when the step that looked is still ending.
+- A typed field anywhere in the panel keeps words typed back to what the file held when the file changes first, as the title and summary do
 - Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
 - The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
 - Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge

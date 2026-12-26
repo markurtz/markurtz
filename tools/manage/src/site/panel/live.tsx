@@ -48,7 +48,7 @@ import {
   undoChange,
   withHeld,
 } from "./api.ts";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./kit/icons.tsx";
 import { albumOf, onHeldKept } from "./pictures/model.ts";
 import { type Choosing, heldOn, type Line, linesIn, PageCard } from "./changed.tsx";
 import { allNeeds, usePictureNeeds } from "./needed.ts";
@@ -1052,7 +1052,7 @@ const PublishScreen = (props: ToolProps) => {
             ref={result}
           >
             {p.opened ? W.opened(p.number) : W.addedTo(p.number)}
-            <Icon name="arrow-up-right" />
+            <Icon name="external" />
           </a>
         </p>
         {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}

@@ -10,6 +10,7 @@
  */
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useBusy } from "../kit/parts.tsx";
 import { changeLocal, media } from "../pictures/model.ts";
 import { HISTORY_WORDS as W } from "../words.ts";
 
@@ -35,8 +36,8 @@ const writeFiles = (change: (files: readonly string[]) => string[]): Promise<voi
 /** The Location history screen. */
 export const LocationHistory = () => {
   const [read, setRead] = useState<{ files: TimelineFile[]; picker: boolean }>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, run] = useBusy(setError);
   const [typed, setTyped] = useState("");
   const id = useId();
   // Whether the screen is still shown: an answer that comes after it closes is let go.
@@ -64,18 +65,11 @@ export const LocationHistory = () => {
   }, [again]);
 
   /** Runs a change, then reads the files again: busy until the list is the new one. */
-  const doing = (what: () => Promise<void>): void => {
-    setBusy(true);
-    setError(undefined);
-    what()
-      .then(again)
-      .catch((e: unknown) => {
-        if (live.current) setError((e as Error).message);
-      })
-      .finally(() => {
-        if (live.current) setBusy(false);
-      });
-  };
+  const doing = (what: () => Promise<void>): void =>
+    void run(async () => {
+      await what();
+      await again();
+    });
   /** Opens the picker: the file chosen takes the place of `replacing`, or joins the list. */
   const choose = (replacing?: string): void =>
     doing(async () => {

@@ -168,7 +168,6 @@ export const WORKSPACE_WORDS = {
 
   offWhy: {
     unticked: "Not ticked",
-    unread: "This file can't be read",
     kind: "A kind of file this page doesn't take",
     leaving: "Unticked: leaves the site at Publish",
     site: "On the site only: attach its folder to untick it",
@@ -246,8 +245,6 @@ export const WORKSPACE_WORDS = {
   fieldOn: (fact: string, files: number): string => `${fact} set on ${n(files, "file")}`,
   missing: "File missing",
   missingHow: "Ticked, but its file is gone from its folder. It stays ticked until you untick it.",
-  unreadable: "Can't be read",
-  unreadableHow: "Can't be read, so it can't go on the site.",
   tooSmall: "Too small",
   tooSmallHow: "Smaller than the smallest web copy, so it would look blurred.",
   releaseFor: (people: readonly string[]): string =>

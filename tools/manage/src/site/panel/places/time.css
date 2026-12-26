@@ -563,20 +563,6 @@ label.tp-all {
   color: var(--k-faint);
 }
 
-.tp-found {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 5px 8px;
-  background: var(--k-accent-soft);
-  border-radius: 7px;
-}
-
-.tp-found .ic {
-  color: var(--k-accent);
-}
-
 .tp-error {
   margin: 0;
   color: var(--k-red);

@@ -8,15 +8,12 @@
  * @module
  */
 
-import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useMemo } from "react";
+import { PAUSE_MS, TypingContext, useTypedField } from "./fields/typed.tsx";
 import { Tip } from "./kit/parts.tsx";
 import { useUnsaved } from "./unsaved.ts";
 import { detailsPartsOf, type EditorProps } from "./registry.ts";
-import type { Typing } from "./state.ts";
 import { SUMMARY_SHOWN, WORDS } from "./words.ts";
-
-/** How long typing pauses before the words are written, in ms. */
-export const PAUSE_MS = 500;
 
 /** One typed field of the page's top level, written after each pause. */
 const TopField = ({
@@ -27,8 +24,6 @@ const TopField = ({
   multiline,
   long,
   save,
-  typing,
-  onTyping,
 }: {
   readonly name: "title" | "summary";
   readonly label: string;
@@ -37,89 +32,22 @@ const TopField = ({
   readonly multiline?: boolean;
   /** Says when the words run past what a card holds: the title's. */
   readonly long?: boolean;
-} & Pick<EditorProps, "save" | "typing" | "onTyping">) => {
+} & Pick<EditorProps, "save">) => {
   const id = useId();
-  const mine = typing?.field === name ? typing : undefined;
-  const [text, setText] = useState(mine?.unsaved ?? value);
-  /** The words the file holds, as last read. */
-  const [written, setWritten] = useState(value);
-  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const commit = useCallback(
+    (words: string): void => save([{ path: [name], value: words }]),
+    [name, save],
+  );
+  // The field, its caret and the keys typed since a reload are the panel's to put back
+  // (reload.ts), if it had the focus as the page went.
+  const { props, text, unsaved } = useTypedField(name, value, commit, { refocus: false });
   // Words the file doesn't hold, with no write of them waiting (the write failed, or was refused
   // because the file changed), are told to the panel, so the foot doesn't say Saved over them.
-  // Words typed back to what the file held still wait to be written: the file may change first.
-  const [waiting, setWaiting] = useState(false);
-
-  // The file changed under the field: its words follow, unless the field holds words of its own
-  // (typed and not written yet, or refused because the file changed), which stay.
-  if (value !== written) {
-    setWritten(value);
-    if (text === written && !waiting) setText(value);
-  }
-
-  // Back after a reload: words not written yet are written now. The field, its caret and the keys
-  // typed since are the panel's to put back (reload.ts), if it had the focus as the page went.
-  const back = useRef(mine && { ...mine, file: value });
-  useEffect(() => {
-    const was = back.current;
-    back.current = undefined;
-    if (was?.unsaved !== undefined && was.unsaved !== was.file)
-      save([{ path: [name], value: was.unsaved }]);
-  }, [name, save]);
-
-  // Words not written yet are written as the field is left: on blur, when the screen or the panel
-  // goes, and when the browser leaves the page (the write is sent to outlive it).
-  const pending = useRef<{ words: string; at: Typing }>(undefined);
-  useUnsaved(!waiting && text !== written ? 1 : 0);
-  const flush = useCallback((): void => {
-    clearTimeout(timer.current);
-    timer.current = undefined;
-    const now = pending.current;
-    if (!now) return;
-    pending.current = undefined;
-    setWaiting(false);
-    save([{ path: [name], value: now.words }]);
-    onTyping(now.at);
-  }, [name, save, onTyping]);
-  const left = useRef(flush);
-  useEffect(() => {
-    left.current = flush;
-  }, [flush]);
-  useEffect(() => {
-    const leave = (): void => left.current();
-    globalThis.addEventListener("pagehide", leave);
-    return () => {
-      globalThis.removeEventListener("pagehide", leave);
-      leave();
-    };
-  }, []);
-
-  const change = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
-    const now = e.target.value;
-    setText(now);
-    const at = {
-      field: name,
-      start: e.target.selectionStart ?? 0,
-      end: e.target.selectionEnd ?? 0,
-    };
-    pending.current = { words: now, at };
-    setWaiting(true);
-    onTyping({ ...at, unsaved: now, kept: Date.now() });
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, PAUSE_MS);
-  };
-
+  useUnsaved(unsaved ? 1 : 0);
   const shared = {
     id,
-    ref,
     name,
-    value: text,
-    onChange: change,
-    // Left, the field has no caret to put back after a reload.
-    onBlur: () => {
-      flush();
-      onTyping(undefined);
-    },
+    ...props,
     ...(help || isLong(long, text)
       ? {
           "aria-describedby": [help && `${id}-help`, isLong(long, text) && `${id}-long`]
@@ -174,18 +102,12 @@ export const LongTitle = ({ id, title }: { readonly id: string; readonly title: 
 export const Details = (props: EditorProps) => {
   const { page, save, typing, onTyping } = props;
   const summaryHelp = summaryHelpOf(page.kind, page.summary);
+  // The field being typed in, as the frame keeps it, for the typed fields below.
+  const typed = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
   return (
-    <>
+    <TypingContext value={typed}>
       <div className="fields">
-        <TopField
-          name="title"
-          label={WORDS.title}
-          long
-          value={page.title}
-          save={save}
-          typing={typing}
-          onTyping={onTyping}
-        />
+        <TopField name="title" label={WORDS.title} long value={page.title} save={save} />
         {summaryHelp === undefined ? null : (
           <TopField
             name="summary"
@@ -194,14 +116,14 @@ export const Details = (props: EditorProps) => {
             value={page.summary}
             multiline
             save={save}
-            typing={typing}
-            onTyping={onTyping}
           />
         )}
       </div>
       {detailsPartsOf().map(({ id, Part }) => (
         <Part key={id} {...props} />
       ))}
-    </>
+    </TypingContext>
   );
 };
+
+export { PAUSE_MS };

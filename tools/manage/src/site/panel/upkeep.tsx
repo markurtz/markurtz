@@ -10,7 +10,7 @@
  */
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useEscape } from "./kit/parts.tsx";
+import { useBusy, useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
@@ -108,25 +108,13 @@ const Action = ({
   readonly look: () => Promise<Found>;
 }) => {
   const [found, setFound] = useState<Found>();
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const [error, setError] = useState<string>();
   const hid = useId();
-  // Gone from the screen, an answer still on its way sets nothing.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
+  const [busy, run] = useBusy(setError);
   const doing = (what: () => Promise<void>): void => {
-    setBusy(true);
-    setError(undefined);
     setSaid(undefined);
-    what()
-      .catch((e: unknown) => here.current && setError((e as Error).message))
-      .finally(() => here.current && setBusy(false));
+    void run(what);
   };
   // Escape closes what was found, as its Keep or Close does, unless it is being run.
   const sheet = useRef<HTMLFieldSetElement>(null);
