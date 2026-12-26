@@ -6,7 +6,6 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -25,6 +24,7 @@ import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { git, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 /** Two commits, by their whole ids, as a deploy's note names them. */
 const ABC = `abc1234${"0".repeat(33)}`;
@@ -56,15 +56,15 @@ const call = async (path: string, body?: unknown) => {
 beforeEach(() => {
   repo = scratchRepo(START);
   vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
-  saves = join(mkdtempSync(join(tmpdir(), "manage-saves-")), "saves.jsonl");
-  staged = mkdtempSync(join(tmpdir(), "manage-staged-"));
+  saves = join(tempFolder("manage-saves-"), "saves.jsonl");
+  staged = tempFolder("manage-staged-");
   app = new Hono()
     .route(
       "/api/site",
       siteApiOf({
         content: repo.content,
         run: repo.run,
-        host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+        host: () => localStorage(tempFolder("manage-host-")),
         staged,
         saves,
       }),
@@ -234,7 +234,7 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
               write(repo.content, { "lab/new/page.yaml": "title: New, typed since\n" });
             return repo.run(program, args, options);
           },
-          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          host: () => localStorage(tempFolder("manage-host-")),
           staged,
           saves,
         }),
@@ -270,7 +270,7 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
             args[0] === "restore"
               ? Promise.resolve({ code: 1, out: "", err: "fatal: the index is locked" })
               : repo.run(program, args, options),
-          host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+          host: () => localStorage(tempFolder("manage-host-")),
           staged,
           saves,
         }),

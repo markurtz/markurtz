@@ -5,10 +5,10 @@
 // a small content folder, a clone of it to work in, real git, and a stand-in gh that answers from
 // a script and notes every call. Nothing reaches GitHub.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Ran, type Runner, runnerIn } from "../../src/site/git.ts";
+import { tempFolder } from "./temp.ts";
 
 /** Where the content folder sits in the repository. */
 export const PREFIX = "apps/web/src/content";
@@ -80,7 +80,7 @@ const NO_ANSWER: GhScript = () => undefined;
  * a pull request template, cloned, with origin/main fetched.
  */
 export const scratchRepo = (files: Record<string, string>): Repo => {
-  const base = mkdtempSync(join(tmpdir(), "manage-repo-"));
+  const base = tempFolder("manage-repo-");
   const origin = join(base, "origin.git");
   const root = join(base, "work");
   git(base, "init", "--quiet", "--bare", "--initial-branch=main", origin);

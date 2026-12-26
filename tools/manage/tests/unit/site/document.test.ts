@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The page the site shows, as the panel lists it, and edits written into its page.yaml at once.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
@@ -27,6 +26,7 @@ import { InputError } from "../../../src/shared/job.ts";
 import { formatYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
 import { tick, untick } from "../../helpers/sync.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 /** A content folder holding these files, by path. */
 const content = (files: Record<string, string>): string => {
@@ -478,7 +478,7 @@ describe("every page, for Search", { tags: ["sanity"] }, () => {
 
 // Which page document an address of the site shows, and the address a page's folder is shown at.
 /** A pages folder with a page.yaml in each of these folders. */
-const pages = mkdtempSync(join(tmpdir(), "manage-pages-"));
+const pages = tempFolder("manage-pages-");
 for (const folder of [
   "",
   "lab/projects/coffee-table",

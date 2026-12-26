@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -16,6 +15,7 @@ import {
   toolkitNamesIn,
 } from "../../../src/catalog/gear.ts";
 import { content, siteCopy } from "../../helpers/site.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 let site = "";
 
@@ -93,7 +93,7 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
   });
 
   test("a site without a toolkit file spells the names out, as sync would add them", () => {
-    const bare = mkdtempSync(join(tmpdir(), "media-bare-"));
+    const bare = tempFolder("media-bare-");
     vi.stubEnv("MEDIA_SITE", bare);
     expect(recordName("Canon EOS R5m2")).toBe("EOS R5 Mark II");
     // Two spellings of one camera Toolkit doesn't list: the first met is the one used.

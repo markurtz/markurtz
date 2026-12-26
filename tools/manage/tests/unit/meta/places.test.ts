@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Tracks, distances, neighbors, and towns from exiftool's own database.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Outline } from "../../../src/meta/geo.ts";
@@ -21,6 +20,7 @@ import {
 } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { FIXTURES } from "../../helpers/media.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 const T0 = Date.UTC(2024, 11, 24, 13);
 const MIN = 60_000;
@@ -191,7 +191,7 @@ const ANTARCTICA: Outline = {
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "gazetteer-"));
+  dir = tempFolder("gazetteer-");
 });
 afterEach(() => {
   vi.useRealTimers();

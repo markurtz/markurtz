@@ -12,11 +12,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Document, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
+import { tempFolder } from "./temp.ts";
 
 /** The real site. */
 export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
@@ -29,7 +29,7 @@ export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
  *   theirs by number.
  */
 export const siteCopy = (readable = false): string => {
-  const dir = mkdtempSync(join(tmpdir(), "media-site-"));
+  const dir = tempFolder("media-site-");
   const synced = [join("src", "content", "studio", ""), join("src", "content", "lab", "")];
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
