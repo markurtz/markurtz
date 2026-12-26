@@ -15,6 +15,7 @@ import { SetPlace, ShiftTime, spotsOf } from "../places/actions.tsx";
 import type { Guesses } from "../places/guesses.ts";
 import { TimeFields } from "../places/TimeFields.tsx";
 import type { Held } from "./model.ts";
+import type { Spot } from "../places/model.ts";
 
 /** The editors a row opens from its cells, for one picture. */
 export interface Editors {
@@ -27,6 +28,8 @@ export interface EditorsFrom {
   readonly picture: (id: string) => Picture | undefined;
   readonly onHold: (edits: readonly Held[], words: string) => void;
   readonly guesses: ReadonlyMap<string, Guesses>;
+  /** The album's pictures, for the places it uses and the pins around the one being placed. */
+  readonly around: readonly Spot[];
 }
 
 /* v8 ignore start -- a stand-in: the workspace always gives its own */
@@ -34,6 +37,7 @@ const From = createContext<EditorsFrom>({
   picture: () => undefined,
   onHold: () => undefined,
   guesses: new Map(),
+  around: [],
 });
 /* v8 ignore stop */
 
@@ -53,6 +57,7 @@ const PlaceFor = ({ id, close }: { readonly id: string; readonly close: () => vo
       onHold={from.onHold}
       onDone={close}
       guesses={from.guesses}
+      around={from.around}
     />
   );
 };

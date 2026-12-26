@@ -96,6 +96,21 @@
   border-radius: var(--k-radius);
 }
 
+/* More columns than fit at their least width: the table keeps that width and scrolls sideways
+   here, where the camera headers then stay with the table and not the panel's top. */
+.tp-scroll[data-many] {
+  overflow-x: auto;
+}
+
+.tp-scroll[data-many] .tp-cols {
+  min-width: calc(52px + var(--tp-columns) * 132px);
+}
+
+.tp-scroll[data-many] .tp-cols thead th,
+.tp-scroll[data-many] .tp-cols tr.tp-day th {
+  position: static;
+}
+
 .tp-cols {
   width: 100%;
   border-collapse: separate;
@@ -124,7 +139,7 @@
 
 .tp-cols thead th.tp-hr {
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
 }
 
 .tp-cols tbody th.tp-hr {
@@ -140,16 +155,19 @@
 }
 
 .tp-cols tbody tr + tr td,
-.tp-cols tbody tr + tr th {
+.tp-cols tbody tr + tr th,
+.tp-cols tbody + tbody tr th {
   border-top: 1px solid color-mix(in srgb, var(--k-line) 55%, transparent);
 }
 
 .tp-cols tr.tp-day th {
   position: sticky;
-  top: 52px;
+
+  /* Under the camera headers, however tall their names and fixes make them. */
+  top: var(--tp-head-h, 52px);
   padding: 5px 8px;
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-align: left;
@@ -206,7 +224,7 @@ label.tp-all {
   align-items: center;
   gap: 4px;
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -215,7 +233,7 @@ label.tp-all {
 .tp-clock {
   display: block;
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 400;
 }
 
@@ -619,8 +637,9 @@ label.tp-all {
 }
 
 .tp-btn.tiny {
+  min-height: var(--k-target);
   padding: 1px 7px;
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   border-radius: 5px;
 }
 
@@ -750,7 +769,7 @@ label.tp-all {
 .pl-credit {
   margin: 0;
   color: var(--k-faint);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   text-align: right;
 }
 
@@ -905,7 +924,7 @@ label.tp-all {
 .tp-th-time {
   display: block;
   color: var(--k-amber);
-  font-size: 0.62rem;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   white-space: nowrap;
@@ -933,6 +952,12 @@ label.tp-all {
   width: 30px;
   height: 30px;
   border-radius: 4px;
+}
+
+[data-dock="full"] .tp-th.timed .tp-img,
+[data-dock="full"] .tp-th.timed > .ic {
+  width: 36px;
+  height: 36px;
 }
 
 /* Clocks far off read at a glance. */

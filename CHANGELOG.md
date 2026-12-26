@@ -28,6 +28,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- in Time and place each day's rows are a group under its heading, a place is said again where a new day starts, the day headings stay under tall camera headers, more cameras than fit scroll sideways, and the small text and buttons meet the minimum sizes; with no picture that has a time a line says so; Apply's hover counts the pictures it shifts; a guess not yet accepted still counts as a picture without a place
+- every place picker offers the album's places and its guesses to accept, says a place set in an edit waiting as "Set by you", shows streets on its small map, and sets the picked result on a second Enter; Shift time's button reads "Set zone" when it sets one
 - a named place with no town is no longer asked about again by Fill in, a place renamed is, and a point held as text counts as the file's own; a guessed time's edit is named "Time for …" with its own reasons; a place name given while the place service is out is asked for again later; the online lookups setting says when the service can't be reached
 - the place picker waits for the country a place's pin is in before it can be set, and says that country in the line above Set place; its note that online lookups are out shows only for a search by words; Enter while composing text picks nothing; the online lookups setting keeps a name typed on Enter and when the screen closes; Location history says a folder for two files of one name even when a path has none
 - a camera whose clock the location history proves wrong is no longer what the other cameras' clocks are read against, and a camera agrees when it shares its moments with any trusted camera

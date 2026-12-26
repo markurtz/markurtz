@@ -419,6 +419,19 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("Enter picks the result the arrows are on, and Enter again sets it", async () => {
+    const { onHold, onDone, box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    await screen.findAllByRole("option");
+    expect(box.getAttribute("aria-autocomplete")).toBe("list");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onHold).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onHold).toHaveBeenCalledTimes(1);
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toMatchObject({ town: "Ushuaia" });
+    expect(onDone).toHaveBeenCalled();
+  });
+
   test("a note that lookups are out, come after the words changed, is let go", async () => {
     offline = "limit";
     let answer: (() => void) | undefined;
@@ -568,6 +581,24 @@ describe("the place picker", { tags: ["smoke"] }, () => {
       { files: ["/p/a.jpg"], set: {}, clear: names },
       { files: [], cloud: [{ album: "a", entry: "9" }], set: {}, clear: names },
     ]);
+  });
+
+  test("a place set in an edit waiting is said as yours, and its own copy is no pin around it", async () => {
+    const own = { lat: -54.8, lon: -68.3 };
+    const set = {
+      ...pic("a.jpg", { lat: -64.8, lon: -63.5, location: "Neko Harbor" }),
+      stack: { files: [{ file: "/p/a.jpg" }], facts: own },
+    } as unknown as Picture;
+    // The album's list holds the same picture as another object, and one other.
+    const around = [{ ...set }, pic("b.jpg", { lat: -54.9, lon: -68.4 })];
+    await draw([set], { around });
+    expect(screen.getByText("Set by you")).toBeTruthy();
+    expect(screen.queryByText("From GPS in the file")).toBeNull();
+    const map = seen.maps.at(-1);
+    act(() => map?.fire("load"));
+    const pins = JSON.stringify(map?.sources["pins"]?.data);
+    expect(pins).toContain("/p/b.jpg");
+    expect(pins).not.toContain("/p/a.jpg");
   });
 
   test("accepts the pictures' best guesses at once", async () => {

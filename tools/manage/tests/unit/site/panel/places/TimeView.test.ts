@@ -13,7 +13,11 @@ import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.t
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
 import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
-import { forgetAside, TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
+import {
+  COLUMNS_FIT,
+  forgetAside,
+  TimeView,
+} from "../../../../../src/site/panel/places/TimeView.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
@@ -55,7 +59,10 @@ const PICTURES: Picture[] = [
 let calls: string[];
 /** Whether the location history answers. */
 let historyFails = false;
+/** What Fill in suggests. */
+let filled: unknown[] = [];
 beforeEach(() => {
+  filled = [];
   historyFails = false;
   forgetMaps();
   forgetNames();
@@ -81,7 +88,7 @@ beforeEach(() => {
     if (path === "/places/near") return Response.json({ name: { location: "Port Lockroy" } });
     if (path === "/places/countries")
       return Response.json({ type: "FeatureCollection", features: [] });
-    if (path === "/places/fill") return Response.json({ suggestions: [], gaps: [] });
+    if (path === "/places/fill") return Response.json({ suggestions: filled, gaps: [] });
     return Response.json({ error: "no" }, { status: 404 });
   });
 });
@@ -222,6 +229,57 @@ describe("Wide", { tags: ["smoke"] }, () => {
     expect(onSelect.mock.calls[1]?.[0].size).toBe(0);
   });
 
+  test("each day's rows are a group under its heading; a place is said again at a new day", async () => {
+    historyFails = true;
+    const two = [
+      pic("a.jpg", "R8", { taken: "2024-12-24 10:00:00", zone: "-03:00", lat: -64.8, lon: -63.5 }),
+      pic("b.jpg", "R8", { taken: "2024-12-24 11:00:00", zone: "-03:00", lat: -64.8, lon: -63.5 }),
+      pic("c.jpg", "R8", { taken: "2024-12-25 10:00:00", zone: "-03:00", lat: -64.8, lon: -63.5 }),
+    ];
+    await draw("wide", new Set(), two);
+    const groups = within(screen.getByRole("table"))
+      .getAllByRole("rowgroup")
+      .filter((g) => g.localName === "tbody");
+    expect(groups).toHaveLength(2);
+    expect(within(groups[0] as HTMLElement).getAllByRole("row")).toHaveLength(3);
+    expect(within(groups[1] as HTMLElement).getAllByRole("row")).toHaveLength(2);
+    // Said once down the first day, and again where the second starts.
+    await waitFor(() => expect(screen.getAllByText("Port Lockroy")).toHaveLength(2));
+    expect(within(groups[1] as HTMLElement).getByText("Port Lockroy")).toBeTruthy();
+  });
+
+  test("the day headings stick under the camera headers; many cameras scroll sideways", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly run: () => void;
+        constructor(run: () => void) {
+          this.run = run;
+        }
+        observe(): void {
+          this.run();
+        }
+        disconnect(): void {}
+      },
+    );
+    await draw("wide");
+    const table = screen.getByRole("table");
+    expect(table.style.getPropertyValue("--tp-head-h")).toBe("0px");
+    expect(table.parentElement?.hasAttribute("data-many")).toBe(false);
+    cleanup();
+    const many = Array.from({ length: COLUMNS_FIT }, (_, i) => {
+      const p = pic(`c${i}.jpg`, `Cam ${i}`, { taken: `2024-12-24 1${i}:00:00`, zone: "-03:00" });
+      // Each its own camera, by name too.
+      Object.assign(p.stack as object, { gear: [{ kind: "camera", name: `Camera ${i}` }] });
+      return p;
+    });
+    await draw("wide", new Set(), many);
+    const scroll = screen.getByRole("table").parentElement as HTMLElement;
+    // Its cameras and Location are one more than fit.
+    expect(scroll.hasAttribute("data-many")).toBe(true);
+    expect(scroll.style.getPropertyValue("--tp-columns")).toBe(String(COLUMNS_FIT + 1));
+  });
+
   test("with no location history, Location reads from the pictures", async () => {
     historyFails = true;
     await draw("wide");
@@ -238,6 +296,43 @@ describe("Wide", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
     expect(seen.maps).toHaveLength(1);
     await settle();
+  });
+
+  test("with no picture that has a time, a line says so beside the chip for them", async () => {
+    await draw("wide", new Set(), [pic("none.jpg", "R8", {}), pic("nor.jpg", "R8", {})]);
+    expect(screen.getByText("No pictures with a time match the filter.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("button", { name: "2 without a time" })).toBeTruthy();
+  });
+
+  test("Apply says how many pictures it shifts: not one whose time is far off", async () => {
+    await draw("wide", new Set(), [
+      ...PICTURES,
+      pic("old.MP4", "HERO", { taken: "1970-01-01 00:00:00" }),
+    ]);
+    // The GoPro has five pictures; the one from 1970 is left for a look.
+    expect(screen.getByRole("button", { name: "Apply" }).getAttribute("title")).toMatch(
+      /^Shift all 4 of/,
+    );
+    await settle();
+  });
+
+  test("a guess not yet accepted is a pin, and still a picture without a place", async () => {
+    filled = [
+      {
+        target: 1,
+        set: { lat: "-64.8", lon: "-63.4", town: "Port Lockroy" },
+        reasons: ["from IMG_0.CR3, 4 min after"],
+        notes: [{ reason: "from IMG_0.CR3, 4 min after", facts: ["place"] }],
+      },
+    ];
+    await draw("full");
+    await waitFor(() => expect(calls).toContain("POST /places/fill"));
+    await settle();
+    expect(screen.getByRole("button", { name: "9 without a place" })).toBeTruthy();
+    const m = seen.maps[0] as FakeMap;
+    act(() => m.fire("load"));
+    expect(JSON.stringify(m.sources["pins"]?.data)).toContain("guess");
   });
 });
 
@@ -365,6 +460,23 @@ describe("working through it", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("form", { name: "Shift time" })).toBeTruthy();
     fireEvent.keyDown(shift, { key: "Escape" });
     expect(screen.queryByRole("form", { name: "Shift time" })).toBeNull();
+    await settle();
+  });
+
+  test("a day's place picker offers the day's guesses to accept", async () => {
+    filled = [
+      {
+        target: 0,
+        set: { town: "Port Lockroy" },
+        reasons: ["from IMG_9.CR3, 4 min before"],
+        notes: [{ reason: "from IMG_9.CR3, 4 min before", facts: ["place"] }],
+      },
+    ];
+    const { onHold } = await draw("wide");
+    fireEvent.click(screen.getByRole("button", { name: "Tue, Dec 24: shift or place" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Set place for the day/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Accept 1 guess" }));
+    expect(onHold.mock.calls[0]?.[1]).toBe("1 guess accepted");
     await settle();
   });
 

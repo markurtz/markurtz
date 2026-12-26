@@ -24,6 +24,7 @@ import { Icon } from "../kit/icons.tsx";
 import { Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
 import { type Held, media } from "../pictures/model.ts";
+import { setByYou } from "../pictures/shape.ts";
 import type { Guesses } from "./guesses.ts";
 import { backFrom, giveBack } from "./back.ts";
 import { degreesOf, lineOf, placeLine } from "./line.ts";
@@ -37,6 +38,7 @@ import {
   type Spot,
   type Town,
   townText,
+  PLACE_FACTS,
 } from "./model.ts";
 import { PlaceLabel } from "./PlaceLabel.tsx";
 import { TIME_WORDS } from "../words.ts";
@@ -385,19 +387,6 @@ export const PlacePicker = ({
     choose?.lat !== undefined && keeps.some((s) => s.lat !== choose.lat || s.lon !== choose.lon);
   const accepts = reach.flatMap((s) => guesses?.get(s.picture.id)?.place?.accept ?? []);
 
-  const onKey = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (!options.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-      // Enter that picks a word while composing text is the keyboard's, not the list's.
-      e.preventDefault();
-      const f = options[active];
-      if (f) pick(f);
-    }
-  };
-
   const set = (): void => {
     if (!town || landing) return;
     onHold(
@@ -415,10 +404,27 @@ export const PlacePicker = ({
     close(true);
   };
 
+  const onKey = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (!options.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      // Enter that picks a word while composing text is the keyboard's, not the list's.
+      e.preventDefault();
+      const f = options[active];
+      // Enter picks the result the arrows are on; Enter again, on the one picked, sets it.
+      if (f && f === picked) set();
+      else if (f) pick(f);
+    }
+  };
+
   const listId = `${id}-list`;
   const now = one
     ? placeLine(one.picture, {
         guess: guesses?.get(one.picture.id)?.place,
+        // A place set in an edit waiting is the person's own, not the file's GPS.
+        yours: setByYou(one.picture, PLACE_FACTS),
       })
     : undefined;
   const named = reach.filter((s) => s.location || s.town || s.state || s.country);
@@ -426,8 +432,10 @@ export const PlacePicker = ({
   const placedCount = reach.filter(
     (s) => s.lat !== undefined || s.location || s.town || s.state || s.country,
   ).length;
+  // The album's other pictures: not those being placed, whichever copy of them this was given.
+  const placing = new Set(reach.map((s) => s.picture.id));
   const context: Pin[] = around
-    .filter((s) => s.lat !== undefined && s.lon !== undefined && !reach.includes(s))
+    .filter((s) => s.lat !== undefined && s.lon !== undefined && !placing.has(s.picture.id))
     .slice(0, 300)
     .map((s) => ({ id: s.picture.id, lat: s.lat as number, lon: s.lon as number, kind: "known" }));
 
@@ -468,6 +476,7 @@ export const PlacePicker = ({
           autoComplete="off"
           spellCheck={false}
           role="combobox"
+          aria-autocomplete="list"
           aria-expanded={options.length > 0}
           aria-controls={listId}
           aria-activedescendant={options.length ? `${listId}-${active}` : undefined}

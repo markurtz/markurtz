@@ -729,6 +729,7 @@ export const TIME_WORDS = {
   nothing: "Nothing changes.",
   more: (n: number): string => `+${n} more`,
   apply: (n: number): string => (n ? `Shift ${n}` : "Shift"),
+  applyZone: (n: number): string => (n ? `Set zone (${n})` : "Set zone"),
   cancel: "Cancel",
   shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
   // Set place

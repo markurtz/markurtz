@@ -21,7 +21,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Icon } from "../kit/icons.tsx";
 import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { type Pin, pinData } from "../map/pins.ts";
-import { mapStyle, useMapColors } from "../map/style.ts";
+import { mapStyle, STREETS, streetLayers, useMapColors } from "../map/style.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PICK_WORDS as W } from "./words.ts";
 
@@ -92,6 +92,9 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
     let outlines: unknown;
     for (const [id, image] of pinImages(c)) m.addImage(id, image, { pixelRatio: PIXEL_RATIO });
     m.on("load", () => {
+      // The street detail, for placing a pin exactly: under the pins, as on the big map.
+      m.addSource("streets", STREETS);
+      for (const layer of streetLayers(c)) m.addLayer(layer, "track-line");
       if (outlines !== undefined)
         (m.getSource("countries") as GeoJSONSource | undefined)?.setData(outlines as never);
       setLoaded(true);

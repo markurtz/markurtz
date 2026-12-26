@@ -178,6 +178,14 @@ let keepalives: boolean[] = [];
 beforeEach(() => {
   forgetKept();
   keepalives = [];
+  // What measures itself (the list's width, the time table's headers) is told nothing here.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
   tool = {
     media: MEDIA,
     paths: ["/new"],

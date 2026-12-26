@@ -48,6 +48,9 @@ describe("the mini map", { tags: ["smoke"] }, () => {
     expect(map?.options).toMatchObject({ center: [-68.3, -54.8], zoom: NEAR_ZOOM });
     await act(async () => map?.fire("load"));
     expect(JSON.stringify(map?.sources["chosen"]?.data)).toContain("-68.3");
+    // The street detail is there to place a pin exactly, under the history and the pins.
+    expect(map?.sources["streets"]).toBeDefined();
+    expect(map?.layers.find((l) => l.id === "roads")?.before).toBe("track-line");
     act(() => map?.fire("click", at(-54.1234567, -68.7654321)));
     expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.123457, lon: -68.765432 });
     // The point it chose itself comes back as its point: the pin moves, the map holds still.
