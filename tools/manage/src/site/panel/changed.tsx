@@ -18,6 +18,7 @@ import type { ShownChanges } from "./api.ts";
 import type { PageCheck } from "../publish.ts";
 import type { Said, SaidKey } from "../said.ts";
 import { Icon, type IconName } from "./kit/icons.tsx";
+import { Hint } from "./kit/parts.tsx";
 import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 
 /** A group of a page's changes, as Changes shows them. */
@@ -258,10 +259,9 @@ export const PageCard = ({
           )}
         </h3>
         {blocked ? (
-          <span className="ch-blocked" title={blocked}>
+          <Hint text={W.blocked(blocked)} className="ch-blocked">
             <Icon name="alert" />
-            <span className="vh">{W.blocked(blocked)}</span>
-          </span>
+          </Hint>
         ) : null}
         {choosing?.waits && onOpen ? (
           <button type="button" className="ch-undo" title={choosing.waits} onClick={onOpen}>

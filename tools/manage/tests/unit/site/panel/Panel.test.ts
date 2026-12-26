@@ -160,6 +160,20 @@ afterEach(() => {
 });
 
 describe("the page's list", { tags: ["smoke"] }, () => {
+  test("a page named like the screen open on it has both in where the panel is", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    serve({ ...PAGE, title: "Go to a page" });
+    open();
+    await screen.findByRole("heading", { name: "Go to a page" });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(region().querySelector(".crumbs")?.textContent).toBe("A/Go to a page/Go to a page"),
+    );
+    // Two that read the same are still two: React is given a key for each.
+    expect(said.mock.calls.flat().join(" ")).not.toContain("same key");
+    said.mockRestore();
+  });
+
   test("names the page and lists what can change, with the heading focused", async () => {
     serve(PAGE);
     open();

@@ -833,10 +833,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   // Where the panel is: the page's section, the page, and the screen open on it.
   const section = sectionOf(address);
   const here = screen.name === "search" ? WORDS.searchLabel : tool ? tool.name : undefined;
+  // Each is keyed by what it is, since a section and a screen may share a name.
   const crumbs = [
-    ...(section && section !== title ? [section] : []),
-    title,
-    ...(here ? [here] : []),
+    ...(section && section !== title ? [{ is: "section", text: section }] : []),
+    { is: "page", text: title },
+    ...(here ? [{ is: "screen", text: here }] : []),
   ];
   return (
     <DockContext value={dock}>
@@ -862,13 +863,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             hidden={peeking}
           >
             <header className="head">
-              <p className="crumbs" title={crumbs.join(" / ")}>
+              <p className="crumbs" title={crumbs.map((c) => c.text).join(" / ")}>
                 {crumbs.map((c, i) =>
                   i === crumbs.length - 1 ? (
-                    <b key={c}>{c}</b>
+                    <b key={c.is}>{c.text}</b>
                   ) : (
-                    <Fragment key={c}>
-                      <span className="crumb">{c}</span>
+                    <Fragment key={c.is}>
+                      <span className="crumb">{c.text}</span>
                       <span className="crumb-sep" aria-hidden="true">
                         /
                       </span>

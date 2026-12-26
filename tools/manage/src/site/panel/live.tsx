@@ -183,8 +183,14 @@ const useChanges = (changed: number): Shared => {
   );
 };
 
-/** A part's key in a list: its folder (`` for Home), or the settings' own, which have none. */
-const partKey = (p: PageChanges): string => p.folder ?? "\u0000settings";
+/** The settings' key among the parts: no folder is spelled this way. */
+const SETTINGS_KEY = "\u0000settings";
+
+/** A folder's key among the parts (`` is Home), or the settings', which have no folder. */
+const keyOf = (folder: string | null | undefined): string => folder ?? SETTINGS_KEY;
+
+/** A part's key, in a list, in a tie and among the parts unticked. */
+const partKey = (p: PageChanges): string => keyOf(p.folder);
 
 /**
  * The one count of changes waiting, as the foot, the Changes screen and any stage bar say it:
@@ -194,7 +200,7 @@ export const useChangeCount = (changed: number, folder?: string): number | undef
   const { view } = useChanges(changed);
   if (!view) return undefined;
   if (folder === undefined) return countOf(view.changes);
-  const page = view.changes.find((p) => (p.folder ?? null) === folder);
+  const page = view.changes.find((p) => partKey(p) === keyOf(folder));
   return page ? countOf([page]) : 0;
 };
 
@@ -234,13 +240,13 @@ const choose = (keys: readonly string[], chosen: boolean): void => {
  * so a page moved, or one a page names, can be held back with all that goes with it.
  */
 const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
-  const byTie = new Map(view.changes.map((q) => [tieKey(q), q]));
+  const byTie = new Map(view.changes.map((q) => [partKey(q), q]));
   const out = new Set([p]);
   for (let grew = true; grew;) {
     grew = false;
     for (const t of view.ties ?? []) {
-      const from = byTie.get(t.page);
-      const to = byTie.get(t.needs);
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
       if (from && to && out.has(to) && !out.has(from)) {
         out.add(from);
         grew = true;
@@ -254,9 +260,6 @@ const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
 export const forgetChoice = (): void => {
   skipped = new Set();
 };
-
-/** A part's key as the tool names it in a tie: its folder, or none for the settings. */
-const tieKey = (p: PageChanges): string | null => p.folder ?? null;
 
 /** What Publish takes, and why each part it doesn't take, or takes anyway, is so. */
 interface Choice {
@@ -272,17 +275,17 @@ interface Choice {
 
 /** What Publish takes from what Changes lists and the parts unticked. */
 export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
-  const unfilled = new Set(view.unfilled ?? []);
-  const byTie = new Map(view.changes.map((p) => [tieKey(p), p]));
+  const unfilled = new Set((view.unfilled ?? []).map(keyOf));
+  const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
   const going = new Set(
-    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(p.folder ?? "\u0000")),
+    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p))),
   );
   const neededBy = new Map<string, string>();
   for (let grew = true; grew;) {
     grew = false;
     for (const t of view.ties ?? []) {
-      const from = byTie.get(t.page);
-      const to = byTie.get(t.needs);
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
       if (from && to && going.has(from) && !going.has(to)) {
         going.add(to);
         grew = true;
@@ -291,8 +294,8 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
   }
   // A part a part going needs can't be unticked while that part goes.
   for (const t of view.ties ?? []) {
-    const from = byTie.get(t.page);
-    const to = byTie.get(t.needs);
+    const from = byTie.get(keyOf(t.page));
+    const to = byTie.get(keyOf(t.needs));
     if (from && to && from !== to && going.has(from) && !neededBy.has(partKey(to)))
       neededBy.set(partKey(to), nameOf(from));
   }
@@ -317,7 +320,7 @@ const choosingOf = (
   return {
     chosen: c.going.includes(p),
     needed: needer,
-    waits: p.folder !== undefined && c.unfilled.has(p.folder) ? W.fillFirst : undefined,
+    waits: c.unfilled.has(key) ? W.fillFirst : undefined,
     onChoose: (on) => choose(on ? [key] : needersOf(view, p).map(partKey), on),
   };
 };
@@ -422,11 +425,11 @@ const openAt = (props: ToolProps, address: string, screen: Screen): void => {
   return undefined;
 };
 
+/** How this machine says a time; made once, for every line of History and Activity. */
+const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** A time, as this machine says it. */
-const when = (at: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(at),
-  );
+const when = (at: string): string => TIME.format(new Date(at));
 
 /** A list of checks, each opening its row. */
 const CheckList = ({
@@ -455,7 +458,6 @@ const CheckList = ({
   </ul>
 );
 
-/** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
 /** What a refusal to bring this copy up to date says, and the files it names. */
 const refusalOf = (now: Extract<CatchUp, { state: "refused" }>): ReactNode => {
   if (now.why === "branch") return <p className="quiet">{W.onBranch(now.branch)}</p>;
@@ -541,6 +543,7 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
 /** How many of the files outside the content folder that differ are named. */
 const CODE_SHOWN = 5;
 
+/** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
     <CatchingUp view={view} />

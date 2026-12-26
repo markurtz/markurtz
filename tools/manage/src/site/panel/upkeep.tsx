@@ -122,8 +122,10 @@ const Action = ({
       <button
         type="button"
         className="action"
-        disabled={disabled || busy}
+        disabled={disabled}
+        aria-disabled={busy || undefined}
         onClick={() =>
+          busy ||
           doing(async () => {
             setFound(undefined);
             setFound(await look());
@@ -141,8 +143,9 @@ const Action = ({
                 type="button"
                 className="action"
                 data-danger={found.run.danger ? true : undefined}
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onClick={() =>
+                  busy ||
                   doing(async () => {
                     await media<unknown>(`/cloud/${found.id}/run`, {});
                     setFound(undefined);

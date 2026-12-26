@@ -12,6 +12,7 @@ import {
   readLabels,
   readPage,
   readNames,
+  readJson,
   readPages,
   readSettings,
   SITE_API,
@@ -137,6 +138,17 @@ describe("the settings and Cooklang calls", { tags: ["smoke"] }, () => {
     });
     answer(400, { error: "no place" });
     expect(await writeSettings("s", [])).toEqual({ ok: false, clash: false, message: "no place" });
+    // A clash that gives no reason says its status, not "undefined".
+    answer(409, {}, "Conflict");
+    expect(await writeSettings("s", [])).toMatchObject({ clash: true, message: "Conflict" });
+  });
+
+  test("a call with a body keeps the headers it was given", async () => {
+    const calls = answer(200, {});
+    await readJson("/x", { method: "POST", body: "{}", headers: { "X-Mine": "1" } });
+    expect(calls[0]?.[1]?.headers).toEqual({ "X-Mine": "1", "Content-Type": "application/json" });
+    await readJson("/x", { headers: { "X-Mine": "1" } });
+    expect(calls[1]?.[1]?.headers).toEqual({ "X-Mine": "1" });
   });
 });
 

@@ -120,7 +120,13 @@ const Converting = ({
       {c.problem === undefined ? (
         <>
           <p className="field-help">{W.convertSays(c.backups)}</p>
-          <button type="button" className="action" data-primary disabled={busy} onClick={onConvert}>
+          <button
+            type="button"
+            className="action"
+            data-primary
+            aria-disabled={busy || undefined}
+            onClick={busy ? undefined : onConvert}
+          >
             {W.convert}
           </button>
         </>
@@ -135,8 +141,9 @@ const Converting = ({
               type="button"
               className="action"
               data-danger
-              disabled={busy}
+              aria-disabled={busy || undefined}
               onClick={() => {
+                if (busy) return;
                 setAsking(false);
                 onDiscard();
               }}
@@ -149,7 +156,12 @@ const Converting = ({
           </div>
         </fieldset>
       ) : (
-        <button type="button" className="action" disabled={busy} onClick={() => setAsking(true)}>
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          onClick={() => busy || setAsking(true)}
+        >
           {W.discard}
         </button>
       )}

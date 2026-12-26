@@ -29,6 +29,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- in high contrast a pressed tool, a row or a live item a check fails on, and an open row each keep a mark; in Changes the page title and Undo take the panel's full press size, and why a page is held back is on a button a key reaches
+- a client link's Revoked or Expired label is its words' size again, with no pointer
+- buttons that start a look or a write keep the focus while it runs, in Storage, Faces, Tags and a layout's convert, where they dropped it to the page
+- Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
 - a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
 - Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
 - a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named

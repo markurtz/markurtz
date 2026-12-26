@@ -158,7 +158,12 @@ const put = async <T>(path: string, body: unknown, clashKey: string): Promise<Wr
   if (res.ok) return { ok: true, file: (await res.json()) as T };
   if (res.status === 409) {
     const got = (await res.json()) as Record<string, unknown>;
-    return { ok: false, clash: true, message: String(got["error"]), file: got[clashKey] as T };
+    return {
+      ok: false,
+      clash: true,
+      message: typeof got["error"] === "string" ? got["error"] : res.statusText,
+      file: got[clashKey] as T,
+    };
   }
   return { ok: false, clash: false, message: await reasonOf(res) };
 };
@@ -254,7 +259,14 @@ export const readJson = async <T>(
 ): Promise<T> => {
   const res = await fetch(`${base}${path}`, {
     ...init,
-    ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
+    ...(init?.body === undefined
+      ? {}
+      : {
+          headers: {
+            ...(init.headers as Record<string, string>),
+            "Content-Type": "application/json",
+          },
+        }),
   });
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as T;
