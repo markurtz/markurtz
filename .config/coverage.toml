@@ -23,10 +23,10 @@ functions = 100
 branches = 99
 
 [projects."apps/web"]
-lines = 100
-statements = 100
+lines = 99
+statements = 99
 functions = 100
-branches = 95
+branches = 96
 
 [projects.infra]
 lines = 100

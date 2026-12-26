@@ -376,7 +376,6 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
 
   const render = (): void => {
     const g = state.session?.gallery;
-    /* v8 ignore if -- a guard; the page renders only with a gallery open */
     if (!g || !context) return;
     const { selected } = state;
     const visible = new Set(shown(p).map((x) => x.id));
@@ -408,7 +407,6 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
 
   /** The selection alone: each tile's tick, and the bar at the foot of the window with its counts. */
   const paint = (): void => {
-    /* v8 ignore if -- a guard; a tick is pressed only with a gallery open */
     if (!context) return;
     const { selected } = state;
     for (const [id, li] of context.tiles) {
