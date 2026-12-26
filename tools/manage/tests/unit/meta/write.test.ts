@@ -23,7 +23,8 @@ const facts = {
   taken: "2024-12-24 10:00:00.25",
   zone: "-03:00",
   lat: -54.8,
-  lon: 68.3,
+  lon: -68.3,
+  location: "Harbor front",
   town: "Ushuaia",
   state: "TdF",
   country: "Argentina",
@@ -33,6 +34,7 @@ const facts = {
   alt: "Boats at dusk",
   headline: "Harbor at dusk",
   creator: "Mark Kurtz",
+  credit: "Mark Kurtz / Studio",
   copyright: "© 2024 Mark Kurtz",
   release: "unlimited" as const,
   what: ["Birds|Penguin", "Seal"],
@@ -98,8 +100,11 @@ describe("write", { tags: ["sanity"] }, () => {
         "-GPS:GPSLatitude=54.8",
         "-GPS:GPSLatitudeRef=S",
         "-GPS:GPSLongitude=68.3",
-        "-GPS:GPSLongitudeRef=E",
+        "-GPS:GPSLongitudeRef=W",
         "-XMP-exif:GPSLatitude=-54.8",
+        "-XMP-exif:GPSLongitude=-68.3",
+        "-XMP-iptcCore:Location=Harbor front",
+        "-XMP-photoshop:Credit=Mark Kurtz / Studio",
         "-XMP-photoshop:City=Ushuaia",
         "-IPTC:City=Ushuaia",
         "-IPTC:ObjectName=Harbor",
@@ -119,6 +124,20 @@ describe("write", { tags: ["sanity"] }, () => {
     );
     expect(w.file).not.toContain("-IPTC:Headline=Harbor at dusk");
     expect(w.file).not.toContain("-IPTC:State=TdF");
+    // The IPTC copies of a place's name and a credit are written only where the file has them.
+    expect(w.file).not.toContain("-IPTC:Sub-location=Harbor front");
+    expect(w.file).not.toContain("-IPTC:Credit=Mark Kurtz / Studio");
+    const both = writesFor(
+      info("/a.jpg", "image", ["IPTC:Sub-location", "IPTC:Credit"]),
+      facts,
+      new Set<Fact>(["location", "credit"]),
+    );
+    expect(both.file).toEqual(
+      expect.arrayContaining([
+        "-IPTC:Sub-location=Harbor front",
+        "-IPTC:Credit=Mark Kurtz / Studio",
+      ]),
+    );
     expect(w.sidecar).toEqual(
       expect.arrayContaining(["-XMP-exif:GPSLatitude=-54.8", "-XMP-dc:Title=Harbor"]),
     );
@@ -130,7 +149,7 @@ describe("write", { tags: ["sanity"] }, () => {
       expect.arrayContaining([
         "-Keys:CreationDate=2024:12:24 10:00:00-03:00",
         "-QuickTime:CreateDate=2024:12:24 13:00:00",
-        "-Keys:GPSCoordinates=-54.8, 68.3",
+        "-Keys:GPSCoordinates=-54.8, -68.3",
         "-ItemList:Title=Harbor",
         "-ItemList:Description=Boats",
       ]),
@@ -153,6 +172,36 @@ describe("write", { tags: ["sanity"] }, () => {
       ]),
     );
     expect(w.file.some((a) => a.includes("GPS") || a.includes("Date"))).toBe(false);
+  });
+
+  test("a time to the second takes the file's hundredths off; one with them sets both", () => {
+    const has = ["ExifIFD:SubSecTimeOriginal", "ExifIFD:SubSecTimeDigitized", "ExifIFD:CreateDate"];
+    const whole = writesFor(
+      info("/a.jpg", "image", has),
+      { ...facts, taken: "2024-12-24 11:00:00" },
+      new Set<Fact>(["taken"]),
+    );
+    expect(whole.file).toEqual(
+      expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal=", "-ExifIFD:SubSecTimeDigitized="]),
+    );
+    // A file with no hundredths is given none to take off.
+    const bare = writesFor(
+      info("/a.jpg", "image"),
+      { ...facts, taken: "2024-12-24 11:00:00" },
+      new Set<Fact>(["taken"]),
+    );
+    expect(bare.file.filter((a) => a.includes("SubSec"))).toEqual([]);
+    const fine = writesFor(
+      info("/a.jpg", "image", ["ExifIFD:CreateDate"]),
+      facts,
+      new Set<Fact>(["taken"]),
+    );
+    expect(fine.file).toEqual(
+      expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal=25", "-ExifIFD:SubSecTimeDigitized=25"]),
+    );
+    // A time taken off takes its hundredths with it.
+    const none = writesFor(info("/a.jpg", "image", has), noFacts(), new Set<Fact>(["taken"]));
+    expect(none.file).toEqual(expect.arrayContaining(["-ExifIFD:SubSecTimeOriginal="]));
   });
 
   test("clearing writes empty values", () => {

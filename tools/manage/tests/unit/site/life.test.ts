@@ -34,6 +34,8 @@ vi.mock("node:fs", async (load) => {
   const real = await load<typeof import("node:fs")>();
   return { ...real, renameSync: vi.fn<typeof real.renameSync>(real.renameSync) };
 });
+/** The move itself, for a test that lets some through. */
+const { renameSync: move } = await vi.importActual<typeof import("node:fs")>("node:fs");
 
 const SITE = `labels:
   orgs: [red-hat, neural-magic]
@@ -286,6 +288,57 @@ describe("rename", { tags: ["sanity"] }, () => {
     expect(existsSync(join(dir, "professional/software/guidellm/page.yaml"))).toBe(true);
   });
 
+  test("a file that can't take its place puts back the ones that did, and the folder", () => {
+    const dir = content();
+    const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
+    const before = readdirSync(dir, { recursive: true }).toSorted();
+    // The folder moves, one file takes its place, and the next can't.
+    let calls = 0;
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      calls += 1;
+      if (calls === 3) throw new Error("the disk is full");
+      move(from, to);
+    });
+    expect(() =>
+      renameEntry(dir, "/professional/software/guidellm/", "guide-llm", plan.stamp),
+    ).toThrow("the disk is full");
+    vi.mocked(renameSync).mockImplementation(move);
+    expect(readdirSync(dir, { recursive: true }).toSorted()).toEqual(before);
+    for (const [file, text] of Object.entries(FILES)) expect(readIn(dir, file)).toBe(text);
+    // A copy that can't place its second file takes the first away again.
+    calls = 1;
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      calls += 1;
+      if (calls === 3) throw new Error("the disk is full");
+      move(from, to);
+    });
+    expect(() => duplicateEntry(dir, "/lab/projects/table/", "Table, again")).toThrow(
+      "the disk is full",
+    );
+    vi.mocked(renameSync).mockImplementation(move);
+    expect(readdirSync(join(dir, "lab/projects/table-again"))).toEqual([]);
+  });
+
+  test("tells where the folder went once it has, and reads past a folder or a hidden file in it", () => {
+    const dir = content();
+    mkdirSync(join(dir, "professional/software/guidellm/drafts"));
+    writeFileSync(join(dir, "professional/software/guidellm/drafts/old.md"), "Old.\n");
+    writeFileSync(join(dir, "professional/software/guidellm/.DS_Store"), "\0");
+    const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
+    const moved = vi.fn<(from: string, to: string) => void>();
+    renameEntry(dir, "/professional/software/guidellm/", "guide-llm", plan.stamp, moved);
+    expect(moved.mock.calls).toEqual([
+      ["professional/software/guidellm", "professional/software/guide-llm"],
+    ]);
+    expect(readIn(dir, "professional/software/guide-llm/drafts/old.md")).toBe("Old.\n");
+    // A delete still says everything that goes with the folder.
+    expect(deletePlan(dir, "/professional/software/guide-llm/").files).toEqual([
+      ".DS_Store",
+      "drafts",
+      "page.yaml",
+    ]);
+  });
+
   test("leaves alone a file another write has under way beside the same page", () => {
     const dir = content();
     const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
@@ -358,6 +411,31 @@ body:
     expect(readIn(dir, "professional/experience/red-hat/page.yaml")).not.toContain("built");
   });
 
+  test("copies the folder into the trash first, and says what went once it has", () => {
+    const dir = content();
+    const bin = join(scratch(), "bin");
+    const gone = vi.fn<(folder: string, title: string) => void>();
+    const plan = deletePlan(dir, "/lab/projects/table/");
+    deleteEntry(dir, "/lab/projects/table/", plan.stamp, bin, gone);
+    expect(gone.mock.calls).toEqual([["lab/projects/table", "Table"]]);
+    expect(existsSync(join(dir, "lab/projects/table"))).toBe(false);
+    for (const file of ["page.yaml", "media.yaml", "guide.cook"])
+      expect(readIn(bin, `lab/projects/table/${file}`)).toBe(FILES[`lab/projects/table/${file}`]);
+    // A delete that fails keeps the page and leaves no second copy in the trash.
+    const other = join(scratch(), "bin");
+    const again = deletePlan(dir, "/professional/software/guidellm/");
+    vi.mocked(renameSync).mockImplementationOnce(() => {
+      throw new Error("the disk is full");
+    });
+    expect(() =>
+      deleteEntry(dir, "/professional/software/guidellm/", again.stamp, other, gone),
+    ).toThrow("the disk is full");
+    expect(existsSync(other)).toBe(false);
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(readIn(dir, "professional/software/guidellm/page.yaml")).toBe(GUIDELLM);
+    expect(readIn(dir, "page.yaml")).toBe(HOME);
+  });
+
   test("an entry with no list above it goes back to the site's top", () => {
     const { "page.yaml": _home, "lab/recipes/page.yaml": _list, ...rest } = FILES;
     expect(deletePlan(content(rest), "/lab/recipes/rolls/").next).toBe("/");
@@ -386,6 +464,12 @@ describe("new", { tags: ["sanity"] }, () => {
       date: "day",
     });
     expect(newForm(dir, "external", NOW)).toMatchObject({ asks: ["url"], date: "day" });
+    // The day is this machine's: an evening in Chicago is still that day, though UTC is on the next.
+    vi.stubEnv("TZ", "America/Chicago");
+    expect(newForm(dir, "software", new Date("2026-12-24T01:30:00Z")).starts).toEqual({
+      date: "2026-12-23",
+    });
+    vi.unstubAllEnvs();
     // A recipe is asked how many it serves, for its Cooklang, four to start; any day dates it.
     expect(newForm(dir, "recipe", NOW)).toMatchObject({
       kind: "recipe",
@@ -609,6 +693,17 @@ body:
     expect(duplicateEntry(dir, "/lab/projects/table/", "Table, again")).toMatchObject({
       folder: "lab/projects/table-again-2",
     });
+  });
+
+  test("a copy leaves a folder inside the page and a hidden file where they are", () => {
+    const dir = content();
+    mkdirSync(join(dir, "lab/projects/table/drafts"));
+    writeFileSync(join(dir, "lab/projects/table/.DS_Store"), "\0");
+    expect(duplicateEntry(dir, "/lab/projects/table/", "Table, again")).toMatchObject({ ok: true });
+    expect(readdirSync(join(dir, "lab/projects/table-again")).toSorted()).toEqual([
+      "guide.cook",
+      "page.yaml",
+    ]);
   });
 
   test("a copy keeps a fact's links to addresses, not those to its files by number", () => {

@@ -23,7 +23,7 @@ import {
   useChangeCount,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
-import { keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
+import { heldFor, keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
 import { setPublishAs } from "../../../../src/site/panel/publishAs.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
 
@@ -159,6 +159,8 @@ beforeEach(() => {
       return Response.json({ pictures: [] });
     if (path === "/_manage/api/held" && init?.method === "PUT")
       return Response.json({ kept: true, version: "v1" });
+    if (path.startsWith("/_manage/api/held?"))
+      return Response.json({ held: [], carried: [], version: "" });
     if (path === "/changes")
       return "error" in tool.changes
         ? Response.json(tool.changes, { status: 500 })
@@ -278,6 +280,11 @@ const draw = (id: string, foot = false) => {
   return { go, view, props };
 };
 
+/** The pages of the Changes view kept for the next page load. */
+const kept = (): unknown =>
+  (JSON.parse(sessionStorage.getItem("manage:changes") ?? "{}") as { view?: ChangesView }).view
+    ?.changes;
+
 /** A count as the foot and the cards say it, the site's or one page's. */
 const Count = ({ folder }: { readonly folder?: string }) =>
   createElement(
@@ -289,6 +296,14 @@ const Count = ({ folder }: { readonly folder?: string }) =>
 /** History's Take back on the About Publish. */
 const takeBackButton = () =>
   screen.getByRole("button", { name: "Take back content: update About" });
+
+/** A page new to the site, as Changes lists it. */
+const added = (folder: string, title: string) => ({
+  folder,
+  address: `/${folder}/`,
+  title,
+  files: [{ file: `${folder}/page.yaml`, how: "added" as const, stamp: `${folder}1` }],
+});
 
 describe("the foot", { tags: ["smoke"] }, () => {
   test("held picture edits count on their page's card, and a page with only those is listed", () => {
@@ -523,6 +538,40 @@ describe("the foot", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a page that needs a draft still to fill in stays here with it, and says which draft", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [added("fresh", "Fresh"), added("draft", "Draft"), ...VIEW.changes],
+      // Fresh names Draft, and a third page names Fresh: neither can go before Draft is filled in.
+      ties: [
+        { page: "fresh", needs: "draft", why: "page" },
+        { page: "about", needs: "fresh", why: "page" },
+      ],
+      unfilled: ["draft"],
+    };
+    draw("changes");
+    const fresh = (await screen.findByRole("checkbox", {
+      name: "Publish Fresh",
+    })) as HTMLInputElement;
+    expect([fresh.checked, fresh.disabled]).toEqual([false, true]);
+    const why = screen.getAllByText("Needs Draft, a draft to fill in first");
+    expect(why).toHaveLength(2);
+    expect(why.map((w) => w.id)).toContain(fresh.getAttribute("aria-describedby"));
+    const about = screen.getByRole("checkbox", { name: "Publish About me" }) as HTMLInputElement;
+    expect([about.checked, about.disabled]).toEqual([false, true]);
+    // Only the draft itself offers Fill in.
+    expect(screen.getAllByRole("button", { name: "Fill in first" })).toHaveLength(1);
+    cleanup();
+    draw("publish");
+    const left = await screen.findByRole("list", { name: "These stay here for a later Publish:" });
+    expect([...left.querySelectorAll("li")].map((li) => li.textContent?.split(" · ")[0])).toEqual([
+      "Fresh",
+      "Draft",
+      "About me",
+    ]);
+  });
+
   test("a page at a time: unticked in Changes, it stays here; what a page needs goes with it", async () => {
     tool.changes = {
       ...VIEW,
@@ -606,6 +655,49 @@ describe("the foot", { tags: ["smoke"] }, () => {
   test("two parts asking at once read Changes once", async () => {
     await Promise.all([askChanges(7), askChanges(7)]);
     expect(tool.calls.filter((c) => c === "GET /changes")).toHaveLength(1);
+  });
+
+  test("an older read that answers last is dropped: the newest ask's answer stands", async () => {
+    const real = globalThis.fetch;
+    const slow = Promise.withResolvers<Response>();
+    let reads = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/changes")) return real(url, init);
+      reads += 1;
+      // The first read is slow and holds one page; the second is quick and holds none.
+      return reads === 1 ? slow.promise : Promise.resolve(Response.json({ ...VIEW, changes: [] }));
+    });
+    const heard = vi.fn<() => void>();
+    const first = askChanges(101);
+    const second = askChanges(102);
+    void first.then(heard);
+    await second;
+    expect(kept()).toEqual([]);
+    slow.resolve(Response.json(VIEW));
+    await first;
+    expect(heard).toHaveBeenCalled();
+    expect(kept()).toEqual([]);
+    // The older read's end doesn't mark the newest key as still being read: asked again, it reads.
+    await askChanges(102);
+    expect(reads).toBe(3);
+  });
+
+  test("an older read that fails late says nothing over the newest answer", async () => {
+    const real = globalThis.fetch;
+    const slow = Promise.withResolvers<Response>();
+    let reads = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/changes")) return real(url, init);
+      reads += 1;
+      return reads === 1 ? slow.promise : Promise.resolve(Response.json(VIEW));
+    });
+    const first = askChanges(201);
+    await askChanges(202);
+    slow.reject(new Error("offline"));
+    await first;
+    expect(reads).toBe(2);
+    // The newest answer is still the one kept.
+    expect(kept()).toHaveLength(VIEW.changes.length);
   });
 });
 
@@ -1189,23 +1281,323 @@ describe("Publish", { tags: ["smoke"] }, () => {
       "Publish stopped: gh isn't signed in",
     );
     cleanup();
-    // Refused as it starts: said as a stopped run.
+    // Refused as it starts, for a reason of its own: said as a stopped run.
     tool.publishing = [{ state: "idle" }];
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
       init?.method === "POST"
-        ? Response.json({ error: "Publish is already running" }, { status: 409 })
+        ? Response.json({ error: "Dev is on" }, { status: 400 })
         : real(url, init),
     );
     draw("publish");
     fireEvent.click(await screen.findByRole("button", { name: SENDS }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Publish stopped: Publish is already running",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Publish stopped: Dev is on");
     cleanup();
     vi.stubGlobal("fetch", async () => Response.json({ error: "no tool" }, { status: 500 }));
     draw("publish");
     expect(await screen.findByText("Couldn't read it: no tool")).toBeTruthy();
+  });
+
+  test("a second press sends nothing, and a run going already is followed, never said as stopped", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    const real = globalThis.fetch;
+    // The tool takes its time to say the run started.
+    let started: (() => void) | undefined;
+    const wait = new Promise<void>((done) => {
+      started = done;
+    });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && url.endsWith("/publish")) {
+        tool.calls.push("POST /publish");
+        await wait;
+        // Another window started one in the meantime: this press is refused, and that run shows.
+        tool.publishing = [{ state: "running", step: "Uploading 1 of 2" }];
+        return Response.json({ error: "Publish is already running" }, { status: 409 });
+      }
+      return real(url, init);
+    });
+    draw("publish");
+    const button = await screen.findByRole("button", { name: SENDS });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(button);
+    started?.();
+    expect(await screen.findByText("Publishing… Uploading 1 of 2")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(tool.calls.filter((c) => c === "POST /publish")).toHaveLength(1);
+  });
+
+  test("one read of the run that fails is said, tried again, and cleared by the next that works", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    tool.publishing = [{ state: "running", step: "Checking" }];
+    const real = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      down && url.endsWith("/publish") && !init?.method
+        ? Response.json({ error: "the tool is restarting" }, { status: 502 })
+        : real(url, init),
+    );
+    draw("publish");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read it: the tool is restarting",
+    );
+    down = false;
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(await screen.findByText("Publishing… Checking")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a Publish that worked whose History line couldn't be written says so beside its result", async () => {
+    tool.publishing = [
+      {
+        state: "done",
+        unlogged: "EISDIR: illegal operation on a directory",
+        published: {
+          branch: "b",
+          number: 9,
+          url: "https://x/pull/9",
+          title: "t",
+          folders: [],
+          opened: false,
+          unnamed: "GitHub is away",
+          uploaded: { sent: [], dropped: [], lost: [] },
+          files: [],
+          blobs: {},
+        },
+      },
+    ];
+    draw("publish");
+    expect(
+      await screen.findByText(
+        "History couldn't note this Publish: EISDIR: illegal operation on a directory",
+      ),
+    ).toBeTruthy();
+    // So is a pull request whose title and list couldn't be written again.
+    expect(
+      screen.getByText(
+        "Its title and list of pages on GitHub couldn't be brought up to date: GitHub is away. It holds every page all the same.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+/** A page's held edit as the machine keeps it. */
+const HELD = (file: string) => ({
+  title: `Caption on ${file}`,
+  edit: { files: [file], set: { caption: "Ice" } },
+});
+
+/**
+ * The stand-in tool's media routes for held edits: what each album holds, the preview of its
+ * write, and the write, whose failures a test sets.
+ */
+const withOriginals = (
+  held: Record<string, unknown[]>,
+  failed: { file: string; error: string }[] = [],
+  after?: () => void,
+) => {
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = url.replace("/_manage/api", "");
+    if (path.startsWith("/held?")) {
+      const album = new URL(url, "http://x").searchParams.get("album") as string;
+      tool.calls.push(`GET /held ${album}`);
+      return Response.json({ held: held[album] ?? [], carried: [], version: "v0" });
+    }
+    if (path === "/edits") {
+      const body = JSON.parse(String(init?.body)) as { edits: { files: string[] }[] };
+      tool.calls.push("POST /edits");
+      return Response.json({
+        id: `p-${body.edits[0]?.files[0]}`,
+        changes: body.edits.flatMap((e) =>
+          e.files.map((file) => ({ file, field: "caption", from: "", to: "Ice" })),
+        ),
+      });
+    }
+    if (path.startsWith("/previews/")) {
+      tool.calls.push(`POST ${path}`);
+      after?.();
+      return Response.json({ written: 1, failed });
+    }
+    return real(url, init);
+  });
+};
+
+describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
+  const ICE = { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice" };
+
+  test("lists the photo files first, writes them, then sends what Changes lists after the writes", async () => {
+    const before: ChangesView = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        { ...ICE, files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m1" }] },
+      ],
+      held: [{ ...ICE, held: 1 }],
+    };
+    tool.changes = before;
+    // The write moves the album's record: Publish sends the version Changes lists after it.
+    withOriginals({ "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg")] }, [], () => {
+      tool.publishing = [{ state: "running", step: "Checking" }];
+      tool.changes = {
+        ...before,
+        held: [],
+        changes: [
+          {
+            ...ICE,
+            files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m2" }],
+          },
+        ],
+      };
+    });
+    draw("publish");
+    expect(
+      await screen.findByText(
+        "Publish first writes 1 edit for 1 photo. History can undo each write.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Photos Publish writes edits for first" })).getByText(
+        "IMG_1.jpg",
+      ),
+    ).toBeTruthy();
+    // Nothing is written until the press.
+    expect(tool.calls.some((c) => c.startsWith("POST /previews/"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect(await screen.findByText(/^Publishing… /)).toBeTruthy();
+    const order = tool.calls.filter(
+      (c) => c.startsWith("POST /previews/") || c === "POST /publish",
+    );
+    expect(order).toEqual(["POST /previews/p-/photos/ice/IMG_1.jpg/write", "POST /publish"]);
+    expect(tool.bodies.at(-1)).toEqual({
+      files: [{ file: "studio/albums/ice/media.yaml", stamp: "m2" }],
+    });
+  });
+
+  test("a page with only edits waiting: Publish writes them and says nothing else goes; Undo all isn't offered", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 2 }] };
+    withOriginals(
+      { "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg"), HELD("/photos/ice/IMG_2.CR3")] },
+      [],
+      () => {
+        tool.changes = { ...VIEW, failed: [], changes: [], held: [] };
+      },
+    );
+    draw("changes");
+    expect(await screen.findByText("2 edits to write into the originals")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
+    cleanup();
+    draw("publish");
+    await screen.findByText(/Publish first writes 2 edits for 2 photos/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect(
+      await screen.findByText("Edits written for 2 photos. Nothing else differs from what's live."),
+    ).toBeTruthy();
+    expect(tool.calls).not.toContain("POST /publish");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a photo file that can't be written stops Publish, with its edit still waiting", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        { ...ICE, files: [{ file: "studio/albums/ice/media.yaml", how: "changed", stamp: "m1" }] },
+      ],
+      held: [{ ...ICE, held: 1 }],
+    };
+    withOriginals({ "studio/albums/ice": [HELD("/photos/ice/IMG_1.jpg")] }, [
+      { file: "/photos/ice/IMG_1.jpg", error: "read-only" },
+    ]);
+    draw("publish");
+    await screen.findByText(/Publish first writes 1 edit/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Publish stopped: nothing was published, as the edits for this photo couldn't be written: IMG_1.jpg. Its edits are still waiting",
+    );
+    expect(tool.calls).not.toContain("POST /publish");
+  });
+
+  test("only the edits looked at leave the list; what the site couldn't take is said", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 2 }] };
+    const album = "studio/albums/ice";
+    const onSite = {
+      title: "Caption on a picture only the site has",
+      edit: { files: [], cloud: [{ album, entry: "e9" }], set: { caption: "Ice" } },
+    };
+    withOriginals({ [album]: [{ ...HELD("/photos/ice/IMG_1.jpg"), waiting: "w1" }, onSite] });
+    const inner = globalThis.fetch;
+    let siteFails: string[] = ["IMG_9.jpg: the site is away"];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/_manage/api", "");
+      if (path === "/cloud-edit/preview")
+        return Response.json({ id: "c1", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
+      if (path.startsWith("/cloud-edit/")) {
+        tool.calls.push(`POST ${path} ${String(init?.body)}`);
+        return Response.json(path.endsWith("/run") ? { failed: siteFails } : {});
+      }
+      return inner(url, init);
+    });
+    draw("publish");
+    await screen.findByText(
+      "Publish first writes 2 edits for 1 photo and 1 picture only the site has. History can undo each write.",
+    );
+    // An edit joins the list after the look, from another window: it isn't written, and stays.
+    const late = HELD("/photos/ice/IMG_2.jpg");
+    act(() => keep(album, (k) => ({ ...k, held: [...k.held, late] })));
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Publish stopped: nothing was published, as the site couldn't take an edit: IMG_9.jpg: the site is away",
+    );
+    // The file's edit left the site's waiting list as soon as the file held it.
+    const order = tool.calls.filter((c) => c.startsWith("POST /previews/") || c.includes("cloud"));
+    expect(order).toEqual([
+      "POST /previews/p-/photos/ice/IMG_1.jpg/write",
+      `POST /cloud-edit/waiting/drop ${JSON.stringify({ album, ids: ["w1"] })}`,
+      "POST /cloud-edit/c1/run {}",
+    ]);
+    expect(heldFor(album)).toEqual([late]);
+    // With both failing, both are said.
+    cleanup();
+    siteFails = ["IMG_9.jpg: no"];
+    withOriginals({ [album]: [HELD("/photos/ice/IMG_1.jpg"), onSite] }, [
+      { file: "/photos/ice/IMG_1.jpg", error: "read-only" },
+    ]);
+    const again = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/_manage/api", "");
+      if (path === "/cloud-edit/preview")
+        return Response.json({ id: "c2", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
+      if (path.startsWith("/cloud-edit/")) return Response.json({});
+      return again(url, init);
+    });
+    act(() => keep(album, (k) => ({ ...k, held: [HELD("/photos/ice/IMG_1.jpg"), onSite] })));
+    draw("publish");
+    await screen.findByText(/Publish first writes 2 edits/);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "the edits for this photo couldn't be written: IMG_1.jpg. Its edits are still waiting",
+    );
+  });
+
+  test("edits that can't be read hold Publish, and say why", async () => {
+    tool.changes = { ...VIEW, failed: [], changes: [], held: [{ ...ICE, held: 1 }] };
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/held?"))
+        return Response.json({ held: [HELD("/photos/ice/IMG_1.jpg")], carried: [], version: "v" });
+      if (url.endsWith("/edits"))
+        return Response.json({ error: "the folder is away" }, { status: 400 });
+      return real(url, init);
+    });
+    draw("publish");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't read the edits waiting for the photos: the folder is away",
+    );
+    expect(
+      (screen.getByRole("button", { name: "Publish 1 page" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 });
 
@@ -1265,9 +1657,14 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("group")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(takeBackButton()));
     fireEvent.click(takeBackButton());
+    // The question takes Escape itself: the panel's own Escape, on the page, never hears it.
+    const heard = vi.fn<(e: KeyboardEvent) => void>();
+    document.addEventListener("keydown", heard);
     fireEvent.keyDown(await screen.findByRole("button", { name: "Open the pull request" }), {
       key: "Escape",
     });
+    document.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
     expect(screen.queryByRole("group")).toBeNull();
     expect(tool.calls.filter((c) => c === "POST /publish/take-back")).toEqual([]);
     // Open the pull request: refused, it says why in the question; then it puts the page back,

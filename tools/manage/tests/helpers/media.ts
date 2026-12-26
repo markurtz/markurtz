@@ -6,16 +6,16 @@
 // (from a test pattern), a Canon RAW (a minimal CR3: its file type box, a Canon box and an empty
 // movie), a short MP4 or MOV, and a one-page PDF.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { tempFolder } from "./temp.ts";
 
 /** The tests' fixtures folder. */
 export const FIXTURES = join(import.meta.dirname, "../fixtures");
 
 /** A new empty folder. */
-export const scratch = (): string => mkdtempSync(join(tmpdir(), "media-meta-"));
+export const scratch = (): string => tempFolder("media-meta-");
 
 /** Runs exiftool and returns what it printed. */
 export const exif = (args: string[]): string =>
@@ -86,6 +86,20 @@ const fixed = (n: number): Buffer => {
 /** Bytes padded to ICC's four-byte steps. */
 const pad = (buf: Buffer): Buffer => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4)]);
 
+/** A big-endian 32-bit number. */
+const u32 = (n: number): Buffer => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n);
+  return b;
+};
+
+/** A 16-bit number, big end first. */
+const u16 = (n: number): Buffer => {
+  const b = Buffer.alloc(2);
+  b.writeUInt16BE(n);
+  return b;
+};
+
 /** An ICC tag's XYZ value. */
 const xyz = (x: number, y: number, z: number): Buffer =>
   Buffer.concat([Buffer.from("XYZ \0\0\0\0", "latin1"), fixed(x), fixed(y), fixed(z)]);
@@ -103,13 +117,15 @@ export const iccProfile = (
   const text = Buffer.from(`${name}\0`, "latin1");
   const desc = Buffer.concat([
     Buffer.from("desc\0\0\0\0", "latin1"),
-    Buffer.from([0, 0, 0, text.length]),
+    u32(text.length),
     text,
     Buffer.alloc(4 + 4 + 2 + 1 + 67),
   ]);
   const curve = Buffer.concat([
     Buffer.from("curv\0\0\0\0", "latin1"),
-    Buffer.from([0, 0, 0, 1, Math.floor(gamma), Math.round((gamma % 1) * 256)]),
+    u32(1),
+    // The gamma as a whole number in 256 parts, so one just under a whole number never wraps.
+    u16(Math.round(gamma * 256)),
     Buffer.alloc(2),
   ]);
   const [r, g, b] = primaries.map(([x, y, z]) => xyz(x as number, y as number, z as number));
@@ -182,8 +198,7 @@ export const profiled = async (
 ): Promise<string> => {
   const file = join(dir, name);
   // The profile file goes elsewhere, so a folder of pictures holds only them.
-  const icc =
-    typeof profile === "string" ? profile : join(mkdtempSync(join(tmpdir(), "icc-")), "p.icc");
+  const icc = typeof profile === "string" ? profile : join(tempFolder("icc-"), "p.icc");
   if (typeof profile !== "string") writeFileSync(icc, profile);
   const image = sharp({
     create: {
@@ -225,13 +240,6 @@ const box = (type: string, body: Buffer): Buffer => {
   head.writeUInt32BE(8 + body.length);
   head.write(type, 4, "latin1");
   return Buffer.concat([head, body]);
-};
-
-/** A big-endian 32-bit number. */
-const u32 = (n: number): Buffer => {
-  const b = Buffer.alloc(4);
-  b.writeUInt32BE(n);
-  return b;
 };
 
 /** A minimal Canon RAW: exiftool reads and writes it like the real thing. */
@@ -306,7 +314,9 @@ export const fakePdftoppm = async (): Promise<string> => {
     .toFile(png);
   const script = join(dir, "pdftoppm");
   // Its last word is where the PNG goes, without the .png.
-  writeFileSync(script, `#!/bin/sh\nfor last; do :; done\ncp '${png}' "$last.png"\n`);
+  // A quote in the scratch folder's path is closed, escaped and opened again.
+  const quoted = `'${png.replaceAll("'", String.raw`'\''`)}'`;
+  writeFileSync(script, `#!/bin/sh\nfor last; do :; done\ncp ${quoted} "$last.png"\n`);
   chmodSync(script, 0o755);
   return script;
 };

@@ -32,6 +32,7 @@ export const Bulk = ({
   place,
   shift,
   wantsAlt,
+  worded = 0,
   ticks,
 }: {
   /** Choose ticks and unticks; Fill in edits. */
@@ -49,6 +50,8 @@ export const Bulk = ({
   /** Shift time for the pictures, drawn. */
   readonly shift?: ReactNode;
   readonly wantsAlt: boolean;
+  /** How many of the pictures selected have words already: Words says it replaces them. */
+  readonly worded?: number;
   readonly ticks: boolean;
 }) => {
   const close = (): void => onTool(undefined);
@@ -67,6 +70,7 @@ export const Bulk = ({
         <TextTool
           key={ids.length}
           label={W.wordsFor(ids.length)}
+          warn={worded ? W.wordsOver(worded) : undefined}
           onApply={(text) => {
             onEdit(W.wordsFor(ids.length), { set: { alt: text } });
             close();
@@ -182,10 +186,13 @@ const Drawn = ({
 /** A tool that takes a line of text: words for all. */
 const TextTool = ({
   label,
+  warn,
   onApply,
   onCancel,
 }: {
   readonly label: string;
+  /** What applying it costs, said under the box before it is pressed. */
+  readonly warn: string | undefined;
   readonly onApply: (text: string) => void;
   readonly onCancel: () => void;
 }) => {
@@ -213,6 +220,7 @@ const TextTool = ({
       </label>
       <input
         id={id}
+        aria-describedby={warn ? `${id}-warn` : undefined}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened by its button, to type in
         autoFocus
         placeholder={label}
@@ -223,6 +231,11 @@ const TextTool = ({
       <button type="submit" className="pw-apply" disabled={!text.trim()}>
         {W.apply}
       </button>
+      {warn ? (
+        <small id={`${id}-warn`} className="pw-bulk-warn">
+          {warn}
+        </small>
+      ) : null}
     </form>
   );
 };

@@ -19,6 +19,7 @@
 import { z } from "zod";
 import { FILM_COPIES, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
 import { RELEASES } from "./tags.ts";
+import { HM, realDay, SS, YMD } from "./time.ts";
 
 /** Where the items' folders live, from the site's folder (apps/web). */
 export const CONTENT_DIR = "src/content";
@@ -46,7 +47,7 @@ export const ITEM_KINDS = [
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
 /** The kinds of file an item holds. */
-export const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
+const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
 
 /** A kind of file: a picture, a film, a PDF, or any other download (3D, CAD, data). */
 export type FileKind = (typeof FILE_KINDS)[number];
@@ -75,6 +76,15 @@ export const HOME = "home";
 /** An item's short name, the last part of its page path: lower case, words joined by hyphens. */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** A path without the slashes at either end: `/lab/recipes/` is `lab/recipes`. */
+export const trimSlashes = (path: string): string => {
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === "/") start++;
+  while (end > start && path[end - 1] === "/") end--;
+  return path.slice(start, end);
+};
+
 /**
  * The kind and short name a page path names.
  *
@@ -82,11 +92,7 @@ export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * @returns Its kind and short name, or undefined when it names no item.
  */
 export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | undefined => {
-  let start = 0;
-  let end = path.length;
-  while (start < end && path[start] === "/") start++;
-  while (end > start && path[end - 1] === "/") end--;
-  const clean = path.slice(start, end);
+  const clean = trimSlashes(path);
   if (clean === HOME) return { kind: "home", slug: HOME };
   const at = clean.lastIndexOf("/");
   const folder = clean.slice(0, Math.max(at, 0));
@@ -99,8 +105,8 @@ export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | 
 export const itemPath = (kind: ItemKind, slug: string): string =>
   kind === "home" ? HOME : `${ITEMS[kind].folder}/${slug}`;
 
-/** Where a post's folder adds its month: `blog/posts/2023-03-<slug>`. */
-const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
+/** A hosted post's folder, which adds the month it ran to its slug: `blog/posts/2023-03-<slug>`. */
+export const POST_FOLDER = /^(blog\/posts\/)(\d{4}-\d{2})-(.+)$/;
 
 /**
  * The page path an item's folder names: the folder itself, but for a post, whose folder starts
@@ -108,7 +114,7 @@ const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
  * folder itself (`` is `home`).
  */
 export const pathOfFolder = (folder: string): string =>
-  folder === "" ? HOME : folder.replace(DATED, "$1");
+  folder === "" ? HOME : folder.replace(POST_FOLDER, "$1$3");
 
 /**
  * The item folder a record's file names, from the content folder: `studio/albums/a/media.yaml` is
@@ -137,7 +143,14 @@ export const recordFile = (folder: string): string => inFolder(folder, RECORD_NA
 export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
 
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
-export const PAGE_KINDS: readonly ItemKind[] = ["home", "album", "project", "recipe", "post"];
+export const PAGE_KINDS: readonly ItemKind[] = [
+  "home",
+  "album",
+  "project",
+  "recipe",
+  "experiment",
+  "post",
+];
 
 /** Whether an item's page has covers to set: its page path names a kind with a page document. */
 export const hasCovers = (path: string): boolean => {
@@ -152,7 +165,7 @@ export const fileNumber = (n: number): string => String(n).padStart(2, "0");
 export const fileKey = (path: string, n: number): string => `${path}/${fileNumber(n)}`;
 
 /** How a run turned out for one file. */
-export const OUTCOMES = [
+const OUTCOMES = [
   "new",
   "details changed",
   "re-edited",
@@ -174,7 +187,7 @@ export { RELEASES, TAG_GROUPS, tagLeaf, type Release, type TagGroup } from "./ta
 const text = z.string().trim().min(1);
 
 /** A capture time: local time, with its offset when the file records one. */
-export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
+export const TAKEN = new RegExp(`^${YMD}T${HM}:${SS}(?:Z|[+-]${HM})?$`);
 
 /** The bytes a base64 string decodes to. */
 const base64Bytes = (b64: string): number =>
@@ -249,7 +262,7 @@ export const recordFileSchema = z.strictObject({
   /** A film's length, as m:ss. */
   duration: z
     .string()
-    .regex(/^\d+:\d{2}$/, "a length as m:ss")
+    .regex(/^\d+:[0-5]\d$/, "a length as m:ss")
     .optional(),
   /** A PDF's page count. */
   pages: z.number().int().positive().optional(),
@@ -264,6 +277,10 @@ export const recordFileSchema = z.strictObject({
   taken: z
     .string()
     .regex(TAKEN, "local time with its offset, such as 2024-12-28T09:25:01-03:00")
+    // One message for one fault: a time of the wrong shape is not also told its day is unreal.
+    .refine((value) => !TAKEN.test(value) || realDay(value), {
+      error: "a day the calendar has, such as 2024-02-29",
+    })
     .optional(),
   place: place.optional(),
   camera: text.optional(),
@@ -295,7 +312,7 @@ export const recordFileSchema = z.strictObject({
 });
 
 /** One run of the media tools that changed the record. */
-export const runSchema = z.strictObject({
+const runSchema = z.strictObject({
   /** When it ran, in UTC. */
   at: z.iso.datetime(),
   /** The command, as typed, such as `catalog set --title …`. */
@@ -405,9 +422,15 @@ export const shownFiles = (r: MediaRecord): RecordFile[] => {
   );
 };
 
-/** A capture time as milliseconds, reading a time with no offset as UTC; 0 for none. */
-export const instantOf = (taken: string | undefined): number =>
-  taken ? Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`) : 0;
+/**
+ * A capture time as milliseconds, reading a time with no offset as UTC; 0 for none, and for text
+ * that is no time, so an order by it never compares with NaN.
+ */
+const instantOf = (taken: string | undefined): number => {
+  if (!taken) return 0;
+  const at = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`);
+  return Number.isNaN(at) ? 0 : at;
+};
 
 /**
  * The file an item's card shows: its first cover that is a shown picture, else its first shown

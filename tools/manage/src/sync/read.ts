@@ -13,7 +13,8 @@
  * @module
  */
 
-import { basename } from "node:path";
+import { basename, extname } from "node:path";
+import sharp from "sharp";
 import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
 import {
@@ -27,10 +28,9 @@ import {
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
-import type { Job } from "../shared/job.ts";
+import { checkStop, partOf, type Job } from "../shared/job.ts";
 import { bytesOf, fileHash, isJunk, typeOf } from "./make/file.ts";
-import { colorOf } from "./make/color.ts";
-import { hasGainMap } from "./make/image.ts";
+import { spaceOfProfile } from "./make/color.ts";
 import { probe as probeFilm, type Probe } from "./make/video.ts";
 import type { Upload } from "./record.ts";
 
@@ -56,7 +56,7 @@ export interface Folder {
 /** A number exiftool gave, or nothing. */
 const num = (row: Row | undefined, tag: string): number | undefined => {
   const v = Number(row?.[tag]);
-  return v > 0 ? v : undefined;
+  return Number.isFinite(v) && v > 0 ? v : undefined;
 };
 
 /** How sync reads a folder: the run's exiftool, its gazetteer, and how it asks ffprobe. */
@@ -74,13 +74,44 @@ export interface Readers {
   readonly wide?: (file: string) => Promise<boolean>;
 }
 
-/** Whether a picture's profile is turned into Display P3 for the site; a file sharp can't read isn't. */
-export const isWide = async (file: string): Promise<boolean> => {
+/** What one read of a picture's header says: an HDR gain map, and colors wider than Display P3. */
+interface Header {
+  readonly hdr: boolean;
+  readonly wide: boolean;
+}
+
+/** Reads a picture's header once for both; a file sharp can't read has neither. */
+const headerOf = async (file: string): Promise<Header> => {
   try {
-    return (await colorOf(file)).space === "wide";
+    const m = await sharp(file).metadata();
+    return {
+      hdr: /^\.jpe?g$/i.test(extname(file)) && m.gainMap !== undefined,
+      wide: spaceOfProfile(m.icc) === "wide",
+    };
   } catch {
-    return false;
+    return { hdr: false, wide: false };
   }
+};
+
+/**
+ * Readers of a picture's HDR gain map and wide colors that share one read of its header: asked of
+ * the same picture one after the other, as a folder's read does, the second costs nothing.
+ */
+export const headerReaders = (): Required<Pick<Readers, "hdr" | "wide">> => {
+  let last: { file: string; read: Promise<Header> } | undefined;
+  const once = (file: string): Promise<Header> => {
+    if (last?.file !== file) last = { file, read: headerOf(file) };
+    return last.read;
+  };
+  return {
+    hdr: async (file) => (await once(file)).hdr,
+    wide: async (file) => {
+      const { wide } = await once(file);
+      // Kept for the one picture only: asked again later, its file is read as it then is.
+      if (last?.file === file) last = undefined;
+      return wide;
+    },
+  };
 };
 
 /** A unit's leader: the file that goes up. */
@@ -95,14 +126,15 @@ const leaderOf = (u: Unit): Read => u.members[0] as Read;
  *   stops it between batches.
  */
 export const readFolder = async (
-  { tool, places, probe = probeFilm, hash = fileHash, hdr = hasGainMap, wide = isWide }: Readers,
+  { tool, places, probe = probeFilm, hash = fileHash, ...given }: Readers,
   files: readonly string[],
   job: Job = {},
 ): Promise<Folder> => {
-  const half = (part: 0 | 1): Job => ({
-    ...job,
-    progress: (done, total, label) => job.progress?.(part * total + done, 2 * total, label),
-  });
+  const own = headerReaders();
+  const hdr = given.hdr ?? own.hdr;
+  const wide = given.wide ?? own.wide;
+  // Two parts, each half of the bar whatever its own count: its facts, then its fingerprints.
+  const half = (part: 0 | 1): Job => partOf(job, part * 50, 50, 100);
   const { reads, skipped } = await readFiles(tool, files, half(0));
   const kept: string[] = [];
   const downloads: string[] = [];
@@ -128,6 +160,13 @@ export const readFolder = async (
       kept.push(`${leaderOf(u).info.file}: a RAW file never goes up; export it from Lightroom`);
     else if (isTiff(leaderOf(u).info.file))
       kept.push(`${leaderOf(u).info.file}: a print file ${TIFF_NEEDS_EXPORT}, so it stays`);
+  // A second export of one name (a.png beside a.jpg) is one picture with the first: it stays.
+  for (const u of leaders)
+    for (const m of u.members.slice(1))
+      if (m.info.kind === "image" && !isTiff(m.info.file))
+        kept.push(
+          `${m.info.file}: it is one picture with ${basename(leaderOf(u).info.file)}, which goes up, so it stays`,
+        );
   const leaderFiles = leaders.map((u) => leaderOf(u).info.file);
   const got = await askAll<Row>(
     tool,
@@ -140,6 +179,7 @@ export const readFolder = async (
 
   const uploads: Upload[] = [];
   for (const u of leaders) {
+    checkStop(job);
     const lead = leaderOf(u).info;
     const row = rows.get(lead.file);
     const facts = merged(u);
@@ -210,7 +250,8 @@ export const readFolder = async (
       ...(pin ? { pin: [pin.lat, pin.lon] as const } : {}),
     });
   }
-  for (const file of downloads)
+  for (const file of downloads) {
+    checkStop(job);
     uploads.push({
       kind: "file",
       file,
@@ -223,5 +264,6 @@ export const readFolder = async (
       bytes: bytesOf(file),
       type: typeOf(file),
     });
+  }
   return { uploads, kept: kept.toSorted() };
 };

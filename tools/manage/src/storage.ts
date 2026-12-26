@@ -149,16 +149,27 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
         )
       ).flat();
     };
-    return (await walk(dir))
+    // From the prefix's deepest folder, not the whole host: a prefix names one item's files.
+    const under = prefix.slice(0, prefix.lastIndexOf("/") + 1);
+    const from = under.split("/").includes("..") ? dir : join(dir, under);
+    return (await walk(from))
       .map((f) => relative(dir, f).split("\\").join("/"))
       .filter((k) => k.startsWith(prefix))
       .toSorted();
   },
   async listAged(prefix = "") {
     const keys = await this.list(prefix);
-    return Promise.all(
-      keys.map(async (key) => ({ key, at: (await stat(join(dir, key))).mtimeMs })),
+    const aged = await Promise.all(
+      keys.map(async (key) => {
+        try {
+          return [{ key, at: (await stat(join(dir, key))).mtimeMs }];
+        } catch {
+          // Deleted since it was listed: it is no longer there to have an age.
+          return [];
+        }
+      }),
     );
+    return aged.flat();
   },
   async delete(key) {
     await rm(join(dir, checkKey(key)), { force: true });
@@ -292,6 +303,8 @@ export const r2Storage = (o: R2Options): Storage => {
   const doFetch = o.fetch ?? fetch;
   const now = o.now ?? (() => new Date());
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  /** Each download's timer for its body, cleared when the body has been read. */
+  const bodyTimers = new WeakMap<Response, NodeJS.Timeout>();
   /** One request, signed afresh, with a file body opened afresh, on each attempt. */
   const once = async (
     method: string,
@@ -299,6 +312,7 @@ export const r2Storage = (o: R2Options): Storage => {
     body: Body | string,
     headers: Record<string, string>,
     stop?: AbortSignal,
+    download = false,
   ): Promise<Response> => {
     const streamed = typeof body !== "string" && "path" in body;
     const size = streamed ? (await stat(body.path)).size : 0;
@@ -315,14 +329,26 @@ export const r2Storage = (o: R2Options): Storage => {
     const payload = streamed
       ? { body: Readable.toWeb(createReadStream(body.path)) as ReadableStream, duplex: "half" }
       : { body: typeof body === "string" ? body : new Uint8Array(body) };
-    return doFetch(url, {
-      method,
-      headers: signed,
-      signal: stop
-        ? AbortSignal.any([AbortSignal.timeout(timeoutFor(size)), stop])
-        : AbortSignal.timeout(timeoutFor(size)),
-      ...(method === "PUT" ? payload : {}),
-    } as RequestInit);
+    // A download's answer may take as long as any request; its body then gets the time its
+    // size needs, as the host states it, so a film of several GB isn't cut off part way.
+    const late = new AbortController();
+    const within = (ms: number): NodeJS.Timeout =>
+      setTimeout(() => late.abort(new DOMException("The download timed out", "TimeoutError")), ms);
+    const limit = download ? late.signal : AbortSignal.timeout(timeoutFor(size));
+    const answer = download ? within(TIMEOUT_MS) : undefined;
+    try {
+      const res = await doFetch(url, {
+        method,
+        headers: signed,
+        signal: stop ? AbortSignal.any([limit, stop]) : limit,
+        ...(method === "PUT" ? payload : {}),
+      } as RequestInit);
+      if (download)
+        bodyTimers.set(res, within(timeoutFor(Number(res.headers.get("content-length")) || 0)));
+      return res;
+    } finally {
+      clearTimeout(answer);
+    }
   };
   /** A request, tried again after a network failure, a timeout, a 429 or a 5xx. */
   const call = async (
@@ -332,6 +358,7 @@ export const r2Storage = (o: R2Options): Storage => {
     headers: Record<string, string> = {},
     query = "",
     stop?: AbortSignal,
+    download = false,
   ): Promise<Response> => {
     const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
     for (let attempt = 1; ; attempt++) {
@@ -339,7 +366,7 @@ export const r2Storage = (o: R2Options): Storage => {
       stop?.throwIfAborted();
       try {
         // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
-        const res = await once(method, url, body, headers, stop);
+        const res = await once(method, url, body, headers, stop, download);
         if ((res.status !== 429 && res.status < 500) || attempt === ATTEMPTS) return res;
         // oxlint-disable-next-line no-await-in-loop -- the failed answer goes before the next try
         await discard(res);
@@ -444,12 +471,16 @@ export const r2Storage = (o: R2Options): Storage => {
       return new Uint8Array(await res.arrayBuffer());
     },
     async save(key, path) {
-      const res = await call("GET", `/${checkKey(key)}`);
-      if (!res.ok) await discard(res);
-      if (res.status === 404) return false;
-      if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
-      await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
-      return true;
+      const res = await call("GET", `/${checkKey(key)}`, "", {}, "", undefined, true);
+      try {
+        if (!res.ok) await discard(res);
+        if (res.status === 404) return false;
+        if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
+        await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
+        return true;
+      } finally {
+        clearTimeout(bodyTimers.get(res));
+      }
     },
     list: async (prefix = "") => (await listed(prefix)).map((object) => object.key),
     listAged: listed,
@@ -505,9 +536,10 @@ export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
     for (const o of [...there, ...here]) at.set(o.key, Math.max(at.get(o.key) ?? o.at, o.at));
     return [...at.keys()].toSorted().map((key) => ({ key, at: at.get(key) as number }));
   },
+  // The host first: where it refuses, the staged copy stays too.
   delete: async (key) => {
-    await staged.delete(key);
     await host.delete(key);
+    await staged.delete(key);
   },
   url: (key) => host.url(key),
 });

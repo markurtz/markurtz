@@ -6,6 +6,6 @@ facts:
     - Data Analyst
   bullets:
     - Analyzed client tax data and built statistics guidelines and automation with the firm's engineers.
-    - Built a Windows app, still in use, that views and combines files of different types instead of printing and rescanning them.
+    - Built a Windows app that views and combines files of different types instead of printing and rescanning them.
   built:
     - /professional/software/tax-return-file-combiner

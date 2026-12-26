@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { Document } from "yaml";
+import { Document, isMap } from "yaml";
 import { z } from "zod";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
 import { galleryOf } from "../../catalog/links.ts";
@@ -65,6 +65,13 @@ const issuesOf = (error: z.ZodError): string =>
     .map((issue) => `${issue.path.join(".") || GALLERY_YAML}: ${issue.message}`)
     .join("; ");
 
+/** What is said of a gallery.yaml that holds a list or a word. */
+const NOT_A_MAP = `${GALLERY_YAML} isn't a map of keys`;
+
+/** Whether a value is a map of keys. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** A gallery's details, from its folder's gallery.yaml. */
 export const readDetails = (localFile: string, path: string): GalleryDetails => {
   const { path: album, id } = galleryOf(path);
@@ -76,6 +83,8 @@ export const readDetails = (localFile: string, path: string): GalleryDetails => 
   if (!here || !existsSync(file)) return base;
   try {
     const value: unknown = openFacts(file).toJS();
+    if (value !== null && value !== undefined && !isRecord(value))
+      return { ...base, problem: NOT_A_MAP };
     // Only the details are read here: the page, in either form, is the Page screen's.
     const raw = (value ?? {}) as Record<string, unknown>;
     const read = gallerySchema
@@ -124,6 +133,9 @@ export const writeDetails = (
   const file = join(now.folder, GALLERY_YAML);
   const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   const doc = was === undefined ? new Document({}) : openFacts(file);
+  // An empty file is an empty map; a list or a word is not one to set keys in.
+  if (doc.contents === null) doc.contents = doc.createNode({});
+  if (!isMap(doc.contents)) throw new InputError(`${NOT_A_MAP}: nothing was written`);
   for (const [key, value] of Object.entries(set)) {
     const text = value?.trim() ?? "";
     if (text) doc.set(key, text);

@@ -3,7 +3,10 @@
 
 // The Vitest config every project calls: unit and integration projects over its tests, an e2e
 // project when asked, the repo-root setup when asked, and the shared coverage policy.
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { readPolicy } from "../../src/coverage";
+import { inDir, REPO } from "../../src/fs";
 import { packageConfig } from "../../src/package-config";
 
 type Project = {
@@ -23,6 +26,17 @@ describe("packageConfig", { tags: ["sanity"] }, () => {
     expect(unit?.test.setupFiles).toHaveLength(1);
     expect(unit?.test.setupFiles[0]).toMatch(/setup-node\.ts$/);
     expect(config.test?.coverage).toMatchObject({ include: ["src/**/*.ts", ".mise/lib/**/*.ts"] });
+  });
+
+  test("takes the coverage bar of the project it runs in, and refuses a folder with none", () => {
+    // This package's own tests run in its folder, so the bar is the one named for it.
+    expect(packageConfig().test?.coverage).toMatchObject({
+      thresholds: readPolicy("packages/testing", join(REPO, ".config/coverage.toml")).thresholds,
+    });
+    inDir(join(REPO, "packages"));
+    expect(() => packageConfig()).toThrow(
+      '.config/coverage.toml: no [projects."packages"] section',
+    );
   });
 
   test("adds an e2e project, the repo-root setup, a global setup and another tests folder", () => {

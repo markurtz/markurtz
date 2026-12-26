@@ -135,7 +135,6 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     ]);
     // Every copy is on the host, and a second run sends nothing.
     expect(await checkHosts(ANT)).toMatchObject({ missing: [], strays: [] });
-    tickAll(ANT, d);
     expect((await syncNow([d], { to: ANT })).results).toEqual([
       { path: ANT, counts: { same: 2 }, sent: 0, written: false },
     ]);

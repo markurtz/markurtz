@@ -19,9 +19,10 @@
  * @module
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { extname, join } from "node:path";
+import { promisify } from "node:util";
 import sharp from "sharp";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
 import { isPet, tagLeaf, TAG_GROUPS, type Tags } from "@markurtz/media-contract/tags";
@@ -29,6 +30,8 @@ import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { siteColor, type Space } from "./color.ts";
+
+const run = promisify(execFile);
 
 // sharp 0.35 has gain-map JPEG output, still marked experimental, but its types don't name it
 // yet: these are the two methods as its docs give them.
@@ -78,6 +81,8 @@ export interface How {
   readonly hdr?: boolean | undefined;
   /** Its profile is wider than Display P3, or another one: turn the copies into Display P3. */
   readonly wide?: boolean | undefined;
+  /** Stops a conversion in flight when the run is stopped. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /** How many hex characters a version takes. */
@@ -173,7 +178,12 @@ export const needsSips = (file: string): boolean => /^\.hei[cf]$/i.test(extname(
  *
  * @throws On another system, for a HEIC.
  */
-export const readable = (file: string, dir: string, platform = process.platform): string => {
+export const readable = async (
+  file: string,
+  dir: string,
+  platform = process.platform,
+  signal?: AbortSignal,
+): Promise<string> => {
   if (!needsSips(file)) return file;
   if (platform !== "darwin")
     throw new Error(
@@ -181,7 +191,7 @@ export const readable = (file: string, dir: string, platform = process.platform)
     );
   /* v8 ignore start -- macOS only */
   const out = join(dir, "heic.jpg");
-  execFileSync("sips", ["-s", "format", "jpeg", file, "--out", out], { stdio: "ignore" });
+  await run("sips", ["-s", "format", "jpeg", file, "--out", out], { signal });
   return out;
   /* v8 ignore stop */
 };
@@ -229,6 +239,32 @@ export const tagArgs = (tags: Tags | undefined): string[] => {
     ...people.map((n) => `-XMP-iptcExt:PersonInImage=${n}`),
   ];
 };
+
+/**
+ * Every tag {@link sharedArgs} may write. The one list: a restamp clears each before writing the
+ * facts again, and a client's file may keep each, so a fact taken away leaves every copy.
+ */
+export const SHARED_TAGS = [
+  "XMP-iptcCore:Location",
+  "XMP-photoshop:City",
+  "XMP-photoshop:State",
+  "XMP-photoshop:Country",
+  "XMP-iptcCore:CountryCode",
+  "XMP-dc:Title",
+  "XMP-photoshop:Headline",
+  "XMP-dc:Description",
+  "XMP-iptcCore:AltTextAccessibility",
+  "XMP-dc:Creator",
+  "XMP-photoshop:Credit",
+  "XMP-dc:Rights",
+  "XMP-xmpRights:WebStatement",
+  "XMP-xmpRights:UsageTerms",
+  "XMP-xmpRights:Marked",
+  "XMP-xmp:CreatorTool",
+  "XMP-lr:HierarchicalSubject",
+  "XMP-dc:Subject",
+  "XMP-iptcExt:PersonInImage",
+] as const;
 
 /**
  * The exiftool arguments, in XMP, that a picture's and a film's copies share: the place, the
@@ -384,7 +420,7 @@ export const makeCopies = async (
   more: Published = {},
   how: How = {},
 ): Promise<Copies> => {
-  const input = readable(file, dir);
+  const input = await readable(file, dir, process.platform, how.signal);
   const copies = await webCopies(input, dir, how);
   await writeCopies(
     tool,

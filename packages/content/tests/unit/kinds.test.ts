@@ -14,10 +14,9 @@ import {
   kindNamed,
   kindSchema,
   labelsFrom,
-  slugOf,
 } from "../../src/kinds";
-import { ITEMS, type ItemKind } from "@markurtz/media-contract/records";
-import { readPage } from "../../src/short";
+import { ITEMS, PAGE_KINDS, type ItemKind } from "@markurtz/media-contract/records";
+import { problemsOf, readPage } from "../../src/short";
 import { readSite } from "../../src/site";
 
 /** The settings a test needs: every list a kind's facts name, with a value or two. */
@@ -36,12 +35,12 @@ const SITE = readSite({
 });
 const label = labelsFrom(SITE);
 
-/** A page's problems, read from its short form by its kind. */
+/** A page's problems, read from its short form by its kind, as the site reports them. */
 const problems = (name: string, raw: unknown): string[] => {
   const kind = kindNamed(name);
-  const { page, where } = readPage(raw, kind.shape);
-  const r = kindSchema(kind, label).safeParse(page);
-  return r.success ? [] : r.error.issues.map((i) => `${where(i.path).join(".")}: ${i.message}`);
+  const read = readPage(raw, kind.shape);
+  const r = kindSchema(kind, label).safeParse(read.page);
+  return problemsOf(read, r.success ? [] : r.error.issues);
 };
 
 describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
@@ -51,6 +50,18 @@ describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
     for (const k of items)
       expect([k.name, k.media]).toEqual([k.name, ITEMS[k.name as ItemKind].takes.length > 0]);
     expect(kindNamed("experiment").media).toBe(true);
+  });
+});
+
+describe("which kinds have a page document with covers", { tags: ["sanity"] }, () => {
+  test("the media records name the kinds whose entries are pages with media of their own", () => {
+    const items = KINDS.filter((k) => k.name in ITEMS);
+    expect(
+      items
+        .filter((k) => k.page && k.media)
+        .map((k) => k.name)
+        .toSorted(),
+    ).toEqual(PAGE_KINDS.toSorted());
   });
 });
 
@@ -126,8 +137,6 @@ describe("addresses", { tags: ["smoke"] }, () => {
     expect(addressOf("professional/software/guidellm")).toBe("/professional/software/guidellm");
     expect(addressOf("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml");
     expect(addressOf("")).toBe("/");
-    expect(slugOf("/lab/recipes/biscuits/")).toBe("biscuits");
-    expect(slugOf("")).toBe("");
   });
 
   test("an address names its page's folder", () => {
@@ -148,7 +157,6 @@ const entry = (facts: Record<string, unknown>) =>
     title: "x",
     summary: "y",
     date: 2024,
-    order: 1,
     facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
   });
 
@@ -157,7 +165,6 @@ const talkWith = (img: unknown) =>
   problems("talk", {
     title: "A talk",
     date: 2024,
-    order: 1,
     tags: ["talk"],
     facts: { venue: "Ames", org: "red-hat", event: "https://a.test/", img },
   });
@@ -187,7 +194,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
         date: 2024,
         tags: [],
         priority: 2,
-        order: 1,
         facts: {
           repo: "vllm-project/guidellm",
           kind: "library",
@@ -202,7 +208,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       problems("research", {
         title: "A paper",
         date: 2022,
-        order: 1,
         tags: ["sparsity"],
         facts: {
           kind: "Paper",
@@ -217,7 +222,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       problems("talk", {
         title: "A talk",
         date: "2026-10",
-        order: 1,
         tags: ["talk"],
         facts: { venue: "MIT", org: "red-hat" },
       }),
@@ -226,7 +230,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       problems("talk", {
         title: "T",
         date: "2026-10-01",
-        order: 1,
         tags: ["talk"],
         facts: { venue: "V", org: "red-hat" },
       }),
@@ -236,20 +239,18 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       problems("talk", {
         title: "T",
         date: "2026-02-30",
-        order: 1,
         tags: ["talk"],
         facts: { venue: "V", org: "red-hat" },
       }),
-    ).toEqual(["date: a day the calendar has"]);
+    ).toEqual(["date: a day the calendar has, such as 2024-02-29"]);
   });
 
   test("dates as YAML may give them: a year as a number or text, a day as a Date", () => {
-    const talk = { title: "T", order: 1, tags: ["talk"], facts: { venue: "V", org: "red-hat" } };
+    const talk = { title: "T", tags: ["talk"], facts: { venue: "V", org: "red-hat" } };
     expect(problems("talk", { ...talk, date: 2026 })).toEqual([]);
     const project = {
       title: "S",
       summary: "S.",
-      order: 1,
       tags: [],
       facts: { type: "woodworking", build: {} },
     };
@@ -272,7 +273,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
         summary: "y",
         date: 2024,
         tags: [],
-        order: 1,
         facts: { owner: "o", kind: "app", role: "Creator", status: "Active", org: "red-hat" },
       }),
     ).toEqual([`facts.kind: unknown software.kind label "app"; add it to site.yaml's labels`]);
@@ -290,7 +290,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     const role = {
       title: "Red Hat",
       date: 2025,
-      order: 1,
       facts: {
         titles: ["Member of Technical Staff"],
         built: ["/professional/software/speculators"],
@@ -305,7 +304,7 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     ).toEqual([]);
     expect(
       problems("experience", { ...role, facts: { school: true, titles: ["BS"], bullets: ["x"] } }),
-    ).toEqual([": a school lists what was built there, not bullets"]);
+    ).toEqual(["the file: a school lists what was built there, not bullets"]);
     expect(problems("experience", { ...role, facts: { titles: [], built: ["nowhere"] } })).toEqual([
       "facts.titles: Too small: expected array to have >=1 items",
       "facts.built.0: an address, such as /professional/software/guidellm",
@@ -317,13 +316,12 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       title: "Stool",
       summary: "A stool.",
       date: 2024,
-      order: 1,
       tags: [],
       facts: { type: "woodworking", design: { plans: 2 } },
     };
     expect(problems("project", project)).toEqual([]);
     expect(problems("project", { ...project, facts: { type: "woodworking" } })).toEqual([
-      ": a project needs a build, a design or code",
+      "the file: a project needs a build, a design or code",
     ]);
   });
 
@@ -332,7 +330,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
       title: "Stool",
       summary: "A stool.",
       date: 2024,
-      order: 1,
       tags: [],
       facts: { type: "woodworking", design: { plans: 2 }, yt: " npcT5VO6YOA " },
     };
@@ -411,7 +408,108 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     expect(
       problems("external", { ...elsewhere, facts: { ...elsewhere.facts, url: undefined } }),
     ).toEqual([
-      ": a post elsewhere needs a url, or archived: true (and no url) when no copy is online",
+      "the file: a post elsewhere needs a url, or archived: true (and no url) when no copy is online",
     ]);
   });
+});
+
+describe("dates no calendar has", { tags: ["sanity"] }, () => {
+  const post = { title: "P", facts: { section: "professional", sub: "software" } };
+  const elsewhere = { ...post, facts: { ...post.facts, source: "S", archived: true } };
+
+  test("a post's day and a post elsewhere's month are held to the calendar", () => {
+    for (const date of ["2025-02-31", "2025-13-40", "2023-02-29"])
+      expect([date, problems("post", { ...post, date })]).toEqual([
+        date,
+        [expect.stringMatching(/^date: (?:one day|a day the calendar has)/)],
+      ]);
+    for (const date of ["2025-13", "2025-99-99", "2025-02-30"])
+      expect([date, problems("external", { ...elsewhere, date })]).toEqual([
+        date,
+        [expect.stringMatching(/^date: a day/)],
+      ]);
+    expect(problems("external", { ...elsewhere, date: "2025-06" })).toEqual([]);
+  });
+
+  test("a Date that holds no time is a problem with the date, not a crash", () => {
+    const nope = new Date("nope");
+    expect(problems("post", { ...post, date: nope })).toEqual([expect.stringMatching(/^date: /)]);
+    expect(problems("external", { ...elsewhere, date: nope })).toEqual([
+      expect.stringMatching(/^date: /),
+    ]);
+    expect(
+      problems("talk", {
+        title: "T",
+        date: nope,
+        tags: ["talk"],
+        facts: { venue: "V", org: "red-hat" },
+      }),
+    ).toEqual([expect.stringMatching(/^date: /)]);
+  });
+});
+
+describe("kinds that share a rule", { tags: ["sanity"] }, () => {
+  test("a recipe's video is a YouTube id, as a talk's and a project's is", () => {
+    const recipe = { title: "Burgers", date: 2024, facts: { course: "main" } };
+    expect(
+      problems("recipe", { ...recipe, facts: { ...recipe.facts, video: "npcT5VO6YOA" } }),
+    ).toEqual([]);
+    expect(
+      problems("recipe", { ...recipe, facts: { ...recipe.facts, video: "https://youtu.be/x" } }),
+    ).toEqual(["facts.video: a YouTube video's id: the 11 characters after v= in its address"]);
+  });
+
+  test("a post whose source is written but empty is still a post here", () => {
+    expect(kindAt("blog/posts/2023-03-a", { source: undefined })?.name).toBe("post");
+  });
+
+  test("an address takes one picture's number after its page, no more", () => {
+    const folders = ["studio/albums/antarctica"];
+    expect(folderOf("/studio/albums/antarctica/12", folders)).toBe("studio/albums/antarctica");
+    expect(folderOf("/studio/albums/antarctica/1/2", folders)).toBeUndefined();
+    expect(folderOf("/studio/albums/antarctica/1/2/3/4", folders)).toBeUndefined();
+  });
+});
+
+describe("the pages of their own", { tags: ["sanity"] }, () => {
+  const rows = [["a", "b"]];
+  const pages: Record<string, Record<string, unknown>> = {
+    about: {},
+    "not found": {},
+    "link expired": {},
+    toolkit: { updated: "December 2026" },
+    colophon: { faces: rows, swatches: rows, build: rows },
+    privacy: { collected: rows },
+    accessibility: {
+      reviewed: "December 2026",
+      target: "WCAG 2.2 AA",
+      testing: ["By hand"],
+      limitations: [],
+      report: "Open an issue.",
+      issue: "Report a problem",
+    },
+  };
+
+  test.for(Object.entries(pages))(
+    "%s reads with its own facts and takes no date",
+    ([name, facts]) => {
+      const page = { title: "T", ...(Object.keys(facts).length > 0 && { facts }) };
+      expect(problems(name, page)).toEqual([]);
+      expect(problems(name, { ...page, date: 2024 })).toEqual([
+        "date: a page of its own takes no date",
+      ]);
+      expect(problems(name, { ...page, facts: { ...facts, extra: 1 } })).toEqual([
+        'facts.extra: "extra" is not one of its keys',
+      ]);
+    },
+  );
+
+  test.for(Object.entries(pages).filter(([, facts]) => Object.keys(facts).length > 0))(
+    "%s names a fact of its own that is missing",
+    ([name, facts]) => {
+      const [first, ...others] = Object.keys(facts);
+      const page = { title: "T", facts: Object.fromEntries(others.map((k) => [k, facts[k]])) };
+      expect(problems(name, page)).toEqual([expect.stringContaining(`facts.${first as string}: `)]);
+    },
+  );
 });

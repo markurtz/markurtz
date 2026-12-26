@@ -32,6 +32,10 @@ class Stream {
     for (const l of this.heard.get(type) ?? [])
       l(data === undefined ? {} : { data: JSON.stringify(data) });
   }
+  /** Sends an event with its data as text, as it came. */
+  raw(type: string, data: string): void {
+    for (const l of this.heard.get(type) ?? []) l({ data });
+  }
 }
 
 let reads = 0;
@@ -73,6 +77,44 @@ describe("news", { tags: ["smoke"] }, () => {
     const stop = hearNews("changed", () => undefined);
     expect(Stream.made).toHaveLength(2);
     stop();
+  });
+
+  test("a part that listens once the stream is open is told so; news that can't be read is dropped", async () => {
+    const first = vi.fn<(data: unknown) => void>();
+    const stopFirst = hearNews("open", first);
+    const [stream] = Stream.made;
+    stream?.send("open");
+    expect(first).toHaveBeenCalledTimes(1);
+    // The stream says open no more, so a later part hears it at once.
+    const late = vi.fn<(data: unknown) => void>();
+    const stopLate = hearNews("open", late);
+    const gone = vi.fn<(data: unknown) => void>();
+    hearNews("open", gone)();
+    await Promise.resolve();
+    expect(late).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(gone).not.toHaveBeenCalled();
+    expect(first).toHaveBeenCalledTimes(1);
+    // While it reconnects, a new part waits for the open to come.
+    stream?.send("error");
+    const waits = vi.fn<(data: unknown) => void>();
+    const stopWaits = hearNews("open", waits);
+    await Promise.resolve();
+    expect(waits).not.toHaveBeenCalled();
+    stream?.send("open");
+    expect(waits).toHaveBeenCalledTimes(1);
+    // A piece of news cut short stops no one hearing the next.
+    const jobs = vi.fn<(data: unknown) => void>();
+    const stopJobs = hearNews("job", jobs);
+    stream?.raw("job", '{"job":');
+    stream?.send("job", { job: { id: 2 } });
+    expect(jobs).toHaveBeenCalledExactlyOnceWith({ job: { id: 2 } });
+    for (const stop of [stopFirst, stopLate, stopWaits, stopJobs]) stop();
+    // A stream closed is no longer open for the next part.
+    const next = vi.fn<(data: unknown) => void>();
+    const stopNext = hearNews("open", next);
+    await Promise.resolve();
+    expect(next).not.toHaveBeenCalled();
+    stopNext();
   });
 
   test("a page with no event stream hears nothing", () => {

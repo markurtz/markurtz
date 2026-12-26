@@ -12,7 +12,6 @@ name: PR Hygiene
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
-  merge_group:
   workflow_dispatch:
     inputs:
       pr:
@@ -31,8 +30,6 @@ concurrency:
 jobs:
   pr-hygiene:
     name: Title and template
-    # Skipped (which counts as passing) in a merge queue: checked on the PR.
-    if: github.event_name != 'merge_group'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -78,6 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: .github/scripts
       # The work is in .github/scripts/pr-hygiene.mjs, with its tests.
       - name: Check required PR body sections and formatting
         if: ${{ !env.ACT }}

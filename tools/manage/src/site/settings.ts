@@ -10,7 +10,7 @@
  * @module
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Document, isMap, parseDocument } from "yaml";
 import { readSite, SITE_NAME } from "@markurtz/content/site";
@@ -57,7 +57,8 @@ export const writeSettings = (
   edits: readonly Edit[],
 ): ReturnType<typeof siteFileIn> => {
   const file = join(content, SITE_NAME);
-  const was = readFileSync(file, "utf8");
+  // No settings file yet reads as an empty one, as siteFileIn gives it: the first write makes it.
+  const was = existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
   if (stampOf(was) !== stamp) throw new StaleError(`${SITE_NAME} changed since the panel read it`);
   const doc = parseDocument(was);
   if (!isMap(doc.contents)) throw new InputError(`${SITE_NAME} isn't a settings file`);

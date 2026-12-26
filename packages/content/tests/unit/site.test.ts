@@ -46,3 +46,38 @@ describe("readSite", { tags: ["smoke"] }, () => {
     expect(() => readSite({ labels: {}, extra: 1 })).toThrow("extra");
   });
 });
+
+describe("readSite's edges", { tags: ["sanity"] }, () => {
+  test("a filter's values written as value: words give each value its words", () => {
+    const site = readSite({
+      labels: {},
+      filters: {
+        recipes: { course: { name: "Course", values: { main: "Mains", side: "Sides" } } },
+      },
+    });
+    expect(site.filters.get("recipes")?.get("course")?.values).toEqual({
+      values: ["main", "side"],
+      words: { main: "Mains", side: "Sides" },
+    });
+  });
+
+  test("a label listed twice is refused by name", () => {
+    expect(() => readSite({ labels: { orgs: ["red-hat", "burst", "red-hat"] } })).toThrow(
+      String.raw`\"red-hat\" is listed twice`,
+    );
+    expect(() =>
+      readSite({ labels: {}, filters: { software: { lang: { name: "L", values: ["a", "a"] } } } }),
+    ).toThrow(String.raw`\"a\" is listed twice`);
+  });
+
+  test("a weight is more than nothing", () => {
+    expect(() => readSite({ labels: {}, weights: { flour: 0 } })).toThrow("weights");
+    expect(() => readSite({ labels: {}, weights: { flour: -5 } })).toThrow("weights");
+  });
+
+  test("a value named like one of an object's own members shows as itself", () => {
+    const site = readSite({ labels: { software: { kind: { library: "Libraries" } } } });
+    expect(wordsOf(site, "software.kind", "toString")).toBe("toString");
+    expect(wordsOf(site, "software.kind", "constructor")).toBe("constructor");
+  });
+});

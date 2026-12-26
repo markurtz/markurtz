@@ -22,6 +22,7 @@ import {
   GalleryPage,
   readLayout,
   unmatchedOf,
+  yamlTurn,
 } from "../../../../src/site/panel/layout.tsx";
 import type { Picture } from "../../../../src/app/albums/types.ts";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
@@ -117,10 +118,12 @@ const settled = async (): Promise<void> => {
 
 const region = (): HTMLElement => screen.getByRole("region", { name: "Page of Lee wedding" });
 
-/** Adds a row with the page's Add a section form. */
+const NEEDS = "Add pictures to the page first: a section takes them by day, place or tag.";
+
+/** Adds a row with the page's Add form. */
 const add = (kind: string, field: string, value: string): void => {
-  fireEvent.click(within(region()).getByRole("button", { name: "Add a section" }));
-  const form = within(region()).getByRole("form", { name: "Add a section" });
+  fireEvent.click(within(region()).getByRole("button", { name: "Add to the page" }));
+  const form = within(region()).getByRole("form", { name: "Add to the page" });
   fireEvent.click(within(form).getByRole("radio", { name: kind }));
   fireEvent.change(within(form).getByLabelText(field), { target: { value } });
   fireEvent.click(within(form).getByRole("button", { name: kind }));
@@ -147,28 +150,126 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect(heard.back).toEqual(["back"]);
   });
 
-  test("Add a section adds one by its Scene on a page by time, and words", async () => {
+  test("a section on a page by time takes a rule of its photos, never a guessed Scene; and words", async () => {
     writeFileSync(file, "body:\n  - text: Welcome!\n");
     await draw();
-    add("Section", "Title", "Cake");
-    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
-    expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);
-    // Its own screen says at once that no photo has its tag yet.
+    // No photo yet gives it nothing to go by: said, and nothing written (a Scene guessed from the
+    // title would name a tag no photo has, which stops the next Send).
+    fireEvent.click(within(region()).getByRole("button", { name: "Add to the page" }));
+    const form = within(within(region()).getByRole("form", { name: "Add to the page" }));
+    fireEvent.click(form.getByRole("radio", { name: "Section" }));
+    fireEvent.change(form.getByLabelText("Title"), { target: { value: "Cake" } });
+    expect(await form.findByText(NEEDS)).toBeTruthy();
+    expect((form.getByRole("button", { name: "Section" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.submit(within(region()).getByRole("form", { name: "Add to the page" }));
+    expect(readFileSync(file, "utf8")).toBe("body:\n  - text: Welcome!\n");
+    fireEvent.click(form.getByRole("button", { name: "Cancel" }));
+    cleanup();
+    // A section whose Scene no photo has says so at once, on the page and on its own screen, as
+    // Send would stop on it.
+    writeFileSync(file, "body:\n  - section: Cake\n    scene:\n      - Cake\n");
+    await draw();
     expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
-    // No photo has the tag yet: said at once, as Send would stop on it.
+    fireEvent.click(
+      within(
+        within(region()).getByRole("region", { name: "What can change on this page" }),
+      ).getByRole("button", { name: "Cake" }),
+    );
+    await screen.findByRole("button", { name: "Back to the page" });
     expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
-    add("Text", "Words", "Cake next.");
-    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Cake next."));
-    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
-    add("Note", "Words", "Yum.");
-    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- note: Yum."));
     cleanup();
     // Laid out as written, a section holds what is written into it.
     writeFileSync(file, "flow: written\nbody:\n  - text: Welcome!\n");
     await draw();
     add("Section", "Title", "Cake");
     await waitFor(() => expect(readFileSync(file, "utf8")).toMatch(/- section: Cake\n$/));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
+    add("Text", "Words", "Cake next.");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Cake next."));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
+    add("Note", "Words", "Yum.");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- note: Yum."));
+  });
+
+  test("two moves in a row are each made from the page the one before left", async () => {
+    writeFileSync(file, "flow: written\nbody:\n  - text: One\n  - text: Two\n  - text: Three\n");
+    await draw();
+    fireEvent.click(document.querySelectorAll(".k-row")[1] as HTMLElement);
+    const down = await screen.findByRole("button", { name: "Move down" });
+    // The second is pressed before the first is written, while the row is still shown first: it
+    // asks for the place the row has by then, so it isn't moved back.
+    fireEvent.click(down);
+    fireEvent.click(down);
+    expect(await screen.findByText("Written to gallery.yaml.")).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toMatch(/text: Two\n\s+- text: One\n\s+- text: Three/);
+  });
+
+  test("the way back from a row isn't kept once the page is off the screen", async () => {
+    writeFileSync(file, "title: Lee wedding\nbody:\n  - text: Welcome!\n");
+    const first = await readLayout(LEE);
+    const onRow = vi.fn<(back: (() => void) | undefined) => void>();
+    const drawn = render(
+      createElement(GalleryPage, {
+        path: LEE,
+        title: "Lee wedding",
+        first,
+        onBack: () => {},
+        around: { head: null, onRow },
+      }),
+    );
+    await settled();
+    fireEvent.click(screen.getByRole("button", { name: /^Text/ }));
+    await screen.findByRole("textbox");
+    expect(onRow).toHaveBeenLastCalledWith(expect.any(Function));
+    drawn.unmount();
+    expect(onRow).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("a detail written by the screen around it doesn't make the page's next write a clash", async () => {
+    writeFileSync(file, "title: Lee wedding\nbody:\n  - text: Welcome!\n");
+    const first = await readLayout(LEE);
+    const turn = { current: yamlTurn() };
+    const page = (from: GalleryLayout) =>
+      createElement(GalleryPage, {
+        path: LEE,
+        title: "Lee wedding",
+        first: from,
+        onBack: () => {},
+        around: { head: null },
+        turn,
+      });
+    const drawn = render(page(first));
+    await settled();
+    // The gallery's own screen writes a detail into the same file, in the same turn.
+    const res = await fetch("/_manage/api/clients/details", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: LEE, stamp: first.stamp, set: { place: "Lakeside" } }),
+    });
+    turn.current.stamp = ((await res.json()) as { stamp: string }).stamp;
+    expect(turn.current.stamp).not.toBe(first.stamp);
+    fireEvent.click(screen.getByRole("button", { name: /^Text/ }));
+    const words = await screen.findByRole("textbox");
+    fireEvent.change(words, { target: { value: "Welcome, both!" } });
+    fireEvent.blur(words);
+    expect(await screen.findByText("Written to gallery.yaml.")).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toMatch(/Welcome, both![\s\S]*place: Lakeside/);
+    // The page's write moves the turn on, for the screen's next detail.
+    expect(turn.current.stamp).toBe((await readLayout(LEE)).stamp);
+    // Read again after a change outside, the page starts from that version; one read that is
+    // not the turn's is passed by.
+    const stale = { ...first, stamp: "an older read" };
+    drawn.rerender(page(stale));
+    writeFileSync(file, `${readFileSync(file, "utf8")}date: 2026-06-14\n`);
+    const fresh = await readLayout(LEE);
+    turn.current.stamp = fresh.stamp;
+    drawn.rerender(page(fresh));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Welcome, all!" } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("Welcome, all!"));
+    expect(readFileSync(file, "utf8")).toContain("date: 2026-06-14");
   });
 
   test("a file changed outside is read again; a write refused says why", async () => {

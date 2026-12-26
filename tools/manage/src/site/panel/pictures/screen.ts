@@ -58,8 +58,12 @@ export const keepRow = (
   const id = at?.matches("input:not([type=checkbox]), textarea")
     ? undefined
     : row?.querySelector<HTMLElement>("[data-focus]")?.dataset["focus"];
-  if (id) store.setItem(ROW_KEY, JSON.stringify({ album, id, at: now }));
-  else store.removeItem(ROW_KEY);
+  try {
+    if (id) store.setItem(ROW_KEY, JSON.stringify({ album, id, at: now }));
+    else store.removeItem(ROW_KEY);
+  } catch {
+    // Storage that can't be written: the row just isn't kept.
+  }
 };
 
 /** The picture whose row had the focus as this album's page went just now. */
@@ -86,4 +90,10 @@ export const keptRow = (
 };
 
 /** Forgets the kept row, once it has the focus again. */
-export const dropRow = (store: Storage = sessionStorage): void => store.removeItem(ROW_KEY);
+export const dropRow = (store: Storage = sessionStorage): void => {
+  try {
+    store.removeItem(ROW_KEY);
+  } catch {
+    // Storage that can't be written: nothing was kept to forget.
+  }
+};

@@ -28,6 +28,53 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
     ).toEqual([]);
   });
 
+  test("a version is SemVer's and a date is a real day", () => {
+    const bad = [
+      "## [0.3.0] - 2026-02-31",
+      "## [0.2.0] - 2026-13-01",
+      "## [01.0.0] - 2026-01-01",
+      "## [0.1.0-rc..1] - 2026-01-01",
+      "## [0.1.0-01] - 2026-01-01",
+      "## [0.1.0-] - 2026-01-01",
+    ];
+    expect(changelogProblems(LOG("## [Unreleased]", ...bad))).toEqual([
+      `"${bad[0]}" is dated a day the calendar doesn't have`,
+      `"${bad[1]}" is dated a day the calendar doesn't have`,
+      ...bad.slice(2).map((line) => `"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`),
+    ]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [1.0.0-rc-1.0a] - 2028-02-29", "## [0.10.0] - 2026-01-01"),
+      ),
+    ).toEqual([]);
+  });
+
+  test("a heading inside a code block is an example, not a release", () => {
+    const text = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "```markdown",
+      "## Notes",
+      "## [9.9.9] - 2026-01-01",
+      "```",
+      "",
+      "~~~~",
+      "## More",
+      "```",
+      "## Still inside",
+      "~~~~",
+      "",
+      "## [0.1.0] - 2026-01-01",
+      "",
+    ].join("\n");
+    expect(changelogProblems(text)).toEqual([]);
+    expect(
+      changelogProblems(text.replace("~~~~\n\n## [0.1.0]", "~~~~\n\n## Loose\n\n## [0.1.0]")),
+    ).toEqual(['"## Loose" is not "## [X.Y.Z] - YYYY-MM-DD"']);
+  });
+
   test("[Unreleased] must come first", () => {
     expect(changelogProblems("# C\n")).toEqual(['the first section must be "## [Unreleased]"']);
     expect(changelogProblems(LOG("## [0.1.0] - 2026-01-01"))).toEqual([

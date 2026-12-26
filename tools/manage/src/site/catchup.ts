@@ -9,8 +9,8 @@
  * only when that is safe:
  *
  * - the checkout is on main, and main here can fast-forward to GitHub's;
- * - every file main changed since is, here, either main's version byte for byte (what Publish sent)
- *   or untouched since this copy last took main (git brings in main's);
+ * - every file main changed since is, here, either main's version byte for byte and in its mode
+ *   (what Publish sent) or untouched since this copy last took main (git brings in main's);
  * - anything else changes nothing, and says which files differ.
  *
  * It moves in one step: a copy of the index takes main's versions of the published files, git writes
@@ -21,7 +21,7 @@
  * @module
  */
 
-import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, lstatSync, renameSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { must, type Runner } from "./git.ts";
 import { MAIN } from "./publish.ts";
@@ -51,42 +51,73 @@ export type CatchUp =
 /** GitHub's main, as this checkout last fetched it. */
 const THEIRS = `refs/remotes/origin/${MAIN}`;
 
-/** Each path's blob in a tree, for these paths; a path missing from it isn't there. */
+/** How many paths one git command is given as arguments: a long catch-up is asked in parts. */
+const PART = 500;
+
+/** Git's answers for these paths, asked a part at a time; no paths ask nothing. */
+const asked = async (
+  ctx: CatchUpContext,
+  args: readonly string[],
+  paths: readonly string[],
+): Promise<string[]> => {
+  const parts: (readonly string[])[] = [];
+  for (let i = 0; i < paths.length; i += PART) parts.push(paths.slice(i, i + PART));
+  const outs = await Promise.all(
+    parts.map((part) => must(ctx.run, "git", [...args, "--", ...part])),
+  );
+  return outs.flatMap((out) => out.split("\0").filter(Boolean));
+};
+
+/**
+ * Each path's mode and blob in a tree, for these paths, as `mode blob`; a path missing from it
+ * isn't there.
+ */
 const blobsIn = async (
   ctx: CatchUpContext,
   tree: string,
   paths: readonly string[],
 ): Promise<Map<string, string>> => {
-  const out = await must(ctx.run, "git", ["ls-tree", "-r", "-z", tree, "--", ...paths]);
   const blobs = new Map<string, string>();
-  for (const line of out.split("\0").filter(Boolean)) {
+  for (const line of await asked(ctx, ["ls-tree", "-r", "-z", tree], paths)) {
     const [meta = "", path = ""] = line.split("\t");
-    blobs.set(path, meta.split(" ")[2] as string);
+    const [mode, , blob] = meta.split(" ");
+    blobs.set(path, `${mode} ${blob}`);
   }
   return blobs;
 };
 
-/** Each path's blob in the index; a path in conflict reads as no blob at all. */
+/** Each path's mode and blob in the index; a path in conflict reads as none at all. */
 const indexed = async (
   ctx: CatchUpContext,
   paths: readonly string[],
 ): Promise<Map<string, string | undefined>> => {
-  const out = await must(ctx.run, "git", ["ls-files", "-s", "-z", "--", ...paths]);
   const blobs = new Map<string, string | undefined>();
-  for (const line of out.split("\0").filter(Boolean)) {
+  for (const line of await asked(ctx, ["ls-files", "-s", "-z"], paths)) {
     const [meta = "", path = ""] = line.split("\t");
-    const [, blob, stage] = meta.split(" ");
-    blobs.set(path, stage === "0" ? blob : undefined);
+    const [mode, blob, stage] = meta.split(" ");
+    blobs.set(path, stage === "0" ? `${mode} ${blob}` : undefined);
   }
   return blobs;
 };
 
-/** Each path's blob as the file here would be stored; a path with no file here isn't there. */
+/** A file's mode as git stores it: a program's, or a plain file's. */
+const modeOf = (mode: number): string => (mode & 0o100 ? "100755" : "100644");
+
+/**
+ * Each path's mode and blob as the file here would be stored. A path with no file here isn't
+ * there, and neither is one that is a folder or a link here: it matches nothing git holds as a
+ * file.
+ */
 const onDisk = async (
   ctx: CatchUpContext,
   paths: readonly string[],
 ): Promise<Map<string, string>> => {
-  const here = paths.filter((p) => existsSync(resolve(ctx.root, p)));
+  const modes = new Map<string, string>();
+  for (const p of paths) {
+    const stat = lstatSync(resolve(ctx.root, p), { throwIfNoEntry: false });
+    if (stat?.isFile()) modes.set(p, modeOf(stat.mode));
+  }
+  const here = [...modes.keys()];
   const blobs = new Map<string, string>();
   if (!here.length) return blobs;
   const out = await must(ctx.run, "git", ["hash-object", "--stdin-paths"], {
@@ -95,7 +126,10 @@ const onDisk = async (
   out
     .trim()
     .split("\n")
-    .forEach((blob, i) => blobs.set(here[i] as string, blob));
+    .forEach((blob, i) => {
+      const path = here[i] as string;
+      blobs.set(path, `${modes.get(path)} ${blob}`);
+    });
   return blobs;
 };
 
@@ -153,10 +187,13 @@ export const catchUp = async (
     const staged = published.filter((p) => index.get(p) !== now.get(p));
     const present = staged.filter((p) => disk.has(p));
     const gone = staged.filter((p) => !disk.has(p));
-    if (present.length)
-      await must(ctx.run, "git", ["update-index", "--add", "--", ...present], { env });
+    // The paths go on git's input, so a long list is never too long for a command.
+    const listed = (list: readonly string[]) => ({ env, input: `${list.join("\0")}\0` });
+    // Removals first: a file that became a folder leaves before its folder's files come.
     if (gone.length)
-      await must(ctx.run, "git", ["update-index", "--force-remove", "--", ...gone], { env });
+      await must(ctx.run, "git", ["update-index", "--force-remove", "-z", "--stdin"], listed(gone));
+    if (present.length)
+      await must(ctx.run, "git", ["update-index", "--add", "-z", "--stdin"], listed(present));
     // The untouched files main changed: written here, the published ones left as they are.
     await must(ctx.run, "git", ["read-tree", "-m", "-u", head, theirs], { env });
     renameSync(copy, real);

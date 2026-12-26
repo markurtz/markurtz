@@ -61,6 +61,8 @@ describe("the panel's widths", { tags: ["smoke"] }, () => {
   test("Astro's toolbar sits in the site's room, and is gone at Full", () => {
     expect(toolbarCss("panel")).toContain("--manage-dock");
     expect(toolbarCss("full")).toContain("display: none");
+    // In a window the panel fills at any width, the bar has no room beside it.
+    expect(toolbarCss("panel", true)).toContain("display: none");
   });
 });
 

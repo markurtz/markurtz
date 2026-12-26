@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
-import { allRecords } from "../../catalog/records.ts";
+import { recordsBeside } from "../../catalog/records.ts";
 import { readLocal } from "../../app/albums/local.ts";
 import type { Scanner } from "../../app/scan.ts";
 import { planAlbum, runAlbum } from "../../app/sync/plan.ts";
@@ -50,7 +50,7 @@ export interface DraftOptions {
   readonly dir?: string;
 }
 
-/** Makes a gallery's draft, as {@link PreviewOptions.draft} asks. */
+/** Makes a gallery's draft, as the preview's `draft` option asks. */
 export const drafter = (options: DraftOptions) => {
   let dir = options.dir;
   const root = (): string => {
@@ -68,7 +68,7 @@ export const drafter = (options: DraftOptions) => {
     const at = join(root(), gallery);
     mkdirSync(at, { recursive: true });
     const client = draftClient(at, options.dev?.() === true);
-    const side = { records: allRecords(), gallery: options.scanner.gallery };
+    const side = { records: recordsBeside(), gallery: options.scanner.gallery };
     const planned = await planAlbum(options.scanner, local, album, side, {}, { ...job, client });
     if (!planned.plan) return undefined;
     await runAlbum(planned, { ...job, client });

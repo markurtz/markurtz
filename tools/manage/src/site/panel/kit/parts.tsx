@@ -6,7 +6,7 @@
  *
  * - {@link Group}: a small label over a run of rows or cards, with an action on its right.
  * - {@link Row}: an icon, a label, a one-line preview (words or thumbnails) and a chevron.
- * - {@link Card}: a body section: its title, a count, a menu (or a lock with why), its rows.
+ * - {@link Card}: a body section: its title, a count, a menu (or a tack with why), its rows.
  * - {@link Fill}: a value, and how it was filled: from the file or typed, filled for you, a best
  *   guess to accept, or needed with nothing to guess from.
  * - {@link Tick}, {@link Where}, {@link Sync}: a picture's state, one icon each, words on hover.
@@ -152,8 +152,16 @@ export const Menu = ({
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+  // Which end the focus goes to as it opens: the last item when opened with the up arrow.
+  const from = useRef<"first" | "last">("first");
   useLayoutEffect(() => {
-    if (open) list.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    if (!open) return;
+    const all = [
+      ...(list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
+    ];
+    // With nothing to pick, the list itself takes the focus, so Escape still closes it.
+    (all.at(from.current === "last" ? -1 : 0) ?? list.current)?.focus();
+    from.current = "first";
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
@@ -183,12 +191,13 @@ export const Menu = ({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={id}
+        id={`${id}-button`}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setOpen(true);
-          }
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          from.current = e.key === "ArrowUp" ? "last" : "first";
+          setOpen(true);
         }}
       >
         <Icon name={icon} />
@@ -198,6 +207,8 @@ export const Menu = ({
           className="k-menu-list"
           role="menu"
           id={id}
+          aria-labelledby={`${id}-button`}
+          tabIndex={-1}
           ref={list}
           onKeyDown={(e) => {
             const all = [
@@ -241,6 +252,9 @@ export const Menu = ({
     </span>
   );
 };
+
+/** How long a hint's words stay once the pointer has left them, in ms: time to cross to them. */
+export const HINT_LINGER_MS = 150;
 
 /** The gap between a hint's icon and its words, and the least room kept from the window's edge. */
 const HINT_GAP = 4;
@@ -293,8 +307,9 @@ export const Hint = ({
     // Where popovers draw in the top layer; elsewhere (an old browser, a test's page) the words
     // stay under the icon. A hidden hint has no words to place.
     if (!el || !at || typeof el.showPopover !== "function") return undefined;
-    // Taken out of the page as it hides, the words leave the top layer with it.
-    el.showPopover();
+    // Taken out of the page as it hides, the words leave the top layer with it; an effect run
+    // twice over (as React does while developing) finds them closed again in between.
+    if (!el.matches(":popover-open")) el.showPopover();
     const place = (): void => {
       const { top, left } = hintAt(at.getBoundingClientRect(), el.getBoundingClientRect(), {
         width: window.innerWidth,
@@ -310,26 +325,59 @@ export const Hint = ({
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
+      if (el.matches(":popover-open")) el.hidePopover();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the words render only when shown
   }, [shown]);
+  // Escape hides the words however they came to show (the pointer over them too), and goes no
+  // further: the panel's Escape (a step back) waits for the next press.
+  useEffect(() => {
+    if (!shown) return undefined;
+    const escape = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setShown(false);
+    };
+    document.addEventListener("keydown", escape, true);
+    return () => document.removeEventListener("keydown", escape, true);
+  }, [shown]);
+  // The pointer may cross from the icon to the words and stay on them: they go a moment after it
+  // has left both.
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const over = (): void => {
+    clearTimeout(leaving.current);
+    setShown(true);
+  };
+  const left = (): void => {
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => setShown(false), HINT_LINGER_MS);
+  };
+  // Whether the words showed as the press began: a tap shows them, the next one hides them.
+  const pressedShown = useRef<boolean>(undefined);
   return (
-    <span className={className ? `k-hint ${className}` : "k-hint"}>
+    <span
+      className={className ? `k-hint ${className}` : "k-hint"}
+      onMouseEnter={over}
+      onMouseLeave={left}
+    >
       <button
         type="button"
         className="k-hint-button"
         ref={button}
         aria-label={text}
-        onMouseEnter={() => setShown(true)}
-        onMouseLeave={() => setShown(false)}
-        onFocus={() => setShown(true)}
-        onBlur={() => setShown(false)}
-        onClick={() => setShown(true)}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !shown) return;
-          // The words go; the panel's Escape (a step back) waits for the next press.
-          e.stopPropagation();
+        onPointerDown={() => {
+          pressedShown.current = shown;
+        }}
+        onFocus={over}
+        onBlur={() => {
+          clearTimeout(leaving.current);
           setShown(false);
+        }}
+        onClick={() => {
+          clearTimeout(leaving.current);
+          setShown(!(pressedShown.current ?? shown));
+          pressedShown.current = undefined;
         }}
       >
         {children}
@@ -359,7 +407,7 @@ export const Pinned = ({ why }: { readonly why: string }) => (
 
 /**
  * A section of the body: its title, what it holds (a count), and its menu (rename, move up or down,
- * remove), or a lock with why for a part the page type always has. A closing card (Everything
+ * remove), or a tack with why for a part the page type always has. A closing card (Everything
  * else) is drawn quieter.
  */
 export const Card = ({
@@ -449,8 +497,9 @@ export type How = "file" | "typed" | "auto" | "guess" | "need";
 
 /**
  * A value with how it was filled: plain from the file or typed; a small teal spark when it was
- * filled for you (hover says where from); a soft amber chip with "?" for a best guess (hover gives
- * the reasons, ✓ accepts it), marked with the word Guess; a dashed red box when it's needed and nothing can guess it.
+ * filled for you (hover says where from); a soft amber chip with the word Guess for a best guess
+ * (hover gives the reasons, ✓ accepts it); a dashed red box when it's needed and nothing can guess
+ * it.
  */
 export const Fill = ({
   value,
@@ -526,9 +575,8 @@ export const Tick = ({
       disabled={!onChange}
       onChange={(e) => onChange?.(e.target.checked)}
     />
-    <span aria-hidden="true">
-      <Icon name="check" />
-    </span>
+    {/* The check is drawn only when ticked: a color that hides it is one high contrast overrides. */}
+    <span aria-hidden="true">{on ? <Icon name="check" /> : null}</span>
   </label>
 );
 
@@ -657,7 +705,16 @@ export const Chip = ({
     {icon ? <Icon name={icon} /> : null}
     <span>{children}</span>
     {onRemove ? (
-      <button type="button" aria-label={`Take off ${String(children)}`} onClick={onRemove}>
+      <button
+        type="button"
+        // Its words name what goes; a chip drawn with more than words is named by the button alone.
+        aria-label={
+          typeof children === "string" || typeof children === "number"
+            ? `Take off ${children}`
+            : "Take off"
+        }
+        onClick={onRemove}
+      >
         <Icon name="close" />
       </button>
     ) : null}

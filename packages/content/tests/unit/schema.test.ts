@@ -4,16 +4,8 @@
 // The page document's schemas: shared keys, a type's own keys, the layout and its own checks.
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import {
-  anyPageSchema,
-  blockSchema,
-  daySchema,
-  gearBlockSchema,
-  galleryPageSchema,
-  idSchema,
-  pageSchema,
-} from "../../src/schema";
-import { firstDay, lastDay, precisionOf, yearOf } from "../../src/dates";
+import { blockSchema, daySchema, galleryPageSchema, idSchema, pageSchema } from "../../src/schema";
+import { firstDay, lastDay, yearOf } from "../../src/dates";
 
 const album = pageSchema({ region: z.string() });
 /** A type whose own key narrows a layout key. */
@@ -49,8 +41,7 @@ describe("dates", { tags: ["smoke"] }, () => {
     expect(ruleTakes({ from: "2024-02-29T10:00" })).toBe(true);
   });
 
-  test("how exact, its year, and the days it covers", () => {
-    expect(["2019", "2017-06", "2024-12-23"].map(precisionOf)).toEqual(["year", "month", "day"]);
+  test("its year, and the days it covers", () => {
     expect(yearOf("2017-06")).toBe(2017);
     expect(["2019", "2017-06", "2024-12-23"].map(firstDay)).toEqual([
       "2019-01-01",
@@ -140,9 +131,9 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
     });
 
   test("a run of gear has at most five groups, as Toolkit draws them", () => {
-    expect(problems(gearBlockSchema, run(5))).toEqual([]);
-    expect(problems(gearBlockSchema, run(6))).toEqual([
-      "groups: Too big: expected array to have <=5 items",
+    expect(problems(album, { ...base, blocks: [{ ...run(5), at: { after: 1 } }] })).toEqual([]);
+    expect(problems(album, { ...base, blocks: [{ ...run(6), at: { after: 1 } }] })).toEqual([
+      "blocks.0.groups: Too big: expected array to have <=5 items",
     ]);
   });
 
@@ -329,19 +320,6 @@ describe("other readers of a page document", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("any page keeps its type's keys as they are, and still checks the layout", () => {
-    expect(anyPageSchema.parse({ title: "A", date: "2024", region: "x" })).toMatchObject({
-      region: "x",
-    });
-    expect(
-      problems(anyPageSchema, {
-        title: "A",
-        date: "2024",
-        blocks: [{ id: "a", type: "text", text: "x" }],
-      }),
-    ).toHaveLength(1);
-  });
-
   test("a client gallery's page document has the layout alone, its photos by id", () => {
     expect(
       galleryPageSchema.parse({
@@ -354,5 +332,81 @@ describe("other readers of a page document", { tags: ["sanity"] }, () => {
     expect(
       problems(galleryPageSchema, { blocks: [{ id: "a", type: "note", text: "x" }] }),
     ).toHaveLength(1);
+  });
+});
+
+describe("times and ids the layout checks", { tags: ["sanity"] }, () => {
+  const base = { title: "A", date: "2024", region: "x" };
+
+  test("a rule from and to the same moment, written to the minute and to the second, is no problem", () => {
+    expect(
+      problems(album, {
+        ...base,
+        sections: [
+          { id: "a", rule: { from: "2024-12-25T10:00:00", to: "2024-12-25T10:00" } },
+          { id: "b", rule: { from: "2024-12-25T10:00", to: "2024-12-25T10:00:00" } },
+          { id: "c", rule: { from: "2024-12-25T10:00:01", to: "2024-12-25T10:00" } },
+        ],
+      }),
+    ).toEqual(['sections.2.rule.to: section "c": its rule ends before it starts']);
+  });
+
+  test("a rule's time is one the clock and the calendar have", () => {
+    const told = problems(album, {
+      ...base,
+      sections: [
+        { id: "a", rule: { from: "2024-13-15T99:99:99" } },
+        { id: "b", rule: { from: "2024-02-30T10:00" } },
+      ],
+    });
+    expect(told.map((line) => line.split(":")[0])).toEqual([
+      "sections.0.rule.from",
+      "sections.1.rule.from",
+    ]);
+  });
+
+  test("a section with the map look keeps its map's id for itself", () => {
+    expect(
+      problems(album, {
+        ...base,
+        sections: [{ id: "bay", look: "map", rule: { places: ["Bay"] } }],
+        blocks: [{ id: "bay-map", type: "text", text: "x", at: { start: "bay" } }],
+      }),
+    ).toEqual(['blocks.0.id: "bay-map" is used twice']);
+  });
+});
+
+describe("cards and cook blocks", { tags: ["sanity"] }, () => {
+  const page = pageSchema({});
+  const told = (block: Record<string, unknown>): string[] => {
+    const r = page.safeParse({
+      title: "T",
+      date: 2024,
+      flow: "written",
+      blocks: [{ id: "b", ...block }],
+    });
+    return r.success ? [] : r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+  };
+
+  test("cards are picked by hand or come from a kind, never both, and only a kind's take a rule", () => {
+    expect(told({ type: "cards", pick: [{ path: "/studio" }] })).toEqual([]);
+    expect(
+      told({ type: "cards", from: "software", filters: ["lang"], where: { pin: true }, limit: 3 }),
+    ).toEqual([]);
+    expect(told({ type: "cards" })).not.toEqual([]);
+    expect(told({ type: "cards", pick: [{ path: "/studio" }], from: "software" })).not.toEqual([]);
+    for (const extra of [{ filters: ["lang"] }, { where: { pin: true } }, { limit: 3 }])
+      expect([extra, told({ type: "cards", pick: [{ path: "/studio" }], ...extra })]).not.toEqual([
+        extra,
+        [],
+      ]);
+    expect(told({ type: "cards", from: "software", limit: 0 })).not.toEqual([]);
+  });
+
+  test("a cook block names one of the page's Cooklang files", () => {
+    expect(told({ type: "cook", file: "recipe" })).toEqual([]);
+    expect(told({ type: "cook", file: "guide" })).toEqual([]);
+    expect(told({ type: "cook", file: "notes" })).not.toEqual([]);
+    expect(told({ type: "cook" })).not.toEqual([]);
   });
 });

@@ -67,6 +67,8 @@ export interface Spot {
   readonly zone?: string;
   readonly location?: string;
   readonly town?: string;
+  /** Its region, which is all some places far from a town have. */
+  readonly state?: string;
   readonly country?: string;
 }
 
@@ -100,17 +102,20 @@ export const spotOf = (picture: Picture): Spot => {
     ...(camera ? { camera } : {}),
     ...(cameraName ? { cameraName } : {}),
     ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}),
-    ...(stamp ? { taken: stamp.local.slice(0, 19) } : {}),
+    ...(stamp ? { taken: stamp.local } : {}),
     ...(zone ? { zone } : {}),
     ...(f.location ? { location: f.location } : {}),
     ...(f.town ? { town: f.town } : {}),
+    ...(f.state ? { state: f.state } : {}),
     ...(f.country ? { country: f.country } : {}),
   };
 };
 
 /** A picture's place in words: its town and country, its point, or none. */
 export const placeText = (s: Spot): string => {
-  const named = [s.location ?? s.town, s.country].filter(Boolean).join(", ");
+  const named = [s.location ?? s.town ?? s.state, s.country]
+    .filter((v, i, all) => v && all.indexOf(v) === i)
+    .join(", ");
   if (named) return named;
   return s.lat !== undefined && s.lon !== undefined
     ? degrees({ lat: s.lat, lon: s.lon })
@@ -119,21 +124,29 @@ export const placeText = (s: Spot): string => {
 
 /** A picture's time in words: its clock reading and zone, or none. */
 export const timeText = (s: Spot): string =>
-  s.taken ? `${s.taken}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
+  s.taken ? `${s.taken.slice(0, 19)}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
 
 /** Whether a latitude and longitude are a place on Earth a camera could have been: not 0, 0. */
 const isPoint = (lat: number, lon: number): boolean =>
   Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
 
+/** A point as the tool itself shows one: `54.79°S 68.29°W`, the degree signs and comma optional. */
+const SHOWN_POINT = /^\s*(\d+(?:\.\d+)?)\s*°?\s*([NS])\s*[, ]\s*(\d+(?:\.\d+)?)\s*°?\s*([EW])\s*$/i;
+
 /**
- * A point typed as `lat, lon`; "off" for one no place on Earth has (past 90 or 180 degrees) or
+ * A point typed as `lat, lon`, or pasted back as the tool shows it (`54.79°S 68.29°W`); "off" for one no place on Earth has (past 90 or 180 degrees) or
  * 0, 0, which is what a camera writes with no GPS fix; nothing for other words.
  */
 export const parsePoint = (text: string): { lat: number; lon: number } | "off" | undefined => {
   const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(text);
-  if (!m) return undefined;
-  const lat = Number(m[1]);
-  const lon = Number(m[2]);
+  const shown = m ? null : SHOWN_POINT.exec(text);
+  if (!m && !shown) return undefined;
+  const lat = shown
+    ? Number(shown[1]) * ((shown[2] as string).toUpperCase() === "S" ? -1 : 1)
+    : Number(m?.[1]);
+  const lon = shown
+    ? Number(shown[3]) * ((shown[4] as string).toUpperCase() === "W" ? -1 : 1)
+    : Number(m?.[2]);
   return isPoint(lat, lon) ? { lat, lon } : "off";
 };
 
@@ -151,7 +164,10 @@ export const townSet = (town: Town): { set: Record<string, string>; clear: strin
 
 /** A place in words: its name, town and country, or its point. */
 export const townText = (town: Town): string =>
-  [town.location, town.town, town.state, town.country].filter(Boolean).join(", ") ||
+  // Each name once: a region named as its country ("Antarctica, Antarctica") says it once.
+  [town.location, town.town, town.state, town.country]
+    .filter((v, i, all) => v && all.indexOf(v) === i)
+    .join(", ") ||
   (town.lat !== undefined && town.lon !== undefined
     ? degrees({ lat: town.lat, lon: town.lon })
     : W.noPlace);
@@ -262,7 +278,9 @@ export const movedOf = (
       : zoneFor(op.zone, s.taken);
   if (!zone || zone === s.zone) return undefined;
   const taken =
-    op.keep === "moment" && s.zone ? localAt(instant(s.taken, s.zone), zone, false) : s.taken;
+    op.keep === "moment" && s.zone
+      ? localAt(instant(s.taken, s.zone), zone, s.taken.includes("."))
+      : s.taken;
   return { taken, zone };
 };
 
@@ -314,27 +332,49 @@ export interface Suggestion {
   }[];
 }
 
-/** A fill's suggestions as edits: one a picture, with the reasons in its words. */
-export const fillEdits = (spots: readonly Spot[], found: readonly Suggestion[]): Held[] =>
+/**
+ * A fill's suggestions as edits: one a picture, with the reasons in its words, named for the
+ * part it fills (a place, unless it is a time's).
+ */
+export const fillEdits = (
+  spots: readonly Spot[],
+  found: readonly Suggestion[],
+  part: "place" | "time" = "place",
+): Held[] =>
   found.flatMap((f): Held[] => {
     const s = spots[f.target];
     if (!s || !Object.keys(f.set).length) return [];
     return [
       {
-        title: W.filled(s.name, f.reasons.join(", ")),
+        title: (part === "time" ? W.filledTime : W.filled)(s.name, f.reasons.join(", ")),
         edit: { files: s.files, set: { ...f.set } },
       },
     ];
   });
 
-/** The edit that gives one picture a time and zone of its own, or none when they are as they are. */
+/**
+ * The edit that gives one picture a time and zone of its own, or none when they are as they are.
+ * A time typed to the second leaves the file's hundredths alone where the second is the same, and
+ * a zone of "" takes the picture's zone off.
+ */
 export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
   if (!reachable([s]).length) return [];
   const set: Record<string, string> = {};
-  if (taken !== s.taken) set["taken"] = taken;
+  const same = taken === s.taken || (!taken.includes(".") && taken === s.taken?.slice(0, 19));
+  if (!same) set["taken"] = taken;
   if (zone && zone !== s.zone) set["zone"] = zone;
-  return Object.keys(set).length
-    ? [{ title: TIME_FIELD_WORDS.set(s.name), edit: { ...targetOf(s), set } }]
+  const clear = zone === "" && s.zone ? (["zone"] as const) : [];
+  return Object.keys(set).length || clear.length
+    ? [
+        {
+          title: TIME_FIELD_WORDS.set(s.name),
+          edit: {
+            ...targetOf(s),
+            ...(Object.keys(set).length ? { set } : {}),
+            ...(clear.length ? { clear } : {}),
+          },
+        },
+      ]
     : [];
 };
 
@@ -343,7 +383,7 @@ export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
  * those the site alone has. A picture's own GPS point stays: it is where it was taken.
  */
 export const placeClearEdits = (spots: readonly Spot[], title: string): Held[] => {
-  const named = reachable(spots).filter((s) => s.location || s.town || s.country);
+  const named = reachable(spots).filter((s) => s.location || s.town || s.state || s.country);
   const names = [...SITE_PLACE];
   const local = named.filter((s) => s.files.length);
   const site = named.flatMap((s) => (!s.files.length && s.cloud ? [s.cloud] : []));

@@ -239,15 +239,28 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
   });
 
   test("a door to a page outside the menus is named by its key, and Home's door by its own", () => {
-    const root = withPage("", "title: Home\nbody:\n  - section: Doors\n  - cards: [/s, /]\n");
+    const root = withPage("", "title: Home\nbody:\n  - section: Doors\n  - cards: [/privacy, /]\n");
     const read = readOwnPage(root, "home", readSiteFile(root));
     expect(copyOf(read, site, lookups).data.parts[1]).toEqual({
       row: "pages",
       cards: [
-        { name: "nav.s", path: "s/", icon: "s", art: "s", desc: "nav.s" },
+        { name: "Privacy", path: "privacy/", icon: "privacy", art: "privacy", desc: "Privacy" },
         { name: "Home", path: "", icon: "home", art: "home", desc: "Home" },
       ],
     });
+  });
+
+  test("a hand-picked card to an address that is no page of the site is refused", () => {
+    // `/s` is the client Worker's, and a post's public address is not where its entry is kept.
+    for (const address of ["/s", "/does-not-exist", "/blog/state-of-ml"]) {
+      const root = withPage(
+        "",
+        `title: Home\nbody:\n  - section: Doors\n  - cards: [${address}, /]\n`,
+      );
+      expect(() => readOwnPage(root, "home", readSiteFile(root))).toThrow(
+        /body: a hand-picked run of cards takes entries of one kind Home shows/,
+      );
+    }
   });
 
   test("a row the reader let through but no part draws still fails, naming the file", () => {

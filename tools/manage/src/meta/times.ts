@@ -18,10 +18,13 @@ export interface Stamp {
 const DATE =
   /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?\s*(Z|[+-]\d{2}:?\d{2})?$/;
 
-/** A zone as `±HH:MM`, from `Z`, `+0300` or `+03:00`; nothing if it isn't one. */
+/**
+ * A zone as `±HH:MM`, from `Z`, `+0300` or `+03:00`; nothing if it isn't one. A true minus sign,
+ * as the panel shows a zone, reads as a hyphen, so a zone copied from it can be pasted back.
+ */
 export const normalZone = (zone: string): string | undefined => {
   if (zone === "Z") return "+00:00";
-  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(zone);
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(zone.replace("\u2212", "-"));
   if (!m) return undefined;
   const [, sign, h, min] = m as unknown as [string, string, string, string];
   if (Number(h) > 14 || Number(min) > 59) return undefined;
@@ -37,6 +40,21 @@ export const parseStamp = (text: string, sub?: string): Stamp | undefined => {
   const local = `${y}-${mo}-${d} ${h}:${mi}:${s}${hundredths ? `.${hundredths}` : ""}`;
   const z = zone ? normalZone(zone) : undefined;
   return z ? { local, zone: z } : { local };
+};
+
+/** Whether a `YYYY-MM-DD HH:MM:SS` time is one the calendar and the clock have. */
+export const isReal = (local: string): boolean => {
+  const [y, mo, d, h, mi, s] = (local.match(/\d+/g) ?? []).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const day = new Date(Date.UTC(2000, mo - 1, d));
+  day.setUTCFullYear(y);
+  return h < 24 && mi < 60 && s < 60 && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d;
 };
 
 /** Minutes east of UTC for a `±HH:MM` zone. */
@@ -106,10 +124,11 @@ export const parseShift = (text: string): number | undefined => {
 
 /** A shift for people: `+1h02m`. */
 export const shiftText = (ms: number): string => {
-  const a = Math.abs(ms) / 1000;
+  // Whole seconds first, so a rounded-up second carries into the minutes and hours.
+  const a = Math.round(Math.abs(ms) / 1000);
   const h = Math.floor(a / 3600);
   const m = Math.floor((a % 3600) / 60);
-  const s = Math.round(a % 60);
+  const s = a % 60;
   const parts = `${h ? `${h}h` : ""}${m ? `${String(m).padStart(h ? 2 : 1, "0")}m` : ""}${s ? `${s}s` : ""}`;
   return `${ms < 0 ? "-" : "+"}${parts || "0s"}`;
 };

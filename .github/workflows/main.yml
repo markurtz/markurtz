@@ -53,9 +53,7 @@ jobs:
     needs: [ci, content]
     if: ${{ !inputs.dry_run && !cancelled() && needs.ci.result == 'success' && needs.content.result != 'failure' }}
     uses: ./.github/workflows/deploy.yml
-    # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
-    # environment, empty while no caller passed secrets on. The repository has no
-    # secrets of its own, so this passes on nothing else.
+    # Passes on the environment's deploy token and nothing else: deploy.yml says why.
     secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
@@ -88,40 +86,15 @@ jobs:
     outputs:
       deploy: ${{ steps.changed.outputs.deploy }}
     steps:
-      # It runs only deploy.mjs (node and git, nothing installed), so it reaches GitHub alone.
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The commit CI tested, and main's history, to compare it with what is live.
           ref: ${{ github.sha }}
           fetch-depth: 0
+      # It runs only deploy.mjs (node and git, nothing installed), so it reaches GitHub alone.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
       - name: Compare the content with what is live
         id: changed
         env:
@@ -189,50 +162,10 @@ jobs:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
     needs: [ci, content, deploy, infra]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues; each waits
-    # its turn, so none is dropped.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}
-      queue: max
-      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       issues: write
-    steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    uses: ./.github/workflows/ci-failure.yml
+    with:
+      status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

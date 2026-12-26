@@ -21,7 +21,7 @@ import { media } from "../pictures/model.ts";
 import type { BodyPartProps } from "../registry.ts";
 import { keepFocus, useFocusBack, useKept } from "./kept.ts";
 import { usePagePictures } from "./SectionCards.tsx";
-import { albumOfPage, hasPictures } from "./sections.ts";
+import { albumOfPage, hasPictures, viewOf } from "./sections.ts";
 import { SUGGEST as W, gearWords, offerName, tagWords } from "./words.ts";
 
 /** A camera or lens Toolkit lacks: its name, its kind, and the group it would join there. */
@@ -58,7 +58,8 @@ export const tagsToSuggest = (
   for (const group of TAG_GROUPS) {
     const listed = lists[group] ?? [];
     for (const p of pictures)
-      for (const path of publicPaths(p.facts[group]))
+      // A tag held for the next Save counts: the picture carries it as it will be.
+      for (const path of publicPaths(viewOf(p)[group]))
         if (!listed.includes(path)) {
           const tag = `${group}|${path}`;
           counts.set(tag, (counts.get(tag) ?? 0) + 1);

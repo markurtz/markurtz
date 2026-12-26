@@ -158,7 +158,8 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     expect(
       screen.getByRole("button", { name: "The clock reading stays; the moment moves." }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Shift 2" }));
+    // It sets a zone, and its button says so.
+    fireEvent.click(screen.getByRole("button", { name: "Set zone (2)" }));
     expect(onHold.mock.calls[0]?.[0].map((h) => h.edit.set)).toEqual([
       { zone: "+01:00" },
       { zone: "+01:00" },

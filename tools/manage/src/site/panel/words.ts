@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Every word the panel's frame shows, in one place.
+ * The words the panel's frame and its own screens show. The kit and the screens with a folder of
+ * their own (fields, pictures, places, structure, life, cook) keep theirs beside them.
  *
  * @module
  */
@@ -15,7 +16,11 @@ export const WORDS = {
   search: "Search",
   searchLabel: "Go to a page",
   searchNone: "No page matches.",
+  searchUnread: (why: string): string => `Couldn't read the pages: ${why}`,
+  searchSome: (shown: number, all: number): string => `Showing ${shown} of ${all}`,
   menu: "Menu",
+  /** The panel's three widths, by name. */
+  dock: { panel: "Panel", wide: "Wide", full: "Full" },
   width: (now: string): string => `Width: ${now}`,
   outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,
@@ -91,7 +96,7 @@ export const rowWords = (row: Row): { name: string; detail: string } => {
     ];
     return { name, detail: parts.filter(Boolean).join(" · ") };
   }
-  if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };
+  if (row.count !== undefined) return { name, detail: String(row.count) };
   return { name, detail: row.text };
 };
 
@@ -130,6 +135,8 @@ export const LIVE_WORDS = {
   differs:
     "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
+  unnamed: (why: string): string =>
+    `Its title and list of pages on GitHub couldn't be brought up to date: ${why}. It holds every page all the same.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
   settings: "Site settings",
   undo: "Undo",
@@ -140,6 +147,7 @@ export const LIVE_WORDS = {
   goesWith: (title: string): string => `Goes with ${title}`,
   fillFirst: "Fill in first: a draft with facts to confirm isn't published",
   fillIn: "Fill in first",
+  waitsOn: (draft: string): string => `Needs ${draft}, a draft to fill in first`,
   staying: "These stay here for a later Publish:",
   chooseAgain: "Choose in Changes",
   undoAllAsk:
@@ -186,6 +194,26 @@ export const LIVE_WORDS = {
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
   steps:
     "Publish uploads the staged pictures, then opens a pull request of the content files alone, which merges itself once its checks pass.",
+  originalsLooking: "Reading the edits waiting for the photos…",
+  originalsUnread: (why: string): string =>
+    `Couldn't read the edits waiting for the photos: ${why}`,
+  // Counted by photo: an edit goes into a photo's own file, or into the file beside a RAW.
+  originalsFirst: (edits: number, files: number, onSite: number): string =>
+    `Publish first writes ${edits} ${edits === 1 ? "edit" : "edits"} for ${
+      files === 1 ? "1 photo" : `${files} photos`
+    }${onSite ? ` and ${onSite === 1 ? "1 picture" : `${onSite} pictures`} only the site has` : ""}. History can undo each write.`,
+  originalsFiles: "Photos Publish writes edits for first",
+  writingOriginals: "Writing the photos' edits…",
+  originalsFailed: (names: readonly string[], site: readonly string[] = []): string => {
+    const files = names.length
+      ? `the edits for ${names.length === 1 ? "this photo" : "these photos"} couldn't be written: ${names.join(", ")}. ${names.length === 1 ? "Its edits are" : "Their edits are"} still waiting`
+      : "";
+    const onSite = site.length ? `the site couldn't take an edit: ${site.join("; ")}` : "";
+    return `nothing was published, as ${[files, onSite].filter(Boolean).join(". Also, ")}`;
+  },
+  originalsOnly: (files: number): string =>
+    `Edits written for ${files === 1 ? "1 photo" : `${files} photos`}. Nothing else differs from what's live.`,
+  unlogged: (why: string): string => `History couldn't note this Publish: ${why}`,
   running: "Publishing…",
   failedRun: "Publish stopped",
   tryAgain: "Try again",
@@ -346,7 +374,7 @@ export const CHANGED_WORDS = {
 
 /** Needs you's words for what the pictures need. */
 export const NEEDED_WORDS = {
-  blocked: (n: number, why: string): string => `${n} ${n === 1 ? "picture" : "pictures"} · ${why}`,
+  blocked: (n: number, why: string): string => `${pics(n)} · ${why}`,
   blockedWhy: "Blocked",
   guesses: (n: number): string => `${n} best ${n === 1 ? "guess" : "guesses"} to check`,
 } as const;
@@ -400,9 +428,10 @@ export const PICTURE_WORDS = {
   movedOld: (dropped: number, report: string): string =>
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
   stage: "Stage",
-  looking: "Looking at what Stage would do…",
-  leftOut: (n: number): string =>
-    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: ${n === 1 ? "it isn't" : "they aren't"} ticked.`,
+  looking: "Looking at what would change…",
+  sendLooking: "Looking at what Send would do…",
+  sendNoZip:
+    'A photo is left out, so this gallery has no "Download all" until every photo is sent.',
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
   sendSays: (c: { add: number; change: number; off: number }): string =>
@@ -427,24 +456,6 @@ export const PICTURE_WORDS = {
   sendNow: "Send now",
   sent: "Sent. The client sees it on their link now.",
   sending: "Sending…",
-  heldOut: (n: number): string =>
-    `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
-  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
-  besides: "Stage also changes:",
-  replacing: "These files' own words replace what the site has:",
-  replaced: (name: string, field: string, site: string, file: string): string =>
-    file
-      ? `${name}: its ${field} "${site}" becomes "${file}"`
-      : `${name}: its ${field} "${site}" is taken off`,
-  wordField: {
-    title: "title",
-    headline: "short title",
-    caption: "caption",
-    alt: "alt text",
-  } as Readonly<Record<string, string>>,
-  newTags: (tags: readonly string[]): string =>
-    `New tags join the site's labels: ${tags.join(", ")}`,
-  pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
   discard: "Discard edits",
@@ -466,8 +477,12 @@ export const PICTURE_WORDS = {
   failedHead: (failed: number, written: number): string =>
     `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
-  saveOnSite: (n: number): string =>
-    `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
+  siteFailedHead: (n: number): string =>
+    `The site has the edits, but ${n} web ${n === 1 ? "copy keeps" : "copies keep"} the old facts until the next Publish:`,
+  saveNothing: "These edits change nothing: the files already say the same.",
+  saveClear: "Clear these edits",
+  saveCleared: "Edits that changed nothing cleared.",
+  saveOnSite: (n: number): string => `On the site, for ${pics(n)} with no folder here:`,
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
@@ -475,7 +490,7 @@ export const PICTURE_WORDS = {
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
-    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
+    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${pics(site)}.`,
   /** Back to the grid, where no panel Back steps there (a client gallery's screen). */
   back: "Back to pictures",
   alt: "Alt text",
@@ -576,7 +591,12 @@ export const CLIENT_WORDS = {
   unreadable: (why: string): string => `gallery.yaml can't be read: ${why}`,
   links: "Links",
   noLinks: "No links yet.",
-  state: { live: "Live", expired: "Expired", revoked: "Revoked" },
+  state: {
+    live: "Live",
+    expired: "Expired",
+    revoked: "Revoked",
+    unknown: "Couldn't check if revoked",
+  },
   made: (day: string): string => `made ${day}`,
   ends: (day: string, gone: boolean): string => `${gone ? "ended" : "ends"} ${day}`,
   endless: "no end",
@@ -680,18 +700,18 @@ export const PLACE_WORDS = {
   noTime: "No time",
   keepMoment: "keeping the moment",
   keepClock: "keeping the clock reading",
-  placeSet: (town: string, n: number): string =>
-    `Place ${town}: ${n} ${n === 1 ? "picture" : "pictures"}`,
+  placeSet: (town: string, n: number): string => `Place ${town}: ${pics(n)}`,
   shifted: (by: string): string => `Time ${by}`,
   zoned: (zone: string, keep: string): string => `Zone ${zone}, ${keep}`,
-  filled: (name: string, why: string): string => `Place for ${name} (${why})`,
+  filled: (name: string, why: string): string => `Place for ${name}${why ? ` (${why})` : ""}`,
+  filledTime: (name: string, why: string): string => `Time for ${name}${why ? ` (${why})` : ""}`,
   clocked: (by: string, zone?: string): string => `Clock ${by}${zone ? ` · ${zone}` : ""}`,
 } as const;
 
 /** The Time and place view, and its Shift time and Set place actions. */
 export const TIME_WORDS = {
   view: "Time and place",
-  pictures: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"}`,
+  pictures: (n: number): string => `${pics(n)}`,
   // Shift time
   shift: "Shift time",
   shiftBy: "Shift by",
@@ -711,8 +731,9 @@ export const TIME_WORDS = {
   nothing: "Nothing changes.",
   more: (n: number): string => `+${n} more`,
   apply: (n: number): string => (n ? `Shift ${n}` : "Shift"),
+  applyZone: (n: number): string => (n ? `Set zone (${n})` : "Set zone"),
   cancel: "Cancel",
-  shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  shifted: (n: number): string => `Time shifted for ${pics(n)}`,
   // Set place
   setPlace: "Set place",
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
@@ -725,7 +746,7 @@ export const TIME_WORDS = {
   shiftCamera: (camera: string, n: number): string => `Shift ${camera} (${n})`,
   placeDay: (n: number): string => `Set place for the day (${n})`,
   // The map's groups
-  here: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"} here`,
+  here: (n: number): string => `${pics(n)} here`,
   selectThese: "Select these",
   setPlaceHere: "Set place here",
   setPlaceHereTip: "Puts the selected pictures here.",
@@ -745,10 +766,11 @@ export const TIME_WORDS = {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     const size = [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
-    return `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}${zone ? ` · ${zone}` : ""}`;
+    // Under half a minute has no size to say: the clock is off, by its zone alone or by seconds.
+    const off = size ? `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}` : "Clock looks off";
+    return `${off}${zone ? ` · ${zone}` : ""}`;
   },
-  clockWhyTrack: (n: number): string =>
-    `Its GPS meets your track at ${n} ${n === 1 ? "picture" : "pictures"} only once moved`,
+  clockWhyTrack: (n: number): string => `Its GPS meets your track at ${pics(n)} only once moved`,
   clockAgrees: "Clock agrees",
   clockRef: "Others read against it",
   clockUnknown: "Nothing to compare",
@@ -768,12 +790,14 @@ export const TIME_WORDS = {
   zoneOfRows: "The rows' time zone",
   history: "history",
   fromPictures: "from the pictures",
-  clockApplied: (camera: string, n: number): string =>
-    `${camera} clock shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  clockApplied: (camera: string, n: number): string => `${camera} clock shifted for ${pics(n)}`,
+  clockNone: (camera: string): string =>
+    `${camera}: no time shifted. Its pictures' times are far off and need a look first.`,
+  clockAside: "Fix set aside",
   clockOffShort: "Clock looks off",
   noTimeCount: (n: number): string => `${n} without a time`,
   summary: (pictures: number, cameras: number): string =>
-    `${pictures} ${pictures === 1 ? "picture" : "pictures"} · ${cameras} ${cameras === 1 ? "camera" : "cameras"}`,
+    `${pics(pictures)} · ${cameras} ${cameras === 1 ? "camera" : "cameras"}`,
   clockOffTip: "A tinted column is a camera whose clock disagrees with the others.",
 } as const;
 
@@ -807,9 +831,6 @@ export const UPKEEP_WORDS = {
   production: "Production",
   dev: "Dev",
   writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
-  rawName: "RAW files",
-  rawWrite: "Write edits into RAW files too",
-  rawHelp: "Off: a RAW is never changed. Its edits go in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
@@ -940,8 +961,6 @@ export const UNDO_WORDS = {
   undone: "Undone",
   cant: "Can't be undone here",
 } as const;
-
-/** Include: which files of a page's folders go on it. */
 
 /** A picture's facts as Save edits and Undo name them. */
 export const FACT_WORDS: Readonly<Record<string, string>> = {

@@ -129,7 +129,7 @@ jobs:
       # A content merge's deploy changes the site alone, and the client Worker goes out only with
       # the site, so the two always run the same release.
       - name: Deploy the client Worker
-        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run && !inputs.content && steps.root.outputs.site != 'false' }}
+        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && contains(vars.SITE_WORKERS, inputs.environment) && !inputs.dry_run && !inputs.content && steps.root.outputs.site != 'false' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         # Production's code is the release's own, in the worktree deploy.mjs built it in.
@@ -150,7 +150,7 @@ jobs:
         env:
           ORIGIN: ${{ inputs.environment == 'dev' && 'https://dev.markurtz.com' || vars.SITE_URL || 'https://markurtz.com' }}
           SITE: ${{ contains(vars.SITE_WORKERS, inputs.environment) && steps.root.outputs.site != 'false' }}
-          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.content && steps.root.outputs.site != 'false' }}
+          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && contains(vars.SITE_WORKERS, inputs.environment) && !inputs.content && steps.root.outputs.site != 'false' }}
           PAGES: ${{ steps.root.outputs.pages }}
         run: node .github/scripts/deploy.mjs check "$ORIGIN" "--site=$SITE" "--client=$CLIENT"
       # The hosts the job reached outside its list, and whether a failure was the network's.
@@ -163,44 +163,18 @@ jobs:
   # Production's waiting notice: content that waits opens or rewrites the one "Content waiting on
   # a release" issue, and a deploy that put the site live with the run's own content closes it
   # (a paused, older or release-branch deploy keeps the live content, so what waits still waits). The work is in
-  # .github/scripts/deploy.mjs (notice), with its tests.
+  # .github/scripts/deploy-notice.mjs, with its tests.
   notice:
     name: Notice
     needs: [deploy]
     if: ${{ inputs.environment == 'production' && !inputs.dry_run && needs.deploy.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
     steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -213,6 +187,6 @@ jobs:
           DEPLOYED: ${{ needs.deploy.outputs.fresh == 'true' && contains(vars.SITE_WORKERS, 'production') }}
         with:
           script: |-
-            const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.mjs`);
+            const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy-notice.mjs`);
             const waiting = process.env.WAITING ? JSON.parse(process.env.WAITING) : undefined;
             await notice({ github, context }, { waiting, deployed: process.env.DEPLOYED === "true" });

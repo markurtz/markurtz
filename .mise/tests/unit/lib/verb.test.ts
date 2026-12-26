@@ -14,6 +14,37 @@ import { runTask } from "@markurtz/testing/shell";
 const TASK = ".mise/lib/verb.sh";
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 
+/** Runs `serve --block "api web"` with a mise whose two servers do what `servers` says. */
+const served = (servers: string[]) => {
+  const mise = [
+    "#!/bin/bash",
+    'if [ "$1" = tasks ]; then printf "//apps/api:serve  The Worker\\n//apps/web:serve  The site\\n"; exit 0; fi',
+    ...servers,
+  ].join("\n");
+  const dir = tempDir({ "bin/mise": mise });
+  chmodSync(join(dir, "bin/mise"), 0o755);
+  mkdirSync(join(dir, ".mise/lib"), { recursive: true });
+  for (const file of [TASK, ".mise/lib/task.sh"]) copyFileSync(join(REPO, file), join(dir, file));
+  const run = spawnSync(BASH, [TASK, "serve"], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 20_000,
+    env: {
+      PATH: `${join(dir, "bin")}:${process.env["PATH"]}`,
+      HOME: dir,
+      usage_block: "api web",
+    },
+  });
+  const pid = readIn(dir, "server.pid").trim();
+  const state = spawnSync("ps", ["-o", "stat=", "-p", pid], { encoding: "utf8" }).stdout.trim();
+  spawnSync("kill", ["-KILL", pid]);
+  return {
+    code: run.status,
+    signal: run.signal,
+    server: /^(?:Z.*)?$/u.test(state) ? "gone" : state,
+  };
+};
+
 describe("verb.sh", { tags: ["sanity"] }, () => {
   test("with no task to run, fails rather than passing having run nothing", () => {
     const run = runTask(
@@ -211,8 +242,9 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       "for i in $(seq 50); do [ -s server.tty ] && break; sleep 0.1; done",
       'echo "tty: $(cat server.tty 2>/dev/null || echo never)"',
       "kill -TERM $v 2>/dev/null; wait $v",
-      "sleep 0.3",
-      'pid=$(cat server.pid 2>/dev/null); state=$(ps -o stat= -p "${pid:-0}" | tr -d " ")',
+      // Up to five seconds for the server to go, so a loaded machine doesn't see it mid-stop.
+      "pid=$(cat server.pid 2>/dev/null)",
+      'for i in $(seq 50); do state=$(ps -o stat= -p "${pid:-0}" | tr -d " "); case "${state:-gone}" in gone | Z*) break ;; esac; sleep 0.1; done',
       'echo "server: ${state:-gone}"',
       'kill -KILL "${pid:-0}" 2>/dev/null; true',
     ].join("\n");
@@ -234,6 +266,8 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       timeout: 20_000,
       env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
     });
+    // The pseudo-terminal comes from the `script` command: say so when it isn't installed.
+    expect({ script: run.error?.message ?? "installed" }).toEqual({ script: "installed" });
     // Both streams go in, so a failure shows what script said on stderr.
     expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
       stdout: expect.stringContaining("tty: set"),
@@ -241,6 +275,49 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
     expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
       stdout: expect.stringMatching(/server: (?:gone|Z)/u),
     });
+  });
+
+  test("a server that fails at once stops the others, and serve fails", () => {
+    expect(
+      served([
+        'if [ "$3" = //apps/api:serve ]; then exit 1; fi',
+        'echo $$ > "$PWD/server.pid"',
+        "while :; do sleep 0.1; done",
+      ]),
+    ).toEqual({ code: 1, signal: null, server: "gone" });
+  });
+
+  test("a server that ignores being asked to stop is killed", () => {
+    expect(
+      served([
+        'if [ "$3" = //apps/api:serve ]; then sleep 0.5; exit 0; fi',
+        "trap '' TERM",
+        'echo $$ > "$PWD/server.pid"',
+        "while :; do sleep 0.1; done",
+      ]),
+    ).toEqual({ code: 0, signal: null, server: "gone" });
+  });
+
+  test("setup's once-only mark sits in a folder of the run's own, gone when it ends", () => {
+    const mise = [
+      "#!/bin/bash",
+      'if [ "$1" = tasks ]; then echo "//:repo:setup  The repo\'s"; exit 0; fi',
+      'echo "$NODE_SETUP_ONCE" > "$HOME/mark.txt"',
+      ': > "$NODE_SETUP_ONCE"',
+    ].join("\n");
+    const dir = tempDir({ "bin/mise": mise });
+    chmodSync(join(dir, "bin/mise"), 0o755);
+    mkdirSync(join(dir, ".mise/lib"), { recursive: true });
+    for (const file of [TASK, ".mise/lib/task.sh"]) copyFileSync(join(REPO, file), join(dir, file));
+    const run = spawnSync(BASH, [TASK, "setup"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TMPDIR: dir },
+    });
+    expect({ code: run.status, stderr: run.stderr }).toEqual({ code: 0, stderr: "" });
+    const mark = readIn(dir, "mark.txt").trim();
+    expect(mark).toMatch(new RegExp(`^${dir}/markurtz-setup\\.[A-Za-z0-9]{6}/node$`, "u"));
+    expect(existsSync(join(mark, ".."))).toBe(false);
   });
 
   test("fails when a project's task fails, after running the rest", () => {

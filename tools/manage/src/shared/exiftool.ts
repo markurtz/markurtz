@@ -18,6 +18,7 @@
  */
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { checkStop, type Job } from "./job.ts";
 import { pool } from "./pool.ts";
 
@@ -29,13 +30,15 @@ export interface Answer {
 
 /** One argument as an argfile line: a value with a line break or a backslash goes as a C string. */
 export const argLine = (arg: string): string =>
-  /[\n\r\\]/.test(arg)
+  // An argfile reads a line that starts with # as a comment or a directive, and trims a line's
+  // ends: such a value goes as a C string too, so it arrives as it was given.
+  /[\n\r\\]|^#|^\s|\s$/.test(arg)
     ? `#[CSTR]${arg.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}`
     : arg;
 
 /** An argument that would end or reshape the command it is in, so its end mark never comes. */
 const breaksFraming = (arg: string): boolean =>
-  arg === "--" || /^-(execute|stay_open|@$)/i.test(arg);
+  arg === "--" || /^-(execute|stay_open|@|common_args)/i.test(arg);
 
 /** How long one command may take before its exiftool is taken for stuck: a film's write is long. */
 export const COMMAND_MS = 10 * 60_000;
@@ -49,7 +52,7 @@ export class ExifTool {
   private out = "";
   private err = "";
   private next = 0;
-  private waiting: { id: number; done: (a: Answer) => void; fail: (e: Error) => void } | undefined;
+  private waiting: { id: string; done: (a: Answer) => void; fail: (e: Error) => void } | undefined;
   private chain: Promise<unknown> = Promise.resolve();
   private ended: Error | undefined;
   /** Set by close: nothing starts it again. */
@@ -103,13 +106,14 @@ export class ExifTool {
   private settle(): void {
     const w = this.waiting;
     if (!w) return;
-    const mark = `{ready${w.id}}`;
-    const o = this.out.indexOf(mark);
-    const e = this.err.indexOf(mark);
-    if (o === -1 || e === -1) return;
-    const answer = { out: this.out.slice(0, o), err: this.err.slice(0, e) };
-    this.out = this.out.slice(o + mark.length).replace(/^\r?\n/, "");
-    this.err = this.err.slice(e + mark.length).replace(/^\r?\n/, "");
+    // The mark ends its line, and its number is one no file's own text could guess.
+    const mark = new RegExp(`\\{ready${w.id}\\}\\r?\\n`);
+    const o = mark.exec(this.out);
+    const e = mark.exec(this.err);
+    if (!o || !e) return;
+    const answer = { out: this.out.slice(0, o.index), err: this.err.slice(0, e.index) };
+    this.out = this.out.slice(o.index + o[0].length);
+    this.err = this.err.slice(e.index + e[0].length);
     this.waiting = undefined;
     w.done(answer);
   }
@@ -153,7 +157,9 @@ export class ExifTool {
             this.start();
           }
           this.next += 1;
-          const id = this.next;
+          // A number of this command's own, with a part drawn by chance: text in a file that
+          // looks like an end mark never ends an answer early.
+          const id = `${randomInt(100_000_000, 1_000_000_000)}${this.next}`;
           const proc = this.proc;
           // Cleared once the command is answered or failed: firing means it is still waiting.
           const timer = setTimeout(() => {

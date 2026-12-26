@@ -19,6 +19,10 @@ describe("the client links' KV", { tags: ["regression"] }, () => {
       const listed = JSON.parse(kv(["list", "--prefix", "revoked:"])) as { name: string }[];
       expect(listed.map((k) => k.name)).toEqual([`revoked:${id}`]);
       expect(kv(["get", `revoked:${id}`]).trim()).toBe("1");
+      // With no prefix, every key is listed; with another's, none.
+      const all = JSON.parse(kv(["list"])) as { name: string }[];
+      expect(all.map((k) => k.name)).toEqual([`revoked:${id}`]);
+      expect(JSON.parse(kv(["list", "--prefix", "share:"]))).toEqual([]);
     }
     expect(real(["get", "revoked:none"]).trim()).toBe(local(["get", "revoked:none"]));
   }, 60_000);

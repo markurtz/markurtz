@@ -5,7 +5,7 @@
 #USAGE flag "--changed" help="Only files that differ from HEAD"
 #USAGE arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 #
-# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links in Markdown and MDX,
+# Per file: rumdl, yamllint (strict), tombi, shellcheck, lychee (local links in Markdown,
 # local only; `test --int` checks external ones) and node:lint over the JavaScript and
 # TypeScript helpers. Whole repo: typos, jactionlint, mise.lock, reuse, .github/settings.toml's shape and the CHANGELOG's section
 # order.
@@ -13,23 +13,10 @@ set -euo pipefail
 # shellcheck source=.mise/lib/task.sh
 source .mise/lib/task.sh
 
-select_files '\.md$'
-markdown=(${FILES[@]+"${FILES[@]}"})
-if [ -n "${markdown[*]:-}" ]; then
-	step markdown rumdl check --config .config/rumdl.toml "${markdown[@]}"
-fi
-select_files '\.ya?ml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step yaml yamllint --strict --config-file .config/yamllint.yaml "${FILES[@]}"
-fi
-select_files '\.toml$'
-if [ -n "${FILES[*]:-}" ]; then
-	step toml tombi lint --offline -qq "${FILES[@]}"
-fi
-select_shell
-if [ -n "${FILES[*]:-}" ]; then
-	step shell shellcheck --external-sources "${FILES[@]}"
-fi
+step_files markdown '\.md$' rumdl check --config .config/rumdl.toml
+step_files yaml '\.ya?ml$' yamllint --strict --config-file .config/yamllint.yaml
+step_files toml '\.toml$' tombi lint --offline -qq
+step_files shell shell shellcheck --external-sources
 step spelling typos --config .config/typos.toml
 step workflows jactionlint --config-file .config/jactionlint.yaml
 # Offline: every tool and platform has a locked entry, so mise.lock must exist. The workflows
@@ -43,15 +30,18 @@ fi
 step licensing reuse lint --lines
 step settings node .mise/tasks/repo/lib/settings.ts check
 # Client galleries live only in the private bucket: a gallery.yaml in the repo is a mistake.
-step "no client galleries" bash -c '! git ls-files --cached --others --exclude-standard | grep -E "(^|/)gallery\.ya?ml$"'
+# The list is read first: a git that fails is a failed step, not a pass with nothing found.
+# shellcheck disable=SC2329 # called through step
+no_client_galleries() {
+	local files
+	files=$(git ls-files --cached --others --exclude-standard) || return 1
+	! grep -E '(^|/)gallery\.ya?ml$' <<<"$files"
+}
+step "no client galleries" no_client_galleries
 step changelog node .mise/tasks/repo/lib/changelog.ts
 step "README tables" node .mise/tasks/repo/lib/readmes.ts --todo
-# Hosted posts are MDX: rumdl doesn't read it, but lychee checks their links.
-select_files '\.mdx?$'
-if [ -n "${FILES[*]:-}" ]; then
-	step links lychee --config .config/lychee.toml --offline --no-progress "${FILES[@]}"
-fi
-select_files '^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s$'
+step_files links '\.md$' lychee --config .config/lychee.toml --offline --no-progress
+select_files "$HELPER_SOURCES"
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi

@@ -4,7 +4,8 @@
 /**
  * Puts the panel into the toolbar app's shadow root: the brand's tokens and the panel's styles,
  * light or dark as the site is, and the keys that reach it from anywhere on the site. The panel is
- * drawn only while it is open, so a closed panel leaves the site as visitors see it.
+ * drawn only while it is open, so a closed panel leaves the site as visitors see it, but for a
+ * note on the client galleries page that says where they are made.
  *
  * While it is open, the site's reload after a write waits on the panel: until typing pauses, and
  * then only if the site still draws the page. A page it can't draw stays as it was, the panel with
@@ -36,7 +37,7 @@ import { LocationHistory } from "./places/History.tsx";
 import { PlacesOnline } from "./places/OnlineSetting.tsx";
 import { PICK_WORDS } from "./places/words.ts";
 import { Faces, Tags } from "./library.tsx";
-import { RawFiles, Storage, WritesTo } from "./upkeep.tsx";
+import { Storage, WritesTo } from "./upkeep.tsx";
 import { CLIENT_WORDS, HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
@@ -90,6 +91,8 @@ export interface Mounted {
    * and the site still draws the page), false to let the site reload now.
    */
   readonly holdReload: () => boolean;
+  /** Takes the panel off the page with everything it listens for: the page is as before it. */
+  readonly dispose: () => void;
 }
 
 /** How long typing must pause before the panel lets the site reload, in ms. */
@@ -115,7 +118,7 @@ export const isToggleKey = (e: KeyboardEvent): boolean =>
 
 /** Whether a key press is ⌘K, or Ctrl+K off a Mac. */
 export const isSearchKey = (e: KeyboardEvent): boolean =>
-  (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k";
+  (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
 /**
  * What on the page had the focus as the panel opened, to give it back to as the panel closes. Not
@@ -172,14 +175,6 @@ addScreen({
   Screen: WritesTo,
 });
 addScreen({
-  id: "raw-files",
-  name: UPKEEP_WORDS.rawName,
-  order: 13.5,
-  menu: false,
-  settings: true,
-  Screen: RawFiles,
-});
-addScreen({
   id: "storage",
   name: UPKEEP_WORDS.storageName,
   order: 14,
@@ -203,6 +198,9 @@ addScreen({
   settings: true,
   Screen: Tags,
 });
+
+/** What a key does while there is no panel to hear it. */
+const nothing = (): void => undefined;
 
 /**
  * Whether the page is one the site couldn't draw: it answered with an error, or is marked so, by the
@@ -235,6 +233,9 @@ ${changedStyles}`;
   const box = doc.createElement("div");
   box.className = "manage";
   canvas.append(box);
+  // Ended as the panel is taken off the page: every listener it put there goes with it.
+  const ended = new AbortController();
+  const live = { signal: ended.signal };
 
   // Light or dark as the site is: its own switch, else the system's.
   const theme = (): void => {
@@ -243,7 +244,9 @@ ${changedStyles}`;
     else delete box.dataset["theme"];
   };
   theme();
-  new MutationObserver(theme).observe(doc.documentElement, { attributeFilter: ["data-theme"] });
+  const themed = new MutationObserver(theme);
+  themed.observe(doc.documentElement, { attributeFilter: ["data-theme"] });
+  ended.signal.addEventListener("abort", () => themed.disconnect());
 
   const heard = new Set<(file: string) => void>();
   host.listen((file) => {
@@ -277,11 +280,18 @@ ${changedStyles}`;
   let waitingToLeave = false;
   // The page as served, kept as a field is first typed in, to redraw it in place against.
   const redraws = redrawsOf(doc);
-  canvas.addEventListener("focusin", (e) => {
-    if (isField(e.target as Element)) void redraws.keep(location.href);
-  });
+  canvas.addEventListener(
+    "focusin",
+    (e) => {
+      if (isField(e.target as Element)) void redraws.keep(location.href);
+    },
+    live,
+  );
   // The field still to put back after a reload.
   let pending: FieldPlace | undefined;
+  // The page is being redrawn in place, and a write came while it was.
+  let redrawing = false;
+  let again = false;
   const reloadWhenIdle = async (): Promise<void> => {
     if (leaving) return;
     // Keys typed while the field isn't back yet are held from the panel: they count once it is.
@@ -305,9 +315,22 @@ ${changedStyles}`;
     tell(undefined);
     // A page the site couldn't draw has no parts to redraw: it is drawn anew, the field put back.
     if (open && isField(canvas.activeElement) && !failed(doc)) {
-      waitingToLeave = true;
+      // A page that changed shape, or one the site can't serve just now, can't be redrawn in
+      // place: the site shows the page as it was until the field is left, when it loads anew.
+      // The field being typed in comes first: a reload now would take it from under the hands.
+      // Only once it is redrawn does the page wait for the field: a write or a field left
+      // meanwhile would else start a second redraw over this one.
+      redrawing = true;
       await redraws.redraw(location.href);
+      redrawing = false;
+      waitingToLeave = true;
       noteClients();
+      // A write that came meanwhile is redrawn now; a field left meanwhile brings the page.
+      if (again) {
+        again = false;
+        waitingToLeave = false;
+        void reloadWhenIdle();
+      } else fieldLeft();
       return;
     }
     reloading = false;
@@ -319,25 +342,33 @@ ${changedStyles}`;
     waitingToLeave = false;
     void reloadWhenIdle();
   };
-  canvas.addEventListener("focusout", () => setTimeout(fieldLeft, 0));
-  globalThis.addEventListener("beforeunload", () => {
-    leaving = true;
-  });
+  canvas.addEventListener("focusout", () => setTimeout(fieldLeft, 0), live);
+  globalThis.addEventListener(
+    "beforeunload",
+    () => {
+      leaving = true;
+    },
+    live,
+  );
   // Still here, so the page didn't go after all: the held reload comes due again.
   const stayed = (): void => {
     if (!leaving) return;
     leaving = false;
     if (reloading) void reloadWhenIdle();
   };
-  doc.addEventListener("pointerdown", stayed, true);
+  doc.addEventListener("pointerdown", stayed, { capture: true, signal: ended.signal });
 
   // The field being typed in, kept as the page goes and put back once the panel has drawn it. A
   // page that goes again before then keeps the field it was to put back (and keys.ts the keys).
-  globalThis.addEventListener("pagehide", () => {
-    const now = Date.now();
-    if (pending) keepField({ ...pending, at: now });
-    else keepField(open ? placeOf(canvas, location.pathname, now) : undefined);
-  });
+  globalThis.addEventListener(
+    "pagehide",
+    () => {
+      const now = Date.now();
+      if (pending) keepField({ ...pending, at: now });
+      else keepField(open ? placeOf(canvas, location.pathname, now) : undefined);
+    },
+    live,
+  );
   const settle = (): void => {
     pending = undefined;
     lastKey = Date.now();
@@ -353,21 +384,29 @@ ${changedStyles}`;
       }, 0);
       return true;
     };
+    // A field drawn already has nothing more to draw: its keys are given back now, not held on.
+    if (ready()) return;
     // The panel draws the page anew after a reload: the field comes with it.
     const drawn = new MutationObserver(() => {
-      if (ready()) drawn.disconnect();
+      if (!ready()) return;
+      drawn.disconnect();
+      clearTimeout(givenUp);
     });
     drawn.observe(box, { childList: true, subtree: true });
-    setTimeout(() => {
+    const givenUp = setTimeout(() => {
       drawn.disconnect();
       if (pending !== place) return;
       takeHeld(globalThis);
       settle();
     }, HOLD_MS);
+    ended.signal.addEventListener("abort", () => {
+      drawn.disconnect();
+      clearTimeout(givenUp);
+    });
   };
 
   /** What the keys do before the panel has drawn, or once it has gone. */
-  const NO_KEYS: PanelKeys = { back: () => false, search: () => undefined };
+  const NO_KEYS: PanelKeys = { back: () => false, search: nothing, show: nothing };
   let keys = NO_KEYS;
   const onKeys = (given: PanelKeys | undefined): void => {
     keys = given ?? NO_KEYS;
@@ -431,51 +470,73 @@ ${changedStyles}`;
       "min-height:44px;padding:0 1rem;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer";
     button.addEventListener("click", () => {
       keepPlace(GALLERIES_PLACE);
-      // Open already: drawn again, on the list.
-      if (open) {
-        root?.unmount();
-        root = undefined;
-        toggled(true);
-      } else host.toggle(true);
+      // Open already: the panel steps there, and keeps what it holds unsaved.
+      if (open) keys.show(GALLERIES_PLACE.screen);
+      else host.toggle(true);
     });
     note.append(CLIENT_WORDS.pageNote, button);
     (doc.querySelector("main") ?? doc.body).prepend(note);
   };
 
-  doc.addEventListener("keydown", (e) => {
-    lastKey = Date.now();
-    stayed();
-    if (isToggleKey(e)) {
-      e.preventDefault();
-      host.toggle(!open);
-    } else if (isSearchKey(e) && open) {
-      // The site's own search takes ⌘K too, on the window: the open panel keeps it from there.
-      // While the panel is closed, ⌘K is the site's.
-      e.preventDefault();
-      e.stopPropagation();
-      keys.search();
-    } else if (e.key === "Escape" && open && siteHasEscape(doc)) {
-      // The site's own dialog (its menu, search, a photo) takes Escape; the panel stays open.
-      steppedBack = true;
-    } else if (e.key === "Escape" && open) {
-      // Escape steps back a screen; on the first screen it closes the panel. Astro closes the app
-      // on Escape too, but only while its toolbar shows: closing() keeps it from undoing a step.
-      steppedBack = keys.back();
-      if (!steppedBack) host.toggle(false);
-    }
-  });
+  doc.addEventListener(
+    "keydown",
+    (e) => {
+      lastKey = Date.now();
+      stayed();
+      // A key that is part of a word being composed (an accent, a character picked from a list) is
+      // the input method's: Escape there closes its list, not the panel.
+      if (e.isComposing || e.keyCode === 229) return;
+      if (isToggleKey(e)) {
+        e.preventDefault();
+        host.toggle(!open);
+      } else if (isSearchKey(e) && open) {
+        // The site's own search takes ⌘K too, on the window: the open panel keeps it from there.
+        // While the panel is closed, ⌘K is the site's.
+        e.preventDefault();
+        e.stopPropagation();
+        keys.search();
+      } else if (e.key === "Escape" && open && siteHasEscape(doc)) {
+        // The site's own dialog (its menu, search, a photo) takes Escape; the panel stays open.
+        steppedBack = true;
+      } else if (e.key === "Escape" && open) {
+        // Escape steps back a screen; on the first screen it closes the panel. Astro closes the app
+        // on Escape too, but only while its toolbar shows: closing() keeps it from undoing a step.
+        steppedBack = keys.back();
+        if (!steppedBack) host.toggle(false);
+      }
+    },
+    live,
+  );
+  // Astro closes the app as Escape is let go, and only while its toolbar shows. With the toolbar
+  // hidden it never asks, so the step back is forgotten once the key is up and Astro has had its
+  // turn: left standing, it would refuse the next real close from the toolbar's button.
+  doc.addEventListener(
+    "keyup",
+    (e) => {
+      if (e.key === "Escape")
+        setTimeout(() => {
+          steppedBack = false;
+        }, 0);
+    },
+    live,
+  );
 
   const holdReload = (): boolean => {
     if (!open) return false;
     // A write while the page waits for the field to be left: it is redrawn again at the next pause.
-    if (!reloading || waitingToLeave) {
+    if (redrawing) again = true;
+    else if (!reloading || waitingToLeave) {
       reloading = true;
       waitingToLeave = false;
       void reloadWhenIdle();
     }
     return true;
   };
-  (globalThis as Record<string, unknown>)[HOLD_HOOK] = holdReload;
+  const page = globalThis as Record<string, unknown>;
+  page[HOLD_HOOK] = holdReload;
+  ended.signal.addEventListener("abort", () => {
+    if (page[HOLD_HOOK] === holdReload) delete page[HOLD_HOOK];
+  });
 
   return {
     toggled,
@@ -499,5 +560,13 @@ ${changedStyles}`;
       return !stay;
     },
     holdReload,
+    dispose: () => {
+      ended.abort();
+      root?.unmount();
+      root = undefined;
+      doc.querySelector("[data-manage-note]")?.remove();
+      box.remove();
+      sheet.remove();
+    },
   };
 };

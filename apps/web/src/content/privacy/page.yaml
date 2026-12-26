@@ -8,14 +8,15 @@ facts:
     - ["Private gallery links you open, in your browser", Reopen your galleries from Studio, Until you choose Forget or clear your browser's data]
     - [A cookie for each private gallery link, Load that gallery's photos. It's sent only to the gallery's own addresses, "30 days after your last visit, or when the link expires, if sooner"]
     - ["The day a private gallery link from me was last opened, kept by the Worker", "Show me whether a gallery is still in use. Only the day: no address, device or time", "About 13 months after the link was last opened"]
-    - ["Your recipe settings and cooking dock, in your browser", "Keep your scale, units, swaps, steps and timers", Until you clear your browser's data]
+    - ["Your recipe settings, cooking dock and build guide progress, in your browser", "Keep your scale, units, swaps, steps, timers and the build steps you've ticked", Until you clear your browser's data]
 body:
-  - text: Anything saved in your browser stays there.
+  - text: Anything saved in your browser stays there, apart from the gallery cookie, which goes only to that gallery's own addresses.
   - section: Who else sees a visit
   - text: |-
-      - **Cloudflare Workers** hosts the site and checks gallery and share links, so it sees each request: your IP address and browser. Share link addresses land in Cloudflare's logs like any page's, but a gallery link from me keeps its key out. The Worker keeps no logs of its own.
+      - **Cloudflare Workers** hosts the site and checks gallery and share links, so it sees each request: your IP address and browser. Share link addresses land in Cloudflare's logs like any page's, but a gallery link from me keeps its key out. The Worker keeps no request logs of its own: only the day each gallery link from me was last opened, and nothing else.
       - **Cloudflare Web Analytics** counts page views without cookies or cross-site tracking, and never runs on gallery or share pages.
       - **Cloudflare R2** serves the photos and films, so it sees the same when one loads.
       - **YouTube** serves video thumbnails, so it sees the same when a page with one loads. Its player loads from YouTube's privacy-enhanced domain, only after you press play.
   - text: Following a link from this site tells the next site only that you came from markurtz.com. From a private gallery or share page, it tells it nothing.
   - text: Fonts, search and the map all come from this site, so no font, search or map company sees your visit. What you search for never leaves your browser.
+  - text: Last reviewed December 2026.

@@ -23,6 +23,7 @@ export const galleryKind = (flow: Flow = "time"): Kind => ({
   name: GALLERY,
   folder: "studio/clients/<slug>",
   shape: { flow, intro: true },
+  form: "gallery",
   media: true,
   page: true,
   facts: () => ({}),

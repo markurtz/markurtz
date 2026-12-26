@@ -335,9 +335,6 @@ importers:
       '@markurtz/testing':
         specifier: workspace:*
         version: link:packages/testing
-      '@markurtz/tokens':
-        specifier: workspace:*
-        version: link:packages/tokens
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -505,9 +502,6 @@ importers:
       '@markurtz/testing':
         specifier: workspace:*
         version: link:../packages/testing
-      '@playwright/test':
-        specifier: 'catalog:'
-        version: 1.66.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(msw@3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
@@ -529,13 +523,14 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(msw@3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/icons:
+    dependencies:
+      '@markurtz/tokens':
+        specifier: workspace:*
+        version: link:../tokens
     devDependencies:
       '@markurtz/testing':
         specifier: workspace:*
         version: link:../testing
-      '@markurtz/tokens':
-        specifier: workspace:*
-        version: link:../tokens
       astro:
         specifier: 'catalog:'
         version: 7.5.1(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
@@ -557,15 +552,22 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(msw@3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/testing:
-    devDependencies:
+    dependencies:
       msw:
         specifier: 'catalog:'
         version: 3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(msw@3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
   packages/tokens:
+    dependencies:
+      oxfmt:
+        specifier: 'catalog:'
+        version: 0.83.0(@astrojs/compiler-rs@0.6.0)
     devDependencies:
       '@markurtz/testing':
         specifier: workspace:*

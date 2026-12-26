@@ -3,17 +3,15 @@
 
 // @vitest-environment node
 // The dev container's VS Code setup is a copy of .vscode/.
-import { describe, expect, onTestFinished, test } from "vitest";
-import {
-  EXTENSIONS,
-  formatted,
-  main,
-  OUTPUT,
-  render,
-  SETTINGS,
-} from "../../../../tasks/repo/lib/devcontainer";
+import { describe, expect, test } from "vitest";
+import { main } from "../../../../tasks/repo/lib/devcontainer";
 import { captureConsole } from "@markurtz/testing/console";
-import { readIn, tempDir } from "@markurtz/testing/fs";
+import { withEnv } from "@markurtz/testing/env";
+import { inDir, readIn, tempDir } from "@markurtz/testing/fs";
+
+const SETTINGS = ".vscode/settings.json";
+const EXTENSIONS = ".vscode/extensions.json";
+const OUTPUT = ".devcontainer/devcontainer.json";
 
 /** A repo with a container file and the two VS Code files. */
 const repo = (container: object, extensions: object = { recommendations: ["a.b"] }): string =>
@@ -23,10 +21,17 @@ const repo = (container: object, extensions: object = { recommendations: ["a.b"]
     [EXTENSIONS]: JSON.stringify(extensions),
   });
 
-describe("render", { tags: ["sanity"] }, () => {
+/** The container file a write leaves in a repo. */
+const written = (dir: string): string => {
+  captureConsole();
+  expect(main(false, dir)).toBe(0);
+  return readIn(dir, OUTPUT);
+};
+
+describe("the container file", { tags: ["sanity"] }, () => {
   test("copies the settings and extensions and keeps the container's other keys", () => {
     const dir = repo({ name: "x", customizations: { vscode: { old: 1 }, other: true } });
-    expect(JSON.parse(render(dir))).toEqual({
+    expect(JSON.parse(written(dir))).toEqual({
       name: "x",
       customizations: {
         other: true,
@@ -36,23 +41,22 @@ describe("render", { tags: ["sanity"] }, () => {
   });
 
   test("adds the customizations a container lacks, and no extensions when none are listed", () => {
-    expect(JSON.parse(render(repo({ name: "x" }, {})))).toEqual({
+    expect(JSON.parse(written(repo({ name: "x" }, {})))).toEqual({
       name: "x",
       customizations: { vscode: { extensions: [], settings: { "editor.tabSize": 2 } } },
     });
   });
-});
 
-describe("formatted", { tags: ["sanity"] }, () => {
-  test("JSON oxfmt can't parse stops with its error", () => {
-    expect(() => formatted("{")).toThrow(/oxfmt failed/);
+  test("a formatter that can't run stops with its error", () => {
+    withEnv({ PATH: tempDir() });
+    expect(() => main(true, repo({ name: "x" }))).toThrow(/oxfmt failed/);
   });
 
-  test("formats with the repo's own config from any folder", () => {
-    const cwd = process.cwd();
-    onTestFinished(() => process.chdir(cwd));
-    process.chdir(tempDir());
-    expect(formatted('{"a":[1,2]}')).toBe('{ "a": [1, 2] }\n');
+  test("is formatted with the repo's own config from any folder", () => {
+    const dir = repo({ name: "x", forwardPorts: [1, 2] }, {});
+    inDir(tempDir());
+    // JSON.stringify spreads a list over lines; the repo's formatter keeps a short one on one.
+    expect(written(dir)).toContain('\n  "forwardPorts": [1, 2],\n');
   });
 });
 

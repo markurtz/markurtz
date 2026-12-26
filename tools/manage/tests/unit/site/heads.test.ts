@@ -37,7 +37,7 @@ class Answer {
   writeHead(status: number, ...rest: unknown[]): this {
     this.statusCode = status;
     const headers = rest.find((r) => typeof r === "object") as Record<string, string> | undefined;
-    for (const [k, v] of Object.entries(headers ?? {})) this.setHeader(k, v);
+    for (const [k, v] of Object.entries(headers ?? {})) this.setHeader(k, [v].flat().join(", "));
     this.headSent();
     return this;
   }
@@ -156,5 +156,92 @@ describe("the toolbar on a page the site can't draw", { tags: ["sanity"] }, () =
     expect(ask("/data/")).toEqual([500, "{}", "application/json"]);
     expect(ask("/plain/")[1]).toBe("gone");
     expect(ask("/bad/", "POST")[1]).toBe(PROBLEM);
+  });
+
+  test("a page that isn't there gets the toolbar with no mark, and gives no head; nor does a redirect", () => {
+    const ask = serve({
+      "/good/": (res) => {
+        res.setHeader("content-type", "text/html");
+        res.end(GOOD);
+      },
+      "/moved/": (res) => {
+        res.writeHead(302, { "content-type": "text/html", location: "/good/" });
+        res.end(GOOD.replace("held()", "moved()").replace('"/site/"', '"/moved/"'));
+      },
+      "/gone/": (res) => {
+        res.writeHead(404, { "content-type": "text/html" });
+        res.end("<html><head></head><body>Not found</body></html>");
+      },
+    });
+    ask("/good/");
+    ask("/moved/");
+    const [status, page] = ask("/gone/");
+    expect(status).toBe(404);
+    expect(page).toContain(TOOLBAR);
+    expect(page).not.toContain("/moved/");
+    expect(page).not.toContain(PROBLEM_MARK);
+    expect(withHead(PROBLEM, "H", false)).toBe(
+      PROBLEM.replace('<html lang="en">', '<html lang="en"><head>H</head>'),
+    );
+  });
+
+  test("the final length replaces one set before, with headers given as lists, and the caller's are left as given", () => {
+    const given = { "Content-Type": "text/html", "Content-Length": "1" };
+    const ask = serve({
+      "/good/": (res) => {
+        res.setHeader("content-type", "text/html");
+        res.end(GOOD);
+      },
+      // A length set first, for the text before the toolbar went in.
+      "/set/": (res) => {
+        res.setHeader("content-type", "text/html");
+        res.setHeader("content-length", Buffer.byteLength(PROBLEM));
+        res.writeHead(500);
+        res.end(PROBLEM);
+      },
+      "/object/": (res) => {
+        res.writeHead(500, given);
+        res.end(PROBLEM);
+      },
+      // Node's own lists: names and values in turn, and pairs.
+      "/turns/": (res) => {
+        res.writeHead(500, [
+          "Content-Type",
+          "text/html",
+          "Content-Length",
+          "1",
+          "X-A",
+          "1",
+          "X-A",
+          "2",
+        ] as never);
+        res.end(PROBLEM);
+      },
+      "/pairs/": (res) => {
+        res.writeHead(500, [
+          ["content-type", "text/html"],
+          ["content-length", "1"],
+        ] as never);
+        res.end(PROBLEM);
+      },
+      // A compressed page isn't text: it passes as it is.
+      "/packed/": (res) => {
+        res.writeHead(500, { "content-type": "text/html", "content-encoding": "gzip" });
+        res.end(PROBLEM);
+      },
+      "/packed-set/": (res) => {
+        res.setHeader("content-type", "text/html");
+        res.setHeader("content-encoding", "br");
+        res.statusCode = 500;
+        res.end(PROBLEM);
+      },
+    });
+    ask("/good/");
+    // serve() itself checks each answer's length against its text.
+    for (const path of ["/set/", "/object/", "/turns/", "/pairs/"])
+      expect(ask(path)[1]).toContain(TOOLBAR);
+    expect(given).toEqual({ "Content-Type": "text/html", "Content-Length": "1" });
+    expect(ask("/packed/")[1]).toBe(PROBLEM);
+    expect(ask("/packed-set/")[1]).toBe(PROBLEM);
   });
 });

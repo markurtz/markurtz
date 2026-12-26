@@ -19,6 +19,8 @@ export interface Hint {
   readonly type?: FieldType;
   /** Left to another screen. */
   readonly hidden?: true;
+  /** Words typed that are a whole number name a file of the page's own. */
+  readonly fileOr?: true;
 }
 
 /** The hints, by kind and then by key (`build.status` for a group's own key). */
@@ -84,6 +86,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     "design.plans": {
       label: "Plans",
       type: "text",
+      fileOr: true,
       help: "soon, a web address, or a file's number.",
     },
     "design.files": { label: "Files" },

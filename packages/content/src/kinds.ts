@@ -14,9 +14,9 @@
  */
 
 import { z } from "zod";
-import { ITEMS } from "@markurtz/media-contract/records";
-import { ID, pageSchema, type Layout } from "./schema.ts";
-import { DAY, realDay } from "./dates.ts";
+import { ITEMS, POST_FOLDER, trimSlashes } from "@markurtz/media-contract/records";
+import { ADDRESS, dateOf, ID, pageSchema, type Layout } from "./schema.ts";
+import { DAY, DAY_OR_MONTH, ONE_DAY } from "./dates.ts";
 import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
@@ -37,14 +37,15 @@ const onePicture = z
 /** A page's address inside the site, such as /professional/software/guidellm. */
 const address = z
   .string()
-  .regex(
-    /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$/,
-    "an address, such as /professional/software/guidellm",
-  )
-  .meta({ "x-takes": "a page's address, such as /professional/software/guidellm" });
+  .regex(ADDRESS, "an address, such as /professional/software/guidellm")
+  .meta({
+    "x-takes": "a page's address, such as /professional/software/guidellm",
+    "x-pages": true,
+  });
 /** What a role or a school made: a software, paper, talk or project page's address. */
 const madeThere = address.meta({
   "x-takes": "a software, paper, talk or project page's address",
+  "x-pages": true,
   "x-kinds": ["software", "research", "talk", "project"],
 });
 /** A piece of gear, by its name on Toolkit (or one of its exif names there). */
@@ -54,29 +55,18 @@ const gearName = text.meta({ "x-takes": "a name on Toolkit", "x-names": "toolkit
  * until the day is. Lists order by it, newest first, so a day orders it among the others it shares
  * a year or a month with.
  */
-const entryDate = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z
-    .string()
-    .regex(DAY, "a day, such as 2024-06-12, or a month or a year until the day is known")
-    .refine(realDay, "a day the calendar has")
-    .meta({ "x-takes": "a day, such as 2024-06-12, or a month or a year until the day is known" }),
+const entryDate = dateOf(
+  DAY,
+  "a day, such as 2024-06-12, or a month or a year until the day is known",
+  "a day, such as 2024-06-12, or a month or a year until the day is known",
 );
 /** One day, as YAML may give it (a Date for an unquoted day). */
-const oneDay = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "one day, such as 2025-06-20")
-    .meta({ "x-takes": "one day, such as 2025-06-20" }),
-);
+const oneDay = dateOf(ONE_DAY, "one day, such as 2025-06-20", "one day, such as 2025-06-20");
 /** A day or a month, for a post whose day isn't known. */
-const dayOrMonth = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}(?:-\d{2})?$/, "a day, or a month when the day isn't known")
-    .meta({ "x-takes": "a day, or a month when the day isn't known" }),
+const dayOrMonth = dateOf(
+  DAY_OR_MONTH,
+  "a day, or a month when the day isn't known",
+  "a day, or a month when the day isn't known",
 );
 
 /** What a kind calls its entries, for its list and its cards. */
@@ -93,6 +83,22 @@ export interface Nouns {
 export type LabelOf = (path: string) => z.ZodString;
 
 /** One kind of page, its own keys' shape `F`. */
+/**
+ * How a page's body is laid out:
+ * - `home`: sections, each one line of words, one run of cards and its "see all".
+ * - `list`: the list of every entry of its kind first, then sections of one line and a link.
+ * - `lists`: sections, each one list of a kind (Professional's experience and education).
+ * - `prose`: sections and words (About, Colophon, Privacy, Photo terms).
+ * - `parts`: its heading and the parts it draws itself, no words (404, Link expired,
+ *   Accessibility, Your photos); Toolkit adds its gear.
+ * - `entry`: an entry's own page, which takes every row.
+ * - `gallery`: a client gallery's page, which takes sections and words.
+ */
+export type BodyForm = "home" | "list" | "lists" | "prose" | "parts" | "entry" | "gallery";
+
+/** The card the site draws for a kind's entry where Home shows it. */
+export type HomeCard = "software" | "talk" | "paper" | "project" | "studio" | "post";
+
 export interface Kind<F extends z.ZodRawShape = z.ZodRawShape> {
   readonly name: string;
   /**
@@ -125,6 +131,23 @@ export interface Kind<F extends z.ZodRawShape = z.ZodRawShape> {
    * a section of its body written with nothing under it, the first such section the first part.
    */
   readonly slots?: readonly string[];
+  /** How its body is laid out; an entry's own page, which takes every row, when it says nothing. */
+  readonly form?: Exclude<BodyForm, "entry">;
+  /**
+   * For a `list` or `lists` page: the kind whose entries it lists, and what it narrows that list
+   * to, if anything.
+   */
+  readonly lists?: { readonly kind: string; readonly where?: Readonly<Record<string, unknown>> };
+  /**
+   * For a kind Home shows: its place among Home's kinds, the card the site draws for an entry,
+   * its entries in words where they aren't its noun, and any kind listed along with it.
+   */
+  readonly home?: {
+    readonly place: number;
+    readonly card: HomeCard;
+    readonly words?: string;
+    readonly with?: readonly string[];
+  };
 }
 
 /** A kind, its fields filled. */
@@ -149,7 +172,7 @@ const own = (
   name: string,
   folder: string,
   facts: (label: LabelOf) => z.ZodRawShape = () => ({}),
-  layout: Pick<Kind, "heading" | "slots"> = {},
+  layout: Pick<Kind, "heading" | "slots" | "form" | "lists"> = {},
 ) =>
   kind({
     name,
@@ -228,6 +251,7 @@ export const EXTERNAL = kind({
 /** Software: a repository, or work with no repository of its own. */
 export const SOFTWARE = kind({
   name: "software",
+  home: { place: 1, card: "software", words: "software" },
   folder: "professional/software/<slug>",
   shape: written,
   media: false,
@@ -265,6 +289,7 @@ export const SOFTWARE = kind({
 /** A paper or a patent. */
 export const RESEARCH = kind({
   name: "research",
+  home: { place: 3, card: "paper" },
   folder: `${ITEMS.paper.folder}/<slug>`,
   shape: written,
   media: true,
@@ -289,6 +314,7 @@ export const RESEARCH = kind({
 /** A talk. */
 export const TALK = kind({
   name: "talk",
+  home: { place: 2, card: "talk" },
   folder: `${ITEMS.talk.folder}/<slug>`,
   shape: written,
   media: true,
@@ -313,6 +339,7 @@ export const TALK = kind({
 /** A Lab project: how I built it, its plans or its code. */
 export const PROJECT = kind({
   name: "project",
+  home: { place: 4, card: "project" },
   folder: `${ITEMS.project.folder}/<slug>`,
   shape: story,
   cook: "guide",
@@ -360,6 +387,7 @@ export const PROJECT = kind({
 /** A Studio album: a trip's pictures, laid out in time. */
 export const ALBUM = kind({
   name: "album",
+  home: { place: 5, card: "studio" },
   folder: `${ITEMS.album.folder}/<slug>`,
   shape: { flow: "time", intro: true },
   top: "behind",
@@ -385,6 +413,7 @@ export const ALBUM = kind({
 /** A post hosted here, its words its body's rows. */
 export const POST = kind({
   name: "post",
+  home: { place: 6, card: "post", with: ["external"] },
   folder: `${ITEMS.post.folder}/<slug>`,
   shape: written,
   media: true,
@@ -415,6 +444,15 @@ export const POST = kind({
 /** The folder a kind of entry keeps its entries' folders in: `professional/software`. */
 const dirIn = (k: Kind): string => k.folder.replace(/\/<slug>$/, "");
 
+/** A list page's layout: the kind it lists, and what it narrows its list to, if anything. */
+const listOf = (
+  listed: string,
+  where?: Readonly<Record<string, unknown>>,
+): Pick<Kind, "form" | "lists"> => ({
+  form: "list",
+  lists: where ? { kind: listed, where } : { kind: listed },
+});
+
 /**
  * Every kind, in the order the Site manager lists them.
  */
@@ -426,27 +464,33 @@ export const KINDS: readonly Kind[] = [
     top: "art",
     media: true,
     page: true,
+    form: "home",
     facts: () => pageKeys,
   }),
-  own("professional", "professional"),
-  own("software list", dirIn(SOFTWARE)),
-  own("research list", dirIn(RESEARCH)),
-  own("speaking list", dirIn(TALK)),
-  own("projects list", dirIn(PROJECT)),
-  own("recipes list", ITEMS.recipe.folder),
-  own("experiments list", ITEMS.experiment.folder),
-  own("studio", "studio"),
-  own("clients", ITEMS.gallery.folder),
-  own("client terms", `${ITEMS.gallery.folder}/terms`),
-  own("blog", "blog"),
-  own("explainers", "blog/explainers"),
-  own("notes", "blog/notes"),
+  own("professional", "professional", undefined, { form: "lists", lists: { kind: "experience" } }),
+  own("software list", dirIn(SOFTWARE), undefined, listOf("software")),
+  own("research list", dirIn(RESEARCH), undefined, listOf("research")),
+  own("speaking list", dirIn(TALK), undefined, listOf("talk")),
+  own("projects list", dirIn(PROJECT), undefined, listOf("project")),
+  own("recipes list", ITEMS.recipe.folder, undefined, listOf("recipe")),
+  own("experiments list", ITEMS.experiment.folder, undefined, listOf("experiment")),
+  own("studio", "studio", undefined, listOf("album")),
+  own("clients", ITEMS.gallery.folder, undefined, { form: "parts" }),
+  own("client terms", `${ITEMS.gallery.folder}/terms`, undefined, { form: "prose" }),
+  own("blog", "blog", undefined, listOf("post")),
+  own("explainers", "blog/explainers", undefined, listOf("post", { list: "explainers" })),
+  own("notes", "blog/notes", undefined, listOf("post", { list: "notes" })),
   // Where else to find me: the site's profile links.
-  own("about", "about", undefined, { heading: true, slots: ["find"] }),
-  own("toolkit", "toolkit", () => ({
-    /** When the list was last brought up to date, shown under the title. */
-    updated: text,
-  })),
+  own("about", "about", undefined, { form: "prose", heading: true, slots: ["find"] }),
+  own(
+    "toolkit",
+    "toolkit",
+    () => ({
+      /** When the list was last brought up to date, shown under the title. */
+      updated: text,
+    }),
+    { form: "parts" },
+  ),
   own(
     "colophon",
     "colophon",
@@ -459,12 +503,17 @@ export const KINDS: readonly Kind[] = [
       build: rows,
     }),
     // The typefaces and colors, then what the site is built with.
-    { heading: true, slots: ["type", "build"] },
+    { form: "prose", heading: true, slots: ["type", "build"] },
   ),
-  own("privacy", "privacy", () => ({
-    /** What the site keeps: each thing, why, and for how long. */
-    collected: rows,
-  })),
+  own(
+    "privacy",
+    "privacy",
+    () => ({
+      /** What the site keeps: each thing, why, and for how long. */
+      collected: rows,
+    }),
+    { form: "prose" },
+  ),
   own(
     "accessibility",
     "accessibility",
@@ -483,10 +532,10 @@ export const KINDS: readonly Kind[] = [
       issue: text,
     }),
     // Each of the statement's facts, under its own heading.
-    { slots: ["target", "testing", "limitations", "report"] },
+    { form: "parts", slots: ["target", "testing", "limitations", "report"] },
   ),
-  own("not found", "404", undefined, { heading: true }),
-  own("link expired", "link-expired", undefined, { heading: true }),
+  own("not found", "404", undefined, { form: "parts", heading: true }),
+  own("link expired", "link-expired", undefined, { form: "parts", heading: true }),
   EXPERIENCE,
   SOFTWARE,
   RESEARCH,
@@ -505,7 +554,8 @@ export const KINDS: readonly Kind[] = [
       course: label("recipes.course"),
       group: label("recipes.group").optional(),
       tags: z.array(label("recipes.tag")).default([]),
-      video: text.optional(),
+      /** Its video on YouTube, by id. */
+      video: video.optional(),
       gear: z.array(gearName).default([]),
     }),
   }),
@@ -570,18 +620,6 @@ export const kindNamed = (name: string): Kind => {
  */
 export const dirOf = (name: string): string => dirIn(kindNamed(name));
 
-/** A folder's address without slashes at either end: `lab/recipes/biscuits`, or `` for Home. */
-const trim = (path: string): string => {
-  let start = 0;
-  let end = path.length;
-  while (start < end && path[start] === "/") start += 1;
-  while (end > start && path[end - 1] === "/") end -= 1;
-  return path.slice(start, end);
-};
-
-/** The slug of an entry's folder: its last part. */
-export const slugOf = (path: string): string => trim(path).split("/").at(-1) as string;
-
 /**
  * The kind a folder holds, by its address and, where two kinds share a folder, its facts: a post
  * with a `source` is one published elsewhere.
@@ -595,7 +633,7 @@ export const kindAt = (
   facts: Readonly<Record<string, unknown>> = {},
   pages: ReadonlyMap<string, Kind> = new Map(),
 ): Kind | undefined => {
-  const at = trim(path);
+  const at = trimSlashes(path);
   const single = pages.get(at) ?? KINDS.find((k) => k.folder === at && !k.folder.includes("<"));
   if (single) return single;
   const found = KINDS.filter((k) => {
@@ -608,7 +646,7 @@ export const kindAt = (
     );
   });
   if (found.length > 1)
-    return found.find((k) => k.name === ("source" in facts ? "external" : "post"));
+    return found.find((k) => k.name === (facts["source"] === undefined ? "post" : "external"));
   return found[0];
 };
 
@@ -648,9 +686,6 @@ export const factKeys = (k: Kind, label: LabelOf): string[] => {
   return Object.keys(k.facts(label)).filter((key) => !shared.has(key));
 };
 
-/** A hosted post's folder: its slug with the month it ran in front, `2023-03-<slug>`. */
-const POST_FOLDER = /^blog\/posts\/(\d{4}-\d{2})-(.+)$/;
-
 /**
  * The address the site shows a page folder at. Most folders are their address; a hosted post's
  * folder keeps its month in front of its slug, and the site shows it at `/blog/<slug>`.
@@ -658,9 +693,9 @@ const POST_FOLDER = /^blog\/posts\/(\d{4}-\d{2})-(.+)$/;
  * @param folder The folder, inside the content folder, such as `blog/posts/2023-03-a-post`.
  */
 export const addressOf = (folder: string): string => {
-  const at = trim(folder);
+  const at = trimSlashes(folder);
   const post = POST_FOLDER.exec(at);
-  return post ? `/blog/${post[2] as string}` : `/${at}`;
+  return post ? `/blog/${post[3] as string}` : `/${at}`;
 };
 
 /**
@@ -671,9 +706,12 @@ export const addressOf = (folder: string): string => {
  * @param folders Every page folder there is, inside the content folder (`` for Home).
  */
 export const folderOf = (shown: string, folders: readonly string[]): string | undefined => {
-  const at = trim(shown.split(/[?#]/)[0] as string);
-  const found = folders.map(trim).find((f) => f === at || addressOf(f) === `/${at}`);
-  // A picture's own page (`/studio/albums/antarctica/12`) shows its page's folder.
+  const at = trimSlashes(shown.split(/[?#]/)[0] as string);
+  const found = folders.map(trimSlashes).find((f) => f === at || addressOf(f) === `/${at}`);
+  if (found !== undefined) return found;
+  // A picture's own page (`/studio/albums/antarctica/12`) shows its page's folder: one number, no more.
   const picture = /^(.+)\/\d+$/.exec(at)?.[1];
-  return found ?? (picture === undefined ? undefined : folderOf(picture, folders));
+  return picture === undefined
+    ? undefined
+    : folders.map(trimSlashes).find((f) => f === picture || addressOf(f) === `/${picture}`);
 };

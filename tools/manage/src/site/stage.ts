@@ -4,7 +4,7 @@
 /**
  * Pictures in two steps. Stage makes a file's web copies on this machine and writes its record,
  * so the dev site shows it at once: while the Site manager runs, the host is staged
- * ({@link STAGED_ENV}), so every Sync stages. Upload, at Publish, sends each staged copy that a
+ * (`STAGED_ENV`), so every Sync stages. Upload, at Publish, sends each staged copy that a
  * record still names to the host and takes it out of the staging folder; a copy no record names
  * (its picture taken off, its page deleted) is dropped, never sent. An upload that stops leaves
  * what is left staged, so Publish can be run again.
@@ -22,7 +22,7 @@ import { checkStop, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { localStorage, type Storage } from "../storage.ts";
 import { planSync, sendSync, UPLOADS } from "../sync/send.ts";
-import { readTicked, writeTicked } from "../sync/ticked.ts";
+import { dropTicked, readTicked, tickedStamp, writeTicked } from "../sync/ticked.ts";
 import { typeOf } from "./media.ts";
 
 /** The copies waiting in a staging folder, by their keys on the host. */
@@ -90,6 +90,12 @@ export const uploadStaged = async (
   return { sent: send, dropped, lost };
 };
 
+/** A file staged on its place: its number in the page's record and what it lacks. */
+export interface StagedFile {
+  readonly n: number;
+  readonly gaps: readonly string[];
+}
+
 /**
  * Stages one file into a page's media record, for a picture dropped on one place of a page (a
  * talk's picture, a post's): its web copies are made here and its record entry written, like a
@@ -102,12 +108,6 @@ export const uploadStaged = async (
  * @throws InputError when it can't go: the page takes no file of its kind, or it lacks what a
  *   picture needs.
  */
-/** A file staged on its place: its number in the page's record and what it lacks. */
-export interface StagedFile {
-  readonly n: number;
-  readonly gaps: readonly string[];
-}
-
 export const stageFile = async (
   folder: string,
   file: string,
@@ -116,13 +116,27 @@ export const stageFile = async (
   const path = pathOfFolder(folder);
   const name = basename(file);
   // A file dropped on its place is ticked: it was picked by hand.
-  const { stamp } = readTicked(path);
-  writeTicked(path, { on: [{ name }] }, stamp);
-  const plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
+  const before = readTicked(path);
+  const kept = tickedStamp(path) !== "";
+  const had = before.ticked.some((e) => e.name === name);
+  writeTicked(path, { on: [{ name }] }, before.stamp);
+  /** Takes the tick back for a file that can't go: the list is as it was before the drop. */
+  const untick = (): void => {
+    if (!kept) dropTicked(path);
+    else if (!had) writeTicked(path, { off: [{ name }] }, readTicked(path).stamp);
+  };
+  let plan: Awaited<ReturnType<typeof planSync>>;
+  try {
+    plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
+  } catch (error) {
+    untick();
+    throw error;
+  }
   const [item] = plan.items;
   const step =
     item?.kind === "item" && !item.blocked ? item.steps.find((s) => s.name === name) : undefined;
   if (!step) {
+    untick();
     const why = item?.kind === "item" ? [...item.kept, ...item.held.flatMap((h) => h.why)] : [];
     throw new InputError(`${name} can't go on ${path}${why.length ? `: ${why.join("; ")}` : ""}`);
   }

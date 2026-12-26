@@ -34,8 +34,23 @@ export const stampOf = (file: string): Stamp | undefined => {
   return s?.isFile() ? { size: s.size, mtime: s.mtimeMs } : undefined;
 };
 
+/** A folder's cache, as what reads through it sees it. */
+export interface AnswerCache {
+  /** What a question about a file was answered, while the file is unchanged; else undefined. */
+  get(file: string, ask: string, stamp: Stamp): unknown;
+  /** Keeps a file's answer to a question. */
+  put(file: string, ask: string, stamp: Stamp, answer: unknown): void;
+  close(): void;
+}
+
+/**
+ * The cache of a folder that can't hold one (a read-only card, a locked folder, a full disk): it
+ * remembers nothing, so every read there runs, uncached.
+ */
+const NO_CACHE: AnswerCache = { get: () => undefined, put: () => {}, close: () => {} };
+
 /** One folder's cache. */
-export class FolderCache {
+export class FolderCache implements AnswerCache {
   readonly dir: string;
   private readonly db: DatabaseSync;
 
@@ -57,7 +72,6 @@ export class FolderCache {
     for (const f of gone) drop.run(f);
   }
 
-  /** What a question about a file was answered, while the file is unchanged; else undefined. */
   get(file: string, ask: string, stamp: Stamp): unknown {
     const hit = this.db
       .prepare("SELECT answer FROM answers WHERE file = ? AND ask = ? AND size = ? AND mtime = ?")
@@ -65,11 +79,15 @@ export class FolderCache {
     return hit === undefined ? undefined : JSON.parse(hit.answer);
   }
 
-  /** Keeps a file's answer to a question. */
+  /** An answer that can't be kept (the disk filled since) is asked again next time. */
   put(file: string, ask: string, stamp: Stamp, answer: unknown): void {
-    this.db
-      .prepare("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)")
-      .run(file, ask, stamp.size, stamp.mtime, JSON.stringify(answer));
+    try {
+      this.db
+        .prepare("INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)")
+        .run(file, ask, stamp.size, stamp.mtime, JSON.stringify(answer));
+    } catch {
+      // Not kept.
+    }
   }
 
   close(): void {
@@ -82,7 +100,7 @@ const MOST_OPEN = 32;
 
 /** The caches of the folders the app reads, each opened once while it is in use. */
 export class Caches {
-  private readonly open = new Map<string, FolderCache>();
+  private readonly open = new Map<string, AnswerCache>();
   private readonly most: number;
 
   /** @param most How many folders' caches stay open at once; the one used longest ago closes. */
@@ -90,12 +108,17 @@ export class Caches {
     this.most = most;
   }
 
-  /** The cache of a file's folder. */
-  of(file: string): FolderCache {
+  /** The cache of a file's folder; one that remembers nothing where the folder can't hold one. */
+  of(file: string): AnswerCache {
     const folder = dirname(file);
     let cache = this.open.get(folder);
     if (cache) this.open.delete(folder);
-    else cache = new FolderCache(folder);
+    else
+      try {
+        cache = new FolderCache(folder);
+      } catch {
+        cache = NO_CACHE;
+      }
     // Kept last: the newest used.
     this.open.set(folder, cache);
     for (const [old, c] of this.open) {

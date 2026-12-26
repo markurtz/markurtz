@@ -1,11 +1,76 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #
-# The coverage bar: one file for the repo, read by every language's test config. Vitest reads it
-# in vitest.config.ts and the shared package config. A run fails below these numbers, which change
-# only by hand.
+# The coverage bars: one file for the repo, a section for each project, read by that project's
+# test config (vitest.config.ts, or the shared package config). A project's run with --cov fails
+# below its numbers, which change only by hand. A project with tests and no section fails to start.
+#
+# What is measured: each project's own running code (its src/ and its mise helpers; for the
+# root, .github/scripts/ and the mise tasks' helpers), by its unit tests. What is not: Astro
+# components (.astro files can't be measured; each has a render test instead), type-only files,
+# and tests.
 
-[thresholds]
+[projects.repo]
+lines = 100
+statements = 100
+functions = 100
+branches = 96
+
+[projects."apps/api"]
+lines = 100
+statements = 100
+functions = 100
+branches = 99
+
+[projects."apps/web"]
+lines = 100
+statements = 100
+functions = 100
+branches = 95
+
+[projects.infra]
+lines = 100
+statements = 100
+functions = 100
+branches = 100
+
+[projects."packages/content"]
+lines = 100
+statements = 100
+functions = 100
+branches = 97
+
+[projects."packages/icons"]
+lines = 100
+statements = 100
+functions = 100
+branches = 100
+
+[projects."packages/media-contract"]
+lines = 100
+statements = 100
+functions = 100
+branches = 98
+
+[projects."packages/testing"]
+lines = 100
+statements = 100
+functions = 100
+branches = 98
+
+[projects."packages/tokens"]
+lines = 100
+statements = 100
+functions = 100
+branches = 100
+
+[projects.tests]
+lines = 100
+statements = 100
+functions = 100
+branches = 95
+
+[projects."tools/manage"]
 lines = 100
 statements = 100
 functions = 100

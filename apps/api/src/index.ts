@@ -25,13 +25,6 @@
 import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import {
-  filmCopyOf,
-  DOWNLOADS,
-  downloadKey,
-  downloadName,
-  downloadsOf,
-  HDR_SIZE,
-  HDR_THUMB_SIZE,
   keys,
   PHOTO_ID,
   SIZES,
@@ -43,9 +36,12 @@ import {
 import { readGalleryPage } from "@markurtz/content/checks";
 import { pageForPhotos } from "@markurtz/content/gallery";
 import type { GalleryPage } from "@markurtz/content/schema";
+import { HSTS } from "@markurtz/media-contract/headers";
+import { DAY_S, HOUR_S, MINUTE_S } from "@markurtz/media-contract/limits";
 import {
   importSecret,
   LINK_ID,
+  MAX_TOKEN_LENGTH,
   newLinkId,
   sharing,
   signToken,
@@ -63,8 +59,8 @@ import {
   SHARES_PER_HOUR,
   type ShareRecord,
 } from "./links.ts";
+import { attachment, NO_STORE, object, photoFile, read } from "./files.ts";
 import { describeShare, sharePage } from "./page.ts";
-import { byteRange } from "./range.ts";
 
 /** The Worker's bindings: wrangler.jsonc names them. */
 export interface Env {
@@ -100,21 +96,8 @@ const secureCookie = (url: string): boolean => {
   const { protocol, hostname } = new URL(url);
   return protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 };
-/**
- * Thumbnails, web copies and films: a browser keeps them but asks each time whether they changed,
- * so a revoked link stops at once and an unchanged photo costs a 304. Private: no shared cache
- * ever stores one.
- */
-const REVALIDATE = "private, no-cache";
-/** Everything else, originals, zips and share previews included: never kept anywhere. */
-const NO_STORE = "private, no-store";
-/** The site's HSTS, for the Worker's own answers. */
-const HSTS = "max-age=31536000; includeSubDomains";
 /** How long an isolate keeps a gallery.json it read, in ms. */
 const GALLERY_TTL_MS = 60_000;
-/** A minute and an hour, in seconds, for Retry-After. */
-const MINUTE_S = 60;
-const HOUR_S = 60 * MINUTE_S;
 /** What a client sees after asking too much at once. */
 const TOO_FAST = { error: "That's a lot at once. Try again in a minute." } as const;
 /** What a client sees after making too many shares in an hour. */
@@ -123,16 +106,22 @@ const TOO_MANY = { error: "That's a lot of links at once. Try again in an hour."
 const TOO_MANY_TODAY = { error: "That's a lot of links for one day. Try again tomorrow." } as const;
 /** The one answer to every refused request. */
 const REFUSED = { error: "This link no longer works." } as const;
-/** What a share token looks like: a signed claim, both halves base64url. */
+/** What a share token looks like: a signed claim, both halves base64url, no longer than one is. */
 const TOKEN = /^[\w-]+\.[\w-]+$/;
+const tokenLike = (text: string): boolean => text.length <= MAX_TOKEN_LENGTH && TOKEN.test(text);
 
-type Ctx = Context<{ Bindings: Env }>;
+/** A request to the Worker, with its bindings. */
+export type Ctx = Context<{ Bindings: Env }>;
 
 /**
  * gallery.json reads, kept briefly per isolate and bucket: a gallery page asks for hundreds of
- * photos at once.
+ * photos at once. The read itself is kept, not only its answer, so requests that arrive while it
+ * is under way share it.
  */
-const galleries = new WeakMap<R2Bucket, Map<string, { at: number; gallery: Gallery }>>();
+const galleries = new WeakMap<
+  R2Bucket,
+  Map<string, { at: number; gallery: Promise<Gallery | null> }>
+>();
 
 /**
  * A gallery with its page document checked: a page that fails its checks is left out, so the
@@ -140,27 +129,58 @@ const galleries = new WeakMap<R2Bucket, Map<string, { at: number; gallery: Galle
  */
 const withPage = (gallery: Gallery): Gallery => {
   if (gallery.page === undefined) return gallery;
-  const read = readGalleryPage(gallery);
-  if (read.page) return { ...gallery, page: read.page };
-  console.warn(`galleries/${gallery.id}/gallery.json: its page is left out:`, read.issues);
+  const checked = readGalleryPage(gallery);
+  if (checked.page) return { ...gallery, page: checked.page };
+  console.warn(`galleries/${gallery.id}/gallery.json: its page is left out:`, checked.issues);
   const { page: _, ...rest } = gallery;
   return rest;
 };
 
-const readGallery = async (env: Env, id: string): Promise<Gallery | null> => {
+/**
+ * Whether a file read as gallery.json has what every route reads of one: its own id and its
+ * lists. The Site manager checks the rest before it writes one.
+ */
+const isGallery = (value: unknown, id: string): value is Gallery => {
+  if (typeof value !== "object" || value === null) return false;
+  const g = value as Partial<Record<keyof Gallery, unknown>>;
+  return (
+    g.id === id &&
+    typeof g.title === "string" &&
+    typeof g.cover === "string" &&
+    [g.photos, g.parts, g.deliveries].every(Array.isArray)
+  );
+};
+
+/** One gallery.json from the bucket; null for none, and for one that can't be read as a gallery. */
+const fetchGallery = async (env: Env, id: string): Promise<Gallery | null> => {
+  const stored = await env.PHOTOS.get(keys.gallery(id));
+  if (!stored) return null;
+  let value: unknown;
+  try {
+    value = await stored.json();
+  } catch {
+    value = undefined;
+  }
+  if (isGallery(value, id)) return withPage(value);
+  // A cut-off or hand-edited file is no gallery: its links get the usual refusal, not an error.
+  console.warn(`${keys.gallery(id)}: not a gallery, so its links are refused`);
+  return null;
+};
+
+const readGallery = (env: Env, id: string): Promise<Gallery | null> => {
   let kept = galleries.get(env.PHOTOS);
   if (!kept) galleries.set(env.PHOTOS, (kept = new Map()));
-  const hit = kept.get(id);
+  const mine = kept;
+  const hit = mine.get(id);
   if (hit && Date.now() - hit.at < GALLERY_TTL_MS) return hit.gallery;
-  const object = await env.PHOTOS.get(keys.gallery(id));
-  // A missing gallery isn't kept: its link works as soon as its upload lands.
-  if (!object) {
-    kept.delete(id);
-    return null;
-  }
-  const gallery = withPage((await object.json()) as Gallery);
-  kept.set(id, { at: Date.now(), gallery });
-  return gallery;
+  const entry = { at: Date.now(), gallery: fetchGallery(env, id) };
+  mine.set(id, entry);
+  // A missing gallery isn't kept: its link works as soon as its upload lands. Nor is a failed read.
+  const drop = (): void => {
+    if (mine.get(id) === entry) mine.delete(id);
+  };
+  entry.gallery.then((gallery) => gallery ?? drop(), drop);
+  return entry.gallery;
 };
 
 /** The signing key, imported once per isolate and secret; a failed import is tried again. */
@@ -209,13 +229,19 @@ const check = async (env: Env, token: string | undefined): Promise<Link | undefi
 const canDownload = (link: Link): boolean =>
   link.claims.download && (link.record?.download ?? true);
 
-/** The same refusal for everything, after counting it against the caller's address. */
-const refuse = async (c: Ctx): Promise<Response> => {
+/**
+ * Counts a refused request against its caller's address. False once that address has been
+ * refused too often this minute, with when to try again set on the answer.
+ */
+const counted = async (c: Ctx): Promise<boolean> => {
   const address = c.req.header("cf-connecting-ip") ?? "unknown";
   const { success } = await c.env.LIMITER.limit({ key: address });
   if (!success) c.header("retry-after", String(MINUTE_S));
-  return c.json(REFUSED, success ? 403 : 429);
+  return success;
 };
+
+/** The same refusal for everything, after counting it against the caller's address. */
+const refuse = async (c: Ctx): Promise<Response> => c.json(REFUSED, (await counted(c)) ? 403 : 429);
 
 /** Too many at once, or too many in an hour or a day, with when to try again. */
 const tooMany = (c: Ctx, body: { error: string }, after: number): Response => {
@@ -234,6 +260,23 @@ const linkFor = async (c: Ctx): Promise<Link | undefined> => {
   return link?.claims.id === id ? link : undefined;
 };
 
+/**
+ * Leaves work to finish after the answer is sent, as the Workers runtime allows. Run without
+ * that (the Site manager's preview, a test), the work is waited for instead, so it is never cut
+ * off part way.
+ */
+const afterAnswer = (c: Ctx, work: Promise<unknown>): Promise<unknown> | undefined => {
+  let runtime: { waitUntil(work: Promise<unknown>): void };
+  try {
+    // Hono throws when the request came with no execution context.
+    runtime = c.executionCtx;
+  } catch {
+    return work;
+  }
+  runtime.waitUntil(work);
+  return undefined;
+};
+
 /** What the gallery page needs: the gallery as this link sees it, and what it may do. */
 const sessionBody = (link: Link) => ({
   link: {
@@ -247,110 +290,6 @@ const sessionBody = (link: Link) => ({
   gallery: link.view,
   base: `${API}/t/${link.claims.id}/`,
 });
-
-/**
- * A file from the bucket: its whole body, or for a HEAD request only what it is, so a page asking
- * whether a zip exists never opens a stream of gigabytes it then leaves unread.
- */
-const read = (
-  c: Ctx,
-  key: string,
-  options?: R2GetOptions,
-): Promise<R2Object | R2ObjectBody | null> =>
-  c.req.method === "HEAD" ? c.env.PHOTOS.head(key) : c.env.PHOTOS.get(key, options);
-
-/** An answer with a file, sized, so a download shows how much is left. */
-const object = (
-  file: R2Object | R2ObjectBody,
-  type: string,
-  cache: string,
-  extra: Record<string, string> = {},
-  status = 200,
-): Response =>
-  new Response("body" in file ? file.body : null, {
-    status,
-    headers: {
-      "content-type": type,
-      "content-length": String(file.size),
-      "cache-control": cache,
-      etag: file.httpEtag,
-      ...extra,
-    },
-  });
-
-/** The one etag a request's If-None-Match names, without its quotes; none for a list or `*`. */
-const askedEtag = (c: Ctx): string | undefined =>
-  c.req.header("if-none-match")?.match(/^\s*(?:W\/)?"([^"]+)"\s*$/)?.[1];
-
-/**
- * A thumbnail or web copy, or a 304 when the browser's copy is still this one: R2 sends no body
- * when the file's etag is the one the request names.
- */
-const copy = async (c: Ctx, key: string, type: string): Promise<Response | undefined> => {
-  const etag = askedEtag(c);
-  const file = await read(
-    c,
-    key,
-    etag === undefined ? undefined : { onlyIf: { etagDoesNotMatch: etag } },
-  );
-  if (!file) return undefined;
-  // A HEAD reads no body, so its etag is checked here; R2 answers a GET's itself.
-  if (c.req.method === "HEAD" ? file.etag === etag : !("body" in file))
-    return new Response(null, {
-      status: 304,
-      headers: { etag: file.httpEtag, "cache-control": REVALIDATE },
-    });
-  return object(file, type, REVALIDATE);
-};
-
-/**
- * A film copy, whole or the byte range the player asked for (206, with its Content-Range). The
- * range is read here (src/range.ts): a range past the end is a 416 that says the size, and one
- * that can't be read, or comes with an If-Range for another copy, is no range at all.
- */
-const film = async (c: Ctx, key: string): Promise<Response | undefined> => {
-  const info = await c.env.PHOTOS.head(key);
-  if (!info) return undefined;
-  // An If-Range that isn't this copy's etag means the player holds part of another copy: it gets
-  // the whole file, never a piece of this one spliced onto that.
-  const ifRange = c.req.header("if-range");
-  const asked =
-    ifRange === undefined || ifRange === info.httpEtag ? c.req.header("range") : undefined;
-  const range = byteRange(asked, info.size);
-  if (range === null) return c.body(null, 416, { "content-range": `bytes */${info.size}` });
-  const file =
-    c.req.method === "HEAD"
-      ? info
-      : await c.env.PHOTOS.get(
-          key,
-          range && { range: { offset: range.start, length: range.end - range.start + 1 } },
-        );
-  if (!file) return undefined;
-  if (!range) return object(file, "video/mp4", REVALIDATE, { "accept-ranges": "bytes" });
-  return object(
-    file,
-    "video/mp4",
-    REVALIDATE,
-    {
-      "accept-ranges": "bytes",
-      "content-length": String(range.end - range.start + 1),
-      "content-range": `bytes ${range.start}-${range.end}/${info.size}`,
-    },
-    206,
-  );
-};
-
-/**
- * A Content-Disposition header that downloads under this name: in full for every current browser
- * (RFC 5987), with a plain ASCII one beside it for the rest.
- */
-const attachment = (name: string): string => {
-  const full = encodeURIComponent(name).replace(
-    /[!'()*]/g,
-    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `attachment; filename="${name.replace(/[^\w.-]/g, "_")}"; filename*=UTF-8''${full}`;
-};
 
 /** A share's claims. A share never outlives the client link it came from. */
 const shareClaims = (parent: Claims, id: string, download: boolean): Claims => ({
@@ -374,7 +313,7 @@ const inBurst = async (c: Ctx, link: Link, kind: "list" | "shares" | "revoke"): 
 const shareRefusal = async (c: Ctx, link: Link): Promise<Response | undefined> => {
   if (!(await inBurst(c, link, "shares"))) return tooMany(c, TOO_FAST, MINUTE_S);
   const { recent, today } = await listShares(c.env.LINKS, link.claims.id);
-  if (today >= SHARES_PER_DAY) return tooMany(c, TOO_MANY_TODAY, 24 * HOUR_S);
+  if (today >= SHARES_PER_DAY) return tooMany(c, TOO_MANY_TODAY, DAY_S);
   if (recent >= SHARES_PER_HOUR) return tooMany(c, TOO_MANY, HOUR_S);
   return undefined;
 };
@@ -414,12 +353,23 @@ app.post(`${API}/session`, async (c) => {
     sameSite: "Strict",
     maxAge: Math.max(0, Math.min(remaining, COOKIE_MAX_AGE)),
   });
-  // The day a client link was last opened, for Mark's list of links; a failed note never stops it.
+  // The day a client link was last opened, for Mark's list of links. The gallery never waits on
+  // it, and a failed note never stops it.
   if (link.claims.kind === "client")
-    await noteOpened(c.env.LINKS, link.claims.id, new Date().toISOString().slice(0, 10)).catch(
-      () => undefined,
+    await afterAnswer(
+      c,
+      noteOpened(c.env.LINKS, link.claims.id, new Date().toISOString().slice(0, 10)).catch(
+        () => undefined,
+      ),
     );
   return c.json(sessionBody(link));
+});
+
+// Whether a link still works, and nothing else: no gallery in the answer, no cookie, and no note
+// that it was opened. A page that only lists the galleries a browser keeps asks this.
+app.get(`${API}/alive`, async (c) => {
+  const link = await check(c.env, bearer(c));
+  return link ? c.body(null, 204) : refuse(c);
 });
 
 app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
@@ -428,55 +378,8 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   if (!link || !PHOTO_ID.test(photo)) return refuse(c);
   const entry = link.view.photos.find((p) => p.id === photo);
   if (!entry) return refuse(c);
-  if (size === "original") {
-    if (!canDownload(link)) return refuse(c);
-    const body = await read(c, keys.original(link.claims.gallery, photo));
-    if (!body) return refuse(c);
-    return object(body, body.httpMetadata?.contentType ?? "application/octet-stream", NO_STORE, {
-      "content-disposition": attachment(entry.file),
-    });
-  }
-  // A photo's downloads: the small and full-size JPEGs, and its print file when it has one.
-  const download = DOWNLOADS.find((d) => d === size);
-  if (download !== undefined) {
-    if (!canDownload(link) || !downloadsOf(entry).includes(download)) return refuse(c);
-    const body = await read(c, downloadKey(link.claims.gallery, photo, download));
-    // A gallery sent before photos had downloads has its originals only, until its next run.
-    const original = !body && download === "screen";
-    const file =
-      body ?? (original ? await read(c, keys.original(link.claims.gallery, photo)) : null);
-    if (!file) return refuse(c);
-    const type = original
-      ? (file.httpMetadata?.contentType ?? "application/octet-stream")
-      : download === "print"
-        ? "image/tiff"
-        : "image/jpeg";
-    return object(file, type, NO_STORE, {
-      "content-disposition": attachment(original ? entry.file : downloadName(entry, download)),
-    });
-  }
-  const filmCopy = filmCopyOf(entry, size);
-  // A player asks for a film in pieces, so it can start at once and seek.
-  if (filmCopy !== undefined)
-    return (await film(c, keys.film(link.claims.gallery, photo, filmCopy))) ?? refuse(c);
-  // An HDR photo's HDR viewer and grid copies, which only an HDR photo has.
-  if (size === HDR_SIZE || size === HDR_THUMB_SIZE) {
-    if (!entry.hdr) return refuse(c);
-    const key = size === HDR_SIZE ? keys.hdr : keys.hdrThumb;
-    const made = await copy(c, key(link.claims.gallery, photo), "image/jpeg");
-    if (made) return made;
-    // A photo sent before grid copies had HDR has its plain one until its next Sync: a picture
-    // whose source fails shows nothing, so the grid gets that instead.
-    if (size === HDR_THUMB_SIZE) {
-      const plain = keys.size(link.claims.gallery, "thumb", photo);
-      return (await copy(c, plain, SIZES.thumb.type)) ?? refuse(c);
-    }
-    return refuse(c);
-  }
-  if (size !== "thumb" && size !== "web") return refuse(c);
-  return (
-    (await copy(c, keys.size(link.claims.gallery, size, photo), SIZES[size].type)) ?? refuse(c)
-  );
+  const file = await photoFile(c, link.claims.gallery, entry, size, canDownload(link));
+  return file ?? refuse(c);
 });
 
 app.get(`${API}/t/:id/zip/:zip`, async (c) => {
@@ -496,6 +399,9 @@ app.get(`${API}/t/:id/zip/:zip`, async (c) => {
 app.get(`${API}/t/:id/shares`, async (c) => {
   const link = await linkFor(c);
   if (!link || link.claims.kind !== "client") return refuse(c);
+  // A link that may share nothing has made no shares: it costs no listing.
+  const may = sharing(link.claims);
+  if (!may.one && !may.sets) return c.json({ shares: [] });
   // KV's free plan allows 1,000 listings a day, so one page reloading can't use them up.
   if (!(await inBurst(c, link, "list"))) return tooMany(c, TOO_FAST, MINUTE_S);
   const { live } = await listShares(c.env.LINKS, link.claims.id);
@@ -503,16 +409,21 @@ app.get(`${API}/t/:id/shares`, async (c) => {
   // A listing's first photos were taken when the share was made: any that left the gallery since
   // would show as broken thumbnails.
   const present = new Set(link.gallery.photos.map((p) => p.id));
+  const shown = live
+    .map((s) => ({ share: s, photos: s.f.filter((id) => present.has(id)) }))
+    // A share whose every photo has left the gallery no longer opens, so it isn't listed. One of
+    // more photos than its listing carries may still hold some: it stays.
+    .filter(({ share: s, photos }) => s.n === null || s.n > LISTED_PHOTOS || photos.length > 0);
   return c.json({
     shares: await Promise.all(
-      live.map(async (s) => ({
+      shown.map(async ({ share: s, photos }) => ({
         id: s.id,
         // Signed again from the same claims, so it is the same link the client first copied.
         url: `${SHARE}/${await signToken(shareClaims(link.claims, s.id, s.d), key)}`,
         count: s.n,
         download: s.d,
         made: s.m,
-        photos: s.f.filter((id) => present.has(id)),
+        photos,
       })),
     ),
   });
@@ -579,6 +490,16 @@ app.delete(`${API}/t/:id/shares/:share`, async (c) => {
   return c.body(null, 204);
 });
 
+/**
+ * The photo a gallery's page opens on: the first of its page's covers when it has any, else the
+ * gallery's own. The chat preview of a share shows the same one, so the two agree.
+ */
+const openingPhoto = (view: Gallery): string => {
+  const first = (view.page as GalleryPage | undefined)?.top?.covers?.[0];
+  const id = first === undefined ? undefined : String(first);
+  return id !== undefined && view.photos.some((p) => p.id === id) ? id : view.cover;
+};
+
 /** The page every refused share address lands on. */
 const EXPIRED = "/link-expired/";
 
@@ -588,8 +509,7 @@ app.get(`${SHARE}/`, (c) => c.redirect(EXPIRED, 302));
 app.get(`${SHARE}/:token/preview.jpg`, async (c) => {
   const link = await check(c.env, c.req.param("token"));
   if (!link || link.claims.kind !== "share") return refuse(c);
-  // The same picture the page opens on, so the chat preview and the gallery agree.
-  const body = await read(c, keys.size(link.claims.gallery, "crop", link.view.cover));
+  const body = await read(c, keys.size(link.claims.gallery, "crop", openingPhoto(link.view)));
   return body ? object(body, SIZES.crop.type, NO_STORE) : refuse(c);
 });
 
@@ -597,7 +517,7 @@ app.get(`${SHARE}/:token/preview.jpg`, async (c) => {
 // could be a token goes on; it is never kept, since the link may be deleted.
 app.get(`${SHARE}/:token{[^/]+}/`, (c) => {
   const token = c.req.param("token");
-  return c.redirect(TOKEN.test(token) ? `${SHARE}/${token}` : EXPIRED, 302);
+  return c.redirect(tokenLike(token) ? `${SHARE}/${token}` : EXPIRED, 302);
 });
 
 app.get(`${SHARE}/:token{[^/]+}`, async (c) => {
@@ -605,13 +525,7 @@ app.get(`${SHARE}/:token{[^/]+}`, async (c) => {
   const link = await check(c.env, token);
   if (!link || link.claims.kind !== "share") {
     // Counted like every other refusal, so guessing at links is slowed here too.
-    const { success } = await c.env.LIMITER.limit({
-      key: c.req.header("cf-connecting-ip") ?? "unknown",
-    });
-    if (!success) {
-      c.header("retry-after", String(MINUTE_S));
-      return c.text("Too many tries. Try again in a minute.", 429);
-    }
+    if (!(await counted(c))) return c.text("Too many tries. Try again in a minute.", 429);
     return c.redirect(EXPIRED, 302);
   }
   const shell = await c.env.SITE.fetch(new URL(`${SHARE}/`, c.req.url));
@@ -622,7 +536,13 @@ app.get(`${SHARE}/:token{[^/]+}`, async (c) => {
   const { title } = link.gallery;
   return sharePage(shell, {
     title,
-    description: describeShare(title, link.view.photos.length, link.record?.photos == null),
+    description: describeShare(
+      title,
+      link.view.photos.length,
+      link.view.photos.filter((p) => p.film !== undefined).length,
+      link.record?.photos == null,
+    ),
+    alt: `A photo from ${title}`,
     image: new URL(`${SHARE}/${token}/preview.jpg`, c.req.url).href,
   });
 });

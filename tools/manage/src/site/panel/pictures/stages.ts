@@ -73,7 +73,8 @@ export type FillShown = "needs" | "guesses" | "done" | "all";
 /** A picture's file's folder, as the folder filter names it. */
 export const folderOf = (p: Picture): string | undefined => {
   const file = p.stack?.files[0]?.file;
-  return file ? file.slice(0, file.lastIndexOf("/")) || "/" : undefined;
+  // A file with no folder in its path is in none, not in a folder named by its own start.
+  return file?.includes("/") ? file.slice(0, file.lastIndexOf("/")) || "/" : undefined;
 };
 
 /** A picture with its state, as every view takes it. */
@@ -93,7 +94,8 @@ export const matches = (p: Picture, search: string | undefined, guesses?: Guesse
     p.facts.caption,
     placeOf(p),
     g?.place?.text,
-    ...tagsOf(p).map((t) => t.name),
+    // A tag's whole path: "animals" finds What › Animals › Penguin.
+    ...tagsOf(p).map((t) => t.tag.replaceAll("|", " ")),
     ...keywordsOf(p),
     cameraOf(p),
   ]

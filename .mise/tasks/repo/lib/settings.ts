@@ -21,23 +21,21 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 
-export const FILE = ".github/settings.toml";
-export const API = "https://api.github.com";
+const FILE = ".github/settings.toml";
+const API = "https://api.github.com";
 /** GitHub's built-in admin role, as a ruleset bypass actor. */
-export const ADMIN_ROLE = 5;
+const ADMIN_ROLE = 5;
 /** The GitHub Actions app: required checks must come from it. */
-export const ACTIONS_APP = 15368;
-export const RENOVATE_HINT =
+const ACTIONS_APP = 15368;
+const RENOVATE_HINT =
   "Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-export type Table = Record<string, Json>;
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type Table = Record<string, Json>;
 
-export interface Ruleset {
+interface Ruleset {
   target: "branch" | "tag";
   include: string[];
   exclude?: string[];
@@ -47,12 +45,12 @@ export interface Ruleset {
   strict?: boolean;
   pull_request?: Table;
 }
-export interface Environment {
+interface Environment {
   branches?: string[];
   reviewers?: string[];
   prevent_self_review?: boolean;
 }
-export interface Label {
+interface Label {
   name: string;
   color: string;
   description: string;
@@ -83,7 +81,7 @@ const table = (v: unknown): boolean =>
  * `sections` reads is checked here first, so a file that passes is one `drift` and `apply` can
  * read.
  */
-export const check = (s: Settings): string[] => {
+const check = (s: Settings): string[] => {
   const found: string[] = [];
   const want = (ok: boolean, message: string): void => {
     if (!ok) found.push(message);
@@ -151,6 +149,12 @@ export const check = (s: Settings): string[] => {
       env.prevent_self_review === undefined || typeof env.prevent_self_review === "boolean",
       `environments.${name}.prevent_self_review must be true or false`,
     );
+    // GitHub answers it back only inside the reviewers rule, so alone it would read as drift
+    // after every apply.
+    want(
+      env.prevent_self_review !== true || (env.reviewers ?? []).length > 0,
+      `environments.${name}.prevent_self_review needs a reviewer: GitHub keeps it only as part of the reviewers rule`,
+    );
   }
   const rules = new Set([
     "creation",
@@ -216,7 +220,7 @@ export const check = (s: Settings): string[] => {
 /** gh's token, asked for once a run (each call would start gh again), with the PATH it came from. */
 let fromGh: { path: string | undefined; token: string } | undefined;
 
-export const token = (): string => {
+const token = (): string => {
   const fromEnv = process.env["GH_TOKEN"] || process.env["GITHUB_TOKEN"];
   if (fromEnv) return fromEnv;
   try {
@@ -236,7 +240,7 @@ export const token = (): string => {
  * is a rate limit, which is a failure like a 429. A 401 is no such skip: the token itself is
  * refused, so every call would be.
  */
-export class Forbidden extends Error {}
+class Forbidden extends Error {}
 
 /** Whether a 403 or 429 is GitHub's rate limit rather than a missing permission. */
 const rateLimited = (response: Response, text: string): boolean =>
@@ -244,7 +248,7 @@ const rateLimited = (response: Response, text: string): boolean =>
   response.headers.get("x-ratelimit-remaining") === "0" ||
   response.headers.has("retry-after") ||
   /rate limit/i.test(text);
-export const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
+const api = async (method: string, path: string, body?: Json): Promise<Json | undefined> => {
   const response = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -273,16 +277,18 @@ export const api = async (method: string, path: string, body?: Json): Promise<Js
         `${method} ${path}: ${response.status}: GitHub's rate limit was reached${wait ? `; try again in ${wait} s` : "; try again later"}`,
       );
     }
-    if (response.status === 403) throw new Forbidden(`${method} ${path}`);
-    throw new Error(`${method} ${path}: ${response.status} ${text}`);
+    // A 429 is always the rate limit, so what is left is a 403: not this token's to touch.
+    throw new Forbidden(`${method} ${path}`);
   }
   if (!response.ok)
     throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null : ((await response.json()) as Json);
+  // A write may answer with no body at all, with or without a 204.
+  const text = await response.text();
+  return text ? (JSON.parse(text) as Json) : null;
 };
 
 /** The REST body for one ruleset. */
-export const rulesetBody = (name: string, r: Ruleset): Table => {
+const rulesetBody = (name: string, r: Ruleset): Table => {
   const rules: Json[] = (r.rules ?? []).map((type) => ({ type }));
   if (r.required_status_checks)
     rules.push({
@@ -324,7 +330,7 @@ export const rulesetBody = (name: string, r: Ruleset): Table => {
 const ALWAYS_ANSWERS = new Set(["private_vulnerability_reporting"]);
 
 /** Everything settings.toml manages, as GitHub reports it, for `drift` to compare. */
-export interface Section {
+interface Section {
   name: string;
   /** What the file wants, in the API's shape. */
   want: Json;
@@ -334,28 +340,25 @@ export interface Section {
   write: () => Promise<unknown>;
 }
 
-export const sections = async (s: Settings): Promise<Section[]> => {
+const sections = async (s: Settings): Promise<Section[]> => {
   const r = `/repos/${s.repo}`;
   const { security_and_analysis: analysis = {}, topics, ...general } = s.repository ?? {};
   const list: Section[] = [];
-  if (s.repository)
+  if (s.repository) {
+    // What GitHub should hold is also what is sent to it.
+    const want = {
+      ...general,
+      security_and_analysis: Object.fromEntries(
+        Object.entries(analysis).map(([k, status]) => [k, { status }]),
+      ),
+    };
     list.push({
       name: "repository",
-      want: {
-        ...general,
-        security_and_analysis: Object.fromEntries(
-          Object.entries(analysis).map(([k, status]) => [k, { status }]),
-        ),
-      },
+      want,
       read: () => api("GET", r),
-      write: () =>
-        api("PATCH", r, {
-          ...general,
-          security_and_analysis: Object.fromEntries(
-            Object.entries(analysis).map(([k, status]) => [k, { status }]),
-          ),
-        }),
+      write: () => api("PATCH", r, want),
     });
+  }
   // Topics have their own endpoint; GitHub keeps them sorted.
   if (Array.isArray(topics)) {
     const names = (topics as string[]).toSorted();
@@ -582,14 +585,14 @@ export const differences = (want: Json, live: Json | undefined, at = ""): string
 };
 
 /** Renovate's app, as the author of its issues and pull requests. */
-export const RENOVATE_BOT = "renovate[bot]";
+const RENOVATE_BOT = "renovate[bot]";
 
 /**
  * Whether Renovate has opened its dashboard issue or onboarding PR. Only its own open issues
  * are asked for, so another author's issue with the same title does not count, and the first
  * page holds them however many issues the repo has.
  */
-export const renovateActive = async (repo: string): Promise<boolean> => {
+const renovateActive = async (repo: string): Promise<boolean> => {
   const open =
     ((await api(
       "GET",
@@ -627,7 +630,7 @@ const beyond = (live: Table[], mine: string[], fold = false): string[] => {
 };
 
 /** A kind of thing GitHub may hold that the file does not name, for `drift`. */
-export interface Extras {
+interface Extras {
   name: string;
   /** The names on GitHub that the file leaves out. */
   read: () => Promise<string[]>;
@@ -638,7 +641,7 @@ export interface Extras {
  * compares only what the file sets, so one added by hand would otherwise never show. Label names
  * are compared without case, as GitHub does.
  */
-export const extras = (s: Settings): Extras[] => {
+const extras = (s: Settings): Extras[] => {
   const r = `/repos/${s.repo}`;
   return [
     {
@@ -767,5 +770,4 @@ export const cli = async (mode: string): Promise<number> => {
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = await cli(process.argv[2] ?? "");
+if (import.meta.main) process.exitCode = await cli(process.argv[2] ?? "");

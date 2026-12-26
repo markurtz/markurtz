@@ -19,8 +19,7 @@ import { dev } from "astro";
 import { Hono } from "hono";
 import { placesOf } from "./places/service.ts";
 import { fileHash } from "../sync/make/file.ts";
-import { hasGainMap } from "../sync/make/image.ts";
-import { isWide } from "../sync/read.ts";
+import { headerReaders } from "../sync/read.ts";
 import { probe } from "../sync/make/video.ts";
 import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
@@ -77,13 +76,12 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
-  if (!(await claimPort(launch.port, thisMachine(process.env["MEDIA_LOCAL"] ?? LOCAL_FILE))))
-    process.exit(1);
-  const key = randomBytes(24).toString("base64url");
   // The end-to-end test points the app at local settings of its own; only the real file is ever
   // moved from .env.
   const own = process.env["MEDIA_LOCAL"];
   const localFile = own ?? LOCAL_FILE;
+  if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
+  const key = randomBytes(24).toString("base64url");
   const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
   if (moved?.moved === false)
     console.log(
@@ -97,6 +95,7 @@ const main = async (): Promise<void> => {
     );
   }
   const caches = new Caches();
+  const header = headerReaders();
   const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
@@ -121,13 +120,16 @@ const main = async (): Promise<void> => {
       places: placesOf(tool, localFile),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
-      hdr: (file) => caches.answer(file, "hdr", () => hasGainMap(file)),
-      wide: (file) => caches.answer(file, "wide", () => isWide(file)),
+      hdr: (file) => caches.answer(file, "hdr", () => header.hdr(file)),
+      wide: (file) => caches.answer(file, "wide", () => header.wide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
+    countUnopened: true,
     forgetGalleries: () => {
       galleries.dev.forget();
       galleries.production.forget();
+      // The gallery preview too: a link already open shows what was just sent.
+      ctx.preview?.forget();
     },
     ...(own === undefined ? { envFile: ENV_FILE } : {}),
     onLocal: (local) => {
@@ -179,6 +181,8 @@ const main = async (): Promise<void> => {
     execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
   const stop = async (): Promise<void> => {
     unwatch();
+    // Answers looked up in the last second are written before the tool goes.
+    ctx.scanner.places.flush();
     await site.stop();
     await tool.close();
     caches.close();

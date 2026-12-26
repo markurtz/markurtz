@@ -35,6 +35,7 @@ import {
 import { type Fact, FACT_NAMES } from "../meta/facts.ts";
 import type { Change } from "../meta/engine.ts";
 import type { FixResult } from "../meta/fix.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import {
   type LogEntry,
@@ -255,10 +256,8 @@ export const editApiOf = (ctx: AppContext) => {
     const writing = startWriting(ctx.localFile, title);
     let done: Awaited<ReturnType<typeof writeEdits>>;
     try {
-      // A RAW is written only when the settings ask: its edits go to the sidecar beside it.
-      done = await writeEdits(tool, plan, job, writing.add, {
-        raw: readLocal(ctx.localFile).writeRaw === true,
-      });
+      // A RAW is never written: its edits go to the sidecar beside it.
+      done = await writeEdits(tool, plan, job, writing.add);
     } catch (error) {
       // Refused before a file was written, or cut off by a fault: what it wrote is listed now.
       writing.settle();
@@ -343,10 +342,9 @@ export const editApiOf = (ctx: AppContext) => {
           ctx.jobs.run(preview.title, async (job) => {
             if (preview.kind === "edit" && preview.pictures && accept) {
               const { edits, leads } = preview.pictures;
-              const want = new Set(accept);
-              const chosen = edits.filter((e) =>
-                [...want].some((k) => k.startsWith(`${leads.get(e.files[0] as string)}\u0000`)),
-              );
+              // The pictures accepted, each by the lead its keys start with.
+              const want = new Set(accept.map((k) => k.slice(0, k.indexOf("\u0000"))));
+              const chosen = edits.filter((e) => want.has(leads.get(e.files[0] as string) ?? ""));
               if (!chosen.length) throw new InputError("accept a change to write");
               unchangedSince(preview.plan.stamps);
               return write(preview.title, await planEdits(tool, chosen), job, { begin });
@@ -366,6 +364,8 @@ export const editApiOf = (ctx: AppContext) => {
                 throw new InputError(
                   "the media records changed since the preview: preview it again",
                 );
+              // Refused before a file is written: the records couldn't follow the files.
+              if (now?.items.length) refuseInDev(`writing ${now.items[0]?.path}'s record`);
               return write(preview.title, preview.plan, job, {
                 after: () => recordChange(input, job),
                 begin,

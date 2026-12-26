@@ -19,11 +19,11 @@ labels:
     tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
     badge: [In progress, Coming soon, Done (for now)]
   studio:
-    region: [Polar, Europe, Americas, Africa and Middle East]
+    region: [Polar, Europe, Americas, Africa and Middle East, Asia and Oceania]
     kind: [photo, travel, video]
   recipes:
     course: [main, side, salad, bread, starter, sauce, breakfast, dessert, drink]
-    group: {chicken: Chicken, beef: Beef, turkey: Turkey, pork: Pork, fish: Fish, pasta: Pasta, vegetarian: Vegetarian, flatbread: Flatbreads, potatoes: Potatoes, vegetables: Vegetables}
+    group: {chicken: Chicken, beef: Beef, turkey: Turkey, pork: Pork, fish: Fish, pasta: Pasta, vegetarian: Vegetarian, flatbread: Flatbreads, potatoes: Potatoes, vegetables: Vegetables, rice-and-beans: Rice and beans}
     tag: [weeknight, make-ahead, grill, smoker, one-pan, thanksgiving]
     diet: [vegetarian, vegan, gluten-free, dairy-free, nut-free]
   experiments:
@@ -60,7 +60,7 @@ filters:
     slides: {name: Slides, values: {with-slides: With slides}}
   project:
     type: {name: Type, values: {woodworking: Woodworking, 3d-printing: 3D printing, electronics: Electronics}}
-    status: {name: Status, values: [In progress]}
+    status: {name: Status, values: [In progress, Coming soon, Done (for now)]}
     plans: {name: Plans, values: {with-plans: With plans}}
     tag: {name: Has, values: {video: Video}}
   recipe:
@@ -70,7 +70,7 @@ filters:
   experiment:
     status: {name: Status, values: [Running, Done, Dropped]}
   album:
-    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East]}
+    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East, Asia and Oceania]}
   post:
     role: {name: Written at, chip: "Written at {value}"}
     section: {name: Section, values: {professional: Professional, lab: Lab, studio: Studio}}
@@ -93,3 +93,19 @@ weights:
   buttermilk: 227
   milk: 227
   honey: 336
+  parmesan: 100
+  panko: 50
+  quinoa: 177
+  semolina flour: 163
+  tapioca flour: 113
+  cheddar: 113
+  sharp cheddar: 113
+  shredded cheddar: 113
+  mozzarella: 113
+  long-grain rice: 198
+  jasmine rice: 198
+  peanut butter: 270
+  ricotta: 227
+  mascarpone: 227
+  whole milk: 227
+  warm milk: 227

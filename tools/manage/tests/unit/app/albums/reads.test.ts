@@ -88,4 +88,29 @@ describe("one read of an album", { tags: ["smoke"] }, () => {
     await expect(carried).rejects.toThrow("stopped");
     await expect(fresh).rejects.toThrow("stopped");
   });
+
+  test("a request that has already gone joins nothing, and one that ends late stops no newer read", async () => {
+    const read = sharedReads<string>();
+    const { started, start } = reading();
+    const gone = AbortSignal.abort(new Error("closed"));
+    await expect(read("a", [1], start, gone)).rejects.toThrow("closed");
+    expect(started).toHaveLength(0);
+    // Beside one that waits, it isn't counted: the read stops when the one that waits goes.
+    const one = new AbortController();
+    const waits = read("a", [1], start, one.signal);
+    await expect(read("a", [1], start, gone)).rejects.toThrow("closed");
+    one.abort(new Error("closed"));
+    expect(started[0]?.signal.aborted).toBe(true);
+    await expect(waits).rejects.toThrow("stopped");
+    // A read that gave its answer, then its request ends: the album's next read goes on.
+    const old = new AbortController();
+    const first = read("a", [1], start, old.signal);
+    started[1]?.end("first");
+    expect(await first).toBe("first");
+    const next = read("a", [1], start, new AbortController().signal);
+    old.abort(new Error("closed late"));
+    expect(started[2]?.signal.aborted).toBe(false);
+    started[2]?.end("next");
+    expect(await next).toBe("next");
+  });
 });

@@ -5,7 +5,7 @@ tags:
   - sparsity
 facts:
   repo: neuralmagic/sparsify
-  kind: library
+  kind: tool
   role: Creator
   lang: Python
   status: Archived

@@ -20,7 +20,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
@@ -28,7 +28,7 @@ import { publicPaths } from "@markurtz/media-contract/tags";
 import { ORIGINS } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
-import { hasGainMap, publishedArgs, sizeOf, writeCopies } from "./image.ts";
+import { hasGainMap, publishedArgs, SHARED_TAGS, sizeOf, writeCopies } from "./image.ts";
 import { filmArgs } from "./video.ts";
 
 const run = promisify(execFile);
@@ -224,25 +224,7 @@ export const SHOWN = new Set([
   "XMP-tiff:Model",
   "XMP-exifEX:LensModel",
   "XMP-exif:DateTimeOriginal",
-  "XMP-iptcCore:Location",
-  "XMP-photoshop:City",
-  "XMP-photoshop:State",
-  "XMP-photoshop:Country",
-  "XMP-iptcCore:CountryCode",
-  "XMP-dc:Title",
-  "XMP-photoshop:Headline",
-  "XMP-dc:Description",
-  "XMP-iptcCore:AltTextAccessibility",
-  "XMP-dc:Creator",
-  "XMP-photoshop:Credit",
-  "XMP-dc:Rights",
-  "XMP-xmpRights:WebStatement",
-  "XMP-xmpRights:UsageTerms",
-  "XMP-xmpRights:Marked",
-  "XMP-xmp:CreatorTool",
-  "XMP-lr:HierarchicalSubject",
-  "XMP-dc:Subject",
-  "XMP-iptcExt:PersonInImage",
+  ...SHARED_TAGS,
 ]);
 
 /**
@@ -368,10 +350,11 @@ export const cleanPicture = async (
   out: string,
 ): Promise<void> => {
   const jpeg = isJpeg(file);
+  // Read and copied off the server's own thread: a print file can be hundreds of megabytes.
   if (jpeg) {
-    const data = readFileSync(file);
-    writeFileSync(out, data.subarray(0, picturesEnd(data)));
-  } else copyFileSync(file, out);
+    const data = await readFile(file);
+    await writeFile(out, data.subarray(0, picturesEnd(data)));
+  } else await copyFile(file, out);
   // A JPEG's other groups go before what it keeps is put back; a TIFF's main folder, after
   // clearing all, which leaves it.
   const clear = jpeg
@@ -417,15 +400,26 @@ export const remuxArgs = (input: string, output: string): string[] => [
   output,
 ];
 
-/** Copies a film, its streams untouched, with only its facts in it. */
-export const cleanFilm = async (tool: ExifTool, u: Source, out: string): Promise<void> => {
+/** Copies a film, its streams untouched, with only its facts in it; `signal` stops it mid-copy. */
+export const cleanFilm = async (
+  tool: ExifTool,
+  u: Source,
+  out: string,
+  signal?: AbortSignal,
+): Promise<void> => {
   await run(process.env["MEDIA_FFMPEG"] ?? "ffmpeg", remuxArgs(u.file, out), {
     maxBuffer: 1 << 24,
+    signal,
   });
   await writeCopies(tool, u.file, factArgs(u), [out]);
   await checkClean(tool, u.file, out);
 };
 
 /** Copies a gallery entry's file, picture or film, with only its facts in it. */
-export const cleanOriginal = (tool: ExifTool, u: Source, out: string): Promise<void> =>
-  u.kind === "video" ? cleanFilm(tool, u, out) : cleanPicture(tool, u, u.file, out);
+export const cleanOriginal = (
+  tool: ExifTool,
+  u: Source,
+  out: string,
+  signal?: AbortSignal,
+): Promise<void> =>
+  u.kind === "video" ? cleanFilm(tool, u, out, signal) : cleanPicture(tool, u, u.file, out);

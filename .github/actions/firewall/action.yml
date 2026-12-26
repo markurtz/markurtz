@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The one start of the egress firewall: a job's first step after checkout, on its own or
+# through the setup action. It lets through the hosts .github/egress-hosts.txt lists in the
+# job's groups, and nothing else. Two tries, 15 seconds apart; GitHub gives a step inside an
+# action no timeout, so a job that calls this itself sets `timeout-minutes: 5` on the step.
+name: firewall
+description: Start the egress firewall with the job's hosts from .github/egress-hosts.txt
+
+inputs:
+  groups:
+    description: "The list's groups the job may reach, separated by spaces: github alone for a job that only talks to GitHub"
+    required: false
+    default: github
+  site:
+    description: "Whether the firewall lets the list's [site] hosts through too"
+    required: false
+    default: "false"
+  allow:
+    description: "More hosts the firewall lets through, one per line; each must be in .github/egress-hosts.txt"
+    required: false
+    default: ""
+  egress:
+    description: "block (only the listed hosts) or audit (log only: jobs that hold no secrets)"
+    required: false
+    default: block
+  enable-sudo:
+    description: "Whether the job keeps sudo once the firewall is up. Without sudo, nothing the job runs can turn the firewall off"
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # The job's hosts, from .github/egress-hosts.txt: its groups, site's with `site`, then
+    # `allow`'s, blank lines dropped (the firewall refuses an empty entry). They and the mode go
+    # to $RUNNER_TEMP/egress/ too, where the network report (.github/actions/network) reads them
+    # at the end of the job.
+    - name: List the job's hosts
+      id: hosts
+      shell: bash
+      env:
+        GROUPS_ALLOWED: ${{ inputs.groups }}
+        SITE: ${{ inputs.site }}
+        ALLOW: ${{ inputs.allow }}
+        EGRESS: ${{ inputs.egress }}
+      run: |
+        read -r -a groups <<<"$GROUPS_ALLOWED"
+        node .github/scripts/egress.mjs job "$RUNNER_TEMP/egress" "$EGRESS" "$SITE" "$ALLOW" "${groups[@]}" >"$RUNNER_TEMP/egress-hosts"
+        { echo "list<<HOSTS"; cat "$RUNNER_TEMP/egress-hosts"; echo "HOSTS"; } >>"$GITHUB_OUTPUT"
+    # GitHub's runners list their own DNS proxy (127.0.0.100) first, which the firewall refuses, so
+    # every lookup waited the resolver's five seconds before trying the next server. A run of
+    # lookups then outlasted Sigstore's metadata refresh and failed the install. One second is
+    # enough for a server on the machine itself.
+    - name: Wait one second, not five, for a DNS server that doesn't answer
+      shell: bash
+      run: echo "RES_OPTIONS=timeout:1" >> "$GITHUB_ENV"
+    # Two tries, 15 seconds apart: the firewall's agent comes from a GitHub release download, which
+    # can fail ("Couldn't download agent") before anything is installed, so a second try is safe.
+    - name: Start the egress firewall
+      id: firewall
+      if: ${{ !env.ACT }}
+      continue-on-error: true
+      uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      with:
+        enable-sudo: ${{ inputs.enable-sudo }}
+        egress-policy: ${{ inputs.egress }}
+        dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
+        allowed-domains: |-
+          ${{ steps.hosts.outputs.list }}
+    - name: Wait before the firewall's second try
+      if: ${{ steps.firewall.outcome == 'failure' }}
+      shell: bash
+      run: sleep 15
+    - name: Start the egress firewall (second try)
+      if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
+      uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+      with:
+        enable-sudo: ${{ inputs.enable-sudo }}
+        egress-policy: ${{ inputs.egress }}
+        dns-policy: ${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}
+        allowed-domains: |-
+          ${{ steps.hosts.outputs.list }}

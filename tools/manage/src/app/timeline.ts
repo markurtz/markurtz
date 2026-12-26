@@ -76,6 +76,7 @@ export const timelineApiOf = (ctx: AppContext) => {
         tracks.ready(path) || tracks.reading(path)
           ? await tracks.one(path)
           : await ctx.jobs.run("Loading location history", () => tracks.one(path));
+      // A track read has a point: a file with no timed point is refused by the read itself.
       const first = track.points[0]?.at as number;
       const last = track.points.at(-1)?.at as number;
       return { path, name: nameOf(path), points: track.points.length, from: first, to: last };

@@ -164,7 +164,7 @@
 }
 
 .tool:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .tool[aria-pressed="true"] {
@@ -244,7 +244,7 @@
 
 .row:hover,
 .links a:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 /* A row the site's checks refuse, since a write. */
@@ -416,7 +416,7 @@
 
 .menu [role="menuitem"]:hover,
 .menu [role="menuitem"]:focus-visible {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .foot-parts {
@@ -478,7 +478,7 @@
 }
 
 .action:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .action[data-primary] {
@@ -559,7 +559,7 @@
 }
 
 .live-item:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .live-detail {
@@ -775,7 +775,7 @@ label.chip:has(input:focus-visible) {
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -867,7 +867,7 @@ label.chip:has(input:focus-visible) {
   aspect-ratio: 3 / 2;
   max-height: 14rem;
   overflow: hidden;
-  background-color: var(--color-surface-hover);
+  background-color: var(--k-hover);
   border-radius: var(--radius-sm);
 }
 
@@ -928,36 +928,6 @@ label.chip:has(input:focus-visible) {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.cl-link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.cl-link > .row-detail,
-.cl-link > .pic-actions {
-  grid-column: 1 / -1;
-}
-
-.cl-link[data-state="revoked"] > .row-name,
-.cl-link[data-state="expired"] > .row-name {
-  color: var(--color-ink-muted);
-}
-
-.cl-link .chip {
-  min-height: 0;
-  cursor: default;
-}
-
-.cl-link .chip[data-state="live"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent-fill);
-  border-color: var(--color-accent-fill);
 }
 
 .cl-check {
@@ -1041,7 +1011,7 @@ label.chip:has(input:focus-visible) {
 }
 
 .pl-table tr[aria-selected="true"] {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .pl-tools > * {
@@ -1196,7 +1166,7 @@ fieldset.lib-form {
 .cl-unmatched {
   padding: var(--space-2) var(--space-3);
   border-inline-start: 3px solid var(--color-warning);
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .cl-unmatched p {
@@ -1260,6 +1230,25 @@ fieldset.lib-form {
 /* The folders inside an attached folder, on Add pictures. */
 .pic-folder {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* An album's folders, one to a line, with no bullets. */
+.live-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What Detach just did, with its Undo beside it. */
+.pic-undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
 }
 
 /* Detach's question takes a line of its own under the folder, its words inside its box. */
@@ -1385,6 +1374,23 @@ fieldset.lib-form {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  /* Marks a shadow or a fill draws: forced colors drops both, so each gets a line of its own. */
+  .tool[aria-pressed="true"] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .row[data-failed],
+  .live-item {
+    border-inline-start: 3px solid Mark;
+  }
+
+  .row-item[data-open] > .k-row,
+  .card-box[data-open] > .k-card {
+    border-inline-start: 3px solid Highlight;
+  }
 }
 
 /* At Full, a row's screen has the page's outline beside it, each scrolling on its own. */
@@ -1417,7 +1423,7 @@ fieldset.lib-form {
 
 .row-item[data-open] > .k-row,
 .card-box[data-open] > .k-card {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
   box-shadow: inset 2px 0 0 var(--color-mark);
 }
 

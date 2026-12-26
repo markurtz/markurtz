@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest";
 import {
   dropCook,
   dropLinks,
-  linksIn,
   moveCook,
   movedAddress,
   moveLinks,
@@ -49,6 +48,12 @@ const HOME = {
     { cards: "software", filters: ["kind"] },
   ],
 };
+
+/** Every link to a page of the site in some words, as a page's pointers name them. */
+const linksIn = (words: string): { written: string; how?: string }[] =>
+  pointersIn("lab/recipes/x", { summary: words }, []).map(({ written, how }) =>
+    how ? { written, how } : { written },
+  );
 
 describe("pointersIn", { tags: ["smoke"] }, () => {
   test("finds cards by hand in all their forms, links in words and the sections they sit under", () => {
@@ -271,5 +276,132 @@ describe("moving and dropping", { tags: ["sanity"] }, () => {
     expect(dropCook("No front matter: @./rolls{}.", "rolls", "Rolls")).toBe(
       "No front matter: @rolls{}.",
     );
+  });
+});
+
+describe("an address names its page, not the pages under it", { tags: ["sanity"] }, () => {
+  test("a rename moves the folder's own links and leaves a child page's alone", () => {
+    expect(
+      movedAddress("/studio/clients/terms", "studio/clients", "studio/customers"),
+    ).toBeUndefined();
+    expect(movedAddress("/blog/a-post", "blog", "writing")).toBeUndefined();
+    expect(movedAddress("/studio/clients", "studio/clients", "studio/customers")).toBe(
+      "/studio/customers",
+    );
+    for (const after of ["/", "#top", "?x=1", "/#top", "/12", "/12/", "/12#x", "/12/?x=1"])
+      expect(movedAddress(`/studio/albums/a${after}`, "studio/albums/a", "studio/albums/b")).toBe(
+        `/studio/albums/b${after}`,
+      );
+    expect(
+      movedAddress("/studio/albums/a/1/2", "studio/albums/a", "studio/albums/b"),
+    ).toBeUndefined();
+  });
+
+  test("a delete takes out the folder's own links and leaves a child page's", () => {
+    expect(
+      dropLinks("[Clients](/studio/clients) and [Terms](/studio/clients/terms)", "studio/clients"),
+    ).toBe("Clients and [Terms](/studio/clients/terms)");
+    expect(dropLinks("[Blog](/blog) and [Post](/blog/a-post)", "blog")).toBe(
+      "Blog and [Post](/blog/a-post)",
+    );
+  });
+
+  test("a link to the site's root with only a query after its host is found", () => {
+    expect(pointedAt("https://markurtz.com?x=1", ["", "x"])).toBe("");
+  });
+});
+
+describe("links of every form, and words that are no links", { tags: ["sanity"] }, () => {
+  test("a delete leaves a picture as written", () => {
+    expect(
+      dropLinks(
+        "![A roll](/lab/recipes/rolls) and [rolls](/lab/recipes/rolls)",
+        "lab/recipes/rolls",
+      ),
+    ).toBe("![A roll](/lab/recipes/rolls) and rolls");
+  });
+
+  test("an autolink and an href with no quotes are found, and move with a rename", () => {
+    const words = "<https://markurtz.com/lab/recipes/rolls> <a href=/lab/recipes/rolls#steps>x</a>";
+    expect(linksIn(words)).toEqual([
+      { written: "/lab/recipes/rolls#steps", how: "html" },
+      { written: "https://markurtz.com/lab/recipes/rolls", how: "auto" },
+    ]);
+    expect(moveLinks(words, "lab/recipes/rolls", "lab/recipes/buns")).toBe(
+      "<https://markurtz.com/lab/recipes/buns> <a href=/lab/recipes/buns#steps>x</a>",
+    );
+    // A delete leaves both, to change by hand.
+    expect(dropLinks(words, "lab/recipes/rolls")).toBe(words);
+  });
+
+  test("a Markdown link's own address in angle brackets is one link, not two", () => {
+    expect(linksIn("[a](<https://markurtz.com/x>) and\n[r]: <https://markurtz.com/y>")).toEqual([
+      { written: "https://markurtz.com/x" },
+      { written: "https://markurtz.com/y", how: "reference" },
+    ]);
+  });
+
+  test("code is read as written: no link in it is found, moved or taken out", () => {
+    const words = [
+      "Link with `[rolls](/lab/recipes/rolls)`, as [here](/lab/recipes/rolls).",
+      "```",
+      "[rolls](/lab/recipes/rolls)",
+      "```",
+    ].join("\n");
+    expect(linksIn(words)).toEqual([{ written: "/lab/recipes/rolls" }]);
+    expect(moveLinks(words, "lab/recipes/rolls", "lab/recipes/buns")).toBe(
+      words.replace("[here](/lab/recipes/rolls)", "[here](/lab/recipes/buns)"),
+    );
+    expect(dropLinks(words, "lab/recipes/rolls")).toBe(
+      words.replace("[here](/lab/recipes/rolls)", "here"),
+    );
+    // A fence left open runs to the end; a lone backtick is no code.
+    expect(linksIn("~~~\n[a](/x)")).toEqual([]);
+    expect(linksIn("a ` b [a](/x)")).toEqual([{ written: "/x" }]);
+  });
+});
+
+describe("Cooklang as files hold it", { tags: ["sanity"] }, () => {
+  test("a recipe at the top of the content folder names the one beside it without a slash in front", () => {
+    expect(
+      pointersIn("stew", {}, ["rolls", "stew"], { "recipe.cook": "With @./rolls{2}." }).map(
+        (p) => p.to,
+      ),
+    ).toEqual(["rolls"]);
+  });
+
+  test("front matter with Windows line ends is renamed, and keeps its line ends", () => {
+    const cook = "---\r\nweights:\r\n  rolls: 120\r\n---\r\nServe @./rolls{2}.\r\n";
+    expect(moveCook(cook, "rolls", "buns")).toBe(
+      "---\r\nweights:\r\n  buns: 120\r\n---\r\nServe @./buns{2}.\r\n",
+    );
+  });
+
+  test("swaps and weights written on one line are renamed, their own keys only", () => {
+    const cook = [
+      "---",
+      'swaps: { rolls: [{ use: rolls }], "butter": [] }',
+      "weights: {rolls: 120, 'sweet rolls': 90}",
+      "title: { rolls: no }",
+      "---",
+      "",
+    ].join("\n");
+    expect(moveCook(cook, "rolls", "buns").split("\n").slice(1, 4)).toEqual([
+      'swaps: { buns: [{ use: rolls }], "butter": [] }',
+      "weights: {buns: 120, 'sweet rolls': 90}",
+      "title: { rolls: no }",
+    ]);
+    expect(moveCook(cook, "sweet rolls", "buns").split("\n")[2]).toBe(
+      "weights: {rolls: 120, buns: 90}",
+    );
+  });
+
+  test("a name YAML would read as something else is written in quotes", () => {
+    const cook = "---\nweights:\n  rolls: 120\n---\n";
+    for (const name of ["true", "null", "123", "No", "on"])
+      expect(
+        dropCook(cook.replace("---\n", "---\n").concat("@./rolls{}"), "rolls", name),
+      ).toContain(`  ${JSON.stringify(name.toLowerCase())}: 120`);
+    expect(dropCook(`${cook}@./rolls{}`, "rolls", "Dinner Rolls")).toContain("  dinner rolls: 120");
   });
 });

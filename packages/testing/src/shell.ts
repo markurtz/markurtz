@@ -6,11 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { REPO, tempDir, writeIn } from "./fs";
+import { REPO, tempDir, writeIn } from "./fs.ts";
+import { GIT_IDENTITY } from "./git-identity.ts";
 
 /**
  * A fake command: what it prints, its exit code, any file it writes (path, then text), and a
- * signal it kills its caller with. What it prints and writes is exactly the text given.
+ * signal it kills its caller with. A file it writes may sit in folders, which are made. What it prints and writes is exactly the text given.
  */
 export interface Fake {
   readonly out?: string;
@@ -27,6 +28,8 @@ export interface Fake {
 export interface ShellRun {
   readonly dir: string;
   readonly code: number;
+  /** The signal that ended it, when one did. */
+  readonly signal?: NodeJS.Signals;
   readonly stdout: string;
   readonly stderr: string;
 }
@@ -51,7 +54,12 @@ const writeFake = (dir: string, name: string, fake: Fake): void => {
         .filter((variable) => /^\w+$/.test(variable))
         .map((variable) => `\${${variable}:+ ${variable}=$${variable}}`)
         .join("")}" >> ${quoted(join(dir, `${name}.log`))}`,
-      ...(fake.write ? [`cat ${quoted(bin(`${name}.write`))} > ${quoted(fake.write[0])}`] : []),
+      ...(fake.write
+        ? [
+            `mkdir -p "$(dirname ${quoted(fake.write[0])})"`,
+            `cat ${quoted(bin(`${name}.write`))} > ${quoted(fake.write[0])}`,
+          ]
+        : []),
       ...(fake.out === undefined ? [] : [`cat ${quoted(bin(`${name}.out`))}`]),
       ...(fake.kill ? [`kill -${fake.kill} "$PPID"`] : []),
       ...Object.entries(fake.codeFor ?? {}).map(
@@ -68,6 +76,9 @@ const writeFake = (dir: string, name: string, fake: Fake): void => {
  *
  * @param task The task's path in the repo, such as `.mise/tasks/repo/scan`.
  * @param fakes The commands to fake, by name.
+ * The task's environment is small and its own: the fakes first on the PATH, the temp folder as
+ * HOME, mise's variables and the test git identity, then what `env` adds.
+ *
  * @param options The task's environment (mise's usage_* values and the like), its arguments, the
  *   bash to run it with (`/bin/bash` for macOS's 3.2), and other files the folder holds.
  */
@@ -96,8 +107,10 @@ export const runTask = (
     cwd: dir,
     encoding: "utf8",
     env: {
-      PATH: `${join(dir, "bin")}${delimiter}${process.env["PATH"]}`,
+      PATH: `${join(dir, "bin")}${delimiter}${process.env["PATH"] ?? ""}`,
       HOME: dir,
+      // A task's own git commands never guess an identity from the hostname (git-identity.ts).
+      ...GIT_IDENTITY,
       MISE_TASK_NAME: "//:repo:task",
       MISE_MONOREPO_ROOT: dir,
       ...env,
@@ -107,6 +120,7 @@ export const runTask = (
   return {
     dir,
     code: result.status ?? 1,
+    ...(result.signal ? { signal: result.signal } : {}),
     stdout: result.stdout ?? "",
     stderr: result.stderr ?? result.error?.message ?? "",
   };

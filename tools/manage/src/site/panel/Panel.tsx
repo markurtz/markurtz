@@ -46,6 +46,7 @@ import {
 } from "./kit/dock.ts";
 import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { TypingContext } from "./fields/typed.tsx";
 import { EntryForm, EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
 import { isListedEntry, listsEntries, PageRows, takeMoved } from "./structure/PageRows.tsx";
@@ -104,19 +105,21 @@ export interface PanelKeys {
   readonly back: () => boolean;
   /** Opens Search. */
   readonly search: () => void;
+  /** Steps to a screen of the page shown: what a button on the site asks of an open panel. */
+  readonly show: (screen: Screen) => void;
 }
 
 /** No checks failing. */
 const NO_FAILS: NonNullable<PageView["failed"]> = [];
-
-/** The width button's words for each width. */
-const DOCK_WORDS: Readonly<Record<Dock, string>> = { panel: "Panel", wide: "Wide", full: "Full" };
 
 /** The section a page sits in, by its address: "Studio" for /studio/albums/antarctica/. */
 const sectionOf = (address: string): string | undefined => {
   const first = address.split("/").find(Boolean);
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : undefined;
 };
+
+/** How many of the pages Search found it lists. */
+const SEARCH_MOST = 50;
 
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
@@ -208,14 +211,20 @@ const Search = ({
   readonly go: (screen: Screen) => void;
 }) => {
   const [pages, setPages] = useState<PageLink[]>();
+  /** Why the pages couldn't be read, when they couldn't. */
+  const [unread, setUnread] = useState<string>();
   const [query, setQuery] = useState("");
   // Search is for typing: its box takes the focus.
   const box = useFocusOnDraw<HTMLInputElement>(true);
   useEffect(() => {
     let live = true;
     const list = async (): Promise<void> => {
-      const found = await readPages().catch((): PageLink[] => []);
-      if (live) setPages(found);
+      try {
+        const found = await readPages();
+        if (live) setPages(found);
+      } catch (error) {
+        if (live) setUnread(error instanceof Error ? error.message : String(error));
+      }
     };
     void list();
     return () => {
@@ -232,7 +241,8 @@ const Search = ({
   // By keyboard: Enter in the box opens the first result, ↓ steps into them.
   const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
     const [first] = links();
-    if (!first) return;
+    // Enter that picks a character from the input method's list isn't Enter on the box.
+    if (!first || e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       first.click();
@@ -263,9 +273,13 @@ const Search = ({
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={fromBox}
       />
+      {unread === undefined ? null : <p role="alert">{WORDS.searchUnread(unread)}</p>}
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
+      {found.length > SEARCH_MOST ? (
+        <p className="quiet">{WORDS.searchSome(SEARCH_MOST, found.length)}</p>
+      ) : null}
       <ul className="links" aria-label={WORDS.searchLabel} ref={results}>
-        {found.slice(0, 50).map((p) => (
+        {found.slice(0, SEARCH_MOST).map((p) => (
           <li key={p.address}>
             <a href={p.address} onKeyDown={inResults}>
               <span className="row-name">{p.title}</span>
@@ -402,6 +416,9 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [dock, setDock] = useState<Dock>(readDock);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Writes that failed, by the fact each was for, with why: the edit is gone, so until that fact
+  // is written the foot keeps saying so, whatever else is saved after.
+  const [lost, setLost] = useState<ReadonlyMap<string, string>>(new Map());
   // Values the forms hold unsaved, by form: while any are held, the foot doesn't say Saved.
   const [unsaved, setUnsaved] = useState<ReadonlyMap<string, number>>(new Map());
   const tellUnsaved = useCallback(
@@ -550,20 +567,31 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         const list = typeof edits === "function" ? edits(now) : edits;
         if (list === undefined) return;
         setStatus({ kind: "saving" });
+        const facts = list.map((e) => JSON.stringify(e.path));
+        /** Says why the write failed, and keeps it said for the facts it was for. */
+        const fail = (message: string): void => {
+          setStatus({ kind: "failed", message });
+          setLost((was) => new Map([...was, ...facts.map((f) => [f, message] as const)]));
+        };
         try {
           const wrote = await writePage(address, now.stamp, list);
           if (wrote.ok) {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "saved" });
+            setLost((was) =>
+              facts.some((f) => was.has(f))
+                ? new Map([...was].filter(([f]) => !facts.includes(f)))
+                : was,
+            );
             setChanged((n) => n + 1);
           } else if (wrote.clash) {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "clash" });
-          } else setStatus({ kind: "failed", message: wrote.message });
+          } else fail(wrote.message);
         } catch (e) {
-          setStatus({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+          fail(e instanceof Error ? e.message : String(e));
         }
       };
       queue.current = queue.current.then(write);
@@ -585,6 +613,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       : undefined;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
+  // Whether the screen is drawn in two: a row beside the page's outline, or a listed entry's form
+  // beside its own. Each side then scrolls by itself, so the screen around them must not.
+  const split =
+    dock === "full" && Boolean(row || (asked.name === "page" && page?.file && isListedEntry(page)));
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -601,8 +633,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(
-    () =>
+  const find = useCallback(
+    (): HTMLElement | null =>
       row
         ? targetOf(row)
         : entry !== undefined
@@ -610,6 +642,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           : null,
     [row, entry],
   );
+  const target = useMemo(() => find(), [find]);
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -643,6 +676,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
+      show: go,
     });
   }, [onKeys, screen, go, toolBack, inner, peeking]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
@@ -703,6 +737,9 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
+            // Another row's screen in this one's place starts anew: nothing one row's screen holds
+            // (a box left open, words half typed) is carried into the next.
+            key={row.id}
             page={page}
             row={row}
             save={save}
@@ -754,6 +791,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           onTyping={onTyping}
           go={go}
           heading
+          // A row stepped back from, or a screen left, takes the focus in the heading's place.
+          takesFocus={cameFrom === undefined && backTo === undefined}
           fallback={<Heading text={title} />}
         />
       );
@@ -786,7 +825,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           }
         />
         {parts}
-        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
+        {/* A list page's open entry, beside its table at Full, picks its typing up after a reload. */}
+        <TypingContext value={{ typing, onTyping }}>
+          <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
+        </TypingContext>
       </>
     );
   })();
@@ -796,16 +838,18 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   // Where the panel is: the page's section, the page, and the screen open on it.
   const section = sectionOf(address);
   const here = screen.name === "search" ? WORDS.searchLabel : tool ? tool.name : undefined;
+  // Each is keyed by what it is, since a section and a screen may share a name.
   const crumbs = [
-    ...(section && section !== title ? [section] : []),
-    title,
-    ...(here ? [here] : []),
+    ...(section && section !== title ? [{ is: "section", text: section }] : []),
+    { is: "page", text: title },
+    ...(here ? [{ is: "screen", text: here }] : []),
   ];
   return (
     <DockContext value={dock}>
       <ChangedContext value={changed}>
         <ChecksContext value={failed}>
-          <Outline target={target} />
+          {/* Behind a panel that covers the whole window there is no site to draw around. */}
+          <Outline target={width >= view && !peeking ? null : target} again={find} />
           {peeking ? (
             <button
               type="button"
@@ -825,13 +869,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             hidden={peeking}
           >
             <header className="head">
-              <p className="crumbs" title={crumbs.join(" / ")}>
+              <p className="crumbs" title={crumbs.map((c) => c.text).join(" / ")}>
                 {crumbs.map((c, i) =>
                   i === crumbs.length - 1 ? (
-                    <b key={c}>{c}</b>
+                    <b key={c.is}>{c.text}</b>
                   ) : (
-                    <Fragment key={c}>
-                      <span className="crumb">{c}</span>
+                    <Fragment key={c.is}>
+                      <span className="crumb">{c.text}</span>
                       <span className="crumb-sep" aria-hidden="true">
                         /
                       </span>
@@ -866,8 +910,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <button
                   type="button"
                   className="tool"
-                  aria-label={WORDS.width(DOCK_WORDS[dock])}
-                  title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                  aria-label={WORDS.width(WORDS.dock[dock])}
+                  title={WORDS.widthTip(WORDS.dock[dock], WORDS.dock[nextDock(dock)])}
                   onClick={widen}
                 >
                   <Icon
@@ -889,7 +933,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             <div
               className="screen"
               data-screen={screen.name}
-              {...(dock === "full" && row && { "data-split": "" })}
+              {...(split && { "data-split": "" })}
               key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
             >
               <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
@@ -899,6 +943,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <output className="status" data-status="refused">
                   <Icon name="alert" />
                   <span>{WORDS.refused(problem.text)}</span>
+                </output>
+              ) : lost.size > 0 && (status.kind === "idle" || status.kind === "saved") ? (
+                <output className="status" data-status="failed">
+                  <Icon name="alert" />
+                  <span>{`${WORDS.failed}: ${[...lost.values()].at(-1) as string}`}</span>
                 </output>
               ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
                 <output className="status" data-status="refused">

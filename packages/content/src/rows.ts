@@ -12,99 +12,41 @@
  * @module
  */
 
-import { kindAt, type Kind } from "./kinds.ts";
+import { kindAt, KINDS, type BodyForm, type HomeCard, type Kind } from "./kinds.ts";
+import { ROW_WORDS, rowWord, type RowWord } from "./short.ts";
 import type { Site } from "./site.ts";
+import { isRecord } from "./guards.ts";
 
-/** The words a body row starts with. */
-export const ROW_WORDS = [
-  "section",
-  "text",
-  "note",
-  "media",
-  "place",
-  "cards",
-  "gear",
-  "cook",
-] as const;
+export { ROW_WORDS, type RowWord };
 
-/** What a body row is. */
-export type RowWord = (typeof ROW_WORDS)[number];
-
-/**
- * How a page's body is laid out:
- * - `home`: sections, each one line of words, one run of cards and its "see all".
- * - `list`: the list of every entry of its kind first, then sections of one line and a link.
- * - `lists`: sections, each one list of a kind (Professional's experience and education).
- * - `prose`: sections and words (About, Colophon, Privacy, Photo terms).
- * - `parts`: its heading and the parts it draws itself, no words (404, Link expired,
- *   Accessibility, Your photos); Toolkit adds its gear.
- * - `entry`: an entry's own page, which takes every row.
- * - `gallery`: a client gallery's page, which takes sections and words.
- */
-export type BodyForm = "home" | "list" | "lists" | "prose" | "parts" | "entry" | "gallery";
+export type { BodyForm, HomeCard };
 
 /** The list pages: the kind each lists, and what it narrows its list to, if anything. */
-export const LISTS: Readonly<
-  Record<string, { readonly kind: string; readonly where?: Readonly<Record<string, unknown>> }>
-> = {
-  "software list": { kind: "software" },
-  "research list": { kind: "research" },
-  "speaking list": { kind: "talk" },
-  "projects list": { kind: "project" },
-  "recipes list": { kind: "recipe" },
-  "experiments list": { kind: "experiment" },
-  studio: { kind: "album" },
-  blog: { kind: "post" },
-  explainers: { kind: "post", where: { list: "explainers" } },
-  notes: { kind: "post", where: { list: "notes" } },
-};
-
-/** The pages whose every section holds one list of a kind, and that kind. */
-const LISTED: Readonly<Record<string, string>> = { professional: "experience" };
-
-/** The plain pages whose words show. */
-const PROSE = new Set(["about", "colophon", "privacy", "client terms"]);
-
-/** The plain pages that show their heading and parts alone. */
-const PARTS = new Set(["accessibility", "clients", "toolkit", "not found", "link expired"]);
+export const LISTS: Readonly<Record<string, NonNullable<Kind["lists"]>>> = Object.fromEntries(
+  KINDS.flatMap((k) => (k.form === "list" && k.lists ? [[k.name, k.lists]] : [])),
+);
 
 /** How a kind's body is laid out. */
-export const formOf = (kind: Kind): BodyForm => {
-  if (kind.name === "home") return "home";
-  if (kind.name === "gallery") return "gallery";
-  if (kind.name === "professional") return "lists";
-  if (LISTS[kind.name]) return "list";
-  if (PROSE.has(kind.name)) return "prose";
-  if (PARTS.has(kind.name)) return "parts";
-  return "entry";
-};
+export const formOf = (kind: Kind): BodyForm => kind.form ?? "entry";
 
 /**
- * The kinds a hand-picked run of cards may name, as Home shows them: each kind's folder of
- * entries, its name and its entries in words. A run names entries of one of these kinds, or pages
- * of their own (the doors to the site's sections).
+ * The kinds a hand-picked run of cards may name, as Home shows them and in Home's order: each
+ * kind's folder of entries, its name and its entries in words. A run names entries of one of
+ * these kinds, or pages of their own (the doors to the site's sections).
  */
 export const PICKED: readonly {
   readonly folder: string;
   readonly kinds: readonly string[];
   readonly card: HomeCard;
   readonly words: string;
-}[] = [
-  { folder: "/professional/software/", kinds: ["software"], card: "software", words: "software" },
-  { folder: "/professional/speaking/", kinds: ["talk"], card: "talk", words: "talks" },
-  {
-    folder: "/professional/research/",
-    kinds: ["research"],
-    card: "paper",
-    words: "papers and patents",
-  },
-  { folder: "/lab/projects/", kinds: ["project"], card: "project", words: "projects" },
-  { folder: "/studio/albums/", kinds: ["album"], card: "studio", words: "albums" },
-  { folder: "/blog/posts/", kinds: ["post", "external"], card: "post", words: "posts" },
-];
-
-/** The card the site draws for a picked kind's entry. */
-export type HomeCard = "software" | "talk" | "paper" | "project" | "studio" | "post";
+}[] = KINDS.flatMap((k) => (k.home ? [{ kind: k, home: k.home }] : []))
+  .toSorted((a, b) => a.home.place - b.home.place)
+  .map(({ kind, home }) => ({
+    folder: `/${kind.folder.replace(/<slug>$/, "")}`,
+    kinds: [kind.name, ...(home.with ?? [])],
+    card: home.card,
+    words: home.words ?? kind.nouns?.noun ?? kind.name,
+  }));
 
 /** The card Home draws for each kind of entry it shows. */
 export const HOME_CARD: Readonly<Record<string, HomeCard>> = Object.fromEntries(
@@ -116,7 +58,7 @@ export const listedKinds = (kind: string): readonly string[] =>
   PICKED.find((p) => p.kinds[0] === kind)?.kinds ?? [kind];
 
 /** The kinds Home shows, in words: "software, talks, … or posts". */
-export const PICKED_WORDS = `${PICKED.slice(0, -1)
+const PICKED_WORDS = `${PICKED.slice(0, -1)
   .map((p) => p.words)
   .join(", ")} or ${PICKED.at(-1)?.words ?? ""}`;
 
@@ -124,18 +66,15 @@ export const PICKED_WORDS = `${PICKED.slice(0, -1)
 export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =>
   PICKED.find((p) => address.startsWith(p.folder));
 
-/** Whether an address names a page of its own (a door), not an entry of a kind. */
-export const isDoor = (address: string): boolean => !kindAt(address)?.folder.includes("<slug>");
+/**
+ * Whether an address names a page of its own (a door), not an entry of a kind. An address that
+ * names no page is neither.
+ */
+export const isDoor = (address: string): boolean =>
+  kindAt(address)?.folder.includes("<slug>") === false;
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** A body row's word, if it starts with one. */
-export const wordOf = (row: unknown): RowWord | undefined => {
-  if (!isRecord(row)) return undefined;
-  const first = Object.keys(row)[0];
-  return ROW_WORDS.find((w) => w === first);
-};
+/** A body row's word, wherever the row writes it: the one the page's reader takes it by. */
+export const wordOf = rowWord;
 
 /** A row's value under its word. */
 const valueOf = (row: unknown): unknown => {
@@ -155,7 +94,7 @@ export const picksOf = (row: unknown): string[] | undefined => {
 };
 
 /** Whether a text row is a lone link: a section's "see all". */
-export const isLink = (text: unknown): boolean =>
+const isLink = (text: unknown): boolean =>
   typeof text === "string" && /^\[[^\]]+\]\([^)\s]+\)$/.test(text.trim());
 
 /**
@@ -214,6 +153,14 @@ const slotRows = (kind: Kind, rows: readonly unknown[]): Set<number> => {
   return found;
 };
 
+/** Whether a row is the only one under its section (a heading's section aside). */
+const aloneUnder = (kind: Kind, rows: readonly unknown[], n: number): boolean => {
+  let head = n;
+  while (head >= 0 && wordOf(rows[head]) !== "section") head -= 1;
+  if (head < 0 || (kind.heading && head === 0)) return false;
+  return spanOf(rows, head) === 2;
+};
+
 /**
  * What a row of a page's body may do: move, be taken out. A row the page's form needs where it
  * is (a list page's list, a heading, a part's section, a Home section's cards) stays.
@@ -234,9 +181,12 @@ export const rulesOf = (kind: Kind, rows: readonly unknown[], n: number): RowRul
     case "lists":
       return { moves: word === "section", removes: false };
     case "parts":
-      return fixed;
+      // Toolkit's sections and gear are its own to order; the other pages draw their parts alone.
+      return kind.name === "toolkit" ? { moves: true, removes: true } : fixed;
     case "prose":
       if (slotRows(kind, rows).has(n)) return { moves: true, removes: false };
+      // A section's last row stays: emptied, the section would take a part meant for another.
+      if (kind.slots && word !== "section" && aloneUnder(kind, rows, n)) return fixed;
       return { moves: true, removes: true };
     default:
       return { moves: true, removes: true };
@@ -296,8 +246,10 @@ const sameWhere = (a: unknown, b: unknown): boolean =>
 const textOf = (row: unknown): unknown => (wordOf(row) === "text" ? valueOf(row) : undefined);
 
 /** Why a row can't be on a page of one of the fixed forms. */
-const elsewhere = (row: unknown): string =>
-  `a ${wordOf(row) ?? "row"} row has no place on this page`;
+const elsewhere = (row: unknown): string => {
+  const word = wordOf(row);
+  return word ? `a ${word} row has no place on this page` : "a row has no place on this page";
+};
 
 /**
  * Why a page's body doesn't fit its kind, one message per row that doesn't: what each form takes
@@ -431,7 +383,7 @@ export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): s
       break;
     }
     case "lists": {
-      const listed = LISTED[kind.name] ?? "";
+      const listed = kind.lists?.kind ?? "";
       if (lead) issues.push(`each section of this page holds one ${listed} row`);
       for (const run of sections) {
         const [list, ...rest] = under(run);
@@ -454,7 +406,10 @@ export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): s
             issues.push("this page shows no words of its own: a text row has no place on it");
         } else if (word === "cards" && kind.name === "not found" && picksOf(row)) continue;
         else if (word === "gear" && gear) continue;
-        else issues.push(`${elsewhere(row)}, which shows words`);
+        else
+          issues.push(
+            `${elsewhere(row)}, which shows ${wordless ? "its own parts alone" : "words"}`,
+          );
       }
       const slots = slotRows(kind, rows);
       for (const run of sections) {

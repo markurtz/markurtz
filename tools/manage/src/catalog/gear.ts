@@ -206,8 +206,11 @@ export const homeOf = (
   }
   const lens = name.replace(/^canon /i, "");
   if (!/^(RF|EF)/.test(lens)) return undefined;
-  if (/^(RF|EF)-S/.test(lens)) return { card: "lenses", group: "APS-C" };
+  // RF-S, EF-S and EF-M lenses cover the smaller sensor, whatever their length.
+  if (/^(RF-S|EF-S|EF-M)/.test(lens)) return { card: "lenses", group: "APS-C" };
   const wide = Number(/^[A-Z-]+\s*(\d+)/.exec(lens)?.[1]);
+  // With no focal length of its own (an extender, an adapter) it is no lens to file by length.
+  if (!Number.isFinite(wide)) return undefined;
   if (wide <= 16) return { card: "lenses", group: "Wide" };
   return { card: "lenses", group: wide >= 100 ? "Telephoto" : "Standard" };
 };

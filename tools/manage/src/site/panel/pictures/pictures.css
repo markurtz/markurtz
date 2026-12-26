@@ -323,6 +323,11 @@
   background: var(--k-hover);
 }
 
+/* One that can't be taken back, such as Discard. */
+.pw-link.danger {
+  color: var(--k-red);
+}
+
 .pw-search {
   display: inline-flex;
   align-items: center;
@@ -380,7 +385,7 @@
   margin-bottom: 2px;
 }
 
-.pw-group-head h4 {
+.pw-group-head h3 {
   margin: 0;
   overflow: hidden;
   font-size: 0.85rem;
@@ -989,8 +994,19 @@ textarea.pw-words {
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 50%));
 }
 
-.pw-tile-cover .ic {
+.pw-bulk-warn {
+  flex-basis: 100%;
+  color: var(--k-muted);
+}
+
+.pw-tile-cover .ic,
+.pw-line-cover .ic {
   fill: currentColor;
+}
+
+.pw-line-cover {
+  display: inline-flex;
+  color: var(--k-accent);
 }
 
 .pw-tile[data-open] .pw-thumb-open {
@@ -1057,7 +1073,7 @@ textarea.pw-words {
   position: relative;
   margin: 0;
   overflow: hidden;
-  background: var(--k-sunken) center / cover no-repeat;
+  background: var(--k-sunken) center / contain no-repeat;
   border-radius: 6px;
   aspect-ratio: 3 / 2;
 }
@@ -1067,7 +1083,7 @@ textarea.pw-words {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .pw-crop {
@@ -1267,6 +1283,7 @@ textarea.pw-words {
 
 @media (forced-colors: active) {
   .pw-select input:checked + span,
+  .pw-select input:indeterminate + span,
   .pw-choices label.on {
     color: HighlightText;
     background: Highlight;
@@ -1318,6 +1335,10 @@ textarea.pw-words {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .pw-sure legend {
@@ -1547,7 +1568,7 @@ textarea.pw-words {
   position: fixed;
   inset: auto;
   max-width: min(26rem, calc(100vw - 16px));
-  max-height: min(32rem, calc(100vh - 16px));
+  max-height: min(32rem, var(--pw-pop-max, calc(100vh - 16px)));
   margin: 0;
   padding: 10px;
   overflow: auto;
@@ -1598,6 +1619,10 @@ textarea.pw-words {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   align-items: start;
   gap: var(--space-3);
+}
+
+.pw-check-grid[data-one] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pw-check-grid > div {

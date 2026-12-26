@@ -82,7 +82,7 @@ interface Tool {
   write: "ok" | "clash" | "refuse" | "text";
   picked: string[];
   fail: Set<string>;
-  calls: { at: string; body?: unknown }[];
+  calls: { at: string; url: string; body?: unknown }[];
 }
 let tool: Tool;
 
@@ -126,7 +126,7 @@ beforeEach(() => {
     const body = init?.body
       ? (JSON.parse(String(init.body)) as Record<string, unknown>)
       : undefined;
-    tool.calls.push({ at, ...(body ? { body } : {}) });
+    tool.calls.push({ at, url, ...(body ? { body } : {}) });
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
     switch (at) {
       case "GET /albums":
@@ -409,6 +409,10 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     sessionStorage.setItem(SHOWN_KEY, "gone");
     draw();
     expect(await screen.findByText("That gallery isn't here any more.")).toBeTruthy();
+    // It isn't opened again on the next visit, and there is a way back to the list.
+    expect(sessionStorage.getItem(SHOWN_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
+    expect(await screen.findByRole("button", { name: "New gallery" })).toBeTruthy();
   });
 
   test("one with nothing sent can't be shown or linked yet", async () => {
@@ -489,6 +493,26 @@ describe("its details", { tags: ["smoke"] }, () => {
     ]);
     expect(tool.details).toMatchObject({ place: "Lakeside", date: "2026-06-14" });
     expect(document.activeElement).toBe(title);
+    // The page shows the same file: it is read again after each detail is written.
+    await waitFor(() => expect(heard("GET /clients/layout").length).toBeGreaterThan(1));
+  });
+
+  test("a write the tool never answers is said, and the next one still goes", async () => {
+    draw();
+    await openGallery();
+    const place = await screen.findByLabelText("Place");
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      init?.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : answer(url, init),
+    );
+    fireEvent.change(place, { target: { value: "Lakeside" } });
+    fireEvent.blur(place);
+    expect((await screen.findByText("Failed to fetch")).closest("[role='alert']")).toBeTruthy();
+    vi.stubGlobal("fetch", answer);
+    fireEvent.change(place, { target: { value: "Lakeside park" } });
+    fireEvent.blur(place);
+    expect(await screen.findByText(/Written to gallery.yaml/)).toBeTruthy();
+    expect(tool.details).toMatchObject({ place: "Lakeside park" });
   });
 
   test("no folder, a folder unplugged, or a file that doesn't read: nothing to type in", async () => {
@@ -600,8 +624,18 @@ describe("its links", { tags: ["smoke"] }, () => {
     expect(within(revoked as HTMLElement).queryByRole("button")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINKS[0]?.url));
-    expect(await screen.findByText("Copied.")).toBeTruthy();
+    const first = await screen.findByText("Copied.");
+    // Copied again, the same words are said anew, so they are read out again.
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Copied.")).not.toBe(first));
     writeText.mockRejectedValueOnce(new Error("no"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
+    // Opened by a plain http address on the network, the browser has no clipboard at all.
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    await screen.findByText("Copied.");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));
@@ -794,7 +828,7 @@ describe("its photos", { tags: ["smoke"] }, () => {
     // Back on the list, no gallery is open: Publish is the site's again.
     fireEvent.click(screen.getByRole("button", { name: "Back to Alex and Sam" }));
     // Once its page is read, so the Back pressed is the one drawn to stay.
-    await screen.findByRole("button", { name: "Add a section" });
+    await screen.findByRole("button", { name: "Add to the page" });
     fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Foot: Send" })).toBeNull());
   });
@@ -830,10 +864,22 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     tool.albums = [...tool.albums, ROW("jo-lee", { title: "Jo and Lee", empty: true })];
     tool.details = { gallery: "jo-lee", folder: "/p/jo", here: true, stamp: "none" };
+    // What the screen says from Make it until the gallery shows.
+    const said: string[] = [];
+    const watch = new MutationObserver(() => said.push(document.body.textContent ?? ""));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     fireEvent.click(
       within(await screen.findByRole("group")).getByRole("button", { name: "Make it" }),
     );
     expect(await screen.findByRole("region", { name: "Client gallery Jo and Lee" })).toBeTruthy();
+    watch.disconnect();
+    // Made a moment ago, and the list is still being read: it is never said to be gone.
+    expect(said.some((text) => text.includes("Reading…"))).toBe(true);
+    expect(said.some((text) => text.includes("isn't here any more"))).toBe(false);
+    // Its page is asked for by its own name only, never with no gallery named.
+    const layouts = tool.calls.filter((c) => c.at === "GET /clients/layout").map((c) => c.url);
+    expect(layouts.length).toBeGreaterThan(0);
+    for (const url of layouts) expect(url).toContain("jo-lee");
   });
 
   test("a picker that picks nothing, a refusal, and Back", async () => {

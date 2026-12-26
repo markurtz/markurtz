@@ -139,14 +139,17 @@ export const Thumb = ({
 }) => {
   const src = thumbOf(picture);
   const preview = picture.cloud?.preview;
-  const [failed, setFailed] = useState(false);
+  // The address that failed, not just that one did: a new one (a drive back, a file in place of
+  // the site's copy) is tried.
+  const [failedSrc, setFailed] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   return (
     <span
       className={className}
       style={preview ? { backgroundImage: `url("${preview}")` } : undefined}
     >
       {src && !failed ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
       ) : null}
     </span>
   );
@@ -173,7 +176,10 @@ export const Thumbnail = ({
   const name = nameOf(picture);
   const src = thumbOf(picture);
   const preview = picture.cloud?.preview;
-  const [failed, setFailed] = useState(false);
+  // The address that failed, not just that one did: a new one (a drive back, a file in place of
+  // the site's copy) is tried.
+  const [failedSrc, setFailed] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   return (
     <span className={`pw-thumb ${className}`} data-selected={selected || undefined}>
       <button
@@ -186,7 +192,7 @@ export const Thumbnail = ({
         onClick={onOpen}
       >
         {src && !failed ? (
-          <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+          <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
         ) : null}
       </button>
       {onPick ? (
@@ -295,17 +301,26 @@ export const Name = ({
   );
 };
 
+/**
+ * A rating as whole stars from 0 to 5. A file can say anything: Lightroom writes -1 for a
+ * rejected photo, which is no stars here.
+ */
+export const starsOf = (n: number | undefined): number =>
+  Number.isFinite(n) ? Math.min(5, Math.max(0, Math.round(n as number))) : 0;
+
 /** A picture's stars, as five marks with the count for a screen reader. */
-export const Stars = ({ n }: { readonly n: number | undefined }) =>
-  n ? (
-    <span className="pw-stars" title={W.starsN(n)}>
-      <span aria-hidden="true">{"\u2605".repeat(n)}</span>
+export const Stars = ({ n }: { readonly n: number | undefined }) => {
+  const stars = starsOf(n);
+  return stars ? (
+    <span className="pw-stars" title={W.starsN(stars)}>
+      <span aria-hidden="true">{"\u2605".repeat(stars)}</span>
       <span className="pw-stars-off" aria-hidden="true">
-        {"\u2605".repeat(5 - n)}
+        {"\u2605".repeat(5 - stars)}
       </span>
-      <span className="vh">{W.starsN(n)}</span>
+      <span className="vh">{W.starsN(stars)}</span>
     </span>
   ) : null;
+};
 
 /** A picture's tick, as Choose draws it: off where it can't change, why it is off on hover. */
 export const PictureTick = ({

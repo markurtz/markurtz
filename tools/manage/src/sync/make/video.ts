@@ -59,6 +59,12 @@ interface ProbeJson {
   readonly format?: { readonly duration?: string };
 }
 
+/** A film's length in seconds, or zero when ffprobe gives none ("N/A") or one below zero. */
+const secondsOf = (duration: unknown): number => {
+  const s = Number(duration);
+  return Number.isFinite(s) && s > 0 ? s : 0;
+};
+
 /** Reads a film's size, length and range from ffprobe's JSON. */
 export const probeOf = (json: string): Probe => {
   const answer = JSON.parse(json) as ProbeJson;
@@ -68,7 +74,7 @@ export const probeOf = (json: string): Probe => {
   return {
     width: turned ? v.height : v.width,
     height: turned ? v.width : v.height,
-    seconds: Number(answer.format?.duration ?? 0),
+    seconds: secondsOf(answer.format?.duration),
     hdr: HDR_TRANSFERS.has(v.color_transfer ?? ""),
   };
 };
@@ -117,7 +123,7 @@ export const filmArgs = (
 
 /** A length as the record keeps it: m:ss, at least a second. */
 export const durationText = (seconds: number): string => {
-  const s = Math.max(1, Math.round(seconds));
+  const s = Math.max(1, Math.round(secondsOf(seconds)));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
@@ -200,7 +206,7 @@ export const posterArgs = (
   "error",
   "-y",
   "-ss",
-  String(Math.min(1, seconds / 2)),
+  String(Math.min(1, secondsOf(seconds) / 2)),
   "-i",
   input,
   "-frames:v",
@@ -234,19 +240,25 @@ export interface FilmCopies {
  * @param file The film.
  * @param p What ffprobe said of it.
  * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
+ * @param signal Stops an encode in flight when the run is stopped.
  */
-export const makeFilm = async (file: string, p: Probe, dir: string): Promise<FilmCopies> => {
+export const makeFilm = async (
+  file: string,
+  p: Probe,
+  dir: string,
+  signal?: AbortSignal,
+): Promise<FilmCopies> => {
   const ffmpeg = process.env["MEDIA_FFMPEG"] ?? "ffmpeg";
   const copies = [];
   for (const copy of copiesFor(p)) {
     const out = join(dir, `${copy}p.mp4`);
     // oxlint-disable-next-line no-await-in-loop -- one encode at a time keeps the Mac usable
-    await run(ffmpeg, copyArgs(file, out, sizeFor(p, copy), copy), { maxBuffer: 1 << 24 });
+    await run(ffmpeg, copyArgs(file, out, sizeFor(p, copy), copy), { maxBuffer: 1 << 24, signal });
     copies.push({ copy, file: out });
   }
   const size = sizeFor(p, FILM_COPIES[0]);
   const poster = join(dir, "poster.jpg");
-  await run(ffmpeg, posterArgs(file, poster, size, p.seconds));
+  await run(ffmpeg, posterArgs(file, poster, size, p.seconds), { signal });
   return {
     ...size,
     duration: durationText(p.seconds),

@@ -2,25 +2,18 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The one report comment pr-report.yml keeps on a PR: found by its marker among the bot's
-// comments, rewritten after each run, and added when it isn't there; its content line.
+// comments, rewritten after each run, and added when it isn't there; its content line. The block
+// labels a PR gets from the paths it changes.
 import { describe, expect, test } from "vitest";
-import {
-  contentLine,
-  MARKER,
-  RELEASED_JOB,
-  reportBody,
-  upsertReport,
-} from "../../../scripts/pr-report.mjs";
+import { blockLabels, readFilters, syncLabels, upsertReport } from "../../../scripts/pr-report.mjs";
 import { fakeScript } from "../../helpers/github-script";
 
 const RUN = { number: 4, conclusion: "success", runUrl: "https://example.test/run" };
-const BODY = reportBody(RUN);
+/** The marker the report comment starts with, and the report for RUN: the run, linked. */
+const MARKER = "<!-- pr-report -->";
+const BODY = `${MARKER}\n### PR report\n\n- **CI:** [success](https://example.test/run)`;
 
 describe("upsertReport", { tags: ["sanity"] }, () => {
-  test("the report starts with its marker and links the run", () => {
-    expect(BODY).toBe(`${MARKER}\n### PR report\n\n- **CI:** [success](https://example.test/run)`);
-  });
-
   test("rewrites the bot's own report comment", async () => {
     const fake = fakeScript({
       lists: {
@@ -50,19 +43,28 @@ describe("upsertReport", { tags: ["sanity"] }, () => {
 
 /** pr.yml's Released code job, with the step that ran: "live", "wait" or neither. */
 const job = (ran: string) => ({
-  name: RELEASED_JOB,
+  name: "Released code",
   steps: [
     { name: "Content goes live on merge", conclusion: ran === "live" ? "success" : "skipped" },
     { name: "Content waits for a release", conclusion: ran === "wait" ? "success" : "skipped" },
   ],
 });
 
+/** The report written for a run with these jobs. */
+const body = async (jobs: object[]) => {
+  const fake = fakeScript({ lists: { "actions.listJobsForWorkflowRun": jobs } });
+  await upsertReport(fake.api, { ...RUN, runId: 12 });
+  return String(fake.writes[0]?.[1]["body"]);
+};
+
 describe("the content line", { tags: ["sanity"] }, () => {
-  test("says whether the content goes live on merge, from the step that ran", () => {
-    expect(contentLine([job("live")])).toBe("goes live on markurtz.com when this merges");
-    expect(contentLine([job("wait")])).toContain("waits");
-    expect(contentLine([job("none")])).toBe("");
-    expect(contentLine([{ name: "Other" }])).toBe("");
+  test("says whether the content goes live on merge, from the step that ran", async () => {
+    expect(await body([job("live")])).toBe(
+      `${BODY}\n- **Content:** goes live on markurtz.com when this merges`,
+    );
+    expect(await body([job("wait")])).toMatch(/\n- \*\*Content:\*\* .*waits/);
+    expect(await body([job("none")])).toBe(BODY);
+    expect(await body([{ name: "Other" }])).toBe(BODY);
   });
 
   test("the report reads the run's jobs and adds the line", async () => {
@@ -75,5 +77,97 @@ describe("the content line", { tags: ["sanity"] }, () => {
     expect(fake.writes[0]?.[1]).toMatchObject({
       body: `${BODY}\n- **Content:** goes live on markurtz.com when this merges`,
     });
+  });
+});
+
+const FILTERS = `# The paths of each block.
+all:
+  - ".github/workflows/**"
+repo:
+  - "**"
+web:
+  - "apps/web/**"
+  - 'tsconfig.json'
+docs:
+  - "**/*.md"
+`;
+
+describe("the block labels", { tags: ["sanity"] }, () => {
+  test("the list reads as each block's patterns, and any other line is named", () => {
+    expect(Object.fromEntries(readFilters(FILTERS))).toEqual({
+      all: [".github/workflows/**"],
+      repo: ["**"],
+      web: ["apps/web/**", "tsconfig.json"],
+      docs: ["**/*.md"],
+    });
+    expect(() => readFilters("web:\n  - apps/web/**\n")).toThrow(
+      "filters.yml:2: neither a block nor a quoted path",
+    );
+    expect(() => readFilters('  - "a"\n')).toThrow("filters.yml:1");
+  });
+
+  test.each([
+    ["apps/web/src/a.ts", "apps/web/**", true],
+    ["apps/web/.mise/config.toml", "apps/web/**", true],
+    ["apps/website/a.ts", "apps/web/**", false],
+    ["tsconfig.json", "tsconfig.json", true],
+    ["apps/web/tsconfig.json", "tsconfig.json", false],
+    ["tsconfigXjson", "tsconfig.json", false],
+    ["README.md", "**/*.md", true],
+    ["docs/a/b.md", "**/*.md", true],
+    ["docs/a.mdx", "**/*.md", false],
+    ["a/b.ts", "a/*.ts", true],
+    ["a/b/c.ts", "a/*.ts", false],
+    ["anything/at/.all", "**", true],
+    ["CHANGELOG.md", "!**/CHANGELOG.md", false],
+    ["README.md", "!**/CHANGELOG.md", true],
+  ])("%s against %s is %s", (path, pattern, matches) => {
+    const quote = pattern.includes('"') ? "'" : '"';
+    const filters = readFilters(`x:\n  - ${quote}${pattern}${quote}\n`);
+    expect(blockLabels(filters, [path])).toEqual(matches ? ["block:x"] : []);
+  });
+
+  test("a change gets a label for each block it touches, never for all or repo", () => {
+    const filters = readFilters(FILTERS);
+    expect(blockLabels(filters, ["apps/web/.mise/README.md", ".github/workflows/ci.yml"])).toEqual([
+      "block:web",
+      "block:docs",
+    ]);
+    expect(blockLabels(filters, ["LICENSE"])).toEqual([]);
+    expect(blockLabels(filters, [])).toEqual([]);
+  });
+
+  test("syncLabels adds the labels the PR lacks and takes off the block labels that no longer apply", async () => {
+    const fake = fakeScript({
+      lists: {
+        "pulls.listFiles": [
+          { filename: "notes/a.txt", previous_filename: "apps/web/a.txt" },
+          { filename: "docs/a.md" },
+        ],
+        "issues.listLabelsOnIssue": [{ name: "block:web" }, { name: "block:api" }, { name: "bug" }],
+      },
+    });
+    expect(await syncLabels(fake.api, { number: 4, filters: FILTERS })).toEqual({
+      added: ["block:docs"],
+      removed: ["block:api"],
+    });
+    expect(fake.writes).toEqual([
+      ["issues.addLabels", { owner: "o", repo: "r", issue_number: 4, labels: ["block:docs"] }],
+      ["issues.removeLabel", { owner: "o", repo: "r", issue_number: 4, name: "block:api" }],
+    ]);
+  });
+
+  test("a PR whose labels already fit is left alone", async () => {
+    const fake = fakeScript({
+      lists: {
+        "pulls.listFiles": [{ filename: "apps/web/a.ts" }],
+        "issues.listLabelsOnIssue": [{ name: "block:web" }, { name: "ci:full" }],
+      },
+    });
+    expect(await syncLabels(fake.api, { number: 4, filters: FILTERS })).toEqual({
+      added: [],
+      removed: [],
+    });
+    expect(fake.writes).toEqual([]);
   });
 });

@@ -16,8 +16,6 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** SPDX license ids (lowercase) a runtime dependency may use. */
 export const ALLOWED = new Set([
@@ -65,8 +63,11 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
   },
 ];
 
+/** What an SPDX expression is built with, which no license is called. */
+const RESERVED = new Set(["(", ")", "AND", "OR", "WITH"]);
+
 /** pnpm's JSON: packages grouped by license expression. */
-export type Report = Record<string, { name: string; versions?: string[] }[]>;
+type Report = Record<string, { name: string; versions?: string[] }[]>;
 
 /**
  * Whether an SPDX expression holds when only the allowed ids are true.
@@ -74,12 +75,17 @@ export type Report = Record<string, { name: string; versions?: string[] }[]>;
  * @param expression Such as `MIT OR (Apache-2.0 AND BSD-3-Clause)`.
  * @returns false for an expression it cannot parse.
  */
-export const satisfies = (expression: string): boolean => {
+const satisfies = (expression: string): boolean => {
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let at = 0;
   const peek = (): string | undefined => tokens[at]?.toUpperCase();
   const fail = (): never => {
     throw new SyntaxError(expression);
+  };
+  /** The next token as a license or exception id: never a bracket or an operator. */
+  const name = (): string => {
+    const id = tokens[at++] ?? fail();
+    return RESERVED.has(id.toUpperCase()) ? fail() : id;
   };
   const term = (): boolean => {
     if (tokens[at] === "(") {
@@ -88,10 +94,10 @@ export const satisfies = (expression: string): boolean => {
       if (tokens[at++] !== ")") fail();
       return value;
     }
-    const id = tokens[at++] ?? fail();
+    const id = name();
     if (peek() !== "WITH") return ALLOWED.has(id.toLowerCase());
     at += 1;
-    return ALLOWED.has(`${id} with ${tokens[at++] ?? fail()}`.toLowerCase());
+    return ALLOWED.has(`${id} with ${name()}`.toLowerCase());
   };
   const and = (): boolean => {
     let value = term();
@@ -117,11 +123,14 @@ export const satisfies = (expression: string): boolean => {
   }
 };
 
-export const excepted = (name: string, license: string): boolean =>
+const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
-/** The packages outside the allowlist in a pnpm license report, one message each. */
-export const problems = (report: Report): { checked: number; messages: string[] } => {
+/** The packages outside the allowlist in a pnpm license report, one message each, naming `block`. */
+export const problems = (
+  report: Report,
+  block = "node",
+): { checked: number; messages: string[] } => {
   let checked = 0;
   const messages: string[] = [];
   for (const [license, packages] of Object.entries(report))
@@ -129,14 +138,14 @@ export const problems = (report: Report): { checked: number; messages: string[] 
       checked += 1;
       if (satisfies(license) || excepted(pkg.name, license)) continue;
       messages.push(
-        `node:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`,
+        `${block}:scan: ${pkg.name}@${(pkg.versions ?? []).join(",")} uses ${JSON.stringify(license)}, which is not on the allowlist`,
       );
     }
   return { checked, messages };
 };
 
 /** pnpm's arguments for one workspace package, or none for the root package's own (it has no runtime dependencies). */
-export const filterOf = (env: NodeJS.ProcessEnv): string[] =>
+const filterOf = (env: NodeJS.ProcessEnv): string[] =>
   env["usage_filter"] ? ["--filter", env["usage_filter"]] : [];
 
 /**
@@ -153,13 +162,26 @@ export const main = (
     }),
 ): number => {
   if (env["usage_settings"] === "true") return 0;
-  const { checked, messages } = problems(JSON.parse(list() || "{}") as Report);
+  const filter = env["usage_filter"];
+  let report: Report;
+  try {
+    report = JSON.parse(list() || "{}") as Report;
+  } catch {
+    console.error("error: pnpm licenses list printed no JSON, so no license was checked");
+    return 1;
+  }
+  // Every line names the project whose packages these are, as every task's heading does: in a
+  // scan of several projects, a refused license says which one brought it in.
+  const block = env["TASK_BLOCK"] ?? "node";
+  const { checked, messages } = problems(report, block);
+  // A package with no runtime dependency and a filter that names no package both check nothing:
+  // pnpm prints the same for each, so say it, for the one who mistyped a name.
+  if (filter && checked === 0)
+    console.log(`warning: ${filter} has no runtime package to check; a wrong name reads the same`);
   for (const message of messages) {
     console.error(`error: ${message}`);
     if (env["CI"] === "true") console.log(`::error::${message}`);
   }
-  // The heading names the project whose packages these are, as every task's heading does.
-  const block = env["TASK_BLOCK"] ?? "node";
   console.log(
     `-- ${block}: checked ${checked} runtime packages (${messages.length} outside the allowlist)`,
   );
@@ -167,5 +189,4 @@ export const main = (
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main();
+if (import.meta.main) process.exitCode = main();

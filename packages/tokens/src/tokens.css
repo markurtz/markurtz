@@ -76,7 +76,6 @@
   --text-small: clamp(0.844rem, 0.902rem + -0.075vw, 0.885rem);
   --text-body: clamp(1.062rem, 1.037rem + 0.114vw, 1.125rem);
   --text-lead: clamp(1.275rem, 1.183rem + 0.408vw, 1.5rem);
-  --text-h4: clamp(1.53rem, 1.338rem + 0.853vw, 1.999rem);
   --text-h3: clamp(1.836rem, 1.497rem + 1.507vw, 2.665rem);
   --text-h2: clamp(2.203rem, 1.651rem + 2.452vw, 3.552rem);
   --text-h1: clamp(2.644rem, 1.788rem + 3.802vw, 4.735rem);
@@ -91,7 +90,6 @@
   --space-6: 2rem; /* 32px */
   --space-7: 3rem; /* 48px */
   --space-8: 4rem; /* 64px */
-  --space-9: 6rem; /* 96px */
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -104,7 +102,6 @@
   --duration-slow: 300ms;
   --duration-zoom: 700ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --ease-in-out: cubic-bezier(0.6, 0, 0.2, 1);
   --shadow-overlay:
     0 12px 32px color-mix(in srgb, var(--palette-navy-950) 18%, transparent),
     0 2px 6px color-mix(in srgb, var(--palette-navy-950) 8%, transparent);

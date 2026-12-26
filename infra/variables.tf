@@ -12,7 +12,7 @@ variable "account_id" {
 }
 
 variable "enable_client_routes" {
-  description = "The environments whose client Worker is deployed and should get its routes: dev, production."
+  description = "The environments whose client Worker is deployed and should get its routes: dev, production. None by default; settings.auto.tfvars switches them on."
   type        = set(string)
   default     = []
 
@@ -23,7 +23,7 @@ variable "enable_client_routes" {
 }
 
 variable "enable_site_domains" {
-  description = "The environments whose site Worker is deployed and should get its domain: dev, production."
+  description = "The environments whose site Worker is deployed and should get its domain: dev, production. None by default; settings.auto.tfvars switches them on."
   type        = set(string)
   default     = []
 

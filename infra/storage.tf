@@ -36,7 +36,8 @@ locals {
 
 # A project's downloads save as files. The site links them with the `download` attribute, but
 # browsers ignore it for a file on another address, such as media.markurtz.com: without this
-# header a PDF opens in the tab and "Download all" leaves the page.
+# header a PDF opens in the tab and "Download all" leaves the page. Only a file that is there gets
+# it: a missing one's error page shows in the tab instead of saving as a file.
 resource "cloudflare_ruleset" "media_downloads" {
   zone_id = local.site_zone_id
   kind    = "zone"
@@ -46,7 +47,7 @@ resource "cloudflare_ruleset" "media_downloads" {
     action      = "rewrite"
     description = "Project downloads save as files"
     enabled     = true
-    expression  = "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"${local.project_download}\")"
+    expression  = "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"${local.project_download}\" and http.response.code eq 200)"
     action_parameters = {
       headers = {
         "Content-Disposition" = {

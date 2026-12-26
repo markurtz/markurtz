@@ -69,9 +69,12 @@ export const itemOf = (p: Picture): ComposeItem => {
     id: pickOf(p, true) ?? p.id,
     kind: p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video" ? "film" : "photo",
     ...(taken && { taken }),
-    ...((f.town ?? f.state ?? f.country) !== undefined && {
-      place: { town: f.town, state: f.state, country: f.country },
+    // Its named spot counts as a place too, as the site's own pages match it and as Split by
+    // place writes it.
+    ...((f.location ?? f.town ?? f.state ?? f.country) !== undefined && {
+      place: { name: f.location, town: f.town, state: f.state, country: f.country },
     }),
+    ...(p.cloud?.camera !== undefined && { camera: p.cloud.camera }),
     ...(who.length > 0 && { who }),
     ...(what.length > 0 && { what }),
     ...(scene.length > 0 && { scene }),
@@ -104,6 +107,14 @@ export const hasPictures = (page: PageView): boolean =>
  * pictures unticked and leaving the site, don't count.
  */
 export const onPage = (p: Picture): boolean => !isOff(p);
+
+/**
+ * Whether a page's sections keep their place: on a page with pictures laid out by time, where a
+ * section's place on the page is its pictures' time, they don't move by hand, from a section's
+ * screen or from its card's menu.
+ */
+export const keepsPlace = (page: PageView): boolean =>
+  hasPictures(page) && kindOfPage(page)?.shape.flow === "time";
 
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";

@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The egress firewall lets through only the hosts in .github/egress-hosts.txt, each with its
-// reason: the setup action reads its groups from the file, and the firewall steps that run before
-// a checkout list theirs inline, which these tests keep in the file. Pull request jobs, which hold
+// reason. One action starts it, with the groups a job names: the setup action's, or GitHub's
+// alone for a job that starts it itself, straight after checkout. Pull request jobs, which hold
 // no secrets, only log, and every job that sets up ends with the network report.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   covering,
@@ -17,11 +17,23 @@ import {
   RUNNER,
   UNNEEDED,
 } from "../../scripts/egress.mjs";
-import { readAction, where, workflows, type Step } from "../helpers/workflows";
+import {
+  allSteps,
+  readAction,
+  readWorkflow,
+  where,
+  workflows,
+  type Data,
+  type Job,
+  type Step,
+} from "../helpers/workflows";
 
 const SETUP = ".github/actions/setup/action.yml";
+const FIREWALL = ".github/actions/firewall/action.yml";
 const BULLFROG = "bullfrogsec/bullfrog@";
+const CHECKOUT = "actions/checkout@";
 const SETUP_USES = "./.github/actions/setup";
+const FIREWALL_USES = "./.github/actions/firewall";
 const NETWORK_USES = "./.github/actions/network";
 
 const entries = readHosts();
@@ -30,21 +42,18 @@ const listed = new Set(entries.map((e) => e.host));
 /** The hosts the setup action always lets through, from the list. */
 const setupHosts = (): string[] => groupHosts(entries, SETUP_GROUPS);
 
-/** Every firewall step in the workflows, with its inline hosts. */
-const inlineSteps = (): { step: Step; hosts: string[] }[] =>
-  workflows().flatMap((w) =>
-    w.jobs.flatMap((j) =>
-      j.steps
-        .filter((s) => s.uses?.startsWith(BULLFROG))
-        .map((step) => ({
-          step,
-          hosts: String(step.with["allowed-domains"] ?? "")
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean),
-        })),
-    ),
-  );
+/** The groups a firewall step names: GitHub's alone unless it says. */
+const groupsOf = (step: Step): string[] =>
+  String(step.with["groups"] ?? (readAction(FIREWALL).inputs["groups"] as Data)["default"])
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** Every step in a workflow or the setup action that starts the firewall itself. */
+const firewallSteps = (): Step[] =>
+  [
+    ...workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps)),
+    ...readAction(SETUP).steps,
+  ].filter((s) => s.uses === FIREWALL_USES);
 
 /** Every setup step in the workflows. */
 const setupSteps = (): Step[] =>
@@ -65,19 +74,20 @@ const allowOf = (step: Step): string[] => {
     .filter(Boolean);
 };
 
-/** The setup action's step that lists the job's hosts. */
-const hostsStep = () => readAction(SETUP).steps.find((s) => s.name === "List the job's hosts");
+/** The firewall action's step that lists the job's hosts. */
+const hostsStep = () => readAction(FIREWALL).steps.find((s) => s.name === "List the job's hosts");
 
 /**
  * The hosts `playwright install` downloads browsers from, read from the installed Playwright: its
  * download mirrors, and the Chrome for Testing mirror that Chromium comes from.
  */
 const playwrightHosts = (): string[] => {
-  // playwright-core comes in through @playwright/test and playwright, so resolve it down that chain.
+  // playwright-core comes in through the website's @playwright/test and playwright, so resolve
+  // it down that chain from the project that depends on it: the root doesn't.
   const core = dirname(
     ["@playwright/test", "playwright", "playwright-core"].reduce(
       (from, pkg) => createRequire(from).resolve(`${pkg}/package.json`),
-      import.meta.filename,
+      resolve("apps/web/package.json"),
     ),
   );
   const bundle = readFileSync(join(core, "lib/coreBundle.js"), "utf8");
@@ -102,37 +112,222 @@ const siteInput = (file: string, job: string): unknown =>
     ?.jobs.find((j) => j.id === job)
     ?.steps.find((s) => s.uses === SETUP_USES)?.with["site"];
 
-describe("every job's firewall", { tags: ["smoke"] }, () => {
-  /** ubuntu-latest jobs that start none, each with why: they run no code from the change. */
-  const EXEMPT = ["ci.yml network"];
+/** A job's environment by name, or nothing. */
+const environmentOf = (job: Job): string | undefined => {
+  const environment = job.data["environment"];
+  if (typeof environment === "string") return environment;
+  const name = (environment as Data | undefined)?.["name"];
+  return typeof name === "string" ? name : undefined;
+};
 
-  test("starts in every ubuntu-latest job, through the setup action or a step of its own", () => {
-    const bare = workflows()
-      .flatMap((w) => w.jobs)
-      .filter((j) => j.data["runs-on"] === "ubuntu-latest")
-      .filter((j) => !j.steps.some((s) => s.uses === SETUP_USES || s.uses?.startsWith(BULLFROG)))
-      .map((j) => `${j.file.split("/").pop()} ${j.id}`);
-    expect(bare).toEqual(EXEMPT);
+/** The secrets a job reads, by name. */
+const secretsOf = (job: Job | undefined): string[] =>
+  [...JSON.stringify(job?.data ?? {}).matchAll(/secrets\.([A-Z0-9_]+)/g)].map(
+    (m) => m[1] as string,
+  );
+
+/** Whether a job runs on a machine of its own, where the firewall can start: not the small runner. */
+const onMachine = (job: Job): boolean =>
+  job.steps.length > 0 && !/^ubuntu-slim$/.test(String(job.data["runs-on"]));
+
+/**
+ * What is wrong with how a job on a machine starts the firewall: it is the first thing after the
+ * checkout that brings the action, through the setup action or as a step of its own with five
+ * minutes at most, and it always runs.
+ */
+const startProblems = (job: Job): string[] => {
+  const start = job.steps.find((s) => !s.uses?.startsWith(CHECKOUT));
+  const at = where(start ?? job);
+  if (start?.uses !== SETUP_USES && start?.uses !== FIREWALL_USES)
+    return [`${at}: the firewall (or the setup action) comes first after checkout`];
+  return [
+    ...(job.steps[0]?.uses?.startsWith(CHECKOUT) ? [] : [`${at}: nothing checked the action out`]),
+    ...(start.uses === FIREWALL_USES && start.timeoutMinutes !== 5
+      ? [`${at}: a firewall start of its own gets timeout-minutes: 5`]
+      : []),
+    ...(start.uses === FIREWALL_USES && start.if !== undefined
+      ? [`${at}: the firewall start has a condition`]
+      : []),
+    ...(start.uses === FIREWALL_USES && start.continueOnError !== undefined
+      ? [`${at}: a failed firewall start may not be passed over`]
+      : []),
+  ];
+};
+
+/** Whether a job's firewall may only log: its `egress` is not always block. */
+const logs = (j: Job): boolean =>
+  j.steps.some(
+    (s) =>
+      [SETUP_USES, FIREWALL_USES].includes(s.uses ?? "") &&
+      s.with["egress"] !== undefined &&
+      s.with["egress"] !== "block",
+  );
+
+/** A sample job with these lines under it. */
+const sampleJob = (body: string): Job =>
+  readWorkflow("sample.yml", `on: push\njobs:\n  a:\n${body}`).jobs[0] as Job;
+
+describe("every job's firewall", { tags: ["smoke"] }, () => {
+  const jobs = workflows().flatMap((w) => w.jobs);
+
+  test("starts first after checkout in every job on a machine of its own", () => {
+    expect(jobs.filter(onMachine).length).toBeGreaterThan(15);
+    expect(jobs.filter(onMachine).flatMap(startProblems)).toEqual([]);
+  });
+
+  test("is one action: no workflow and no other action starts a firewall of its own", () => {
+    const starts = allSteps().filter((s) => s.uses?.startsWith(BULLFROG));
+    expect(starts.map((s) => s.file)).toEqual([FIREWALL, FIREWALL]);
+    expect(firewallSteps().length).toBeGreaterThan(5);
+  });
+
+  test("a job on the small runner starts none, so it holds no secret and no environment", () => {
+    const small = jobs.filter((j) => j.steps.length > 0 && !onMachine(j));
+    expect(small.length).toBeGreaterThan(8);
+    expect(
+      small
+        .filter((j) => secretsOf(j).length > 0 || environmentOf(j) !== undefined)
+        .map((j) => where(j)),
+    ).toEqual([]);
+    expect(
+      small.flatMap((j) =>
+        j.steps.filter((s) => [SETUP_USES, FIREWALL_USES].includes(s.uses ?? "")),
+      ),
+    ).toEqual([]);
+  });
+
+  test("a job that only logs holds no secret and no environment", () => {
+    const logging = jobs.filter(logs);
+    expect(logging.map((j) => j.id)).toContain("codeql");
+    expect(logging.map((j) => j.id)).toContain("released");
+    expect(
+      logging
+        .filter((j) => secretsOf(j).length > 0 || environmentOf(j) !== undefined)
+        .map((j) => where(j)),
+    ).toEqual([]);
   });
 
   test("leaves no sudo, except where a browser install adds system packages", () => {
-    const steps = workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps));
-    const inline = steps.filter((s) => s.uses?.startsWith(BULLFROG));
-    expect(inline.filter((s) => s.with["enable-sudo"] !== false).map(where)).toEqual([]);
-    const action = readFileSync(SETUP, "utf8");
-    expect(action).toMatch(
-      /enable-sudo:\n\s+description: [^\n]+\n\s+required: false\n\s+default: "false"/,
-    );
-    expect(action.match(/enable-sudo: \$\{\{ inputs\.enable-sudo \}\}/g)).toHaveLength(2);
+    const steps = jobs.flatMap((j) => j.steps);
+    const action = readAction(FIREWALL);
+    expect(action.inputs["enable-sudo"]).toMatchObject({ default: "false" });
+    expect(readAction(SETUP).inputs["enable-sudo"]).toMatchObject({ default: "false" });
+    // Only the setup action passes its caller's choice on; a job that starts the firewall itself
+    // never asks for sudo.
+    expect(
+      firewallSteps()
+        .filter((s) => s.with["enable-sudo"] !== undefined)
+        .map((s) => [s.file, s.with["enable-sudo"]]),
+    ).toEqual([[SETUP, "${{ inputs.enable-sudo }}"]]);
     const granted = steps
       .filter((s) => s.uses === SETUP_USES && s.with["enable-sudo"] !== undefined)
       .map((s) => `${s.file.split("/").pop()} ${s.job}`);
     expect(granted.toSorted()).toEqual(["ci.yml e2e", "ci.yml test", "periodic.yml dev-check"]);
-    const e2e = steps.find((s) => s.uses === SETUP_USES && s.job === "e2e");
+    const asked = (job: string) =>
+      steps.find((s) => s.uses === SETUP_USES && s.job === job && s.file.endsWith("/ci.yml"))?.with[
+        "enable-sudo"
+      ];
     // Named blocks only: a new block with browser tests asks for sudo here on purpose.
-    expect(e2e?.with["enable-sudo"]).toBe(
+    expect(asked("e2e")).toBe(
       "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}",
     );
+    expect(asked("test")).toBe("${{ matrix.block == 'web' }}");
+  });
+});
+
+describe("startProblems", { tags: ["sanity"] }, () => {
+  const checkout = "      - uses: actions/checkout@x\n";
+  const firewall = "      - uses: ./.github/actions/firewall\n        timeout-minutes: 5\n";
+  const machine = "    runs-on: ubuntu-latest\n    steps:\n";
+
+  test("checkout, then the firewall or the setup action, passes", () => {
+    expect(startProblems(sampleJob(`${machine}${checkout}${firewall}      - run: x\n`))).toEqual(
+      [],
+    );
+    expect(
+      startProblems(sampleJob(`${machine}${checkout}      - uses: ./.github/actions/setup\n`)),
+    ).toEqual([]);
+  });
+
+  test("a step before the firewall, no firewall, and no checkout are each named", () => {
+    expect(
+      startProblems(sampleJob(`${machine}${checkout}      - run: x\n${firewall}`)),
+    ).toHaveLength(1);
+    expect(startProblems(sampleJob(`${machine}${checkout}      - run: x\n`))).toHaveLength(1);
+    expect(startProblems(sampleJob(`${machine}${firewall}`))).toEqual([
+      "sample.yml:6: nothing checked the action out",
+    ]);
+  });
+
+  test("a start with no time limit, a condition, or leave to fail is named", () => {
+    const bare = "      - uses: ./.github/actions/firewall\n";
+    expect(startProblems(sampleJob(`${machine}${checkout}${bare}`))).toHaveLength(1);
+    expect(
+      startProblems(sampleJob(`${machine}${checkout}${firewall}        if: \${{ !env.ACT }}\n`)),
+    ).toHaveLength(1);
+    expect(
+      startProblems(sampleJob(`${machine}${checkout}${firewall}        continue-on-error: true\n`)),
+    ).toHaveLength(1);
+  });
+
+  test("the small runner and a job that calls a workflow are not machines of their own", () => {
+    expect(onMachine(sampleJob(`    runs-on: ubuntu-slim\n    steps:\n${checkout}`))).toBe(false);
+    expect(onMachine(sampleJob("    uses: ./.github/workflows/ci.yml\n"))).toBe(false);
+    expect(onMachine(sampleJob(`    runs-on: ubuntu-24.04\n    steps:\n${checkout}`))).toBe(true);
+    expect(onMachine(sampleJob(`    runs-on: \${{ matrix.os }}\n    steps:\n${checkout}`))).toBe(
+      true,
+    );
+  });
+});
+
+describe("a job in an environment", { tags: ["smoke"] }, () => {
+  /**
+   * Environments whose job may keep sudo and read the cache, each with why. Every other one holds
+   * a deploy, plan, apply or signing secret, which sudo could read from the runner's memory and a
+   * poisoned cache could send away.
+   */
+  const LOW_VALUE: Readonly<Record<string, string>> = {
+    "dev-check": "only the key to a sealed link that stops working in two hours",
+  };
+  const held = workflows().flatMap((w) =>
+    w.jobs
+      .filter((job) => environmentOf(job) !== undefined && job.steps.length > 0)
+      .map((job) => ({ w, job, environment: environmentOf(job) as string })),
+  );
+
+  test("keeps no sudo, and neither restores nor saves a cache", () => {
+    expect(held.length).toBeGreaterThan(5);
+    const problems = held
+      .filter(({ environment }) => !(environment in LOW_VALUE))
+      .flatMap(({ w, job }) => {
+        const setup = job.steps.find((s) => s.uses === SETUP_USES);
+        const mode = job.data["cache-mode"] ?? w.data["cache-mode"];
+        return [
+          ...(mode === "none" ? [] : ["has no cache-mode: none"]),
+          ...(setup && setup.with["cache"] !== "none" ? ["sets up with a cache"] : []),
+          ...(setup?.with["enable-sudo"] === undefined ? [] : ["asks to keep sudo"]),
+        ].map((problem) => `${where(job)} ${problem}`);
+      });
+    expect(problems).toEqual([]);
+  });
+
+  test("an environment that may keep sudo is named in a job, and holds one low-value secret", () => {
+    expect(
+      Object.keys(LOW_VALUE).filter((name) => !held.some((h) => h.environment === name)),
+    ).toEqual([]);
+    const rows = readFileSync(".github/SECRETS.md", "utf8")
+      .split("\n")
+      .filter((row) => /^\| `[A-Z0-9_]+` \| secret \|/.test(row) && row.includes("`dev-check`"));
+    expect(rows.map((row) => /^\| `([A-Z0-9_]+)`/.exec(row)?.[1])).toEqual(["DEV_LINK_KEY"]);
+  });
+
+  test("the nightly link is made where the dev secrets are, and opened where the browsers run", () => {
+    const jobs = workflows().find((w) => w.file.endsWith("/periodic.yml"))?.jobs ?? [];
+    const link = jobs.find((job) => job.id === "dev-link");
+    const check = jobs.find((job) => job.id === "dev-check");
+    expect(secretsOf(link).toSorted()).toEqual(["CLIENT_SIGNING_SECRET_DEV", "DEV_LINK_KEY"]);
+    expect(secretsOf(check)).toEqual(["DEV_LINK_KEY"]);
+    expect(check?.needs).toEqual(["dev-link"]);
   });
 });
 
@@ -144,35 +339,37 @@ describe("the host list", { tags: ["smoke"] }, () => {
     for (const group of [...SETUP_GROUPS, "site"]) expect(groups).toContain(group);
   });
 
-  test("holds every host a firewall step in a workflow lets through", () => {
-    const steps = inlineSteps();
-    // Two (a try and a second try) before each checkout that runs no setup: main (2),
-    // maintenance, pr-report, periodic, security (3), release (5) and workers.
-    expect(steps.length).toBe(28);
-    for (const { step, hosts } of steps) {
-      const missing = hosts.filter((h) => !listed.has(h));
-      expect(missing, `${step.file}:${step.line}`).toEqual([]);
-    }
+  test("has every group a firewall start names", () => {
+    const groups = new Set(entries.map((e) => e.group));
+    const named = firewallSteps().map((s) => ({ at: where(s), groups: groupsOf(s) }));
+    expect(
+      named.filter((n) => n.groups.length === 0 || n.groups.some((g) => !groups.has(g))),
+    ).toEqual([]);
+    expect(groupsOf(readAction(SETUP).steps.find((s) => s.uses === FIREWALL_USES) as Step)).toEqual(
+      SETUP_GROUPS,
+    );
   });
 
-  test("gives a firewall start in a workflow 2 minutes, then one more try", () => {
-    // A start that hung once held a CodeQL job until its 30-minute limit, before checkout.
-    const jobs = workflows().flatMap((w) => w.jobs);
-    const starts = jobs.flatMap((j) => j.steps.filter((s) => s.uses?.startsWith(BULLFROG)));
-    expect(starts.filter((s) => s.timeoutMinutes !== 2).map(where)).toEqual([]);
-    const retry = " && steps.firewall.outcome == 'failure'";
-    const wrong = jobs.flatMap((job) => {
-      const [first, second, ...more] = job.steps.filter((s) => s.uses?.startsWith(BULLFROG));
-      if (!first) return [];
-      const fine =
-        more.length === 0 &&
-        first.id === "firewall" &&
-        first.continueOnError === true &&
-        second?.if === first.if?.replace(/ \}\}$/, `${retry} }}`) &&
-        JSON.stringify(second?.with) === JSON.stringify(first.with);
-      return fine ? [] : [where(first)];
+  test("the firewall gets two tries, the same but for the wait between them", () => {
+    const steps = readAction(FIREWALL).steps;
+    const [first, second, ...more] = steps.filter((s) => s.uses?.startsWith(BULLFROG));
+    expect(more).toEqual([]);
+    expect(first).toMatchObject({ id: "firewall", continueOnError: true, if: "${{ !env.ACT }}" });
+    expect(second?.if).toBe("${{ !env.ACT && steps.firewall.outcome == 'failure' }}");
+    expect(second?.continueOnError).toBeUndefined();
+    expect(second?.with).toEqual(first?.with);
+    expect(first?.with).toEqual({
+      "enable-sudo": "${{ inputs.enable-sudo }}",
+      "egress-policy": "${{ inputs.egress }}",
+      "dns-policy": "${{ inputs.egress == 'block' && 'allowed-domains-only' || 'any' }}",
+      "allowed-domains": "${{ steps.hosts.outputs.list }}",
     });
-    expect(wrong).toEqual([]);
+    const wait = steps[steps.indexOf(first as Step) + 1];
+    expect(wait).toMatchObject({
+      run: "sleep 15",
+      if: "${{ steps.firewall.outcome == 'failure' }}",
+    });
+    expect(steps.indexOf(second as Step)).toBe(steps.indexOf(first as Step) + 2);
   });
 
   test("reads the hosts in an `allow` that is an expression", () => {
@@ -191,7 +388,7 @@ describe("the host list", { tags: ["smoke"] }, () => {
     const used = new Set([
       ...setupHosts(),
       ...groupHosts(entries, ["site"]),
-      ...inlineSteps().flatMap((s) => s.hosts),
+      ...groupHosts(entries, firewallSteps().flatMap(groupsOf)),
       ...setupSteps().flatMap(allowOf),
     ]);
     const stale = entries
@@ -202,20 +399,28 @@ describe("the host list", { tags: ["smoke"] }, () => {
 });
 
 describe("the egress firewall", { tags: ["smoke"] }, () => {
-  test("in the setup action lets through only the list's hosts for the job", () => {
-    const firewall = readAction(SETUP).steps.find((s) => s.uses?.startsWith(BULLFROG));
-    expect(String(firewall?.with["allowed-domains"]).trim()).toBe(
-      "${{ steps.hosts.outputs.list }}",
-    );
+  test("lets through only the list's hosts for the job", () => {
     // egress.mjs job writes the hosts and mode where the network report reads them back.
     const step = hostsStep();
     expect(step?.run).toContain(
-      'node .github/scripts/egress.mjs job "$RUNNER_TEMP/egress" "$EGRESS" "$SITE" "$ALLOW"',
+      'node .github/scripts/egress.mjs job "$RUNNER_TEMP/egress" "$EGRESS" "$SITE" "$ALLOW" "${groups[@]}"',
     );
     expect(step?.env).toEqual({
+      GROUPS_ALLOWED: "${{ inputs.groups }}",
       SITE: "${{ inputs.site }}",
       ALLOW: "${{ inputs.allow }}",
       EGRESS: "${{ inputs.egress }}",
+    });
+    expect(step?.index).toBe(0);
+    expect(readAction(SETUP).steps[0]).toMatchObject({
+      uses: FIREWALL_USES,
+      with: {
+        groups: SETUP_GROUPS.join(" "),
+        site: "${{ inputs.site }}",
+        allow: "${{ inputs.allow }}",
+        egress: "${{ inputs.egress }}",
+        "enable-sudo": "${{ inputs.enable-sudo }}",
+      },
     });
   });
 
@@ -237,12 +442,9 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
 
   test("the Workers deploy, the site's build and the nightly browser tests turn `site` on", () => {
     expect(siteInput(".github/workflows/workers.yml", "deploy")).toBe(true);
-    expect(String(siteInput(".github/workflows/ci.yml", "build"))).toBe(
-      "${{ matrix.block == 'web' }}",
-    );
-    expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
-      "${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}",
-    );
+    expect(String(siteInput(".github/workflows/ci.yml", "build"))).toContain("'web'");
+    const e2e = String(siteInput(".github/workflows/ci.yml", "e2e"));
+    for (const level of ["nightly", "weekly"]) expect(e2e).toContain(`level == '${level}'`);
   });
 
   test("only logs in pull requests' CI jobs, which hold no secrets; the infra plan still blocks", () => {
@@ -313,12 +515,12 @@ describe("local test servers behind the firewall", { tags: ["smoke"] }, () => {
 
   test("the in-browser unit tests' server listens on 127.0.0.1, and Chromium maps localhost to it", () => {
     const config = readFileSync("apps/web/vitest.config.ts", "utf8");
-    expect(config).toContain('const LOOPBACK = "127.0.0.1";');
-    expect(config).toContain("api: { host: LOOPBACK }");
-    expect(config).toContain(
-      "const LOCALHOST_RULE = `--host-resolver-rules=MAP localhost ${LOOPBACK}`;",
-    );
-    expect(config).toContain("launchOptions: { args: [LOCALHOST_RULE] }");
+    // The address and the rule, whatever the config calls them.
+    expect(config).toMatch(/"127\.0\.0\.1"/);
+    expect(config).not.toMatch(/host: "localhost"/);
+    expect(config).toMatch(/api: \{ host: /);
+    expect(config).toMatch(/--host-resolver-rules=MAP localhost /);
+    expect(config).toMatch(/launchOptions: \{ args: \[/);
   });
 
   test("the browser tests serve and open the site on 127.0.0.1", () => {

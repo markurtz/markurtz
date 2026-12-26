@@ -117,3 +117,6 @@ export const readPlace = (
 
 export const keepPlace = (place: Place, store: Storage = sessionStorage): void =>
   store.setItem(PLACE_KEY, JSON.stringify(place));
+
+/** Forgets the place kept: the panel next opens on the page's own screen. */
+export const forgetPlace = (store: Storage = sessionStorage): void => store.removeItem(PLACE_KEY);

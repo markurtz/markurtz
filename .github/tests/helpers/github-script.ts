@@ -15,6 +15,12 @@ export interface FakeData {
   workflowRuns?: readonly unknown[];
   eventName?: string;
   sha?: string;
+  /** The run's ref, such as refs/heads/main. */
+  ref?: string;
+  /** The tip of whichever branch is asked for. */
+  head?: string;
+  /** The pull request `pulls.get` answers with. */
+  pull?: Readonly<Record<string, unknown>>;
 }
 
 /** A fake github-script API, with what it saw. */
@@ -26,6 +32,9 @@ export interface FakeScript {
   reads: [string, Record<string, unknown>][];
   outputs: Record<string, string>;
   notices: string[];
+  /** What `core.setFailed` was told, and `core.info`. */
+  failed: string[];
+  info: string[];
   /** The job summary so far. */
   summary: () => string;
 }
@@ -43,11 +52,20 @@ export const fakeScript = ({
   workflowRuns = [],
   eventName = "push",
   sha = "a".repeat(40),
+  ref = "refs/heads/main",
+  head = sha,
+  pull = {},
 }: FakeData = {}): FakeScript => {
   const writes: FakeScript["writes"] = [];
   const reads: FakeScript["reads"] = [];
   const outputs: Record<string, string> = {};
   const notices: string[] = [];
+  const failed: string[] = [];
+  const info: string[] = [];
+  const read = (name: string, data: unknown) => async (args: Record<string, unknown>) => {
+    reads.push([name, args]);
+    return { data };
+  };
   const write =
     (name: string, data: unknown = {}) =>
     async (args: Record<string, unknown>) => {
@@ -59,8 +77,15 @@ export const fakeScript = ({
       create: write("issues.create", { number: 9, html_url: "https://example.test/9" }),
       createComment: write("issues.createComment"),
       updateComment: write("issues.updateComment"),
+      update: write("issues.update"),
+      addLabels: write("issues.addLabels"),
+      removeLabel: write("issues.removeLabel"),
     },
-    pulls: {},
+    pulls: { get: read("pulls.get", pull) },
+    repos: {
+      get: read("repos.get", { default_branch: "main" }),
+      getBranch: read("repos.getBranch", { commit: { sha: head } }),
+    },
     actions: {
       listWorkflowRuns: async (args: Record<string, unknown>) => {
         reads.push(["actions.listWorkflowRuns", args]);
@@ -83,16 +108,29 @@ export const fakeScript = ({
   return {
     api: {
       github: { rest, paginate },
-      context: { repo: { owner: "o", repo: "r" }, eventName, sha },
+      context: {
+        repo: { owner: "o", repo: "r" },
+        workflow: "main",
+        serverUrl: "https://github.example",
+        runId: 42,
+        runNumber: 7,
+        eventName,
+        sha,
+        ref,
+      },
       core: {
         setOutput: (key: string, value: string) => void (outputs[key] = value),
         notice: (message: string) => void notices.push(message),
+        setFailed: (message: string) => void failed.push(message),
+        info: (message: string) => void info.push(message),
       },
     },
     writes,
     reads,
     outputs,
     notices,
+    failed,
+    info,
     summary: () => (existsSync(join(out, "summary.md")) ? readIn(out, "summary.md") : ""),
   };
 };

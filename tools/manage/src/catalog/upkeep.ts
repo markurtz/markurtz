@@ -164,10 +164,14 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   );
 };
 
-/** A ref's short name: main for origin's main as either side names it, else the tag. */
-const shortRef = (ref: string): string => ref.replace(/^refs\/(heads|remotes\/origin|tags)\//, "");
+/**
+ * A ref's name with its kind in front, `branch main` or `tag v1.0.0`, the same for origin's main
+ * as either side names it. A branch and a tag of one name are two refs, never one.
+ */
+const kindRef = (ref: string): string =>
+  ref.replace(/^refs\/(heads|remotes\/origin)\//, "branch ").replace(/^refs\/tags\//, "tag ");
 
-/** Refs as `<object id> <ref>` lines, by short name. */
+/** Refs as `<object id> <ref>` lines, by kind and name. */
 const refIds = (lines: string): Map<string, string> =>
   new Map(
     lines
@@ -175,7 +179,7 @@ const refIds = (lines: string): Map<string, string> =>
       .filter(Boolean)
       .map((line) => {
         const [id, ref] = line.split(/\s+/);
-        return [shortRef(ref as string), id as string];
+        return [kindRef(ref as string), id as string];
       }),
   );
 
@@ -201,8 +205,9 @@ export const staleRefs = (git: Git): string[] | undefined => {
   if (there === undefined || here === undefined) return undefined;
   const a = refIds(there);
   const b = refIds(here);
-  b.delete("HEAD");
-  return [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n)).toSorted();
+  b.delete("branch HEAD");
+  const differ = [...new Set([...a.keys(), ...b.keys()])].filter((n) => a.get(n) !== b.get(n));
+  return [...new Set(differ.map((n) => n.slice(n.indexOf(" ") + 1)))].toSorted();
 };
 
 /** What the host must keep: the keys in use, or why that can't be told. */
@@ -308,9 +313,10 @@ export interface Deploy {
 
 /**
  * The note a deploy that put content live leaves on its GitHub deployment, as a status's
- * description, naming the content's commit (.github/scripts/deploy.mjs writes it, liveNote).
+ * description, naming the content's whole commit id (.github/scripts/deploy-live.mjs writes it,
+ * liveNote). Publish reads the same note, by this one pattern.
  */
-const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
+export const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
 
 /** The content commit a deployment's statuses note as live, or undefined. */
 const notedContent = (statuses: unknown[]): string | undefined =>
@@ -529,12 +535,15 @@ export const fillFile = async (
   kind: MediaRecord["kind"],
   f: RecordFile,
   storage: Storage,
-  places: Pick<Gazetteer, "named">,
+  places: Pick<Gazetteer, "pinOf">,
+  dry = false,
 ): Promise<{ file: RecordFile; added: string[] }> => {
   const added: string[] = [];
   let file = f;
   const source = f.preview === undefined ? previewSource(path, f) : undefined;
-  const bytes = source === undefined ? undefined : await storage.bytes(source);
+  // A look only asks whether the copy is there: it is fetched and drawn once, when it is written.
+  if (dry && source !== undefined && (await storage.has(source))) added.push("preview");
+  const bytes = source === undefined || dry ? undefined : await storage.bytes(source);
   if (bytes) {
     const dir = mkdtempSync(join(tmpdir(), "media-fill-"));
     try {
@@ -547,10 +556,16 @@ export const fillFile = async (
     }
   }
   const place = f.place;
-  if (place?.town !== undefined && place.pin === undefined) {
-    const town = await places.named(place.code ? `${place.town},${place.code}` : place.town);
-    if (town?.at) {
-      file = { ...file, place: { ...place, pin: [town.at.lat, town.at.lon] } };
+  // The pin a sync would give it: its named place's, else its town's.
+  if (place && (place.town ?? place.name) !== undefined && place.pin === undefined) {
+    const at = await places.pinOf({
+      location: place.name,
+      town: place.town,
+      country: place.country,
+      countryCode: place.code,
+    });
+    if (at) {
+      file = { ...file, place: { ...place, pin: [at.lat, at.lon] } };
       added.push("pin");
     }
   }
@@ -573,23 +588,34 @@ export interface Filled {
  * the host's smallest copy), map pins (from the town) and licenses (from the item's kind).
  *
  * @param path One item; every item otherwise.
+ * @param known The app's own places, with its saved and online names; a bare reader otherwise.
  */
-export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled> => {
+export const fillRecords = async (
+  path?: string,
+  job: Job = {},
+  known?: Pick<Gazetteer, "pinOf">,
+): Promise<Filled> => {
   const only = path === undefined ? undefined : itemOf(path).path;
   const records = allRecords().filter((r) => only === undefined || r.path === only);
   if (only !== undefined && !records.length) throw new InputError(`${only} has no record`);
   noDevHost(job, "filling in the records");
   const storage = storageFromEnv();
   const step = stepper(job, records.length);
-  const changed = await withExifTool(async (tool) => {
-    const places = new Gazetteer(tool);
+  const fill = async (places: Pick<Gazetteer, "pinOf">) => {
     const out: { path: string; record: MediaRecord; notes: string[] }[] = [];
     for (const { path: p, record } of records) {
       const notes: string[] = [];
       const files: RecordFile[] = [];
       for (const f of record.files) {
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, one exiftool
-        const { file, added } = await fillFile(p, record.kind, f, storage, places);
+        const { file, added } = await fillFile(
+          p,
+          record.kind,
+          f,
+          storage,
+          places,
+          job.dryRun === true,
+        );
         if (added.length) notes.push(`${fileNumber(f.n)} ${f.name}: ${added.join(", ")}`);
         files.push(file);
       }
@@ -597,7 +623,10 @@ export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled>
       step(p);
     }
     return out;
-  });
+  };
+  const changed = known
+    ? await fill(known)
+    : await withExifTool((tool) => fill(new Gazetteer(tool)));
   const items = changed.map((c) => ({ path: c.path, added: c.notes }));
   confirmed(
     job,

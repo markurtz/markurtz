@@ -12,9 +12,11 @@
     "./sprite-file": "./src/astro/sprite-file.ts",
     "./mark.svg": "./src/mark/mark.svg"
   },
+  "dependencies": {
+    "@markurtz/tokens": "workspace:*"
+  },
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
-    "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
     "vitest": "catalog:"
   },

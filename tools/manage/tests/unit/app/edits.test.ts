@@ -16,6 +16,7 @@ import { galleryReader } from "../../../src/app/status.ts";
 import { changeOf, changeTitle, tagEdits, tagsOf } from "../../../src/app/tags.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
+import { followDev } from "../../../src/shared/dev.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
@@ -391,13 +392,13 @@ describe.each(["linux", "darwin"] as const)(
 
     test("by a fault between files, lists what it wrote in History at once", async () => {
       const { files, preview } = await six();
-      // Something that hears the write's progress breaks after the second file.
-      const breaks = ctx.jobs.listen((news) => {
+      // Telling the write's progress breaks after the second file.
+      const breaks = vi.spyOn(ctx.jobs, "tell").mockImplementation((news) => {
         if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
-          throw new Error("a listener broke");
+          throw new Error("the news broke");
       });
       await ask(`/api/previews/${preview.json.id}/write`, {});
-      breaks();
+      breaks.mockRestore();
       expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
       const [entry] = await history();
       expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
@@ -580,6 +581,16 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(preview.json.records).toEqual({ files: 1, items: ["studio/albums/antarctica"] });
     expect(new Set(preview.json.changes.map((c: { file: string }) => c.file))).toEqual(
       new Set([a, b]),
+    );
+    // With Dev on it is refused before a file is written: the records couldn't follow.
+    const off = followDev(() => true);
+    const refused = await ask(`/api/previews/${preview.json.id}/write`, {});
+    off();
+    expect(refused.json.error).toContain(
+      "Dev is on, and writing studio/albums/antarctica's record",
+    );
+    expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toContain(
+      "What|Animals|Seals|Harbor",
     );
     const renamed = await ask(`/api/previews/${preview.json.id}/write`, {});
     expect(renamed.json.written).toBe(2);

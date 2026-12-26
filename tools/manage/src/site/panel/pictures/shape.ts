@@ -47,18 +47,23 @@ export interface BarState {
 /** Fill in's bar as a page's pictures first show. */
 export const FIRST_BAR: BarState = { view: "list", group: "day", sort: "time", shown: {} };
 
+const GROUPS: ReadonlySet<GroupBy> = new Set(["day", "section", "place", "camera", "none"]);
+const SORTS: ReadonlySet<SortBy> = new Set(["time", "name", "rating", "state"]);
+
 /** A bar kept by an older panel, made one this panel reads. */
 export const barOf = (kept: unknown): BarState | undefined => {
   if (!kept || typeof kept !== "object") return undefined;
   const k = kept as Partial<BarState>;
   const fill = k.shown?.fill;
+  // Each part is taken only where it is one this panel knows: what was kept is the browser's.
+  const search = k.shown?.search;
   return {
     view: k.view === "time" ? "time" : "list",
-    group: k.group ?? "day",
-    sort: k.sort ?? "time",
+    group: GROUPS.has(k.group as GroupBy) ? (k.group as GroupBy) : "day",
+    sort: SORTS.has(k.sort as SortBy) ? (k.sort as SortBy) : "time",
     shown: {
       ...(fill === "needs" || fill === "guesses" || fill === "done" ? { fill } : {}),
-      ...(k.shown?.search ? { search: k.shown.search } : {}),
+      ...(typeof search === "string" && search ? { search } : {}),
     },
   };
 };
@@ -195,18 +200,6 @@ export const blockedShort = (needs: readonly Need[], others: readonly string[]):
 };
 
 /**
- * The sync's reasons for holding a picture back, in the panel's one wording: "Needs a place and
- * words", "Needs a release for Ana".
- */
-export const blockWords = (reasons: readonly string[]): string => {
-  const needs = reasons.flatMap((r) => (r in GAP_REASONS ? [GAP_REASONS[r] as Need] : []));
-  return [
-    ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
-    ...reasons.filter((r) => !(r in GAP_REASONS)).map(reasonWords),
-  ].join("; ");
-};
-
-/**
  * A picture's state: its tick, where it lives, how it stands against the site, and what it needs.
  * A picture that would go up but lacks what the site needs is blocked, and says what it needs.
  * It is judged on what it will be: the sync's own gaps are read from the files, which get the
@@ -227,12 +220,21 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
   const reasons = given ? (given.why ?? []) : (old?.why ?? []);
   const others = blocks ? reasons.filter((w) => !(w in GAP_REASONS)) : [];
   // Blocked for gaps alone: once filled, it goes as new, or as a change to the site's.
+  // One on the site whose waiting edit took away what the site needs (its words cleared) is a
+  // change that can't go: blocked, never passed over.
+  const own = p.stack?.facts as Readonly<Record<string, unknown>> | undefined;
+  const emptied =
+    given?.state === "on" &&
+    own !== undefined &&
+    needs.some((n) => NEED_FACTS[n].some((fact) => Boolean(own[fact])));
   const mark = given
     ? given.state === "up" || given.state === "blocked"
       ? p.where === "local"
         ? "new"
         : "changed"
-      : undefined
+      : emptied
+        ? "changed"
+        : undefined
     : (p.mark ?? (blocks ? (p.where === "local" ? "new" : "changed") : undefined));
   const goes = on && (mark === "new" || mark === "changed");
   const blocked =
@@ -268,7 +270,9 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
   return {
     on,
     ...(offWhy ? { offWhy } : {}),
-    canTick: p.stack !== undefined && !unreadable && p.outOf !== "kind",
+    // A ticked picture whose file is gone has no file to tick, but can be unticked.
+    canTick:
+      (p.stack !== undefined || given?.missing === true) && !unreadable && p.outOf !== "kind",
     ...(leaving ? { leaving } : {}),
     ...(given?.missing ? { missing: true as const } : {}),
     ...(given?.tooSmall ? { tooSmall: true as const } : {}),
@@ -285,6 +289,17 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
 export const TIME_FACTS = ["taken", "zone"] as const;
 
 /**
+ * The facts each need is the lack of. A place has none: it is never a need (a picture goes up
+ * without one), so a cleared place blocks nothing.
+ */
+const NEED_FACTS: Readonly<Record<Need, readonly string[]>> = {
+  time: ["taken"],
+  zone: ["zone"],
+  words: ["alt"],
+  place: [],
+};
+
+/**
  * Whether the person set some of these facts in an edit waiting: the facts shown differ from its
  * own files'. A picture the site alone has can't say, so it reads as not.
  */
@@ -298,22 +313,33 @@ export const setByYou = (p: Picture, facts: readonly string[]): boolean => {
 /** A picture's words: its alt text, which is its caption too unless it has one of its own. */
 export const wordsOf = (p: Picture): string => p.facts.alt ?? "";
 
+/** A point's part as a number: none for an empty or unreadable one. */
+const pointPart = (v: unknown): number | undefined => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
 /**
  * A picture's place, in words: its named place, else its town, else its state, then its country;
  * short, the first alone.
  */
 export const placeOf = (p: Picture): string => {
-  const { town, state, country, lat, lon } = p.facts;
+  const { town, state, country } = p.facts;
   const { location } = p.facts as { readonly location?: string };
-  const all = [location ?? town ?? state, country].filter(Boolean);
-  // A point no town is named for reads as its degrees.
-  if (!all.length) return lat === undefined || lon === undefined ? "" : degrees({ lat, lon });
-  return all.join(", ");
+  // An empty name is no name (a cleared location leaves the town), and a country that is its own
+  // state is said once.
+  const first = location || town || state;
+  const all = [first, first === country ? undefined : country].filter(Boolean);
+  if (all.length) return all.join(", ");
+  // A point no town is named for reads as its degrees; a waiting edit holds its numbers as text.
+  const lat = pointPart(p.facts.lat);
+  const lon = pointPart(p.facts.lon);
+  return lat === undefined || lon === undefined ? "" : degrees({ lat, lon });
 };
 
-/** A picture's camera, as its file names it. */
+/** A picture's camera, as its file names it, or as the site holds it for one with no file here. */
 export const cameraOf = (p: Picture): string | undefined =>
-  p.stack?.gear?.find((g) => g.kind === "camera")?.name ?? p.stack?.camera;
+  p.stack?.gear?.find((g) => g.kind === "camera")?.name ?? p.stack?.camera ?? p.cloud?.camera;
 
 /** A picture's camera and lens, as Toolkit names them. */
 export const gearOf = (p: Picture): string => (p.stack?.gear ?? []).map((g) => g.name).join(" · ");
@@ -337,7 +363,7 @@ export const keywordsOf = (p: Picture): readonly string[] =>
 export const timeOf = (p: Picture, how: "whole" | "zone" | "short" = "whole"): string => {
   const taken = p.facts.taken;
   if (!taken) return "";
-  const [day = "", clock = ""] = taken.split(" ");
+  const [day = "", clock = ""] = taken.split(/[ T]/);
   const hm = clock.slice(0, 5);
   if (how === "short") return hm;
   if (how === "zone")
@@ -433,23 +459,28 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
     return sectionOf?.(p) ?? "";
   };
   const byKey = new Map<string, T[]>();
+  // Each group's first time is found as its pictures are sorted in, once, not at every compare.
+  const first = new Map<string, string>();
   for (const x of items) {
     const k = keyOf(x.picture);
-    byKey.set(k, [...(byKey.get(k) ?? []), x]);
+    const into = byKey.get(k);
+    if (into) into.push(x);
+    else byKey.set(k, [x]);
+    const t = x.picture.facts.taken ?? "\uffff";
+    if (t < (first.get(k) ?? "\uffff\uffff")) first.set(k, t);
   }
-  const firstTime = (xs: readonly T[]): string =>
-    xs.reduce((m, x) => {
-      const t = x.picture.facts.taken ?? "\uffff";
-      return t < m ? t : m;
-    }, "\uffff");
+  // A section the page's order doesn't name goes after those it does.
+  const place = (k: string): number => {
+    const at = (sectionOrder as readonly string[]).indexOf(k);
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+  };
   const keys = [...byKey.keys()].toSorted((a, b) => {
     if (!a) return 1;
     if (!b) return -1;
-    if (group === "section" && sectionOrder)
-      return sectionOrder.indexOf(a) - sectionOrder.indexOf(b);
+    if (group === "section" && sectionOrder) return place(a) - place(b) || a.localeCompare(b);
     if (group === "day") return a < b ? -1 : 1;
-    const ta = firstTime(byKey.get(a) ?? []);
-    const tb = firstTime(byKey.get(b) ?? []);
+    const ta = first.get(a) as string;
+    const tb = first.get(b) as string;
     return ta < tb ? -1 : ta > tb ? 1 : a.localeCompare(b);
   });
   // A list that spans years says each day's year: 1970 beside 2024 reads as what it is.

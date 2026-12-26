@@ -3,6 +3,8 @@
 
 // Where a gallery's files live in the bucket, and the part of a gallery one link sees.
 import { describe, expect, test } from "vitest";
+import { FILM_COPIES } from "../../src/files";
+import { GALLERY_ID } from "../../src/token";
 import {
   DOWNLOADS,
   downloadKey,
@@ -10,7 +12,6 @@ import {
   downloadsOf,
   entryFiles,
   filmCopyOf,
-  filmSize,
   keys,
   PHOTO_ID,
   viewOf,
@@ -76,6 +77,11 @@ describe("viewOf", { tags: ["sanity"] }, () => {
     expect(viewOf(GALLERY, ["gone"])).toMatchObject({ cover: "p1", photos: [], parts: [] });
   });
 
+  test("a cover the gallery no longer holds gives way to the first photo shown", () => {
+    const stale: Gallery = { ...GALLERY, cover: "gone" };
+    expect(viewOf(stale, ["gone", "p2"])).toMatchObject({ cover: "p2", photos: [{ id: "p2" }] });
+  });
+
   test("a set keeps the pins of its own towns only", () => {
     const pinned: Gallery = {
       ...GALLERY,
@@ -108,7 +114,7 @@ describe("films", { tags: ["sanity"] }, () => {
 
   test("name their copies in the bucket and in a link's address", () => {
     expect(keys.film("g", "f1", 2160)).toBe("galleries/g/film/f1-2160p.mp4");
-    expect(filmSize(1080)).toBe("film-1080");
+    expect(filmCopyOf(film, "film-1080")).toBe(1080);
     expect(filmCopyOf(film, "film-2160")).toBe(2160);
     expect(filmCopyOf(film, "film-720")).toBeUndefined();
     expect(filmCopyOf(still, "film-1080")).toBeUndefined();
@@ -157,5 +163,21 @@ describe("films", { tags: ["sanity"] }, () => {
       "IMG_1.jpg",
       "IMG_1.tif",
     ]);
+  });
+
+  test("a download's name: no print file for a photo without one, and a dotfile keeps its name", () => {
+    expect(() => downloadName(still, "print")).toThrow(`photo ${still.id} has no print file`);
+    expect(downloadName({ ...still, file: ".hidden" }, "screen")).toBe(".hidden.jpg");
+    expect(downloadName({ ...still, file: "a.b.JPG" }, "share")).toBe("a.b-2048.jpg");
+    expect(downloadName({ ...still, file: "plain" }, "screen")).toBe("plain.jpg");
+  });
+
+  test("a gallery's film copies and ids follow the site's own rules", () => {
+    // Every copy the site makes of a film is one a gallery's film names, and no other.
+    for (const copy of FILM_COPIES)
+      expect(
+        filmCopyOf({ ...film, film: { copies: [copy], duration: "0:30" } }, `film-${copy}`),
+      ).toBe(copy);
+    expect(PHOTO_ID).toBe(GALLERY_ID);
   });
 });

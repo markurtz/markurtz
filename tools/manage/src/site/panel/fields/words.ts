@@ -33,6 +33,10 @@ export const FIELD_WORDS = {
   addLink: "Add a link",
   linkLabel: "Label",
   linkTo: "Web address or file number",
+  linkShared: (label: string): string =>
+    label
+      ? `two links can't share the label ${label}. Give each its own.`
+      : "each link needs a label of its own.",
   addTitle: "Add a title",
   titleWords: "Title",
   titleWhen: "When, if more than one",
@@ -50,6 +54,7 @@ export const FIELD_WORDS = {
   addTag: "Tag",
   noTag: "No tag matches. Add it in Settings first.",
   notListed: "Not in the site's tag list, so the site can't build. Take it off.",
+  notAChoice: "Not one of this fact's choices. Press to take it off.",
   noAlt: "It has no words yet, so it waits off the page: add them under Pictures.",
 } as const;
 
@@ -120,7 +125,7 @@ const PLAIN: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/^Too big: expected number to be <(-?[\d.]+)$/i, (m) => `less than ${m[1] as string}`],
   [
     /^Too big: expected string to have <=(\d+) characters?$/i,
-    (m) => `${m[1] as string} letters at most`,
+    (m) => `${m[1] as string} characters at most`,
   ],
   [/^until is before date$/i, () => "a day on or after the date"],
 ];

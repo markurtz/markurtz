@@ -19,7 +19,15 @@ export const SITE_NAME = "site.yaml";
 const text = z.string().trim().min(1);
 
 /** A list of labels as written: values in order, or `value: words` where pages show other words. */
-const labelList = z.union([z.array(text), z.record(text, text)]);
+const labelList = z.union([
+  z.array(text).refine((list) => new Set(list).size === list.length, {
+    error: (i) => {
+      const list = i.input as string[];
+      return `"${String(list.find((v, n) => list.indexOf(v) !== n))}" is listed twice`;
+    },
+  }),
+  z.record(text, text),
+]);
 
 /** A list of labels, read: its values in order, and the words pages show for each. */
 export interface LabelList {
@@ -53,7 +61,7 @@ export interface Filter {
 }
 
 /** The file as written. */
-export const siteSchema = z.strictObject({
+const siteSchema = z.strictObject({
   /** Each kind's lists, by kind, then by list. */
   labels: z.record(text, z.union([labelList, z.record(text, labelList)])),
   /** Each list page's filter groups, by kind, then by the group's name in the address. */
@@ -107,5 +115,7 @@ export const valuesOf = (site: Site, path: string): readonly string[] =>
   site.labels.get(path)?.values ?? [];
 
 /** The words a page shows for a label: its own words, or the value itself. */
-export const wordsOf = (site: Site, path: string, value: string): string =>
-  site.labels.get(path)?.words[value] ?? value;
+export const wordsOf = (site: Site, path: string, value: string): string => {
+  const words = site.labels.get(path)?.words;
+  return words && Object.hasOwn(words, value) ? (words[value] as string) : value;
+};

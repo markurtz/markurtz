@@ -5,6 +5,7 @@
 // photos made here.
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -30,6 +31,7 @@ import {
   pinsOf,
   planGallery,
   readYaml,
+  removePhotos,
   type GalleryPlan,
   makeDownload,
   plainProblem,
@@ -42,8 +44,14 @@ import {
   wallTime,
   type Shot,
   type ShotTags,
+  galleryKeeps,
   galleryWithout,
+  keptFile,
+  sendGallery,
+  sentFile,
 } from "../../../src/sync/gallery.ts";
+import { readGalleryPage } from "@markurtz/content/checks";
+import { localDay } from "../../../src/shared/words.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
 import {
@@ -72,6 +80,10 @@ import { removeFiles } from "../../../src/sync/remove.ts";
 let bucket = "";
 
 const G = "studio/clients/lee-party";
+/** The gallery's run notes on the host. */
+const runNotes = (): unknown[] =>
+  JSON.parse(readFileSync(join(bucket, "galleries/lee-party/runs.json"), "utf8")) as unknown[];
+
 const galleryJson = (id = "lee-party"): Gallery =>
   JSON.parse(readFileSync(join(bucket, keys.gallery(id)), "utf8")) as Gallery;
 const has = (key: string): boolean => existsSync(join(bucket, key));
@@ -192,6 +204,13 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(() => readYaml(d)).toThrow(/parts/);
     writeFileSync(join(d, "gallery.yaml"), "- not a gallery\n");
     expect(() => readYaml(d)).toThrow(/the file/);
+    expect(() => readYaml(d)).toThrow(InputError);
+    writeFileSync(join(d, "gallery.yaml"), "title: [unclosed\n");
+    expect(() => readYaml(d)).toThrow(InputError);
+    writeFileSync(join(d, "gallery.yaml"), "rest: hidden\n");
+    expect(readYaml(d)).toEqual({ rest: "hidden" });
+    writeFileSync(join(d, "gallery.yaml"), "rest: shown\n");
+    expect(() => readYaml(d)).toThrow(/rest/);
   });
 
   test("parts are top-level Scenes in capture order; a photo with none stays put", () => {
@@ -767,6 +786,106 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(files.some((f) => f.endsWith(".tif"))).toBe(false);
   });
 
+  test("a zip takes the downloads a send kept, then the host's, and makes none of them again", async () => {
+    const kept = scratch();
+    const out = scratch();
+    const storage = localStorage(scratch());
+    const facts = noFacts();
+    // None of the folder's files is there to make a download from.
+    const uploads = ["a.jpg", "b.jpg", "clip.mov", "hosted.mov"].map((name) => ({
+      file: join(kept, "gone", name),
+      name,
+      kind: name.endsWith(".mov") ? ("video" as const) : ("image" as const),
+      facts,
+    }));
+    writeFileSync(keptFile(kept, "p1", "screen"), "kept screen");
+    writeFileSync(keptFile(kept, "p3", "film"), "kept film");
+    await storage.put(
+      keys.screen("g", "p2"),
+      new TextEncoder().encode("hosted screen"),
+      "image/jpeg",
+    );
+    await storage.put(
+      keys.original("g", "p4"),
+      new TextEncoder().encode("hosted film"),
+      "video/mp4",
+    );
+    // A name already there is written over.
+    writeFileSync(join(out, "clip.mov"), "old");
+    const files = await zipFiles(tool, uploads, out, "screen", {
+      storage,
+      gallery: "g",
+      ids: new Map([
+        ["a.jpg", "p1"],
+        ["b.jpg", "p2"],
+        ["clip.mov", "p3"],
+        ["hosted.mov", "p4"],
+      ]),
+      kept,
+    });
+    expect(files.map((f) => readFileSync(f, "utf8"))).toEqual([
+      "kept screen",
+      "hosted screen",
+      "kept film",
+      "hosted film",
+    ]);
+    // Stopped, it makes no more.
+    const stop = new AbortController();
+    stop.abort(new Error("stopped"));
+    await expect(
+      zipFiles(tool, uploads, scratch(), "screen", {
+        storage,
+        gallery: "g",
+        ids: new Map(),
+        job: { signal: stop.signal },
+      }),
+    ).rejects.toThrow("stopped");
+    await expect(
+      sendZip(storage, "g", [files[0] as string], "screen", undefined, stop.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(await storage.has(keys.zip("g", "screen"))).toBe(false);
+  });
+
+  test("a send's zips are filled from the downloads it just made", async () => {
+    const d = await party();
+    await send(d);
+    const list = (zip: "share" | "screen") =>
+      execFileSync("unzip", ["-Z1", join(bucket, keys.zip("lee-party", zip))], { encoding: "utf8" })
+        .trim()
+        .split("\n");
+    expect(list("screen")).toEqual(["p1.jpg", "p2.jpg", "p3.jpg"]);
+    expect(list("share")).toEqual(["p1-2048.jpg", "p2-2048.jpg", "p3-2048.jpg"]);
+    // Each zip's file is the hosted download, byte for byte.
+    const inZip = execFileSync("unzip", [
+      "-p",
+      join(bucket, keys.zip("lee-party", "screen")),
+      "p2.jpg",
+    ]);
+    expect(inZip.equals(readFileSync(join(bucket, keys.screen("lee-party", "p2"))))).toBe(true);
+  });
+
+  test("a zip that goes before it has read its names fails the send, not the Site manager", async () => {
+    const d = await party();
+    const bin = scratch();
+    writeFileSync(join(bin, "zip"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    vi.stubEnv("PATH", `${bin}:${process.env["PATH"]}`);
+    // More names than the pipe to zip holds: the rest are written to a closed input.
+    const names = Array.from({ length: 40_000 }, () => join(d, "p1.jpg"));
+    const loud: unknown[] = [];
+    const hear = (error: unknown): void => void loud.push(error);
+    process.on("uncaughtException", hear);
+    try {
+      await expect(sendZip(localStorage(scratch()), "g", names, "screen")).rejects.toThrow(
+        "Command failed",
+      );
+      await new Promise((later) => setTimeout(later, 200));
+    } finally {
+      process.off("uncaughtException", hear);
+      vi.unstubAllEnvs();
+    }
+    expect(loud).toEqual([]);
+  });
+
   test("a zip too big for one upload doesn't go up", async () => {
     const d = await party();
     const storage = localStorage(scratch());
@@ -799,6 +918,9 @@ const plan = async (d: string, dev = false) => {
   tickAll(G, d);
   return (await planSync([d], { to: G }, dev ? { dev } : {})).items[0] as GalleryPlan;
 };
+
+/** The gallery's plan for a folder, with the ticks as they are. */
+const planOf = async (d: string) => (await planSync([d], { to: G })).items[0] as GalleryPlan;
 
 /** The plan's steps as outcome and name. */
 const steps = (p: GalleryPlan) => p.steps.map((s) => [s.outcome, s.name, s.was]);
@@ -967,7 +1089,12 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       // One whose original isn't there loses its downloads.
       rmSync(join(bucket, keys.original("lee-party", "p2")));
       const run = await send(d);
-      expect(run.results[0]).toMatchObject({ written: true, zipNote: "missing" });
+      expect(run.results[0]).toMatchObject({
+        written: true,
+        zipNote: "missing",
+        // The one whose downloads were taken off the host is named.
+        lost: ["p2.jpg"],
+      });
       expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
       for (const k of [
         keys.original("lee-party", "p3"),
@@ -991,6 +1118,37 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       expect((await send(d)).results[0]).toMatchObject({ written: false });
     },
   );
+
+  test("a photo gone from the folder says only what the host still has of it", async () => {
+    const d = await party();
+    await profiled(d, "p1.tif", ADOBE_RGB);
+    await hdrPhoto(d, "p4.jpg", at("2026:06:14 21:00:00"), 2600);
+    await send(d);
+    const g = galleryJson();
+    expect(g.photos.find((p) => p.id === "p1")?.print).toBeDefined();
+    expect(g.photos.find((p) => p.id === "p4")).toMatchObject({ hdr: true, shareHdr: true });
+    // As sent before files were cleaned; then both leave the folder.
+    writeFileSync(
+      join(bucket, keys.gallery("lee-party")),
+      JSON.stringify({
+        ...g,
+        photos: g.photos.map((p) => Object.assign({}, p, { clean: undefined })),
+      }),
+    );
+    for (const f of ["p1.jpg", "p1.tif", "p4.jpg"]) rmSync(join(d, f));
+    // The print file is gone from the host, and so is the HDR photo's original.
+    rmSync(join(bucket, keys.print("lee-party", "p1")));
+    rmSync(join(bucket, keys.original("lee-party", "p4")));
+    const run = await send(d);
+    expect(run.results[0]).toMatchObject({ written: true, lost: ["p4.jpg"] });
+    const now = galleryJson().photos;
+    const p1 = now.find((p) => p.id === "p1") as Photo;
+    expect([p1.clean, p1.print]).toEqual([true, undefined]);
+    expect(has(keys.share("lee-party", "p1"))).toBe(true);
+    const p4 = now.find((p) => p.id === "p4") as Photo;
+    expect([p4.clean, p4.hdr, p4.shareHdr]).toEqual([true, true, undefined]);
+    expect(has(keys.share("lee-party", "p4"))).toBe(false);
+  });
 
   test("an HDR photo gone from the folder gets a Share download with its gain map, made on the host", async () => {
     const d = await party();
@@ -1115,7 +1273,21 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       "plans.3mf: a client gallery takes pictures and films only, so it stays",
     );
     expect(kept).toContain("notime.jpg: it has no capture time; set one first");
-    expect(kept).toContain("phone.heic: export it as a JPEG to send it");
+    // A HEIC goes, as an album's does, where a Mac converts it; anywhere else it stays.
+    expect(kept).toContain(
+      "phone.heic: it is HEIC, which only a Mac can convert: send it from your Mac, or export it as a JPEG",
+    );
+    const heic = {
+      kind: "image",
+      name: "phone.heic",
+      file: join(d, "phone.heic"),
+      facts: { taken: "2026-06-14 18:00:00" },
+    } as unknown as Upload;
+    expect(galleryKeeps(heic, true, "darwin")).toBeUndefined();
+    expect(galleryKeeps(heic, true, "linux")).toContain("only a Mac can convert");
+    expect(galleryKeeps({ ...heic, name: "raw.dng" }, true, "darwin")).toBe(
+      "export it as a JPEG to send it",
+    );
     expect(p.todo).toBe(false);
     expect(r.results[0]).toMatchObject({ sent: 0, written: false });
   });
@@ -1351,7 +1523,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     truncateSync(join(d, "p3.jpg"), 5 * 1024 ** 3);
     const kept = (await send(d)).plan.items[0] as GalleryPlan;
     expect(kept.kept.join("\n")).toMatch(/clip\.mp4: it goes with a still of the same name/);
-    expect(kept.kept.join("\n")).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
+    expect(kept.kept.join("\n")).toMatch(/p3\.jpg: it is over 4\.9 GB, too big for one upload/);
     expect(galleryJson().photos.map((p) => p.file)).toEqual(["p1.jpg", "clip.jpg", "p2.jpg"]);
   });
 
@@ -1405,6 +1577,185 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     ).rejects.toThrow(`${G} changed since the preview, so its page wasn't written`);
     expect(galleryJson().title).toBe(theirs.title);
     expect(galleryJson().photos).toHaveLength(3);
+    // The page it has still names three photos, so the zips of those three stay.
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
+    // The photo that went up is noted on this machine, so the next send takes it as sent: its
+    // files aren't made or put up again, and the page then names it.
+    const journal = sentFile(clientFromEnv(false).name, "lee-party");
+    expect(readFileSync(journal, "utf8").trim().split("\n")).toHaveLength(1);
+    const original = join(bucket, keys.original("lee-party", "p4"));
+    const went = statSync(original).mtimeMs;
+    // A line cut short by a crash is passed by.
+    appendFileSync(journal, '{"photo":"p9","fp"');
+    expect((await send(d)).results[0]).toMatchObject({ written: true, sent: 1 });
+    expect(statSync(original).mtimeMs).toBe(went);
+    expect(galleryJson().photos.map((x) => x.id)).toContain("p4");
+    expect(existsSync(journal)).toBe(false);
+  });
+
+  test("a send over a page written since the preview is refused before any file goes up", async () => {
+    const d = await party();
+    await send(d);
+    await photo(d, "p1.jpg", at("2026:06:14 18:00:00"), { color: "#aaaaaa" });
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    tick(G, [join(d, "p4.jpg")]);
+    const p = await planSync([d], { to: G });
+    const was = readFileSync(join(bucket, keys.original("lee-party", "p1")));
+    writeFileSync(
+      join(bucket, keys.gallery("lee-party")),
+      JSON.stringify({ ...galleryJson(), title: "Renamed elsewhere" }),
+    );
+    await refused(sendSync(p), "changed since the preview, so nothing was sent");
+    // The re-edited photo's file there is the one the page shows, not the new one.
+    expect(readFileSync(join(bucket, keys.original("lee-party", "p1"))).equals(was)).toBe(true);
+    expect(has(keys.original("lee-party", "p4"))).toBe(false);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
+    expect(existsSync(sentFile(clientFromEnv(false).name, "lee-party"))).toBe(false);
+  });
+
+  test("a photo ticked by its file, sent, then renamed stays ticked: the send notes its pixels", async () => {
+    const d = await party();
+    await send(d);
+    expect(readTicked(G).ticked.every((e) => e.fingerprint !== undefined)).toBe(true);
+    renameSync(join(d, "p1.jpg"), join(d, "p1-final.jpg"));
+    expect(steps(await planOf(d))).toContainEqual(["renamed", "p1-final.jpg", "p1.jpg"]);
+    await sendSync(await planSync([d], { to: G }));
+    // Two sends on, it is still the gallery's photo, not one to take off.
+    const third = await planOf(d);
+    expect(third.ticked).toEqual({ ticked: 3, of: 3 });
+    expect(third.counts).toEqual({ same: 3 });
+    expect(galleryJson().photos.map((x) => x.file)).toContain("p1-final.jpg");
+  });
+
+  test("a preview client's send notes nothing on the gallery's ticked list", async () => {
+    const d = await party();
+    tickAll(G, d);
+    const client = { ...clientFromEnv(false), name: "preview" };
+    await syncNow([d], { to: G }, { client });
+    expect(readTicked(G).ticked.every((e) => e.fingerprint === undefined)).toBe(true);
+  });
+
+  test("a file whose extension changed case is the same photo, and the cover is found by any case", async () => {
+    const d = await party();
+    writeFileSync(join(d, "gallery.yaml"), "cover: P2.JPG\n");
+    await send(d);
+    expect(galleryJson().cover).toBe("p2");
+    renameSync(join(d, "p3.jpg"), join(d, "p3.JPG"));
+    const p = await planOf(d);
+    expect(steps(p)).toContainEqual(["renamed", "p3.JPG", "p3.jpg"]);
+    expect(p.counts).toEqual({ same: 2, renamed: 1 });
+  });
+
+  test("a cover that is in the folder and not ticked is said so; a bad gallery.yaml is yours to fix", async () => {
+    const d = await party();
+    tick(G, [join(d, "p1.jpg"), join(d, "p2.jpg")]);
+    writeFileSync(join(d, "gallery.yaml"), "cover: p3.jpg\n");
+    await refused(
+      planSync([d], { to: G }),
+      "Its cover, p3.jpg, is in the folder but doesn't go to the gallery (it isn't ticked for the gallery): tick it, or name another cover.",
+    );
+    writeFileSync(join(d, "gallery.yaml"), "cover: gone.jpg\n");
+    await refused(planSync([d], { to: G }), "the cover gone.jpg isn't among the gallery's photos");
+    writeFileSync(join(d, "gallery.yaml"), "title: [unclosed\n");
+    await refused(planSync([d], { to: G }), "gallery.yaml can't be read as YAML");
+    writeFileSync(join(d, "gallery.yaml"), "parts: []\n");
+    await refused(planSync([d], { to: G }), "parts");
+    writeFileSync(join(d, "gallery.yaml"), "body:\n  - section: 3\n");
+    await refused(planSync([d], { to: G }), "gallery.yaml");
+    expect(has(keys.gallery("lee-party"))).toBe(false);
+  });
+
+  test("the rest of a gallery's page can be hidden, and stays hidden through a send", async () => {
+    const d = await party();
+    writeFileSync(
+      join(d, "gallery.yaml"),
+      "body:\n  - section: First\n    items: [p1]\nrest: hidden\n",
+    );
+    await send(d);
+    expect(galleryJson().page).toMatchObject({ rest: "hidden" });
+    expect((await planOf(d)).todo).toBe(false);
+  });
+
+  test("a zip that comes out too big is noted, and not made again until the photos change", async () => {
+    const d = await party();
+    tickAll(G, d);
+    const first = await sendGallery(tool, await planOf(d), {}, 1);
+    expect(first.zipNote).toBe("too big");
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
+    // Nothing is left to do: the zips aren't offered again for the same photos.
+    expect(await planOf(d)).toMatchObject({ zip: false, todo: false });
+    // A details edit alone doesn't try them again, and keeps the note.
+    writeFileSync(join(d, "gallery.yaml"), "title: Lee turns 30\n");
+    const edit = await planOf(d);
+    expect(edit).toMatchObject({ zip: false, todo: true });
+    expect((await sendGallery(tool, edit, {})).zipNote).toBeUndefined();
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
+    expect((await planOf(d)).zip).toBe(false);
+    // A new photo changes what the zips hold: they are made, at the size one upload takes.
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    const more = await plan(d);
+    expect(more.zip).toBe(true);
+    expect((await sendGallery(tool, more, {})).zipNote).toBeUndefined();
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
+  });
+
+  test("each zip is sized by what it holds: big originals keep the small Share zip", async () => {
+    const d = await party();
+    expect((await plan(d)).zipFits).toEqual({ share: true, screen: true });
+    // Sparse files: each fits one upload, both together are over a zip's limit, with nothing
+    // that size written.
+    truncateSync(join(d, "p1.jpg"), 2_800_000_000);
+    truncateSync(join(d, "p2.jpg"), 2_800_000_000);
+    const p = await plan(d);
+    expect(p.zipFits).toEqual({ share: true, screen: false });
+    expect(p.zip).toBe(true);
+    rmSync(join(d, "p1.jpg"));
+    rmSync(join(d, "p2.jpg"));
+  });
+
+  test("a photo a stopped run sent goes again once its files there are gone, or by force", async () => {
+    const d = await party();
+    tickAll(G, d);
+    const p = await planSync([d], { to: G });
+    await expect(
+      sendSync(p, {
+        progress: (done) => {
+          if (done) writeFileSync(join(bucket, keys.gallery("lee-party")), "{}");
+        },
+      }),
+    ).rejects.toThrow("changed since the preview");
+    rmSync(join(bucket, keys.gallery("lee-party")));
+    const original = (id: string) => join(bucket, keys.original("lee-party", id));
+    const went = statSync(original("p2")).mtimeMs;
+    // One whose file is gone from the host is sent again; the others are taken as sent.
+    rmSync(original("p1"));
+    await send(d);
+    expect(existsSync(original("p1"))).toBe(true);
+    expect(statSync(original("p2")).mtimeMs).toBe(went);
+    // A forced run sends every photo again, whatever an earlier one noted.
+    const journal = sentFile(clientFromEnv(false).name, "lee-party");
+    mkdirSync(dirname(journal), { recursive: true });
+    const p2 = galleryJson().photos.find((x) => x.id === "p2") as Photo;
+    writeFileSync(
+      journal,
+      `${JSON.stringify({ photo: "p2", fp: p2.fp, sent: { w: 1, h: 1, clean: true } })}\n`,
+    );
+    await syncNow([d], { to: G, force: true });
+    expect(statSync(original("p2")).mtimeMs).toBeGreaterThan(went);
+    expect(galleryJson().photos.find((x) => x.id === "p2")?.w).toBe(p2.w);
+  });
+
+  test("a delivery is dated by this machine's day, not the UTC one", async () => {
+    vi.stubEnv("TZ", "America/Chicago");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T01:30:00Z") });
+    try {
+      expect(localDay()).toBe("2026-06-14");
+      const d = await party();
+      await send(d);
+      expect(galleryJson().deliveries).toEqual([{ id: "1", date: "2026-06-14" }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a run can be stopped between photos", async () => {
@@ -1469,6 +1820,73 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
       ).removed,
     ).toEqual(["p2"]);
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p1", "p3"]);
+  });
+
+  test("a removal that would leave no photo, as another took the rest, changes nothing", async () => {
+    const d = await party();
+    await send(d);
+    const before = runNotes().length;
+    // Another removal lands between this one's look and its write.
+    const job = {
+      confirm: ["p1.jpg", "p2.jpg"],
+      begin: () => {
+        const now = galleryJson();
+        writeFileSync(
+          join(bucket, keys.gallery("lee-party")),
+          JSON.stringify({ ...now, photos: now.photos.filter((p) => p.id !== "p3"), cover: "p1" }),
+        );
+      },
+    };
+    await refused(removeFiles(G, ["p1.jpg", "p2.jpg"], job), "remove the whole gallery instead");
+    expect(galleryJson().photos.map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(runNotes()).toHaveLength(before);
+    expect(has(keys.original("lee-party", "p1"))).toBe(true);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
+  });
+
+  test("a removal another one overtakes as it writes takes its run note back", async () => {
+    const d = await party();
+    await send(d);
+    const before = runNotes().length;
+    const real = clientFromEnv(false);
+    // The rest of the photos go as this removal deletes the downloads, after its last look.
+    const storage: typeof real.storage = {
+      ...real.storage,
+      async delete(key) {
+        if (key === keys.zip("lee-party", "share")) {
+          const now = galleryJson();
+          writeFileSync(
+            join(bucket, keys.gallery("lee-party")),
+            JSON.stringify({ ...now, photos: now.photos.filter((p) => p.id === "p1") }),
+          );
+        }
+        await real.storage.delete(key);
+      },
+    };
+    await refused(
+      removeFiles(G, ["p1.jpg"], { confirm: ["p1.jpg"], client: { ...real, storage } }),
+      "remove the whole gallery instead",
+    );
+    expect(galleryJson().photos.map((p) => p.id)).toEqual(["p1"]);
+    expect(runNotes()).toHaveLength(before);
+    expect(has(keys.original("lee-party", "p1"))).toBe(true);
+  });
+
+  test("a preview client's photos are removed from its own gallery, and a name is checked", async () => {
+    const d = await party();
+    await send(d);
+    const client = { ...clientFromEnv(false), name: "preview", storage: localStorage(scratch()) };
+    await refused(removeFiles(G, ["p1.jpg"], { client }), "has no gallery in preview");
+    await refused(
+      removePhotos("studio/clients/Not_A-Name", ["p1.jpg"]),
+      "a gallery's name is lowercase letters, digits and dashes",
+    );
+    const stop = new AbortController();
+    stop.abort(new Error("stopped"));
+    await expect(
+      removeFiles(G, ["p1.jpg"], { confirm: ["p1.jpg"], signal: stop.signal }),
+    ).rejects.toThrow("stopped");
+    expect(galleryJson().photos).toHaveLength(3);
   });
 
   test("a file that won't delete is left as a stray, for a host check to delete", async () => {
@@ -1540,6 +1958,10 @@ describe("a gallery without some of its photos", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("refuses to leave the gallery with no photo", () => {
+    expect(() => galleryWithout(gallery, new Set(["p1", "p2", "p3"]))).toThrow(InputError);
+  });
+
   test("a page that already fails its checks, or none, stays as it was", () => {
     const bad = { ...gallery, page: { top: { covers: ["p9"] } } };
     expect(galleryWithout(bad, new Set(["p2"])).page).toEqual({ top: { covers: ["p9"] } });
@@ -1566,6 +1988,37 @@ describe("a page problem, in a client gallery's words", { tags: ["smoke"] }, () 
     expect(plainProblem('block "hi": a client gallery links nowhere', titles)).toBe(
       "The words “hi”: a client gallery links nowhere",
     );
-    expect(plainProblem("top.covers: odd", titles)).toBe("top.covers: odd");
+    expect(plainProblem("top.covers: odd", titles)).toBe("The cover: odd");
+    expect(plainProblem("top.covers: media.yaml has no item p9", titles)).toBe(
+      "The cover: the gallery has no photo p9.",
+    );
+    expect(plainProblem("flow: odd", titles)).toBe("flow: odd");
+  });
+
+  test("every problem the page check words today is said in the gallery's words", () => {
+    const { issues = [] } = readGalleryPage({
+      photos: [],
+      page: {
+        top: { covers: ["p9"] },
+        sections: [
+          {
+            id: "hill",
+            title: "On the hill",
+            rule: { items: ["p8"], places: ["Lyon"], camera: ["R8"], what: ["cake"] },
+          },
+        ],
+        blocks: [{ id: "then", type: "note", text: "Then", at: { after: "p7" } }],
+      },
+    } as never);
+    const said = issues.map((line) => plainProblem(line, new Map([["hill", "On the hill"]])));
+    // A change of the check's wording shows here: none is passed on as the check words it.
+    expect(said).toEqual([
+      "The cover: the gallery has no photo p9.",
+      "Section “On the hill”: the gallery has no photo p8.",
+      "Section “On the hill”: no photo has the what tag “cake” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.",
+      "Section “On the hill”: no photo was taken in Lyon yet.",
+      "Section “On the hill”: a client gallery's photos name no camera, so “R8” matches none. Take it out of gallery.yaml.",
+      "The words “then”: the gallery has no photo p7.",
+    ]);
   });
 });

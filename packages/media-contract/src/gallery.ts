@@ -9,6 +9,9 @@
  * @module
  */
 
+import { FILM_COPIES } from "./files.ts";
+import { GALLERY_ID } from "./token.ts";
+
 /**
  * One part of the day, a top-level Scene keyword: a heading on the timeline and a stop on the
  * "Jump to" line.
@@ -25,9 +28,8 @@ export interface Delivery {
   readonly date: string;
 }
 
-/** The film copies a gallery's film can have, by their short side in pixels. */
-export const GALLERY_FILM_COPIES = [1080, 2160] as const;
-export type FilmCopy = (typeof GALLERY_FILM_COPIES)[number];
+/** A film copy a gallery's film can have, by its short side in pixels: the site's own. */
+export type FilmCopy = (typeof FILM_COPIES)[number];
 
 /** What a film adds to its entry: its copies and its length. Its sizes are made from its poster. */
 export interface Film {
@@ -114,8 +116,8 @@ export interface Gallery {
   readonly page?: unknown;
 }
 
-/** What a photo id may look like: also a file name in the bucket. */
-export const PHOTO_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** What a photo id may look like: a name in the bucket, by the rule a gallery's id follows. */
+export const PHOTO_ID = GALLERY_ID;
 
 /** The sizes the gallery tool makes of each photo, and the original. */
 export const SIZES = {
@@ -127,6 +129,9 @@ export const SIZES = {
   crop: { ext: "jpg", type: "image/jpeg" },
 } as const;
 export type Size = keyof typeof SIZES;
+
+/** The share crop's size in pixels: what a share page tells a chat app its picture measures. */
+export const CROP = { width: 600, height: 315 } as const;
 
 /** Bucket keys, all under one folder per gallery. */
 export const keys = {
@@ -151,7 +156,7 @@ export const keys = {
 };
 
 /** A film copy's name in a link's address: `film-1080`, `film-2160`. */
-export const filmSize = (copy: FilmCopy): string => `film-${copy}`;
+const filmSize = (copy: FilmCopy): string => `film-${copy}`;
 
 /** The copy a `film-<n>` address names, when the entry has it. */
 export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>
@@ -185,10 +190,18 @@ export const downloadsOf = (photo: Photo): Download[] =>
 /** A download's bucket key. */
 export const downloadKey = (g: string, photo: string, d: Download): string => keys[d](g, photo);
 
-/** A download's file name: the full-size one by the export's name, the small one marked so. */
+/**
+ * A download's file name: the full-size one by the export's name, the small one marked so.
+ *
+ * @throws For the print file of a photo that has none ({@link downloadsOf} lists what it has).
+ */
 export const downloadName = (photo: Photo, d: Download): string => {
-  if (d === "print") return (photo.print as Print).file;
-  const stem = photo.file.replace(/\.[^.]*$/, "");
+  if (d === "print") {
+    if (!photo.print) throw new Error(`photo ${photo.id} has no print file`);
+    return photo.print.file;
+  }
+  // The name without its ending; a name that is all ending (`.hidden`) keeps itself.
+  const stem = photo.file.replace(/(?!^)\.[^.]*$/, "");
   return d === "share" ? `${stem}-2048.jpg` : `${stem}.jpg`;
 };
 
@@ -227,7 +240,9 @@ export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {
   const deliveries = new Set(photos.map((p) => p.delivery));
   return {
     ...gallery,
-    cover: keep.has(gallery.cover) ? gallery.cover : (photos[0]?.id ?? gallery.cover),
+    cover: photos.some((p) => p.id === gallery.cover)
+      ? gallery.cover
+      : (photos[0]?.id ?? gallery.cover),
     parts: gallery.parts.filter((p) => parts.has(p.id)),
     deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
     photos,

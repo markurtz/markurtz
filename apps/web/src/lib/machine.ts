@@ -9,6 +9,7 @@
  * @module
  */
 
+import { HSTS } from "@markurtz/media-contract/headers";
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
@@ -130,9 +131,6 @@ Canonical: ${absolute(".well-known/security.txt")}
 Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 `;
 };
-
-/** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
-const HSTS = "max-age=31536000; includeSubDomains";
 
 /** The folder the build puts its hash-named files in, and how long a copy of one stays good. */
 const BUNDLED = "_astro";

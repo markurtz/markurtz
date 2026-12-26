@@ -22,7 +22,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import type { FileEdit } from "../../meta/edit.ts";
+import { type Fact, FACT_NAMES } from "../../meta/facts.ts";
 import type { AlbumId } from "./types.ts";
 
 /** What a page's workspace holds: its edits waiting, and those its web copies carry. */
@@ -32,6 +34,18 @@ export interface HeldEdits {
   /** Which write left them: none when nothing is held. */
   readonly version: string;
 }
+
+/**
+ * A held edit's own part, as a sync lays it over its files' facts: the files, the facts set and
+ * cleared, the tags added and taken away. What else the page keeps with it passes unread.
+ */
+export const heldEditSchema = z.looseObject({
+  files: z.array(z.string()),
+  set: z.partialRecord(z.enum(FACT_NAMES as [Fact, ...Fact[]]), z.string()).optional(),
+  clear: z.array(z.enum(FACT_NAMES as [Fact, ...Fact[]])).optional(),
+  add: z.array(z.string()).optional(),
+  remove: z.array(z.string()).optional(),
+});
 
 /** Nothing held. */
 const NONE: HeldEdits = { held: [], carried: [], version: "" };
@@ -92,13 +106,33 @@ export const writeHeld = (
   return { kept: true, version };
 };
 
+/** Moves a page's held edits with the page, when its address changes. */
+export const moveHeld = (localFile: string, from: AlbumId, to: AlbumId): void => {
+  const was = heldFile(localFile, from);
+  if (existsSync(was)) renameSync(was, heldFile(localFile, to));
+};
+
+/** Forgets a page's held edits, when the page is deleted. */
+export const dropHeld = (localFile: string, album: AlbumId): void =>
+  rmSync(heldFile(localFile, album), { force: true });
+
 /** The edits of files among some held for Publish, as a sync or a read lays them over the files' facts. */
 export const heldEditsOf = (kept: readonly unknown[]): FileEdit[] =>
   kept.flatMap((h) => {
-    const edit = (h as { edit?: Partial<FileEdit> & { cloud?: unknown } }).edit;
-    if (!edit?.files?.length) return [];
-    const { cloud: _cloud, ...files } = edit;
-    return [files as FileEdit];
+    const edit = heldEditSchema.safeParse((h as { edit?: unknown } | null)?.edit);
+    // One that isn't an edit (a file changed by hand, or left by an older version) is passed
+    // over, so the album still opens and still syncs.
+    if (!edit.success || !edit.data.files.length) return [];
+    const { files, set, clear, add, remove } = edit.data;
+    return [
+      {
+        files,
+        ...(set ? { set } : {}),
+        ...(clear ? { clear } : {}),
+        ...(add ? { add } : {}),
+        ...(remove ? { remove } : {}),
+      } as FileEdit,
+    ];
   });
 /**
  * How many edits each page holds, for every page that holds any: Changes counts them on the page's

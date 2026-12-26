@@ -4,12 +4,12 @@
 // Finding a place by name as it is typed, over a stand-in place service: places set by hand
 // first, then countries, then the service's answers; "Paris", "London" and "São Paulo" found with
 // no country; accents and case don't matter; what isn't used isn't kept.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fold, PlaceSearch, REMEMBER_MAX } from "../../../../src/app/places/search.ts";
 import type { GeoNamesService, Named, NotNow } from "../../../../src/meta/online.ts";
+import { tempFolder } from "../../../helpers/temp.ts";
 
 /** Big cities, as the service answers a name with no country. */
 const CITIES: Record<string, Named[]> = {
@@ -78,7 +78,7 @@ const regions = () => [
 ];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "places-search-"));
+  dir = tempFolder("places-search-");
   answer = undefined;
   asked = [];
 });

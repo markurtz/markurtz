@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Boundary } from "../../../../src/site/panel/Boundary.tsx";
+import { dockWidth } from "../../../../src/site/panel/kit/dock.ts";
 import { WORDS } from "../../../../src/site/panel/words.ts";
 
 /** A screen that throws something other than an Error. */
@@ -32,10 +33,20 @@ describe("the panel's guard", { tags: ["smoke"] }, () => {
     const onClose = vi.fn<() => void>();
     render(createElement(Boundary, { onClose }, createElement(Screen)));
     expect(screen.getByRole("alert").textContent).toBe(WORDS.broke("no rows"));
+    // It is the panel's own width, not its words'.
+    const panel = screen.getByRole("region", { name: WORDS.name });
+    expect(panel.style.width).toBe(`${dockWidth("panel", window.innerWidth)}px`);
+    expect(panel.dataset["dock"]).toBe("panel");
     fireEvent.click(screen.getByRole("button", { name: WORDS.close }));
     expect(onClose).toHaveBeenCalledOnce();
     broken = false;
+    // Started again, it opens on the page's own screen, not the one that broke.
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "tool" } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: WORDS.restart }));
+    expect(sessionStorage.getItem("manage:place")).toBeNull();
     expect(screen.getByText("Rows")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });

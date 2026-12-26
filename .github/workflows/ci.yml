@@ -10,7 +10,9 @@
 # the build is made, beside the tests rather than after them; the e2e gate still
 # needs every gate before it, so the run passes only when everything passed.
 # A sanity run whose change is content alone (.github/scripts/content.mjs) runs at smoke: the
-# content checks, both builds and the smoke pages; main's regression run follows the merge.
+# content checks, both builds and the smoke pages, without the Site manager's browser tests, and
+# without the joined tests unless the client pages' content changed; main's regression run
+# follows the merge.
 name: CI
 
 on:
@@ -92,17 +94,24 @@ jobs:
             code:
               - "**"
               - "!apps/web/src/content/**"
+            clients:
+              - "apps/web/src/content/studio/clients/**"
       - name: List each stage's blocks
         id: blocks
         env:
           FULL: ${{ inputs.full }}
           LEVEL: ${{ steps.content.outputs.content == 'true' && steps.content.outputs.code != 'true' && 'smoke' || inputs.level }}
           CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
+          CONTENT_ONLY: ${{ steps.content.outputs.content == 'true' && steps.content.outputs.code != 'true' }}
+          CLIENTS: ${{ steps.content.outputs.clients == 'true' }}
         run: |
           echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
           echo "- level: $LEVEL" >> "$GITHUB_STEP_SUMMARY"
           args=("$CHANGED" "--level=$LEVEL")
           if [ "$FULL" = "true" ]; then args+=(--all); fi
+          # Content alone leaves out the browser jobs that never read it (blocks.mjs, CONTENT_SKIPS).
+          if [ "$CONTENT_ONLY" = "true" ]; then args+=(--content-only); fi
+          if [ "$CLIENTS" = "true" ]; then args+=(--clients); fi
           node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
           cat "$RUNNER_TEMP/blocks" >> "$GITHUB_OUTPUT"
           { echo "### Blocks by stage"; sed 's/^/- /' "$RUNNER_TEMP/blocks"; } >> "$GITHUB_STEP_SUMMARY"
@@ -242,6 +251,8 @@ jobs:
           egress: ${{ env.EGRESS }}
           # The site's browser-mode unit tests install Chromium's system packages.
           enable-sudo: ${{ matrix.block == 'web' }}
+          # Their Chromium comes from the browser cache; no other block's unit tests run a browser.
+          browsers: ${{ matrix.block == 'web' && 'chromium' || '' }}
       # Unit and integration tests at the caller's level; coverage on pull
       # requests and main (sanity and regression).
       - run: |
@@ -299,6 +310,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        id: setup
         with:
           block: ${{ matrix.block }}
           cache: ${{ inputs.cache }}
@@ -312,12 +324,13 @@ jobs:
           # request naming a file that isn't uploaded yet fails here, before it merges.
           MEDIA_CHECK: "1"
       # The build, downloadable from the run's page as web-out or api-out, and e2e's input: each
-      # block's own dist/ in its folder. infra's build is a plan, which is never uploaded.
+      # block's own dist/ in its folder, wherever the setup action found the project. infra's
+      # build is a plan, which is never uploaded.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !env.ACT && matrix.block != 'infra' }}
         with:
           name: ${{ matrix.block }}-out
-          path: apps/${{ matrix.block }}/dist/
+          path: ${{ steps.setup.outputs.project }}/dist/
           retention-days: 14
           if-no-files-found: error
       # The hosts the job reached outside its list, and whether a failure was the network's.
@@ -372,6 +385,9 @@ jobs:
           # The site's, the joined tests' and the Site manager's e2e install their browsers' system
           # packages; no other block's e2e installs a browser, so none other keeps sudo.
           enable-sudo: ${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}
+          # The browser cache by the set a level installs: the site's and the joined tests' add
+          # Firefox and WebKit from nightly on; the Site manager's run in Chromium at every level.
+          browsers: ${{ (matrix.block == 'web' || matrix.block == 'tests') && ((needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly') && 'all' || 'chromium') || matrix.block == 'manage' && 'chromium' || '' }}
           # infra's live checks ask dev.markurtz.com for its answer too.
           allow: ${{ matrix.block == 'infra' && 'dev.markurtz.com' || '' }}
       # What the build stage made, back in its dist/ and tested as is: no rebuild. The site's
@@ -404,7 +420,7 @@ jobs:
           LEVEL: ${{ needs.changes.outputs.level }}
           STATUS: ${{ job.status }}
         run: |
-          echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+          echo "e2e ($BLOCK): end-to-end tests at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
         if: ${{ always() }}
@@ -435,13 +451,13 @@ jobs:
     name: Network
     if: ${{ !cancelled() && inputs.level != 'weekly' }}
     needs: [changes, quality, security, test, build, e2e]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      # Reads only its own job's artifacts and the host list; runs no code from the change
-      # but the two scripts, so it omits the egress firewall.
+      # ubuntu-slim job holds no secrets and reads only its run's artifacts and the host list; it
+      # runs no code from the change but the two scripts, and omits the egress firewall.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

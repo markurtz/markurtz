@@ -36,18 +36,50 @@ run "zones" {
     condition     = length(distinct([for r in values(local.records) : r.id])) == length(local.records)
     error_message = "No two records share an id."
   }
+  assert {
+    condition     = alltrue([for id in values(local.zone_ids) : can(regex("^[0-9a-f]{32}$", id))]) && length(distinct(values(local.zone_ids))) == length(local.zone_ids)
+    error_message = "Every zone is imported by its own 32-character id."
+  }
+  assert {
+    condition = (
+      alltrue([for z in values(local.redirect_zones) : can(regex("^[0-9a-f]{32}$", z.ruleset))]) &&
+      length(distinct([for z in values(local.redirect_zones) : z.ruleset])) == length(local.redirect_zones) &&
+      alltrue([for zone in keys(local.redirect_zones) : contains(keys(local.zone_ids), zone) && zone != "markurtz.com"])
+    )
+    error_message = "Every redirect domain is one of the zones, never markurtz.com, and its rules are imported by their own 32-character id."
+  }
 }
 
-run "mail_is_refused_on_the_redirect_domains" {
+run "mail_is_refused_on_every_domain" {
   command = plan
 
   assert {
     condition = alltrue([
       for zone in keys(local.redirect_zones) :
-      local.records["${zone} spf"].content == "\"v=spf1 -all\"" &&
-      local.records["${zone} dmarc"].content == "\"v=DMARC1; p=reject;\""
+      cloudflare_dns_record.records["${zone} spf"].type == "TXT" &&
+      cloudflare_dns_record.records["${zone} spf"].name == zone &&
+      cloudflare_dns_record.records["${zone} spf"].content == "\"v=spf1 -all\"" &&
+      !cloudflare_dns_record.records["${zone} spf"].proxied &&
+      cloudflare_dns_record.records["${zone} dmarc"].type == "TXT" &&
+      cloudflare_dns_record.records["${zone} dmarc"].name == "_dmarc.${zone}" &&
+      cloudflare_dns_record.records["${zone} dmarc"].content == "\"v=DMARC1; p=reject;\"" &&
+      !cloudflare_dns_record.records["${zone} dmarc"].proxied
     ])
-    error_message = "A domain that sends no mail says so, so nobody can send as it."
+    error_message = "A domain that sends no mail says so in its own TXT records, so nobody can send as it."
+  }
+  assert {
+    condition     = alltrue([for r in cloudflare_dns_record.site_mail : r.type == "TXT" && !r.proxied])
+    error_message = "markurtz.com's mail records are plain TXT records."
+  }
+  assert {
+    condition = (
+      toset(keys(cloudflare_dns_record.no_mail)) == toset(keys(local.zone_ids)) &&
+      alltrue([
+        for zone, r in cloudflare_dns_record.no_mail :
+        r.type == "MX" && r.name == zone && r.content == "." && r.priority == 0 && !r.proxied
+      ])
+    )
+    error_message = "Every zone has a null MX, so mail to it is refused at once."
   }
   assert {
     condition = (
@@ -71,9 +103,15 @@ run "every_zone_is_https_only" {
         cloudflare_zone_setting.zones["${zone} min_tls_version"].value == "1.2",
         cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.enabled,
         cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.max_age == 31536000,
+        cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.include_subdomains,
+        cloudflare_zone_setting.zones["${zone} security_header"].value.strict_transport_security.nosniff,
       ]
     ]))
-    error_message = "Every zone checks certificates fully, sends HTTP on to HTTPS, refuses old TLS and sends HSTS for a year."
+    error_message = "Every zone checks certificates fully, sends HTTP on to HTTPS, refuses old TLS, sends HSTS for a year on its subdomains too, and says not to guess a file's type."
+  }
+  assert {
+    condition     = length(cloudflare_zone_setting.zones) == 4 * length(local.zone_ids)
+    error_message = "Each zone has exactly its four settings."
   }
 }
 
@@ -96,14 +134,24 @@ run "redirects" {
   assert {
     condition = alltrue([
       for r in cloudflare_ruleset.redirect :
+      length(r.rules) == 1 &&
+      r.rules[0].enabled &&
+      r.rules[0].expression == "true" &&
+      r.rules[0].action == "redirect" &&
       r.rules[0].action_parameters.from_value.status_code == 301 &&
+      r.rules[0].action_parameters.from_value.preserve_query_string &&
       r.rules[0].action_parameters.from_value.target_url.expression == "concat(\"https://markurtz.com\", http.request.uri.path)"
     ])
-    error_message = "Both redirect domains send every path to the same path on markurtz.com, for good."
+    error_message = "Both redirect domains send every path, with its query, to the same path on markurtz.com, for good."
+  }
+  assert {
+    condition     = toset(keys(cloudflare_ruleset.redirect)) == toset(["markjkurtz.com", "markkurtzjr.com"])
+    error_message = "The two other domains, and only they, redirect everything."
   }
 }
 
-run "nothing_is_switched_on_by_default" {
+# settings.auto.tfvars is copied in with the files, so the switches are set off here by hand.
+run "an_environment_switched_off_gets_no_domain_or_route" {
   command = plan
 
   variables {
@@ -200,9 +248,9 @@ run "project_downloads_save_as_files" {
       cloudflare_ruleset.media_downloads.phase == "http_response_headers_transform" &&
       cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].operation == "set" &&
       cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].value == "attachment" &&
-      cloudflare_ruleset.media_downloads.rules[0].expression == "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"/lab/projects/*/*/*/*\")"
+      cloudflare_ruleset.media_downloads.rules[0].expression == "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"/lab/projects/*/*/*/*\" and http.response.code eq 200)"
     )
-    error_message = "The media host answers a project's download with Content-Disposition: attachment."
+    error_message = "The media host answers a project's download that is there with Content-Disposition: attachment, and a missing one without."
   }
   assert {
     condition = alltrue([for path in [
@@ -228,8 +276,26 @@ run "dev_and_production_share_nothing" {
   command = plan
 
   assert {
-    condition     = length(distinct([for e in local.client_envs : e.bucket])) == 2 && length(distinct([for e in local.client_envs : e.worker])) == 2
+    condition     = length(distinct([for e in local.envs : e.bucket])) == 2 && length(distinct([for e in local.envs : e.client_worker])) == 2
     error_message = "Dev never reads a real client's bucket or links."
+  }
+  assert {
+    condition = (
+      cloudflare_workers_kv_namespace.links["production"].title == "markurtz-clients-links" &&
+      cloudflare_workers_kv_namespace.links["dev"].title == "markurtz-clients-dev-links" &&
+      cloudflare_r2_bucket.clients["production"].name == "markurtz-clients" &&
+      cloudflare_r2_bucket.clients["dev"].name == "markurtz-clients-dev"
+    )
+    error_message = "Each environment has its own bucket of galleries and its own namespace of links."
+  }
+  assert {
+    condition = (
+      length(distinct([for e in local.envs : e.host])) == 2 &&
+      length(distinct([for e in local.envs : e.site_worker])) == 2 &&
+      length(distinct(concat([for e in local.envs : e.site_worker], [for e in local.envs : e.client_worker]))) == 4 &&
+      alltrue([for key, route in cloudflare_workers_route.clients : startswith(route.pattern, "${local.envs[split(" ", key)[0]].host}/")])
+    )
+    error_message = "Each environment has its own host and its own Workers, and its client Worker answers on its site's host."
   }
 }
 

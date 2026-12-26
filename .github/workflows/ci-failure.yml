@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# Failure notice: one open `ci-failure` issue per workflow. A workflow's last job calls this
+# with what became of the jobs it needs. A failed run opens the issue or adds a comment with
+# the failed jobs; a later run closes it once every job it reported has run again and passed.
+name: CI failure
+
+on:
+  workflow_call:
+    inputs:
+      status:
+        description: The run's outcome, failure, success or skipped (skipped changes nothing)
+        type: string
+        required: true
+      key:
+        description: A scope key, so a workflow with more than one schedule keeps an issue for each
+        type: string
+        default: ""
+      allow-close:
+        description: Whether a run that didn't fail may close the open issue
+        type: boolean
+        default: true
+
+permissions: {}
+
+# It reads no cache and saves none.
+cache-mode: none
+
+# One notice at a time per workflow and key, so two failed runs never open two issues; each
+# waits its turn, so none is dropped. The workflow here is the caller's.
+concurrency:
+  group: ci-failure-${{ github.workflow }}${{ inputs.key && format('-{0}', inputs.key) || '' }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      # checkout reads .github/scripts: without it the token can't fetch.
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      # ubuntu-slim API-only job holds no secrets and checks out only .github/scripts; omits egress firewall for speed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # The work is in .github/scripts/ci-failure.mjs, with its tests.
+      - name: Report the run on the ci-failure issue
+        if: ${{ !env.ACT }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_STATUS: ${{ inputs.status }}
+          ISSUE_KEY: ${{ inputs.key }}
+          ALLOW_CLOSE: ${{ inputs.allow-close }}
+        with:
+          script: |-
+            const { report } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-failure.mjs`);
+            await report(
+              { github, context, core },
+              {
+                status: process.env.RUN_STATUS,
+                key: process.env.ISSUE_KEY,
+                allowClose: process.env.ALLOW_CLOSE !== "false",
+              },
+            );

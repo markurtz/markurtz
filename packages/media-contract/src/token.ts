@@ -17,7 +17,7 @@
  * The token format's version, so a later format can be told apart. Version 2 client links say
  * what their client may share; version 1, the links sent before, never did.
  */
-export const TOKEN_VERSION = 2;
+const TOKEN_VERSION = 2;
 /** The links sent before sharing was asked: read as they always were, never made any more. */
 const LEGACY_VERSION = 1;
 /** Random bytes in a link id: 96 bits, never guessed in practice. */
@@ -34,9 +34,9 @@ export const TOKEN_SHAPE = /^[\w-]+\.[\w-]+$/;
  */
 export const ROUTES = { api: "/clients/api", share: "/s", expired: "/link-expired/" } as const;
 /** The longest token accepted, so an attacker can't make the Worker hash megabytes. */
-const MAX_TOKEN_LENGTH = 512;
+export const MAX_TOKEN_LENGTH = 512;
 /** The shortest signing secret accepted, in bytes. */
-export const MIN_SECRET_BYTES = 32;
+const MIN_SECRET_BYTES = 32;
 
 /** A client link, from Mark, or a share link, made by a client. */
 export type LinkKind = "client" | "share";
@@ -88,7 +88,11 @@ export const toBase64Url = (bytes: Uint8Array): string => {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 };
 
-/** base64url to bytes; undefined when it isn't base64url. */
+/**
+ * base64url to bytes; undefined when it isn't base64url, or isn't the one way to write its bytes:
+ * a last character with spare bits set decodes to the same bytes as the plain one, and would let
+ * one signature be written four ways.
+ */
 export const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) return undefined;
   const padded =
@@ -97,7 +101,7 @@ export const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined
     const binary = atob(padded);
     const bytes = new Uint8Array(new ArrayBuffer(binary.length));
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
+    return toBase64Url(bytes) === text ? bytes : undefined;
   } catch {
     return undefined;
   }
@@ -186,7 +190,9 @@ export const sharing = (c: Claims): { readonly one: boolean; readonly sets: bool
  * recorded. Never for a token that came from anyone else.
  */
 export const claimsIn = (token: string): Claims | undefined => {
-  const body = fromBase64Url(token.split(".")[0] ?? "");
+  if (token.length > MAX_TOKEN_LENGTH) return undefined;
+  const parts = token.split(".");
+  const body = parts.length === 2 ? fromBase64Url(parts[0] as string) : undefined;
   if (!body) return undefined;
   try {
     return fromWire(JSON.parse(decoder.decode(body)));
@@ -195,9 +201,16 @@ export const claimsIn = (token: string): Claims | undefined => {
   }
 };
 
-/** Signs claims into a token. */
+/**
+ * Signs claims into a token.
+ *
+ * @throws For claims {@link verifyToken} would refuse (a share with no parent, an expiry that is
+ *   no whole number, an id of the wrong shape), so no link is ever made that can't open.
+ */
 export const signToken = async (claims: Claims, key: CryptoKey): Promise<string> => {
-  const body = toBase64Url(encoder.encode(JSON.stringify(toWire(claims))));
+  const wire = toWire(claims);
+  if (!fromWire(wire)) throw new Error("these claims are not ones a link can hold");
+  const body = toBase64Url(encoder.encode(JSON.stringify(wire)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(body)));
   return `${body}.${toBase64Url(sig)}`;
 };

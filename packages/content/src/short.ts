@@ -31,14 +31,9 @@
  * @module
  */
 
-import {
-  COOK_FILES,
-  LAYOUTS,
-  type Block,
-  type Flow,
-  type GearItem,
-  type Section,
-} from "./schema.ts";
+import { COOK_FILES, LAYOUTS } from "./constants.ts";
+import type { Block, Flow, GearItem, Section } from "./schema.ts";
+import { isRecord } from "./guards.ts";
 
 /** The words a body row starts with, one per kind of row. */
 export const ROW_WORDS = [
@@ -149,8 +144,12 @@ export const headingId = (title: string): string =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "") || "section";
 
-/** An id the reader makes, kept clear of the layout's own: `section-` goes in front of one. */
-const safe = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
+/**
+ * An id the reader makes, kept clear of the layout's own: `section-` goes in front of one. With
+ * {@link headingId} it is the anchor the site gives a section's heading (before any number a
+ * second of the same words takes).
+ */
+export const safeId = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
 
 /** A path's parts, numbers kept as numbers. */
 const plain = (p: readonly PropertyKey[]): (string | number)[] =>
@@ -159,23 +158,36 @@ const plain = (p: readonly PropertyKey[]): (string | number)[] =>
 /** A block id the reader makes from its place (`<section>-b<n>`, `words-b<n>`): never written. */
 const POSITIONAL = /^[a-z0-9-]+-b\d+$/;
 
-/** A plain object, not a list or a value. */
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** The word a row starts with, or the problem with it. */
-const wordOf = (row: Row): RowWord | string => {
+/**
+ * A row's word: the one of {@link ROW_WORDS} among its keys, wherever it is written. Undefined for
+ * a row with none or with more than one, which is no row the format takes.
+ */
+export const rowWord = (row: unknown): RowWord | undefined => {
+  if (!isRecord(row)) return undefined;
   const words = ROW_WORDS.filter((w) => w in row);
-  if (words.length === 1) return words[0] as RowWord;
+  return words.length === 1 ? words[0] : undefined;
+};
+
+/** A row's word, or the problem with it. */
+const wordOf = (row: Row): RowWord | string => {
+  const word = rowWord(row);
+  if (word) return word;
+  const words = ROW_WORDS.filter((w) => w in row);
   return words.length === 0
     ? `a row starts with one of: ${ROW_WORDS.join(", ")}`
     : `a row has one word, not ${words.join(" and ")}`;
 };
 
+/** What the reader builds from the body: never written as keys, under facts or beside title. */
+const MODEL_KEYS = new Set(["intro", "flow", "sections", "blocks"]);
+
+/** The keys that say where a row sits: a row takes one of them at most. */
+const PLACINGS = ["after", "before", "time", "end"] as const;
+
 /** A run of gear as written: a name, `name: why`, or `name: { why, exif }`. */
 const gearItem = (item: unknown): GearItem | unknown => {
   if (typeof item === "string") return { name: item };
-  if (!isObject(item)) return item;
+  if (!isRecord(item)) return item;
   // Written out in full: `{ name, why, exif }`.
   if ("name" in item && Object.keys(item).every((k) => ["name", "why", "exif"].includes(k)))
     return item;
@@ -183,7 +195,7 @@ const gearItem = (item: unknown): GearItem | unknown => {
   if (entries.length !== 1) return item;
   const [name, value] = entries[0] as [string, unknown];
   if (typeof value === "string") return { name, why: value };
-  if (isObject(value)) return { name, ...value };
+  if (isRecord(value)) return { name, ...value };
   return value === null ? { name } : item;
 };
 
@@ -197,7 +209,7 @@ const gearRow = (item: GearItem): unknown => {
 /** A hand-picked card as written: an address, or `address: its own line`. */
 const pickOf = (entry: unknown): unknown => {
   if (typeof entry === "string") return { path: entry };
-  if (isObject(entry)) {
+  if (isRecord(entry)) {
     const entries = Object.entries(entry);
     if (entries.length === 1) {
       const [path, text] = entries[0] as [string, unknown];
@@ -217,8 +229,8 @@ const pickOf = (entry: unknown): unknown => {
  */
 export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   const issues: ShortIssue[] = [];
-  const doc: ShortPage = isObject(raw) ? raw : {};
-  if (!isObject(raw)) issues.push({ path: [], message: "a page is a list of keys, such as title" });
+  const doc: ShortPage = isRecord(raw) ? raw : {};
+  if (!isRecord(raw)) issues.push({ path: [], message: "a page is a list of keys, such as title" });
   const page: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(doc)) {
     if ((SHARED_KEYS as readonly string[]).includes(key)) page[key] = value;
@@ -230,12 +242,21 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   }
   // The model's own keys from facts, a shared key's place kept for its schema to refuse.
   const facts = doc.facts;
-  if (facts !== undefined && !isObject(facts))
+  if (facts !== undefined && !isRecord(facts))
     issues.push({ path: ["facts"], message: "facts is a list of the kind's own keys" });
   const factKeys = new Set<string>();
-  if (isObject(facts))
+  if (isRecord(facts))
     for (const [key, value] of Object.entries(facts)) {
-      if (key in page || (PAGE_KEYS as readonly string[]).includes(key))
+      // A shared key under facts would be lifted onto the page, and a model key replaced unseen.
+      if (MODEL_KEYS.has(key))
+        issues.push({
+          path: ["facts", key],
+          message: `"${key}" is made from the body, not a fact: leave it out`,
+        });
+      else if (
+        (SHARED_KEYS as readonly string[]).includes(key) ||
+        (PAGE_KEYS as readonly string[]).includes(key)
+      )
         issues.push({
           path: ["facts", key],
           message: `"${key}" is a page key, not a fact: write it beside title`,
@@ -264,22 +285,22 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   const rows: readonly unknown[] = Array.isArray(body) ? body : [];
   // Ids written by hand are taken first, so one the reader makes never repeats one.
   const taken = new Set<string>(
-    rows.flatMap((row) => (isObject(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
+    rows.flatMap((row) => (isRecord(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
   );
   /**
    * The first of `base`, `base-1`, `base-2`… that is free; one the layout keeps for its own rows
    * (`day-2`, `part-…`, `lead`, `rest`) takes `section-` in front.
    */
   const fresh = (base: string): string => {
-    let id = safe(base);
-    for (let k = 1; taken.has(id); k += 1) id = safe(`${base}-${k}`);
+    let id = safeId(base);
+    for (let k = 1; taken.has(id); k += 1) id = safeId(`${base}-${k}`);
     taken.add(id);
     return id;
   };
   let section: string | undefined;
   let n = 0;
   rows.forEach((value, r) => {
-    if (!isObject(value)) {
+    if (!isRecord(value)) {
       issues.push({
         path: ["body", r],
         message: "a row is a word and its content, such as - text: …",
@@ -337,6 +358,17 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
           shape.flow === "time"
             ? "end: true puts a row after its section's pictures: this row is under no section"
             : "end: true is for a page laid out by time; on this page a row sits where it is written",
+      });
+    if (value["end"] !== undefined && value["end"] !== true)
+      issues.push({
+        path: ["body", r, "end"],
+        message: "end takes true alone: leave it out for a row that leads its section",
+      });
+    const placings = PLACINGS.filter((key) => value[key] !== undefined);
+    if (placings.length > 1)
+      issues.push({
+        path: ["body", r, placings[1] as string],
+        message: `a row sits in one place: it has ${placings.join(" and ")}`,
       });
     const at = (() => {
       for (const key of ["after", "before", "time"] as const)
@@ -400,7 +432,7 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
             name: content,
             summary: extra("summary"),
             ...(extra("hidden") !== undefined && { hidden: extra("hidden") }),
-            groups: isObject(groups)
+            groups: isRecord(groups)
               ? Object.entries(groups).map(([name, items]) => ({
                   name,
                   items: Array.isArray(items) ? items.map(gearItem) : items,
@@ -446,7 +478,9 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
       if (key === undefined) return ["body", row];
       // A gear block's groups are written as a map by name.
       if (key === "groups" && typeof rest[0] === "number") {
-        const group = (blocks[i] as { groups?: { name?: unknown }[] }).groups?.[rest[0]];
+        const group = (blocks[i] as { groups?: { name?: unknown }[] } | undefined)?.groups?.[
+          rest[0]
+        ];
         return ["body", row, "groups", String(group?.name ?? rest[0]), ...plain(rest.slice(2))];
       }
       return ["body", row, String(rowKey(i, key)), ...plain(rest)];
@@ -525,6 +559,8 @@ const rowOf = (block: Block): Record<string, unknown> => {
  * @param page The page as the model holds it, checked.
  * @param shape How the page's kind lays it out.
  * @param own The kind's own keys, which go under `facts`; any other key is left out.
+ * @param was The page as it was written, if it was: a block tied to a picture or a time stays
+ *   under the section it was written under, and an id written by hand is written again.
  */
 export const writePage = (
   page: ModelPage,
@@ -552,6 +588,9 @@ export const writePage = (
     rows.push({ row: { text: intro } });
   }
   const homes = homesIn(was, shape);
+  // A section the old page had and this one doesn't is no home: its blocks would be written under
+  // nothing and lost.
+  const live = new Set(page.sections.map((s) => s.id));
   // Each block's section, or none for one that leads the page. A block tied to a picture or a
   // time sits anywhere: it stays under the section it was written under, else under the one its
   // id was made in, else beside the block before it.
@@ -564,7 +603,7 @@ export const writePage = (
       edge ??
       (Object.keys(tied).length === 0
         ? undefined
-        : homes.has(b.id)
+        : homes.has(b.id) && (homes.get(b.id) === undefined || live.has(homes.get(b.id) as string))
           ? homes.get(b.id)
           : (page.sections.find(
               (s) => b.id.startsWith(`${s.id}-b`) && /^\d+$/.test(b.id.slice(s.id.length + 2)),
@@ -640,9 +679,9 @@ export const writePage = (
 
 /** The ids a page as it was written gives its rows by hand. */
 const handIdsIn = (was: unknown): Set<string> => {
-  const body = isObject(was) && Array.isArray(was["body"]) ? (was["body"] as unknown[]) : [];
+  const body = isRecord(was) && Array.isArray(was["body"]) ? (was["body"] as unknown[]) : [];
   return new Set(
-    body.flatMap((row) => (isObject(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
+    body.flatMap((row) => (isRecord(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
   );
 };
 

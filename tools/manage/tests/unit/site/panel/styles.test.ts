@@ -137,9 +137,34 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(menu).toBeGreaterThan(Math.max(...pinned));
   });
 
+  test("the picture screens' rules name the markup the screens draw", () => {
+    // A group's heading is an h3; the value in a cell is a span in its button.
+    expect(holding(".pw-group-head h3")).toEqual(["pictures/pictures.css"]);
+    expect(holding(".pw-group-head h4")).toEqual([]);
+    expect(holding(".pw-cell-edit > span")).toEqual(["pictures/pictures.css"]);
+    // Discard reads as one that can't be taken back, in a question with no box of its own.
+    expect(valueOf(".pw-link.danger", "color")).toBe("var(--k-red)");
+    expect(valueOf(".pw-sure", "border")).toBe("0");
+    expect(valueOf(".pw-sure", "padding")).toBe("0");
+    // An album's folders are a list with no bullets, and Detach's Undo has its line.
+    expect(valueOf(".live-lines", "list-style")).toBe("none");
+    expect(holding(".pic-undo")).toEqual(["panel.css"]);
+  });
+
   test("a guess's Keep is a whole target, not a line of small text", () => {
     expect(valueOf(".fill-keep", "min-height")).toBe("var(--k-target)");
     expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
+  });
+
+  test("what is hovered shows on the raised surface in both themes", () => {
+    // The site's hover color is the raised surface's own in the dark theme: the panel mixes its
+    // own step, and no sheet reaches past it.
+    const kit = readFileSync(join(PANEL, "kit/kit.css"), "utf8");
+    expect(kit).toMatch(
+      /--k-hover: color-mix\(in srgb, var\(--color-ink\) \d+%, var\(--color-surface-raised\)\)/,
+    );
+    for (const sheet of ALL)
+      expect(readFileSync(join(PANEL, sheet), "utf8")).not.toContain("var(--color-surface-hover)");
   });
 
   test("a failing count is written in the warning fill's own text color", () => {

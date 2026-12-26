@@ -44,6 +44,9 @@ export const IN_FLIGHT = 2;
 /** How many spots' names are kept: the least recently asked go first. */
 export const SPOTS_KEPT = 20_000;
 
+/** How many searches' answers are kept for the session: the oldest go first. */
+export const SEARCHES_KEPT = 200;
+
 /** A place the service names. */
 export interface Named {
   /** The named place, such as "Neko Harbor" or "Drake Passage": set when it isn't a town. */
@@ -143,9 +146,13 @@ export const NAME_KM: Readonly<Record<string, number>> = {
 /** The feature classes a nearby lookup asks for: places, water, land, parks, sites. */
 const NEAR_CLASSES = ["P", "H", "T", "L", "S"] as const;
 
-/** A spot as the names are kept by: a grid of 0.05°, about 5 km. */
+/**
+ * A spot as the names are kept by: a grid of 0.01°, about 1 km, the point a lookup sends. A
+ * landmark names only what is within a km or two of it, so a wider grid would give its name, or
+ * its "nothing here", to pictures several km away.
+ */
 export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
-  `${(Math.round(p.lat * 20) / 20).toFixed(2)},${(Math.round(p.lon * 20) / 20).toFixed(2)}`;
+  `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
 
 /** A GeoNames row, as its JSON calls give one. */
 interface Row {
@@ -285,13 +292,16 @@ export class GeoNamesService {
     const account = this.setup.account();
     if (!account) return "off" as const;
     if (this.state() !== "on") return "limit" as const;
+    // A call that waits is handed the place of the one that ends, so a call that comes in
+    // between can never take it as well.
     if (this.flying >= IN_FLIGHT) await new Promise<void>((go) => this.waiting.push(go));
-    this.flying += 1;
+    else this.flying += 1;
     try {
       return await this.send(path, query, cost, account);
     } finally {
-      this.flying -= 1;
-      this.waiting.shift()?.();
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.flying -= 1;
     }
   }
 
@@ -336,7 +346,9 @@ export class GeoNamesService {
 
   /** Places by name, as typed: at most `limit`, or why not now. Kept for the session only. */
   search(q: string, limit = 8): Promise<Named[] | NotNow> {
-    const key = q.trim().toLowerCase();
+    // Nothing typed asks nothing, and spends no credit.
+    if (!q.trim()) return Promise.resolve([]);
+    const key = `${limit} ${q.trim().toLowerCase()}`;
     let got = this.searches.get(key);
     if (!got) {
       got = this.call(
@@ -358,6 +370,8 @@ export class GeoNamesService {
         return rows.flatMap((r) => namedOf(r) ?? []);
       });
       this.searches.set(key, got);
+      while (this.searches.size > SEARCHES_KEPT)
+        this.searches.delete(this.searches.keys().next().value as string);
     }
     return got;
   }
@@ -435,6 +449,11 @@ export class GeoNamesService {
     if (this.saving) return;
     this.saving = setTimeout(() => this.save(), 1000);
     this.saving.unref?.();
+  }
+
+  /** Writes what is kept if a write is still waiting: asked as the tool stops. */
+  flush(): void {
+    if (this.saving) this.save();
   }
 
   /** Writes what is kept now. */

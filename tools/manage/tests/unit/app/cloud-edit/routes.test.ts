@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The cloud edit routes: preview, run by the preview's id, the album's history and undo, the
-// changes waiting to be written back, and arranging an album's pictures.
+// changes waiting to be written back.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
@@ -24,17 +24,11 @@ import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
-import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
-import { itemOf, readRecord } from "../../../../src/catalog/records.ts";
+import { readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
-
-/** The covers an item's page names. */
-const coversOf = (path: string): unknown =>
-  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
-    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5197;
@@ -292,7 +286,6 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
         expect(refused.json.error).toContain("Dev is on, and ");
         expect(refused.json.error).toContain("has no dev host");
       }
-      expect(coversOf(ANT)).toBeUndefined();
     } finally {
       ctx.mode.dev = false;
     }

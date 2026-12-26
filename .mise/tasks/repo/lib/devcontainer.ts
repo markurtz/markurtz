@@ -16,12 +16,13 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { settle } from "./readmes.ts";
 
-export const SETTINGS = ".vscode/settings.json";
-export const EXTENSIONS = ".vscode/extensions.json";
-export const OUTPUT = ".devcontainer/devcontainer.json";
+const SETTINGS = ".vscode/settings.json";
+const EXTENSIONS = ".vscode/extensions.json";
+const OUTPUT = ".devcontainer/devcontainer.json";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -32,7 +33,7 @@ const readJson = (file: string): Record<string, Json> =>
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /** Formats JSON with the repo's formatter, so the file matches what `mise run format` keeps. */
-export const formatted = (json: string): string => {
+const formatted = (json: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "devcontainer-"));
   try {
     const file = join(dir, "devcontainer.json");
@@ -50,7 +51,7 @@ export const formatted = (json: string): string => {
 };
 
 /** devcontainer.json with its VS Code settings and extensions copied from `.vscode/`. */
-export const render = (root = "."): string => {
+const render = (root = "."): string => {
   const container = readJson(join(root, OUTPUT));
   const customizations = (container["customizations"] ?? {}) as Record<string, Json>;
   const vscode = (customizations["vscode"] ?? {}) as Record<string, Json>;
@@ -63,17 +64,9 @@ export const render = (root = "."): string => {
 
 /** Writes or checks devcontainer.json. Returns the exit code. */
 export const main = (check: boolean, root = "."): number => {
-  const json = render(root);
-  if (readFileSync(join(root, OUTPUT), "utf8") === json) return 0;
-  if (check) {
-    console.error(`${OUTPUT} differs from ${SETTINGS} or ${EXTENSIONS}: run \`mise run format\`.`);
-    return 1;
-  }
-  writeFileSync(join(root, OUTPUT), json);
-  console.log(`Wrote ${OUTPUT}`);
-  return 0;
+  const stale = `${OUTPUT} differs from ${SETTINGS} or ${EXTENSIONS}: run \`mise run format\`.`;
+  return settle(OUTPUT, render(root), check, stale, root);
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv.includes("--check"));
+if (import.meta.main) process.exitCode = main(process.argv.includes("--check"));

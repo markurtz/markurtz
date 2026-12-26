@@ -3,14 +3,14 @@
 
 // A page's History: the panel's saves (close ones of the same fields joined), its record's runs and
 // git's commits of its own files, newest first.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { activityOf, historyOf, saveLog } from "../../../src/site/history.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
-const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
+const log = () => join(tempFolder("manage-saves-"), "history", "saves.jsonl");
 
 /** A time on 23 December 2026, ten minutes apart for each step. */
 const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));
@@ -105,6 +105,18 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       ["save", "about", "10:05"],
       ["save", "home", "10:04"],
       ["save", "about", "10:03"],
+    ]);
+  });
+
+  test("a third save joined to a page's line leaves another page's line alone", () => {
+    const saves = saveLog(log());
+    saves.add("about", ["Title"], new Date("2026-12-23T10:00:00Z"));
+    saves.add("home", ["Summary"], new Date("2026-12-23T10:01:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:02:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:03:00Z"));
+    expect(saves.all().toSorted((a, b) => a.at.localeCompare(b.at))).toEqual([
+      { at: "2026-12-23T10:01:00.000Z", kind: "save", what: "Summary", folder: "home" },
+      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "Title", folder: "about" },
     ]);
   });
 

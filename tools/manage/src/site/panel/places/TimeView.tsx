@@ -20,7 +20,14 @@
  * @module
  */
 
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
@@ -42,7 +49,6 @@ import { dayText, pointIn, type Row, rowsOf, rowsZone } from "./rows.ts";
 export interface TimeViewProps {
   /** The pictures shown, filtered, with the edits waiting applied. */
   readonly pictures: readonly Picture[];
-  readonly held: readonly Held[];
   readonly onHold: (edits: readonly Held[], words: string) => void;
   readonly selected: ReadonlySet<string>;
   readonly onSelect: (next: ReadonlySet<string>) => void;
@@ -138,12 +144,18 @@ const Thumb = ({
 const Head = ({
   stream,
   onApply,
+  shifts,
   onDismiss,
+  aside,
   allOn,
   onAll,
 }: {
   readonly stream: Stream;
+  /** Its fix was set aside with Not now: said so, not as a clock with nothing to compare. */
+  readonly aside: boolean;
   readonly onApply: (fix: ClockFix) => void;
+  /** How many of its pictures its fix would shift: those with a time that isn't far off. */
+  readonly shifts: (fix: ClockFix) => number;
   readonly onDismiss: (fix: ClockFix) => void;
   readonly allOn: boolean;
   readonly onAll: (on: boolean) => void;
@@ -161,8 +173,9 @@ const Head = ({
         ].join(" ")
     : undefined;
   // How its clock stands, in words, when it isn't off.
-  const state =
-    stream.clock === "agrees"
+  const state = aside
+    ? W.clockAside
+    : stream.clock === "agrees"
       ? W.clockAgrees
       : stream.clock === "ref"
         ? W.clockRef
@@ -197,7 +210,7 @@ const Head = ({
           <button
             type="button"
             className="tp-btn tiny primary"
-            title={W.applyClockTip(stream.spots.length)}
+            title={W.applyClockTip(shifts(fix))}
             onClick={() => onApply(fix)}
           >
             {W.applyClock}
@@ -252,7 +265,8 @@ const TimeMap = ({
   const [group, setGroup] = useState<{ ids: readonly string[]; at: LatLon }>();
   const [placing, setPlacing] = useState(false);
   const [focus, setFocus] = useState<LatLon>();
-  const placed = new Set(pins.map((p) => p.id));
+  // A guess not yet accepted is a pin on the map, but no place of the picture's own.
+  const placed = new Set(pins.flatMap((p) => (p.kind === "guess" ? [] : [p.id])));
   const without = spots.filter((s) => !placed.has(s.picture.id));
   const byId = new Map(spots.map((s) => [s.picture.id, s]));
   const toggle = (id: string): void => {
@@ -357,6 +371,9 @@ const TimeMap = ({
 const GROUP_NAMES = 6;
 
 /** The columns: a row an hour, each camera's pictures in its column, and where you were. */
+/** The most columns the table fits at their least width before it scrolls sideways. */
+export const COLUMNS_FIT = 4;
+
 const Columns = ({
   streams,
   rows,
@@ -368,10 +385,15 @@ const Columns = ({
   onOpen,
   onApply,
   onDismiss,
+  aside,
   onHold,
   allSpots,
+  guesses,
+  shifts,
 }: {
   readonly streams: readonly Stream[];
+  /** The cameras whose fix was set aside, by key. */
+  readonly aside: ReadonlySet<string>;
   readonly rows: readonly Row[];
   readonly zone: string;
   readonly path: PathAnswer | undefined;
@@ -380,10 +402,13 @@ const Columns = ({
   readonly onSelect: (next: ReadonlySet<string>) => void;
   readonly onOpen: (id: string) => void;
   readonly onApply: (stream: Stream, fix: ClockFix) => void;
+  readonly shifts: (stream: Stream, fix: ClockFix) => number;
   readonly onDismiss: (stream: Stream, fix: ClockFix) => void;
   readonly onHold: (edits: readonly Held[], words: string) => void;
   /** Every picture in the view, for the places the album uses. */
   readonly allSpots: readonly Spot[];
+  /** The page's guesses, so a day's place picker can offer to accept them. */
+  readonly guesses: ReadonlyMap<string, Guesses>;
 }) => {
   const span = streams.length + (location ? 2 : 1);
   // Days say their year when the rows span more than one.
@@ -462,14 +487,39 @@ const Columns = ({
       const w = where.get(r.key);
       return { place: w ? name(w.at) : "", history: w?.history === true };
     });
+    // A place is said once down a day's rows, and again where the next day starts.
     return named.map((n, i) => ({
-      place: i && named[i - 1]?.place === n.place ? "" : n.place,
+      place: i && !rows[i]?.firstOfDay && named[i - 1]?.place === n.place ? "" : n.place,
       history: n.history,
     }));
   }, [rows, where, name]);
+  const days: { day: string; rows: { r: Row; i: number }[] }[] = [];
+  rows.forEach((r, i) => {
+    if (r.firstOfDay || !days.length) days.push({ day: r.day, rows: [] });
+    days.at(-1)?.rows.push({ r, i });
+  });
+  // The day headings stick under the camera headers, whose height their names and fixes set.
+  const table = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    const el = table.current;
+    const head = el?.tHead;
+    /* v8 ignore next -- a guard: drawn before this runs */
+    if (!el || !head) return undefined;
+    const sized = new ResizeObserver(() =>
+      el.style.setProperty("--tp-head-h", `${head.offsetHeight}px`),
+    );
+    sized.observe(head);
+    return () => sized.disconnect();
+  }, []);
+  // Past this many columns they no longer fit at their least width: the table scrolls sideways.
+  const columns = streams.length + (location ? 1 : 0);
   return (
-    <div className="tp-scroll">
-      <table className="tp-cols">
+    <div
+      className="tp-scroll"
+      {...(columns > COLUMNS_FIT ? { "data-many": "" } : {})}
+      style={{ "--tp-columns": columns } as CSSProperties}
+    >
+      <table className="tp-cols" ref={table}>
         <caption className="vh">{W.view}</caption>
         <thead>
           <tr>
@@ -483,7 +533,9 @@ const Columns = ({
                 allOn={s.spots.length > 0 && s.spots.every((p) => selected.has(p.picture.id))}
                 onAll={(on) => setAll(s, on)}
                 onApply={(fix) => onApply(s, fix)}
+                shifts={(fix) => shifts(s, fix)}
                 onDismiss={(fix) => onDismiss(s, fix)}
+                aside={aside.has(s.key)}
               />
             ))}
             {location ? (
@@ -502,75 +554,102 @@ const Columns = ({
             ) : null}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((r, i) => {
-            const { place, history } = places[i] ?? { place: "", history: false };
-            return [
-              r.firstOfDay ? (
-                <tr key={`${r.day}-day`} className="tp-day">
-                  <th scope="rowgroup" colSpan={span}>
-                    <span className="tp-day-head">
-                      {dayText(r.day, years)}
-                      <Menu label={W.dayActions(dayText(r.day, years))} items={dayItems(r.day)} />
-                    </span>
+        {/* A day's rows are a group of their own, so its heading is the heading of just those. */}
+        {days.map((day) => (
+          <tbody key={day.day}>
+            {day.rows.map(({ r, i }) => {
+              const { place, history } = places[i] ?? { place: "", history: false };
+              return [
+                r.firstOfDay ? (
+                  <tr key={`${r.day}-day`} className="tp-day">
+                    <th scope="rowgroup" colSpan={span}>
+                      <span className="tp-day-head">
+                        {dayText(r.day, years)}
+                        <Menu label={W.dayActions(dayText(r.day, years))} items={dayItems(r.day)} />
+                      </span>
+                    </th>
+                  </tr>
+                ) : null,
+                r.firstOfDay && tool?.day === r.day ? (
+                  <tr key={`${r.day}-tool`} className="tp-day-tool">
+                    {/* Escape in the day's form closes it, the focus back on the day's menu. */}
+                    {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from anywhere in the form it holds */}
+                    <td
+                      colSpan={span}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape" || e.defaultPrevented) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget
+                          .closest("tr")
+                          ?.previousElementSibling?.querySelector<HTMLElement>("button")
+                          ?.focus();
+                        setTool(undefined);
+                      }}
+                    >
+                      {tool.kind === "shift" ? (
+                        <ShiftTime
+                          spots={tool.spots}
+                          onHold={onHold}
+                          onDone={() => setTool(undefined)}
+                        />
+                      ) : (
+                        <PlacePicker
+                          spots={tool.spots}
+                          around={allSpots}
+                          guesses={guesses}
+                          onHold={onHold}
+                          onDone={() => setTool(undefined)}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ) : null,
+                <tr key={r.key}>
+                  <th scope="row" className="tp-hr">
+                    {W.hour(r.hour)}
                   </th>
-                </tr>
-              ) : null,
-              r.firstOfDay && tool?.day === r.day ? (
-                <tr key={`${r.day}-tool`} className="tp-day-tool">
-                  <td colSpan={span}>
-                    {tool.kind === "shift" ? (
-                      <ShiftTime
-                        spots={tool.spots}
-                        onHold={onHold}
-                        onDone={() => setTool(undefined)}
-                      />
-                    ) : (
-                      <PlacePicker
-                        spots={tool.spots}
-                        around={allSpots}
-                        onHold={onHold}
-                        onDone={() => setTool(undefined)}
-                      />
-                    )}
-                  </td>
-                </tr>
-              ) : null,
-              <tr key={r.key}>
-                <th scope="row" className="tp-hr">
-                  {W.hour(r.hour)}
-                </th>
-                {streams.map((s) => (
-                  <td key={s.key} className={s.fix ? "off" : undefined}>
-                    {(r.cells.get(s.key) ?? []).map((p) => (
-                      <Thumb
-                        key={p.picture.id}
-                        spot={p}
-                        timed={s.fix !== undefined}
-                        on={selected.has(p.picture.id)}
-                        onToggle={() => toggle(p.picture.id)}
-                        onOpen={() => onOpen(p.picture.id)}
-                      />
-                    ))}
-                  </td>
-                ))}
-                {location ? (
-                  <td className={history ? "tp-loc" : "tp-loc pics"}>
-                    {place ? (
-                      <Hint text={place} className="tp-loc-name">
-                        <span>{place}</span>
-                      </Hint>
-                    ) : null}
-                  </td>
-                ) : null}
-              </tr>,
-            ];
-          })}
-        </tbody>
+                  {streams.map((s) => (
+                    <td key={s.key} className={s.fix ? "off" : undefined}>
+                      {(r.cells.get(s.key) ?? []).map((p) => (
+                        <Thumb
+                          key={p.picture.id}
+                          spot={p}
+                          timed={s.fix !== undefined}
+                          on={selected.has(p.picture.id)}
+                          onToggle={() => toggle(p.picture.id)}
+                          onOpen={() => onOpen(p.picture.id)}
+                        />
+                      ))}
+                    </td>
+                  ))}
+                  {location ? (
+                    <td className={history ? "tp-loc" : "tp-loc pics"}>
+                      {place ? (
+                        <Hint text={place} className="tp-loc-name">
+                          <span>{place}</span>
+                        </Hint>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>,
+              ];
+            })}
+          </tbody>
+        ))}
       </table>
     </div>
   );
 };
+
+/**
+ * The fixes set aside with Not now, by camera and size, for the page's life: leaving the view and
+ * coming back doesn't offer them again.
+ */
+const setAside = new Set<string>();
+
+/** Forgets the fixes set aside, for the tests. */
+export const forgetAside = (): void => setAside.clear();
 
 /** Time and place. */
 export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeViewProps) => {
@@ -578,15 +657,20 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   const spots = useMemo(() => pictures.map(spotOf), [pictures]);
   const guesses = useGuesses(pictures);
   const path = usePath(spots);
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set(setAside));
+  const found = useMemo(() => streamsOf(spots, W.noCamera, path?.points ?? []), [spots, path]);
+  // The cameras whose fix was set aside: each stands without it.
+  const asideKeys = new Set(
+    found.flatMap((s) => (s.fix && dismissed.has(`${s.key} ${s.fix.ms}`) ? [s.key] : [])),
+  );
   const streams = useMemo(
     () =>
-      streamsOf(spots, W.noCamera, path?.points ?? []).map((s): Stream => {
+      found.map((s): Stream => {
         if (!s.fix || !dismissed.has(`${s.key} ${s.fix.ms}`)) return s;
         const { fix: _, ...rest } = s;
         return Object.assign(rest, { clock: "unknown" as const });
       }),
-    [spots, dismissed, path],
+    [found, dismissed],
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
   const odd = useMemo(() => oddTimes(spots), [spots]);
@@ -597,13 +681,16 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   // Panel: one column at a time. Wide: every column, the map on Map. Full: the map beside.
   const [one, setOne] = useState<string>();
   const [mapOn, setMapOn] = useState<boolean>();
-  const shownOne = one ?? timed[0]?.key ?? LOCATION;
+  // A camera a filter took away is no column to stay on: the first one there is, then.
+  const stays = one === LOCATION || one === MAP || timed.some((s) => s.key === one);
+  const shownOne = (stays ? one : undefined) ?? timed[0]?.key ?? LOCATION;
   const map = dock === "panel" ? shownOne === MAP : (mapOn ?? dock === "full");
 
   // Both are offered only beside a fix.
-  const apply = (s: Stream, fix: ClockFix): void => {
+  /** The edits a camera's fix makes: one for each picture it would shift. */
+  const fixEdits = (s: Stream, fix: ClockFix): Held[] =>
     // A clock far off (1970, 2031) is its own error: the camera's fix leaves it for a look.
-    const edits = timeEdits(
+    timeEdits(
       s.spots.filter((p) => !odd.includes(p)),
       {
         kind: "clock",
@@ -611,10 +698,14 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
         ...(fix.zone ? { zone: fix.zone } : {}),
       },
     );
-    onHold(edits, W.clockApplied(s.name, edits.length));
+  const apply = (s: Stream, fix: ClockFix): void => {
+    const edits = fixEdits(s, fix);
+    // Every picture's time far off leaves nothing to shift: said, and nothing held.
+    onHold(edits, edits.length ? W.clockApplied(s.name, edits.length) : W.clockNone(s.name));
   };
   const dismiss = (s: Stream, fix: ClockFix): void => {
-    setDismissed(new Set([...dismissed, `${s.key} ${fix.ms}`]));
+    setAside.add(`${s.key} ${fix.ms}`);
+    setDismissed(new Set(setAside));
   };
 
   const cols =
@@ -632,7 +723,11 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
             Object.assign({}, r, { firstOfDay: i === 0 || all[i - 1]?.day !== r.day }),
           )
       : rows;
-  const columns = (
+  // With no picture that has a time there are no rows: a line says so, where an empty table
+  // would say nothing. Those with no time are still a chip above, to select and set one.
+  const columns = !rows.length ? (
+    <p className="tp-quiet">{W.empty}</p>
+  ) : (
     <Columns
       streams={cols}
       rows={shownRows}
@@ -643,9 +738,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
       onSelect={onSelect}
       onOpen={onOpen}
       onApply={apply}
+      shifts={(s, fix) => fixEdits(s, fix).length}
       onDismiss={dismiss}
+      aside={asideKeys}
       onHold={onHold}
       allSpots={spots}
+      guesses={guesses}
     />
   );
   const mapPart = (
