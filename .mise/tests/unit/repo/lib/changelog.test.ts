@@ -49,6 +49,30 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
     ).toEqual([]);
   });
 
+  test("a line under Unreleased is short enough to read, a breaking one and released ones aside", () => {
+    const long = `- ${"word ".repeat(48)}end`;
+    const text = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "A paragraph may run on, as a summary does. ".repeat(8),
+      "",
+      "- a short line",
+      long,
+      `- **Breaking:** ${"a step to say ".repeat(20)}`,
+      `- ${"x".repeat(238)}`,
+      "",
+      "## [0.1.0] - 2026-01-01",
+      "",
+      long,
+      "",
+    ].join("\n");
+    expect(changelogProblems(text)).toEqual([
+      `a line under [Unreleased] is 245 characters, over 240: say the change once, as a reader would notice it ("${long.slice(0, 60)}…")`,
+    ]);
+  });
+
   test("a heading inside a code block is an example, not a release", () => {
     const text = [
       "# Changelog",

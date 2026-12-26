@@ -7,7 +7,9 @@
  * first, its version lower and its date no later than the one above. A heading inside a code
  * block is an example and is not read. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
  * One date may be later: a patch on an older line (0.5.1 below 0.6.0), which ships from its
- * release branch after the newer release did.
+ * release branch after the newer release did. A list line under `[Unreleased]` is short enough to
+ * read: over 240 characters it is a problem, unless it is a `**Breaking:**` line, which has its
+ * step to say.
  *
  * Usage: node .mise/tasks/repo/lib/changelog.ts [file]
  *
@@ -87,11 +89,31 @@ const versionOf = (m: RegExpExecArray): Version => ({
 const laterPatch = (here: Version, above: Version): boolean =>
   (here.core[2] ?? 0) > 0 && (here.core[0] !== above.core[0] || here.core[1] !== above.core[1]);
 
-/** Everything wrong with a CHANGELOG's section headings, one line each. */
+/** The most characters a list line under `[Unreleased]` may run to. */
+const LINE_ROOM = 240;
+
+/** The list lines under `[Unreleased]` that run too long to read as release notes. */
+const longLines = (lines: readonly string[]): string[] => {
+  const from = lines.indexOf(UNRELEASED) + 1;
+  const end = lines.findIndex((line, i) => i >= from && line.startsWith("## "));
+  return lines
+    .slice(from, end < 0 ? lines.length : end)
+    .filter(
+      (line) =>
+        line.startsWith("- ") && line.length > LINE_ROOM && !line.startsWith("- **Breaking:**"),
+    )
+    .map(
+      (line) =>
+        `a line under [Unreleased] is ${line.length} characters, over ${LINE_ROOM}: say the change once, as a reader would notice it ("${line.slice(0, 60)}…")`,
+    );
+};
+
+/** Everything wrong with a CHANGELOG's section headings and its unreleased lines, one line each. */
 export const changelogProblems = (text: string): string[] => {
-  const headings = outsideCode(text).filter((line) => line.startsWith("## "));
+  const lines = outsideCode(text);
+  const headings = lines.filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];
-  const problems: string[] = [];
+  const problems: string[] = longLines(lines);
   let above: { line: string; version: Version; date: string } | undefined;
   for (const line of headings.slice(1)) {
     const m = RELEASE.exec(line);

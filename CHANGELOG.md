@@ -8,7 +8,7 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 All notable changes to markurtz are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > [!NOTE]
-> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
+> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. Write one line for each change a reader would notice, say it once, and put work inside the code in a line of its own: a list line over 240 characters fails the changelog check, a `**Breaking:**` line aside. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
 
 ## [Unreleased]
 
