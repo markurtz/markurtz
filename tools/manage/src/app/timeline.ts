@@ -76,10 +76,9 @@ export const timelineApiOf = (ctx: AppContext) => {
         tracks.ready(path) || tracks.reading(path)
           ? await tracks.one(path)
           : await ctx.jobs.run("Loading location history", () => tracks.one(path));
-      const first = track.points[0]?.at;
-      const last = track.points.at(-1)?.at;
-      // A file with no timed point has no first or last time to show.
-      if (first === undefined || last === undefined) throw new Error("it holds no timed points");
+      // A track read has a point: a file with no timed point is refused by the read itself.
+      const first = track.points[0]?.at as number;
+      const last = track.points.at(-1)?.at as number;
       return { path, name: nameOf(path), points: track.points.length, from: first, to: last };
     } catch (error) {
       // The file is named beside the problem: the message needn't say its path again.
