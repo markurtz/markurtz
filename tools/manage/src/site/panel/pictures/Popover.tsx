@@ -44,7 +44,6 @@ export const Popover = ({
   useLayoutEffect(() => {
     const el = box.current;
     const at = anchor.current;
-    /* v8 ignore next -- a guard: both are drawn before this runs */
     if (!el || !at) return undefined;
     /* v8 ignore start -- only a browser that draws popovers in the top layer places one */
     // Shown once: an effect run twice over (a strict mount) would throw on the second show.
@@ -93,7 +92,6 @@ export const Popover = ({
   }, [anchor]);
   useEffect(() => {
     const el = box.current;
-    /* v8 ignore next -- a guard: drawn before this runs */
     if (!el) return undefined;
     const away = (e: Event): void => {
       const path = e.composedPath();

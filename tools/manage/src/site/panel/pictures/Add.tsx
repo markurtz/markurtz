@@ -65,7 +65,6 @@ export const Add = ({
     let live = true;
     media<{ local: Local }>("/local", undefined)
       .then(({ local }) => {
-        /* v8 ignore next -- the answer after the screen was left */
         if (!live) return undefined;
         setFolders(local.albums[album] ?? []);
         return undefined;

@@ -107,7 +107,6 @@ export const One = ({
   });
   useEffect(() => {
     const at = root.current;
-    /* v8 ignore next -- a guard: the screen is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement;

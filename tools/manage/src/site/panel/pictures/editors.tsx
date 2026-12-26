@@ -32,14 +32,12 @@ export interface EditorsFrom {
   readonly around: readonly Spot[];
 }
 
-/* v8 ignore start -- a stand-in: the workspace always gives its own */
 const From = createContext<EditorsFrom>({
   picture: () => undefined,
   onHold: () => undefined,
   guesses: new Map(),
   around: [],
 });
-/* v8 ignore stop */
 
 /** Gives the editors the workspace's pictures. */
 export const EditorsProvider = From.Provider;
