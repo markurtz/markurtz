@@ -13,7 +13,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const rigged = (k: string) => {
   const svg = document.createElementNS(SVGNS, "svg");
   svg.setAttribute("viewBox", "0 0 1920 660");
-  svg.innerHTML = art().SUBJ[k] as string;
+  svg.innerHTML = art().ART_DRAWINGS[k]?.svg ?? "";
   document.body.append(svg);
   return { svg, r: art().ArtMotion.rig(svg) };
 };

@@ -297,6 +297,14 @@ const Count = ({ folder }: { readonly folder?: string }) =>
 const takeBackButton = () =>
   screen.getByRole("button", { name: "Take back content: update About" });
 
+/** A page new to the site, as Changes lists it. */
+const added = (folder: string, title: string) => ({
+  folder,
+  address: `/${folder}/`,
+  title,
+  files: [{ file: `${folder}/page.yaml`, how: "added" as const, stamp: `${folder}1` }],
+});
+
 describe("the foot", { tags: ["smoke"] }, () => {
   test("held picture edits count on their page's card, and a page with only those is listed", () => {
     const view = withHeld({
@@ -527,6 +535,40 @@ describe("the foot", { tags: ["smoke"] }, () => {
       "Old · taken off the site · 1 change",
       "About me · 4 changes",
       "Site settings · 1 change",
+    ]);
+  });
+
+  test("a page that needs a draft still to fill in stays here with it, and says which draft", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [added("fresh", "Fresh"), added("draft", "Draft"), ...VIEW.changes],
+      // Fresh names Draft, and a third page names Fresh: neither can go before Draft is filled in.
+      ties: [
+        { page: "fresh", needs: "draft", why: "page" },
+        { page: "about", needs: "fresh", why: "page" },
+      ],
+      unfilled: ["draft"],
+    };
+    draw("changes");
+    const fresh = (await screen.findByRole("checkbox", {
+      name: "Publish Fresh",
+    })) as HTMLInputElement;
+    expect([fresh.checked, fresh.disabled]).toEqual([false, true]);
+    const why = screen.getAllByText("Needs Draft, a draft to fill in first");
+    expect(why).toHaveLength(2);
+    expect(why.map((w) => w.id)).toContain(fresh.getAttribute("aria-describedby"));
+    const about = screen.getByRole("checkbox", { name: "Publish About me" }) as HTMLInputElement;
+    expect([about.checked, about.disabled]).toEqual([false, true]);
+    // Only the draft itself offers Fill in.
+    expect(screen.getAllByRole("button", { name: "Fill in first" })).toHaveLength(1);
+    cleanup();
+    draw("publish");
+    const left = await screen.findByRole("list", { name: "These stay here for a later Publish:" });
+    expect([...left.querySelectorAll("li")].map((li) => li.textContent?.split(" · ")[0])).toEqual([
+      "Fresh",
+      "Draft",
+      "About me",
     ]);
   });
 

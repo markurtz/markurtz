@@ -24,6 +24,7 @@ import {
 } from "../api.ts";
 import { Icon } from "../icon.tsx";
 import { settingsOf, type ToolProps } from "../registry.ts";
+import { WORDS } from "../words.ts";
 import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
 
 /** The message of anything thrown. */
@@ -45,6 +46,12 @@ const Value = ({
 }) => {
   const [renaming, setRenaming] = useState(false);
   const [to, setTo] = useState(value);
+  // Rename's box put away, the focus goes back to the Rename button, not to the page.
+  const back = useRef(false);
+  const stop = (): void => {
+    back.current = true;
+    setRenaming(false);
+  };
   if (renaming)
     return (
       <li className="item">
@@ -67,14 +74,14 @@ const Value = ({
               if (e.key === "Escape") {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
-                setRenaming(false);
+                stop();
               }
             }}
           />
           <button type="submit" className="primary" disabled={!to.trim() || to.trim() === value}>
             {SETTINGS_WORDS.save}
           </button>
-          <button type="button" className="add quiet-button" onClick={() => setRenaming(false)}>
+          <button type="button" className="add quiet-button" onClick={stop}>
             {SETTINGS_WORDS.cancel}
           </button>
         </form>
@@ -95,6 +102,11 @@ const Value = ({
           className="tool small"
           aria-label={valueControl(SETTINGS_WORDS.rename, value)}
           title={SETTINGS_WORDS.rename}
+          ref={(button) => {
+            if (!button || !back.current) return;
+            back.current = false;
+            button.focus({ preventScroll: true });
+          }}
           onClick={() => {
             setTo(value);
             setRenaming(true);
@@ -356,7 +368,7 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
         text:
           "from" in change
             ? renamedWords(change.from, change.to.trim(), Boolean(merged), wrote.file.changed)
-            : SETTINGS_WORDS.save,
+            : WORDS.saved,
         failed: false,
       });
       await reload();

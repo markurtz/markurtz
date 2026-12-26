@@ -9,7 +9,8 @@
  * @module
  */
 
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { LIBRARY_WORDS as W, PICTURE_WORDS } from "./words.ts";
 
@@ -120,6 +121,9 @@ const Confirm = ({
   const [error, setError] = useState<string>();
   const chosen = pick ? look.changes.filter((c) => picked.includes(leadOf(c.key))) : look.changes;
   const files = new Set(chosen.map((c) => c.file)).size;
+  // Escape leaves it as it is, as its button does, unless a write is on its way.
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEscape(box, () => busy || onClose());
   const write = (): void => {
     setBusy(true);
     setError(undefined);
@@ -137,7 +141,7 @@ const Confirm = ({
       });
   };
   return (
-    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy}>
+    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy} ref={box}>
       <p>{look.title}</p>
       {pick ? (
         <fieldset className="lib-pick">
@@ -175,7 +179,11 @@ const Confirm = ({
           aria-disabled={busy || undefined}
           onClick={busy ? undefined : write}
         >
-          {busy ? PICTURE_WORDS.saving : files ? PICTURE_WORDS.writeN(files) : W.writeRecords}
+          {busy
+            ? PICTURE_WORDS.saving
+            : files || !look.records
+              ? PICTURE_WORDS.writeN(files)
+              : W.writeRecords}
         </button>
         <button
           type="button"
@@ -328,22 +336,37 @@ export const Faces = () => {
 type Verb = "rename" | "merge" | "retire";
 
 /** Settings' Tags: the library's tag tree, to rename, merge or retire, and who has a release. */
+/** The group of a tag written with it: "who" of `who|Family|Ana`. */
+const groupOf = (full: string): string => full.slice(0, full.indexOf("|"));
+
 export const Tags = () => {
   const { ask, busy, confirm, status, again, open } = useLook();
   const tags = useRead<LibraryTags>("/tags", again);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [into, setInto] = useState("");
+  // One change takes tags of one group: a tick in another group starts over there.
   const toggle = (tag: string): void =>
-    setPicked((p) => (p.includes(tag) ? p.filter((x) => x !== tag) : [...p, tag]));
+    setPicked((p) =>
+      p.includes(tag)
+        ? p.filter((x) => x !== tag)
+        : [...p.filter((x) => groupOf(x) === groupOf(tag)), tag],
+    );
+  const targets = useId();
   const change = (verb: Verb): void => {
     ask("/tags/change", {
       verb,
       tags: [...picked],
       ...(verb === "retire" ? {} : { into: into.trim() }),
     });
+  };
+  // What was ticked and typed goes once the change is written: a look refused, or left as it is,
+  // keeps them to try again.
+  const [doneAt, setDoneAt] = useState(again);
+  if (doneAt !== again) {
+    setDoneAt(again);
     setPicked([]);
     setInto("");
-  };
+  }
   const data = tags.data;
   return (
     <div className="lib">
@@ -413,8 +436,18 @@ export const Tags = () => {
             <fieldset className="lib-form" aria-label={W.change(picked.length)}>
               <label>
                 {picked.length === 1 ? W.newName : W.mergeInto}
-                <input value={into} onChange={(e) => setInto(e.target.value)} />
+                <input value={into} list={targets} onChange={(e) => setInto(e.target.value)} />
               </label>
+              {/* The group's other tags, to merge into one of them. */}
+              <datalist id={targets}>
+                {(data[groupOf(picked[0] as string) as (typeof GROUPS)[number]] ?? [])
+                  .filter((t) => !picked.includes(`${groupOf(picked[0] as string)}|${t.tag}`))
+                  .map((t) => (
+                    <option key={t.tag} value={t.tag}>
+                      {t.tag}
+                    </option>
+                  ))}
+              </datalist>
               <div className="pic-actions">
                 {picked.length === 1 ? (
                   <button

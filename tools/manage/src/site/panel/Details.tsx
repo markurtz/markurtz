@@ -45,12 +45,16 @@ const TopField = ({
   const [written, setWritten] = useState(value);
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Words the file doesn't hold, with no write of them waiting (the write failed, or was refused
+  // because the file changed), are told to the panel, so the foot doesn't say Saved over them.
+  // Words typed back to what the file held still wait to be written: the file may change first.
+  const [waiting, setWaiting] = useState(false);
 
   // The file changed under the field: its words follow, unless the field holds words of its own
   // (typed and not written yet, or refused because the file changed), which stay.
   if (value !== written) {
     setWritten(value);
-    if (text === written) setText(value);
+    if (text === written && !waiting) setText(value);
   }
 
   // Back after a reload: words not written yet are written now. The field, its caret and the keys
@@ -66,9 +70,6 @@ const TopField = ({
   // Words not written yet are written as the field is left: on blur, when the screen or the panel
   // goes, and when the browser leaves the page (the write is sent to outlive it).
   const pending = useRef<{ words: string; at: Typing }>(undefined);
-  // Words the file doesn't hold, with no write of them waiting (the write failed, or was refused
-  // because the file changed), are told to the panel, so the foot doesn't say Saved over them.
-  const [waiting, setWaiting] = useState(false);
   useUnsaved(!waiting && text !== written ? 1 : 0);
   const flush = useCallback((): void => {
     clearTimeout(timer.current);
@@ -114,7 +115,11 @@ const TopField = ({
     name,
     value: text,
     onChange: change,
-    onBlur: flush,
+    // Left, the field has no caret to put back after a reload.
+    onBlur: () => {
+      flush();
+      onTyping(undefined);
+    },
     ...(help || isLong(long, text)
       ? {
           "aria-describedby": [help && `${id}-help`, isLong(long, text) && `${id}-long`]

@@ -16,93 +16,19 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
-import { buildCookRecipe } from "../../helpers/cook";
+import { fakeClipboard } from "../../helpers/stand-ins";
+import { BARE, BEANS, RECIPE, buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
-import {
-  addToDock,
-  choicesOf,
-  clearDock,
-  dockRecipes,
-  dockTitle,
-  readTimers,
-  removeFromDock,
-  clock,
-  ingredientAs,
-  readSet,
-  resetCook,
-  shoppingList,
-  timerMs,
-  type CookRecipe,
-} from "../../../src/scripts/cook";
+import { dockTitle, resetCook, type CookRecipe } from "../../../src/scripts/cook";
+import { addToDock, clearDock, readSet, removeFromDock } from "../../../src/scripts/cook-store";
 
-type Cook = typeof import("../../../src/scripts/cook");
+/** The dock's script with the timers, which a fresh copy of it shares. */
+type Cook = typeof import("../../../src/scripts/cook") &
+  Pick<typeof import("../../../src/scripts/cook-timers"), "keepAwake">;
 
 const t = useTranslations();
-
-const RECIPE: CookRecipe = buildCookRecipe({
-  slug: "cake",
-  title: "Cake",
-  weights: { flour: 120 },
-  swaps: [[], [{ use: "honey", ratio: 0.75 }]],
-  ingredients: [
-    { name: "flour", amount: { from: 2, unit: "cup" } },
-    { name: "sugar", amount: { from: 1, unit: "cup" } },
-    { name: "salt", words: "a pinch" },
-  ],
-  steps: [{ n: 1, parts: [{ kind: "text", text: "Mix." }], uses: [0, 1, 2] }],
-});
-
-/** A recipe with every kind of step part: words, ingredients, a tool and a timer. */
-const BEANS: CookRecipe = buildCookRecipe({
-  slug: "beans",
-  title: "Beans",
-  weights: {},
-  swaps: [[], [{ use: "shallot", ratio: 1 }], [], []],
-  ingredients: [
-    { name: "butter", amount: { from: 2, unit: "tbsp" } },
-    { name: "garlic", amount: { from: 2, unit: "cloves" } },
-    { name: "salt", words: "a pinch" },
-    { name: "water" },
-  ],
-  steps: [
-    {
-      n: 1,
-      parts: [
-        { kind: "text", text: "Heat " },
-        { kind: "ingredient", index: 0 },
-        { kind: "text", text: " in a " },
-        { kind: "tool", name: "pan" },
-        { kind: "text", text: " at 350°F." },
-      ],
-      uses: [0],
-    },
-    {
-      n: 2,
-      parts: [
-        { kind: "text", text: "Add " },
-        { kind: "ingredient", index: 1 },
-        { kind: "text", text: " and " },
-        { kind: "ingredient", index: 2 },
-        { kind: "text", text: " for " },
-        { kind: "timer", amount: { from: 1, to: 2, unit: "minutes" } },
-      ],
-      uses: [1, 2, 3],
-    },
-    { n: 3, parts: [{ kind: "text", text: "Serve." }], uses: [] },
-  ],
-});
-
-/** A recipe whose steps are still to be written. */
-const BARE: CookRecipe = buildCookRecipe({
-  slug: "bare",
-  title: "Bare",
-  weights: {},
-  swaps: [],
-  ingredients: [],
-  steps: [],
-});
 
 /* ---------- a fresh script, and what it leaves behind ---------- */
 
@@ -123,7 +49,9 @@ const loaded: Cook[] = [];
 /** A fresh copy of the script: no dock, no timers and nothing wired yet. */
 const load = async (): Promise<Cook> => {
   vi.resetModules();
-  const cook = await import("../../../src/scripts/cook");
+  const dock = await import("../../../src/scripts/cook");
+  const { keepAwake } = await import("../../../src/scripts/cook-timers");
+  const cook = { ...dock, keepAwake };
   loaded.push(cook);
   return cook;
 };
@@ -209,238 +137,8 @@ afterEach(() => {
   document.documentElement.classList.remove("has-dock", "dock-shown");
 });
 
-/* ---------- the parts that are only arithmetic ---------- */
-
 /** A sound player that wakes when asked. */
 const asleepWakes = async (): Promise<void> => undefined;
-
-describe("timers", { tags: ["sanity"] }, () => {
-  test("a timer's length comes from the end of its range, in its unit", () => {
-    expect(timerMs({ from: 10, unit: "minutes" })).toBe(600_000);
-    expect(timerMs({ from: 1, to: 2, unit: "hours" })).toBe(7_200_000);
-    expect(timerMs({ from: 30, unit: "sec" })).toBe(30_000);
-  });
-
-  test("time left reads as a clock, with hours past an hour", () => {
-    expect(clock(65_000)).toBe("1:05");
-    expect(clock(3_725_000)).toBe("1:02:05");
-    expect(clock(400)).toBe("0:01");
-  });
-});
-
-describe("a recipe's saved choices", { tags: ["sanity"] }, () => {
-  test("come from its page's key, and fall back to 1×, US units and no swaps", () => {
-    expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
-    localStorage.setItem(
-      "recipe.cake",
-      JSON.stringify({ scale: 2, system: "metric", swaps: { 1: 0 } }),
-    );
-    expect(choicesOf("cake")).toEqual({ scale: 2, system: "metric", swaps: { 1: 0 } });
-    localStorage.setItem("recipe.cake", "{not json");
-    expect(choicesOf("cake").scale).toBe(1);
-    localStorage.setItem("recipe.cake", JSON.stringify({ scale: -1, swaps: "none" }));
-    expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
-    localStorage.setItem("recipe.cake", JSON.stringify([2, "metric"]));
-    expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
-    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: [0] }));
-    expect(choicesOf("cake").swaps).toEqual({});
-    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: { 0: "x", 1: 1.5, 2: 0 } }));
-    expect(choicesOf("cake").swaps).toEqual({ 2: 0 });
-  });
-
-  test("scale, convert and swap an ingredient", () => {
-    const c = { scale: 2, system: "metric" as const, swaps: { "1": 0 } };
-    expect(ingredientAs(RECIPE, 0, c)).toMatchObject({
-      name: "flour",
-      amount: { from: 480, unit: "g" },
-    });
-    const honey = ingredientAs(RECIPE, 1, c);
-    expect(honey.name).toBe("honey");
-    expect(honey.amount?.unit).toBe("ml");
-    expect(ingredientAs(RECIPE, 2, c)).toEqual({ name: "salt", words: "a pinch" });
-    expect(ingredientAs(RECIPE, 9, c)).toEqual({ name: "" });
-    const ranged: CookRecipe = {
-      ...RECIPE,
-      ingredients: [{ name: "sugar", amount: { from: 1, to: 2, unit: "cup" } }],
-      swaps: [[{ use: "honey", ratio: 0.5 }]],
-    };
-    expect(
-      ingredientAs(ranged, 0, { scale: 1, system: "us", swaps: { "0": 0 } }).amount,
-    ).toMatchObject({
-      from: 0.5,
-      to: 1,
-    });
-  });
-
-  test("a swap with its own amount scales from that amount, not the original's", () => {
-    const sage = buildCookRecipe({
-      ingredients: [{ name: "fresh sage", amount: { from: 12, to: 15, unit: "leaves" } }],
-      swaps: [[{ use: "fresh marjoram", ratio: 1, amount: 1, unit: "tbsp" }]],
-    });
-    expect(ingredientAs(sage, 0, { scale: 2, system: "us", swaps: { "0": 0 } })).toEqual({
-      name: "fresh marjoram",
-      amount: { from: 2, to: undefined, unit: "tbsp", fixed: undefined, metric: false },
-      words: undefined,
-    });
-  });
-
-  test("a swap that leaves the ingredient out keeps its name, with no amount", () => {
-    const plate = buildCookRecipe({
-      slug: "plate",
-      title: "Plate",
-      ingredients: [
-        { name: "bacon", amount: { from: 2, unit: "slices" } },
-        { name: "eggs", amount: { from: 2, unit: "" } },
-      ],
-      swaps: [[{ use: "", ratio: 1, out: true }], []],
-      steps: [
-        {
-          n: 1,
-          parts: [
-            { kind: "text", text: "Fry " },
-            { kind: "ingredient", index: 0 },
-          ],
-          uses: [0, 1],
-        },
-      ],
-    });
-    const c = { scale: 2, system: "us" as const, swaps: { "0": 0 } };
-    expect(ingredientAs(plate, 0, c)).toEqual({ name: "bacon", out: true });
-    expect(ingredientAs(plate, 0, { ...c, swaps: {} }).amount?.from).toBe(4);
-  });
-});
-
-describe("the merged shopping list", { tags: ["sanity"] }, () => {
-  test("adds amounts in the same unit, joins the rest and names who uses each", () => {
-    const list = shoppingList([
-      { name: "Flour", amount: { from: 1, unit: "cup", metric: false }, recipe: "A" },
-      { name: "flour", amount: { from: 0.5, unit: "cup", metric: false }, recipe: "B" },
-      { name: "flour", amount: { from: 100, unit: "g", metric: true }, recipe: "B" },
-      { name: "butter", amount: { from: 600, unit: "g", metric: true }, recipe: "A" },
-      { name: "butter", amount: { from: 0.5, unit: "kg", metric: true }, recipe: "B" },
-      { name: "salt", words: "a pinch", recipe: "A" },
-      { name: "milk", amount: { from: 800, to: 900, unit: "ml", metric: true }, recipe: "A" },
-      { name: "milk", amount: { from: 0.5, unit: "l", metric: true }, recipe: "B" },
-    ]);
-    expect(list).toEqual([
-      { name: "Flour", amount: "1 ½ cups + 100 g", recipes: ["A", "B"] },
-      { name: "butter", amount: "1.1 kg", recipes: ["A", "B"] },
-      { name: "salt", amount: "a pinch", recipes: ["A"] },
-      { name: "milk", amount: "1.3–1.4 l", recipes: ["A", "B"] },
-    ]);
-  });
-});
-
-/* ---------- what the dock keeps ---------- */
-
-describe("what the dock keeps", { tags: ["sanity"] }, () => {
-  test("a recipe goes in once, last, with its copy; a slug without one is left out", () => {
-    addToDock(RECIPE);
-    addToDock(BEANS);
-    addToDock(RECIPE);
-    expect(readSet()).toEqual(["cake", "beans"]);
-    localStorage.setItem("cook.set", JSON.stringify(["cake", "gone", "beans"]));
-    expect(dockRecipes().map((r) => r.slug)).toEqual(["cake", "beans"]);
-  });
-
-  test("a kept copy that is broken or from an older shape is left out, and the rest stay", () => {
-    addToDock(RECIPE);
-    addToDock(BEANS);
-    const kept = JSON.parse(localStorage.getItem("cook.recipes") ?? "{}") as Record<
-      string,
-      unknown
-    >;
-    localStorage.setItem(
-      "cook.recipes",
-      JSON.stringify({
-        ...kept,
-        cake: { ...RECIPE, ingredients: undefined, steps: undefined },
-        old: null,
-      }),
-    );
-    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans"]);
-    localStorage.setItem("cook.recipes", JSON.stringify([BEANS]));
-    expect(dockRecipes()).toEqual([]);
-  });
-
-  test("taking one out takes its step and timers too; Clear empties it all", () => {
-    addToDock(RECIPE);
-    addToDock(BEANS);
-    localStorage.setItem("cook.at", JSON.stringify({ cake: 1, beans: 2 }));
-    localStorage.setItem(
-      "cook.timers",
-      JSON.stringify({
-        "cake-t0": { what: "a", end: 1 },
-        "cake-tacos-t0": { what: "c", end: 3 },
-        "beans-t0": { what: "b", end: 2 },
-      }),
-    );
-    removeFromDock("cake");
-    expect(readSet()).toEqual(["beans"]);
-    // Another recipe whose slug starts the same keeps its timers.
-    expect(Object.keys(readTimers())).toEqual(["cake-tacos-t0", "beans-t0"]);
-    removeFromDock("cake-tacos");
-    expect(Object.keys(JSON.parse(localStorage.getItem("cook.recipes") ?? "{}"))).toEqual([
-      "beans",
-    ]);
-    expect(JSON.parse(localStorage.getItem("cook.at") ?? "{}")).toEqual({ beans: 2 });
-    expect(Object.keys(readTimers())).toEqual(["beans-t0"]);
-    clearDock();
-    expect(dockRecipes()).toEqual([]);
-    expect(readTimers()).toEqual({});
-  });
-
-  test("a broken store reads as empty, and only well-formed timers count", () => {
-    localStorage.setItem("cook.set", '{"cake":true}');
-    expect(readSet()).toEqual([]);
-    localStorage.setItem("cook.set", '["cake", 2, null]');
-    expect(readSet()).toEqual(["cake"]);
-    localStorage.setItem("cook.recipes", "[]");
-    expect(dockRecipes()).toEqual([]);
-    localStorage.setItem(
-      "cook.timers",
-      JSON.stringify({ a: { what: "x", end: 5 }, b: null, c: { what: 1, end: 2 }, d: "x" }),
-    );
-    expect(readTimers()).toEqual({ a: { what: "x", end: 5 } });
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    expect(readSet()).toEqual([]);
-  });
-
-  test("a store that refuses to save leaves the dock working until the page is left", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
-    expect(() => addToDock(RECIPE)).not.toThrow();
-    expect(readSet()).toEqual([RECIPE.slug]);
-    expect(localStorage.getItem("cook.set")).toBeNull();
-  });
-
-  test("a store that fills up keeps what it already saved, beside what it couldn't", () => {
-    addToDock(BEANS);
-    localStorage.setItem("cook.timers", JSON.stringify({ "beans-t0": { what: "Beans", end: 5 } }));
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
-    addToDock(RECIPE);
-    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans", "cake"]);
-    expect(readTimers()).toEqual({ "beans-t0": { what: "Beans", end: 5 } });
-    // Once it saves again, the store is read as before.
-    vi.mocked(Storage.prototype.setItem).mockRestore();
-    removeFromDock("cake");
-    localStorage.setItem("cook.set", JSON.stringify(["beans"]));
-    expect(readSet()).toEqual(["beans"]);
-  });
-
-  test("a store that refuses to read leaves the dock working until the page is left", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    addToDock(RECIPE);
-    expect(readSet()).toEqual([RECIPE.slug]);
-  });
-});
 
 /* ---------- keeping the screen on ---------- */
 
@@ -859,8 +557,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
   test("holds several recipes: one card each, one shopping list, Remove and Clear", async () => {
     addToDock(BEANS);
     localStorage.setItem("recipe.beans", JSON.stringify({ system: "metric", swaps: { 1: 0 } }));
-    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const writeText = fakeClipboard();
     const page = await openRecipe();
     expect(page.status()).toEqual(["Beans · step 1 of 3"]);
     page.press();

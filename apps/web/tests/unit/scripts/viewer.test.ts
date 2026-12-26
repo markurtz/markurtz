@@ -4,6 +4,7 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeDialogs } from "../../helpers/stand-ins";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
@@ -34,18 +35,8 @@ const key = (k: string): void => {
   dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 };
 
-/** jsdom has no modal dialogs: opening and closing just set the open flag. */
-function showModal(this: HTMLDialogElement): void {
-  this.open = true;
-}
-function close(this: HTMLDialogElement): void {
-  this.open = false;
-  this.dispatchEvent(new Event("close"));
-}
-
 beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = showModal;
-  HTMLDialogElement.prototype.close = close;
+  fakeDialogs();
   // The viewer is wired on a first page with no photos, as a tab band's first page can be; the
   // photos come with the page brought in after it.
   document.body.innerHTML = "<main><p>Just words.</p></main>";
@@ -573,7 +564,7 @@ const album = (a = "07", b = "02"): void => {
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
 describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
-  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
+  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button commandfor="about" command="close" data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
 
   test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
     album();
@@ -594,7 +585,9 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       await tick();
       const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
       expect(panel.open).toBe(true);
-      expect(panel.id).toBe("");
+      // The panel and its close button go by an id of the viewer's own, not the page's.
+      expect(panel.id).toMatch(/^pv-about-\d+$/);
+      expect(panel.querySelector("[data-about-close]")?.getAttribute("commandfor")).toBe(panel.id);
       expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
       // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
       press(panel.querySelector(".about-cap"));

@@ -265,6 +265,32 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     expect(screen.getByLabelText<HTMLInputElement>("Kind of gear").value).toBe("Cams");
   });
 
+  test("a row changed outside shows, in place of edits held over the old one", () => {
+    const p = props();
+    const view = render(createElement(Gear, p));
+    // Held, not written: the site would refuse it.
+    type(screen.getByLabelText("Summary"), " ");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    // An Undo in Changes, say, puts another row in the file.
+    view.rerender(
+      createElement(Gear, { ...p, page: pageOf({ ...ROW, gear: "Cams", summary: "Undone." }) }),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Kind of gear").value).toBe("Cams");
+    expect(screen.getByLabelText<HTMLInputElement>("Summary").value).toBe("Undone.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a thing with the names a camera writes can't lose its name unsaid", () => {
+    const p = live({
+      ...ROW,
+      groups: { Editing: [{ Lightroom: { exif: ["Lightroom Classic"] } }] },
+      past: [],
+    });
+    type(screen.getByLabelText("Name, Editing, line 1"), "");
+    expect(screen.getByRole("alert").textContent).toBe("Not saved: Needs words.");
+    expect(p.save).not.toHaveBeenCalled();
+  });
+
   test("of a body with no such row is an empty one", () => {
     const p = props();
     render(createElement(Gear, { ...p, page: { ...p.page, doc: { title: "Toolkit" } } }));

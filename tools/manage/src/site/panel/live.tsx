@@ -271,14 +271,33 @@ interface Choice {
   readonly neededBy: ReadonlyMap<string, string>;
   /** Drafts still to fill in, by part key. */
   readonly unfilled: ReadonlySet<string>;
+  /** For each part that can't go because it needs a draft still to fill in, that draft's title. */
+  readonly waitsOn: ReadonlyMap<string, string>;
 }
 
 /** What Publish takes from what Changes lists and the parts unticked. */
 export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
   const unfilled = new Set((view.unfilled ?? []).map(keyOf));
   const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
+  // What can't go, as the tool has it: each draft still to fill in, and every part that needs
+  // one, followed through. Publish would be refused with any of them in it.
+  const waitsOn = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of view.ties ?? []) {
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
+      if (!from || !to || unfilled.has(partKey(from)) || waitsOn.has(partKey(from))) continue;
+      const draft = unfilled.has(partKey(to)) ? nameOf(to) : waitsOn.get(partKey(to));
+      if (draft === undefined) continue;
+      waitsOn.set(partKey(from), draft);
+      grew = true;
+    }
+  }
   const going = new Set(
-    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p))),
+    view.changes.filter(
+      (p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p)) && !waitsOn.has(partKey(p)),
+    ),
   );
   const neededBy = new Map<string, string>();
   for (let grew = true; grew;) {
@@ -304,23 +323,28 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
     staying: view.changes.filter((p) => !going.has(p)),
     neededBy,
     unfilled,
+    waitsOn,
   };
 };
 
 /** A part's tick on its card, when more than one part is listed. */
 const choosingOf = (
   view: ChangesView,
-  unticked: ReadonlySet<string>,
+  c: ReturnType<typeof choiceOf>,
   p: PageChanges,
 ): Choosing | undefined => {
   if (view.changes.length < 2) return undefined;
-  const c = choiceOf(view, unticked);
   const key = partKey(p);
   const needer = c.neededBy.get(key);
   return {
     chosen: c.going.includes(p),
     needed: needer,
-    waits: c.unfilled.has(key) ? W.fillFirst : undefined,
+    waits: c.unfilled.has(key)
+      ? W.fillFirst
+      : c.waitsOn.has(key)
+        ? W.waitsOn(c.waitsOn.get(key) as string)
+        : undefined,
+    dependent: c.waitsOn.has(key),
     onChoose: (on) => choose(on ? [key] : needersOf(view, p).map(partKey), on),
   };
 };
@@ -429,7 +453,11 @@ const openAt = (props: ToolProps, address: string, screen: Screen): void => {
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** A time, as this machine says it. */
-const when = (at: string): string => TIME.format(new Date(at));
+const when = (at: string): string => {
+  const time = new Date(at);
+  // A time that is none is shown as written: a formatter throws on it.
+  return Number.isNaN(time.getTime()) ? at : TIME.format(time);
+};
 
 /** A list of checks, each opening its row. */
 const CheckList = ({
@@ -492,9 +520,14 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
     (button.current ?? told.current)?.focus();
   });
   useEffect(() => {
+    let live = true;
     readCatchUp()
-      .then(setNow)
-      .catch(() => setNow(undefined));
+      .then((got) => live && setNow(got))
+      .catch(() => live && setNow(undefined));
+    // Gone, or asked again: an answer still on its way sets nothing.
+    return () => {
+      live = false;
+    };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked again with Changes
   }, [view]);
   const go = async (): Promise<void> => {
@@ -748,6 +781,8 @@ const ChangesScreen = (props: ToolProps) => {
     land.current = "said";
     setBusy(false);
   };
+  // What goes and what waits is worked out once for the list, not once a card.
+  const chosen = choiceOf(view, choice);
   return (
     <div ref={root}>
       <output className="live-said" aria-live="polite" tabIndex={-1} ref={said}>
@@ -763,7 +798,7 @@ const ChangesScreen = (props: ToolProps) => {
           title={nameOf(p)}
           checks={view.failed.filter((c) => p.address !== undefined && c.address === p.address)}
           busy={busy}
-          choosing={choosingOf(view, choice, p)}
+          choosing={choosingOf(view, chosen, p)}
           onOpen={
             p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
           }
@@ -1359,8 +1394,9 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
             type="button"
             className="action"
             ref={keepButton}
+            aria-disabled={busy || undefined}
             onKeyDown={escape}
-            onClick={keep}
+            onClick={busy ? undefined : keep}
           >
             {W.keepLive}
           </button>

@@ -208,11 +208,12 @@ describe("Faces", { tags: ["smoke"] }, () => {
     const found = await screen.findByRole("group", { name: /for 2 pictures of Ana/ });
     for (const name of ["IMG_1.jpg", "IMG_2.jpg"])
       fireEvent.click(within(found).getByRole("checkbox", { name }));
-    expect(
-      disabled(within(found).getByRole("button", { name: "Write into the site records" })),
-    ).toBe(true);
+    expect(disabled(within(found).getByRole("button", { name: "Write into 0 files" }))).toBe(true);
     fireEvent.click(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }));
-    fireEvent.click(within(found).getByRole("button", { name: "Leave as is" }));
+    // Escape leaves it as it is, as the button does.
+    fireEvent.keyDown(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }), {
+      key: "Escape",
+    });
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.getByRole("form", { name: "Tag Ana" })).toBeTruthy();
   });
@@ -259,6 +260,20 @@ describe("Faces", { tags: ["smoke"] }, () => {
 });
 
 describe("Tags", { tags: ["smoke"] }, () => {
+  test("ticks tags of one group at a time, and offers the group's other tags to merge into", async () => {
+    render(createElement(Tags));
+    const who = await screen.findByRole("group", { name: "Who" });
+    const ana = within(who).getByRole<HTMLInputElement>("checkbox", { name: "Ana 2 pictures" });
+    const seal = screen.getByRole<HTMLInputElement>("checkbox", { name: "Seal 4 pictures" });
+    fireEvent.click(seal);
+    fireEvent.click(ana);
+    // A change can't take both: the tick in Who starts over there.
+    expect([seal.checked, ana.checked]).toEqual([false, true]);
+    const form = screen.getByRole("group", { name: "Change 1 tag" });
+    const into = within(form).getByRole<HTMLInputElement>("combobox");
+    expect([...(into.list?.options ?? [])].map((o) => o.value)).toEqual(["Family"]);
+  });
+
   test("renames a tag across the pictures and the records, on confirm", async () => {
     render(createElement(Tags));
     expect(screen.getByText("Loading tags…")).toBeTruthy();
@@ -275,7 +290,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     const form = screen.getByRole("group", { name: "Change 1 tag" });
     const rename = within(form).getByRole("button", { name: "Rename" });
     expect(disabled(rename)).toBe(true);
-    fireEvent.change(within(form).getByRole("textbox", { name: "New name" }), {
+    fireEvent.change(within(form).getByRole("combobox", { name: "New name" }), {
       target: { value: " Fur seal " },
     });
     fireEvent.click(rename);
@@ -292,6 +307,8 @@ describe("Tags", { tags: ["smoke"] }, () => {
     );
     expect(tool.bodies["POST /previews/p2/write"]).toEqual([{}]);
     await waitFor(() => expect(tool.bodies["GET /tags"]).toHaveLength(2));
+    // Written, what was ticked and typed is put away.
+    expect(screen.queryByRole("group", { name: /^Change/ })).toBeNull();
   });
 
   test("merges several, retires them, and writes records alone", async () => {
@@ -301,7 +318,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
     let form = screen.getByRole("group", { name: "Change 2 tags" });
     expect(within(form).queryByRole("button", { name: "Rename" })).toBeNull();
-    fireEvent.change(within(form).getByRole("textbox", { name: "Merge into" }), {
+    fireEvent.change(within(form).getByRole("combobox", { name: "Merge into" }), {
       target: { value: "Kin" },
     });
     fireEvent.click(within(form).getByRole("button", { name: "Merge" }));
@@ -312,8 +329,11 @@ describe("Tags", { tags: ["smoke"] }, () => {
       into: "Kin",
     });
     fireEvent.click(screen.getByRole("button", { name: "Leave as is" }));
+    // Left as it is, what was ticked and typed is still there to change and try again.
+    form = screen.getByRole("group", { name: "Change 2 tags" });
+    expect(value(within(form).getByRole("combobox", { name: "Merge into" }))).toBe("Kin");
     // Picked twice is picked no more.
-    fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
+    fireEvent.click(within(who).getByRole("checkbox", { name: "Family 3 pictures" }));
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
     expect(screen.queryByRole("group", { name: /^Change/ })).toBeNull();
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
@@ -344,9 +364,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     fireEvent.click(within(what).getByRole("checkbox", { name: "Seal 4 pictures" }));
     fireEvent.click(screen.getByRole("button", { name: "Retire" }));
     const found = await screen.findByRole("group", { name: "Retire Seal" });
-    expect(
-      disabled(within(found).getByRole("button", { name: "Write into the site records" })),
-    ).toBe(true);
+    expect(disabled(within(found).getByRole("button", { name: "Write into 0 files" }))).toBe(true);
     expect(found.textContent).not.toContain("site records.");
     tool.wrote = { written: 1, failed: [] };
   });

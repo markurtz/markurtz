@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Every word the panel's frame shows, in one place.
+ * The words the panel's frame and its own screens show. The kit and the screens with a folder of
+ * their own (fields, pictures, places, structure, life, cook) keep theirs beside them.
  *
  * @module
  */
@@ -146,6 +147,7 @@ export const LIVE_WORDS = {
   goesWith: (title: string): string => `Goes with ${title}`,
   fillFirst: "Fill in first: a draft with facts to confirm isn't published",
   fillIn: "Fill in first",
+  waitsOn: (draft: string): string => `Needs ${draft}, a draft to fill in first`,
   staying: "These stay here for a later Publish:",
   chooseAgain: "Choose in Changes",
   undoAllAsk:
@@ -415,16 +417,6 @@ export const PICTURE_WORDS = {
   reattached: (path: string): string => `${path} attached again.`,
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
-  oldWaits:
-    "The folder settings in .env haven't moved yet, so no folder can be attached or detached. They wait for these folders:",
-  oldMissing: "Folders not plugged in",
-  oldHow: "Plug them in and start the Site manager again to move the settings whole.",
-  oldSure:
-    "Moving without them leaves those folders' settings behind: attach them again once they are back.",
-  moveWithout: "Move without them",
-  keepWaiting: "Keep waiting",
-  movedOld: (dropped: number, report: string): string =>
-    `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
   stage: "Stage",
   looking: "Looking at what would change…",
   sendLooking: "Looking at what Send would do…",

@@ -193,6 +193,8 @@ export interface Choosing {
   readonly needed?: string | undefined;
   /** Why it stays here whatever is ticked: a draft with facts still to confirm. */
   readonly waits?: string | undefined;
+  /** Whether it waits on another page (a draft it needs), not on itself: said beside it. */
+  readonly dependent?: boolean | undefined;
   readonly onChoose: (chosen: boolean) => void;
 }
 
@@ -250,9 +252,9 @@ export const PageCard = ({
             }
             aria-label={L.chooseOf(title)}
             aria-describedby={
-              choosing.needed === undefined || choosing.waits !== undefined
-                ? undefined
-                : tiedId(page)
+              choosing.dependent || (choosing.needed !== undefined && choosing.waits === undefined)
+                ? tiedId(page)
+                : undefined
             }
             onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
           />
@@ -271,12 +273,16 @@ export const PageCard = ({
             <Icon name="alert" />
           </Hint>
         ) : null}
-        {choosing?.waits && onOpen ? (
+        {choosing?.waits && !choosing.dependent && onOpen ? (
           <button type="button" className="ch-undo" title={choosing.waits} onClick={onOpen}>
             {L.fillIn}
           </button>
         ) : null}
-        {choosing?.needed === undefined ? null : (
+        {choosing?.waits && choosing.dependent ? (
+          <small className="ch-tied" id={tiedId(page)}>
+            {choosing.waits}
+          </small>
+        ) : choosing?.needed === undefined ? null : (
           <small className="ch-tied" id={tiedId(page)}>
             {L.goesWith(choosing.needed)}
           </small>

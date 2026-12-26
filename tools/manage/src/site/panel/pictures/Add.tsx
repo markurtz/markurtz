@@ -11,7 +11,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Attached, Local } from "../../../app/albums/local.ts";
-import { OldMove } from "../folders.tsx";
 import { PICTURE_WORDS as W } from "../words.ts";
 import { changeLocal, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
@@ -32,7 +31,6 @@ export const Add = ({
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<readonly Attached[]>();
-  const [waits, setWaits] = useState<readonly string[] | null>(null);
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState(0);
@@ -65,12 +63,11 @@ export const Add = ({
   }, [asking]);
   useEffect(() => {
     let live = true;
-    media<{ local: Local; waits?: readonly string[] | null }>("/local", undefined)
-      .then(({ local, waits: old }) => {
+    media<{ local: Local }>("/local", undefined)
+      .then(({ local }) => {
         /* v8 ignore next -- the answer after the screen was left */
         if (!live) return undefined;
         setFolders(local.albums[album] ?? []);
-        setWaits(old ?? null);
         return undefined;
       })
       .catch((e: unknown) => live && setError((e as Error).message));
@@ -155,15 +152,6 @@ export const Add = ({
         {FOLDERS.head}
       </h3>
       <p className="quiet">{FOLDERS.how}</p>
-      {waits?.length ? (
-        <OldMove
-          waits={waits}
-          onMoved={(said) => {
-            onDone(said);
-            setAsked((n) => n + 1);
-          }}
-        />
-      ) : null}
       {folders === undefined ? null : folders.length ? (
         <ul className="live-lines" aria-label={W.folders}>
           {folders.map(({ path: f }) => (
@@ -228,11 +216,8 @@ export const Add = ({
         className="action"
         data-primary
         ref={pickButton}
-        // An old settings move waiting blocks the write: no folder is asked for until it is made.
-        aria-disabled={busy || Boolean(waits?.length)}
-        onClick={() => {
-          if (!waits?.length) void pick();
-        }}
+        aria-disabled={busy}
+        onClick={() => void pick()}
       >
         {W.pickFolder}
       </button>

@@ -257,6 +257,10 @@
   box-shadow: 0 8px 24px color-mix(in srgb, var(--k-ink) 14%, transparent);
 }
 
+.pw-pop-box[data-side="start"] {
+  inset: calc(100% + 4px) auto auto 0;
+}
+
 .pw-choices {
   display: flex;
   flex-direction: column;

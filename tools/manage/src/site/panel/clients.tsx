@@ -33,7 +33,7 @@ import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
-import { Add, Group } from "./kit/parts.tsx";
+import { Add, Group, useEscape } from "./kit/parts.tsx";
 import { GalleryPage, readLayout, type YamlTurn, yamlTurn } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
@@ -205,6 +205,22 @@ const Said = ({ text }: { readonly text: string }) => {
   );
 };
 
+/**
+ * What a step said, and a count of the times something was said: the same words said again are
+ * drawn anew, so they take the focus and are read out again.
+ */
+const useSaid = (): [string | undefined, (text: string | undefined) => void, number] => {
+  const [said, setSaid] = useState<{ text: string | undefined; at: number }>({
+    text: undefined,
+    at: 0,
+  });
+  const say = useCallback(
+    (text: string | undefined) => setSaid((was) => ({ text, at: was.at + 1 })),
+    [],
+  );
+  return [said.text, say, said.at];
+};
+
 /** A step looked at first: what it does, then the button that does it, or Keep. */
 const Ask = ({
   says,
@@ -235,6 +251,8 @@ const Ask = ({
     box.current?.scrollIntoView?.({ block: "nearest" });
     (field.current ?? keep.current)?.focus({ preventScroll: true });
   }, []);
+  // Escape is its safe answer, unless the other is already on its way.
+  useEscape(box, () => busy || onNo());
   return (
     <fieldset className="cl-ask" aria-labelledby={`${id}-says`} ref={box}>
       <p id={`${id}-says`}>{says}</p>
@@ -308,7 +326,7 @@ const Links = ({ id }: { readonly id: string }) => {
   >();
   const [made, setMade] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     try {
@@ -489,7 +507,7 @@ const Links = ({ id }: { readonly id: string }) => {
             </button>
           </p>
         ) : null}
-        {said ? <Said key={said} text={said} /> : null}
+        {said ? <Said key={saidAt} text={said} /> : null}
         {ask || !adding ? null : (
           <form className="cl-form" aria-label={W.newLink} onSubmit={make} ref={newLinkForm}>
             <label className="cl-check">
@@ -594,7 +612,7 @@ const One = ({
     path,
   );
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
   const deleting = useRef<HTMLButtonElement>(null);
   const doing = async (what: () => Promise<void>): Promise<void> => {
@@ -656,8 +674,25 @@ const One = ({
   useEffect(() => {
     if (named) onTitle?.(named);
   }, [onTitle, named]);
+  // Gone for good: the next visit to the page opens the list, not this again.
+  const notHere = !row && !reading;
+  useEffect(() => {
+    if (notHere) sessionStorage.removeItem(SHOWN_KEY);
+  }, [notHere]);
   // Not in the list: gone, unless the list is still being read, as just after it was made.
-  if (!row) return <p className="quiet">{reading ? W.reading : W.gone}</p>;
+  if (!row)
+    return reading ? (
+      <p className="quiet">{W.reading}</p>
+    ) : (
+      <>
+        {inPanel ? null : (
+          <button type="button" className="action" onClick={onBack}>
+            {W.back}
+          </button>
+        )}
+        <p className="quiet">{W.gone}</p>
+      </>
+    );
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
   // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
@@ -733,7 +768,7 @@ const One = ({
   );
   const after = (
     <>
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
       <section className="cl-delete" aria-label={W.delete}>
         {gone ? (
           <Ask
@@ -839,13 +874,15 @@ const New = ({
   };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
+    // The button waits for a title and a folder; with no folder there is nothing to send.
+    const from = (folder ?? "").trim();
     void doing(async () => {
       setLook(
         await media<Looked & { made: MadeAlbum }>("/albums/new", {
           kind: "gallery",
           title,
           ...(name.trim() ? { name: name.trim() } : {}),
-          folders: [{ path: (folder as string).trim() }],
+          folders: [{ path: from }],
         }),
       );
     });
@@ -1000,7 +1037,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
   });
   const galleries = (list.value?.albums ?? []).filter((a) => a.kind === "gallery");
   // What the last step said, on the list: that a gallery was deleted.
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
   const toList = useCallback((): void => {
     sessionStorage.removeItem(SHOWN_KEY);
@@ -1131,7 +1168,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       ) : (
         <p className="quiet">{W.none}</p>
       )}
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
     </section>
   );
 };

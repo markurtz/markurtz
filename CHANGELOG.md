@@ -14,8 +14,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the panel's own screens are added from one table and every list of parts is sorted by one rule
+- the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
+- the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
+- the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
+- a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+- the page art's script no longer carries the loop and undraw it never ran: a picture plays once on screen, or once each time its card is pointed at, exactly as before
+- the 87 page drawings take their shared code from one helper file and four kits instead of each carrying a copy, and each names its own section; every picture looks and moves exactly as before; the drawings together are 67 kB as sent, and their size limit drops from 160 kB to 80 kB
 - Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
 - the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
 - Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
@@ -24,6 +31,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the site's six ways of filling a {name} slot are one helper
 - the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once
 - the justified-rows gallery component no page used is gone, with its styles, and so are style rules that matched nothing: a portrait caption, a second trail step, two reduced-motion blocks the tokens already cover, a view-transition block that could not apply, and repeated link-row and hidden rules
+- 82 still drawings and the recipe placeholder hold each marker line once and place its copies, where each copy was written out, and the five placeholders draw their dots from one pattern: about 800 kB less in the repo, with the same pictures
 - the page drawings' field keeps only the four row motifs and the one strength the pages use; seven unused motifs, two strengths and three values the drawing never read are gone
 - Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
 - the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
@@ -36,6 +44,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 - an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
+- the client Worker takes its addresses and a token's shape from the shared package, the same ones the client page uses
 
 ### Removed
 
@@ -49,6 +58,20 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
+- The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
+- Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
+- Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep
+- Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into
+- "Open client galleries", pressed with the panel open, steps the panel to the list and keeps what it holds unsaved, where it drew the panel anew
+- In the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
+- A client gallery that has gone is forgotten and has a way back to the list; a recipe card says when a later read fails; a time or a day that is none is shown as written, where it stopped the screen; Keep it live waits while a Take back runs
+- The map draws no line for a single point between two gaps, and holds a group of pins together across the date line
+- Details keeps words typed back to what the file held when the file changes first, and a field that was left keeps no caret to put back; an Undo's look closes on Escape, lists two like changes apart, and goes when the page has no album; a chip drawn with more than words is taken off by a button with a plain name
+- Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid
+- Tags keeps what was ticked and typed when a look is refused or left as it is; Faces' write button no longer names the site records; adding or removing a label says "Saved", and Escape from a label's rename gives the focus back to its Rename button; "Copied." is read out each time
+- a page that needs a draft still to fill in stays out of Publish with it and says which draft, where Publish listed it as going and was then refused
+- Storage says when it can't read where writes go, which is why its buttons wait; what a look found can't be put away while its run is on its way
 - a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
 - a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
 - at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after

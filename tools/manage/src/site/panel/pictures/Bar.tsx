@@ -129,7 +129,18 @@ export const Pop = ({
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   useLayoutEffect(() => {
-    if (state === "open") box.current?.querySelector<HTMLElement>("input, button, select")?.focus();
+    if (state === "open") {
+      const at = box.current;
+      // The choice that is on takes the focus, so the arrows step from it.
+      (
+        at?.querySelector<HTMLElement>("input:checked") ??
+        at?.querySelector<HTMLElement>("input, button, select")
+      )?.focus();
+      // Opened from a button at the panel's left edge, the box would run off it: it hangs from
+      // the button's left side there.
+      const within = at?.closest(".pw-bars")?.getBoundingClientRect().left ?? 0;
+      if (at && at.getBoundingClientRect().left < within) at.dataset["side"] = "start";
+    }
     if (state === "back") button.current?.focus({ preventScroll: true });
   }, [state]);
   useEffect(() => {
@@ -186,13 +197,19 @@ const Choices = <T extends string>({
   options,
   value,
   onPick,
+  onDone,
 }: {
   readonly label: string;
   readonly options: readonly { readonly value: T; readonly label: string }[];
   readonly value: T | undefined;
   readonly onPick: (value: T) => void;
+  /** Closes the list: a choice was pressed, or Enter. */
+  readonly onDone: () => void;
 }) => {
   const name = useId();
+  // The arrows pick the next choice as they move, which leaves the list open; a press picks and
+  // closes, and so does Enter.
+  const byArrow = useRef(false);
   return (
     <fieldset className="pw-choices">
       <legend>{label}</legend>
@@ -202,7 +219,15 @@ const Choices = <T extends string>({
             type="radio"
             name={name}
             checked={o.value === value}
-            onChange={() => onPick(o.value)}
+            onKeyDown={(e) => {
+              byArrow.current = e.key.startsWith("Arrow");
+              if (e.key === "Enter") onDone();
+            }}
+            onChange={() => {
+              onPick(o.value);
+              if (!byArrow.current) onDone();
+              byArrow.current = false;
+            }}
           />
           <span>{o.label}</span>
           {o.value === value ? <Icon name="check" /> : null}
@@ -531,10 +556,8 @@ export const FillBar = ({
               label={W.groupBy}
               options={groups.map((g) => ({ value: g, label: W.group[g] }))}
               value={bar.group}
-              onPick={(group) => {
-                onBar({ ...bar, group });
-                close();
-              }}
+              onPick={(group) => onBar({ ...bar, group })}
+              onDone={close}
             />
           )}
         </Pop>
@@ -547,10 +570,8 @@ export const FillBar = ({
                 label: W.sort[s],
               }))}
               value={bar.sort}
-              onPick={(sort) => {
-                onBar({ ...bar, sort });
-                close();
-              }}
+              onPick={(sort) => onBar({ ...bar, sort })}
+              onDone={close}
             />
           )}
         </Pop>

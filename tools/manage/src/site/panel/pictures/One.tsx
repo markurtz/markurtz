@@ -111,7 +111,16 @@ export const One = ({
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement;
-      if (target.closest("input, textarea, select")) return;
+      if (target.closest("input, textarea, select")) {
+        // Escape from a box steps out of the box, to the picture's name: the next one closes the
+        // picture. Left to pass, it would close the whole screen behind it.
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          e.stopPropagation();
+          at.querySelector<HTMLElement>(".pw-one-name")?.focus({ preventScroll: true });
+        }
+        return;
+      }
       const { onClose: close, onStep: step } = heard.current;
       if (e.key === "Escape") {
         e.preventDefault();

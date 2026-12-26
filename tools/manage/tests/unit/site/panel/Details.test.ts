@@ -126,6 +126,29 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     expect(document.activeElement).not.toBe(summary);
   });
 
+  test("words typed back to the file's own stay while they wait, whatever the file does", () => {
+    const p = props();
+    const view = render(createElement(Details, p));
+    const title = screen.getByLabelText<HTMLInputElement>("Title");
+    fireEvent.change(title, { target: { value: "Drake" } });
+    fireEvent.change(title, { target: { value: "Antarctica" } });
+    // An earlier write lands: the file says something else, the field keeps what was typed.
+    view.rerender(createElement(Details, { ...p, page: { ...PAGE, title: "Drake" } }));
+    expect(title.value).toBe("Antarctica");
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["title"], value: "Antarctica" }]);
+  });
+
+  test("a field left has no caret to put back", () => {
+    const p = props();
+    render(createElement(Details, p));
+    const title = screen.getByLabelText<HTMLInputElement>("Title");
+    fireEvent.change(title, { target: { value: "Drake" } });
+    fireEvent.blur(title);
+    expect(p.save).toHaveBeenCalledOnce();
+    expect(vi.mocked(p.onTyping).mock.lastCall).toEqual([undefined]);
+  });
+
   test("written words come back without writing again", () => {
     const p = props({ typing: { field: "title", start: 0, end: 0 } });
     render(createElement(Details, p));

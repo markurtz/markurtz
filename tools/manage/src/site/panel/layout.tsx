@@ -28,6 +28,7 @@ import type { Picture } from "../../app/albums/types.ts";
 import type { GalleryLayout, Need } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
 import { MEDIA_API, readJson } from "./api.ts";
+import { useEscape } from "./kit/parts.tsx";
 import { type EditorProps, editorOf, type MakeEdits } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
 import { PageRows } from "./structure/PageRows.tsx";
@@ -93,6 +94,17 @@ const Converting = ({
   readonly onDiscard: () => void;
 }) => {
   const [asking, setAsking] = useState(false);
+  // The question opens on its safe answer, and Escape gives it, the focus back on the ask.
+  const question = useRef<HTMLFieldSetElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const asker = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEscape(question, () => setAsking(false));
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+    else if (wasAsking.current) asker.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
   const c = layout.converting;
   if (!c) return null;
   return (
@@ -134,7 +146,7 @@ const Converting = ({
         <p role="alert">{W.cantConvert(c.problem)}</p>
       )}
       {c.discard === undefined ? null : asking ? (
-        <fieldset className="cl-ask" aria-label={W.discard}>
+        <fieldset className="cl-ask" aria-label={W.discard} ref={question}>
           <p>{W.discardSays(c.waiting.length, c.discard)}</p>
           <div className="pic-bar">
             <button
@@ -153,7 +165,7 @@ const Converting = ({
             >
               {W.discard}
             </button>
-            <button type="button" className="action" onClick={() => setAsking(false)}>
+            <button type="button" className="action" ref={keep} onClick={() => setAsking(false)}>
               {W.keep}
             </button>
           </div>
@@ -162,6 +174,7 @@ const Converting = ({
         <button
           type="button"
           className="action"
+          ref={asker}
           aria-disabled={busy || undefined}
           onClick={() => busy || setAsking(true)}
         >

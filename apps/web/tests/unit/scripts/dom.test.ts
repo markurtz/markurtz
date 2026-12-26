@@ -4,6 +4,7 @@
 // The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard } from "../../helpers/stand-ins";
 import {
   $,
   $$,
@@ -18,10 +19,6 @@ import {
   reducedMotion,
   startDownload,
 } from "../../../src/scripts/dom";
-
-const clipboard = (writeText: (text: string) => Promise<void>): void => {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,7 +82,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
   test("copies, says Copied in the button's label, then puts it back", async () => {
     vi.useFakeTimers();
     const writeText = vi.fn<(text: string) => Promise<undefined>>(async () => undefined);
-    clipboard(writeText);
+    fakeClipboard(writeText);
     document.body.innerHTML = `<button><svg></svg><span data-say>Copy link</span></button>`;
     const button = $("button") as HTMLElement;
     expect(await copyText(button, "https://x.test/")).toBe(true);
@@ -100,7 +97,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
 
   test("a button named by its aria-label has the result said in one polite live region", async () => {
     vi.useFakeTimers();
-    clipboard(async () => undefined);
+    fakeClipboard(async () => undefined);
     document.body.innerHTML = `<button aria-label="Copy the link to this photo"><span data-say>Link</span></button>`;
     const button = $("button") as HTMLElement;
     await copyText(button, "x");
@@ -110,7 +107,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
     expect(document.querySelectorAll("[data-copy-live]")).toHaveLength(1);
     vi.advanceTimersByTime(1500);
     expect(live.textContent).toBe("");
-    clipboard(async () => {
+    fakeClipboard(async () => {
       throw new Error("refused");
     });
     await copyText(button, "x");
@@ -120,7 +117,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
 
   test("a second click before the label returns restarts its timer and still puts the label back", async () => {
     vi.useFakeTimers();
-    clipboard(async () => undefined);
+    fakeClipboard(async () => undefined);
     document.body.innerHTML = `<button><span data-say>Embed</span></button>`;
     const button = $("button") as HTMLElement;
     await copyText(button, "x");
@@ -135,7 +132,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
   });
 
   test("a failed copy says so, on a button with no label", async () => {
-    clipboard(async () => {
+    fakeClipboard(async () => {
       throw new Error("denied");
     });
     document.body.innerHTML = `<button>Copy</button>`;
@@ -144,7 +141,7 @@ describe("copyText", { tags: ["sanity"] }, () => {
   });
 
   test("with no button, only the result comes back", async () => {
-    clipboard(async () => undefined);
+    fakeClipboard(async () => undefined);
     expect(await copyText(null, "x")).toBe(true);
   });
 });

@@ -59,7 +59,7 @@
 }
 
 .life-list a:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .life-page {
@@ -122,7 +122,7 @@
 .life-step:hover,
 .life-new:hover,
 .life-pick:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 /* A step that can't be taken now: plainly off, and no hand over it. */

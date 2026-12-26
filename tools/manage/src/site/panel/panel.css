@@ -164,7 +164,7 @@
 }
 
 .tool:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .tool[aria-pressed="true"] {
@@ -244,7 +244,7 @@
 
 .row:hover,
 .links a:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 /* A row the site's checks refuse, since a write. */
@@ -416,7 +416,7 @@
 
 .menu [role="menuitem"]:hover,
 .menu [role="menuitem"]:focus-visible {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .foot-parts {
@@ -478,7 +478,7 @@
 }
 
 .action:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .action[data-primary] {
@@ -559,7 +559,7 @@
 }
 
 .live-item:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .live-detail {
@@ -775,7 +775,7 @@ label.chip:has(input:focus-visible) {
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -867,7 +867,7 @@ label.chip:has(input:focus-visible) {
   aspect-ratio: 3 / 2;
   max-height: 14rem;
   overflow: hidden;
-  background-color: var(--color-surface-hover);
+  background-color: var(--k-hover);
   border-radius: var(--radius-sm);
 }
 
@@ -1011,7 +1011,7 @@ label.chip:has(input:focus-visible) {
 }
 
 .pl-table tr[aria-selected="true"] {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .pl-tools > * {
@@ -1166,7 +1166,7 @@ fieldset.lib-form {
 .cl-unmatched {
   padding: var(--space-2) var(--space-3);
   border-inline-start: 3px solid var(--color-warning);
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .cl-unmatched p {
@@ -1423,7 +1423,7 @@ fieldset.lib-form {
 
 .row-item[data-open] > .k-row,
 .card-box[data-open] > .k-card {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
   box-shadow: inset 2px 0 0 var(--color-mark);
 }
 

@@ -37,14 +37,27 @@ export const CookCard = ({ page, row, go }: RowCardProps) => {
   useEffect(() => {
     let live = true;
     void readCook(address)
-      .then((f) => live && setFile(f))
+      .then((f) => {
+        if (live) {
+          setFile(f);
+          setProblem(undefined);
+        }
+        return undefined;
+      })
       .catch((e: unknown) => live && setProblem(e instanceof Error ? e.message : String(e)));
     return () => {
       live = false;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after each write
   }, [address, stamp]);
-  if (!file) return <p className="quiet cook-card-note">{problem ?? COOK_WORDS.loading}</p>;
+  // A read that failed says so, over a recipe read before as much as over none.
+  if (problem)
+    return (
+      <p className="cook-card-note" role="alert">
+        {problem}
+      </p>
+    );
+  if (!file) return <p className="quiet cook-card-note">{COOK_WORDS.loading}</p>;
   const counts = countsOf(file.text);
   const name = file.file.split("/").at(-1) ?? file.file;
   const open = (): void => go({ name: "row", row: row.id });

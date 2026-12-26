@@ -247,7 +247,16 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     await screen.findByRole("heading", { name: last });
     // Nothing goes until the screen's own Remove is pressed.
     expect(sections()).toContain(last);
-    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Remove/));
+    // The question opens on its safe answer; Escape answers it, and the panel stays where it is.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Cancel"));
+    const past = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", past);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    document.removeEventListener("keydown", past);
+    expect(past).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Remove"));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(sections()).toContain(last);
   });
 
   test("the last card can't move down; the first can't move up", async () => {

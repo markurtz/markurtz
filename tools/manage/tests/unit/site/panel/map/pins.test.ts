@@ -60,6 +60,14 @@ describe("pins and paths", { tags: ["smoke"] }, () => {
       ],
     ]);
     expect(lineData([]).features).toEqual([]);
+    // One point with hours on both sides of it is no line.
+    expect(
+      lineData([
+        [0, 1, 2],
+        [5 * H, 3, 4],
+        [6 * H, 3.1, 4.1],
+      ]).features.map((f) => f.geometry.coordinates.length),
+    ).toEqual([2]);
   });
 });
 
@@ -73,6 +81,14 @@ describe("the main group", { tags: ["smoke"] }, () => {
     expect(mainOf([...ice, paris])).toEqual({ main: ice, far: [paris] });
     expect(MAIN_KM).toBe(500);
   });
+  test("holds together across the date line", () => {
+    const fiji = [at("a", -17.7, 179.6), at("b", -17.2, -179.4), at("c", -16.9, 179.9)];
+    const london = at("l", 51.5, -0.1);
+    expect(mainOf([...fiji, london])).toEqual({ main: fiji, far: [london] });
+    const west = [at("a", -17.2, -179.4), at("b", -17.7, 179.6), at("c", -17, -179.8)];
+    expect(mainOf([...west, london])).toEqual({ main: west, far: [london] });
+  });
+
   test("is every pin when too few, or when no group holds most", () => {
     const two = [at("a", 0, 0), at("b", 50, 50)];
     expect(mainOf(two)).toEqual({ main: two, far: [] });

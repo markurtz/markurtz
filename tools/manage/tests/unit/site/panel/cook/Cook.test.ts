@@ -291,6 +291,26 @@ const card = (dock: Dock) => {
 };
 
 describe("the recipe's card", { tags: ["smoke"] }, () => {
+  test("says when a later read fails, and shows the recipe again when one works", async () => {
+    vi.mocked(api.readCook).mockResolvedValue(FILE);
+    const go = vi.fn<(screen: Screen) => void>();
+    const drawn = (stamp: string) =>
+      createElement(
+        DockContext,
+        { value: "panel" as Dock },
+        createElement(CookCard, { page: { ...PAGE, stamp }, row: PAGE.rows[0] as Row, go }),
+      );
+    const view = render(drawn("s1"));
+    await screen.findByRole("button");
+    vi.mocked(api.readCook).mockRejectedValue(new Error("The tool stopped"));
+    view.rerender(drawn("s2"));
+    expect((await screen.findByRole("alert")).textContent).toBe("The tool stopped");
+    vi.mocked(api.readCook).mockResolvedValue(FILE);
+    view.rerender(drawn("s3"));
+    await screen.findByRole("button");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("counts its ingredients and steps; past its facts, each tip and heading left out", () => {
     const text =
       "---\nservings: 4\n---\n\n= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n";
