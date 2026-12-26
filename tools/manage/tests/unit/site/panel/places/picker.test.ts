@@ -365,7 +365,7 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect((await screen.findByText(/Online lookups resume at/)).textContent).toMatch(/\d/);
     offline = "unreachable";
     await type(box, "Nekos");
-    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
+    expect(await screen.findByText("Offline: showing places on this machine")).toBeTruthy();
     offline = "off";
     await type(box, "Nekoss");
     await screen.findByText("Online lookups are off");
@@ -552,7 +552,7 @@ describe("the place picker", { tags: ["smoke"] }, () => {
         : real(url, init),
     );
     await type(box, "Neko");
-    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
+    expect(await screen.findByText("Offline: showing places on this machine")).toBeTruthy();
   });
 
   test("shows what one picture has now, with where it came from; Cancel closes", async () => {
