@@ -3017,6 +3017,34 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     await idle();
   });
 
+  test("a list of choices opens on the one that is on, stays open for the arrows, closes on Enter", async () => {
+    drawIn("fill");
+    await grid();
+    const sort = screen.getByRole("button", { name: "Sort" });
+    fireEvent.click(sort);
+    const time = screen.getByRole<HTMLInputElement>("radio", { name: "Time" });
+    expect(time.checked).toBe(true);
+    expect(document.activeElement).toBe(time);
+    // As a browser does it: the arrow moves to the next choice and picks it.
+    fireEvent.keyDown(time, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("radio", { name: "Name" }));
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Name" }).checked).toBe(true);
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Name" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("radio", { name: "Rating" }));
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Rating" }), { key: "Enter" });
+    expect(screen.queryByRole("radio", { name: "Rating" })).toBeNull();
+    expect(document.activeElement).toBe(sort);
+    // A press picks and closes.
+    fireEvent.click(sort);
+    fireEvent.click(screen.getByRole("radio", { name: "Time" }));
+    expect(screen.queryByRole("radio", { name: "Time" })).toBeNull();
+    // At the panel's left edge the box hangs from the button's left side.
+    const bars = document.querySelector(".pw-bars") as HTMLElement;
+    vi.spyOn(bars, "getBoundingClientRect").mockReturnValue({ left: 10 } as DOMRect);
+    fireEvent.click(sort);
+    expect(screen.getByRole("dialog", { name: "Sort" }).dataset["side"]).toBe("start");
+  });
+
   test("a disclosure closes on Escape, its button focused, or on a press outside", async () => {
     drawIn("fill");
     await grid();
