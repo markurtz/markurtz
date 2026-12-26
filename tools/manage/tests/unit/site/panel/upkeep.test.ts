@@ -7,25 +7,25 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { RawFiles, Storage, WritesTo } from "../../../../src/site/panel/upkeep.tsx";
+import { Storage, WritesTo } from "../../../../src/site/panel/upkeep.tsx";
 
 /** What the stand-in tool holds and answers. */
 interface Tool {
   dev: boolean;
-  raw: boolean;
   check: unknown;
   cleaned: unknown;
   filled: unknown;
   fail: Set<string>;
   ran: string[];
   calls: string[];
+  /** Held, a write or a run waits for it. */
+  hold?: Promise<void>;
 }
 let tool: Tool;
 
 beforeEach(() => {
   tool = {
     dev: false,
-    raw: false,
     check: {
       host: "local (/m)",
       checked: 2,
@@ -42,6 +42,8 @@ beforeEach(() => {
     const path = url.replace("/_manage/api", "");
     const at = `${init?.method ?? "GET"} ${path}`;
     tool.calls.push(at);
+    if (init?.method !== undefined && init.method !== "GET" && !at.includes("/hosts/"))
+      await tool.hold;
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
     switch (at) {
       case "GET /mode":
@@ -49,11 +51,6 @@ beforeEach(() => {
       case "PUT /dev":
         tool.dev = (JSON.parse(String(init?.body)) as { dev: boolean }).dev;
         return Response.json({ dev: tool.dev });
-      case "GET /raw-writes":
-        return Response.json({ writeRaw: tool.raw });
-      case "PUT /raw-writes":
-        tool.raw = (JSON.parse(String(init?.body)) as { writeRaw: boolean }).writeRaw;
-        return Response.json({ writeRaw: tool.raw });
       case "POST /hosts/check":
         return Response.json({ id: "k1", check: tool.check });
       case "POST /hosts/clean":
@@ -81,27 +78,9 @@ afterEach(() => {
 const part = (name: string): HTMLElement =>
   screen.getByRole("heading", { name }).closest("section") as HTMLElement;
 
-describe("RAW files", { tags: ["smoke"] }, () => {
-  test("is off until turned on, and says what off means", async () => {
-    render(createElement(RawFiles));
-    const box = screen.getByRole<HTMLInputElement>("checkbox", {
-      name: "Write edits into RAW files too",
-    });
-    expect(box.disabled).toBe(true);
-    await waitFor(() => expect(box.disabled).toBe(false));
-    expect(box.checked).toBe(false);
-    expect(box.getAttribute("aria-describedby")).toBe(
-      screen.getByText("Off: a RAW is never changed. Its edits go in an .xmp file beside it.").id,
-    );
-    fireEvent.click(box);
-    await waitFor(() => expect(box.checked).toBe(true));
-    expect(tool.raw).toBe(true);
-    tool.fail.add("PUT /raw-writes");
-    fireEvent.click(box);
-    expect((await screen.findByRole("alert")).textContent).toContain("PUT /raw-writes refused");
-    expect(box.checked).toBe(true);
-  });
-});
+/** Whether a button can be pressed now: the mode is read, and nothing it started is running. */
+const ready = (button: HTMLElement): boolean =>
+  !(button as HTMLButtonElement).disabled && !button.hasAttribute("aria-disabled");
 
 describe("Writes go to", { tags: ["smoke"] }, () => {
   test("shows where writes go and changes it", async () => {
@@ -113,6 +92,16 @@ describe("Writes go to", { tags: ["smoke"] }, () => {
       expect((screen.getByRole("radio", { name: "Dev" }) as HTMLInputElement).checked).toBe(true),
     );
     expect(tool.dev).toBe(true);
+    // A second choice made while the first is on its way is not sent over it.
+    const held = Promise.withResolvers<void>();
+    tool.hold = held.promise;
+    fireEvent.click(production);
+    fireEvent.click(production);
+    held.resolve();
+    await waitFor(() => expect((production as HTMLInputElement).checked).toBe(true));
+    expect(tool.calls.filter((c) => c === "PUT /dev")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("radio", { name: "Dev" }));
+    await waitFor(() => expect(tool.dev).toBe(true));
     tool.fail.add("PUT /dev");
     fireEvent.click(production);
     expect((await screen.findByRole("alert")).textContent).toContain("PUT /dev refused");
@@ -147,9 +136,11 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const verify = part("Verify uploads");
     const look = within(verify).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(found.textContent).toContain(
       "Checked 2 items on local (/m): 1 file missing, 1 leftover file.",
     );
@@ -161,15 +152,19 @@ describe("Storage", { tags: ["smoke"] }, () => {
     );
     expect(found.textContent).toContain("It can't be undone.");
     expect(tool.ran).toEqual([]);
-    // Keep them leaves the host as it is.
-    fireEvent.click(within(found).getByRole("button", { name: "Keep them" }));
-    expect(within(verify).queryByRole("group")).toBeNull();
+    // Keep them leaves the host as it is, and so does Escape.
+    fireEvent.keyDown(within(found).getByRole("button", { name: "Keep them" }), { key: "Escape" });
+    await waitFor(() => expect(within(verify).queryByRole("group")).toBeNull());
     expect(tool.ran).toEqual([]);
     fireEvent.click(look);
     const del = await within(verify).findByRole("button", { name: "Delete 1 leftover file" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(del.getAttribute("data-danger")).toBe("true");
     fireEvent.click(del);
     expect(await within(verify).findByText("Leftover files deleted.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(tool.ran).toEqual(["k1"]);
     expect(within(verify).queryByRole("group")).toBeNull();
   });
@@ -185,9 +180,11 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const verify = part("Verify uploads");
     const look = within(verify).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(found.textContent).toContain("Checked 1 item on r2 (media): 0 files missing");
     expect(found.textContent).toContain("this clone has no origin/main");
     expect(within(found).queryByRole("list", { name: "Missing" })).toBeNull();
@@ -200,39 +197,49 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const clean = part("Delete old copies");
     const look = within(clean).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     expect(
       await within(clean).findByText("2 old copies unused for 30 days. Deleting can't be undone."),
     ).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(within(clean).getByRole("button", { name: "Delete 2 copies" }));
     expect(await within(clean).findByText("Old copies deleted.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(tool.ran).toEqual(["k2"]);
     tool.cleaned = { old: [], unknown: "git lists no release tags here" };
     fireEvent.click(look);
     expect(await within(clean).findByText("No old copies to delete.")).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect(within(clean).getByText("git lists no release tags here")).toBeTruthy();
     expect(within(clean).queryByRole("button", { name: /^Delete/ })).toBeNull();
     tool.cleaned = { old: ["a/1.webp"] };
     fireEvent.click(look);
     expect(await within(clean).findByRole("button", { name: "Delete 1 copy" })).toBeTruthy();
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
   });
 
   test("Repair site data lists what it adds, or that nothing needs it", async () => {
     render(createElement(Storage));
     const fill = part("Repair site data");
     const look = within(fill).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     const list = await within(fill).findByRole("list", { name: "To add" });
     expect(list.textContent).toContain("studio/albums/antarctica: blur 1");
     expect(list.textContent).toContain("studio/albums/antarctica: pin");
     const repair = within(fill).getByRole("button", { name: "Repair 2 items" });
     expect(repair.hasAttribute("data-danger")).toBe(false);
+    await waitFor(() => expect(ready(repair)).toBe(true));
     fireEvent.click(repair);
     expect(await within(fill).findByText("Site data fixed.")).toBeTruthy();
     expect(tool.ran).toEqual(["k3"]);
     tool.filled = { items: [] };
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     expect(await within(fill).findByText("Nothing to repair.")).toBeTruthy();
   });
@@ -242,7 +249,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const fill = part("Repair site data");
     const look = within(fill).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     expect((await within(fill).findByRole("alert")).textContent).toContain(
       "POST /hosts/fill refused",
@@ -250,15 +257,50 @@ describe("Storage", { tags: ["smoke"] }, () => {
     tool.fail.add("POST /cloud/k2/run");
     const clean = part("Delete old copies");
     fireEvent.click(within(clean).getByRole("button", { name: "Look" }));
-    fireEvent.click(await within(clean).findByRole("button", { name: "Delete 2 copies" }));
+    const sure = await within(clean).findByRole("button", { name: "Delete 2 copies" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(sure)).toBe(true));
+    fireEvent.click(sure);
+    await waitFor(() => expect(ready(look)).toBe(true));
     expect((await within(clean).findByRole("alert")).textContent).toContain(
       "POST /cloud/k2/run refused",
     );
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
     // What it found stays, to try again.
     expect(
       (within(clean).getByRole("button", { name: "Delete 2 copies" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  test("says when where writes go can't be read, which is why nothing can be looked at", async () => {
+    tool.fail.add("GET /mode");
+    render(createElement(Storage));
+    expect((await screen.findByRole("alert")).textContent).toContain("GET /mode refused");
+    for (const b of screen.getAllByRole("button", { name: "Look" })) expect(ready(b)).toBe(false);
+  });
+
+  test("what a look found can't be put away while its run is on its way", async () => {
+    render(createElement(Storage));
+    const clean = part("Delete old copies");
+    const look = within(clean).getByRole("button", { name: "Look" });
+    await waitFor(() => expect(ready(look)).toBe(true));
+    fireEvent.click(look);
+    const run = await within(clean).findByRole("button", { name: "Delete 2 copies" });
+    // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(look)).toBe(true));
+    const held = Promise.withResolvers<void>();
+    tool.hold = held.promise;
+    fireEvent.click(run);
+    const keep = within(clean).getByRole("button", { name: "Keep them" });
+    await waitFor(() => expect(keep.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(keep);
+    expect(within(clean).getByRole("button", { name: "Delete 2 copies" })).toBeTruthy();
+    held.resolve();
+    await waitFor(() =>
+      expect(within(clean).queryByRole("button", { name: "Keep them" })).toBeNull(),
+    );
   });
 
   test("with Dev on, every job waits: the public storage has no dev copy", async () => {

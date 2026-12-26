@@ -41,7 +41,7 @@ export const galleryOf = (word: string): { path: string; id: string } => {
 };
 
 /** A link's address: the client page, with the token after the #, so it never reaches a server log. */
-export const linkUrl = (client: Client, token: string): string =>
+const linkUrl = (client: Client, token: string): string =>
   `${client.origin}/studio/clients/#${token}`;
 
 /** What a client link lets its client do: download the originals, share single photos, make collections to share. */
@@ -50,6 +50,13 @@ export interface LinkRights {
   readonly shareOne: boolean;
   readonly shareSets: boolean;
 }
+
+/** The longest a link can be told to last: a hundred years, which a date can still say. */
+const MOST_DAYS = 36_500;
+
+/** When a link made now stops working, in seconds since 1970, given the days it lasts. */
+const expiresIn = (days: number, now = Date.now()): number =>
+  Math.floor(now / 1000) + days * SECONDS_PER_DAY;
 
 /**
  * Makes a client link and records it in the gallery's ledger.
@@ -71,9 +78,7 @@ export const makeLink = async (
       shareOne: opts.shareOne,
       shareSets: opts.shareSets,
     },
-    opts.days === undefined
-      ? {}
-      : { expires: Math.floor(now / 1000) + opts.days * SECONDS_PER_DAY },
+    opts.days === undefined ? {} : { expires: expiresIn(opts.days, now) },
   );
   const token = await signToken(claims, await importSecret(client.secret));
   const entry: LedgerEntry = Object.assign(
@@ -89,12 +94,18 @@ export const makeLink = async (
   return entry;
 };
 
-/** Whether a link is on the revoked list (wrangler prints "Value not found" when it isn't). */
-export const isRevoked = (client: Client, id: string): boolean => {
+/**
+ * The links on the revoked list, read in one listing; undefined when the list can't be read
+ * (offline, wrangler not signed in), so no link is called live on a guess.
+ */
+export const revokedIds = (client: Client): ReadonlySet<string> | undefined => {
   try {
-    return !/Value not found/i.test(client.kv(["get", `revoked:${id}`]));
+    const listed = JSON.parse(client.kv(["list", "--prefix", "revoked:"])) as {
+      readonly name: string;
+    }[];
+    return new Set(listed.map((k) => k.name.slice("revoked:".length)));
   } catch {
-    return false;
+    return undefined;
   }
 };
 
@@ -113,7 +124,8 @@ export interface LinkRow extends LinkRights {
   readonly opened?: string;
   /** The day it stops working, if it ever does. */
   readonly ends?: string;
-  readonly state: "live" | "expired" | "revoked";
+  /** `unknown` when the revoked list couldn't be read: it may be revoked, so it has no address. */
+  readonly state: "live" | "expired" | "revoked" | "unknown";
   readonly note?: string;
   readonly url?: string;
   readonly shares: readonly {
@@ -152,17 +164,28 @@ export const linksOf = async (
 ): Promise<LinkRow[]> => {
   const ledger = (await readJson<LedgerEntry[]>(client.storage, ledgerKey(gallery))) ?? [];
   const opened = ledger.length ? openedDays(client) : new Map<string, string>();
+  const revoked = ledger.length ? revokedIds(client) : new Set<string>();
+  // Every share of the gallery's links in one listing, by the link that made it.
+  const shared = Map.groupBy(
+    revoked && ledger.length
+      ? (JSON.parse(client.kv(["list", "--prefix", "share:"])) as ShareKey[])
+      : [],
+    (s) => s.name.split(":")[1] as string,
+  );
   return ledger.map((link) => {
     // What it allows is in its own token: one made before sharing was asked shares both.
     const may = sharing(claimsIn(link.token) ?? { ...link, gallery, kind: "client" });
-    const state = isRevoked(client, link.id)
-      ? "revoked"
-      : link.expires !== undefined && link.expires * 1000 < now
-        ? "expired"
-        : "live";
+    const state =
+      revoked === undefined
+        ? "unknown"
+        : revoked.has(link.id)
+          ? "revoked"
+          : link.expires !== undefined && link.expires * 1000 < now
+            ? "expired"
+            : "live";
     const shares =
       state === "live"
-        ? (JSON.parse(client.kv(["list", "--prefix", `share:${link.id}:`])) as ShareKey[])
+        ? (shared.get(link.id) ?? [])
             // A share the client deleted is gone within the hour.
             .filter((s) => s.metadata?.x === undefined)
             .map((s) => ({
@@ -223,8 +246,8 @@ export const linkGallery = async (
 ): Promise<NewLink> => {
   const { path: at, id } = galleryOf(path);
   const { days, note } = opts;
-  if (days !== undefined && !(Number.isInteger(days) && days > 0))
-    throw new InputError("a link lasts a whole number of days");
+  if (days !== undefined && !(Number.isInteger(days) && days > 0 && days <= MOST_DAYS))
+    throw new InputError(`a link lasts a whole number of days, at most ${MOST_DAYS}`);
   const client = clientFromEnv(job.dev === true);
   if (!(await client.storage.has(keys.gallery(id))))
     throw new InputError(`${at} has no gallery in ${client.name}: send its photos first`);
@@ -232,7 +255,16 @@ export const linkGallery = async (
   // Sharing is asked of every new link; left out, a link shares as links always have.
   const shareOne = opts.shareOne !== false;
   const shareSets = opts.shareSets !== false;
-  if (job.dryRun === true) return { path: at, id: "", download, shareOne, shareSets };
+  if (job.dryRun === true)
+    return {
+      path: at,
+      id: "",
+      download,
+      shareOne,
+      shareSets,
+      // When it would stop working, as the link made now would say.
+      ...(days === undefined ? {} : { expires: expiresIn(days) }),
+    };
   const entry = await makeLink(
     client,
     id,

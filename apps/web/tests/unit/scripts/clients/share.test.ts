@@ -127,6 +127,20 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
     expect(toast()).toBe("Link copied. Anyone with it can view these photos.");
   });
 
+  test("a link that browser refuses to take is shown instead", async () => {
+    await openPortal(fakeWorker());
+    vi.stubGlobal(
+      "ClipboardItem",
+      vi.fn<() => void>(function () {}),
+    );
+    const write = vi.fn<() => Promise<void>>().mockRejectedValue(new Error("denied"));
+    Object.assign(navigator.clipboard, { write });
+    q("[data-share-view]").click();
+    await pressCopyLink();
+    expect(write).toHaveBeenCalledOnce();
+    expect(toast()).toContain("https://markurtz.com/s/share0");
+  });
+
   test("with no answer, as when offline, it says so", async () => {
     const worker = fakeWorker();
     await openPortal(worker);

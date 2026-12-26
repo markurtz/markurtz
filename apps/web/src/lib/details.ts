@@ -17,10 +17,11 @@ import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
 import { creditLine, embedFrame, type Attribution } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
-import { placeHref, placesOf } from "./places";
+import { placeHref, placeLabel, placesOf } from "./places";
 import { duration } from "./recipe-units";
 import { photoDetails, workPath, type ItemLink } from "./studio";
 import { tagsOfPhoto, type PhotoTag } from "./tags";
+import { entryPath } from "./entries";
 
 /** One chip in a details view: a plain fact, or a link when it has `href`. */
 export interface DetailChip {
@@ -66,7 +67,7 @@ export const pageCredit = (title: string, page: string): string =>
  * @param icon The glyph before each.
  * @param use Its gear (for tests).
  */
-export const gearChips = (
+const gearChips = (
   ctx: PageContext,
   path: string,
   icon: IconName,
@@ -95,16 +96,18 @@ export const albumChips = (
   const gear = all.filter((c) => gearKey(c.text) !== editor);
   const edit = all.find((c) => gearKey(c.text) === editor);
   const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
+  const lead = stPlace(s, false);
+  const placeChips = places.map(({ country, place }) => ({
+    text: placeLabel(country, place),
+    href: ctx.href(placeHref(country, place)),
+    icon: "pin" as const,
+  }));
+  const same = (c: { readonly text: string }): boolean => c.text === lead;
   return shown([
-    // The place the album names leads: its pictures' places follow, linked, and never replace it.
-    ...(stPlace(s, false) ? [{ text: stPlace(s, false), icon: "pin" as const }] : []),
-    ...places
-      .map(({ country, place }) => ({
-        text: country.split ? `${place.name}, ${country.name}` : country.name,
-        href: ctx.href(placeHref(country, place)),
-        icon: "pin" as const,
-      }))
-      .filter((c) => c.text !== stPlace(s, false)),
+    // The place the album names leads, with the link of the place page of the same name when
+    // there is one: its pictures' other places follow, linked, and never replace it.
+    ...(lead ? [{ text: lead, icon: "pin" as const, href: placeChips.find(same)?.href }] : []),
+    ...placeChips.filter((c) => !same(c)),
     { text: s.dates },
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
@@ -212,22 +215,31 @@ export const listOf = (text: string | undefined): string[] =>
 export const projectChips = (
   ctx: PageContext,
   w: Project,
-  use: GearUse | undefined = gearUse(`lab/projects/${w.slug}/`),
+  use: GearUse | undefined = gearUse(entryPath.project(w.slug)),
 ): DetailChip[] => {
   return shown([
     { text: String(w.year) },
     ...w.tags.map((tag) => ({ text: cap(tag) })),
-    ...gearChips(ctx, `lab/projects/${w.slug}/`, "hammer", use),
+    ...gearChips(ctx, entryPath.project(w.slug), "hammer", use),
     ...listOf(w.materials).map((m) => ({ text: m })),
     { text: w.badge ?? t("lab.finished") },
   ]);
 };
 
-/** What an album's Share menu copies: its address and a credit line. */
-export const albumShare = (s: Work): ShareTarget => {
-  const page = absolute(workPath(s));
-  return { page, credit: pageCredit(s.title, page), label: s.title };
-};
+/**
+ * What a page's Share menu copies: its address and a credit line.
+ *
+ * @param title The page's title.
+ * @param page Its whole address.
+ */
+export const pageShare = (title: string, page: string): ShareTarget => ({
+  page,
+  credit: pageCredit(title, page),
+  label: title,
+});
+
+/** What an album's Share menu copies. */
+export const albumShare = (s: Work): ShareTarget => pageShare(s.title, absolute(workPath(s)));
 
 /**
  * What a photo's or film's Share menu copies: its page, an iframe of its embed page and its credit
@@ -255,31 +267,20 @@ export const itemShare = (
 });
 
 /**
- * A recipe's chips: its course, cuisine, time and servings. Its total time stands alone; without
- * one, its prep and cook times say which is which. The servings carry `data-rc-serves`, so they
- * scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves".
+ * A recipe's chips: its course, cuisine, time and servings. The time is its total, which reading
+ * the recipe works out whenever it has a prep or a cook time. The servings carry `data-rc-serves`,
+ * so they scale with the recipe (src/scripts/recipe.ts); a yield stands without "Serves".
  *
  * @param course The course's name on the page.
  */
 export const recipeChips = (
-  r: Pick<Recipe, "prep" | "cook" | "total" | "yield" | "servings" | "cuisine">,
+  r: Pick<Recipe, "total" | "yield" | "servings" | "cuisine">,
   course: string,
 ): DetailChip[] =>
   shown([
     { text: course, icon: "recipes" },
     { text: r.cuisine ?? "" },
-    ...(r.total === undefined
-      ? [
-          r.prep !== undefined && {
-            label: t("recipe.prep"),
-            text: duration(r.prep),
-          },
-          r.cook !== undefined && {
-            label: t("recipe.cook"),
-            text: duration(r.cook),
-          },
-        ]
-      : [{ text: duration(r.total) }]),
+    r.total !== undefined && { text: duration(r.total) },
     {
       label: r.yield ? undefined : t("recipe.servings"),
       text: r.yield ?? String(r.servings),

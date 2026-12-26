@@ -13,13 +13,15 @@ import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
-import { DRAFTS_SHOWN, draftPaths } from "./drafts";
-import { assemble, mergePosts, type Collections, type Entry } from "./load";
-import { reportByPage } from "./dev-issues";
-import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecords } from "./pages";
+import { DRAFTS_SHOWN } from "./drafts";
+import { assemble, collectionsOf, PLAIN, type Entry } from "./load";
+import { heldRead, reportByPage } from "./dev-issues";
+import { PAGE_DIRS } from "./pages";
+import { DOCUMENTS } from "./schema";
 import { readGuides, type Guide } from "./guides";
 import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
-import { readExperiments } from "./experiments";
+import { EXPERIMENTS_DIR, draftExperiments, readExperiments, withPictures } from "./experiments";
+import { DEV_SERVER } from "../env";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -31,7 +33,6 @@ import type {
   DocumentCollection,
   Image,
   Paper,
-  ExternalPost,
   Post,
   Project,
   RecordCollection,
@@ -64,37 +65,27 @@ const hostedDocs = (await getCollection("hosted")).map(({ id, data }) => ({
   data: data as HostedPage,
 }));
 
+/** Each plain record collection and each document, loaded before they are put together. */
+const loaded = new Map(
+  await Promise.all(PLAIN.map(async (name) => [name, await entries(name)] as const)),
+);
+const documents = new Map(
+  await Promise.all(DOCUMENTS.map(async (name) => [name, await document(name)] as const)),
+);
+
 /** Every collection, put together and checked. */
 export const content = assemble(
-  {
-    roles: await entries("roles"),
-    education: await entries("education"),
-    software: await entries("software"),
-    research: await entries("research"),
-    talks: await entries("talks"),
-    // A project's slug is its folder's name, and its intro holds its words.
-    projects: projectRecords(projectDocs),
-    studio: albumRecords(albumDocs),
-    posts: mergePosts(
-      (await entries("posts")) as Entry<ExternalPost>[],
-      hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
-    ),
-    labels: await document("labels"),
-    toolkit: await document("toolkit"),
-    accessibility: await document("accessibility"),
+  collectionsOf({
+    records: (name) => loaded.get(name) ?? [],
+    document: (name) => documents.get(name),
+    albums: albumDocs,
+    projects: projectDocs,
+    hosted: hostedDocs,
     media: await entries("media"),
-    pages: [
-      ...pagesOf(PAGE_DIRS.albums, albumDocs),
-      ...pagesOf(PAGE_DIRS.projects, projectDocs),
-      ...pagesOf(PAGE_DIRS.posts, hostedDocs),
-    ],
-    drafts: draftPaths(CONTENT_DIR),
-  } as Collections,
-  // The dev server keeps serving, each problem held for the page it costs; a build stops. (Read
-  // through a cast: the repo's tools type-check this file without Vite's types.)
-  (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
-    ? reportByPage("assemble")
-    : undefined,
+    root: CONTENT_DIR,
+  }),
+  // The dev server keeps serving, each problem held for the page it costs; a build stops.
+  DEV_SERVER ? reportByPage("assemble") : undefined,
 );
 
 /** Each page document's layout, by its page path (`studio/albums/antarctica`). */
@@ -135,23 +126,46 @@ export const pageLayouts = (): ReadonlyMap<string, PageLayout> => LAYOUTS;
 export const labels = (await document("labels")) as Labels;
 
 /** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
-export const recipes = withPhotos(
-  readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
-  content,
-  DRAFTS_SHOWN,
-  draftRecipes(CONTENT_DIR),
+export const recipes = heldRead(
+  "recipes",
+  `/${PAGE_DIRS.recipes}`,
+  CONTENT_DIR,
+  () =>
+    withPhotos(
+      readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
+      content,
+      DRAFTS_SHOWN,
+      draftRecipes(CONTENT_DIR),
+    ),
+  [],
+  DEV_SERVER,
 );
 
 /** Every experiment, newest first (src/content/lab/experiments/). */
-export const experiments = readExperiments(CONTENT_DIR);
+export const experiments = heldRead(
+  "experiments",
+  `/${EXPERIMENTS_DIR}`,
+  CONTENT_DIR,
+  () => withPictures(readExperiments(CONTENT_DIR), content, draftExperiments(CONTENT_DIR)),
+  [],
+  DEV_SERVER,
+);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
-const GUIDES = readGuides(
-  join(CONTENT_DIR, PAGE_DIRS.projects),
-  projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
-  gearIndex(content.toolkit),
-  content.records,
-  content.drafts,
+const GUIDES = heldRead(
+  "guides",
+  `/${PAGE_DIRS.projects}`,
+  CONTENT_DIR,
+  () =>
+    readGuides(
+      join(CONTENT_DIR, PAGE_DIRS.projects),
+      projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
+      gearIndex(content.toolkit),
+      content.records,
+      content.drafts,
+    ),
+  new Map<string, Guide>(),
+  DEV_SERVER,
 );
 
 /**
@@ -162,7 +176,14 @@ const GUIDES = readGuides(
 export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 
 /** Grams in a cup, by ingredient (site.yaml's weights). */
-export const weights = readWeights(CONTENT_DIR);
+export const weights = heldRead(
+  "weights",
+  `/${PAGE_DIRS.recipes}`,
+  CONTENT_DIR,
+  () => readWeights(CONTENT_DIR),
+  {},
+  DEV_SERVER,
+);
 
 /** The site's own pages' words, by language and page, such as `en/about`. */
 const PAGES = new Map((await getCollection("pages")).map(({ id, data }) => [id, data]));

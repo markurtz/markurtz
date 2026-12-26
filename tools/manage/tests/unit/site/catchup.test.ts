@@ -4,7 +4,7 @@
 // Bringing this copy up to date once a Publish merged, on scratch clones: main gains what Publish
 // sent (and other work), this copy already holds the published files, and it moves to main only
 // when every file main changed is main's here or untouched. Other edits stay as they were.
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -47,6 +47,12 @@ const published = (files: Record<string, string>): void => {
 
 const head = (): string => git(repo.root, "rev-parse", "HEAD").trim();
 const status = (): string => git(repo.root, "status", "--porcelain", "--untracked-files=all");
+
+/** A page's file swapped for a folder of that name, in a checkout. */
+const swap = (root: string): void => {
+  rmSync(join(root, PREFIX, "old/page.yaml"));
+  write(join(root, PREFIX), { "old/page.yaml/inner.yaml": "title: Inner\n" });
+};
 
 beforeEach(() => {
   repo = scratchRepo(START);
@@ -109,6 +115,71 @@ describe("bringing this copy up to date", { tags: ["smoke"] }, () => {
     expect(status()).toBe("");
     expect(read("fresh/page.yaml")).toBe("title: Fresh\n");
     expect(existsSync(here("old/page.yaml"))).toBe(false);
+  });
+
+  test("a merge that changed no file asks git about no path, and moves", async () => {
+    git(github, "commit", "--quiet", "--allow-empty", "-m", "chore: nothing");
+    git(github, "push", "--quiet", "origin", "HEAD:main");
+    const asked: string[][] = [];
+    const run: Runner = (cmd, args, options) => {
+      asked.push([...args]);
+      return repo.run(cmd, args, options);
+    };
+    expect(await catchUp({ run, root: repo.root }, { write: true, fetch: true })).toEqual({
+      state: "done",
+      commits: 1,
+    });
+    // With no path to name, git would list every file of the repository.
+    expect(asked.filter(([verb]) => verb === "ls-tree" || verb === "ls-files")).toEqual([]);
+    expect(head()).toBe(git(repo.root, "rev-parse", "origin/main").trim());
+    expect(status()).toBe("");
+  });
+
+  test("a file that became a folder, published here the same way, comes in", async () => {
+    git(github, "pull", "--quiet", "origin", "main");
+    swap(github);
+    git(github, "add", "-A");
+    git(github, "commit", "--quiet", "-m", "content: a folder");
+    git(github, "push", "--quiet", "origin", "HEAD:main");
+    swap(repo.root);
+    expect(await catchUp(ctx, { write: true, fetch: true })).toEqual({ state: "done", commits: 1 });
+    expect(status()).toBe("");
+  });
+
+  test("a file whose mode changed here differs, though its text is the same", async () => {
+    merged({ "about/page.yaml": "title: About me, again\n" });
+    chmodSync(here("about/page.yaml"), 0o755);
+    expect(await catchUp(ctx, { write: true, fetch: true })).toEqual({
+      state: "refused",
+      commits: 1,
+      why: "differs",
+      files: ["apps/web/src/content/about/page.yaml"],
+    });
+  });
+
+  test("a long list of files is asked in parts and staged from git's input", async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 501 }, (_, i) => [`many/${i}.yaml`, `n: ${i}\n`]),
+    );
+    merged(many);
+    published(many);
+    const asked: string[][] = [];
+    const run: Runner = (cmd, args, options) => {
+      asked.push([...args]);
+      return repo.run(cmd, args, options);
+    };
+    expect(await catchUp({ run, root: repo.root }, { write: true, fetch: true })).toEqual({
+      state: "done",
+      commits: 1,
+    });
+    expect(asked.filter(([verb]) => verb === "ls-files").map((a) => a.length)).toEqual([504, 5]);
+    expect(asked.find(([verb]) => verb === "update-index")).toEqual([
+      "update-index",
+      "--add",
+      "-z",
+      "--stdin",
+    ]);
+    expect(status()).toBe("");
   });
 
   test("a page only removed comes in removed", async () => {
@@ -211,7 +282,6 @@ describe("bringing this copy up to date", { tags: ["smoke"] }, () => {
   test("git can't reach GitHub: it says so and changes nothing", async () => {
     git(repo.root, "remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git"));
     await expect(catchUp(ctx, { write: true, fetch: true })).rejects.toThrow(/git fetch/);
-    writeFileSync(here("blog/page.yaml"), "title: Blog\n");
     expect(status()).toBe("");
   });
 });

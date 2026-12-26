@@ -50,9 +50,10 @@ import {
 } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
-import { AddRow } from "./AddRow.tsx";
+import { AddRow, choicesOf } from "./AddRow.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { keep, removingKey } from "./kept.ts";
+import { hasPictures, keepsPlace } from "./sections.ts";
 import { STRUCTURE } from "./words.ts";
 
 /** The n of a body row's id (`body.<n>`), or undefined for any other row. */
@@ -245,8 +246,11 @@ const ROW_ICONS: Readonly<Record<Row["kind"], IconName>> = {
 const useFails = (row: string): boolean =>
   useContext(ChecksContext).some((f) => f.row === row && !f.warn);
 
+/** How many cards Home shows for a rule with no limit, as the site's Home page does. */
+export const HOME_SHOWS = 3;
+
 /** What a run of cards holds, in words: "3 talks, picked", "Every one of the projects". */
-export const cardsWords = (data: unknown): string | undefined => {
+export const cardsWords = (data: unknown, home = false): string | undefined => {
   const value = isRecord(data) ? data["cards"] : undefined;
   if (typeof value === "string") {
     // Professional's lists are each of roles or of schools, which the kind has no nouns for.
@@ -256,21 +260,29 @@ export const cardsWords = (data: unknown): string | undefined => {
           ? STRUCTURE.schools
           : STRUCTURE.roles,
       );
+    let noun = value;
     try {
-      return STRUCTURE.every(kindNamed(value).nouns?.noun ?? value);
+      noun = kindNamed(value).nouns?.noun ?? value;
     } catch {
       return value;
     }
+    // A rule that shows only so many says so: "Up to 3 of the talks".
+    const limit = isRecord(data) ? data["limit"] : undefined;
+    // Home shows three of a rule with no limit; every other page shows every one.
+    return typeof limit === "number"
+      ? STRUCTURE.upTo(limit, noun)
+      : home
+        ? STRUCTURE.upTo(HOME_SHOWS, noun)
+        : STRUCTURE.every(noun);
   }
   const picks = picksOf(data) ?? [];
   if (picks.length === 0) return undefined;
-  if (picks.every((p) => isDoor(p))) return STRUCTURE.picks(picks.length, STRUCTURE.pages);
+  const pages = picks.length === 1 ? STRUCTURE.page : STRUCTURE.pages;
+  if (picks.every((p) => isDoor(p))) return STRUCTURE.picks(picks.length, pages);
   const group = pickedOf(picks[0] as string);
   const nouns = group ? kindNamed(group.kinds[0] as string).nouns : undefined;
   const noun =
-    (picks.length === 1 ? (nouns?.one ?? nouns?.noun) : nouns?.noun) ??
-    group?.words ??
-    STRUCTURE.pages;
+    (picks.length === 1 ? (nouns?.one ?? nouns?.noun) : nouns?.noun) ?? group?.words ?? pages;
   return STRUCTURE.picks(picks.length, noun);
 };
 
@@ -281,6 +293,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const PageRow = ({
   row,
   data,
+  home,
   focus,
   go,
   sub,
@@ -294,6 +307,8 @@ const PageRow = ({
   readonly here?: boolean;
   readonly row: Row;
   readonly data?: unknown;
+  /** Whether the page is Home, which shows three cards where a rule sets no limit. */
+  readonly home?: boolean;
   readonly focus: boolean;
   readonly go: (screen: Screen) => void;
   readonly sub?: boolean;
@@ -301,7 +316,7 @@ const PageRow = ({
   readonly children?: ReactNode;
 }) => {
   const words = rowWords(row);
-  if (row.kind === "cards") words.detail = cardsWords(data) ?? words.detail;
+  if (row.kind === "cards") words.detail = cardsWords(data, home) ?? words.detail;
   const failed = useFails(row.id);
   return (
     <li
@@ -394,9 +409,12 @@ export const PageRows = ({
   useEffect(() => {
     const at = takeMoved(page.address);
     if (at === undefined) return;
-    cards.current
-      ?.querySelector<HTMLElement>(`[data-card="${at}"] .k-menu > button`)
-      ?.focus({ preventScroll: true });
+    const to = cards.current?.querySelector<HTMLElement>(`[data-card="${at}"] .k-menu > button`);
+    // Never from a field being typed in or a choice just made (a row open beside the list at
+    // Full): those keep the focus.
+    const root = to?.getRootNode() as Document | ShadowRoot | undefined;
+    if (!root?.activeElement?.matches("input, textarea, select"))
+      to?.focus({ preventScroll: true });
   }, [page]);
 
   // A recipe's ingredients and steps are a card of the body the recipe always has.
@@ -412,7 +430,11 @@ export const PageRows = ({
   const lockedCard = (r: Row, data?: Record<string, unknown>) => (
     <div key={r.id} className="card-box" {...(r.id === open && { "data-open": "" })}>
       <Card
-        title={r.kind === "cards" ? (cardsWords(data) ?? rowWords(r).name) : rowWords(r).name}
+        title={
+          r.kind === "cards"
+            ? (cardsWords(data, page.address === "/") ?? rowWords(r).name)
+            : rowWords(r).name
+        }
         icon={ROW_ICONS[r.kind]}
         locked={STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page)}
         onOpen={() => go({ name: "row", row: r.id })}
@@ -443,6 +465,7 @@ export const PageRows = ({
     const data = body[n] as Record<string, unknown> | undefined;
     return (
       <PageRow
+        home={page.address === "/"}
         key={r.id}
         row={r}
         data={data}
@@ -496,7 +519,10 @@ export const PageRows = ({
         </Group>
       ) : null}
       {between}
-      {byBody.size || cooks.length || kind ? (
+      {/* A page that takes no rows (a page of fixed parts) has no Body to show. */}
+      {byBody.size ||
+      cooks.length ||
+      (kind && (choicesOf(kind).length > 0 || hasPictures(page))) ? (
         <Group label={STRUCTURE.body}>
           <div
             className="k-cards"
@@ -528,7 +554,12 @@ export const PageRows = ({
                 );
               }
               const section = byBody.get(n);
-              const rules = kind ? rulesOf(kind, body, n) : { moves: false, removes: false };
+              const rules = kind
+                ? {
+                    ...rulesOf(kind, body, n),
+                    ...(section && keepsPlace(page) && { moves: false }),
+                  }
+                : { moves: false, removes: false };
               const { up, down } = rules.moves && kind ? stepsOf(placesOf(kind, body, n), n) : {};
               const name = nameOf(n);
               const menu: MenuItem[] = [
@@ -616,7 +647,9 @@ export const PageRows = ({
           {bodyPartsOf().map(({ id, Part }) => (
             <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
           ))}
-          {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
+          {kind ? (
+            <AddRow page={page} kind={kind} save={save} go={go} {...(saveBy && { saveBy })} />
+          ) : null}
           <output className="said" aria-live="polite">
             {said}
           </output>
@@ -627,6 +660,7 @@ export const PageRows = ({
           <ul className="rows" aria-label={STRUCTURE.media}>
             {after.map((r) => (
               <PageRow
+                home={page.address === "/"}
                 key={r.id}
                 row={r}
                 focus={r.id === cameFrom}

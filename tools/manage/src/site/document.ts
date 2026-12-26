@@ -25,7 +25,8 @@ import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
 import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
 import { clearGuess, type ToFill, toFillIn } from "./fill.ts";
-import { specsOf } from "./panel/fields/spec.ts";
+import { checkFacts, type Short, specsOf } from "./panel/fields/spec.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -135,9 +136,6 @@ const lineOf = (text: string): string => {
   const plain = first.replace(/^#+\s*/, "").trim();
   return plain.length > 80 ? `${plain.slice(0, 79).trimEnd()}…` : plain;
 };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A body row as the panel lists it; undefined for one that starts with no known word. */
 export const rowOf = (row: unknown, n: number): Row | undefined => {
@@ -250,8 +248,9 @@ export const PAGE_KEYS = new Set([
 ]);
 
 /**
- * A value as the document writes it: a list keeps the style its old list had, and a new list of
- * words or numbers is written on one line, as the format's examples are (`tags: [photo, travel]`).
+ * A value as the document writes it: a list of words or numbers keeps the style its old list had,
+ * and a new one is written on one line, as the format's examples are (`tags: [photo, travel]`); a
+ * list that holds a record is written a line an item, whatever the old list was.
  */
 export const nodeFor = (
   doc: Document,
@@ -261,8 +260,10 @@ export const nodeFor = (
   if (!Array.isArray(value)) return value;
   const node = doc.createNode(value);
   const old = doc.getIn(at, true);
+  // On one line only while every item is plain: a record among them is written on its own lines.
   if (isSeq(node))
-    node.flow = isSeq(old) ? Boolean(old.flow) : value.every((v) => typeof v !== "object");
+    node.flow =
+      value.every((v) => typeof v !== "object") && (isSeq(old) ? Boolean(old.flow) : true);
   return node;
 };
 
@@ -382,7 +383,6 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
-/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
 /**
  * A page's Layout and cover row: its layout as written, else its kind's, and its covers by number.
  */
@@ -525,7 +525,8 @@ export const editDocument = (
       throw new InputError(`${what} has no ${String(at[0])}`);
     // A fact written is a fact looked at: a guess New made for it is a guess no more.
     clearGuess(doc, at);
-    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
+    // A count names items of a list, one item too: it is checked against the list it names.
+    if (edit.insert !== undefined || edit.moveTo !== undefined || edit.count !== undefined)
       listEdit(doc, edit);
     else if (
       at[0] === "title" &&
@@ -557,6 +558,37 @@ export const writePage = (
   return readPage(content, address) as PageView;
 };
 
+/** The kind's problems with a page document's facts, by field; none for a page of no kind. */
+const factProblems = (
+  content: string,
+  folder: string,
+  doc: Readonly<Record<string, unknown>>,
+): Map<string, string> => {
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  return kind ? checkFacts(kind, siteIn(content), doc as Short) : new Map();
+};
+
+/**
+ * Why a write of a page's facts is refused: the first of the kind's rules it would break that the
+ * file doesn't break already, so nothing the site's build refuses is written by the panel, while
+ * a page broken by hand can still be put right a field at a time. A write of the body alone is
+ * its editors' own to check.
+ */
+const factsRefusal = (
+  content: string,
+  folder: string,
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+  edits: readonly Edit[],
+): string | undefined => {
+  if (edits.every((e) => e.path[0] === "body")) return undefined;
+  const had = factProblems(content, folder, before);
+  for (const [id, message] of factProblems(content, folder, after))
+    if (id !== "body" && had.get(id) !== message)
+      return `${id ? `${id.replace(/^facts\./, "")}: ` : ""}${message.split("\n")[0]}`;
+  return undefined;
+};
+
 /** A page's write, made but not yet written: its file, the text it holds and the text to hold. */
 export interface PageWrite {
   readonly path: string;
@@ -568,7 +600,7 @@ export interface PageWrite {
  * Makes a page's write without writing it, so that several can be checked before any is: the
  * same refusals as {@link writePage}.
  */
-export const pageWrite = (
+const pageWrite = (
   content: string,
   address: string,
   stamp: string,
@@ -583,7 +615,17 @@ export const pageWrite = (
   if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
+  // A page document is a map (checked above), so what it reads as is a record.
+  const before = doc.toJS() as Record<string, unknown>;
   editDocument(doc, edits, PAGE_KEYS, "a page document");
+  const refused = factsRefusal(
+    content,
+    folder as string,
+    before,
+    doc.toJS() as Record<string, unknown>,
+    edits,
+  );
+  if (refused) throw new InputError(`${file} would be refused: ${refused}`);
   const now = formatYaml(
     path,
     keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),

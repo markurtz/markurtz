@@ -98,9 +98,8 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
   if (!pdf && (changed.has("taken") || changed.has("zone"))) {
     const t = facts.taken;
     const zone = facts.zone;
-    const xmpDate = t
-      ? `${exifDate(t)}${hundredthsOf(t) ? `.${hundredthsOf(t)}` : ""}${zone ?? ""}`
-      : undefined;
+    const sub = t ? hundredthsOf(t) : undefined;
+    const xmpDate = t ? `${exifDate(t)}${sub ? `.${sub}` : ""}${zone ?? ""}` : undefined;
     if (video) {
       file.push(set("Keys:CreationDate", t ? `${exifDate(t)}${zone ?? ""}` : undefined));
       if (t && zone)
@@ -109,12 +108,17 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
     } else {
       file.push(set("ExifIFD:DateTimeOriginal", t ? exifDate(t) : undefined));
       file.push(set("ExifIFD:OffsetTimeOriginal", zone));
-      if (t && hundredthsOf(t)) file.push(set("ExifIFD:SubSecTimeOriginal", hundredthsOf(t)));
+      // A time to the second takes the file's old hundredths off: left there, they would be
+      // read back as part of the new time.
+      if (sub) file.push(set("ExifIFD:SubSecTimeOriginal", sub));
+      else also("ExifIFD:SubSecTimeOriginal", undefined);
       // The time it was made is the time it was taken: a file's own copies move with it.
       also("ExifIFD:CreateDate", t ? exifDate(t) : undefined);
       if (has("ExifIFD:CreateDate") || has("ExifIFD:OffsetTimeDigitized"))
         file.push(set("ExifIFD:OffsetTimeDigitized", zone));
-      if (t && hundredthsOf(t)) also("ExifIFD:SubSecTimeDigitized", hundredthsOf(t));
+      // The made time's hundredths go with it: set where it has that time, taken off otherwise.
+      if (sub && has("ExifIFD:CreateDate")) file.push(set("ExifIFD:SubSecTimeDigitized", sub));
+      else also("ExifIFD:SubSecTimeDigitized", sub);
       also("XMP-xmp:CreateDate", xmpDate);
       also("XMP-exif:DateTimeOriginal", xmpDate);
       also("XMP-photoshop:DateCreated", xmpDate);

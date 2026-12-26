@@ -18,6 +18,11 @@
   font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
+.dock-status li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Each recipe's card spans both columns when it is the only one. */
 .dock-panels {
@@ -36,9 +41,10 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  margin: -6px -8px 0 0;
+  width: var(--target);
+  height: var(--target);
+  /* Its mark stays where the smaller button had it. */
+  margin: -12px -14px -6px 0;
   border: 0;
   border-radius: var(--radius-md);
   background: none;
@@ -130,11 +136,6 @@
 /* Build mode: a guide step's photo, its tools and its checklist */
 .dock-photo {
   margin: 14px 0 0;
-}
-.dock-photo[hidden],
-.dock-check[hidden],
-.dock-tools[hidden] {
-  display: none;
 }
 .dock-photo img {
   display: block;

@@ -47,6 +47,8 @@ const SPELL: Readonly<Record<string, string>> = {
   inch: "inch",
   inches: "inch",
   in: "inch",
+  can: "can",
+  cans: "can",
 };
 
 /** Milliliters in each US volume. */
@@ -90,7 +92,9 @@ export const number = (n: number, exact = false): string => {
   }
   const whole = Math.floor(n + 1 / 32);
   const rest = n - whole;
-  if (rest < 1 / 32) return String(whole);
+  // An amount too small for any fraction still says there is some: the smallest one.
+  if (rest < 1 / 32)
+    return whole === 0 && n > 0 ? (FRACTIONS[0] as [number, string])[1] : String(whole);
   const [, mark] = FRACTIONS.reduce((a, b) =>
     Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a,
   );
@@ -100,7 +104,7 @@ export const number = (n: number, exact = false): string => {
 /** A unit's name for an amount, made plural where English does. */
 const unitWord = (unit: string, n: number): string => {
   if (unit === "cup" && n > 1) return "cups";
-  if (["pint", "quart", "inch"].includes(unit) && n > 1)
+  if (["pint", "quart", "inch", "can"].includes(unit) && n > 1)
     return unit === "inch" ? "inches" : `${unit}s`;
   return unit;
 };
@@ -142,6 +146,28 @@ export const convert = (
     fixed: a.fixed,
     metric: true,
   };
+};
+
+/** What a swap says about its amount: a share of the original's, its own, or none at all. */
+interface SwapAmount {
+  readonly ratio: number;
+  readonly amount?: number | undefined;
+  readonly unit?: string | undefined;
+  readonly out?: boolean | undefined;
+}
+
+/**
+ * The amount a swap asks for at 1×: its own amount when it gives one, else the original's times
+ * its ratio, in the swap's unit when it names one. None when the swap leaves the ingredient out.
+ *
+ * @param base The original ingredient's amount.
+ * @param sw The swap chosen.
+ */
+export const swapAmount = (base: Amount, sw: SwapAmount): Amount | undefined => {
+  if (sw.out) return undefined;
+  const unit = sw.unit ?? base.unit;
+  if (sw.amount !== undefined) return { from: sw.amount, unit, fixed: base.fixed };
+  return { ...base, from: base.from * sw.ratio, to: base.to && base.to * sw.ratio, unit };
 };
 
 /**
@@ -211,8 +237,10 @@ export const celsius = (text: string): string =>
  * @param minutes The time in minutes.
  */
 export const duration = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  // Rounded first, so 59.6 minutes is an hour and never "60 min".
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min";
 };
 
@@ -222,7 +250,8 @@ export const duration = (minutes: number): string => {
  * @param minutes The time in minutes.
  */
 export const isoDuration = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return `PT${h ? `${h}H` : ""}${m || !h ? `${m}M` : ""}`;
 };

@@ -26,11 +26,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmdirSync,
   rmSync,
 } from "node:fs";
-import { dirname, join, posix, sep } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
@@ -39,7 +38,18 @@ import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
 import { fieldName, rowNames } from "./names.ts";
-import { gearSaid, type GearSaid, recordSaid, type Said, siteSaid } from "./said.ts";
+import {
+  gearSaid,
+  type GearSaid,
+  inside,
+  insideOnDisk,
+  readYaml,
+  recordSaid,
+  type Said,
+  same,
+  siteSaid,
+} from "./said.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** What live is: the site's main branch, as last fetched. */
 export const LIVE = "origin/main";
@@ -97,12 +107,6 @@ export interface ChangesContext {
   readonly ours?: (path: string) => ReadonlySet<string>;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** Whether two values read the same. */
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
 /** The rows each side has that the other doesn't, by the longest run of rows the two share in order. */
 const unshared = (
   was: readonly unknown[],
@@ -148,7 +152,7 @@ const plainText = (x: unknown): string | undefined =>
       : undefined;
 
 /** A value in a few words, when it is text, a number, a yes or no, or a short list of them. */
-export const shortValue = (v: unknown): string | undefined => {
+const shortValue = (v: unknown): string | undefined => {
   const one = plainText;
   const said = Array.isArray(v)
     ? v.every((x) => one(x) !== undefined)
@@ -212,16 +216,6 @@ export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldCh
       });
   }
   return out;
-};
-
-/** A YAML text read, or undefined when it doesn't parse. */
-const readYaml = (text: string | undefined): unknown => {
-  if (text === undefined) return undefined;
-  try {
-    return parse(text);
-  } catch {
-    return undefined;
-  }
 };
 
 /** A file as live has it, or undefined when live has none. */
@@ -392,22 +386,6 @@ const checkStamp = (ctx: ChangesContext, file: string, stamp: string | undefined
   if (now !== stamp) throw new StaleError(`${file} changed since Changes was read`);
 };
 
-/** Whether a path in the content folder stays inside it: no climbing out, no hidden part. */
-const inside = (file: string): boolean =>
-  file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
-
-/**
- * Whether a path from the content folder stays in it on disk too: its nearest folder that is
- * there, links followed, is the content folder or under it. A link to a folder elsewhere fails.
- */
-const insideOnDisk = (content: string, file: string): boolean => {
-  const root = realpathSync(content);
-  let at = join(content, posix.dirname(file));
-  while (!existsSync(at)) at = dirname(at);
-  const real = realpathSync(at);
-  return real === root || real.startsWith(root + sep);
-};
-
 /** Refuses a path that isn't in the content folder, by its words or on disk. */
 const checkInside = (content: string, file: string, why: string): void => {
   if (!inside(file) || !insideOnDisk(content, file)) throw new InputError(why);
@@ -565,7 +543,13 @@ export const heldPages = (
   return pageFolders(content).flatMap((folder) => {
     const held = counts[pathOfFolder(folder)] ?? 0;
     if (held === 0) return [];
-    const data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8")) as unknown;
+    // A page whose file can't be read just now is still listed, by its folder.
+    let data: unknown;
+    try {
+      data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8"));
+    } catch {
+      data = undefined;
+    }
     const title =
       typeof data === "object" &&
       data !== null &&

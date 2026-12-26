@@ -19,7 +19,7 @@ afterEach(() => {
 describe("the catalog", { tags: ["sanity"] }, () => {
   test("a new album and a changed record are what the site reads", async () => {
     const site = siteCopy(true);
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     const d = join(scratch(), "Patagonia");
     mkdirSync(d);
     await picture(d, "a.jpg", {

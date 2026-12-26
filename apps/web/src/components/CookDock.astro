@@ -37,7 +37,13 @@ const t = useTranslations();
       {t("recipe.dockLabel")}
     </h2>
     <div class="dock-acts">
-      <a class="btn btn--sm" href={ctx.href("lab/recipes/")}>
+      <a
+        class="btn btn--sm"
+        href={ctx.href("lab/recipes/")}
+        data-dock-add
+        data-recipes={ctx.href("lab/recipes/")}
+        data-projects={ctx.href("lab/projects/")}
+      >
         <Icon name="plus" />
         {t("recipe.addAnother")}
       </a>

@@ -6,12 +6,12 @@ Copyright (c) 2026 Mark Kurtz. All rights reserved.
    illustrations and other artwork, and the Mark Kurtz name, logo, marks and
    other brand elements (together, the "Covered Material"). Photographs and
    films that markurtz.com publishes publicly under the Creative Commons
-   Attribution-NonCommercial 4.0 licence (CC BY-NC 4.0) are licensed under
+   Attribution-NonCommercial 4.0 license (CC BY-NC 4.0) are licensed under
    those terms instead, as the site states for each one. Code snippets in
    Mark Kurtz's posts are licensed under the Apache License, Version 2.0.
 
-2. No licence granted. Publication of the Covered Material, on markurtz.com,
-   in this repository or elsewhere, does not grant any licence or other right
+2. No license granted. Publication of the Covered Material, on markurtz.com,
+   in this repository or elsewhere, does not grant any license or other right
    in it. No right to copy, reproduce, modify, adapt, translate, distribute,
    publicly display, publicly perform, sublicense, sell or otherwise exploit
    the Covered Material, in whole or in part, is granted, whether by
@@ -20,7 +20,7 @@ Copyright (c) 2026 Mark Kurtz. All rights reserved.
 3. Uses permitted by law. Nothing in this notice limits any use that
    applicable law permits without the copyright holder's permission, such as
    fair use, fair dealing, or quotation for criticism, review or reporting,
-   with sufficient acknowledgement of the source.
+   with sufficient acknowledgment of the source.
 
 4. Text and data mining. The copyright holder expressly reserves all rights
    in the Covered Material for text and data mining, including the

@@ -101,7 +101,7 @@ export const RELEASE_CODES: Readonly<Record<Release, string>> = {
 };
 
 /** A release status from its code, or nothing for one that isn't. */
-export const releaseOf = (code: string): Release | undefined =>
+const releaseOf = (code: string): Release | undefined =>
   (Object.keys(RELEASE_CODES) as Release[]).find((r) => code.endsWith(RELEASE_CODES[r]));
 
 /** A release status as people type it, any case, or nothing for one that isn't. */

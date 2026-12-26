@@ -49,6 +49,20 @@ test.describe("the search pop-up", { tag: "@smoke" }, () => {
     expect(await csp()).toEqual([]);
   });
 
+  test("the box shows keyboard focus with a line under its row", async ({ page }) => {
+    await page.goto("./about/");
+    const s = parts(page);
+    await page.locator("[data-theme-toggle]").focus();
+    await page.keyboard.press("Control+k");
+    await expect(s.box).toBeFocused();
+    const row = page.locator(".search-top");
+    await expect
+      .poll(async () => row.evaluate((el) => getComputedStyle(el).boxShadow))
+      .toMatch(/inset/);
+    // A forced-colors theme drops the shadow and draws the outline, so the box keeps one.
+    expect(await s.box.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  });
+
   for (const key of ["Control+k", "Meta+k"])
     test(`${key} opens it, Escape closes it and focus goes back to what had it`, async ({
       page,

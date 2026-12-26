@@ -68,6 +68,20 @@ describe("the cache", { tags: ["smoke"] }, () => {
     two.close();
   });
 
+  test("a folder that can't hold a cache is read every time, uncached", async () => {
+    const d = scratch();
+    const file = join(d, "a.txt");
+    writeFileSync(file, "one");
+    // As a read-only card is: the cache's folder can't be made.
+    writeFileSync(join(d, CACHE_DIR), "");
+    const caches = new Caches();
+    const work = vi.fn<() => Promise<string>>(async () => "one");
+    expect(await caches.answer(file, "ask", work)).toBe("one");
+    expect(await caches.answer(file, "ask", work)).toBe("one");
+    expect(work).toHaveBeenCalledTimes(2);
+    caches.close();
+  });
+
   test("asks every time about a file that is gone", async () => {
     const caches = new Caches();
     const gone = join(scratch(), "gone.txt");

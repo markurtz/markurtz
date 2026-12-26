@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's jobs: the tray, each job's news, and stopping one.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Jobs, KEEP_FINISHED, type News } from "../../../src/app/jobs.ts";
 import { InputError, type Job } from "../../../src/shared/job.ts";
 
@@ -93,5 +93,39 @@ describe("jobs", { tags: ["smoke"] }, () => {
     const list = jobs.list();
     expect(list).toHaveLength(KEEP_FINISHED);
     expect(list[0]?.title).toBe(`Job ${KEEP_FINISHED + 2}`);
+  });
+
+  test("a caller that has already gone stops the job at once, and is no longer heard after it", async () => {
+    const jobs = new Jobs();
+    const gone = AbortSignal.abort(new Error("the page closed"));
+    await expect(
+      jobs.run(
+        "Reading",
+        async (job) => {
+          job.signal?.throwIfAborted();
+          return 1;
+        },
+        gone,
+      ),
+    ).rejects.toThrow("the page closed");
+    expect(jobs.list()).toMatchObject([{ state: "stopped" }]);
+    const caller = new AbortController();
+    const dropped = vi.spyOn(caller.signal, "removeEventListener");
+    expect(await jobs.run("Quick", async () => 1, caller.signal)).toBe(1);
+    expect(dropped).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  test("a listener that breaks keeps the news from no one else", () => {
+    const jobs = new Jobs();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const heard: News[] = [];
+    jobs.listen(() => {
+      throw new Error("the page has gone");
+    });
+    jobs.listen((n) => heard.push(n));
+    jobs.tell({ type: "changed", folder: "/x" });
+    expect(heard).toEqual([{ type: "changed", folder: "/x" }]);
+    expect(warn).toHaveBeenCalledWith("a listener could not take the news: the page has gone");
+    warn.mockRestore();
   });
 });

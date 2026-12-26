@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /*
- * The panel in the brand's own terms, as the media window sets them: the site's tokens (scoped to
+ * The panel in the brand's own terms: the site's tokens (scoped to
  * .manage), Inter for what it says and Geist Mono for labels, teal for what is picked or working,
  * hairline lines and the shared spacing scale. It is docked at the window's right edge, top to
  * bottom, and the site narrows beside it (kit/dock.ts), working as it does for visitors.
@@ -109,10 +109,6 @@
   text-overflow: ellipsis;
 }
 
-.crumb-sep {
-  flex: none;
-}
-
 .crumbs b {
   flex: 0 1 auto;
   min-width: 0;
@@ -124,6 +120,7 @@
 }
 
 .crumb-sep {
+  flex: none;
   padding: 0 var(--space-1);
   color: var(--color-line-strong, var(--color-ink-muted));
 }
@@ -132,15 +129,6 @@
   display: flex;
   flex: none;
   gap: var(--space-1);
-}
-
-.icon-box {
-  display: inline-flex;
-}
-
-.icon-box svg {
-  width: 1.1rem;
-  height: 1.1rem;
 }
 
 .tool,
@@ -164,7 +152,7 @@
 }
 
 .tool:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .tool[aria-pressed="true"] {
@@ -244,14 +232,10 @@
 
 .row:hover,
 .links a:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 /* A row the site's checks refuse, since a write. */
-.row[data-failed] {
-  box-shadow: inset 3px 0 0 var(--color-warning);
-}
-
 .row-name {
   font-weight: 600;
 }
@@ -262,10 +246,6 @@
   color: var(--color-ink-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.row .icon-box {
-  color: var(--color-ink-muted);
 }
 
 .quiet {
@@ -416,7 +396,7 @@
 
 .menu [role="menuitem"]:hover,
 .menu [role="menuitem"]:focus-visible {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .foot-parts {
@@ -478,7 +458,7 @@
 }
 
 .action:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .action[data-primary] {
@@ -559,7 +539,7 @@
 }
 
 .live-item:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .live-detail {
@@ -638,8 +618,7 @@
 
 /* Words for assistive tech only, such as a table column's name over its buttons. */
 .vh,
-.said,
-.said-help {
+.said {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -649,62 +628,27 @@
 }
 
 .pics,
-.pic-one,
 .pic-add,
-.pic-stage,
-.pic-picked {
+.pic-stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
 }
 
-.pic-one > .action:first-child,
 .pic-add > .action:first-child,
 .pic-stage > .action:first-child,
-.pic-picked > .action:last-child,
 .pic-stage > .action[data-primary],
 .pic-add > .action[data-primary] {
   justify-self: start;
 }
 
 .pic-bar,
-.pic-actions,
-.pic-add-tag {
+.pic-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-}
-
-.pic-add-tag input {
-  flex: 1 1 8rem;
-  min-width: 0;
-}
-
-.pic-add-tag select,
-.pic-add-tag input {
-  min-height: var(--target);
-  padding: var(--space-1) var(--space-2);
-  color: var(--color-ink);
-  font: inherit;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-}
-
-.pic-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.pic-filters legend {
-  margin-bottom: var(--space-1);
-  font-weight: 600;
 }
 
 /* A toggle: a round chip, filled while on. A button, or a label over a hidden radio or checkbox. */
@@ -747,140 +691,13 @@ label.chip:has(input:focus-visible) {
   outline-offset: 2px;
 }
 
-/* Pictures: the grid, its filters, a picture's details. */
-
-.pic-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pic-tile {
-  position: relative;
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.pic-tile[data-off] img {
-  opacity: 0.45;
-}
-
-.pic-open {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  padding: 0;
-  overflow: hidden;
-  background: var(--color-surface-hover);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.pic-thumb,
-.pic-big {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background-position: center;
-  background-size: cover;
-}
-
-.pic-thumb img,
-.pic-big img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pic-big img,
-.pic-film {
-  object-fit: contain;
-}
-
-.pic-states {
-  color: var(--color-ink-muted);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.pic-root {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.pic-held {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-}
-
-.pic-held > p {
-  flex: 1 1 100%;
-  margin: 0;
-}
-
-.pic-name,
 .pic-path {
   overflow-wrap: anywhere;
-}
-
-.pic-check {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
 }
 
 .action[aria-disabled="true"] {
   opacity: 0.6;
   cursor: progress;
-}
-
-.pic-pick {
-  position: absolute;
-  top: var(--space-1);
-  left: var(--space-1);
-  display: grid;
-  place-items: center;
-  width: var(--target);
-  height: var(--target);
-  cursor: pointer;
-}
-
-.pic-pick input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-}
-
-.pic-big {
-  aspect-ratio: 3 / 2;
-  max-height: 14rem;
-  overflow: hidden;
-  background-color: var(--color-surface-hover);
-  border-radius: var(--radius-sm);
-}
-
-.pic-tags,
-.pic-place {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.pic-place p {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 /* The Clients page's client galleries: the list, one gallery, its links, and a new one. */
@@ -922,44 +739,6 @@ label.chip:has(input:focus-visible) {
   border-radius: var(--radius-sm);
 }
 
-.cl-list {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cl-link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.cl-link > .row-detail,
-.cl-link > .pic-actions {
-  grid-column: 1 / -1;
-}
-
-.cl-link[data-state="revoked"] > .row-name,
-.cl-link[data-state="expired"] > .row-name {
-  color: var(--color-ink-muted);
-}
-
-.cl-link .chip {
-  min-height: 0;
-  cursor: default;
-}
-
-.cl-link .chip[data-state="live"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent-fill);
-  border-color: var(--color-accent-fill);
-}
-
 .cl-check {
   display: flex;
   gap: var(--space-2);
@@ -974,79 +753,11 @@ label.chip:has(input:focus-visible) {
   margin: 0;
 }
 
-/* Places and times: the map and the table side by side once the panel is Wide enough. */
-.pl,
-.pl-tools,
-.pl-tools form,
-.pl-fill {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.pl {
-  container-type: inline-size;
-}
-
-.pl > .action:first-child {
-  justify-self: start;
-}
-
-.pl-look,
-.pl-where {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  align-items: start;
-}
-
 .pl-map-box {
   height: clamp(11rem, 26vh, 22rem);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   overflow: hidden;
-}
-
-.pl-table {
-  max-height: clamp(11rem, 26vh, 22rem);
-  overflow: auto;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-}
-
-.pl-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-
-.pl-table th,
-.pl-table td {
-  padding: var(--space-1) var(--space-2);
-  text-align: start;
-  border-bottom: 1px solid var(--color-line);
-  /* A file name breaks only when it can't fit whole. */
-  overflow-wrap: break-word;
-}
-
-.pl-table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--color-surface);
-}
-
-.pl-table tbody th {
-  font-weight: 500;
-}
-
-.pl-table tr[aria-selected="true"] {
-  background: var(--color-surface-hover);
-}
-
-.pl-tools > * {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-line);
 }
 
 .pl-keep {
@@ -1055,18 +766,6 @@ label.chip:has(input:focus-visible) {
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-@container (min-width: 40rem) {
-  .pl-look {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (min-width: 52rem) {
-  .pl-tools {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Settings' Location history. */
@@ -1095,11 +794,6 @@ label.chip:has(input:focus-visible) {
 .lh-name {
   font-weight: 500;
   overflow-wrap: anywhere;
-}
-
-.pl-fill > .action,
-.pl-tools form > .action {
-  justify-self: start;
 }
 
 /* Settings' Writes go to and Storage. */
@@ -1196,7 +890,7 @@ fieldset.lib-form {
 .cl-unmatched {
   padding: var(--space-2) var(--space-3);
   border-inline-start: 3px solid var(--color-warning);
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .cl-unmatched p {
@@ -1262,6 +956,25 @@ fieldset.lib-form {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+/* An album's folders, one to a line, with no bullets. */
+.live-lines {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What Detach just did, with its Undo beside it. */
+.pic-undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
+}
+
 /* Detach's question takes a line of its own under the folder, its words inside its box. */
 .pic-folder .live-ask {
   grid-column: 1 / -1;
@@ -1271,24 +984,6 @@ fieldset.lib-form {
   float: left;
   width: 100%;
   padding: 0;
-}
-
-.pic-inside {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: var(--space-2);
-}
-
-.pic-tree {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pic-tree li {
-  padding-inline-start: calc(var(--depth, 0) * var(--space-4));
 }
 
 .pic-check {
@@ -1320,47 +1015,6 @@ fieldset.lib-form {
   gap: var(--space-2);
 }
 
-/* Include: which files of the folders go on the page. */
-.include {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: var(--space-1);
-  margin-block: var(--space-2);
-}
-
-.include-pick {
-  display: grid;
-  gap: var(--space-1);
-  font-weight: 600;
-}
-
-.include-pick select,
-.include-pick input {
-  min-height: var(--target);
-  min-width: 0;
-  font: inherit;
-  font-weight: 400;
-}
-
-.include-more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: end;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.include-more legend {
-  margin-bottom: var(--space-1);
-  font-weight: 600;
-}
-
-.include-more .include-pick {
-  flex: 1 1 12rem;
-}
-
 /*
  * High contrast: the system draws its own colors, so a fill alone can't say a toggle is on or a
  * count is failing. Each of those takes the system's highlight, and the chosen row an outline.
@@ -1381,9 +1035,21 @@ fieldset.lib-form {
     forced-color-adjust: none;
   }
 
-  .pl-table tr[aria-selected="true"] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+  /* Marks a shadow or a fill draws: forced colors drops both, so each gets a line of its own. */
+  .tool[aria-pressed="true"] {
+    color: HighlightText;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .row[data-failed],
+  .live-item {
+    border-inline-start: 3px solid Mark;
+  }
+
+  .row-item[data-open] > .k-row,
+  .card-box[data-open] > .k-card {
+    border-inline-start: 3px solid Highlight;
   }
 }
 
@@ -1417,7 +1083,7 @@ fieldset.lib-form {
 
 .row-item[data-open] > .k-row,
 .card-box[data-open] > .k-card {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
   box-shadow: inset 2px 0 0 var(--color-mark);
 }
 

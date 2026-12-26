@@ -13,13 +13,16 @@
 
 import { compose, type ComposeItem, type Row } from "@markurtz/content/compose";
 import type { PageLayout } from "@markurtz/content/schema";
+import { fillSlots } from "../lib/fill";
 import { railLabel, railSub, type RailWords } from "../lib/page-rows";
 import { $, $$ } from "./dom";
+import { initJumps } from "./jumps";
+import { MAP_REDRAW } from "./map";
 import { sizeBlocks } from "./page-grid";
 import { initToolbar, type ToolbarState } from "./toolbar";
 
 /** What the build gives the page, as JSON beside its timeline. */
-export interface PageData {
+interface PageData {
   readonly layout: PageLayout;
   readonly items: readonly ComposeItem[];
   readonly words: RailWords & {
@@ -33,10 +36,6 @@ export interface PageData {
   /** Each place on the page's map, by its pin's label, and the photos taken there. */
   readonly places: Readonly<Record<string, readonly (number | string)[]>>;
 }
-
-/** Fills a template's `{name}` slots. */
-const fill = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
 
 /** A rail row's section, made like the build's. */
 const newRow = (id: string): HTMLElement => {
@@ -69,19 +68,23 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
   const rows = new Map($$("section[data-moment]", ptl).map((r) => [r.id, r]));
   const pins = $$<SVGElement>(".smap-pin[data-label]", panel);
   const places = $$("li[data-label]", panel);
+  const maps = $$("[data-map]", panel);
 
   const draw = (row: Row, flat: boolean): HTMLElement => {
     const section = rows.get(row.id) ?? newRow(row.id);
     rows.set(row.id, section);
     const label = railLabel(row, data.words);
     const sub = railSub(row, data.words);
-    const h = $("h2.rail-y", section) as HTMLElement;
-    h.hidden = flat;
-    const small =
-      sub === undefined
-        ? []
-        : [Object.assign(document.createElement("small"), { textContent: sub })];
-    h.replaceChildren(label, ...small);
+    // A written page's rows have no rail label: their headings are the sections' own.
+    const h = $("h2.rail-y", section);
+    if (h) {
+      h.hidden = flat;
+      const small =
+        sub === undefined
+          ? []
+          : [Object.assign(document.createElement("small"), { textContent: sub })];
+      h.replaceChildren(label, ...small);
+    }
     section.setAttribute("aria-label", label);
     const box = $(".pg-box", section) as HTMLElement;
     let ul = $("ul.pgrid", box);
@@ -95,7 +98,10 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
       ...row.cells.flatMap((c) => {
         const key = c.kind === "item" ? `i:${c.item.id}` : `b:${c.block.id}`;
         const cell = cells.get(key);
-        return cell ? [cell] : [];
+        if (!cell) return [];
+        // A sort can give a cell another width than the build drew it at.
+        cell.className = cell.className.replace(/\bpg-[1-3]\b/, `pg-${c.width}`);
+        return [cell];
       }),
     );
     return section;
@@ -121,15 +127,19 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
         if (pin.dataset["label"] === label) pin.classList.toggle("is-off", off);
       for (const li of places) if (li.dataset["label"] === label) li.hidden = off;
     }
+    // The map groups and steps through only the pins still on.
+    for (const fig of maps) fig.dispatchEvent(new Event(MAP_REDRAW));
     toolbar.show(
       toolbar.on()
-        ? fill(data.words.countOf, { shown: laid.shown, total: laid.total })
+        ? fillSlots(data.words.countOf, { shown: laid.shown, total: laid.total })
         : laid.total === 1
           ? data.words.countOne
-          : fill(data.words.countAll, { total: laid.total }),
+          : fillSlots(data.words.countAll, { total: laid.total }),
       laid.shown,
       laid.flat ? [] : laid.rows.map((r) => ({ id: r.id, label: railLabel(r, data.words) })),
     );
+    // The line's links are new: the mark for the part on screen follows them.
+    initJumps();
   };
 
   const toolbar = initToolbar(bar, layOut);

@@ -21,8 +21,11 @@ export const PlaceLabel = ({
   /** Every name and the point to a hundredth, as a picture's own screen shows it. */
   readonly whole?: boolean;
 }) => {
-  const text = whole ? line.whole : line.short;
-  const [names, point] = text.includes(" · ") ? text.split(" · ") : line.name ? [text] : ["", text];
+  const names = whole ? line.names.whole : line.names.short;
+  // With neither a name nor a point, the line's own words ("No place") stand where a point would.
+  const point =
+    (whole ? line.pointText.whole : line.pointText.short) ??
+    (names ? undefined : whole ? line.whole : line.short);
   return (
     <span className={line.source === "guess" ? "pl-line guess" : "pl-line"}>
       {line.sourceText && line.source !== "you" ? (

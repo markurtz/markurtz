@@ -6,7 +6,7 @@
  *
  * - {@link Group}: a small label over a run of rows or cards, with an action on its right.
  * - {@link Row}: an icon, a label, a one-line preview (words or thumbnails) and a chevron.
- * - {@link Card}: a body section: its title, a count, a menu (or a lock with why), its rows.
+ * - {@link Card}: a body section: its title, a count, a menu (or a tack with why), its rows.
  * - {@link Fill}: a value, and how it was filled: from the file or typed, filled for you, a best
  *   guess to accept, or needed with nothing to guess from.
  * - {@link Tick}, {@link Where}, {@link Sync}: a picture's state, one icon each, words on hover.
@@ -19,6 +19,7 @@
 
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons.tsx";
+import { KIT_WORDS } from "./words.ts";
 
 /** A small label over a run of rows or cards, with an action on its right. */
 export const Group = ({
@@ -152,8 +153,16 @@ export const Menu = ({
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+  // Which end the focus goes to as it opens: the last item when opened with the up arrow.
+  const from = useRef<"first" | "last">("first");
   useLayoutEffect(() => {
-    if (open) list.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    if (!open) return;
+    const all = [
+      ...(list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
+    ];
+    // With nothing to pick, the list itself takes the focus, so Escape still closes it.
+    (all.at(from.current === "last" ? -1 : 0) ?? list.current)?.focus();
+    from.current = "first";
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
@@ -182,13 +191,15 @@ export const Menu = ({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={id}
+        // The list is in the page only while it is open.
+        aria-controls={open ? id : undefined}
+        id={`${id}-button`}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setOpen(true);
-          }
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          from.current = e.key === "ArrowUp" ? "last" : "first";
+          setOpen(true);
         }}
       >
         <Icon name={icon} />
@@ -198,6 +209,8 @@ export const Menu = ({
           className="k-menu-list"
           role="menu"
           id={id}
+          aria-labelledby={`${id}-button`}
+          tabIndex={-1}
           ref={list}
           onKeyDown={(e) => {
             const all = [
@@ -241,6 +254,9 @@ export const Menu = ({
     </span>
   );
 };
+
+/** How long a hint's words stay once the pointer has left them, in ms: time to cross to them. */
+export const HINT_LINGER_MS = 150;
 
 /** The gap between a hint's icon and its words, and the least room kept from the window's edge. */
 const HINT_GAP = 4;
@@ -293,8 +309,9 @@ export const Hint = ({
     // Where popovers draw in the top layer; elsewhere (an old browser, a test's page) the words
     // stay under the icon. A hidden hint has no words to place.
     if (!el || !at || typeof el.showPopover !== "function") return undefined;
-    // Taken out of the page as it hides, the words leave the top layer with it.
-    el.showPopover();
+    // Taken out of the page as it hides, the words leave the top layer with it; an effect run
+    // twice over (as React does while developing) finds them closed again in between.
+    if (!el.matches(":popover-open")) el.showPopover();
     const place = (): void => {
       const { top, left } = hintAt(at.getBoundingClientRect(), el.getBoundingClientRect(), {
         width: window.innerWidth,
@@ -310,26 +327,59 @@ export const Hint = ({
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
+      if (el.matches(":popover-open")) el.hidePopover();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the words render only when shown
   }, [shown]);
+  // Escape hides the words however they came to show (the pointer over them too), and goes no
+  // further: the panel's Escape (a step back) waits for the next press.
+  useEffect(() => {
+    if (!shown) return undefined;
+    const escape = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setShown(false);
+    };
+    document.addEventListener("keydown", escape, true);
+    return () => document.removeEventListener("keydown", escape, true);
+  }, [shown]);
+  // The pointer may cross from the icon to the words and stay on them: they go a moment after it
+  // has left both.
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const over = (): void => {
+    clearTimeout(leaving.current);
+    setShown(true);
+  };
+  const left = (): void => {
+    clearTimeout(leaving.current);
+    leaving.current = setTimeout(() => setShown(false), HINT_LINGER_MS);
+  };
+  // Whether the words showed as the press began: a tap shows them, the next one hides them.
+  const pressedShown = useRef<boolean>(undefined);
   return (
-    <span className={className ? `k-hint ${className}` : "k-hint"}>
+    <span
+      className={className ? `k-hint ${className}` : "k-hint"}
+      onMouseEnter={over}
+      onMouseLeave={left}
+    >
       <button
         type="button"
         className="k-hint-button"
         ref={button}
         aria-label={text}
-        onMouseEnter={() => setShown(true)}
-        onMouseLeave={() => setShown(false)}
-        onFocus={() => setShown(true)}
-        onBlur={() => setShown(false)}
-        onClick={() => setShown(true)}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !shown) return;
-          // The words go; the panel's Escape (a step back) waits for the next press.
-          e.stopPropagation();
+        onPointerDown={() => {
+          pressedShown.current = shown;
+        }}
+        onFocus={over}
+        onBlur={() => {
+          clearTimeout(leaving.current);
           setShown(false);
+        }}
+        onClick={() => {
+          clearTimeout(leaving.current);
+          setShown(!(pressedShown.current ?? shown));
+          pressedShown.current = undefined;
         }}
       >
         {children}
@@ -359,7 +409,7 @@ export const Pinned = ({ why }: { readonly why: string }) => (
 
 /**
  * A section of the body: its title, what it holds (a count), and its menu (rename, move up or down,
- * remove), or a lock with why for a part the page type always has. A closing card (Everything
+ * remove), or a tack with why for a part the page type always has. A closing card (Everything
  * else) is drawn quieter.
  */
 export const Card = ({
@@ -442,15 +492,16 @@ const CardOpen = ({
 };
 
 /** The word a best guess shows beside its value, so it reads at a glance. */
-export const GUESS_WORD = "Guess";
+export const GUESS_WORD = KIT_WORDS.guess;
 
 /** How a value was filled. */
 export type How = "file" | "typed" | "auto" | "guess" | "need";
 
 /**
  * A value with how it was filled: plain from the file or typed; a small teal spark when it was
- * filled for you (hover says where from); a soft amber chip with "?" for a best guess (hover gives
- * the reasons, ✓ accepts it), marked with the word Guess; a dashed red box when it's needed and nothing can guess it.
+ * filled for you (hover says where from); a soft amber chip with the word Guess for a best guess
+ * (hover gives the reasons, ✓ accepts it); a dashed red box when it's needed and nothing can guess
+ * it.
  */
 export const Fill = ({
   value,
@@ -479,12 +530,12 @@ export const Fill = ({
       {...((how === "file" || how === "typed") && why ? { title: why } : {})}
     >
       {how === "auto" ? (
-        <Hint text={why ?? "Filled for you"}>
+        <Hint text={why ?? KIT_WORDS.filled}>
           <Icon name="spark" />
         </Hint>
       ) : null}
       {how === "guess" ? (
-        <Hint text={why ? `Best guess: ${why}` : "Best guess"}>
+        <Hint text={KIT_WORDS.bestGuess(why)}>
           <b className="k-guess">{GUESS_WORD}</b>
         </Hint>
       ) : null}
@@ -493,8 +544,8 @@ export const Fill = ({
         <button
           type="button"
           className="k-accept"
-          aria-label={`Accept ${label ?? "the guess"}`}
-          title="Accept"
+          aria-label={KIT_WORDS.acceptOf(label)}
+          title={KIT_WORDS.accept}
           onClick={onAccept}
         >
           <Icon name="check" />
@@ -526,9 +577,8 @@ export const Tick = ({
       disabled={!onChange}
       onChange={(e) => onChange?.(e.target.checked)}
     />
-    <span aria-hidden="true">
-      <Icon name="check" />
-    </span>
+    {/* The check is drawn only when ticked: a color that hides it is one high contrast overrides. */}
+    <span aria-hidden="true">{on ? <Icon name="check" /> : null}</span>
   </label>
 );
 
@@ -536,9 +586,9 @@ export const Tick = ({
 export type Lives = "both" | "mac" | "site";
 
 const LIVES: Readonly<Record<Lives, readonly [IconName, string]>> = {
-  both: ["both", "On this Mac and the site"],
-  mac: ["laptop", "On this Mac only"],
-  site: ["cloud", "On the site only"],
+  both: ["both", KIT_WORDS.onBoth],
+  mac: ["laptop", KIT_WORDS.onMac],
+  site: ["cloud", KIT_WORDS.onSite],
 };
 
 /** Where a picture lives, as one icon: words on hover. */
@@ -555,9 +605,9 @@ export const Where = ({ at }: { readonly at: Lives }) => {
 export type Syncing = "new" | "changed" | "blocked";
 
 const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
-  new: ["plus", "New: goes up at Publish"],
-  changed: ["edit", "Changed: updates at Publish"],
-  blocked: ["alert", "Blocked"],
+  new: ["plus", KIT_WORDS.isNew],
+  changed: ["edit", KIT_WORDS.isChanged],
+  blocked: ["alert", KIT_WORDS.isBlocked],
 };
 
 /**
@@ -657,7 +707,14 @@ export const Chip = ({
     {icon ? <Icon name={icon} /> : null}
     <span>{children}</span>
     {onRemove ? (
-      <button type="button" aria-label={`Take off ${String(children)}`} onClick={onRemove}>
+      <button
+        type="button"
+        // Its words name what goes; a chip drawn with more than words is named by the button alone.
+        aria-label={KIT_WORDS.takeOff(
+          typeof children === "string" || typeof children === "number" ? children : undefined,
+        )}
+        onClick={onRemove}
+      >
         <Icon name="close" />
       </button>
     ) : null}
@@ -705,10 +762,74 @@ export const BackTo = ({ to, onBack }: { readonly to: string; readonly onBack: (
     type="button"
     className="k-back"
     onClick={onBack}
-    aria-label={`Back to ${to}`}
-    title="Back (Esc)"
+    aria-label={KIT_WORDS.backTo(to)}
+    title={KIT_WORDS.backKey}
   >
     <Icon name="left" />
     <span>{to}</span>
   </button>
 );
+
+/**
+ * Closes a box on Escape pressed inside it, before the panel's own Escape steps back a screen: a
+ * question, a sheet or a list that opened over a screen hears the key first, being inside it.
+ */
+export const useEscape = (
+  box: { readonly current: HTMLElement | null },
+  close: () => void,
+): void => {
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      latest.current();
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  });
+};
+
+/**
+ * Runs one step at a time for a button: busy while it runs, a second press let go, and a failure
+ * said in the caller's own way (nothing, as the step starts). An answer that comes after the
+ * screen has gone sets nothing.
+ */
+export const useBusy = (
+  said: (failure: string | undefined) => void,
+): readonly [busy: boolean, run: (step: () => Promise<void>) => Promise<void>] => {
+  const [busy, setBusy] = useState(false);
+  const going = useRef(false);
+  const here = useRef(true);
+  const say = useRef(said);
+  useEffect(() => {
+    say.current = said;
+  });
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const run = async (step: () => Promise<void>): Promise<void> => {
+    if (going.current) return;
+    going.current = true;
+    setBusy(true);
+    say.current(undefined);
+    try {
+      await step();
+    } catch (e) {
+      if (here.current) say.current((e as Error).message);
+    } finally {
+      going.current = false;
+      if (here.current) setBusy(false);
+    }
+  };
+  return [busy, run];
+};

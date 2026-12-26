@@ -26,6 +26,7 @@ import {
   type PageChanges,
   type PageCheck,
   type Publishing,
+  type ShownChanges,
   ACTIVITY,
   historyPath,
   NEEDS,
@@ -47,10 +48,11 @@ import {
   undoChange,
   withHeld,
 } from "./api.ts";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./kit/icons.tsx";
 import { albumOf, onHeldKept } from "./pictures/model.ts";
-import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
+import { type Choosing, heldOn, type Line, linesIn, PageCard } from "./changed.tsx";
 import { allNeeds, usePictureNeeds } from "./needed.ts";
+import { filesOf, lookAt, type Waiting, writeLooked } from "./originals.ts";
 import { usePublishAs } from "./publishAs.ts";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
@@ -98,24 +100,29 @@ const keepView = (view: ChangesView): void => {
 let shared: Shared = keptView();
 const hearers = new Set<() => void>();
 let asking: { key: number; done: Promise<void> } | undefined;
-let pending = false;
+/** The newest ask, by count: an answer to an older one is dropped, however late it lands. */
+let asks = 0;
 
 /** Reads Changes again, once for each key however many parts ask. */
 export const askChanges = (key: number): Promise<void> => {
-  if (asking?.key === key && pending) return asking.done;
-  pending = true;
+  if (asking?.key === key) return asking.done;
+  asks += 1;
+  const mine = asks;
   const done = readChanges()
     .then((view) => {
       if (!Array.isArray(view.changes)) throw new Error("Changes gave no list");
+      if (mine !== asks) return undefined;
       shared = { view: withHeld(view) };
       keepView(view);
       return undefined;
     })
     .catch((e: Error) => {
-      shared = { ...shared, error: e.message };
+      if (mine === asks) shared = { ...shared, error: e.message };
     });
   const settled = done.finally(() => {
-    pending = false;
+    // Only the newest read's end means none is on its way.
+    if (mine !== asks) return;
+    asking = undefined;
     for (const h of hearers) h();
   });
   asking = { key, done: settled };
@@ -150,7 +157,7 @@ export const forgetChanges = (): void => {
   sessionStorage.removeItem(KEPT_KEY);
   shared = {};
   asking = undefined;
-  pending = false;
+  asks += 1;
 };
 
 /** Each read asked after held picture edits were kept: its own key, so it is read again. */
@@ -176,8 +183,14 @@ const useChanges = (changed: number): Shared => {
   );
 };
 
-/** A part's key in a list: its folder (`` for Home), or the settings' own, which have none. */
-const partKey = (p: PageChanges): string => p.folder ?? "\u0000settings";
+/** The settings' key among the parts: no folder is spelled this way. */
+const SETTINGS_KEY = "\u0000settings";
+
+/** A folder's key among the parts (`` is Home), or the settings', which have no folder. */
+const keyOf = (folder: string | null | undefined): string => folder ?? SETTINGS_KEY;
+
+/** A part's key, in a list, in a tie and among the parts unticked. */
+const partKey = (p: PageChanges): string => keyOf(p.folder);
 
 /**
  * The one count of changes waiting, as the foot, the Changes screen and any stage bar say it:
@@ -187,7 +200,7 @@ export const useChangeCount = (changed: number, folder?: string): number | undef
   const { view } = useChanges(changed);
   if (!view) return undefined;
   if (folder === undefined) return countOf(view.changes);
-  const page = view.changes.find((p) => (p.folder ?? null) === folder);
+  const page = view.changes.find((p) => partKey(p) === keyOf(folder));
   return page ? countOf([page]) : 0;
 };
 
@@ -227,13 +240,13 @@ const choose = (keys: readonly string[], chosen: boolean): void => {
  * so a page moved, or one a page names, can be held back with all that goes with it.
  */
 const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
-  const byTie = new Map(view.changes.map((q) => [tieKey(q), q]));
+  const byTie = new Map(view.changes.map((q) => [partKey(q), q]));
   const out = new Set([p]);
   for (let grew = true; grew;) {
     grew = false;
     for (const t of view.ties ?? []) {
-      const from = byTie.get(t.page);
-      const to = byTie.get(t.needs);
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
       if (from && to && out.has(to) && !out.has(from)) {
         out.add(from);
         grew = true;
@@ -248,9 +261,6 @@ export const forgetChoice = (): void => {
   skipped = new Set();
 };
 
-/** A part's key as the tool names it in a tie: its folder, or none for the settings. */
-const tieKey = (p: PageChanges): string | null => p.folder ?? null;
-
 /** What Publish takes, and why each part it doesn't take, or takes anyway, is so. */
 interface Choice {
   /** Every part going, those ticked and those they need. */
@@ -261,21 +271,40 @@ interface Choice {
   readonly neededBy: ReadonlyMap<string, string>;
   /** Drafts still to fill in, by part key. */
   readonly unfilled: ReadonlySet<string>;
+  /** For each part that can't go because it needs a draft still to fill in, that draft's title. */
+  readonly waitsOn: ReadonlyMap<string, string>;
 }
 
 /** What Publish takes from what Changes lists and the parts unticked. */
 export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
-  const unfilled = new Set(view.unfilled ?? []);
-  const byTie = new Map(view.changes.map((p) => [tieKey(p), p]));
+  const unfilled = new Set((view.unfilled ?? []).map(keyOf));
+  const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
+  // What can't go, as the tool has it: each draft still to fill in, and every part that needs
+  // one, followed through. Publish would be refused with any of them in it.
+  const waitsOn = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of view.ties ?? []) {
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
+      if (!from || !to || unfilled.has(partKey(from)) || waitsOn.has(partKey(from))) continue;
+      const draft = unfilled.has(partKey(to)) ? nameOf(to) : waitsOn.get(partKey(to));
+      if (draft === undefined) continue;
+      waitsOn.set(partKey(from), draft);
+      grew = true;
+    }
+  }
   const going = new Set(
-    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(p.folder ?? "\u0000")),
+    view.changes.filter(
+      (p) => !unticked.has(partKey(p)) && !unfilled.has(partKey(p)) && !waitsOn.has(partKey(p)),
+    ),
   );
   const neededBy = new Map<string, string>();
   for (let grew = true; grew;) {
     grew = false;
     for (const t of view.ties ?? []) {
-      const from = byTie.get(t.page);
-      const to = byTie.get(t.needs);
+      const from = byTie.get(keyOf(t.page));
+      const to = byTie.get(keyOf(t.needs));
       if (from && to && going.has(from) && !going.has(to)) {
         going.add(to);
         grew = true;
@@ -284,8 +313,8 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
   }
   // A part a part going needs can't be unticked while that part goes.
   for (const t of view.ties ?? []) {
-    const from = byTie.get(t.page);
-    const to = byTie.get(t.needs);
+    const from = byTie.get(keyOf(t.page));
+    const to = byTie.get(keyOf(t.needs));
     if (from && to && from !== to && going.has(from) && !neededBy.has(partKey(to)))
       neededBy.set(partKey(to), nameOf(from));
   }
@@ -294,23 +323,28 @@ export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choi
     staying: view.changes.filter((p) => !going.has(p)),
     neededBy,
     unfilled,
+    waitsOn,
   };
 };
 
 /** A part's tick on its card, when more than one part is listed. */
 const choosingOf = (
   view: ChangesView,
-  unticked: ReadonlySet<string>,
+  c: ReturnType<typeof choiceOf>,
   p: PageChanges,
 ): Choosing | undefined => {
   if (view.changes.length < 2) return undefined;
-  const c = choiceOf(view, unticked);
   const key = partKey(p);
   const needer = c.neededBy.get(key);
   return {
     chosen: c.going.includes(p),
     needed: needer,
-    waits: p.folder !== undefined && c.unfilled.has(p.folder) ? W.fillFirst : undefined,
+    waits: c.unfilled.has(key)
+      ? W.fillFirst
+      : c.waitsOn.has(key)
+        ? W.waitsOn(c.waitsOn.get(key) as string)
+        : undefined,
+    dependent: c.waitsOn.has(key),
     onChoose: (on) => choose(on ? [key] : needersOf(view, p).map(partKey), on),
   };
 };
@@ -415,11 +449,15 @@ const openAt = (props: ToolProps, address: string, screen: Screen): void => {
   return undefined;
 };
 
+/** How this machine says a time; made once, for every line of History and Activity. */
+const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** A time, as this machine says it. */
-const when = (at: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(at),
-  );
+const when = (at: string): string => {
+  const time = new Date(at);
+  // A time that is none is shown as written: a formatter throws on it.
+  return Number.isNaN(time.getTime()) ? at : TIME.format(time);
+};
 
 /** A list of checks, each opening its row. */
 const CheckList = ({
@@ -448,7 +486,6 @@ const CheckList = ({
   </ul>
 );
 
-/** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
 /** What a refusal to bring this copy up to date says, and the files it names. */
 const refusalOf = (now: Extract<CatchUp, { state: "refused" }>): ReactNode => {
   if (now.why === "branch") return <p className="quiet">{W.onBranch(now.branch)}</p>;
@@ -483,9 +520,14 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
     (button.current ?? told.current)?.focus();
   });
   useEffect(() => {
+    let live = true;
     readCatchUp()
-      .then(setNow)
-      .catch(() => setNow(undefined));
+      .then((got) => live && setNow(got))
+      .catch(() => live && setNow(undefined));
+    // Gone, or asked again: an answer still on its way sets nothing.
+    return () => {
+      live = false;
+    };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked again with Changes
   }, [view]);
   const go = async (): Promise<void> => {
@@ -534,6 +576,7 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
 /** How many of the files outside the content folder that differ are named. */
 const CODE_SHOWN = 5;
 
+/** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
     <CatchingUp view={view} />
@@ -738,6 +781,8 @@ const ChangesScreen = (props: ToolProps) => {
     land.current = "said";
     setBusy(false);
   };
+  // What goes and what waits is worked out once for the list, not once a card.
+  const chosen = choiceOf(view, choice);
   return (
     <div ref={root}>
       <output className="live-said" aria-live="polite" tabIndex={-1} ref={said}>
@@ -753,7 +798,7 @@ const ChangesScreen = (props: ToolProps) => {
           title={nameOf(p)}
           checks={view.failed.filter((c) => p.address !== undefined && c.address === p.address)}
           busy={busy}
-          choosing={choosingOf(view, choice, p)}
+          choosing={choosingOf(view, chosen, p)}
           onOpen={
             p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
           }
@@ -792,7 +837,7 @@ const ChangesScreen = (props: ToolProps) => {
           ) : null}
         </PageCard>
       ))}
-      {view.changes.length ? (
+      {view.changes.some((p) => p.files.length > 0) ? (
         confirming ? (
           <fieldset className="live-ask" ref={ask}>
             <legend>{W.undoAllAsk}</legend>
@@ -849,27 +894,49 @@ const standingWords = (s: Standing): string => {
   }
 };
 
+/** The pages going whose picture edits Publish writes first, as a key that moves when they do. */
+const heldKey = (going: readonly ShownChanges[]): string =>
+  going
+    .filter((p) => p.folder !== undefined && heldOn(p) > 0)
+    .map((p) => `${p.folder}\u0000${heldOn(p)}`)
+    .join("\u0001");
+
+/** What the pages going hold for their photo files, looked at before Publish writes it. */
+type Looked = { readonly key: string } & (
+  | { readonly waiting: readonly Waiting[] }
+  | { readonly error: string }
+);
+
 /** Publish: what goes live and what stands in the way, then its run, then its pull request. */
 const PublishScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
   const unticked = useChoice();
   const [run, setRun] = useState<Publishing>();
   const [unread, setUnread] = useState<string>();
+  // From the press until the tool says the run started: a second press does nothing.
+  const [starting, setStarting] = useState<"originals" | "publish">();
+  const [looked, setLooked] = useState<Looked>();
+  // The photo files written when nothing else was left to publish.
+  const [wrote, setWrote] = useState<number>();
   const followed = useFollowing();
   const result = useRef<HTMLAnchorElement>(null);
 
   // The run, asked after while it runs: it goes on in the tool if the panel closes. Asked again only
-  // as the run's state moves.
+  // as the run's state moves. A read that fails is said and tried again: the next good one clears it.
   const state = run?.state;
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async (): Promise<void> => {
       const now = await readPublishing().catch((e: Error) => {
-        if (live) setUnread(e.message);
+        if (live) {
+          setUnread(e.message);
+          timer = setTimeout(() => void ask(), RUN_MS);
+        }
         return undefined;
       });
       if (!live || !now) return;
+      setUnread(undefined);
       setRun(now);
       if (now.state === "running") timer = setTimeout(() => void ask(), RUN_MS);
       else if (now.state === "done") {
@@ -891,17 +958,62 @@ const PublishScreen = (props: ToolProps) => {
   }, [number]);
   const standing = followed?.number === number ? followed?.standing : undefined;
 
+  // The picture edits the pages going hold, looked at as the list of them moves: Publish writes
+  // them into the photo files first, and says which files before it does.
+  const holding = view ? heldKey(choiceOf(view, unticked).going) : "";
+  useEffect(() => {
+    if (holding === "") return undefined;
+    let live = true;
+    const folders = holding.split("\u0001").map((part) => part.split("\u0000")[0] as string);
+    Promise.all(folders.map(lookAt)).then(
+      (waiting) => live && setLooked({ key: holding, waiting }),
+      (e: Error) => live && setLooked({ key: holding, error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [holding]);
+  const looks = holding !== "" && looked?.key === holding ? looked : undefined;
+
   const go = async (): Promise<void> => {
-    // Exactly what this screen shows going, at these versions: the tool refuses if they moved.
-    const files = (view ? choiceOf(view, unticked).going : []).flatMap((p) =>
-      p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
-    );
-    setRun(
-      await startPublish(files).catch((e: Error): Publishing => ({
-        state: "failed",
-        message: e.message,
-      })),
-    );
+    try {
+      // The edits waiting go into the photo files first; one that can't be written stops here.
+      const waiting = looks && "waiting" in looks ? looks.waiting : [];
+      if (waiting.length) {
+        setStarting("originals");
+        const failed: string[] = [];
+        const site: string[] = [];
+        for (const w of waiting) {
+          // oxlint-disable-next-line no-await-in-loop -- a page's files at a time
+          const left = await writeLooked(w);
+          failed.push(...left.files);
+          site.push(...left.site);
+        }
+        // The writes may have moved a record: what goes is what Changes lists now.
+        await askChanges(-Date.now());
+        if (failed.length || site.length) {
+          setRun({ state: "failed", message: W.originalsFailed(failed, site) });
+          return;
+        }
+      }
+      setStarting("publish");
+      // Exactly what this screen shows going, at these versions: the tool refuses if they moved.
+      const now = waiting.length ? shared.view : view;
+      const files = (now ? choiceOf(now, unticked).going : []).flatMap((p) =>
+        p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
+      );
+      if (files.length === 0) {
+        // Only the photo files had anything waiting: they are written, and nothing goes live.
+        setRun(undefined);
+        setWrote(new Set(waiting.flatMap(filesOf)).size);
+        return;
+      }
+      setRun(await startPublish(files));
+    } catch (e) {
+      setRun({ state: "failed", message: (e as Error).message });
+    } finally {
+      setStarting(undefined);
+    }
   };
 
   // Done: the run is put aside in the tool, so this screen, and the next Publish, start afresh. The
@@ -911,12 +1023,21 @@ const PublishScreen = (props: ToolProps) => {
     props.go({ name: "page" });
   };
 
-  if (unread) return <p className="quiet">{`${W.unreadable}: ${unread}`}</p>;
-  if (run?.state === "running")
+  const lost = unread ? <p role="alert">{`${W.unreadable}: ${unread}`}</p> : null;
+  if (starting === "originals")
     return (
       <output className="live-said" aria-live="polite">
-        {`${W.running} ${run.step}`}
+        {W.writingOriginals}
       </output>
+    );
+  if (run?.state === "running")
+    return (
+      <>
+        {lost}
+        <output className="live-said" aria-live="polite">
+          {`${W.running} ${run.step}`}
+        </output>
+      </>
     );
   if (run?.state === "done") {
     const p = run.published;
@@ -931,11 +1052,13 @@ const PublishScreen = (props: ToolProps) => {
             ref={result}
           >
             {p.opened ? W.opened(p.number) : W.addedTo(p.number)}
-            <Icon name="arrow-up-right" />
+            <Icon name="external" />
           </a>
         </p>
         {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}
         {p.unmerged ? <p className="quiet">{W.unmerged(p.unmerged)}</p> : null}
+        {p.unnamed ? <p className="quiet">{W.unnamed(p.unnamed)}</p> : null}
+        {run.unlogged ? <p className="quiet">{W.unlogged(run.unlogged)}</p> : null}
         <output
           className="live-said"
           aria-live="polite"
@@ -955,17 +1078,28 @@ const PublishScreen = (props: ToolProps) => {
   const { going, staying } = choiceOf(view, unticked);
   const pages = going.filter((p) => p.folder !== undefined);
   const failing = inTheWay(view, going);
+  // A page listed for its held edits alone has no file to send: its edits are what Publish does.
+  const nothing = going.every((p) => p.files.length === 0 && heldOn(p) === 0);
   const blocked =
-    going.length === 0 ||
+    nothing ||
     failing.length > 0 ||
     view.clashes.length > 0 ||
     view.code.length > 0 ||
-    view.dev;
+    view.dev ||
+    // The photo files Publish writes are listed before it may start.
+    (holding !== "" && !(looks && "waiting" in looks)) ||
+    starting !== undefined;
   return (
     <>
+      {lost}
       {run?.state === "failed" ? (
         <p className="live-said" role="alert">{`${W.failedRun}: ${run.message}`}</p>
       ) : null}
+      {wrote === undefined ? null : (
+        <output className="live-said" aria-live="polite">
+          {W.originalsOnly(wrote)}
+        </output>
+      )}
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={{ ...view, failed: failing }} />
       {going.length ? (
@@ -979,6 +1113,30 @@ const PublishScreen = (props: ToolProps) => {
               </li>
             ))}
           </ul>
+          {holding === "" ? null : looks === undefined ? (
+            <p className="quiet">{W.originalsLooking}</p>
+          ) : "error" in looks ? (
+            <p role="alert">{W.originalsUnread(looks.error)}</p>
+          ) : (
+            looks.waiting.map((w) => (
+              <div key={w.folder}>
+                <p>
+                  {W.originalsFirst(
+                    w.held.length,
+                    filesOf(w).length,
+                    w.cloud?.pictures.length ?? 0,
+                  )}
+                </p>
+                <ul className="live-list" aria-label={W.originalsFiles}>
+                  {filesOf(w).map((name) => (
+                    <li className="live-line" key={name}>
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
           {view.staged ? <p className="quiet">{W.staged(view.staged)}</p> : null}
           <p className="quiet">{W.steps}</p>
         </section>
@@ -1207,6 +1365,8 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
   const escape = (e: KeyboardEvent<HTMLButtonElement>): void => {
     if (e.key === "Escape") {
       e.preventDefault();
+      // The question takes Escape: the panel's own, on the page, would step back from History too.
+      e.stopPropagation();
       keep();
     }
   };
@@ -1234,8 +1394,9 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
             type="button"
             className="action"
             ref={keepButton}
+            aria-disabled={busy || undefined}
             onKeyDown={escape}
-            onClick={keep}
+            onClick={busy ? undefined : keep}
           >
             {W.keepLive}
           </button>

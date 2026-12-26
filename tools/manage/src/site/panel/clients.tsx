@@ -29,12 +29,12 @@ import type { AlbumRow } from "../../app/albums/types.ts";
 import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
-import { MEDIA_API, readJson } from "./api.ts";
+import { MANAGE_API, readJson } from "./api.ts";
 import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
-import { Add, Group } from "./kit/parts.tsx";
-import { GalleryPage, readLayout } from "./layout.tsx";
+import { Add, Group, useBusy, useEscape } from "./kit/parts.tsx";
+import { GalleryPage, readLayout, type YamlTurn, yamlTurn } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
 import { setPublishAs } from "./publishAs.ts";
@@ -73,7 +73,7 @@ const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
   readJson<T>(
     path,
     body === undefined ? undefined : { method, body: JSON.stringify(body) },
-    MEDIA_API,
+    MANAGE_API,
   );
 
 /** A preview the tool keeps until it runs: its id, whether it looked at Dev, and what it found. */
@@ -99,7 +99,7 @@ const useRead = <T,>(read: () => Promise<T>, key: string) => {
   useEffect(() => {
     reader.current = read;
   });
-  const [state, setState] = useState<{ value?: T; error?: string }>({});
+  const [state, setState] = useState<{ value?: T; error?: string; at?: string }>({});
   const [asked, setAsked] = useState(0);
   const at = `${key}#${asked}`;
   useEffect(() => {
@@ -107,18 +107,19 @@ const useRead = <T,>(read: () => Promise<T>, key: string) => {
     reader
       .current()
       .then((value) => {
-        if (live) setState({ value });
+        if (live) setState({ value, at });
         return at;
       })
       .catch((error: unknown) => {
-        if (live) setState({ error: (error as Error).message });
+        if (live) setState({ error: (error as Error).message, at });
       });
     return () => {
       live = false;
     };
   }, [at]);
   const again = useCallback(() => setAsked((n) => n + 1), []);
-  return { ...state, again };
+  // Whether the read asked for last hasn't answered yet: what it holds may be a read behind.
+  return { value: state.value, error: state.error, pending: state.at !== at, again };
 };
 
 /** A text field written when it is left. */
@@ -204,6 +205,22 @@ const Said = ({ text }: { readonly text: string }) => {
   );
 };
 
+/**
+ * What a step said, and a count of the times something was said: the same words said again are
+ * drawn anew, so they take the focus and are read out again.
+ */
+const useSaid = (): [string | undefined, (text: string | undefined) => void, number] => {
+  const [said, setSaid] = useState<{ text: string | undefined; at: number }>({
+    text: undefined,
+    at: 0,
+  });
+  const say = useCallback(
+    (text: string | undefined) => setSaid((was) => ({ text, at: was.at + 1 })),
+    [],
+  );
+  return [said.text, say, said.at];
+};
+
 /** A step looked at first: what it does, then the button that does it, or Keep. */
 const Ask = ({
   says,
@@ -234,6 +251,8 @@ const Ask = ({
     box.current?.scrollIntoView?.({ block: "nearest" });
     (field.current ?? keep.current)?.focus({ preventScroll: true });
   }, []);
+  // Escape is its safe answer, unless the other is already on its way.
+  useEscape(box, () => busy || onNo());
   return (
     <fieldset className="cl-ask" aria-labelledby={`${id}-says`} ref={box}>
       <p id={`${id}-says`}>{says}</p>
@@ -260,7 +279,14 @@ const Ask = ({
         >
           {label}
         </button>
-        <button type="button" className="action" disabled={busy} onClick={onNo} ref={keep}>
+        {/* Never disabled: asked while the step that looked is still ending, it takes the focus. */}
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          onClick={() => busy || onNo()}
+          ref={keep}
+        >
           {W.keep}
         </button>
       </div>
@@ -306,18 +332,9 @@ const Links = ({ id }: { readonly id: string }) => {
     | { kind: "revoke"; look: Looked; link: LinkRow }
   >();
   const [made, setMade] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    try {
-      await what();
-    } catch (e) {
-      setSaid((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [said, setSaid, saidAt] = useSaid();
+  // What the last step said stays up while the next one runs.
+  const [busy, doing] = useBusy((failure) => failure !== undefined && setSaid(failure));
   const make = (e: FormEvent): void => {
     e.preventDefault();
     void doing(async () => {
@@ -333,10 +350,14 @@ const Links = ({ id }: { readonly id: string }) => {
     });
   };
   const copy = (url: string): void => {
-    void navigator.clipboard.writeText(url).then(
+    // The browser gives no clipboard to a page opened by a plain http address on the network.
+    const board = navigator.clipboard as Clipboard | undefined;
+    if (!board) return setSaid(W.copyFailed);
+    void board.writeText(url).then(
       () => setSaid(W.copied),
       () => setSaid(W.copyFailed),
     );
+    return undefined;
   };
   return (
     <div className="cl-links" tabIndex={-1} ref={head}>
@@ -484,7 +505,7 @@ const Links = ({ id }: { readonly id: string }) => {
             </button>
           </p>
         ) : null}
-        {said ? <Said key={said} text={said} /> : null}
+        {said ? <Said key={saidAt} text={said} /> : null}
         {ask || !adding ? null : (
           <form className="cl-form" aria-label={W.newLink} onSubmit={make} ref={newLinkForm}>
             <label className="cl-check">
@@ -559,8 +580,11 @@ const One = ({
   onGone,
   inPanel = false,
   onRow,
+  reading = false,
 }: {
   readonly row: AlbumRow | undefined;
+  /** Whether the list is being read again: a gallery it doesn't hold may be one just made. */
+  readonly reading?: boolean;
   /** In the panel, whose Back steps back from the gallery and from its page's rows. */
   readonly inPanel?: boolean;
   readonly onRow?: (back: (() => void) | undefined, title: string) => void;
@@ -580,50 +604,53 @@ const One = ({
         : new Promise<GalleryDetails>(() => undefined),
     path,
   );
-  const layout = useRead(() => readLayout(path), path);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const layout = useRead(
+    () =>
+      row ? readLayout(path) : new Promise<Awaited<ReturnType<typeof readLayout>>>(() => undefined),
+    path,
+  );
+  const [said, setSaid, saidAt] = useSaid();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
   const deleting = useRef<HTMLButtonElement>(null);
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    setSaid(undefined);
-    try {
-      await what();
-    } catch (e) {
-      setSaid((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  // Details are written one after another, each over the version the last one left, so a write
+  const [busy, doing] = useBusy(setSaid);
+  // Details are written one after another, each over the version the last write left, so a write
   // made while another is on its way isn't lost; what they say doesn't take the focus from the
-  // next field.
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const latest = useRef<string>(undefined);
+  // next field. The page's layout is in the same gallery.yaml, so the two share one turn: a
+  // detail written after a layout edit, or the other way round, goes over the version that left.
+  const turnRef = useRef<YamlTurn>(yamlTurn());
   const [wrote, setWrote] = useState<{ text: string; alert: boolean }>();
+  const readAgain = () => {
+    details.again();
+    layout.again();
+  };
   const write = (key: "title" | "place" | "date", value: string): void => {
     const step = async (): Promise<void> => {
-      const res = await fetch(`${MEDIA_API}/clients/details`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        // Until a write answers, the version read is the one to write over.
-        body: JSON.stringify({
-          path,
-          stamp: latest.current ?? details.value?.stamp,
-          set: { [key]: value },
-        }),
-      });
-      const got = (await res.json().catch(() => ({}))) as Partial<GalleryDetails> & {
-        error?: string;
-      };
-      if (got.stamp !== undefined) latest.current = got.stamp;
-      if (res.status === 409) setWrote({ text: W.detailsMoved, alert: true });
-      else if (!res.ok) setWrote({ text: got.error ?? res.statusText, alert: true });
-      else setWrote({ text: W.detailsWritten, alert: false });
-      details.again();
+      try {
+        const res = await fetch(`${MANAGE_API}/clients/details`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          // Until a write answers, the version read is the one to write over.
+          body: JSON.stringify({
+            path,
+            stamp: turnRef.current.stamp ?? details.value?.stamp,
+            set: { [key]: value },
+          }),
+        });
+        const got = (await res.json().catch(() => ({}))) as Partial<GalleryDetails> & {
+          error?: string;
+        };
+        if (got.stamp !== undefined) turnRef.current.stamp = got.stamp;
+        if (res.status === 409) setWrote({ text: W.detailsMoved, alert: true });
+        else if (!res.ok) setWrote({ text: got.error ?? res.statusText, alert: true });
+        else setWrote({ text: W.detailsWritten, alert: false });
+        // The page shows the same file: it is read again with the details.
+        readAgain();
+      } catch (e) {
+        // The tool didn't answer: said where a write's news goes, and the next write still runs.
+        setWrote({ text: (e as Error).message, alert: true });
+      }
     };
-    queue.current = queue.current.then(step, step);
+    turnRef.current.queue = turnRef.current.queue.then(step);
   };
   // Its name for the panel's Back from a row of its page.
   const named = details.value?.title ?? row?.title ?? "";
@@ -634,7 +661,25 @@ const One = ({
   useEffect(() => {
     if (named) onTitle?.(named);
   }, [onTitle, named]);
-  if (!row) return <p className="quiet">{W.gone}</p>;
+  // Gone for good: the next visit to the page opens the list, not this again.
+  const notHere = !row && !reading;
+  useEffect(() => {
+    if (notHere) sessionStorage.removeItem(SHOWN_KEY);
+  }, [notHere]);
+  // Not in the list: gone, unless the list is still being read, as just after it was made.
+  if (!row)
+    return reading ? (
+      <p className="quiet">{W.reading}</p>
+    ) : (
+      <>
+        {inPanel ? null : (
+          <button type="button" className="action" onClick={onBack}>
+            {W.back}
+          </button>
+        )}
+        <p className="quiet">{W.gone}</p>
+      </>
+    );
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
   // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
@@ -710,7 +755,7 @@ const One = ({
   );
   const after = (
     <>
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
       <section className="cl-delete" aria-label={W.delete}>
         {gone ? (
           <Ask
@@ -759,7 +804,14 @@ const One = ({
   // The gallery's page: Top (its details, Layout and cover), Links, then Body, as the site shows it.
   if (layout.value)
     return (
-      <GalleryPage path={path} title={title} first={layout.value} onBack={onBack} around={around} />
+      <GalleryPage
+        path={path}
+        title={title}
+        first={layout.value}
+        onBack={onBack}
+        around={around}
+        turn={turnRef}
+      />
     );
   return (
     <section className="cl-one" aria-label={W.galleryOf(title)}>
@@ -787,8 +839,8 @@ const New = ({
   const [title, setTitle] = useState("");
   const [name, setName] = useState("");
   const [folder, setFolder] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, doing] = useBusy(setError);
   const [look, setLook] = useState<Looked & { made: MadeAlbum }>();
   const head = useRef<HTMLHeadingElement>(null);
   // A refusal takes the focus, so it is heard and never missed.
@@ -796,26 +848,17 @@ const New = ({
   useEffect(() => {
     if (error) refused.current?.focus();
   }, [error]);
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await what();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
+    // The button waits for a title and a folder; with no folder there is nothing to send.
+    const from = (folder ?? "").trim();
     void doing(async () => {
       setLook(
         await media<Looked & { made: MadeAlbum }>("/albums/new", {
           kind: "gallery",
           title,
           ...(name.trim() ? { name: name.trim() } : {}),
-          folders: [{ path: (folder as string).trim() }],
+          folders: [{ path: from }],
         }),
       );
     });
@@ -970,7 +1013,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
   });
   const galleries = (list.value?.albums ?? []).filter((a) => a.kind === "gallery");
   // What the last step said, on the list: that a gallery was deleted.
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
   const toList = useCallback((): void => {
     sessionStorage.removeItem(SHOWN_KEY);
@@ -1047,6 +1090,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       <One
         key={view.id}
         row={rowOf(view.id)}
+        reading={list.pending}
         inPanel={inner !== undefined}
         onRow={onRow}
         onBack={toList}
@@ -1100,7 +1144,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       ) : (
         <p className="quiet">{W.none}</p>
       )}
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
     </section>
   );
 };

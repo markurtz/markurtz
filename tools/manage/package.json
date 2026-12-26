@@ -2,7 +2,7 @@
   "name": "@markurtz/manage",
   "version": "0.0.0",
   "private": true,
-  "description": "The Site manager and the media tools, run on one machine or in CI and never deployed: the media app, Studio's photos and films, client galleries and their links.",
+  "description": "The Site manager, run on one machine or in CI and never deployed: the site's pages, Studio's photos and films, client galleries and their links.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

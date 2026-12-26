@@ -9,6 +9,7 @@ import { render, renderRoute, routesOf, type Route } from "../../../../../helper
 import { withPlaces } from "../../../../../helpers/places";
 import { pageLayouts, type Work } from "../../../../../../src/lib/content";
 import type { PageLayout } from "@markurtz/content/schema";
+import { withHdrPhoto } from "../../../../../helpers/hdr";
 
 const FILE = "studio/albums/[slug]/index.astro";
 
@@ -107,6 +108,25 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector(".dv--behind .tile-acts, .dv--behind a")?.className).toBe("ph-up");
   });
 
+  test("an album with no photos yet says so on its Timeline, with no count on the tab", async () => {
+    const { doc } = await render(
+      await antarctica({ photos: ["site/coming-soon"], film: undefined }),
+    );
+    const panel = doc.querySelector("#timeline") as HTMLElement;
+    expect(panel.querySelector(".empty-state-h")?.textContent).toBe("No photos posted yet");
+    expect(doc.querySelector('[href="#timeline"] .dv-tab-n')).toBeNull();
+    expect(doc.querySelector(".toolbar")).toBeNull();
+    // An album with photos shows them there.
+    const album = await renderRoute(FILE, { slug: "antarctica" });
+    expect(album.doc.querySelector("#timeline .empty-state")).toBeNull();
+  });
+
+  test("a video album's Timeline tab has no count", async () => {
+    const { doc } = await render(await antarctica({ yt: "dQw4w9WgXcQ" }));
+    expect(doc.querySelector('[href="#timeline"] .dv-tab-n')).toBeNull();
+    expect(doc.querySelector("#timeline .detail-video")).not.toBeNull();
+  });
+
   test("held marks in an album's moment and story show as markers", async () => {
     const { doc } = await render(await antarctica({ moment: "A ⟦guess⟧.", story: "Day ⟦two⟧." }));
     expect(doc.querySelector(".lede .tbd")?.textContent).toBe("guess");
@@ -123,7 +143,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(
       tabs.map((a) => [a.getAttribute("href"), a.textContent?.replace(/\s+/g, " ").trim()]),
     ).toEqual([
-      ["#timeline", expect.stringMatching(/^Timeline ?\d+$/)],
+      // No photos posted yet, so the tab counts none.
+      ["#timeline", "Timeline"],
       ["#map", "Map"],
     ]);
     // The map panel pins its places and lists them.
@@ -154,5 +175,24 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
 
   test("every album renders", async () => {
     expect((await routesOf(FILE)).length).toBeGreaterThan(10);
+  });
+});
+
+describe("HDR photos", { tags: ["sanity"] }, () => {
+  test("an album's grid offers HDR screens its HDR photo, kept near the white; SDR stay WebP", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/index.astro", { slug: "hdr-album" });
+    const sources = [...doc.querySelectorAll(".gallery picture > source")];
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.getAttribute("media")).toBe("(dynamic-range: high)");
+    expect(sources[0]?.getAttribute("srcset")).toMatch(/hdr-album\/01\/480-0123abcd-hdr\.jpg 480w/);
+    expect(doc.querySelector(".gallery picture > img")?.className).toBe("hdr-soft");
+    expect(doc.querySelector(".gallery img.hdr-full")).toBeNull();
+    const links = [...doc.querySelectorAll(".gallery [data-lightbox]")].map((a) =>
+      a.hasAttribute("data-full-hdr"),
+    );
+    expect(links).toEqual([true, false]);
   });
 });

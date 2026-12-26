@@ -7,7 +7,7 @@
  * the way a page of the site is.
  *
  * A gallery.yaml from before galleries took that form lays its page out the long way, and layout
- * edits made in the old media window may still wait for it in `pages.json` beside the local
+ * edits made in the old page editor may still wait for it in `pages.json` beside the local
  * settings. Reading either changes nothing: the panel shows the page as converting would leave it,
  * and only Convert writes. Convert first keeps both files as they were, beside them, then writes
  * the short form, reads it back and keeps it only if it lays out the very same page; otherwise it
@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
   Document,
   isMap,
@@ -51,9 +51,10 @@ import {
   underOf,
 } from "../document.ts";
 import { GALLERY } from "./kind.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** The keys of gallery.yaml, in the order it writes them: its details, then its page. */
-export const GALLERY_KEYS: ReadonlySet<string> = new Set([
+const GALLERY_KEYS: ReadonlySet<string> = new Set([
   "title",
   "place",
   "date",
@@ -80,7 +81,7 @@ export const fileStamp = (file: string): string =>
 export interface Converting {
   /** It lays its page out the long way. */
   readonly long: boolean;
-  /** The titles of the layout edits that wait for it from the old media window. */
+  /** The titles of the layout edits that wait for it from the old page editor. */
   readonly waiting: readonly string[];
   /** Waiting edits that no longer fit the page (their section gone), each with why. */
   readonly skipped: readonly string[];
@@ -129,26 +130,25 @@ export const needsOf = (layout: PageLayout): Need[] =>
     ),
   );
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+/** A file's nth kept copy: `.old` goes before its own extension, whatever its folders are named. */
+const oldName = (file: string, n: number): string => {
+  const ext = extname(file);
+  return `${file.slice(0, file.length - ext.length)}.old${n === 1 ? "" : `-${n}`}${ext}`;
+};
 
 /** Where a file's copy as it was goes: beside it, `.old` before its extension, never over one. */
 export const keptName = (file: string): string => {
-  const dot = file.lastIndexOf(".");
-  const stem = file.slice(0, dot);
-  const ext = file.slice(dot);
   for (let n = 1; ; n += 1) {
-    const name = `${stem}.old${n === 1 ? "" : `-${n}`}${ext}`;
+    const name = oldName(file, n);
     if (!existsSync(name)) return name;
   }
 };
 
 /** The copies Convert kept beside a file, first first. */
 const keptOf = (file: string): string[] => {
-  const dot = file.lastIndexOf(".");
   const found: string[] = [];
   for (let n = 1; ; n += 1) {
-    const name = `${file.slice(0, dot)}.old${n === 1 ? "" : `-${n}`}${file.slice(dot)}`;
+    const name = oldName(file, n);
     if (!existsSync(name)) return found;
     found.push(name);
   }
@@ -426,14 +426,12 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
   saveFacts(file, doc, was);
   // Kept only if it lays out the very same page; else the file goes back as it was.
   const back = layoutOf(openFacts(file).toJS() as Record<string, unknown>);
-  /* v8 ignore start -- convertedOf read the very same keys back already: a guard on the writer */
   if (back.problems || !sameLayout(back.layout, layout)) {
     if (was !== undefined) writeWhole(file, was);
     throw new InputError(
       `it can't be converted: the file written lays out ${back.problems ? `no page (${back.problems.join("; ")})` : "a different page"}, so ${GALLERY_YAML} is as it was`,
     );
   }
-  /* v8 ignore stop */
   if (converting.waiting.length) keepDraft(localFile, read.album, null);
   return readLayout(localFile, path);
 };
@@ -473,7 +471,7 @@ export const writeLayout = (
 };
 
 /**
- * Discards the layout edits waiting for a gallery from the old media window, keeping a copy of
+ * Discards the layout edits waiting for a gallery from the old page editor, keeping a copy of
  * the file they wait in beside it first.
  *
  * @throws InputError when none wait.

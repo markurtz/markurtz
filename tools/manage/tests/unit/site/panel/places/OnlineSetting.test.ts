@@ -4,7 +4,7 @@
 
 // Looking places up online, as a setting, over a stand-in tool: on and off, the account name,
 // what it says when lookups are out, and when the tool can't answer.
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -83,7 +83,12 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
       fireEvent.click(screen.getByRole("checkbox", { name: /Look places up online/ })),
     );
     expect(puts.at(-1)).toEqual({ off: true });
-    expect(box).toHaveProperty("disabled", true);
+    // Off, the name can still be put right, and stays off.
+    expect(box).toHaveProperty("disabled", false);
+    fireEvent.change(box, { target: { value: "mark" } });
+    await act(async () => fireEvent.blur(box));
+    expect(puts.at(-1)).toEqual({ account: "mark" });
+    expect(tick).toMatchObject({ checked: false, disabled: false });
     fireEvent.change(box, { target: { value: "" } });
     await act(async () => fireEvent.blur(box));
     expect(puts.at(-1)).toEqual({ account: null });
@@ -91,6 +96,34 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     expect(tick).toMatchObject({ checked: false, disabled: true });
     expect(box).toHaveProperty("disabled", false);
     expect(screen.getByText("Add an account name to look places up online.")).toBeTruthy();
+  });
+
+  test("a name typed is kept on Enter, and when the screen closes with it unkept", async () => {
+    state = { ...state, account: "m", state: "on" };
+    const view = render(createElement(PlacesOnline));
+    const box = await screen.findByLabelText("GeoNames account name");
+    await waitFor(() => expect(box).toHaveProperty("disabled", false));
+    fireEvent.change(box, { target: { value: "mark" } });
+    // Enter that picks a word while composing text is the keyboard's.
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(box, { key: "a" });
+    expect(puts).toEqual([]);
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+    expect(puts).toEqual([{ account: "mark" }]);
+    // Closed (Escape, Back) with a name typed and the box never left: kept then.
+    fireEvent.change(box, { target: { value: "mark_k" } });
+    view.unmount();
+    await waitFor(() => expect(puts.at(-1)).toEqual({ account: "mark_k" }));
+    // Its answer, and a refusal, come to nothing shown.
+    fails = true;
+    const again = render(createElement(OnlineSetting));
+    again.unmount();
+  });
+
+  test("says when the place service can't be reached", async () => {
+    state = { ...state, state: "unreachable", account: "m" };
+    await draw();
+    expect(screen.getByText("Offline: showing places on this machine")).toBeTruthy();
   });
 
   test("says when lookups resume after the limit", async () => {
@@ -103,8 +136,13 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     fails = true;
     await draw();
     expect(screen.getByRole("alert").textContent).toBe("The tool stopped.");
-    expect(screen.getByRole("group")).toHaveProperty("disabled", true);
+    // Nothing in it can be used yet, but the read can be asked again.
+    expect(screen.getByLabelText("GeoNames account name")).toHaveProperty("disabled", true);
     fails = false;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByLabelText("GeoNames account name")).toHaveProperty("disabled", false);
     await act(async () => {
       cleanup();
       render(createElement(OnlineSetting));
@@ -112,5 +150,36 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     fails = true;
     await act(async () => fireEvent.click(screen.getByRole("checkbox")));
     expect(screen.getByRole("alert").textContent).toBe("The tool stopped.");
+  });
+
+  test("two quick saves go in the order made, the second after the first has answered", async () => {
+    state = { ...state, account: "m", state: "on" };
+    await draw();
+    const order: string[] = [];
+    const answers: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      const body = String(init?.body);
+      order.push(`asked ${body}`);
+      await new Promise<void>((r) => {
+        answers.push(r);
+      });
+      order.push(`answered ${body}`);
+      state = { ...state, ...(JSON.parse(body) as Record<string, unknown>) };
+      return Response.json(state);
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Look places up online/ }));
+    const box = screen.getByLabelText("GeoNames account name");
+    fireEvent.change(box, { target: { value: "n" } });
+    fireEvent.blur(box);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    // The second waits its turn: it isn't sent until the first has answered.
+    expect(order).toEqual(['asked {"off":true}']);
+    await act(async () => answers[0]?.());
+    await waitFor(() => expect(order).toHaveLength(3));
+    expect(order.slice(1)).toEqual(['answered {"off":true}', 'asked {"account":"n"}']);
+    await act(async () => answers[1]?.());
+    await waitFor(() => expect(order).toHaveLength(4));
   });
 });

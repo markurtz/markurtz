@@ -10,20 +10,7 @@
  */
 
 /** The label that runs every block at the weekly level. */
-export const FULL_LABEL = "ci:full";
-/** Events that always run in full: a merge queue entry, or a run started by hand. */
-export const FULL_EVENTS = new Set(["merge_group", "workflow_dispatch"]);
-
-/**
- * The gate's outputs, each a string.
- *
- * @param {{ event: string, labels?: string[] }} pr The event, and for a PR its label names.
- */
-export const decide = ({ event, labels = [] }) => {
-  if (FULL_EVENTS.has(event)) return { full: "true", level: "sanity" };
-  const full = labels.includes(FULL_LABEL);
-  return { full: String(full), level: full ? "weekly" : "sanity" };
-};
+const FULL_LABEL = "ci:full";
 
 /**
  * Reads the PR's labels, and sets the gate's outputs.
@@ -33,16 +20,20 @@ export const decide = ({ event, labels = [] }) => {
  * @returns {Promise<Record<string, string>>} The outputs it set.
  */
 export const readLabels = async ({ github, context, core }, { event, number }) => {
-  let outputs = decide({ event });
-  if (!FULL_EVENTS.has(event)) {
-    const { owner, repo } = context.repo;
-    const at = { owner, repo, per_page: 100 };
-    const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
-      ...at,
-      issue_number: number,
-    });
-    outputs = decide({ event, labels: labels.map((l) => l.name) });
-  }
+  // A run started by hand is always full, and has no pull request to read labels from.
+  const byHand = event === "workflow_dispatch";
+  const labels = byHand
+    ? []
+    : await github.paginate(github.rest.issues.listLabelsOnIssue, {
+        ...context.repo,
+        per_page: 100,
+        issue_number: number,
+      });
+  const labeled = labels.some((/** @type {{ name: string }} */ l) => l.name === FULL_LABEL);
+  const outputs = {
+    full: String(byHand || labeled),
+    level: labeled && !byHand ? "weekly" : "sanity",
+  };
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);
   return outputs;
 };

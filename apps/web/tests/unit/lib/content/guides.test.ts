@@ -12,17 +12,11 @@ import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
 import { readCollections } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
-import {
-  GUIDE_NAME,
-  hasGuide,
-  readGuide,
-  readGuides,
-  stepCount,
-} from "../../../../src/lib/content/guides";
+import { hasGuide, readGuide, readGuides, stepCount } from "../../../../src/lib/content/guides";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 
-const SAMPLE = readFileSync(`tests/fixtures/guides/couches/${GUIDE_NAME}`, "utf8");
+const SAMPLE = readFileSync(`tests/fixtures/guides/couches/${"guide.cook"}`, "utf8");
 const gear = gearIndex(readCollections().toolkit);
 const FOLDER = "src/content/lab/projects/couches";
 
@@ -84,7 +78,7 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
 
   test("an unknown tool, a recipe link, an unreadable unit and no steps each stop the build", () => {
     expect(problems("Cut @wood{1%m²} with the #laser cutter{}.\n")).toEqual({
-      file: `${FOLDER}/${GUIDE_NAME}`,
+      file: `${FOLDER}/${"guide.cook"}`,
       issues: [
         'wood: the unit "m²" can\'t be read',
         '#laser cutter: "laser cutter" isn\'t in Toolkit; use its name there (src/content/toolkit/page.yaml)',
@@ -122,7 +116,7 @@ const projectsDir = (guides: Record<string, string | undefined>): string => {
   const dir = tempDir({});
   for (const [slug, text] of Object.entries(guides)) {
     mkdirSync(join(dir, slug), { recursive: true });
-    if (text !== undefined) writeFileSync(join(dir, slug, GUIDE_NAME), text);
+    if (text !== undefined) writeFileSync(join(dir, slug, "guide.cook"), text);
   }
   return dir;
 };

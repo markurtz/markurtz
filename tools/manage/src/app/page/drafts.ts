@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A client gallery's layout edits made in the media window, before galleries took the page
+ * A client gallery's layout edits made in the old page editor, before galleries took the page
  * format's short form: they wait in `pages.json` beside the local settings (git-ignored with
  * them), by album, until the gallery's layout is converted, which lays them over it.
  *
@@ -93,7 +93,7 @@ const editSchema = z.discriminatedUnion("op", [
 ]);
 
 /** An album's waiting edits. */
-export const draftSchema = z.strictObject({
+const draftSchema = z.strictObject({
   base: z.string().min(1),
   edits: z.array(editSchema).min(1),
 });

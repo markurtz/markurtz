@@ -3,13 +3,15 @@
 
 // Every call to a reusable workflow or a local action passes the inputs it
 // requires and none it doesn't declare. A typo in `with:` is otherwise silently dropped.
-import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   actions,
+  allSteps,
   type Data,
   inputsOf,
   isRequired,
+  jobSteps,
+  localPath,
   readAction,
   readWorkflow,
   where,
@@ -26,40 +28,35 @@ const callProblems = (at: string, callee: string, given: Data, declared: Data): 
     .map((name) => `${at}: ${callee} has no input ${name}`),
 ];
 
-/** A local reference's repo path, `$/` read as `./`. */
-const local = (uses: string | undefined): string | undefined =>
-  uses && /^(\.|\$)\//.test(uses) ? uses.slice(2) : undefined;
-
 describe("inputs of local workflows and actions", { tags: ["smoke"] }, () => {
   test("every call passes the required inputs and only declared ones", () => {
     const callable = new Map(workflows().map((w) => [w.file, inputsOf(w, "workflow_call")]));
     const steps = new Map(actions().map((a) => [a.dir, a.inputs]));
+    const calls = workflows().flatMap((w) =>
+      w.jobs.filter((j) => callable.has(localPath(j.uses) ?? "")),
+    );
+    const uses = allSteps().filter((s) => steps.has(localPath(s.uses) ?? ""));
+    expect(calls.length).toBeGreaterThan(0);
+    expect(uses.length).toBeGreaterThan(0);
     const problems = [
-      ...workflows().flatMap((w) =>
-        w.jobs.flatMap((j) => {
-          const path = local(j.uses);
-          const declared = path ? callable.get(path) : undefined;
-          return declared ? callProblems(where(j), path ?? "", j.with, declared) : [];
-        }),
-      ),
-      ...[
-        ...workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps)),
-        ...actions().flatMap((a) => a.steps),
-      ].flatMap((s) => {
-        const path = local(s.uses);
-        const declared = path ? steps.get(path) : undefined;
-        return declared ? callProblems(where(s), path ?? "", s.with, declared) : [];
-      }),
-    ];
+      ...calls.map((j) => [j, callable] as const),
+      ...uses.map((s) => [s, steps] as const),
+    ].flatMap(([at, declared]) => {
+      const path = localPath(at.uses) ?? "";
+      return callProblems(where(at), path, at.with, declared.get(path) ?? {});
+    });
     expect(problems).toEqual([]);
   });
 
   test("every local reference names a workflow or action this test can read", () => {
     const known = new Set([...workflows().map((w) => w.file), ...actions().map((a) => a.dir)]);
-    const unknown = workflows()
-      .flatMap((w) => w.jobs.flatMap((j) => [j.uses, ...j.steps.map((s) => s.uses)]))
-      .map(local)
-      .filter((p): p is string => p !== undefined && !known.has(p) && !existsSync(p));
+    const unknown = [
+      ...workflows().flatMap((w) => w.jobs.map((j) => j.uses)),
+      ...jobSteps().map((s) => s.uses),
+      ...actions().flatMap((a) => a.steps.map((s) => s.uses)),
+    ]
+      .map(localPath)
+      .filter((p): p is string => p !== undefined && !known.has(p));
     expect(unknown).toEqual([]);
   });
 });

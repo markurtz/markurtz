@@ -15,7 +15,8 @@ import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ItemCard from "./ItemCard.astro";
 import { useTranslations } from "../i18n/utils";
-import { fill, fillIn } from "../lib/cards";
+import { fill } from "../lib/cards";
+import { fillSlots } from "../lib/fill";
 import { unmark } from "../lib/html";
 import {
   NAME,
@@ -102,7 +103,14 @@ const marks =
   view === "priority"
     ? sortMarks(fitted.map((g) => ({ group: 0, label: g.label, id: g.id, items: [] })))
     : sortMarks(plain);
-const attrs = (i: ListItem): Record<string, string> => itemAttrs(i, keys[items.indexOf(i)] ?? {});
+// Each item's sort keys, found once; an item a group helper copied is a build error, not a card
+// that silently sorts last.
+const keysOf = new Map(items.map((item, i) => [item, keys[i] as (typeof keys)[number]]));
+const attrs = (i: ListItem): Record<string, string> => {
+  const found = keysOf.get(i);
+  if (!found) throw new Error("ListTemplate: an item lost its sort keys");
+  return itemAttrs(i, found);
+};
 const count = fill("list.count", {
   n: items.length,
   noun: items.length === 1 ? one : noun,
@@ -137,7 +145,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
     data-even={even ? "" : undefined}
     data-sorts={JSON.stringify(sortData)}
   >
-    <div class="toolbar">
+    <div class="toolbar" data-pagefind-ignore="all">
       <form class="search-box tb-search" data-search role="search" method="get">
         <label class="vh" for="q">
           {fill("list.search", { noun })}
@@ -182,7 +190,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
       <slot name="tools" />
     </div>
     {groups.length > 0 && (
-      <div class="filter-panel" id="list-filters" data-filters hidden>
+      <div class="filter-panel" id="list-filters" data-filters data-pagefind-ignore="all" hidden>
         <div class="fp-groups">
           {groups.map((g) => (
             <fieldset class="fp-group">
@@ -197,7 +205,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
                     aria-pressed="false"
                     data-param={g.param}
                     data-value={o.value}
-                    data-chip={fillIn(g.chip, { value: unmark(o.label) })}
+                    data-chip={fillSlots(g.chip, { value: unmark(o.label) })}
                   >
                     <Held text={o.label} />
                   </button>
@@ -230,7 +238,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
         <span class="tl-links-l">{t("list.jump")}</span>
         {marks.map((m) => (
           <a href={`#${m.id}`} data-jump={m.id}>
-            {m.label}
+            <Held text={m.label} />
           </a>
         ))}
       </nav>
@@ -283,7 +291,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
       ))}
     </div>
     <slot name="results" />
-    <div class="empty-state" data-empty hidden>
+    <div class="empty-state" data-empty data-pagefind-ignore="all" hidden>
       {icon && <Icon name={icon} />}
       <p class="empty-state-h">{fill("list.none", { noun })}</p>
       <button class="link-btn empty-state-a" type="button" data-clear>

@@ -15,7 +15,7 @@ import type { IconName } from "@markurtz/icons";
 import type { UiKey } from "./i18n/ui.ts";
 
 /** A menu entry: its label's key and the site path it links to. */
-export interface MenuEntry {
+interface MenuEntry {
   readonly label: UiKey;
   readonly path: string;
   /** The pages under it, listed from a small arrow beside its name. */
@@ -33,15 +33,17 @@ export interface Profile {
 }
 
 /** The last fetched numbers, used when a build doesn't fetch them (src/lib/metrics.ts). */
-export interface Metrics {
+interface Metrics {
   /** GitHub stars across my repositories. */
   readonly stars: number;
   /** Google Scholar citations. */
   readonly citations: number;
+  /** The day both were last fetched and stored here (YYYY-MM-DD). */
+  readonly asOf: string;
 }
 
 /** The site's identity. */
-export interface SiteConfig {
+interface SiteConfig {
   /** Mark's name, the site's name in every language. */
   readonly name: string;
   /**
@@ -157,5 +159,5 @@ export const siteConfig: SiteConfig = {
       icon: "file",
     },
   ],
-  metrics: { stars: 12495, citations: 849 },
+  metrics: { stars: 12495, citations: 849, asOf: "2026-12-16" },
 };

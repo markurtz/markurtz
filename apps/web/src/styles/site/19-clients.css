@@ -89,9 +89,9 @@
 }
 .cg-badge {
   padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--color-mark);
-  color: var(--palette-white);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent);
   font: 500 0.72rem/1.2 var(--font-mono);
 }
 .cg-pop {
@@ -108,8 +108,15 @@
   background: var(--color-surface-raised);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--palette-navy-950) 30%, transparent);
 }
-.cg-pop h3 {
+.cg-pop fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cg-pop legend {
   margin: 0 0 8px;
+  padding: 0;
   color: var(--color-ink-muted);
   font: 600 0.74rem/1 var(--font-mono);
   letter-spacing: 0.06em;
@@ -229,12 +236,6 @@
   outline: 3px solid var(--color-mark);
   outline-offset: -3px;
 }
-/* The download link is a gallery link too, but a round button, not a photo. */
-.cg .gallery a.tile-link {
-  display: inline-flex;
-  height: 36px;
-  cursor: pointer;
-}
 .cg-num,
 .cg-time {
   position: absolute;
@@ -256,15 +257,12 @@
   gap: 6px;
   align-items: center;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--palette-white);
   background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
   font: 500 0.75rem/1 var(--font-mono);
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-.cg-play[hidden] {
-  display: none;
 }
 .cg-time {
   right: 12px;
@@ -322,16 +320,10 @@
 .cg-dl a:focus-visible {
   background: var(--color-surface-sunken);
 }
-.cg-dl a[hidden] {
-  display: none;
-}
 .cg-dl small {
   color: var(--color-ink-muted);
   font-size: 0.82rem;
   line-height: 1.35;
-}
-.cg-dl small[hidden] {
-  display: none;
 }
 /* A selection's line on how many of its photos have a print file, under its choices. */
 .cg-dl-note {
@@ -341,9 +333,6 @@
   color: var(--color-ink-muted);
   font-size: 0.82rem;
   line-height: 1.35;
-}
-.cg-dl-note[hidden] {
-  display: none;
 }
 .cg-sheet {
   width: min(440px, calc(100vw - 32px));
@@ -389,11 +378,6 @@
 }
 
 /* "Links you've made": the "Your sets" rows, each with a few of its photos. */
-.cg-links .way {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "ic main status" "ic val val" "ic act act";
-  gap: 6px 16px;
-}
 .cg-lk-th {
   display: flex;
   grid-area: ic;
@@ -402,7 +386,7 @@
 .cg-lk-th img {
   width: 34px;
   height: 44px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   object-fit: cover;
 }
 .cg-lk-main {
@@ -427,7 +411,7 @@
   white-space: nowrap;
 }
 .cg-lk-st.is-dl {
-  color: var(--color-mark);
+  color: var(--color-link);
 }
 .cg-lk-act {
   display: flex;
@@ -435,12 +419,6 @@
   grid-area: act;
   justify-content: flex-end;
   gap: 8px;
-}
-@media (min-width: 760px) {
-  .cg-links .way {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);
-    grid-template-areas: "ic main val status act";
-  }
 }
 
 /* The gallery's top in its layout: the cover behind the title (behind, film), beside it (side), or
@@ -458,7 +436,7 @@
 .cg .media-hero[data-layout="plain"]::after {
   content: none;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .cg .media-hero[data-layout="side"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -572,7 +550,7 @@
 .cg-dot {
   fill: var(--color-mark);
 }
-@container (max-width: 560px) {
+@container (width <= 560px) {
   .pgrid .cg-blk {
     grid-column: 1 / -1;
   }

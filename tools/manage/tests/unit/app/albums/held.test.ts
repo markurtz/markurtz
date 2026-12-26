@@ -5,7 +5,13 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { heldCounts, heldDir, readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
+import {
+  heldCounts,
+  heldDir,
+  heldEditsOf,
+  readHeld,
+  writeHeld,
+} from "../../../../src/app/albums/held.ts";
 import { scratch } from "../../../helpers/media.ts";
 
 const ALBUM = "studio/albums/antarctica";
@@ -64,5 +70,22 @@ describe("held edits", { tags: ["smoke"] }, () => {
     writeFileSync(join(heldDir(local), "%E0.json"), "{}");
     writeFileSync(join(heldDir(local), "notes.txt"), "");
     expect(heldCounts(local)).toEqual({ [ALBUM]: 2 });
+  });
+
+  test("held entries that are no edits are passed over, so the album still opens", () => {
+    const good = { files: ["/f/a.jpg"], set: { alt: "Ice" }, add: ["what|seal"] };
+    expect(
+      heldEditsOf([
+        null,
+        "words",
+        7,
+        {},
+        { edit: null },
+        { edit: { files: "a.jpg" } },
+        { edit: { files: ["/f/b.jpg"], set: { alt: 3 } } },
+        { edit: { files: [], set: { alt: "Ice" } } },
+        { title: "Words", edit: { ...good, cloud: { alt: "Ice" }, extra: true } },
+      ]),
+    ).toEqual([good]);
   });
 });

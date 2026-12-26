@@ -155,6 +155,17 @@ describe("what the index holds", { tags: ["sanity"] }, () => {
 });
 
 describe("the built pages", { tags: ["sanity"] }, () => {
+  test("controls, hidden banners and strips of other pages' links are kept out of what a page is found by", () => {
+    const CHROME =
+      "[data-share], [data-dock], [data-toolbar], .toolbar, [data-filters], [data-empty], " +
+      ".tk-fors, .tk-used, [data-saved-gals], [data-saved-none], .post-strip, .ph-up, .ph-sep";
+    const found = PAGES.filter(indexed).flatMap((p) => Array.from(p.doc.querySelectorAll(CHROME)));
+    expect(found.length).toBeGreaterThan(100);
+    expect(
+      found.filter((el) => !el.closest("[data-pagefind-ignore]")).map((el) => el.className),
+    ).toEqual([]);
+  });
+
   test("no photo's or film's own page carries data-pagefind-body", () => {
     const photos = PAGES.filter((p) => PHOTO.test(p.path));
     expect(photos.length).toBeGreaterThan(0);

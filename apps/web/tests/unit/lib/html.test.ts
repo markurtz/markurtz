@@ -12,16 +12,20 @@ import {
   heldHtml,
   heldText,
   imgAttrs,
+  jsonScript,
   longDate,
   posterFilm,
   posterKey,
   month,
   pageContext,
   plain,
+  headingId,
   slug,
   t,
+  hdrSrc,
 } from "../../../src/lib/html";
 import { markHeld } from "../../../src/lib/held";
+import { md } from "../../../src/lib/md";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
 import { content } from "../../../src/lib/content";
 import { buildFilm, withMedia } from "../../helpers/builders";
@@ -55,6 +59,19 @@ describe("esc", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("jsonScript", { tags: ["sanity"] }, () => {
+  test("reads back as the value and holds no tag, for any text (fast-check)", () => {
+    fc.assert(
+      fc.property(fc.string(), (text) => {
+        const value = { text, list: [text, "</script><b>"] };
+        const written = jsonScript(value);
+        expect(written).not.toContain("<");
+        expect(JSON.parse(written)).toEqual(value);
+      }),
+    );
+  });
+});
+
 describe("held marks", { tags: ["sanity"] }, () => {
   test("heldText escapes first; heldHtml keeps the markup", () => {
     const mark = `${"⟦"}x${"⟧"}`;
@@ -81,6 +98,23 @@ describe("slug", { tags: ["sanity"] }, () => {
       }),
     );
     expect(slug("**Red Hat** / AI & ML")).toBe("red-hat-ai-ml");
+  });
+});
+
+describe("headingId", { tags: ["sanity"] }, () => {
+  test("is the id the Markdown pipeline gives a heading with the same words", async () => {
+    const titles = [
+      "What's next?",
+      "A part",
+      "1. Results, in short",
+      "CPU vs. GPU: who wins",
+      "Pruning & quantization (again)",
+      "snake_case and kebab-case",
+      "Café con leche",
+    ];
+    const made = await Promise.all(titles.map((words) => md(`## ${words}`)));
+    expect(titles.map(headingId)).toEqual(made.map((h) => /id="([^"]*)"/.exec(h)?.[1]));
+    expect(headingId("What's next?")).toBe("whats-next");
   });
 });
 
@@ -203,5 +237,11 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);
+  });
+});
+
+describe("hdrSrc", { tags: ["sanity"] }, () => {
+  test("a YouTube picture has no HDR copy", () => {
+    expect(hdrSrc("yt-aaaaaaaaaaa")).toBeUndefined();
   });
 });

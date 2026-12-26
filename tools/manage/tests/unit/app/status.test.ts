@@ -16,8 +16,8 @@ afterEach(() => {
 describe("a gallery's gallery.json", { tags: ["smoke"] }, () => {
   test("is read once, and again after a failed read", async () => {
     const dir = scratch();
-    vi.stubEnv("MEDIA_DRIVER", "");
-    vi.stubEnv("MEDIA_CLIENT_DIR", dir);
+    vi.stubEnv("MANAGE_DRIVER", "");
+    vi.stubEnv("MANAGE_CLIENT_DIR", dir);
     vi.stubEnv("CI", "");
     const file = join(dir, "galleries", "lee", "gallery.json");
     mkdirSync(join(dir, "galleries", "lee"), { recursive: true });

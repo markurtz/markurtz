@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The app's cloud jobs that aren't an album's own: an item's page, and the hosts' upkeep. Each is previewed first and run by its kept
+ * The app's cloud jobs that aren't an album's own: the hosts' upkeep. Each is previewed first and run by its kept
  * preview (see `sync/keep.ts`), so what runs is what was shown.
  *
  * @module
@@ -53,12 +53,8 @@ export const cloudApiOf = (ctx: AppContext) => {
         const { found, ...head } = await preview(
           c.req.raw.signal,
           `Repair site data, ${path ?? "all albums"}`,
-          (job) => fillRecords(path, job),
-          (job, f) =>
-            fillRecords(path, {
-              ...job,
-              confirm: filledOf(f),
-            }),
+          (job) => fillRecords(path, job, ctx.scanner.places),
+          (job, f) => fillRecords(path, { ...job, confirm: filledOf(f) }, ctx.scanner.places),
         );
         return c.json({ ...head, filled: found });
       },

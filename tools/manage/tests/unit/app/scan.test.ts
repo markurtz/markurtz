@@ -35,10 +35,10 @@ import { siteCopy } from "../../helpers/site.ts";
 import { syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";
 
-/** Routes that send one folder's files where the list says, and every other folder nowhere. */
 /** An album the site has no file for. */
 const NEW = "studio/albums/not-made";
 
+/** Routes that send one folder's files where the list says, and every other folder nowhere. */
 const only =
   (folder: string, ...to: Route[]): Routes =>
   (dir) =>
@@ -81,10 +81,10 @@ const statuses = (view: FolderView): Record<string, string[]> =>
   );
 
 beforeEach(async () => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
-  vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
   vi.stubEnv("CI", "");
 });
 
@@ -449,11 +449,9 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
         ["exports/IMG_1.jpg", "originals/IMG_1.CR3"],
         ["late.jpg"],
       ]);
-      expect(view.stacks[0]?.why).toEqual(
-        ["RAW original of the same name"].map((w) =>
-          expect.stringContaining(w.split(" ")[0] as string),
-        ),
-      );
+      expect(view.stacks[0]?.why).toEqual([
+        "RAW original taken at the same time by the same camera",
+      ]);
       expect(view.kept).toEqual(["broken.jpg: exiftool could not read it"]);
       // Progress in files: the library's 4 read, then the 4 of the folder shown checked, folder
       // by folder; it only goes forward, and ends full.

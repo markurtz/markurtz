@@ -4,7 +4,8 @@
 # v* release's code with main's content to markurtz.com, each with its client Worker. main.yml
 # calls it for dev after CI passes, and for production's site when a merge changed content;
 # release.yml for production once after a release; and periodic.yml for both on Sundays so the
-# site's GitHub numbers refresh. No schedule of its own; deploys queue in one concurrency group.
+# site's GitHub numbers refresh. No schedule of its own; each site's deploys wait in that site's
+# own queue (workers.yml), so production's never waits behind dev's, and none is dropped.
 # Reads the SITE_URL variable when set (.github/SECRETS.md). With dry_run, GitHub loads it and
 # deploys nothing. main.yml passes ref, the commit its CI tested, so a later merge still in CI is
 # never deployed untested.
@@ -49,11 +50,6 @@ cache-mode: none
 defaults:
   run:
     shell: bash
-
-concurrency:
-  # A dry run never waits behind, or holds up, a real deploy.
-  group: deploy${{ inputs.dry_run && format('-dry-run-{0}', github.ref) || '' }}
-  cancel-in-progress: false
 
 jobs:
   workers:

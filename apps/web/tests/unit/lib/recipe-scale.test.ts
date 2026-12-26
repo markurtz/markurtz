@@ -4,8 +4,6 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
-  SCALE_MAX,
-  SCALE_MIN,
   clampScale,
   parseQuantity,
   parseScale,
@@ -43,8 +41,8 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
 
   test("parseScale holds a typed scale to the range the page offers", () => {
     expect(parseScale("1 1/2")).toBe(1.5);
-    expect(parseScale("100")).toBe(SCALE_MAX);
-    expect(parseScale("0.01")).toBe(SCALE_MIN);
+    expect(parseScale("100")).toBe(20);
+    expect(parseScale("0.01")).toBe(0.1);
     expect(parseScale("lots")).toBeUndefined();
   });
 
@@ -52,7 +50,7 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
     expect(scaleForServings("6", 4)).toBe(1.5);
     expect(scaleForServings("2", 4)).toBe(0.5);
     expect(scaleForServings("12", 24)).toBe(0.5);
-    expect(scaleForServings("1000", 4)).toBe(SCALE_MAX);
+    expect(scaleForServings("1000", 4)).toBe(20);
     expect(scaleForServings("six", 4)).toBeUndefined();
     expect(scaleForServings("6", 0)).toBeUndefined();
   });
@@ -61,8 +59,8 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 1e6, noNaN: true }), (n) => {
         const k = clampScale(n);
-        expect(k).toBeGreaterThanOrEqual(SCALE_MIN);
-        expect(k).toBeLessThanOrEqual(SCALE_MAX);
+        expect(k).toBeGreaterThanOrEqual(0.1);
+        expect(k).toBeLessThanOrEqual(20);
       }),
     );
   });
@@ -99,6 +97,22 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
       "Enough for about 12 dozen ravioli",
     );
     expect(scaleCount("one 1½ lb loaf", 2)).toBe("one 1½ lb loaf");
+  });
+
+  test("scaleCount names one of a thing in the plural once it grows past one", () => {
+    expect(scaleCount("1 flatbread (12-inch)", 2)).toBe("2 flatbreads (12-inch)");
+    expect(scaleCount("1 loaf (1½ lb)", 2)).toBe("2 loaves (1½ lb)");
+    expect(scaleCount("1 loaf (1½ lb)", 1.5)).toBe("1.5 loaves (1½ lb)");
+    expect(scaleCount("About 1 batch", 3)).toBe("About 3 batches");
+    expect(scaleCount("1 pastry", 2)).toBe("2 pastries");
+    // One that stays one, or shrinks, keeps its word; so does a count that never was one.
+    expect(scaleCount("1 loaf (1½ lb)", 1)).toBe("1 loaf (1½ lb)");
+    expect(scaleCount("1 loaf (1½ lb)", 0.5)).toBe("0.5 loaf (1½ lb)");
+    expect(scaleCount("2 loaves", 2)).toBe("4 loaves");
+    expect(scaleCount("1", 2)).toBe("2");
+  });
+
+  test("scaleCount keeps eighths for a fraction written with spaces", () => {
     // A fraction written with spaces is read whole, and halves and quarters keep their eighths.
     expect(scaleCount("3 / 4 cup", 2)).toBe("1 1/2 cups");
     expect(scaleCount("2 1/4 cups", 0.5)).toBe("1 1/8 cups");

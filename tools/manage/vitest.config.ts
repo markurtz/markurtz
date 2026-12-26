@@ -15,10 +15,16 @@ import { mergeConfig } from "vitest/config";
 export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
   plugins: [react()],
   test: {
-    env: { MEDIA_DRIVER: "" },
+    env: { MANAGE_DRIVER: "" },
     testTimeout: 20_000,
     hookTimeout: 30_000,
-    setupFiles: ["tests/helpers/console-guard.ts", "tests/helpers/local-guard.ts"],
+    setupFiles: [
+      "tests/helpers/console-guard.ts",
+      "tests/helpers/local-guard.ts",
+      "tests/helpers/dev-guard.ts",
+      "tests/helpers/temp-guard.ts",
+      "tests/helpers/waits.ts",
+    ],
     coverage: { include: ["src/**/*.tsx"] },
   },
 });

@@ -11,14 +11,14 @@
 import { addSummary } from "./summary.mjs";
 
 /** The review issue's title for a year. */
-export const titleFor = (year) => `Yearly policy review ${year}`;
+const titleFor = (/** @type {string | number} */ year) => `Yearly policy review ${year}`;
 
 /**
  * The review issue's checklist.
  *
  * @param {string} today The day it opens, YYYY-MM-DD.
  */
-export const reviewBody = (today) =>
+const reviewBody = (today) =>
   [
     "Once a year, review the repository's policies so they stay true:",
     "",
@@ -41,14 +41,20 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
   const { owner, repo } = context.repo;
   const today = new Date(now).toISOString().slice(0, 10);
   const title = titleFor(today.slice(0, 4));
+  // Only what changed this year: the year's own issue was opened in it, and the rest of the
+  // repo's issues and pull requests need not be read.
+  /** @type {{ title: string, pull_request?: object }[]} */
   const issues = await github.paginate(github.rest.issues.listForRepo, {
     owner,
     repo,
     state: "all",
+    // Only the workflow's own issue counts: another author's with the same title doesn't stand in.
+    creator: "github-actions[bot]",
+    since: `${today.slice(0, 4)}-01-01T00:00:00Z`,
     per_page: 100,
   });
   if (issues.some((issue) => issue.title === title && !issue.pull_request)) {
-    addSummary([`- Policy review issue already open for \`${today.slice(0, 4)}\``]);
+    addSummary([`- Policy review issue already exists for \`${today.slice(0, 4)}\``]);
     return false;
   }
   await github.rest.issues.create({ owner, repo, title, body: reviewBody(today) });

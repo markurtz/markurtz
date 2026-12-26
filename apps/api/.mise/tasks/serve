@@ -3,11 +3,12 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 #MISE description="Run the client Worker locally with wrangler dev, with the dev bindings on this machine"
 #
-# Its bucket and KV namespace are local copies under .wrangler/, never the real ones. The
-# signing secret is CLIENT_SIGNING_SECRET_DEV from .env, so links minted for dev open here too, or
-# else the Site manager's local secret (tools/manage/src/shared/client.ts, LOCAL_SECRET), so its local
-# links do. The site's Worker isn't running beside it, so /s/<token> can't fetch its page here;
-# the joined tests (tests/integration) run both. Asks for nothing from Cloudflare.
+# Its bucket and KV namespace are local copies under .wrangler/, never the real ones, and they
+# start empty: a link opens nothing here until a gallery is put there by hand. The Site manager's
+# preview is the way to see a gallery as its client does. The signing secret is the Site manager's
+# local one (tools/manage/src/shared/client.ts, LOCAL_SECRET), which is no real secret, so nothing
+# real is ever on a command line. The site's Worker isn't running beside it, so /s/<token> can't
+# fetch its page here; the joined tests (tests/integration) run both. Asks for nothing from
+# Cloudflare.
 set -euo pipefail
-secret=${CLIENT_SIGNING_SECRET_DEV:-local-galleries-only-never-a-real-secret}
-exec pnpm exec wrangler dev --env dev --var "SIGNING_SECRET:$secret"
+exec pnpm exec wrangler dev --env dev --var "SIGNING_SECRET:local-galleries-only-never-a-real-secret"

@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, sep } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import {
   downloadFile,
@@ -44,6 +44,7 @@ import { factsWith, type FileEdit } from "../meta/edit.ts";
 import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
+import { TAG_GROUPS, unreleased } from "@markurtz/media-contract/tags";
 import { learnTags, listedTags, readTagLists, type TagLists } from "../catalog/labels.ts";
 import { keepCover, startedRecord } from "../catalog/items.ts";
 import {
@@ -98,6 +99,7 @@ import {
   madeOf,
   type Made,
   type Upload,
+  WORD_FIELDS,
 } from "./record.ts";
 import { NO_ROUTES, type Routes } from "./settings.ts";
 import { pinNumbers } from "./picks.ts";
@@ -168,10 +170,7 @@ const putWidths = async (storage: Storage, key: string, version: string, c: Copi
 /** The fields of a file's record entry its web copies carry, beside its camera's own tags. */
 const PUBLISHED = [
   "taken",
-  "title",
-  "headline",
-  "caption",
-  "alt",
+  ...WORD_FIELDS,
   "tags",
   "creator",
   "credit",
@@ -210,7 +209,7 @@ export const versionOf = (
   versionFor(u.fingerprint, isShot(u.kind) ? `${madeFor(u)}\n${publishedOf(entry)}` : madeFor(u));
 
 /** The words and rights fields a record entry gives the copies' facts. */
-const RECORDED = ["title", "headline", "caption", "alt", "creator", "credit", "copyright"] as const;
+const RECORDED = [...WORD_FIELDS, "creator", "credit", "copyright"] as const;
 
 /** A file's facts with its words and rights as its record entry has them. */
 const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
@@ -246,6 +245,8 @@ export const sendFile = async (
   entry: RecordFile,
   /** The version its copies have now, when sent again by force: they get another. */
   over?: string,
+  /** Stops an encode or a conversion in flight when the run is stopped. */
+  signal?: AbortSignal,
 ): Promise<Made> => {
   const made = versionOf(u, entry);
   const version = over !== undefined && forcedFrom(over, made) ? againOf(over) : made;
@@ -253,7 +254,9 @@ export const sendFile = async (
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
   }
-  return withScratch("media-sync", (dir) => sendMade(tool, storage, key, u, entry, version, dir));
+  return withScratch("manage-sync", (dir) =>
+    sendMade(tool, storage, key, u, entry, version, dir, signal),
+  );
 };
 
 /** Makes a film's, picture's or PDF's copies in a scratch folder and puts them on the host. */
@@ -265,9 +268,10 @@ const sendMade = async (
   entry: RecordFile,
   version: string,
   dir: string,
+  signal: AbortSignal | undefined,
 ): Promise<Made> => {
   if (u.kind === "video") {
-    const film = await makeFilm(u.file, u.probe as Probe, dir);
+    const film = await makeFilm(u.file, u.probe as Probe, dir, signal);
     await writeCopies(
       tool,
       u.file,
@@ -294,13 +298,14 @@ const sendMade = async (
       recordedFacts(u, entry),
       dir,
       publishedMore(entry),
-      { hdr: u.hdr === true, wide: u.wide === true },
+      { hdr: u.hdr === true, wide: u.wide === true, signal },
     );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
   }
+  // Its cover is drawn first: a PDF whose cover can't be drawn leaves nothing on the host.
+  const cover = await makeCover(u.file, dir, signal);
   await storage.put(downloadFile(key, version, u.name), { path: u.file }, "application/pdf");
-  const cover = await makeCover(u.file, dir);
   await putWidths(storage, key, version, cover);
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
@@ -374,11 +379,8 @@ export interface StepView {
   readonly replaces?: readonly WordsReplaced[];
 }
 
-/** The words of a picture on the site, which a sync never replaces without saying so. */
-const WORD_FIELDS = ["title", "headline", "caption", "alt"] as const;
-
 /** The site's words that an entry as a run would write it replaces. */
-export const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
+const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
   WORD_FIELDS.flatMap((field) => {
     const site = before[field];
     return site && site !== next[field] ? [{ field, site, file: next[field] ?? "" }] : [];
@@ -445,6 +447,7 @@ const hashOf = (text: string): string => createHash("sha256").update(text).diges
 const stampsOf = async (
   files: readonly string[],
   items: readonly (ItemPlan | GalleryPlan)[],
+  job: Job = {},
 ): Promise<Record<string, string>> => {
   const out: Record<string, string> = {};
   for (const f of files) {
@@ -457,7 +460,8 @@ const stampsOf = async (
       out[`record ${p.path}`] = existsSync(file) ? hashOf(readFileSync(file, "utf8")) : "none";
     } else {
       // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
-      const now = await readJson<unknown>(clientFromEnv(p.dev).storage, keys.gallery(p.id));
+      const { storage } = job.client ?? clientFromEnv(p.dev);
+      const now = await readJson<unknown>(storage, keys.gallery(p.id));
       out[`gallery ${p.path}`] = now === undefined ? "none" : hashOf(JSON.stringify(now));
     }
   return out;
@@ -484,7 +488,7 @@ interface Target {
  * attached folder's routes cover the folders beneath it). Folders that go to one item go
  * together, so an item is planned once.
  */
-export const targetsOf = (
+const targetsOf = (
   files: readonly string[],
   to: string | undefined,
   routes: Routes = NO_ROUTES,
@@ -521,40 +525,103 @@ export const withHeldEdits = <T extends { readonly uploads: readonly Upload[] }>
       })
     : read;
 
-/** The record fields an edit's facts are written as. */
-const WORDS = ["title", "headline", "caption", "alt"] as const;
+/**
+ * The record fields an edit's facts are written as, each of which a record keeps from before when
+ * the file says nothing: the words, who made it and the release.
+ */
+const KEPT_FIELDS = [
+  "title",
+  "headline",
+  "caption",
+  "alt",
+  "creator",
+  "credit",
+  "copyright",
+  "release",
+] as const;
+
+/** The record fields an edit changed, which come from the file again once it is dropped. */
+const fieldsOf = (e: FileEdit): string[] => {
+  const facts = [...Object.keys(e.set ?? {}), ...(e.clear ?? [])];
+  const tags =
+    e.add?.length ||
+    e.remove?.length ||
+    facts.some((k) => (TAG_GROUPS as readonly string[]).includes(k));
+  return [
+    ...facts.filter((k) => (KEPT_FIELDS as readonly string[]).includes(k)),
+    ...(tags ? ["tags"] : []),
+  ];
+};
 
 /**
- * A record with what the dropped edits set taken out of its entries for their files: their words
- * and, for a tag added or taken away, the tags, so each comes from the file again.
+ * A record with what the dropped edits set taken out of its entries for their files: their words,
+ * rights and release and, for a tag added, taken away or set, the tags, so each comes from the
+ * file again. A file's entry is the one of its pixels, else of its name. An edit of a fact the
+ * record keeps none of (a place, a time) takes nothing out.
+ *
+ * @returns The record, and the files whose alt text went with an edit (`altUndone`): each goes as
+ *   a draft, off the site, without counting as a picture that lacks its alt text.
  */
 export const withoutDropped = (
   record: MediaRecord,
   read: readonly Upload[],
   dropped: readonly FileEdit[] | undefined,
-): { readonly record: MediaRecord; readonly undone: ReadonlySet<string> } => {
-  if (!dropped?.length) return { record, undone: new Set() };
-  const forget = new Map<string, Set<string>>();
+): { readonly record: MediaRecord; readonly altUndone: ReadonlySet<string> } => {
+  if (!dropped?.length) return { record, altUndone: new Set() };
+  const entryOf = (u: Upload): RecordFile | undefined =>
+    record.files.find((f) => u.fingerprint !== undefined && f.fingerprint === u.fingerprint) ??
+    record.files.find((f) => f.name.toLowerCase() === u.name.toLowerCase());
+  const forget = new Map<number, Set<string>>();
+  const altUndone = new Set<string>();
   for (const e of dropped) {
-    const fields = [...Object.keys(e.set ?? {}), ...(e.clear ?? [])].filter((k) =>
-      (WORDS as readonly string[]).includes(k),
-    );
-    if (e.add?.length || e.remove?.length) fields.push("tags");
-    for (const u of read.filter((x) => e.files.includes(x.file)))
-      forget.set(u.name, new Set([...(forget.get(u.name) ?? []), ...fields]));
+    const fields = fieldsOf(e);
+    if (!fields.length) continue;
+    for (const u of read.filter((x) => e.files.includes(x.file))) {
+      const entry = entryOf(u);
+      if (!entry) continue;
+      forget.set(entry.n, new Set([...(forget.get(entry.n) ?? []), ...fields]));
+      if (fields.includes("alt")) altUndone.add(u.file);
+    }
   }
-  const undone = new Set(record.files.filter((f) => forget.has(f.name)).map((f) => f.name));
-  if (!undone.size) return { record, undone };
+  if (!forget.size) return { record, altUndone };
   return {
     record: Object.assign({}, record, {
       files: record.files.map((f) => {
-        const gone = forget.get(f.name);
+        const gone = forget.get(f.n);
         if (!gone) return f;
         return Object.fromEntries(Object.entries(f).filter(([k]) => !gone.has(k))) as RecordFile;
       }),
     }),
-    undone,
+    altUndone,
   };
+};
+
+/**
+ * The people a file would name with no release: for a file the run leaves as it is, those its
+ * record names now, which is what the page shows; for one that changes, those its entry would.
+ */
+const unreleasedAt = (
+  u: Upload,
+  s: { readonly n: number; readonly before?: RecordFile | undefined; readonly outcome: Outcome },
+  mode: (typeof TAG_MODES)[number],
+): string[] =>
+  s.outcome === "same" && s.before
+    ? isShot(u.kind)
+      ? unreleased(s.before)
+      : []
+    : unreleasedIn(u, s.n, s.before, mode);
+
+/**
+ * How a plan names each file: by its name, or, where two of its files share one, with the folder
+ * each is in before it (`Day 2/IMG_0001.jpg`).
+ */
+const shownNames = (files: readonly Upload[]): ((file: string) => string) => {
+  const count = new Map<string, number>();
+  for (const u of files) count.set(u.name, (count.get(u.name) ?? 0) + 1);
+  return (file) =>
+    (count.get(basename(file)) ?? 0) > 1
+      ? `${basename(dirname(file))}/${basename(file)}`
+      : basename(file);
 };
 
 /** Whether a target is a client gallery. */
@@ -587,7 +654,7 @@ const planItem = async (
       record = emptyRecord("album", false);
     }
   }
-  const { record: item, undone } = withoutDropped(
+  const { record: item, altUndone } = withoutDropped(
     record as MediaRecord,
     read.uploads,
     input.dropped,
@@ -606,7 +673,8 @@ const planItem = async (
   const ticked = tickedTest(path, undefined, undefined, printsOf(read.uploads));
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
-    .map((u) => Object.assign(u, { passes: ticked(u) }));
+    // A copy: the read is the app's to keep, and another item's plan of the same folder.
+    .map((u) => Object.assign({}, u, { passes: ticked(u) }));
   const hosted = new Set(await storage.list(`${path}/`));
   const lists: TagLists = readTagLists();
   /** A known file's entry as the run would write it: a tag the lists lack stays off it. */
@@ -619,18 +687,19 @@ const planItem = async (
     force: input.force === true,
     added: input.added === true,
   });
-  const allGaps: Record<string, string[]> = {};
+  // By file, not by name: two folders of one album can each hold a file of one name.
+  const allGaps = new Map<string, string[]>();
   for (const s of whole.steps.filter((x) => changes(x.outcome))) {
     const g = gapsOf(s.candidate as Upload, s.before, item.kind);
-    if (g.length) allGaps[(s.candidate as Upload).name] = g;
+    if (g.length) allGaps.set((s.candidate as Upload).file, g);
   }
   // Every file that goes, changed or not, as its record will have it: tags set with catalog set
   // count too.
-  const allUnsigned: Record<string, string[]> = {};
+  const allUnsigned = new Map<string, string[]>();
   for (const s of whole.steps) {
     const u = s.candidate as Upload | undefined;
-    const who = u ? unreleasedIn(u, s.n, s.before, s.outcome === "same" ? "keep" : mode) : [];
-    if (who.length) allUnsigned[(u as Upload).name] = who;
+    const who = u ? unreleasedAt(u, s, mode) : [];
+    if (who.length) allUnsigned.set((u as Upload).file, who);
   }
   // Held back, when asked: a changed file that can't go stays out, and the rest go.
   const held: Held[] = [];
@@ -639,26 +708,31 @@ const planItem = async (
       const u = s.candidate as Upload | undefined;
       if (!u || !changes(s.outcome)) continue;
       const why = [
-        ...(input.allowGaps === true ? [] : (allGaps[u.name] ?? []).map((g) => `no ${g}`)),
-        ...(allUnsigned[u.name] ?? []).map((w) => `no release for ${w}`),
+        ...(input.allowGaps === true ? [] : (allGaps.get(u.file) ?? []).map((g) => `no ${g}`)),
+        ...(allUnsigned.get(u.file) ?? []).map((w) => `no release for ${w}`),
       ];
-      // One whose words came off with a dropped edit goes anyway, a draft off the site, so the
-      // words leave the site with the edit.
-      if (undone.has(u.name) && why.every((w) => w === "no alt text")) continue;
+      // One whose alt text came off with a dropped edit goes anyway, a draft off the site, so
+      // the words leave the site with the edit.
+      if (altUndone.has(u.file) && why.every((w) => w === "no alt text")) continue;
       if (why.length) held.push({ name: u.name, file: u.file, outcome: s.outcome, why });
     }
   const out = new Set(held.map((h) => h.file));
   const diff: Diff<Upload> = out.size
     ? { ...whole, steps: whole.steps.filter((s) => !out.has((s.candidate as Upload)?.file)) }
     : whole;
-  const going = (k: string) => !held.some((h) => h.name === k);
+  // As the plan names them: a file by its name, or with its folder where two share a name.
+  const shown = shownNames(candidates);
   // A draft for a dropped edit lacks its alt text by design: no gap that blocks the run.
   const gaps = Object.fromEntries(
-    Object.entries(allGaps).filter(
-      ([k, g]) => going(k) && !(undone.has(k) && g.every((w) => w === "alt text")),
-    ),
+    [...allGaps]
+      .filter(
+        ([file, g]) => !out.has(file) && !(altUndone.has(file) && g.every((w) => w === "alt text")),
+      )
+      .map(([file, g]) => [shown(file), g]),
   );
-  const unsigned = Object.fromEntries(Object.entries(allUnsigned).filter(([k]) => going(k)));
+  const unsigned = Object.fromEntries(
+    [...allUnsigned].filter(([file]) => !out.has(file)).map(([file, who]) => [shown(file), who]),
+  );
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const newTags = learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
@@ -756,11 +830,17 @@ export const planSync = async (
     throw new InputError(`tags join as add, keep or replace, not "${mode}"`);
   const files = gather(existing(paths));
   if (!files.length) throw new InputError(`no files in ${paths.join(", ")}`);
+  // Each file as it is before it is read: one exported again while the plan is made no longer
+  // matches, so its new pixels never go up under the facts read from its old ones.
+  const asRead = await stampsOf(files, []);
   const targets = targetsOf(files, input.to, input.routes);
   // A gallery's photos are named by the folder that holds them, not a folder above it.
   for (const t of targets.filter(isGallery)) {
     const holder = dirname(t.files[0] as string);
-    const above = existing(paths).find((n) => statSync(n).isDirectory() && n !== holder);
+    // Another folder named beside it is not above it.
+    const above = existing(paths).find(
+      (n) => statSync(n).isDirectory() && holder.startsWith(`${n}${sep}`),
+    );
     if (above !== undefined && t.files.every((f) => dirname(f) === holder))
       throw new InputError(
         `a client gallery is sent from the folder that holds its photos: ${above} has them in ${holder}, so name that folder`,
@@ -768,7 +848,8 @@ export const planSync = async (
   }
   const pub = targets.find((t) => !isGallery(t));
   if (pub) noDevHost(job, `sending ${pub.to ?? "public pictures"}`);
-  const storage = storageFromEnv();
+  // The public host is set up only for a run that sends to it: a gallery has its own.
+  const storage = pub ? storageFromEnv() : undefined;
   const step = stepper(job, targets.length);
   const planAll = async (read: Readers): Promise<(ItemPlan | GalleryPlan)[]> => {
     const out: (ItemPlan | GalleryPlan)[] = [];
@@ -783,7 +864,7 @@ export const planSync = async (
               { ...input, force: input.force },
               job,
             )
-          : await planItem(read, storage, t, input),
+          : await planItem(read, storage as Storage, t, input),
       );
       /* oxlint-enable no-await-in-loop */
       step(t.to ?? dirname(t.files[0] as string));
@@ -802,7 +883,8 @@ export const planSync = async (
       );
     seen.set(p.path, p.folder);
   }
-  return { host: storage.name, items, stamps: await stampsOf(files, items) };
+  const host = (storage ?? (job.client ?? clientFromEnv(job.dev === true)).storage).name;
+  return { host, items, stamps: { ...(await stampsOf([], items, job)), ...asRead } };
 };
 
 /** Fills the album's empty camera and lenses facts when no file changes. */
@@ -810,7 +892,9 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
   const result = { path: plan.path, counts: plan.counts, sent: 0 };
   if (!Object.keys(plan.albumFacts).length) return { ...result, written: false };
   writeFacts(plan.facts);
-  writeRecord(plan.path, withRun(plan.record, byOf(job, "sync"), factNotes(plan.facts)));
+  const ran = withRun(plan.record, byOf(job, "sync"), factNotes(plan.facts));
+  writeRecord(plan.path, ran);
+  logRun(plan.path, ran.runs[0] as (typeof ran.runs)[0]);
   return { ...result, written: true };
 };
 
@@ -838,6 +922,10 @@ export const recordAfter = (plan: ItemPlan): MediaRecord => {
   return record;
 };
 
+/** Each of a record's files' numbers, by its fingerprint. */
+const numbersOf = (record: MediaRecord): Map<string, number> =>
+  new Map(record.files.map((f) => [f.fingerprint, f.n] as const));
+
 /** Sends one item's plan. */
 const sendItem = async (
   tool: ExifTool,
@@ -849,10 +937,7 @@ const sendItem = async (
   const todo = diff.steps.filter((s) => changes(s.outcome));
   // Checked again here, whatever the plan says: a page never names a person with no release.
   const unsigned = diff.steps.some(
-    (s) =>
-      s.candidate &&
-      unreleasedIn(s.candidate as Upload, s.n, s.before, s.outcome === "same" ? "keep" : mode)
-        .length,
+    (s) => s.candidate && unreleasedAt(s.candidate as Upload, s, mode).length,
   );
   if (plan.blocked || unsigned)
     return { path: plan.path, counts: plan.counts, sent: 0, written: false };
@@ -876,7 +961,9 @@ const sendItem = async (
     const aside = setJournalAside(path) ?? null;
     unwritten = 0;
     since = Date.now();
-    writing = writing.then(() => writeRecordAsync(path, now, aside));
+    // After the write before it, whether that one landed or not: a write that failed is said
+    // by the save that asked for it, and never stands in the way of the next.
+    writing = writing.catch(() => undefined).then(() => writeRecordAsync(path, now, aside));
     return writing;
   };
   const save = async (f: RecordFile): Promise<void> => {
@@ -908,9 +995,16 @@ const sendItem = async (
         listedOnly(entryFor(u, s.n, made, s.before, mode, item.kind), lists, s.before);
       // Forced over the same pixels, its copies take another version, so caches fetch them anew.
       const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
-      await save(
-        entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)),
+      const made = await sendFile(
+        tool,
+        storage,
+        fileKey(path, s.n),
+        u,
+        entry({ version: "" }),
+        over,
+        job.signal,
       );
+      await save(entry(made));
       went += 1;
       step(u.name);
     });
@@ -923,7 +1017,8 @@ const sendItem = async (
       `stopped after ${went} of ${up.length} files: ${(error as Error).message.split("\n")[0]}`,
     ]);
     logRun(path, current.runs[0] as (typeof current.runs)[0]);
-    await Promise.allSettled([write()]);
+    // The page's picks by fingerprint take the numbers of what did go, once the record has them.
+    await Promise.allSettled([write().then(() => pinNumbers(path, numbersOf(current)))]);
     throw error;
   }
   await writing;
@@ -951,16 +1046,9 @@ const sendItem = async (
       return u ? [{ file: u.file, name: u.name, fingerprint: u.fingerprint }] : [];
     }),
   );
-  // A pick the page made by fingerprint, before the picture had its number, takes the number.
-  await pinNumbers(
-    path,
-    new Map(
-      diff.steps.flatMap((s) => {
-        const u = s.candidate as Upload | undefined;
-        return u && changes(s.outcome) ? [[u.fingerprint, s.n] as const] : [];
-      }),
-    ),
-  );
+  // A pick the page made by fingerprint, before the picture had its number, takes the number:
+  // every file the record has, so one a run that stopped had sent takes its number too.
+  await pinNumbers(path, numbersOf(ran));
   return { path, counts: plan.counts, sent: up.length, written: true };
 };
 
@@ -976,6 +1064,7 @@ export const sendSync = async (
   const now = await stampsOf(
     Object.keys(plan.stamps).filter((k) => !/^(?:record|gallery) /.test(k)),
     plan.items,
+    job,
   );
   const moved = Object.keys(plan.stamps).filter((k) => plan.stamps[k] !== now[k]);
   if (moved.length)
@@ -984,13 +1073,17 @@ export const sendSync = async (
     );
   job.begin?.();
   return withExifTool(async (tool) => {
-    // Stop cuts off an upload in flight, not only the next.
-    const storage = stoppable(storageFromEnv(), job.signal);
+    // Stop cuts off an upload, an encode or a zip in flight, not only the next.
+    const storage = plan.items.some((p) => p.kind === "item")
+      ? stoppable(storageFromEnv(), job.signal)
+      : undefined;
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {
       /* oxlint-disable no-await-in-loop -- one item at a time */
       const sent =
-        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(tool, p, job);
+        p.kind === "item"
+          ? await sendItem(tool, storage as Storage, p, job)
+          : await sendGallery(tool, p, job);
       /* oxlint-enable no-await-in-loop */
       out.push(sent);
     }

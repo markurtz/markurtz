@@ -8,6 +8,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { freed } from "../../../../helpers/press.ts";
 import { LocationHistory } from "../../../../../src/site/panel/places/History.tsx";
 
 /** What the stand-in tool holds and answers. */
@@ -84,7 +85,7 @@ describe("Location history", { tags: ["smoke"] }, () => {
 
   test("a file chosen joins the list, or takes the place of one; the picker closed changes nothing", async () => {
     render(createElement(LocationHistory));
-    fireEvent.click(await screen.findByRole("button", { name: "Add another file…" }));
+    fireEvent.click(await freed(await screen.findByRole("button", { name: "Add another file…" })));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Add another file…" })).toHaveProperty(
         "disabled",
@@ -93,17 +94,27 @@ describe("Location history", { tags: ["smoke"] }, () => {
     );
     expect(tool.timeline).toHaveLength(3);
     tool.picked = "/h/new.gpx";
-    fireEvent.click(screen.getByRole("button", { name: "Add another file…" }));
+    fireEvent.click(await freed(screen.getByRole("button", { name: "Add another file…" })));
     await waitFor(() => expect(tool.timeline).toContain("/h/new.gpx"));
+    // Busy until the list is read again: its buttons come back with the new file's row.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add another file…" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Replace new.gpx" })).toBeTruthy();
     tool.picked = "/h/Timeline.json";
-    fireEvent.click(await screen.findByRole("button", { name: "Replace bad.gpx" }));
+    fireEvent.click(await freed(await screen.findByRole("button", { name: "Replace bad.gpx" })));
     await waitFor(() =>
       expect(tool.timeline).toEqual(["/h/Timeline.json", "/old/Timeline.json", "/h/new.gpx"]),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Timeline.json (old)" }));
+    fireEvent.click(
+      await freed(await screen.findByRole("button", { name: "Remove Timeline.json (old)" })),
+    );
     await waitFor(() => expect(tool.timeline).toEqual(["/h/Timeline.json", "/h/new.gpx"]));
     tool.fail.add("PUT /local");
-    fireEvent.click(await screen.findByRole("button", { name: "Remove new.gpx" }));
+    fireEvent.click(await freed(await screen.findByRole("button", { name: "Remove new.gpx" })));
     expect((await screen.findByRole("alert")).textContent).toBe("PUT /local refused");
   });
 
@@ -112,7 +123,7 @@ describe("Location history", { tags: ["smoke"] }, () => {
     tool.picked = "/h/Timeline.json";
     render(createElement(LocationHistory));
     expect(await screen.findByText("No files yet.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Choose a file…" }));
+    fireEvent.click(await freed(screen.getByRole("button", { name: "Choose a file…" })));
     await waitFor(() => expect(tool.timeline).toEqual(["/h/Timeline.json"]));
   });
 
@@ -126,9 +137,35 @@ describe("Location history", { tags: ["smoke"] }, () => {
     fireEvent.submit(box.closest("form") as HTMLFormElement);
     expect(tool.timeline).toHaveLength(3);
     fireEvent.change(box, { target: { value: " /h/more.json " } });
-    fireEvent.click(add);
+    fireEvent.click(await freed(add));
     await waitFor(() => expect(tool.timeline.at(-1)).toBe("/h/more.json"));
     await waitFor(() => expect((box as HTMLInputElement).value).toBe(""));
+  });
+
+  test("two files of one name say their folders, a bare name with none", async () => {
+    tool.timeline = ["/h/Timeline.json", "Timeline.json"];
+    render(createElement(LocationHistory));
+    expect(await screen.findByText("Timeline.json (h)")).toBeTruthy();
+    expect(screen.getByText("Timeline.json (/)")).toBeTruthy();
+  });
+
+  test("answers that come after it closes are let go", async () => {
+    const view = render(createElement(LocationHistory));
+    fireEvent.click(await freed(await screen.findByRole("button", { name: "Remove bad.gpx" })));
+    view.unmount();
+    await waitFor(() => expect(tool.timeline).toHaveLength(2));
+    tool.fail.add("GET /timeline");
+    const failing = render(createElement(LocationHistory));
+    failing.unmount();
+    tool.fail.add("PUT /local");
+    tool.fail.delete("GET /timeline");
+    const refused = render(createElement(LocationHistory));
+    fireEvent.click(
+      await freed(await screen.findByRole("button", { name: "Remove Timeline.json (old)" })),
+    );
+    refused.unmount();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tool.timeline).toHaveLength(2);
   });
 
   test("says why the files can't be listed", async () => {

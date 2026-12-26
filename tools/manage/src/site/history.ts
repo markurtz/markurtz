@@ -12,6 +12,8 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
+
+import { SITE_NAME } from "@markurtz/content/site";
 import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { kindAt } from "@markurtz/content/kinds";
@@ -147,10 +149,19 @@ const happenedOf = (lines: readonly Logged[]): Happened[] => {
     }
     const fields = [...new Set(l.fields.map((f) => wordsOf(l.folder, f)))].join(", ");
     const was = last.get(l.folder);
-    if (was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS)
-      out[was.n] = { at: l.at, kind: "save", what: fields, folder: l.folder };
-    else out.push({ at: l.at, kind: "save", what: fields, folder: l.folder });
-    last.set(l.folder, { at: l.at, fields, n: out.length - 1 });
+    // A save joined to the one before it keeps that line's place: the list stays in the order
+    // things first happened, and the next join finds its own line, not the newest one.
+    const joined = was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS;
+    // A save of the site's settings or labels is of no page: it has no folder to open.
+    const save: Happened = {
+      at: l.at,
+      kind: "save",
+      what: fields,
+      ...(l.folder === SITE_NAME ? {} : { folder: l.folder }),
+    };
+    if (joined) out[was.n] = save;
+    else out.push(save);
+    last.set(l.folder, { at: l.at, fields, n: joined ? was.n : out.length - 1 });
   }
   return out.toReversed();
 };
@@ -182,6 +193,9 @@ export const saveLog = (file: string, most = MOST_LINES) => {
     /** Notes a save of these fields of a page. */
     add: (folder: string, fields: readonly string[], at: Date = new Date()): void =>
       append({ at: at.toISOString(), folder, fields }),
+    /** Notes a save of the site's settings or its labels, which no page holds. */
+    site: (what: readonly string[], at: Date = new Date()): void =>
+      append({ at: at.toISOString(), folder: SITE_NAME, fields: what }),
     /** Notes a Publish of these pages, and the versions of the files it sent. */
     published: (
       folders: readonly string[],

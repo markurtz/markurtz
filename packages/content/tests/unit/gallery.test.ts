@@ -73,7 +73,8 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
     expect(shared.top).toEqual({ layout: "side", covers: ["p1"] });
     expect(shared).not.toHaveProperty("intro");
     expect(shared.sections).toEqual([{ id: "picked", rule: { items: ["p1"] } }]);
-    expect(shared.blocks.map((b) => b.id)).toEqual(["after-p1", "picked-start", "town"]);
+    // The block at 15:00 sits by p2, in the rings section, which this share doesn't keep.
+    expect(shared.blocks.map((b) => b.id)).toEqual(["after-p1", "picked-start"]);
   });
 
   test("a section whose picked photos all left goes, with the blocks at its edges", () => {
@@ -109,7 +110,7 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
   });
 
   test("a block at a time stays only with a photo in the part of the day it sits in", () => {
-    // 15:00 sits by p2, the last photo before it that day, in the first part.
+    // 15:00 sits by p2, the last photo before it that day, in the rings section.
     expect(pageForPhotos(page, [PHOTOS[3] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([]);
     const early = galleryPageSchema.parse({
       blocks: [
@@ -117,11 +118,44 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
         { id: "other-day", type: "note", text: "Later", at: { time: "2026-06-15T09:00" } },
       ],
     });
-    // Before the day's first photo it sits by that photo; a day with no photos has none to sit by.
+    // Before the day's first photo it sits by that photo; on a day with no photos it sits by the
+    // last one taken before it, as the page itself lays it out.
     expect(pageForPhotos(early, [PHOTOS[0] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([
       "dawn",
     ]);
-    expect(pageForPhotos(early, [PHOTOS[2] as Photo], PHOTOS).blocks).toEqual([]);
+    expect(pageForPhotos(early, [PHOTOS[2] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([
+      "other-day",
+    ]);
+  });
+
+  test("a note about a section the share drops goes with it, though a shared photo is in the same part", () => {
+    const photos = [photo("p1", "a", { scene: ["Vows"] }), photo("p2", "a")];
+    const vows = galleryPageSchema.parse({
+      sections: [{ id: "vows", title: "Vows", rule: { scene: ["Vows"] } }],
+      blocks: [
+        { id: "about", type: "note", text: "About the vows", at: { time: "2026-06-14T14:01:30" } },
+      ],
+    });
+    const shared = pageForPhotos(vows, [photos[1] as Photo], photos);
+    expect(shared.sections).toEqual([]);
+    expect(shared.blocks).toEqual([]);
+    // Shared with the section's own photo, the note stays.
+    expect(pageForPhotos(vows, [photos[0] as Photo], photos).blocks.map((b) => b.id)).toEqual([
+      "about",
+    ]);
+  });
+
+  test("two photos taken at the same time are ordered by id, as the page orders them", () => {
+    const at = "2026-06-14T14:00:00";
+    // Given out of order: the later id is the one a block at that time sits by.
+    const photos = [photo("p9", "b", { taken: at }), photo("p1", "a", { taken: at })];
+    const note = galleryPageSchema.parse({
+      blocks: [{ id: "n", type: "note", text: "Then", at: { time: at } }],
+    });
+    expect(pageForPhotos(note, [photos[0] as Photo], photos).blocks.map((b) => b.id)).toEqual([
+      "n",
+    ]);
+    expect(pageForPhotos(note, [photos[1] as Photo], photos).blocks).toEqual([]);
   });
 
   test("a share with none of the covers keeps the layout only, and one with no top has none", () => {

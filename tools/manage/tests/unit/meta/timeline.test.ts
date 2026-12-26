@@ -77,6 +77,9 @@ describe("timeline", { tags: ["sanity"] }, () => {
           { latitudeE7: -548000000, longitudeE7: -683000000, timestamp: "2019-01-01T10:00:00Z" },
           { latitudeE7: -548100000, longitudeE7: -683100000, timestampMs: "1546337400000" },
           { latitudeE7: "x", longitudeE7: 1, timestamp: "2019-01-01T10:00:00Z" },
+          // A missing point is no point, never the one at 0, 0.
+          { latitudeE7: null, longitudeE7: null, timestamp: "2019-01-01T10:00:00Z" },
+          { latitudeE7: "", longitudeE7: "", timestamp: "2019-01-01T10:00:00Z" },
         ],
       }),
       "Records.json",
@@ -91,7 +94,11 @@ describe("timeline", { tags: ["sanity"] }, () => {
           startTime: "2024-12-24T10:00:00.000+01:00",
           endTime: "2024-12-24T11:00:00.000+01:00",
           activity: { start: "geo:52.37,4.89", end: "geo:52.09,5.12" },
-          timelinePath: [{ point: "geo:52.2,5.0", durationMinutesOffsetFromStartTime: "30" }],
+          timelinePath: [
+            { point: "geo:52.2,5.0", durationMinutesOffsetFromStartTime: "30" },
+            // A point with no time of its own and no offset has no time: it is left out.
+            { point: "geo:52.3,5.1", durationMinutesOffsetFromStartTime: null },
+          ],
         },
         {
           startTime: "2024-12-24T11:00:00.000+01:00",
@@ -103,6 +110,19 @@ describe("timeline", { tags: ["sanity"] }, () => {
     );
     expect(ios.points.find((p) => p.lat === 52.2)?.at).toBe(at("2024-12-24T09:30:00Z"));
     expect(ios.zones.map((z) => z.minutes)).toEqual([60, 60]);
+    expect(ios.points.some((p) => p.lat === 52.3)).toBe(false);
+    // A segment timed in UTC keeps a zone of no minutes.
+    const utc = readTrack(
+      JSON.stringify([
+        {
+          startTime: "2024-12-24T10:00:00.000Z",
+          endTime: "2024-12-24T11:00:00.000Z",
+          visit: { topCandidate: { placeLocation: "geo:51.5,-0.1" } },
+        },
+      ]),
+      "location-history.json",
+    );
+    expect(utc.zones.map((z) => z.minutes)).toEqual([0]);
     expect(joinTracks([records, ios]).points).toHaveLength(
       records.points.length + ios.points.length,
     );

@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
-// renaming, switching, changing and deleting albums, and a gallery's links. On a scratch copy of
+// changing and deleting albums, and a gallery's links. On a scratch copy of
 // the site, with a local host and client bucket.
 import { saveLog } from "../../../../src/site/history.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   EMPTY,
@@ -21,8 +21,7 @@ import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.t
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
 import { keepDraft } from "../../../../src/app/page/drafts.ts";
-import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
-import { itemOf, readRecord, writeRecord } from "../../../../src/catalog/records.ts";
+import { readRecord, recordPath, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { siteDir } from "../../../../src/shared/site.ts";
@@ -30,11 +29,6 @@ import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 import { tick, tickAll, untick } from "../../../helpers/sync.ts";
 import { readTicked } from "../../../../src/sync/ticked.ts";
-
-/** The covers an item's page names. */
-const coversOf = (path: string): unknown =>
-  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
-    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -65,9 +59,9 @@ const good = (when: string, extra: Tags = {}): Tags => ({
 });
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   lib = join(d, "pics");
@@ -180,7 +174,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] } });
 
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    expect(shown.title).toBe("Sync antarctica");
+    expect(shown.title).toBe("Sync Silence at the Bottom of the World");
     expect(shown.sync.send.map((l) => [l.name, l.outcome, l.file])).toEqual([
       ["a.jpg", "new", join(d, "a.jpg")],
       ["b.jpg", "new", join(d, "b.jpg")],
@@ -222,6 +216,25 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(third.every((v, i) => v !== before[i] && v !== after[i])).toBe(true);
     const still = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect([still.sync.send, still.sync.update, still.sync.remove]).toEqual([[], [], []]);
+  });
+
+  test("another album's broken record stops only that album; its own stops it, saying why", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    settle({});
+    await makeTrip(app, d);
+    const torn = "studio/albums/torn";
+    mkdirSync(dirname(recordPath(torn)), { recursive: true });
+    writeFileSync(recordPath(torn), "files: [\n");
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(shown.sync.send.map((l) => l.name)).toEqual(["a.jpg", "b.jpg"]);
+    await call(app, `/cloud/${shown.id}/run`, {});
+    expect(readRecord(ANT)?.files).toHaveLength(2);
+    // The broken one is still an album to delete, and its own sync says what is wrong with it.
+    await expect(call(app, "/album-sync/preview", { album: torn })).rejects.toThrow(/media\.yaml/);
+    const gone = await call<Preview>(app, "/albums/delete", { id: ANT });
+    await call(app, `/cloud/${gone.id}/run`, { typed: ANT });
+    expect(readRecord(ANT)).toBeUndefined();
   });
 
   test("lays the edits kept for Publish over the files, asked or not: typed words never go back", async () => {
@@ -315,7 +328,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const two = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     const first = call(app, `/cloud/${one.id}/run`, {});
     await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
-      "Sync antarctica waits: another one is running for this album",
+      "Sync Silence at the Bottom of the World waits: another one is running for this album",
     );
     await first;
     // Kept, it is checked again once the first has ended: what it showed has changed since.
@@ -571,7 +584,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const party = await folder("Party", d);
     const quiet = await folder("Quiet", d);
     settle({ [ANT]: [{ path: d }], [LEE]: [{ path: party }] });
-    await makeTrip(app, d).catch(() => undefined);
     tickAll(ANT, d);
     tickAll(LEE, party);
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
@@ -593,7 +605,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const party = await folder("Lee party");
     settle({ [LEE]: [{ path: party }] });
     tickAll(LEE, party);
-    const zip = join(process.env["MEDIA_CLIENT_DIR"] as string, "galleries/lee-party/all.zip");
+    const zip = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party/all.zip");
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     expect(first.sync.parts[0]).toMatchObject({ zip: true, noZip: false });
     await call(app, `/cloud/${first.id}/run`, {});
@@ -633,13 +645,13 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     settle({ [LEE]: [{ path: party }] });
     tickAll(LEE, party);
     const json = join(
-      process.env["MEDIA_CLIENT_DIR"] as string,
+      process.env["MANAGE_CLIENT_DIR"] as string,
       "galleries/lee-party/gallery.json",
     );
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     await call(app, `/cloud/${first.id}/run`, {});
 
-    // Edits from the old media window stop a Send until the page is converted, so none is lost.
+    // Edits from the old page editor stop a Send until the page is converted, so none is lost.
     keepDraft(local, LEE, {
       base: "old",
       edits: [{ op: "intro", title: "Intro", text: "Not sent." }],
@@ -745,13 +757,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       album: "studio/albums/ice-cave",
     });
     await call(app, `/cloud/${sync.id}/run`, {});
-    const details = await call<Preview & { changed: { notes: string[] } }>(app, "/albums/details", {
-      id: "studio/albums/ice-cave",
-      set: { cover: 2, title: "", order: "name" },
-    });
-    expect(details.changed.notes).toEqual(["cover 02", "order by name"]);
-    await call(app, `/cloud/${details.id}/run`, {});
-    expect(coversOf("studio/albums/ice-cave")).toEqual([2]);
 
     const gone = await call<Preview & { deleted: { files: string[]; folders: string[] } }>(
       app,
@@ -802,6 +807,24 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readFileSync(join(placed, "gallery.yaml"), "utf8")).toBe("title: Lee nap\n");
   });
 
+  test("a gallery made by another window between the preview and the run is not written over", async () => {
+    const app = appOf(ctx);
+    const party = await folder("Lee party");
+    settle({});
+    const made = await call<Preview>(app, "/albums/new", {
+      kind: "gallery",
+      title: "Lee party",
+      folders: [{ path: party }],
+    });
+    const there = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party");
+    mkdirSync(there, { recursive: true });
+    writeFileSync(join(there, "gallery.json"), "{}");
+    await expect(call(app, `/cloud/${made.id}/run`, {})).rejects.toThrow(
+      `${LEE} is taken: give it another name`,
+    );
+    expect(readLocal(local).albums[LEE]).toBeUndefined();
+  });
+
   test("a client gallery is made in the settings, gets links, and is deleted with them", async () => {
     const app = appOf(ctx);
     const party = await folder("Lee party");
@@ -829,9 +852,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(
       call(app, "/albums/new", { kind: "gallery", title: "x", name: "lee-party" }),
     ).rejects.toThrow(`${LEE} is taken`);
-    await expect(call(app, "/albums/details", { id: LEE, set: { title: "x" } })).rejects.toThrow(
-      "gallery.yaml",
-    );
 
     tickAll(LEE, party);
     const sync = await call<Preview>(app, "/album-sync/preview", { album: LEE });

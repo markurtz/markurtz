@@ -72,6 +72,11 @@ const trail: [string, string][] = [
     </h2>
     {albums.map((w) => {
       const keys = photosOf(w.slug);
+      // Each photo's place in the album, when its photos have pages: a key that isn't among them
+      // links to the album instead of to its first photo.
+      const at = new Map(
+        studioItemsOf(w).length > 0 ? w.photos.map((key, i) => [key, i + 1] as const) : [],
+      );
       return (
         <section class="place-album" aria-label={w.title}>
           <div class="place-album-h">
@@ -85,15 +90,12 @@ const trail: [string, string][] = [
               {keys.map((key) => (
                 <li>
                   <a
-                    href={ctx.href(
-                      studioItemsOf(w).length > 0
-                        ? itemPath(w, w.photos.indexOf(key) + 1)
-                        : workPath(w),
-                    )}
-                    aria-label={fill("studio.photoTitle", {
-                      title: w.title,
-                      n: w.photos.indexOf(key) + 1,
-                    })}
+                    href={ctx.href(at.has(key) ? itemPath(w, at.get(key) as number) : workPath(w))}
+                    aria-label={
+                      at.has(key)
+                        ? fill("studio.photoTitle", { title: w.title, n: at.get(key) as number })
+                        : w.title
+                    }
                   >
                     <Img key={key} sizes="(min-width: 900px) 33vw, 100vw" />
                   </a>
@@ -112,3 +114,8 @@ const trail: [string, string][] = [
     })}
   </div>
 </section>
+
+<script>
+  import { initMaps } from "../scripts/map";
+  initMaps();
+</script>

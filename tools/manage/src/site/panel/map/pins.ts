@@ -23,10 +23,18 @@ export interface Pin {
 /** Where a pin is, as a key: pins at the same spot share it. */
 const keyOf = (p: Pin): string => `${p.lat},${p.lon}`;
 
-/** Pins as the map's data, each with its image and how many pins share its spot (`here`). */
-export const pinData = (pins: readonly Pin[], picked: ReadonlySet<string>) => {
+/**
+ * Pins as the map's data, each with its image and how many pins share its spot (`here`). The
+ * count is over `all` the map's pins, so a stack split between two sources (picked and not)
+ * says the same whole number on both.
+ */
+export const pinData = (
+  pins: readonly Pin[],
+  picked: ReadonlySet<string>,
+  all: readonly Pin[] = pins,
+) => {
   const here = new Map<string, number>();
-  for (const p of pins) here.set(keyOf(p), (here.get(keyOf(p)) ?? 0) + 1);
+  for (const p of all) here.set(keyOf(p), (here.get(keyOf(p)) ?? 0) + 1);
   return {
     type: "FeatureCollection" as const,
     features: pins.map((p) => ({
@@ -58,11 +66,14 @@ export const lineData = (points: readonly (readonly [number, number, number])[])
   if (run.length) runs.push(run);
   return {
     type: "FeatureCollection" as const,
-    features: runs.map((coordinates) => ({
-      type: "Feature" as const,
-      properties: {},
-      geometry: { type: "LineString" as const, coordinates },
-    })),
+    // A point alone between two gaps is no line: a line takes two.
+    features: runs
+      .filter((coordinates) => coordinates.length > 1)
+      .map((coordinates) => ({
+        type: "Feature" as const,
+        properties: {},
+        geometry: { type: "LineString" as const, coordinates },
+      })),
   };
 };
 
@@ -83,8 +94,13 @@ const middle = (ns: readonly number[]): number => {
 export const mainOf = (pins: readonly Pin[]): { main: Pin[]; far: Pin[] } => {
   if (pins.length < 3) return { main: [...pins], far: [] };
   const lat = middle(pins.map((p) => p.lat));
-  const lon = middle(pins.map((p) => p.lon));
-  const main = pins.filter((p) => meters(p, { lat, lon }) <= MAIN_KM * 1000);
-  if (main.length * 2 < pins.length) return { main: [...pins], far: [] };
-  return { main, far: pins.filter((p) => !main.includes(p)) };
+  // Across the date line the east runs from 179 to -179: counted on from the west, the pins on
+  // both sides of it sit side by side, and their middle is among them, not half a world away.
+  const lons = pins.map((p) => p.lon);
+  const across = Math.max(...lons) - Math.min(...lons) > 180;
+  const turned = middle(across ? lons.map((l) => (l < 0 ? l + 360 : l)) : lons);
+  const lon = turned > 180 ? turned - 360 : turned;
+  const main = new Set(pins.filter((p) => meters(p, { lat, lon }) <= MAIN_KM * 1000));
+  if (main.size * 2 < pins.length) return { main: [...pins], far: [] };
+  return { main: [...main], far: pins.filter((p) => !main.has(p)) };
 };

@@ -4,8 +4,10 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu, the Share menu, the Download list, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
- * their previews, a top's cover slideshow; on a tabbed section's page, the tab band's switch in place.
+ * photo viewer, copy buttons, the More menu, the Share menu, the Download list, the parts of one
+ * thing as tabs, the header's page lists, Toolkit's "From my toolkit" view, photos fading in over
+ * their previews, a top's cover slideshow, a page's photo grids and its info panels; on a tabbed
+ * section's page, the tab band's switch in place.
  *
  * @module
  */
@@ -24,31 +26,28 @@ import { initPageGrids } from "./page-grid";
 import { initSlides } from "./slides";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
-import { initViewer } from "./viewer";
+import { initViewer, markPictures } from "./viewer";
+
+/** What stops the page's slideshows and its grids' watch, run before the next page is set up. */
+let stops: (() => void)[] = [];
 
 /**
  * The enhancements inside the page, which a page brought in by a tab band needs again: its list,
- * its jump row, its photos and its film previews. The header, footer and document-wide listeners stay.
+ * its jump row, its photos and film previews, its cover slideshow and photo grids, its info
+ * panels, its pictures that open in the viewer, its Share menu and Download list, its parts as
+ * tabs and Toolkit's marked gear. Each wires only what the page holds, and
+ * a page comes in with new parts, so none is wired twice. The header, footer and the listeners on
+ * the document stay, and are set up once by initSite.
  */
 export const initPage = (): void => {
+  for (const stop of stops) stop();
   initList();
   initJumps();
   initPics();
   initHoverplay();
-  initSlides();
-  initPageGrids();
+  stops = [...initSlides(), initPageGrids()];
   initAbout();
-};
-
-/** Runs every enhancement once the page has loaded its HTML. */
-export const initSite = (): void => {
-  initTheme();
-  initHeader();
-  initMenu();
-  initPage();
-  initMedia();
-  initViewer();
-  initMore();
+  markPictures();
   // The Share menu is only on single-thing pages, so it loads there; until then it stays hidden.
   if ($("[data-share]"))
     void import("./share").then(({ initShare }) => initShare()).catch(() => undefined);
@@ -57,5 +56,16 @@ export const initSite = (): void => {
     void import("./download").then(({ initDownloads }) => initDownloads()).catch(() => undefined);
   initDetailTabs();
   initToolkit();
+};
+
+/** Runs every enhancement once the page has loaded its HTML. */
+export const initSite = (): void => {
+  initTheme();
+  initHeader();
+  initMenu();
+  initMedia();
+  initViewer();
+  initMore();
   initSearch();
+  initPage();
 };

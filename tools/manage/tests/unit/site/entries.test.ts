@@ -70,7 +70,7 @@ describe("a kind's entries", { tags: ["smoke"] }, () => {
     });
     const read = readEntries(dir, ["album"]);
     expect(read.entries.map((e) => [e.title, e.pictures, e.state])).toEqual([
-      ["Ice", 2, expect.stringMatching(/ready|to check/)],
+      ["Ice", 2, "to check"],
       ["Bare", undefined, "no pictures"],
     ]);
   });

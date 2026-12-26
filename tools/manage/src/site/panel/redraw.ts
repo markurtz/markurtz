@@ -73,6 +73,9 @@ const apply = (shown: Element, { was, now }: Change): void => {
   if (was.innerHTML !== now.innerHTML) shown.innerHTML = now.innerHTML;
 };
 
+/** What the tool adds to the site's page: its notes, and the toolbar the panel sits in. */
+const ADDED = "[data-manage-note], astro-dev-toolbar";
+
 /**
  * Matches the page as served to the page as shown, element by element: each served element to the
  * next shown one of its kind under the same parent, passing over elements the scripts added.
@@ -83,7 +86,8 @@ export const matchShown = (
   found: Map<Element, Element> = new Map(),
 ): Map<Element, Element> => {
   found.set(served, shown);
-  const mine = [...shown.children];
+  // What the tool itself put on the page is no part of it: a served element never takes its place.
+  const mine = [...shown.children].filter((el) => !el.matches(ADDED));
   let at = 0;
   for (const child of served.children) {
     const next = mine.findIndex((el, i) => i >= at && el.localName === child.localName);
@@ -128,13 +132,27 @@ export const redrawsOf = (doc: Document = document, ask: typeof fetch = fetch): 
       return undefined;
     }
   };
+  // The read that keeps the page, while it is out: asked for twice at once, it is read once.
+  let keeping: Promise<void> | undefined;
+  // How many redraws were asked for: an answer older than the newest ask is let be.
+  let asks = 0;
+  const keepNow = async (address: string): Promise<void> => {
+    served ??= await serve(address);
+    keeping = undefined;
+  };
   return {
-    keep: async (address) => {
-      served ??= await serve(address);
+    keep: (address) => {
+      if (served) return Promise.resolve();
+      keeping ??= keepNow(address);
+      return keeping;
     },
     redraw: async (address) => {
+      asks += 1;
+      const mine = asks;
+      // A page still being kept is waited for: without it there is nothing to compare with.
+      await keeping;
       const now = await serve(address);
-      if (!now || !served || !patch(doc, served, now)) return false;
+      if (mine !== asks || !now || !served || !patch(doc, served, now)) return false;
       served = now;
       return true;
     },

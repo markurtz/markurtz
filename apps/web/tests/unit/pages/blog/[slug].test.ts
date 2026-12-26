@@ -5,7 +5,7 @@
 // Share), words and strip.
 import { describe, expect, test } from "vitest";
 import { routesOf } from "../../../helpers/pages";
-import { withCollections } from "../../../helpers/content";
+import { withRecords } from "../../../helpers/content";
 import { buildHostedEntry } from "../../../helpers/builders";
 import { content } from "../../../../src/lib/content";
 
@@ -34,7 +34,7 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         }),
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withRecords({ hosted }, () => import("../../../helpers/pages"));
     const { doc, head } = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
@@ -72,14 +72,18 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         }),
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withRecords({ hosted }, () => import("../../../helpers/pages"));
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
     const line = moved.doc.querySelector(".dv-line") as HTMLElement;
     expect(line.textContent?.replace(/\s+/g, " ")).toContain("· First published on Medium");
     expect(line.querySelector("a")?.getAttribute("href")).toBe(original);
+    // The link leaves the site and says so; a link preview is told the same address.
+    expect(line.querySelector("a .vh")?.textContent).toBe(" (goes to another site)");
+    expect(moved.head).toContain(`<meta property="og:url" content="${original}">`);
     const gone = await pages.renderRoute(FILE, { slug: "b-post" });
     expect(gone.head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/b-post\/">/);
+    expect(gone.head).toMatch(/<meta property="og:url" content="[^"]+\/blog\/b-post\/">/);
     expect(gone.doc.querySelector(".dv-line")?.textContent).toContain("First published on Reddit");
     expect(gone.doc.querySelector(".dv-line a")).toBeNull();
   });

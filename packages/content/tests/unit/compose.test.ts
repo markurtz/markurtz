@@ -4,10 +4,10 @@
 // compose(): every sort, filter, section, anchor and width rule of the page layout.
 import { describe, expect, test } from "vitest";
 import {
-  blockWidth,
   compose,
-  itemWidth,
   passes,
+  placeItems,
+  placeLook,
   ruleMatches,
   sectionOf,
   unmatched,
@@ -163,14 +163,63 @@ describe("filters and search", { tags: ["smoke"] }, () => {
 
 describe("widths", { tags: ["smoke"] }, () => {
   test("pictures take their priority, portraits at most two; blocks the whole row", () => {
-    expect(ITEMS.map(itemWidth)).toEqual([1, 1, 1, 1, 2, 2, 1]);
+    const alone = compose(layout(), ITEMS).rows.flatMap((row) => row.cells);
+    const widths = new Map(
+      alone.flatMap((cell) => (cell.kind === "item" ? [[cell.item.id, cell.width] as const] : [])),
+    );
+    expect(ITEMS.map((item) => widths.get(item.id))).toEqual([1, 1, 1, 1, 2, 2, 1]);
     const c = compose(
-      layout({ blocks: [text("a", { after: 1 }), text("b", { after: 1 }, 1)] }),
+      layout({
+        blocks: [text("a", { after: 1 }), text("b", { after: 1 }, 1), text("c", { after: 1 }, 2)],
+      }),
       ITEMS,
     );
     const day1 = c.rows[0]?.cells ?? [];
-    expect(day1.map((x) => x.width)).toEqual([1, 3, 1, 1]);
-    expect(blockWidth({ id: "x", type: "note", text: "x", width: 2 })).toBe(2);
+    expect(day1.map((x) => x.width)).toEqual([1, 3, 1, 2, 1]);
+  });
+});
+
+/** Some items' ids, in order. */
+const refs = (items: readonly ComposeItem[]): unknown[] => items.map((i) => i.id);
+
+describe("a place block's pictures", { tags: ["sanity"] }, () => {
+  const sections = [{ id: "ice", title: "Ice", rule: { what: ["Ice"] } }];
+  const block = (places: unknown): Extract<GalleryPage["blocks"][number], { type: "place" }> => {
+    const [b] = layout({
+      sections,
+      blocks: [{ id: "b", type: "place", places, at: { before: 1 } }],
+    }).blocks;
+    return b as Extract<GalleryPage["blocks"][number], { type: "place" }>;
+  };
+  const page = layout({ sections });
+
+  test("the page's, the row's or one section's, in the order they were taken", () => {
+    // ITEMS lists 2 before 1; the one with no time goes last.
+    expect(refs(placeItems(block("page"), page.sections, ITEMS))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const near = ITEMS.filter((i) => i.id === 6 || i.id === 2);
+    expect(refs(placeItems(block("nearby"), page.sections, ITEMS, near))).toEqual([2, 6]);
+    // With no row given, the row is the page.
+    expect(placeItems(block("nearby"), page.sections, ITEMS)).toHaveLength(ITEMS.length);
+    expect(refs(placeItems(block({ section: "ice" }), page.sections, ITEMS))).toEqual([4, 6]);
+  });
+
+  test("a block that names its own places reads none from the pictures", () => {
+    expect(placeItems(block([{ name: "Ushuaia" }]), page.sections, ITEMS)).toEqual([]);
+  });
+
+  test("a look says whether its places are a route and whether it carries a map", () => {
+    expect(
+      (["line", "text-card", "map-card", "route-line", "route-map"] as const).map((look) => {
+        const { route, map } = placeLook(look);
+        return `${look}:${route ? " route" : ""}${map ? " map" : ""}`;
+      }),
+    ).toEqual([
+      "line:",
+      "text-card:",
+      "map-card: map",
+      "route-line: route",
+      "route-map: route map",
+    ]);
   });
 });
 
@@ -519,5 +568,32 @@ describe("a written page", { tags: ["sanity"] }, () => {
       "why: 1 [w] 3 6",
       "where: [where-map]",
     ]);
+  });
+});
+
+describe("newest first keeps pictures with no time last", { tags: ["sanity"] }, () => {
+  test("the pictures a view leaves, in its order, end with the untimed ones", () => {
+    const c = compose(layout(), ITEMS, { sort: "newest" });
+    expect(c.items.map((i) => i.id)).toEqual([6, 5, 4, 3, 2, 1, 7]);
+    expect(compose(layout(), ITEMS).items.map((i) => i.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  test("a section that mixes timed and untimed pictures keeps the untimed ones last", () => {
+    const mixed = layout({ sections: [{ id: "s", rule: { items: [1, 2, 7] } }] });
+    expect(shape(compose(mixed, ITEMS, { sort: "newest" }))).toContain("s: 2 1 7");
+    expect(shape(compose(mixed, ITEMS))).toContain("s: 1 2 7");
+  });
+
+  test("a written page's picks and its rest keep the untimed ones last", () => {
+    const doc = layout({
+      flow: "written",
+      sections: [{ id: "picks", rule: { items: [7, 1, 2] } }],
+    });
+    expect(shape(compose(doc, ITEMS, { sort: "newest" }))).toEqual([
+      "picks: 2 1 7",
+      "rest: 6 5 4 3",
+    ]);
+    const rest = layout({ flow: "written" });
+    expect(shape(compose(rest, ITEMS, { sort: "newest" }))).toEqual(["rest: 6 5 4 3 2 1 7"]);
   });
 });

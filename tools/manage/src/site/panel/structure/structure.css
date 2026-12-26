@@ -2,9 +2,8 @@
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
 /*
- * The page's structure in the panel: rows under their section set in a step, a grip at each row
- * that moves, a teal line where a lifted row will land, "+ Add a section" at the list's end, the
- * entries of a list page under its row, and the Table. Chips that are radio buttons or checkboxes
+ * The page's structure in the panel: rows under their section set in a step, the Add button at
+ * the list's end, the entries of a list page under its row, and the Table. Chips that are radio buttons or checkboxes
  * fill while on, as the facts form's chips do.
  */
 
@@ -13,76 +12,10 @@
   list-style: none;
 }
 
-.row-line {
-  display: grid;
-  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.row-item.under > .row-line {
-  padding-left: var(--space-4);
-}
-
 /* A section's heading reads as one: a hairline over it, past the first. */
 .row-item:not(.under) + .row-item:not(.under),
 .row-item.under + .row-item:not(.under) {
   border-top: 1px solid var(--color-line);
-}
-
-.grip,
-.grip-space {
-  display: inline-grid;
-  place-items: center;
-  width: var(--space-6);
-  min-height: var(--target);
-}
-
-.grip {
-  padding: 0;
-  color: var(--color-ink-muted);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: grab;
-  touch-action: none;
-}
-
-.grip:hover,
-.grip[aria-pressed="true"] {
-  color: var(--color-ink);
-  background: var(--color-surface-hover);
-}
-
-.grip[aria-pressed="true"] {
-  cursor: grabbing;
-  outline: 2px solid var(--color-mark);
-}
-
-.grip-dots {
-  width: 8px;
-  height: 14px;
-  fill: currentcolor;
-}
-
-.row-item[data-lifted] > .row-line {
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius-sm);
-}
-
-/* Where the lifted row will land: a line over the row it goes before, or at the end. */
-.row-item[data-drop]::before,
-.row-item.drop-end::before {
-  content: "";
-  position: absolute;
-  top: -2px;
-  right: 0;
-  left: 0;
-  border-top: 3px solid var(--color-mark);
-  border-radius: 2px;
-}
-
-.row-item.drop-end {
-  height: var(--space-1);
 }
 
 .pill {
@@ -101,7 +34,7 @@
 }
 
 .pill:hover:not(:disabled) {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .pill:disabled {
@@ -178,7 +111,7 @@ label.switch {
 }
 
 label.switch input {
-  accent-color: var(--color-mark);
+  accent-color: var(--k-accent);
 }
 
 .md-tools {
@@ -233,12 +166,6 @@ label.switch input {
 .tag.missing {
   color: var(--color-danger);
   border-color: var(--color-danger);
-}
-
-.row-marks {
-  display: inline-flex;
-  gap: var(--space-1);
-  justify-self: end;
 }
 
 .door-words {

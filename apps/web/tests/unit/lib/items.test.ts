@@ -4,9 +4,19 @@
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { content, labProjects, labels, recipes, type Recipe } from "../../../src/lib/content";
 import {
-  NOT_PUBLIC,
+  content,
+  labProjects,
+  labels,
+  recipes,
+  type Post,
+  type Recipe,
+} from "../../../src/lib/content";
+import {
+  BLOG_LISTS,
+  blogListOf,
+  blogListPath,
+  postsIn,
   RECIPE_ART,
   courseArt,
   byCount,
@@ -27,7 +37,7 @@ import {
   talkArt,
 } from "../../../src/lib/items";
 import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
-import { buildPost } from "../../helpers/builders";
+import { buildPost, buildProject } from "../../helpers/builders";
 import { repoName, yearOf } from "../../../src/lib/entries";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
@@ -35,7 +45,7 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
     const items = softwareItems();
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
-      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
+      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, "not-public"] : [r.kind]);
       expect(items[i]?.text).toContain(repoName(r).name);
       expect(items[i]?.time).toBeUndefined();
       expect(items[i]?.year).toBe(yearOf(r.date));
@@ -126,6 +136,28 @@ describe("researchItems", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The Plans filter's value for a project with a design part. */
+const plansOf = (design: Partial<Parameters<typeof buildProject>[0]>): unknown =>
+  projectItems([buildProject({ sub: "designs", views: ["designs"], ...design })])[0]?.facets[
+    "plans"
+  ];
+
+describe("the Plans filter", { tags: ["sanity"] }, () => {
+  test.each([
+    ["a link to its plans", { plans: "https://plans.example/bench" }],
+    ["files elsewhere", { files: "https://files.example/bench" }],
+  ])("a project with %s is With plans", (_name, design) => {
+    expect(plansOf(design)).toEqual(["with-plans"]);
+  });
+
+  test.each([
+    ["plans still to come", { plans: "soon" }],
+    ["a design and no plans", {}],
+  ])("a project with %s is not", (_name, design) => {
+    expect(plansOf(design)).toBeUndefined();
+  });
+});
+
 describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => {
   test("one item each, with their filter values", () => {
     expect(talkItems().map((i) => i.facets["role"])).toEqual(content.talks.map((k) => [k.org]));
@@ -139,9 +171,9 @@ describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => 
     expect(studioItems(content.studio, { [region]: region })[0]?.own?.group).toBe(1);
   });
 
-  test("a project with no badge is finished; one still being made is In the works under time", () => {
+  test("a project with no badge is Done, as its page says; one still being made is In the works under time", () => {
     const w = content.projects.find((p) => !p.badge) as (typeof content.projects)[number];
-    expect(projectItems([w])[0]?.facets["status"]).toEqual(["Finished"]);
+    expect(projectItems([w])[0]?.facets["status"]).toEqual(["Done"]);
     expect(projectItems([w])[0]?.time).toBeUndefined();
     const [made] = projectItems([{ ...w, badge: "In progress" }], {}, "In the works");
     expect(made?.time).toEqual({ group: 9999, label: "In the works" });
@@ -249,5 +281,27 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
     const bare = labProjects().filter((w) => !ownPicture(w.img));
     expect(bare.map((w) => planArt(w.slug))).toEqual(bare.map((_, i) => CARD_ART.plan[i % 3]));
     expect(planArt("not-a-project")).toBe("proj-plan");
+  });
+});
+
+describe("Blog's lists", { tags: ["sanity"] }, () => {
+  test("a post is in Posts unless it names another list", () => {
+    expect(blogListOf({})).toBe("posts");
+    expect(blogListOf({ list: "notes" })).toBe("notes");
+    const posts = [
+      { title: "a", list: "explainers" },
+      { title: "b" },
+      { title: "c", list: "notes" },
+    ] as unknown as Post[];
+    expect(BLOG_LISTS.map((l) => postsIn(l, posts).map((p) => p.title))).toEqual([
+      ["b"],
+      ["a"],
+      ["c"],
+    ]);
+  });
+
+  test("Posts is at blog/, the others under it, and every real post is in Posts for now", () => {
+    expect(BLOG_LISTS.map(blogListPath)).toEqual(["blog/", "blog/explainers/", "blog/notes/"]);
+    expect(postsIn("posts")).toHaveLength(content.posts.length);
   });
 });

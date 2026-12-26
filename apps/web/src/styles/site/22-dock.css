@@ -8,8 +8,10 @@
 html.has-dock body {
   padding-bottom: var(--dock-room, calc(72px + env(safe-area-inset-bottom)));
 }
+/* the gutter keeps the scrollbar's room while the page is held still, so nothing shifts sideways */
 html.dock-shown {
   overflow: hidden;
+  scrollbar-gutter: stable;
 }
 .dock {
   position: fixed;
@@ -62,8 +64,6 @@ html.dock-shown {
 }
 .dock-bar .btn {
   flex: none;
-}
-.dock-bar .btn {
   margin-left: auto;
   border-color: light-dark(transparent, var(--color-line));
   background: light-dark(var(--palette-white), var(--color-surface));
@@ -116,7 +116,7 @@ html.dock-shown {
   align-items: start;
   gap: 20px;
 }
-@media (min-width: 760px) {
+@media (width >= 760px) {
   .dock-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -140,7 +140,7 @@ html.dock-shown {
   justify-self: start;
 }
 
-@media (max-width: 759px) {
+@media (width < 760px) {
   .dock-status {
     display: none;
   }

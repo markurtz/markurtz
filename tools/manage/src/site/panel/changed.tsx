@@ -18,6 +18,7 @@ import type { ShownChanges } from "./api.ts";
 import type { PageCheck } from "../publish.ts";
 import type { Said, SaidKey } from "../said.ts";
 import { Icon, type IconName } from "./kit/icons.tsx";
+import { Hint } from "./kit/parts.tsx";
 import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 
 /** A group of a page's changes, as Changes shows them. */
@@ -192,6 +193,8 @@ export interface Choosing {
   readonly needed?: string | undefined;
   /** Why it stays here whatever is ticked: a draft with facts still to confirm. */
   readonly waits?: string | undefined;
+  /** Whether it waits on another page (a draft it needs), not on itself: said beside it. */
+  readonly dependent?: boolean | undefined;
   readonly onChoose: (chosen: boolean) => void;
 }
 
@@ -242,9 +245,17 @@ export const PageCard = ({
             className="ch-choose"
             checked={choosing.chosen}
             disabled={busy || choosing.waits !== undefined}
-            title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
+            // A box that can't be unticked says why it waits, not what unticking it would do.
+            title={
+              choosing.waits ??
+              (choosing.needed === undefined ? undefined : L.neededBy(choosing.needed))
+            }
             aria-label={L.chooseOf(title)}
-            aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}
+            aria-describedby={
+              choosing.dependent || (choosing.needed !== undefined && choosing.waits === undefined)
+                ? tiedId(page)
+                : undefined
+            }
             onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
           />
         ) : null}
@@ -258,17 +269,20 @@ export const PageCard = ({
           )}
         </h3>
         {blocked ? (
-          <span className="ch-blocked" title={blocked}>
+          <Hint text={W.blocked(blocked)} className="ch-blocked">
             <Icon name="alert" />
-            <span className="vh">{W.blocked(blocked)}</span>
-          </span>
+          </Hint>
         ) : null}
-        {choosing?.waits && onOpen ? (
+        {choosing?.waits && !choosing.dependent && onOpen ? (
           <button type="button" className="ch-undo" title={choosing.waits} onClick={onOpen}>
             {L.fillIn}
           </button>
         ) : null}
-        {choosing?.needed === undefined ? null : (
+        {choosing?.waits && choosing.dependent ? (
+          <small className="ch-tied" id={tiedId(page)}>
+            {choosing.waits}
+          </small>
+        ) : choosing?.needed === undefined ? null : (
           <small className="ch-tied" id={tiedId(page)}>
             {L.goesWith(choosing.needed)}
           </small>
@@ -311,9 +325,10 @@ export const PageCard = ({
             <span className="ch-part-name">{W.group.files}</span>
             <ul className="ch-lines">
               <li className="ch-line">
-                <span className="ch-words" title={W.originalsHow}>
-                  {W.originals(held)}
-                </span>
+                <span className="ch-words">{W.originals(held)}</span>
+                <Hint text={W.originalsHow}>
+                  <Icon name="info" />
+                </Hint>
                 {onOpenPictures ? (
                   <button
                     type="button"

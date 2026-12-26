@@ -3,7 +3,7 @@
 
 // The places routes through the app: towns by name and nearest a point, a place's zone, Fill
 // places as a job, the location history, and the country outlines. Nothing is written.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -33,7 +33,7 @@ const settings = (timeline: string[] = []): void =>
 
 beforeEach(() => {
   site = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   const d = scratch();
   pics = join(d, "Antarctica");
   mkdirSync(pics);
@@ -111,6 +111,27 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
     const found = (await ask("/places/search?q=neko")).json["places"] as { name: string }[];
     expect(found[0]).toMatchObject({ kind: "yours", name: "Neko Harbor", country: "Antarctica" });
     expect((await ask("/places/yours")).json["places"]).toMatchObject([{ name: "Neko Harbor" }]);
+    // A place set with its town, state and country code comes back whole when picked again.
+    expect(
+      (
+        await ask("/places/remember", {
+          name: "The pier",
+          lat: -54.8,
+          lon: -68.3,
+          town: "Ushuaia",
+          state: "Tierra del Fuego",
+          country: "Argentina",
+          countryCode: "AR",
+        })
+      ).json,
+    ).toEqual({ ok: true });
+    expect((await ask("/places/yours")).json["places"]).toMatchObject([
+      { name: "The pier", town: "Ushuaia", state: "Tierra del Fuego", countryCode: "AR" },
+      { name: "Neko Harbor" },
+    ]);
+    expect(
+      (await ask("/places/remember", { name: "x", lat: 0, lon: 0, countryCode: "ARG" })).status,
+    ).toBe(400);
     // The site's pins find a named place the same way.
     expect(await ctx.scanner.places.located("Neko Harbor")).toEqual({
       at: { lat: -64.84, lon: -62.53 },
@@ -168,9 +189,6 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
 
 describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("find towns by name and nearest a point", async () => {
-    expect((await ask("/places/town?q=Ushuaia")).json["town"]).toMatchObject({ town: "Ushuaia" });
-    expect((await ask("/places/town?q=Nowhereville,ZZ")).json).toEqual({ town: null });
-    expect((await ask("/places/town?q=")).status).toBe(400);
     expect((await ask("/places/near?lat=-54.8&lon=-68.3")).json["town"]).toMatchObject({
       town: "Ushuaia",
       country: "Argentina",
@@ -254,10 +272,20 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await ask("/places/fill", { kind: "places", targets: [["/etc/passwd"]] })).status).toBe(
       400,
     );
-    settings([join(pics, "gone.json")]);
-    expect((await ask("/places/fill", { kind: "places", targets: [[near]] })).json).toEqual({
-      error: expect.stringMatching(/is its drive connected/),
+    // One history file that is away leaves the others to fill from, and is named.
+    settings([join(pics, "gone.json"), join(FIXTURES, "track.gpx")]);
+    const some = await ask("/places/fill", {
+      kind: "places",
+      targets: [[near]],
+      context: [placed],
     });
+    expect(some.status).toBe(200);
+    expect(some.json["suggestions"]).toHaveLength(1);
+    expect(some.json["unread"]).toEqual([expect.stringMatching(/is its drive connected/)]);
+    settings([join(pics, "gone.json")]);
+    const none = await ask("/places/fill", { kind: "places", targets: [[near]] });
+    expect(none.status).toBe(400);
+    expect(none.json).toEqual({ error: expect.stringMatching(/is its drive connected/) });
   });
 
   test("the location history as a path, and whether a Timeline file is named", async () => {
@@ -280,7 +308,9 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((some["points"] as unknown[]).length).toBeGreaterThan(0);
     expect(some["unread"]).toEqual([expect.stringContaining("IMG_0001.xmp")]);
     settings([bad]);
-    expect((await ask(`/places/path?from=${from}&to=${to}`)).status).not.toBe(200);
+    const noneRead = await ask(`/places/path?from=${from}&to=${to}`);
+    expect(noneRead.status).toBe(400);
+    expect(noneRead.json["error"]).toEqual(expect.stringContaining("IMG_0001.xmp"));
   });
 
   test("the country outlines, from the site, and none when it has none", async () => {
@@ -324,6 +354,26 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
         },
       }),
     ]);
+  });
+
+  test("the country outlines are read once a launch: the app running keeps what it read", async () => {
+    const app = appOf(ctx);
+    const read = async (): Promise<unknown> => {
+      const res = await app.request("/api/places/countries", {
+        headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+      });
+      expect(res.headers.get("cache-control")).toBe("max-age=86400");
+      return ((await res.json()) as { features: { properties: unknown }[] }).features.map(
+        (f) => f.properties,
+      );
+    };
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(join(site, COUNTRIES), JSON.stringify([{ n: "First", p: [] }]));
+    expect(await read()).toEqual([{ name: "First" }]);
+    writeFileSync(join(site, COUNTRIES), JSON.stringify([{ n: "Second", p: [] }]));
+    expect(await read()).toEqual([{ name: "First" }]);
+    rmSync(join(site, COUNTRIES));
+    expect(await read()).toEqual([{ name: "First" }]);
   });
 
   test("outlines keep a ring that is already closed as it is", () => {

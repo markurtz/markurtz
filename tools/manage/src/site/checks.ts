@@ -24,6 +24,7 @@ import { type MediaRecord, RECORD_NAME } from "@markurtz/media-contract/records"
 import { gearKey } from "@markurtz/media-contract/gear";
 import { labelChecks } from "../catalog/labels.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** A check that fails on a page, or a held mark that warns: the panel's row it marks and why. */
 export interface Failed {
@@ -58,9 +59,6 @@ export const privateKeyIn = (value: unknown): string | undefined => {
 
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
 export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The panel's row a place in page.yaml is about. */
 export const rowAt = (path: readonly (string | number)[]): string => {
@@ -231,6 +229,22 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
     for (const slug of uses)
       if (!known.has(posix.join(posix.dirname(folder), slug)))
         out.push({ row, message: `recipe.cook: @./${slug} is no recipe beside this one` });
+  }
+
+  // A mark left in its Cooklang file is held too: New leaves the steps of a recipe to confirm.
+  for (const name of ["recipe.cook", "guide.cook"]) {
+    const steps = join(dir, name);
+    if (!existsSync(steps)) continue;
+    readFileSync(steps, "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        for (const m of line.matchAll(HELD))
+          out.push({
+            row: "details",
+            message: `${name} line ${i + 1}: ${m[0].trim()} is held`,
+            warn: true,
+          });
+      });
   }
 
   // A fact New left to confirm reads in words: the field shows it to fill in, or as a guess.

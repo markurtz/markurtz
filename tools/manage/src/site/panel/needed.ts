@@ -10,7 +10,7 @@
  * @module
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AlbumList } from "../../app/albums/list.ts";
 import type { AlbumMedia } from "../../app/albums/types.ts";
 import type { Need, NeedsPage } from "../needs.ts";
@@ -31,12 +31,10 @@ export interface PictureNeed {
 
 /** What one page's pictures need: its pictures blocked by why, then its guesses to check. */
 export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
-  await loadHeld(page.album);
-  const got = await media<AlbumMedia>(
-    `/albums/media?${new URLSearchParams({ id: page.album })}`,
-    undefined,
-    "GET",
-  );
+  const [got] = await Promise.all([
+    media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: page.album })}`, undefined, "GET"),
+    loadHeld(page.album),
+  ]);
   const held = heldFor(page.album);
   const pictures = got.pictures.map((p) => withHeld(p, held));
   const judge = { album: page.album, placed: needsPlace(page.album), wantsAlt: true };
@@ -56,6 +54,7 @@ export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> =>
     message: W.blocked(n, why),
   }));
   const going = states.filter(({ s }) => s.on).map(({ p }) => p);
+  // Guesses that can't be read come back as none: the pictures held back are still said.
   const guesses = going.length ? await guessesOf(going) : new Map();
   const toCheck = going.filter((p) => guessed(guesses, p)).length;
   if (toCheck)
@@ -71,15 +70,26 @@ export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): Needs
   return pages.filter((p) => attached.has(p.album));
 };
 
-/** What the pictures need across the site, read when `changed` moves; a page that can't be read is skipped. */
+/**
+ * How long `changed` must rest before the pictures are read again, in ms: it moves with every
+ * write and every file heard changing, and a read goes through every attached album.
+ */
+export const NEEDS_PAUSE_MS = 1500;
+
+/**
+ * What the pictures need across the site: read at once as the screen opens, and again once
+ * `changed` has rested a while. A page that can't be read is skipped.
+ */
 export const usePictureNeeds = (
   changed: number,
 ): { readonly needs?: readonly PictureNeed[]; readonly reading: boolean } => {
   const [got, setGot] = useState<{ needs?: readonly PictureNeed[]; reading: boolean }>({
     reading: true,
   });
+  const opened = useRef(false);
   useEffect(() => {
     let live = true;
+    const first = !opened.current;
     const read = async (): Promise<void> => {
       const [pages, list] = await Promise.all([
         readJson<NeedsPage[]>("/needs/pages"),
@@ -91,13 +101,21 @@ export const usePictureNeeds = (
         const more = await pictureNeedsOf(page).catch(() => []);
         if (!live) return;
         found.push(...more);
-        setGot({ needs: [...found], reading: true });
+        // The first read fills the list as it goes; a later one keeps the list shown until it is
+        // whole, so it doesn't empty and fill again with every change.
+        setGot((was) => (first ? { needs: [...found], reading: true } : { ...was, reading: true }));
       }
       if (live) setGot({ needs: found, reading: false });
     };
-    void read().catch(() => live && setGot({ needs: [], reading: false }));
+    const start = (): void =>
+      void read().catch(() => live && setGot({ needs: [], reading: false }));
+    // The first read is the screen's own; one after it waits out a run of changes.
+    const timer = opened.current ? setTimeout(start, NEEDS_PAUSE_MS) : undefined;
+    if (!opened.current) start();
+    opened.current = true;
     return () => {
       live = false;
+      clearTimeout(timer);
     };
     // Read again for each write or change heard, which `changed` counts.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as above

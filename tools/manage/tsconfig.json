@@ -6,6 +6,7 @@
     "src/site/panel",
     "tests/unit/site/panel",
     "tests/unit/site/keys.test.ts",
-    "tests/helpers/maps.ts"
+    "tests/helpers/maps.ts",
+    "tests/helpers/press.ts"
   ]
 }

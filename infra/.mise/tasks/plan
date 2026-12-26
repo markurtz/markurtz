@@ -14,9 +14,10 @@ set -euo pipefail
 # shellcheck source=infra/.mise/lib/tofu.sh
 source .mise/lib/tofu.sh
 
-tofu_require CLOUDFLARE_API_TOKEN
+# Every missing variable is said at once.
+tofu_require "${TOFU_NEEDS[@]}"
 tofu_backend_init
-mkdir -p "$INFRA_DIR/dist"
+mkdir -p dist
 args=(plan -input=false -lock=false -out="$INFRA_PLAN")
 if [ "${usage_drift:-false}" = "true" ] || [ "${INFRA_DRIFT:-}" = "1" ]; then args+=(-detailed-exitcode); fi
 tofu_state "${args[@]}"

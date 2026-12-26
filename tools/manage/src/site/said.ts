@@ -14,8 +14,8 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { SITE_NAME } from "@markurtz/content/site";
@@ -26,6 +26,7 @@ import { InputError } from "../shared/job.ts";
 import { writeYaml } from "../shared/yaml.ts";
 import { StaleError, stampOf } from "./document.ts";
 import { writeSettings } from "./settings.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** What part of a picture an edit touched, as the panel groups them. */
 export type Aspect = "words" | "place" | "time" | "tags" | "gear" | "credit" | "copy" | "draft";
@@ -52,7 +53,7 @@ const ASPECT_OF: Readonly<Record<string, Aspect>> = {
 };
 
 /** The order the parts are said in. */
-export const ASPECTS = [
+const ASPECTS = [
   "words",
   "place",
   "time",
@@ -120,10 +121,7 @@ export type SaidKey =
   | { readonly kind: "aspect"; readonly aspect: Aspect; readonly ns: readonly number[] }
   | { readonly kind: "setting"; readonly path: readonly string[] };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 type Pic = Record<string, unknown> & { n: number; name?: string };
 
@@ -332,7 +330,7 @@ export const gearSaid = (was: unknown, now: unknown): GearSaid[] | undefined => 
 };
 
 /** A YAML text read, or undefined when it doesn't parse. */
-const readYaml = (text: string | undefined): unknown => {
+export const readYaml = (text: string | undefined): unknown => {
   if (text === undefined) return undefined;
   try {
     return parse(text) as unknown;
@@ -341,9 +339,26 @@ const readYaml = (text: string | undefined): unknown => {
   }
 };
 
-/** Whether a path in the content folder stays inside it: no climbing out, no hidden part. */
-const inside = (file: string): boolean =>
-  file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
+/**
+ * Whether a path in the content folder stays inside it: no climbing out, no hidden part, and no
+ * backslash, which is a folder's edge on some machines.
+ */
+export const inside = (file: string): boolean =>
+  file !== "" &&
+  !file.includes("\\") &&
+  file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
+
+/**
+ * Whether a path from the content folder stays in it on disk too: its nearest folder that is
+ * there, links followed, is the content folder or under it. A link to a folder elsewhere fails.
+ */
+export const insideOnDisk = (content: string, file: string): boolean => {
+  const root = realpathSync(content);
+  let at = join(content, posix.dirname(file));
+  while (!existsSync(at)) at = dirname(at);
+  const real = realpathSync(at);
+  return real === root || real.startsWith(root + sep);
+};
 
 /** The value at a key's path, or undefined. */
 const at = (v: unknown, path: readonly string[]): unknown =>
@@ -362,7 +377,8 @@ export const undoSaid = (
   live: string | undefined,
   key: SaidKey,
 ): void => {
-  if (!inside(file)) throw new InputError(`${file} isn't in the content folder`);
+  if (!inside(file) || !insideOnDisk(content, file))
+    throw new InputError(`${file} isn't in the content folder`);
   if (key.kind === "setting") {
     if (file !== SITE_NAME) throw new InputError(`${file} isn't the site's settings`);
     writeSettings(content, stamp, [{ path: key.path, value: at(readYaml(live), key.path) ?? "" }]);

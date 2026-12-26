@@ -34,7 +34,7 @@ export const columnsOf = (kind: Kind, site: Site): FieldSpec[] =>
 
 /** A date's year, as written: its first four figures. */
 const year = (v: unknown): string | undefined =>
-  v === undefined || v === "" ? undefined : String(v).slice(0, 4);
+  v === undefined || v === null || v === "" ? undefined : String(v).slice(0, 4);
 
 /** The years an entry's card shows: one year, or a span's "2019 to 2022". */
 export const yearsOf = (date: unknown, until: unknown): string | undefined => {
@@ -54,7 +54,7 @@ export const StateMark = ({ entry }: { readonly entry: Entry }) =>
 
 /** A label's words for a value: its words in site.yaml, else the value as written. */
 export const labelWords = (spec: FieldSpec, value: unknown): string =>
-  value === undefined || value === ""
+  value === undefined || value === null || value === ""
     ? ""
     : (spec.choices?.find((c) => c.value === String(value))?.words ?? String(value));
 

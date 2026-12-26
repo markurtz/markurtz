@@ -113,6 +113,17 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect(calls.map((c) => c.at)).toContain("GET /history");
   });
 
+  test("a line whose time is no time shows it as written", async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.includes("/site/history")
+        ? Response.json([{ at: "some day", kind: "save", what: "title" }])
+        : real(url, init),
+    );
+    draw(null);
+    expect(await screen.findByText("some day")).toBeTruthy();
+  });
+
   test("a page with no document, or a history that can't be read, lists only its own", async () => {
     draw(null);
     expect(await screen.findByText("title")).toBeTruthy();
@@ -157,6 +168,56 @@ describe("Undo", { tags: ["sanity"] }, () => {
     await waitFor(() =>
       expect(within(line("Words for 2 pictures")).getByText("Undone")).toBeTruthy(),
     );
+  });
+
+  test("a look closes on Escape, tells like lines apart, and goes with its album", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    files = {
+      id: "u2",
+      changes: [
+        { file: "/f/one/a.jpg", field: "alt", from: "Ice", to: "" },
+        { file: "/f/two/a.jpg", field: "alt", from: "Ice", to: "" },
+      ],
+    };
+    const view = draw();
+    await screen.findByText("Words for 2 pictures");
+    fireEvent.click(screen.getByRole("button", { name: "Undo Words for 2 pictures" }));
+    const look = (await screen.findByText("Puts back 2 fields:")).parentElement as HTMLElement;
+    expect(screen.getAllByText("Alt text of a.jpg: Ice → nothing")).toHaveLength(2);
+    expect(said.mock.calls.flat().join(" ")).not.toContain("same key");
+    // Escape closes the look alone: the panel behind it doesn't hear the key.
+    const heard = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", heard);
+    fireEvent.keyDown(look, { key: "a" });
+    expect(heard).toHaveBeenCalledOnce();
+    heard.mockClear();
+    expect(screen.getByText("Puts back 2 fields:")).toBeTruthy();
+    fireEvent.keyDown(look, { key: "Escape" });
+    document.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
+    expect(screen.queryByText("Puts back 2 fields:")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Undo Words for 2 pictures" }),
+      ),
+    );
+    // The page has no album now: the last one's edits aren't listed under it.
+    const Shown = screenOf("history")?.Screen as NonNullable<ReturnType<typeof screenOf>>["Screen"];
+    view.rerender(
+      createElement(Shown, {
+        address: "/about/",
+        page: undefined,
+        go: vi.fn<ToolProps["go"]>(),
+        changed: 0,
+      }),
+    );
+    expect(screen.queryByText("Words for 2 pictures")).toBeNull();
+    // What the page has left to list is read before the test ends.
+    await waitFor(() => expect(calls.filter((c) => c.at === "GET /site/history")).toHaveLength(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    said.mockRestore();
   });
 
   test("of an edit on the site, through the site; nothing left to put back; refusals", async () => {

@@ -10,8 +10,8 @@
 #
 # - The setup action lets through github, github-files, mise and tools, plus site
 #   with its `site` input and any host its `allow` input names.
-# - The firewall steps in the workflows run before the checkout, so they list their
-#   hosts inline; .github/tests/unit/firewall.test.ts keeps every one of them here.
+# - A job with no setup starts the firewall itself (.github/actions/firewall), naming its
+#   groups: github alone unless it says more.
 # - unneeded: hosts jobs contact that nothing needs. The firewall never lets them
 #   through; listing them keeps the Network check quiet about them.
 # - runner: GitHub's own runner services, whose hosts come and go (a new glb-<hash> or

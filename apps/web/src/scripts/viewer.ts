@@ -19,7 +19,7 @@
  */
 
 import { wireAbout } from "./about";
-import { $, $$, closest, esc, ownClick } from "./dom";
+import { $, $$, closest, esc, ownClick, VIEWER_STEP } from "./dom";
 import { uiText } from "./strings";
 
 /** The screens a film's 4K copy is for: wider than its 1080p copy (BIG_SCREEN in lib/html.ts). */
@@ -130,12 +130,14 @@ export const markPictures = (root: ParentNode = document): void => {
     }
 };
 
-/** Wires the viewer on pages with galleries. */
+/**
+ * Wires the viewer once, for this page and every page a tab band brings in: its listeners are on
+ * the document, and its dialog joins the page each time it opens, since a page brought in replaces
+ * the body the dialog was in.
+ */
 export const initViewer = (): void => {
-  if (!$(`[data-gallery], [data-lightbox], ${PROSE_PIC}`)) return;
   const dlg = document.createElement("dialog");
   dlg.className = "pv";
-  document.body.append(dlg);
   let frames: HTMLElement[] = [];
   let thumbs: HTMLElement[] = [];
   let items: ViewItem[] = [];
@@ -162,12 +164,14 @@ export const initViewer = (): void => {
             .querySelector("dialog[data-about]");
           if (!theirs) return undefined;
           const mine = document.importNode(theirs, true) as HTMLDialogElement;
-          mine.removeAttribute("id");
-          // Each panel's heading names it by an id of its own, as several can be in the viewer.
+          // Each panel, its heading and its close button go by an id of the viewer's own, as
+          // several can be in the viewer, beside the page's own panel.
           const heading = mine.getAttribute("aria-labelledby");
           const named = $$("[id]", mine).find((el) => el.id === heading);
+          mine.id = `pv-about-${(panels += 1)}`;
+          for (const b of $$("[commandfor]", mine)) b.setAttribute("commandfor", mine.id);
           if (named) {
-            named.id = `pv-about-${(panels += 1)}-h`;
+            named.id = `${mine.id}-h`;
             mine.setAttribute("aria-labelledby", named.id);
           }
           wireAbout(mine);
@@ -201,6 +205,9 @@ export const initViewer = (): void => {
 
   const show = (i: number): void => {
     at = (i + frames.length) % frames.length;
+    // A menu open for the last photo's buttons closes: its entries were for that photo.
+    const inMenu = Boolean(document.activeElement?.closest(".tile-menu, [data-dl-menu]"));
+    document.dispatchEvent(new Event(VIEWER_STEP));
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
     frames.forEach((f, j) => f.classList.toggle("on", j === at));
     const first = stripStart(at, thumbs.length);
@@ -219,7 +226,8 @@ export const initViewer = (): void => {
     }
     // The viewer's own markup (written by open below) has the position line and the buttons' box.
     ($("[data-pos]", dlg) as HTMLElement).textContent = `${at + 1} / ${frames.length}`;
-    // The same three buttons as the photo's own tile: Copy link, Embed and More.
+    // The same buttons as the photo's own tile: Copy link, Embed and More on the site, Share and
+    // Download in a client gallery.
     const box = $("[data-pv-acts]", dlg) as HTMLElement;
     // The button the visitor is on goes with its photo, so the keyboard stays in the viewer.
     const was = $$(".tile-link", box).indexOf(document.activeElement as HTMLElement);
@@ -238,6 +246,8 @@ export const initViewer = (): void => {
     ($("[data-pv-about]", dlg) as HTMLElement).hidden = !(it.page && it.about);
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
+    // The keyboard was in a menu that has closed: it goes on from the new photo's More button.
+    else if (inMenu) ($("[data-more]", box) ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
     // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
     if (pushed && it.page) history.replaceState({ viewer: true }, "", it.page);
   };
@@ -262,6 +272,7 @@ export const initViewer = (): void => {
           ? `<span class="pv-strip-play">${svg('<path d="M7 4v16l13-8Z"/>', 14, "currentColor")}</span>`
           : ""
       }</button></li>`;
+    if (!dlg.isConnected) document.body.append(dlg);
     dlg.setAttribute("aria-label", uiText("viewer.label"));
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
@@ -288,8 +299,6 @@ export const initViewer = (): void => {
     const h = pic.getAttribute("height");
     open([{ kind: "photo", src, thumb: src, alt: pic.alt, w, h, acts: null }], 0, pic.alt);
   };
-  markPictures();
-
   document.addEventListener("click", (e) => {
     if (ownClick(e)) return;
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
@@ -351,6 +360,8 @@ export const initViewer = (): void => {
   });
   dlg.addEventListener("close", () => {
     for (const m of $$<HTMLVideoElement>("video", dlg)) m.pause();
+    // A photo's About panel opened from here closes too, as when Back closes the viewer under it.
+    for (const panel of $$<HTMLDialogElement>("dialog[open]", dlg)) panel.close();
     // Closing takes back the address the viewer added, leaving the album where it was.
     if (pushed) {
       pushed = false;

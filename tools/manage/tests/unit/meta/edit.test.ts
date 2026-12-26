@@ -3,7 +3,7 @@
 
 // Exact edits on real files: planned, written only as planned, and undone.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -19,6 +19,11 @@ import { noFacts } from "../../../src/meta/facts.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
 import { picture, raw, scratch, sidecar, tagsOf } from "../../helpers/media.ts";
+
+/** A file's What tags, and its capture time with its zone. */
+const whatOf = (file: string) => tagsOf(file, "-XMP-lr:HierarchicalSubject");
+const zoneOf = (file: string) =>
+  tagsOf(file, "-ExifIFD:DateTimeOriginal", "-ExifIFD:OffsetTimeOriginal");
 
 /** A changed field as [file name, field, from, to]. */
 const rows = (r: {
@@ -39,6 +44,11 @@ describe("valueOf", { tags: ["sanity"] }, () => {
     expect(valueOf("keywords", "a;b")).toEqual({ value: ["a", "b"] });
     expect(valueOf("title", " Harbor ")).toEqual({ value: "Harbor" });
     expect(() => valueOf("taken", "soon")).toThrow("is not a time");
+    // A typed time is one the calendar has, and a zone after it is a zone.
+    expect(() => valueOf("taken", "2024-02-31 10:00:00")).toThrow("is not a time");
+    expect(() => valueOf("taken", "2024-02-28 25:61:61")).toThrow("is not a time");
+    expect(valueOf("taken", "2024-02-29 23:59:59")).toEqual({ value: "2024-02-29 23:59:59" });
+    expect(() => valueOf("taken", "2024-12-24 10:00:00+15:00")).toThrow("a zone that isn't one");
     expect(() => valueOf("zone", "+99")).toThrow("is not a zone");
     expect(() => valueOf("rating", "9")).toThrow("0 to 5 stars");
     expect(() => valueOf("lat", "91")).toThrow("from -90 to 90");
@@ -179,23 +189,14 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "XMP-dc:Title",
       );
       expect(readFileSync(cr3).equals(bytes)).toBe(true);
-
-      // Asked to, the RAW is written too, beside its sidecar.
-      const both = await writeEdits(tool, await planEdits(tool, [edit]), {}, undefined, {
-        raw: true,
-      });
-      expect(both).toMatchObject({ written: 1, failed: [] });
-      expect(readFileSync(cr3).equals(bytes)).toBe(false);
-      expect(tagsOf(cr3, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
-      expect(tagsOf(xmp, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Gentoo");
     });
   });
 
-  test("a file whose own write fails keeps its sidecar as it was, and is named; a Mac writes in place", async () => {
+  test("a RAW's sidecar that can't be written is named, and the RAW is never opened; a Mac writes in place", async () => {
     const d = scratch();
     const cr3 = raw(d, "IMG_0003.CR3");
     const xmp = sidecar(d, "IMG_0003.xmp");
-    const was = readFileSync(xmp, "utf8");
+    const bytes = readFileSync(cr3);
     expect(overwriteFlag("darwin")).toBe("-overwrite_original_in_place");
     expect(overwriteFlag("linux")).toBe("-overwrite_original");
     await withExifTool(async (tool) => {
@@ -204,25 +205,22 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       const ran: string[][] = [];
       const said = vi.spyOn(tool, "run").mockImplementation(async (args: readonly string[]) => {
         ran.push([...args]);
-        return args.at(-1) === cr3 ? { out: "", err: "Error: Not a valid CR3" } : run(args);
+        return args.at(-1) === xmp ? { out: "", err: "Error: Can't write the sidecar" } : run(args);
       });
-      const done = await writePlan(tool, plan.plan, {}, undefined, {
-        raw: true,
-        platform: "darwin",
-      });
+      const done = await writePlan(tool, plan.plan, {}, undefined, { platform: "darwin" });
       said.mockRestore();
       expect(done).toMatchObject({
         written: 0,
         done: [],
-        failed: [{ file: cr3, error: "Not a valid CR3" }],
+        failed: [{ file: xmp, error: "Can't write the sidecar" }],
       });
-      // Only the RAW was tried, in place; its sidecar was never opened.
-      expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", cr3]]);
-      expect(readFileSync(xmp, "utf8")).toBe(was);
+      // Only the sidecar was tried, in place; the RAW is byte for byte as it was.
+      expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", xmp]]);
+      expect(readFileSync(cr3).equals(bytes)).toBe(true);
     });
   });
 
-  test("a RAW with nothing to put beside it is left alone unless RAW writes are asked for", async () => {
+  test("a RAW with nothing to put beside it is left alone, and named", async () => {
     const d = scratch();
     const cr3 = raw(d, "IMG_0004.CR3");
     await withExifTool(async (tool) => {
@@ -330,7 +328,10 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         { files: [a], set: { taken: "2025-01-13 09:01:00" } },
         { files: [a], set: { zone: "-03:00" } },
       ]);
+      // Two edits of one picture are one write of its file, undone by one edit.
+      expect(plan.plan.writes.map((w) => w.file)).toEqual([a]);
       const done = await writeEdits(tool, plan);
+      expect(done.undo).toHaveLength(1);
       expect(times()).toMatchObject({
         "ExifIFD:DateTimeOriginal": "2025:01:13 09:01:00",
         "ExifIFD:CreateDate": "2025:01:13 09:01:00",
@@ -345,6 +346,173 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "ExifIFD:CreateDate": "2025:01:13 06:01:00",
       });
       expect(times()).not.toHaveProperty("ExifIFD:OffsetTimeOriginal");
+    });
+  });
+
+  test("an edit of one picture builds on an earlier edit of it with others", async () => {
+    const d = scratch();
+    const stamp = { "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00" };
+    const a = await picture(d, "a.jpg", { ...stamp, "XMP-lr:HierarchicalSubject": "What|Ice" });
+    const b = await picture(d, "b.jpg", { ...stamp, "XMP-lr:HierarchicalSubject": "What|Ice" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a, b], add: ["what|penguin"] },
+        { files: [a], add: ["what|seal"] },
+        { files: [a, b], set: { zone: "-03:00" } },
+        { files: [a], set: { taken: "2025-01-13 09:01:00" } },
+      ]);
+      // Each file is in one plan, written once and undone by one edit.
+      expect(plan.plan.writes.map((w) => w.file).toSorted()).toEqual([a, b]);
+      const done = await writeEdits(tool, plan);
+      expect(done.undo).toHaveLength(2);
+      expect(whatOf(a)["XMP-lr:HierarchicalSubject"]).toEqual([
+        "What|Ice",
+        "What|penguin",
+        "What|seal",
+      ]);
+      expect(whatOf(b)["XMP-lr:HierarchicalSubject"]).toEqual(["What|Ice", "What|penguin"]);
+      expect(zoneOf(a)).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 09:01:00",
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      });
+      expect(zoneOf(b)).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00",
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      });
+      expect(done.failed).toEqual([]);
+    });
+  });
+
+  test("an edit of several pictures is laid over each picture's own facts", async () => {
+    const d = scratch();
+    const group = "XMP-lr:HierarchicalSubject";
+    const a = await picture(d, "a.jpg", {
+      [group]: ["What|Ice", "What|Seal"],
+      "XMP-dc:Title": "A",
+    });
+    const b = await picture(d, "b.jpg", {
+      [group]: ["What|Rock", "What|Seal"],
+      "XMP-dc:Title": "B",
+    });
+    const c = await picture(d, "c.jpg");
+    const tags = (file: string) => [whatOf(file)[group] ?? []].flat();
+    await withExifTool(async (tool) => {
+      const added = await planEdits(tool, [{ files: [a, b, c], add: ["what|penguin"] }]);
+      expect(added.plan.writes).toHaveLength(3);
+      await writeEdits(tool, added);
+      expect(tags(a)).toEqual(["What|Ice", "What|Seal", "What|penguin"]);
+      expect(tags(b)).toEqual(["What|Rock", "What|Seal", "What|penguin"]);
+      expect(tags(c)).toEqual(["What|penguin"]);
+      // A tag taken off them all leaves each the rest of its own.
+      await writeEdits(tool, await planEdits(tool, [{ files: [a, b, c], remove: ["what|seal"] }]));
+      expect(tags(a)).toEqual(["What|Ice", "What|penguin"]);
+      expect(tags(b)).toEqual(["What|Rock", "What|penguin"]);
+      expect(tags(c)).toEqual(["What|penguin"]);
+      // A fact set on them all, beside one they differ on: the title of each stays its own.
+      const rated = await planEdits(tool, [{ files: [a, b, c], set: { rating: "4" } }]);
+      expect(rows(rated.plan).map((r) => r[1])).toEqual(["rating", "rating", "rating"]);
+      await writeEdits(tool, rated);
+      expect(tagsOf(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("A");
+      expect(tagsOf(b, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("B");
+      expect(tagsOf(c, "-XMP-dc:Title")).not.toHaveProperty("XMP-dc:Title");
+    });
+  });
+
+  test("a pair edited after its export was edited alone takes the edit file by file", async () => {
+    const d = scratch();
+    const jpg = await picture(d, "b.jpg", { "XMP-dc:Title": "From the export" });
+    const cr3 = raw(d, "b.CR3");
+    const side = sidecar(d, "b.xmp", { "XMP-dc:Title": "From Lightroom" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [jpg], set: { title: "Harbor" } },
+        { files: [jpg, cr3], set: { rating: "3" } },
+      ]);
+      await writeEdits(tool, plan);
+      expect(tagsOf(jpg, "-XMP-dc:Title", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-dc:Title": "Harbor",
+        "XMP-xmp:Rating": 3,
+      });
+      // The RAW's sidecar takes the rating, and keeps the title it had.
+      expect(tagsOf(side, "-XMP-dc:Title", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-dc:Title": "From Lightroom",
+        "XMP-xmp:Rating": 3,
+      });
+    });
+  });
+
+  test("an edit of two pictures after an edit of one keeps the first", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg", { "XMP-dc:Title": "Harbor" });
+    const b = await picture(d, "b.jpg", { "XMP-dc:Title": "Harbor" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a], add: ["what|seal"] },
+        { files: [a, b], set: { rating: "4" } },
+      ]);
+      expect(plan.plan.writes.map((w) => w.file).toSorted()).toEqual([a, b]);
+      await writeEdits(tool, plan);
+      expect(tagsOf(a, "-XMP-lr:HierarchicalSubject", "-XMP-xmp:Rating")).toMatchObject({
+        "XMP-lr:HierarchicalSubject": "What|seal",
+        "XMP-xmp:Rating": 4,
+      });
+      // The second picture takes the rating alone, never the first one's tag.
+      const got = tagsOf(b, "-XMP-lr:HierarchicalSubject", "-XMP-xmp:Rating");
+      expect(got["XMP-xmp:Rating"]).toBe(4);
+      expect(got).not.toHaveProperty("XMP-lr:HierarchicalSubject");
+    });
+  });
+
+  test("a time typed to the second lands on a file that has hundredths, and undo puts them back", async () => {
+    const d = scratch();
+    const a = await picture(d, "IMG_0001.jpg", {
+      "ExifIFD:DateTimeOriginal": "2024:12:24 10:00:00",
+      "ExifIFD:SubSecTimeOriginal": "25",
+      "ExifIFD:CreateDate": "2024:12:24 10:00:00",
+      "ExifIFD:SubSecTimeDigitized": "25",
+    });
+    const subs = () => tagsOf(a, "-ExifIFD:SubSecTimeOriginal", "-ExifIFD:SubSecTimeDigitized");
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [{ files: [a], set: { taken: "2024-12-24 11:00:00" } }]);
+      const done = await writeEdits(tool, plan);
+      expect(done.failed).toEqual([]);
+      expect(subs()).not.toHaveProperty("ExifIFD:SubSecTimeOriginal");
+      expect(subs()).not.toHaveProperty("ExifIFD:SubSecTimeDigitized");
+      // Read again, nothing is left to change: the same edit plans no write.
+      const again = await planEdits(tool, [{ files: [a], set: { taken: "2024-12-24 11:00:00" } }]);
+      expect(rows(again.plan)).toEqual([]);
+      await writeEdits(tool, await planEdits(tool, done.undo, undefined, { naming: false }));
+      expect(subs()).toMatchObject({
+        "ExifIFD:SubSecTimeOriginal": 25,
+        "ExifIFD:SubSecTimeDigitized": 25,
+      });
+    });
+  });
+
+  test("a place that didn't land is read back and named: its point and its named spot too", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg");
+    await withExifTool(async (tool) => {
+      const set = { lat: "-54.8", lon: "-68.3", location: "The pier" };
+      const plan = await planEdits(tool, [{ files: [a], set }], undefined, { naming: false });
+      const run = tool.run.bind(tool);
+      const said = vi
+        .spyOn(tool, "run")
+        .mockImplementation(async (args: readonly string[]) =>
+          args.some((arg) => arg.startsWith("-overwrite_original"))
+            ? { out: "    1 image files updated\n", err: "" }
+            : run(args),
+        );
+      const missed = await writeEdits(tool, plan);
+      said.mockRestore();
+      expect(missed.failed.map((f) => f.error.split(" didn't land")[0]).toSorted()).toEqual([
+        "lat",
+        "location",
+        "lon",
+      ]);
+      // Written for real, the point reads back as written, to the file's own precision.
+      const real = await planEdits(tool, [{ files: [a], set }], undefined, { naming: false });
+      expect((await writeEdits(tool, real)).failed).toEqual([]);
     });
   });
 
@@ -387,10 +555,6 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       expect(plan.files).toBe(3);
       expect(plan.plan.planned).toHaveLength(2);
       writeFileSync(b, "not a jpeg");
-      utimesSync(b, new Date(0), new Date(0));
-      const stamp = plan.stamps.get(b);
-      // Put back the time the plan saw, so only the write fails.
-      utimesSync(b, new Date(stamp?.mtimeMs ?? 0), new Date(stamp?.mtimeMs ?? 0));
       const done = await writeEdits(tool, { ...plan, stamps: new Map([[a, plan.stamps.get(a)!]]) });
       expect(done.failed.map((f) => f.file)).toEqual([b]);
       expect(done.undo.map((u) => u.files)).toEqual([[a]]);

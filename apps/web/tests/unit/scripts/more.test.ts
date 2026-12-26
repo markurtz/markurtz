@@ -4,12 +4,14 @@
 // The More menu on photos and films: it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { initMore } from "../../../src/scripts/more";
+import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { resetStrings } from "../../../src/scripts/strings";
 import { clientStrings } from "../../helpers/page";
 
-const writeText = vi.fn<(text: string) => Promise<void>>();
+const writeText: WriteText = vi.fn<(text: string) => Promise<void>>();
 const press = (el: Element | null | undefined): void => {
   el?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 };
@@ -19,7 +21,7 @@ const entries = (): string[] =>
 const more = (): HTMLElement => document.querySelector("#photo [data-more]") as HTMLElement;
 
 beforeAll(() => {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fakeClipboard(writeText);
   initMore();
 });
 
@@ -49,7 +51,7 @@ describe("the More menu", { tags: ["sanity"] }, () => {
     expect(entries()).toEqual(["Share…", "Open its page", "Copy credit line"]);
   });
 
-  test("closes from its button, Escape and a click elsewhere, and returns focus", () => {
+  test("closes from its button and Escape, which return focus, and on a click elsewhere, which keeps it", () => {
     press(more());
     press(more());
     expect(menu().hidden).toBe(true);
@@ -59,8 +61,23 @@ describe("the More menu", { tags: ["sanity"] }, () => {
     expect(menu().hidden).toBe(true);
     expect(document.activeElement).toBe(more());
     press(more());
-    press(document.querySelector("#away"));
+    // A press elsewhere closes it and leaves the focus where the press put it.
+    const away = document.querySelector("#away") as HTMLElement;
+    away.tabIndex = 0;
+    away.focus();
+    press(away);
     expect(menu().hidden).toBe(true);
+    expect(document.activeElement).toBe(away);
+  });
+
+  test("the viewer's next photo closes a menu open for the last one, without taking the focus", () => {
+    press(more());
+    const item = document.activeElement;
+    document.dispatchEvent(new Event(VIEWER_STEP));
+    expect(menu().hidden).toBe(true);
+    expect(more().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).not.toBe(more());
+    expect(menu().contains(item)).toBe(true);
   });
 
   test("copies the credit line", async () => {

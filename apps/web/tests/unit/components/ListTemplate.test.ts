@@ -4,7 +4,7 @@
 // The shared list template: the toolbar (search, Sort menu, Filters button and panel), the count,
 // the jump row, groups down a rail under the opening sort, priority timelines with sub-groups,
 // and the empty views.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 import { buildPost } from "../../helpers/builders";
@@ -67,6 +67,22 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
     const li = body.querySelector("#y-2024 li") as HTMLElement;
     expect(li.getAttribute("data-k-new")).toBe("2024 0");
     expect(li.getAttribute("data-k-az")).not.toBeNull();
+  });
+
+  test("a group label that holds a guess shows its mark in the jump row, as in the heading, never the raw brackets", async () => {
+    const seasons = ["\u27E6Spring\u27E7", "Summer", "Fall", "Winter"].map((label, n) =>
+      item(2020 + n, { time: { group: n, label } }),
+    );
+    const body = await mountSample("ListTemplate.astro", { noun: "posts", items: seasons });
+    const jump = [...body.querySelectorAll(".jump [data-jump]")].find((a) =>
+      a.textContent?.includes("Spring"),
+    ) as HTMLElement;
+    expect(jump.textContent?.trim()).toBe("Spring");
+    const heading = [...body.querySelectorAll(".rail-y")].find((h) =>
+      h.textContent?.includes("Spring"),
+    ) as HTMLElement;
+    expect(jump.innerHTML.trim()).toBe(heading.innerHTML.trim());
+    expect(jump.querySelector("*")).not.toBeNull();
   });
 
   test("one item is counted as one, without the jump row, and can hide its count", async () => {
@@ -233,5 +249,25 @@ describe("ListTemplate", { tags: ["sanity"] }, () => {
       null,
       "Beef",
     ]);
+  });
+
+  test("an item a group helper copied stops the build, instead of drawing a card that sorts last", async () => {
+    vi.resetModules();
+    vi.doMock("../../../src/lib/list", async (original) => {
+      const real = await original<typeof import("../../../src/lib/list")>();
+      const copied: typeof real.sortGroups = (...given) =>
+        real
+          .sortGroups(...given)
+          .map((g) => Object.assign({}, g, { items: structuredClone(g.items) }));
+      return { ...real, sortGroups: copied };
+    });
+    onTestFinished(() => {
+      vi.doUnmock("../../../src/lib/list");
+      vi.resetModules();
+    });
+    const fresh = await import("../../helpers/components");
+    await expect(fresh.mountSample("ListTemplate.astro", { items: four })).rejects.toThrow(
+      "an item lost its sort keys",
+    );
   });
 });

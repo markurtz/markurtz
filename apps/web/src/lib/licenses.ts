@@ -14,9 +14,16 @@
 import { useTranslations } from "../i18n/utils";
 import { MEDIA_BASE } from "./config";
 import { esc } from "./escape";
+import {
+  MEDIA_VERSION,
+  filmFile,
+  hdrFile,
+  imageFile,
+  posterFile,
+} from "@markurtz/media-contract/files";
 
 /** What a page can hold beyond code and writing. */
-export type Held = "photos" | "films" | "thumbs";
+type Held = "photos" | "films" | "thumbs";
 
 /** The mark on the footer's license link, whose words {@link withLicenses} writes. */
 export const LINE_MARK = "data-licenses";
@@ -26,6 +33,19 @@ const FOOT = '<footer class="site-foot"';
 
 /** Escapes text for a regular expression. */
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A file name as the media contract makes it, as a pattern: any width or copy, any version. The
+ * names are the contract's own, so a change to them there is followed here.
+ */
+const named = (file: (key: string, version: string, size: number) => string): string =>
+  literal(file("", "V", 0).slice(1))
+    .replace("0", String.raw`\d+`)
+    .replace("V", MEDIA_VERSION.source.replace(/^\^|\$$/g, ""));
+
+/** A photo's file on the media host, and a film's (a copy of it, or its poster). */
+const PHOTO_FILE = `(?:${named(imageFile)}|${named(hdrFile)})`;
+const FILM_FILE = `(?:${named(filmFile)}|${named(posterFile)})`;
 
 /**
  * What a page's HTML holds: photos (from the media host, the site's own among them), films (their
@@ -41,9 +61,8 @@ export const heldIn = (html: string, media: string = MEDIA_BASE): Set<Held> => {
   const body = html.slice(head < 0 ? 0 : head, foot < 0 ? undefined : foot);
   const held = new Set<Held>();
   const base = literal(media);
-  if (new RegExp(`${base}[^"'\\s,)]+/(?:video-\\d+p|poster)-[0-9a-f]{8}\\.`).test(body))
-    held.add("films");
-  if (new RegExp(`${base}[^"'\\s,)]+/\\d+-[0-9a-f]{8}(?:-hdr)?\\.`).test(body)) held.add("photos");
+  if (new RegExp(`${base}[^"'\\s,)]+/${FILM_FILE}`).test(body)) held.add("films");
+  if (new RegExp(`${base}[^"'\\s,)]+/${PHOTO_FILE}`).test(body)) held.add("photos");
   if (/(?:^|["'\s,(=;])https:\/\/i\.ytimg\.com\//.test(body)) held.add("thumbs");
   return held;
 };

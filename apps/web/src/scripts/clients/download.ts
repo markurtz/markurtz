@@ -21,18 +21,27 @@ import {
   type Download,
   type Photo,
 } from "@markurtz/media-contract/gallery";
-import { $, $$ } from "../dom";
+import { $, $$, menuAt, moveFor, ownClick, startDownload, VIEWER_STEP } from "../dom";
 import type { Portal } from "./page";
 import { photoUrl, type Session } from "./session";
-
-/** The room kept between the menu and its button, and the window's sides, in pixels. */
-const GAP = 8;
 
 /** What a pick does while the menu is open for a set; nothing while it is open for one photo. */
 let picked: ((d: Download) => void) | undefined;
 
+/** The button the open menu belongs to, which takes the keyboard back when the menu closes. */
+let opener: HTMLElement | undefined;
+
+/** Whether the menu is showing, as the browser last said. */
+let open = false;
+
+/**
+ * The menu's own button, while a press on it is under way: the browser closes an open menu on a
+ * press outside it, so the click that follows must not open it again.
+ */
+let closing: HTMLElement | undefined;
+
 /** The downloads a set's menu offers: Share and Screen, and Print when every photo has one. */
-export const setChoices = (
+const setChoices = (
   photos: readonly Photo[],
   { print }: { readonly print: boolean },
 ): Download[] => {
@@ -42,35 +51,10 @@ export const setChoices = (
 };
 
 /** How many of a set's photos have a print file, when some but not all do; else nothing. */
-export const printsOf = (photos: readonly Photo[]): { n: number; total: number } | undefined => {
+const printsOf = (photos: readonly Photo[]): { n: number; total: number } | undefined => {
   const stills = photos.filter((x) => !x.film);
   const n = stills.filter((x) => x.print !== undefined).length;
   return n > 0 && n < stills.length ? { n, total: stills.length } : undefined;
-};
-
-/** Starts one file's download. */
-export const startDownload = (href: string, name: string): void => {
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-};
-
-/** Where the menu goes: under its button, else over it, inside the window. */
-export const menuAt = (
-  button: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
-  menu: Pick<DOMRect, "width" | "height">,
-  view: { readonly width: number; readonly height: number },
-): { readonly left: number; readonly top: number } => {
-  const left = Math.max(GAP, Math.min(button.right - menu.width, view.width - menu.width - GAP));
-  const below = button.bottom + GAP;
-  const top =
-    below + menu.height <= view.height - GAP
-      ? below
-      : Math.max(GAP, button.top - GAP - menu.height);
-  return { left, top };
 };
 
 /**
@@ -138,6 +122,19 @@ const show = (p: Portal, menu: HTMLElement, button: HTMLElement): void => {
     home.append(menu);
     viewer?.addEventListener("close", () => p.root.append(menu), { once: true });
   }
+  // A press on the open menu's own button closes it: by pointer the browser already has, and by
+  // keyboard it closes here.
+  if (closing === button) {
+    closing = undefined;
+    return;
+  }
+  if (open && opener === button) {
+    menu.hidePopover();
+    return;
+  }
+  // Open for another button: it closes there first, as a menu can't be shown twice.
+  if (open) menu.hidePopover();
+  opener = button;
   menu.showPopover();
   const at = menuAt(button.getBoundingClientRect(), menu.getBoundingClientRect(), {
     width: innerWidth,
@@ -177,34 +174,58 @@ const note = (menu: HTMLElement, text: string): void => {
   line.hidden = text === "";
 };
 
-/** Where the arrow keys move in the menu, from the choice the keyboard is on. */
-const STEPS: Readonly<Record<string, (at: number, n: number) => number>> = {
-  ArrowDown: (at, n) => (at + 1) % n,
-  ArrowUp: (at, n) => (at - 1 + n) % n,
-  Home: () => 0,
-  End: (_, n) => n - 1,
-};
-
 /** Wires the menu: a choice starts its download and closes it; the arrow keys move between them. */
 export const initDownloads = (): void => {
   const menu = $<HTMLElement>("[data-dl-menu]");
+  open = false;
+  closing = undefined;
   menu?.addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest<HTMLElement>("a[data-dl]") : null;
     if (!a) return;
     const pick = picked;
     if (pick) {
+      // A set's choice leads nowhere, so it has nothing to open in a new tab or window.
       e.preventDefault();
+      if (ownClick(e as MouseEvent)) return;
       picked = undefined;
     }
     menu.hidePopover();
     pick?.(a.dataset["dl"] as Download);
   });
+  // The middle button on a set's choice would open the page again in a new tab.
+  menu?.addEventListener("auxclick", (e) => {
+    if (picked && e.target instanceof Element && e.target.closest("a[data-dl]")) e.preventDefault();
+  });
+  menu?.addEventListener("beforetoggle", (e) => {
+    open = (e as ToggleEvent).newState === "open";
+  });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      closing = open && opener?.contains(e.target as Node) ? opener : undefined;
+    },
+    true,
+  );
+  // The viewer's next photo has its own download button: the menu open for the last one closes.
+  document.addEventListener(VIEWER_STEP, () => {
+    if (open) menu?.hidePopover();
+  });
+  // Closed without a pick (Escape, or a press elsewhere): the set's pick is dropped, and the
+  // keyboard goes back to the button when the close left it nowhere or on a choice now hidden.
+  menu?.addEventListener("toggle", (e) => {
+    if ((e as ToggleEvent).newState !== "closed") return;
+    picked = undefined;
+    const on = document.activeElement;
+    if (opener?.isConnected && (on === null || on === document.body || menu.contains(on)))
+      opener.focus();
+    opener = undefined;
+  });
   menu?.addEventListener("keydown", (e) => {
-    const step = STEPS[e.key];
-    if (!step) return;
-    e.preventDefault();
     const choices = $$<HTMLAnchorElement>("a[data-dl]:not([hidden])", menu);
     const at = choices.indexOf(document.activeElement as HTMLAnchorElement);
-    choices[step(Math.max(at, 0), choices.length)]?.focus();
+    const to = moveFor(e.key, Math.max(at, 0), choices.length);
+    if (to === undefined) return;
+    e.preventDefault();
+    choices[to]?.focus();
   });
 };

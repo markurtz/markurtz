@@ -66,7 +66,7 @@ export const writeCook = (
 ): CookFile => {
   const { file, which } = cookOf(content, address);
   // The site reads a recipe's facts from the top: a recipe without them is refused, not written.
-  if (which === "recipe" && text.trim() !== "") {
+  if (which === "recipe") {
     const top = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(text);
     // Nothing between the lines is no facts yet, which the site reads as none.
     const doc = top ? parseDocument(top[1] ?? "") : undefined;

@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { fill } from "../../../src/lib/cards";
-import { DOWNLOAD_GAP_MS, downloadAll, initDownloads } from "../../../src/scripts/download";
+import { initDownloads } from "../../../src/scripts/download";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -46,6 +46,28 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     expect(box.open).toBe(false);
   });
 
+  test("a page brought in ends the last page's watch for clicks elsewhere", async () => {
+    const heard = vi.spyOn(document, "addEventListener");
+    await wired();
+    const first = (heard.mock.calls.at(-1)?.[2] as AddEventListenerOptions | undefined)?.signal;
+    expect(first?.aborted).toBe(false);
+    const box = await wired();
+    expect(first?.aborted).toBe(true);
+    heard.mockRestore();
+    box.open = true;
+    document.body.click();
+    expect(box.open).toBe(false);
+  });
+
+  test("Download all with one file left says one file", async () => {
+    const box = await wired();
+    box.querySelectorAll("a[data-dl-file]")[1]?.closest("li")?.remove();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    box.open = true;
+    (box.querySelector("[data-dl-all]") as HTMLButtonElement).click();
+    expect(document.querySelector("[data-dl-live]")?.textContent).toBe("Downloading 1 file");
+  });
+
   test("Download all shows once wired, closes the list, says how many and downloads each", async () => {
     const box = await wired();
     const all = box.querySelector("[data-dl-all]") as HTMLButtonElement;
@@ -58,33 +80,33 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     });
     vi.useFakeTimers();
     box.open = true;
+    all.focus();
     all.click();
     expect(box.open).toBe(false);
-    expect(box.querySelector("[data-dl-live]")?.textContent).toBe(
-      fill("lab.downloading", { n: 2 }),
-    );
+    // What is read out is outside the closed menu, and the focus is on the menu's own button.
+    const live = document.querySelector("[data-dl-live]") as HTMLElement;
+    expect(box.contains(live)).toBe(false);
+    expect(live.textContent).toBe(fill("lab.downloading", { n: 2 }));
+    expect(document.activeElement).toBe(box.querySelector("summary"));
     expect(clicked).toEqual(["plans.pdf|true"]);
     // A second press while they start starts nothing more.
     box.open = true;
     all.click();
     expect(clicked).toEqual(["plans.pdf|true"]);
-    await vi.advanceTimersByTimeAsync(DOWNLOAD_GAP_MS);
+    await vi.advanceTimersByTimeAsync(400);
     expect(clicked).toEqual(["plans.pdf|true", "top.step|true"]);
     // Once all have started, it works again.
     expect(all.disabled).toBe(false);
+    // The line empties, so the next press is read out again.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(live.textContent).toBe("");
+    all.click();
+    expect(live.textContent).toBe(fill("lab.downloading", { n: 2 }));
     // Each stand-in link is gone again.
     expect(document.querySelectorAll("body > a[hidden]")).toHaveLength(0);
   });
 
-  test("downloadAll waits between files, and a page with no button wires nothing", async () => {
-    const wait = vi.fn<(ms: number) => Promise<void>>(async () => {});
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    const a = Object.assign(document.createElement("a"), {
-      href: "https://m.test/a",
-      download: "a",
-    });
-    await downloadAll([a, a, a], wait);
-    expect(wait).toHaveBeenCalledTimes(2);
+  test("a page with no button wires nothing", () => {
     document.body.replaceChildren();
     expect(() => initDownloads()).not.toThrow();
   });

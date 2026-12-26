@@ -11,11 +11,20 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
-import { amountFrom, choicesOf, initRecipeCook, store } from "./cook";
+import { $, $$, copyText } from "./dom";
+import { initRecipeCook } from "./cook";
+import { choicesOf, store } from "./cook-store";
+import { amountFrom } from "./cook-timers";
 import { uiText } from "./strings";
 import type { Swap } from "../lib/cook-data";
-import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
+import {
+  amountText,
+  celsius,
+  convert,
+  swapAmount,
+  type Amount,
+  type System,
+} from "../lib/recipe-units";
 import { clampScale, parseScale, plain, scaleCount, scaleForServings } from "../lib/recipe-scale";
 
 interface State {
@@ -83,14 +92,9 @@ const initOne = (root: HTMLElement): void => {
     const i = el.dataset["ing"] ?? "";
     const sw = swapOf(i);
     const base = amountFrom(el);
-    const a: Amount = sw
-      ? {
-          ...base,
-          from: base.from * sw.ratio,
-          to: base.to && base.to * sw.ratio,
-          unit: sw.unit ?? base.unit,
-        }
-      : base;
+    const a: Amount | undefined = sw ? swapAmount(base, sw) : base;
+    // A swap that leaves the ingredient out shows no amount.
+    if (!a) return "";
     const name = sw?.use ?? names.get(i) ?? "";
     const out = convert(a, state.scale, state.system, weights[name]);
     return amountText(out, out.metric);
@@ -115,7 +119,10 @@ const initOne = (root: HTMLElement): void => {
     for (const el of $$<HTMLElement>(".amt", root)) el.textContent = shown(el);
     for (const el of $$<HTMLElement>(".ing-name", root)) {
       const i = el.dataset["name"] ?? "";
-      const use = swapOf(i)?.use;
+      const sw = swapOf(i);
+      // Left out, it keeps its own name, struck through.
+      const use = sw?.out ? undefined : sw?.use;
+      el.classList.toggle("ing-out", Boolean(sw?.out));
       // An ingredient that is another recipe keeps its link, unless a swap replaces it.
       const link = links.get(el);
       if (link && use === undefined) {
@@ -202,14 +209,21 @@ const initOne = (root: HTMLElement): void => {
     li.addEventListener("click", (e) => {
       const hit = (e.target as HTMLElement).closest("button, a");
       if (hit && hit !== n) return;
+      // Words picked out with the pointer end in a click too: that is a selection, not a tap.
+      if (hit !== n && getSelection()?.toString()) return;
       const done = li.classList.toggle("rc-done");
       n?.setAttribute("aria-pressed", String(done));
     });
   }
 
   // The shopping list: every ingredient as shown now, one a line.
-  $<HTMLButtonElement>("[data-rc-copy]", root)?.addEventListener("click", () => {
-    const lines = $$<HTMLElement>("[data-rc-ing]", root).map((li) =>
+  const copy = $<HTMLButtonElement>("[data-rc-copy]", root);
+  copy?.addEventListener("click", () => {
+    // An ingredient a swap leaves out is nothing to shop for.
+    const kept = $$<HTMLElement>("[data-rc-ing]", root).filter(
+      (li) => !swapOf(li.dataset["rcIng"] ?? "")?.out,
+    );
+    const lines = kept.map((li) =>
       [
         $<HTMLElement>(".amt", li)?.textContent,
         $<HTMLElement>(".amt-words", li)?.textContent,
@@ -218,9 +232,7 @@ const initOne = (root: HTMLElement): void => {
         .filter(Boolean)
         .join(" "),
     );
-    void navigator.clipboard
-      ?.writeText(lines.join("\n"))
-      .then(() => say(uiText("recipe.copied", {})));
+    void copyText(copy, lines.join("\n"));
   });
 
   // Timers, and Cook, which adds the recipe to the dock (src/scripts/cook.ts).

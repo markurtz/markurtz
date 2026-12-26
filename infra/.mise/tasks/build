@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Build the plan //infra:apply would apply; with no Cloudflare credentials, only check the files"
+#MISE description="Check the OpenTofu files are valid; //infra:plan is what plans against the account"
 #USAGE flag "--target <target>" help="Ignored: the account has one plan"
 #
-# CI's build job has no credentials, so there it stops at validation. The jobs that have them
-# (DEVELOPING.md, Infrastructure) save the real plan.
+# Never reaches Cloudflare, whatever credentials the shell holds, so `mise run build` builds the
+# site and the Worker without planning the account and works offline. The plan is its own command.
 set -euo pipefail
 # shellcheck source=infra/.mise/lib/tofu.sh
 source .mise/lib/tofu.sh
 
-if tofu_credentials; then exec mise run --quiet plan; fi
-echo "infra: no Cloudflare credentials here, so no plan; checking the files only"
 tofu_offline_init
-exec tofu -chdir="$INFRA_DIR" validate -no-color
+exec tofu validate -no-color

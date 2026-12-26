@@ -40,9 +40,9 @@ let site = "";
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
 });
 
@@ -350,11 +350,18 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media.pictures[0]).not.toHaveProperty("outOf");
     // A client gallery that can't be read says what went wrong.
     const failing: Scanner = { ...s, gallery: () => Promise.reject(new Error("no bucket")) };
-    const lee = await albumMedia(failing, checkLocal({ albums: { [LEE]: [{ path: d }] } }), LEE, {
-      ...side(s),
-      gallery: () => Promise.resolve(undefined),
-    });
+    // The app hands the album's read the same reader the scan uses, so both fail as one.
+    const lee = await albumMedia(
+      failing,
+      checkLocal({ albums: { [LEE]: [{ path: d }] } }),
+      LEE,
+      side(failing),
+    );
     expect(lee.unchecked).toEqual({ reason: "no bucket" });
+    expect(shown(lee.pictures).map(([name]) => name)).toEqual(["a.jpg"]);
+    // With no folder here to scan, the read still answers, and still says why.
+    const bare = await albumMedia(failing, checkLocal({ albums: {} }), LEE, side(failing));
+    expect(bare).toMatchObject({ pictures: [], unchecked: { reason: "no bucket" } });
     // A record that can't be read: why, as its own read says it.
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] } as never);
     const d2 = scratch();
@@ -412,7 +419,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(join(d, "Held"), "h.jpg", good("2024:12:28 12:00:00"), { color: "#444444" });
     const local = checkLocal({
       albums: {
-        [ANT]: [{ path: d }, { path: join(d, "Best"), select: "every file" }],
+        [ANT]: [{ path: d }, { path: join(d, "Best") }],
         [LEE]: [{ path: join(d, "Party") }],
       },
     });

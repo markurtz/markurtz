@@ -3,10 +3,10 @@
 
 // What a change to a page's pictures or the settings is, in the panel's terms, and the Undo of
 // one such line: only the pictures, or the part of them, or the setting it names.
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test } from "vitest";
 import { StaleError, stampOf } from "../../../src/site/document.ts";
 import { gearSaid, placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
@@ -110,7 +110,7 @@ describe("the settings' changes, said", { tags: ["smoke"] }, () => {
 
 /** A content folder holding one album's record as written here. */
 const folderWith = (text: string) => {
-  const content = mkdtempSync(join(tmpdir(), "manage-said-"));
+  const content = tempDir();
   mkdirSync(join(content, "studio/albums/a"), { recursive: true });
   writeFileSync(join(content, "studio/albums/a/media.yaml"), text);
   return content;
@@ -210,6 +210,18 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     expect(() => undoSaid(content, "../x/media.yaml", "x", live, key)).toThrow(
       /isn't in the content folder/,
     );
+    expect(() => undoSaid(content, "studio\\albums/a/media.yaml", "x", live, key)).toThrow(
+      /isn't in the content folder/,
+    );
+    // A folder that is a link to one elsewhere is not in the content folder: nothing is written.
+    const away = tempDir();
+    mkdirSync(join(away, "a"));
+    writeFileSync(join(away, "a/media.yaml"), here);
+    symlinkSync(away, join(content, "lab"));
+    expect(() => undoSaid(content, "lab/a/media.yaml", stampOf(here), live, key)).toThrow(
+      "lab/a/media.yaml isn't in the content folder",
+    );
+    expect(readFileSync(join(away, "a/media.yaml"), "utf8")).toBe(here);
     expect(() =>
       undoSaid(content, FILE, stampOf(here), live, { kind: "setting", path: ["labels", "a"] }),
     ).toThrow(/isn't the site's settings/);
@@ -225,7 +237,7 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
   });
 
   test("a setting goes back as live has it, the rest of the file as written", () => {
-    const content = mkdtempSync(join(tmpdir(), "manage-said-"));
+    const content = tempDir();
     const now =
       "# Settings.\nlabels:\n  studio:\n    region: [Polar, Europe]\n    kind: [photo, video]\n";
     writeFileSync(join(content, "site.yaml"), now);

@@ -9,7 +9,8 @@
  * @module
  */
 
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { LIBRARY_WORDS as W, PICTURE_WORDS } from "./words.ts";
 
@@ -114,14 +115,15 @@ const Confirm = ({
   readonly onClose: () => void;
 }) => {
   // A picture's changes go together: by the lead file its keys start with.
-  const leads = [...new Set(look.changes.map((c) => c.key.slice(0, c.key.indexOf("\u0000"))))];
+  const leads = [...new Set(look.changes.map((c) => leadOf(c.key)))];
   const [picked, setPicked] = useState<readonly string[]>(leads);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const chosen = pick
-    ? look.changes.filter((c) => picked.some((l) => c.key.startsWith(`${l}\u0000`)))
-    : look.changes;
+  const chosen = pick ? look.changes.filter((c) => picked.includes(leadOf(c.key))) : look.changes;
   const files = new Set(chosen.map((c) => c.file)).size;
+  // Escape leaves it as it is, as its button does, unless a write is on its way.
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEscape(box, () => busy || onClose());
   const write = (): void => {
     setBusy(true);
     setError(undefined);
@@ -139,7 +141,7 @@ const Confirm = ({
       });
   };
   return (
-    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy}>
+    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy} ref={box}>
       <p>{look.title}</p>
       {pick ? (
         <fieldset className="lib-pick">
@@ -173,12 +175,22 @@ const Confirm = ({
         <button
           type="button"
           className="action"
-          disabled={busy || !(files || look.records?.files)}
-          onClick={write}
+          disabled={!(files || look.records?.files)}
+          aria-disabled={busy || undefined}
+          onClick={busy ? undefined : write}
         >
-          {busy ? PICTURE_WORDS.saving : files ? PICTURE_WORDS.writeN(files) : W.writeRecords}
+          {busy
+            ? PICTURE_WORDS.saving
+            : files || !look.records
+              ? PICTURE_WORDS.writeN(files)
+              : W.writeRecords}
         </button>
-        <button type="button" className="action" disabled={busy} onClick={onClose}>
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          onClick={busy ? undefined : onClose}
+        >
           {W.keepAsIs}
         </button>
       </div>
@@ -226,16 +238,24 @@ const useLook = () => {
   return { ask, busy, confirm, status, again, open: look !== undefined };
 };
 
+/** The lead file a change's key starts with; the whole key where it names nothing more. */
+const leadOf = (key: string): string => {
+  const end = key.indexOf("\u0000");
+  return end < 0 ? key : key.slice(0, end);
+};
+
 /** Settings' Faces: the names Lightroom's face regions give, and a tag for each one's pictures. */
 export const Faces = () => {
   const { ask, busy, confirm, status, again, open } = useLook();
   const faces = useRead<readonly Face[]>("/faces", again);
-  const [picked, setPicked] = useState<Face>();
+  // The face is kept by name and read from the list each time, so its count follows a write.
+  const [pickedName, setPickedName] = useState<string>();
+  const picked = faces.data?.find((f) => f.name === pickedName);
   const [group, setGroup] = useState<Group>("who");
   const [tag, setTag] = useState("");
   const list = useId();
   const pick = (face: Face): void => {
-    setPicked(face);
+    setPickedName(face.name);
     setGroup("who");
     setTag(face.paths[0] ?? face.name);
   };
@@ -271,7 +291,7 @@ export const Faces = () => {
           aria-label={W.tagFace(picked.name)}
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
-            ask("/faces/tag", { name: picked.name, tag: `${group}|${tag.trim()}` });
+            if (!busy) ask("/faces/tag", { name: picked.name, tag: `${group}|${tag.trim()}` });
           }}
         >
           <label>
@@ -296,7 +316,12 @@ export const Faces = () => {
             ))}
           </datalist>
           {group === "who" ? <p className="quiet">{W.needsRelease}</p> : null}
-          <button type="submit" className="action" disabled={!left || !tag.trim() || busy}>
+          <button
+            type="submit"
+            className="action"
+            disabled={!left || !tag.trim()}
+            aria-disabled={busy || undefined}
+          >
             {left ? W.lookAt(left) : W.everyHasIt}
           </button>
         </form>
@@ -311,22 +336,37 @@ export const Faces = () => {
 type Verb = "rename" | "merge" | "retire";
 
 /** Settings' Tags: the library's tag tree, to rename, merge or retire, and who has a release. */
+/** The group of a tag written with it: "who" of `who|Family|Ana`. */
+const groupOf = (full: string): string => full.slice(0, full.indexOf("|"));
+
 export const Tags = () => {
   const { ask, busy, confirm, status, again, open } = useLook();
   const tags = useRead<LibraryTags>("/tags", again);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [into, setInto] = useState("");
+  // One change takes tags of one group: a tick in another group starts over there.
   const toggle = (tag: string): void =>
-    setPicked((p) => (p.includes(tag) ? p.filter((x) => x !== tag) : [...p, tag]));
+    setPicked((p) =>
+      p.includes(tag)
+        ? p.filter((x) => x !== tag)
+        : [...p.filter((x) => groupOf(x) === groupOf(tag)), tag],
+    );
+  const targets = useId();
   const change = (verb: Verb): void => {
     ask("/tags/change", {
       verb,
       tags: [...picked],
       ...(verb === "retire" ? {} : { into: into.trim() }),
     });
+  };
+  // What was ticked and typed goes once the change is written: a look refused, or left as it is,
+  // keeps them to try again.
+  const [doneAt, setDoneAt] = useState(again);
+  if (doneAt !== again) {
+    setDoneAt(again);
     setPicked([]);
     setInto("");
-  };
+  }
   const data = tags.data;
   return (
     <div className="lib">
@@ -377,9 +417,10 @@ export const Tags = () => {
                           type="button"
                           className="action"
                           aria-label={W.fileUnder(k.tag, PICTURE_WORDS.group[g])}
-                          disabled={busy || open}
+                          disabled={open}
+                          aria-disabled={busy || undefined}
                           onClick={() =>
-                            ask("/tags/change", { verb: "file", tags: [k.tag], into: g })
+                            busy || ask("/tags/change", { verb: "file", tags: [k.tag], into: g })
                           }
                         >
                           {PICTURE_WORDS.group[g]}
@@ -395,15 +436,26 @@ export const Tags = () => {
             <fieldset className="lib-form" aria-label={W.change(picked.length)}>
               <label>
                 {picked.length === 1 ? W.newName : W.mergeInto}
-                <input value={into} onChange={(e) => setInto(e.target.value)} />
+                <input value={into} list={targets} onChange={(e) => setInto(e.target.value)} />
               </label>
+              {/* The group's other tags, to merge into one of them. */}
+              <datalist id={targets}>
+                {(data[groupOf(picked[0] as string) as (typeof GROUPS)[number]] ?? [])
+                  .filter((t) => !picked.includes(`${groupOf(picked[0] as string)}|${t.tag}`))
+                  .map((t) => (
+                    <option key={t.tag} value={t.tag}>
+                      {t.tag}
+                    </option>
+                  ))}
+              </datalist>
               <div className="pic-actions">
                 {picked.length === 1 ? (
                   <button
                     type="button"
                     className="action"
-                    disabled={busy || !into.trim()}
-                    onClick={() => change("rename")}
+                    disabled={!into.trim()}
+                    aria-disabled={busy || undefined}
+                    onClick={() => busy || change("rename")}
                   >
                     {W.rename}
                   </button>
@@ -411,16 +463,17 @@ export const Tags = () => {
                 <button
                   type="button"
                   className="action"
-                  disabled={busy || !into.trim()}
-                  onClick={() => change("merge")}
+                  disabled={!into.trim()}
+                  aria-disabled={busy || undefined}
+                  onClick={() => busy || change("merge")}
                 >
                   {W.merge}
                 </button>
                 <button
                   type="button"
                   className="action"
-                  disabled={busy}
-                  onClick={() => change("retire")}
+                  aria-disabled={busy || undefined}
+                  onClick={() => busy || change("retire")}
                 >
                   {W.retire}
                 </button>

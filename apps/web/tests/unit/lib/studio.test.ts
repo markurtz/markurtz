@@ -5,13 +5,14 @@
 import { describe, expect, test } from "vitest";
 import type { Media } from "../../../src/lib/content";
 import { absolute } from "../../../src/lib/config";
-import { COMING_SOON } from "../../../src/lib/content";
+import { COMING_SOON, content } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
   comingSoon,
   itemAlt,
   itemDescription,
   itemLinks,
+  itemMedia,
   itemName,
   itemPath,
   itemRecord,
@@ -20,11 +21,10 @@ import {
   photoAlt,
   photoCount,
   photosFirst,
+  studioItemPaths,
   studioItemsOf,
   workDescription,
-  workMeta,
   workPath,
-  workWhen,
   photoDetails,
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
@@ -68,6 +68,26 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("an item's film and photo key: one of the two, by which it is", () => {
+    expect(itemMedia(film, "film")).toEqual({ film: film.film, key: undefined });
+    expect(itemMedia(film, 1)).toEqual({ film: undefined, key: "a" });
+    expect(itemMedia(three, 3)).toEqual({ film: undefined, key: "c" });
+  });
+
+  test("every item of every work has a path, addressed by its album and its own part", () => {
+    const paths = studioItemPaths();
+    const expected = content.studio.flatMap((s) =>
+      studioItemsOf(s).map((which) => `${s.slug}/${itemSlug(s, which)}`),
+    );
+    expect(expected.length).toBeGreaterThan(0);
+    expect(paths.map((p) => `${p.params.slug}/${p.params.which}`)).toEqual(expected);
+    expect(new Set(expected).size).toBe(expected.length);
+    for (const { params, props } of paths) {
+      expect(props.s.slug).toBe(params.slug);
+      expect(itemSlug(props.s, props.which)).toBe(params.which);
+    }
+  });
+
   test("a photo's address keeps its permanent number, whatever its place in the album", () => {
     const kept = buildWork({ photos: ["studio/albums/an-album/07", "studio/albums/an-album/02"] });
     expect(itemPath(kept, 1)).toBe(`${workPath(kept)}07/`);
@@ -77,25 +97,6 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
 });
 
 describe("a work's lines", { tags: ["sanity"] }, () => {
-  test.each([
-    ["photos", buildWork({ photos: ["a", "b"] }), "A place · Jan 1–7, 2024 · 2 photos"],
-    ["one photo", buildWork({ photos: ["a"], area: "Short" }), "A place · Jan 1–7, 2024 · 1 photo"],
-    [
-      "a film",
-      buildWork({ photos: ["a", "b"], film: { key: "k", dur: "1:00" } }),
-      "A place · Jan 1–7, 2024 · Film and 2 photos",
-    ],
-    ["a YouTube work", buildWork({ yt: "abc" }), "A place · Jan 1–7, 2024 · Film"],
-    [
-      "coming soon",
-      buildWork({ photos: [COMING_SOON] }),
-      "A place · Jan 1–7, 2024 · No photos posted yet",
-    ],
-  ])("%s", (_name, work, meta) => {
-    expect(workMeta(work)).toBe(meta);
-    expect(workWhen(work)).toBe("Jan 1–7, 2024");
-  });
-
   test("only a lone coming-soon photo is coming soon", () => {
     expect(comingSoon(buildWork({ photos: [COMING_SOON] }))).toBe(true);
     expect(comingSoon(buildWork({ photos: [COMING_SOON, "a"] }))).toBe(false);

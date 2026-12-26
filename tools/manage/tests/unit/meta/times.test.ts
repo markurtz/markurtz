@@ -40,6 +40,8 @@ describe("times", { tags: ["sanity"] }, () => {
   test("zones", () => {
     expect(normalZone("+03:61")).toBeUndefined();
     expect(normalZone("3")).toBeUndefined();
+    // A true minus, as the panel shows a zone, pastes back as one.
+    expect(normalZone("\u221203:00")).toBe("-03:00");
     expect(zoneMinutes("-03:30")).toBe(-210);
     expect(zoneMinutes("+05:45")).toBe(345);
     expect(zoneOf(-210)).toBe("-03:30");
@@ -80,6 +82,9 @@ describe("times", { tags: ["sanity"] }, () => {
     expect(shiftText(-1_800_000)).toBe("-30m");
     expect(shiftText(5000)).toBe("+5s");
     expect(shiftText(0)).toBe("+0s");
+    // A second rounded up carries into the minutes and the hours.
+    expect(shiftText(59_600)).toBe("+1m");
+    expect(shiftText(3_599_600)).toBe("+1h");
   });
 
   test("zone names at a date, daylight saving included", () => {

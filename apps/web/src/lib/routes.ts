@@ -35,7 +35,13 @@ import {
   studioItemsOf,
   workDescription,
 } from "./studio";
+import { DEV_SERVER } from "./env";
+import { unlisted } from "./private-paths";
 import { siteConfig } from "../site.config";
+import { entryPath } from "./entries";
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
 
 /** What a page's head shows. */
 export interface PageMeta {
@@ -59,6 +65,8 @@ export interface PageMeta {
   readonly film?: { readonly key: string } | null | undefined;
   /** Where search engines should look instead: the original of a post brought over. */
   readonly canonical?: string | undefined;
+  /** A post hosted here: its link preview says article, where every other page says website. */
+  readonly article?: boolean | undefined;
 }
 
 /** The menu entry a path sits under, if any. */
@@ -108,7 +116,7 @@ export const routes: readonly PageMeta[] = [
   ...["software", "research", "speaking"].map((p) => fromCopy(`professional/${p}/`, pageCopy(p))),
   fromCopy("lab/projects/", pageCopy("projects")),
   ...labProjects().map((w): PageMeta => ({
-    path: `lab/projects/${w.slug}/`,
+    path: entryPath.project(w.slug),
     title: w.title,
     description: w.desc,
     current: "lab/projects/",
@@ -116,7 +124,7 @@ export const routes: readonly PageMeta[] = [
   })),
   fromCopy("lab/recipes/", pageCopy("recipes")),
   ...recipes.map((r): PageMeta => ({
-    path: `lab/recipes/${r.slug}/`,
+    path: entryPath.recipe(r.slug),
     title: r.title,
     description: r.line,
     current: "lab/projects/",
@@ -125,13 +133,18 @@ export const routes: readonly PageMeta[] = [
   // Out of the sitemap and search while it lists none.
   fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: experiments.length === 0 }),
   ...experiments.map((e): PageMeta => ({
-    path: `lab/experiments/${e.slug}/`,
+    path: entryPath.experiment(e.slug),
     title: e.title,
     description: e.summary ?? e.question,
     current: "lab/projects/",
+    image: e.image ?? "",
   })),
   fromCopy("studio/", pageCopy("studio")),
-  fromCopy("studio/map/", pageCopy("studio")),
+  // The map is Studio's second tab, with its own name where a search lists the two.
+  fromCopy("studio/map/", pageCopy("studio"), {
+    title: t("map.pageTitle"),
+    description: t("map.pageDescription"),
+  }),
   ...placeRoutes(),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),
@@ -161,6 +174,7 @@ export const routes: readonly PageMeta[] = [
       current: "blog/",
       image: p.img ?? "",
       canonical: p.firstRan?.url,
+      article: true,
     })),
   // Explainers and Notes stay out of the sitemap and site search until each has its first entry.
   // An empty list stays out of the sitemap and search until it has a post.
@@ -248,7 +262,7 @@ checkLinks(
   ],
   undefined,
   // A fresh list each time the dev server runs this, so a fixed link clears its page.
-  import.meta.env.DEV ? reportByPage("links") : undefined,
+  DEV_SERVER ? reportByPage("links") : undefined,
 );
 
 /**
@@ -263,9 +277,6 @@ export const routeMeta = (path: string): PageMeta => {
   return meta;
 };
 
-/** Paths that are not for search engines or the site map. */
-const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
-
 /** The indexable paths, for the sitemap and llms.txt: no private page and none marked noindex. */
 export const publicPaths = (): string[] =>
-  routes.filter((r) => !r.noindex && !PRIVATE.test(r.path)).map((r) => r.path);
+  routes.filter((r) => !r.noindex && !unlisted(r.path)).map((r) => r.path);

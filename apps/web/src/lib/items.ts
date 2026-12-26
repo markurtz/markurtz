@@ -10,7 +10,7 @@
 
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
-import { fillIn } from "./cards";
+import { fillSlots } from "./fill";
 import {
   content,
   experiments,
@@ -21,7 +21,7 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { yearOf, repoName } from "./entries";
+import { entryPath, repoName, yearOf } from "./entries";
 import { postRole } from "./roles";
 import type { PageContext } from "./html";
 import { plain } from "./html";
@@ -31,7 +31,7 @@ import { citesOf, compact, starsOf } from "./metrics";
 const t = useTranslations();
 
 /** Words for a list's values, by value: a filter's labels, such as `{ talk: "Talks" }`. */
-export type Words = Readonly<Record<string, string>>;
+type Words = Readonly<Record<string, string>>;
 
 /** A param's labels from a page's filter rows. */
 export const wordsOf = (filters: readonly Filter[], param: string): Record<string, string> =>
@@ -72,7 +72,9 @@ export const byCount = (
   return {
     group: floor ?? 0,
     label:
-      floor === undefined ? fillIn(few, { n: compact(last) }) : fillIn(band, { n: compact(floor) }),
+      floor === undefined
+        ? fillSlots(few, { n: compact(last) })
+        : fillSlots(band, { n: compact(floor) }),
     rank: -n,
   };
 };
@@ -135,7 +137,7 @@ export const roleFilters = (ids: readonly string[]): Filter[] =>
   ]);
 
 /** The kind facet value of software that isn't open source. */
-export const NOT_PUBLIC = "not-public";
+const NOT_PUBLIC = "not-public";
 
 /** Software as list items, each under the year I started it, closed-source ones too. */
 export const softwareItems = (): ListItem[] => {
@@ -214,8 +216,16 @@ export const projectItems = (
 ): ListItem[] =>
   list.map((w, i) => {
     const parts = [w, ...projectParts(w)];
-    const plans = parts.some((p) => p.sub === "designs");
-    const badge = w.badge ?? "Finished";
+    // With plans means plans to open now: a link, a file of its own or files to download. Plans
+    // still to come ("soon") don't count, or the filter would show only projects with none.
+    const plans = parts.some(
+      (p) =>
+        p.sub === "designs" &&
+        ((p.plans !== undefined && p.plans !== "soon") ||
+          Boolean(p.files) ||
+          (p.downloads?.length ?? 0) > 0),
+    );
+    const badge = w.badge ?? t("lab.finished");
     return {
       card: { kind: "project", project: w },
       year: w.year,
@@ -415,7 +425,7 @@ export const experimentItems = (
     card: {
       kind: "small",
       card: {
-        href: ctx.href(`lab/experiments/${e.slug}/`),
+        href: ctx.href(entryPath.experiment(e.slug)),
         eye: `${e.status} · ${e.year}`,
         title: e.title,
       },

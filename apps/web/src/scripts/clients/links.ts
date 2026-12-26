@@ -7,6 +7,7 @@
  * @module
  */
 
+import { HOUR_S, MINUTE_S } from "@markurtz/media-contract/limits";
 import { $, $$ } from "../dom";
 import { shortDay } from "../../lib/dates";
 import { image, LONG_TOAST_MS, type Portal } from "./page";
@@ -16,10 +17,6 @@ import { ask, photoUrl, type Session } from "./session";
 const LINK_THUMBS = 3;
 /** The Worker's answer once a client link has asked too much: its Retry-After says for how long. */
 const TOO_MANY = 429;
-/** Retry-After at or under this, in seconds, is a burst held back for a minute. */
-const MINUTE_S = 60;
-/** Retry-After over this, in seconds, is the day's count. */
-const HOUR_S = 60 * 60;
 /** The answer once the link no longer works, or its cookie is gone. */
 const REFUSED = 403;
 
@@ -34,7 +31,11 @@ export interface MadeLink {
   readonly photos: readonly string[];
 }
 
-/** What to say when something the link asked for didn't work, or got no answer. */
+/**
+ * What to say when something the link asked for didn't work, or got no answer. Asked too much,
+ * the Worker's Retry-After says which wait it is: a minute for a burst, an hour, or longer for
+ * the day's count.
+ */
 export const failure = (p: Portal, res: Response | undefined): string => {
   if (res?.status === TOO_MANY) {
     const after = Number(res.headers.get("retry-after") ?? HOUR_S);
@@ -68,7 +69,7 @@ const noteDeleted = (s: Session, id: string): void => {
 };
 
 /** The Worker's list with this page's own changes the list doesn't show yet, newest first. */
-export const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[] => {
+const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[] => {
   const known = pendingFor(s);
   const ids = new Set(listed.map((link) => link.id));
   for (const id of known.made.keys()) if (ids.has(id)) known.made.delete(id);
@@ -104,8 +105,9 @@ const setCount = (p: Portal, n: number): void => {
 export const countLinks = async (p: Portal, s: Session): Promise<void> => {
   if (!$("[data-open-links]", p.root) || s.link.kind !== "client") return;
   const links = await fetchLinks(s);
-  // The count is a nicety; the list itself says what went wrong.
-  if (Array.isArray(links)) setCount(p, links.length);
+  // The count is a nicety; the list itself says what went wrong. Another gallery opened since
+  // has its own count.
+  if (Array.isArray(links) && p.state.session === s) setCount(p, links.length);
 };
 
 /**
@@ -117,6 +119,12 @@ export const recountLinks = (p: Portal, s: Session): void => {
   if (known && s.link.kind === "client") setCount(p, withPending(s, known).length);
   else void countLinks(p, s);
 };
+
+/** What takes back a Delete's question whose time ran out while its delete was on its way. */
+const asked = new WeakMap<HTMLElement, () => void>();
+
+/** How long Delete's "Sure?" waits for the second press, in ms. */
+const SURE_MS = 5000;
 
 /** One share's row. */
 const row = (p: Portal, s: Session, link: MadeLink): HTMLElement => {
@@ -148,6 +156,9 @@ export const showLinks = async (p: Portal, s: Session): Promise<void> => {
   const list = p.el("[data-links]");
   list.replaceChildren();
   const links = await fetchLinks(s);
+  // The answer belongs to the list that asked: not to another gallery, or to the gallery itself
+  // once Back has been pressed.
+  if (p.state.session !== s || p.el("[data-view='links']").hidden) return;
   if (!Array.isArray(links)) {
     p.toast(failure(p, links));
     return;
@@ -160,14 +171,42 @@ export const showLinks = async (p: Portal, s: Session): Promise<void> => {
 export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Promise<void> => {
   const li = button.closest("[data-link-id]") as HTMLElement;
   if (!button.dataset["sure"]) {
+    const label = button.textContent;
     button.dataset["sure"] = "1";
     button.textContent = p.t("deleteSure");
     button.classList.remove("btn--quiet");
     button.classList.add("btn--danger");
+    // The question lasts while the button has the keyboard, and a few seconds at most: a stray
+    // press later asks again rather than deleting.
+    const disarm = (): void => {
+      clearTimeout(timer);
+      button.removeEventListener("blur", disarm);
+      // A delete on its way keeps the question: it takes it back itself if it fails.
+      if (button.dataset["busy"]) {
+        asked.set(button, disarm);
+        return;
+      }
+      delete button.dataset["sure"];
+      button.textContent = label;
+      button.classList.add("btn--quiet");
+      button.classList.remove("btn--danger");
+    };
+    const timer = setTimeout(disarm, SURE_MS);
+    button.addEventListener("blur", disarm);
     return;
   }
+  // A second press while the delete is on its way sends nothing more.
+  if (button.dataset["busy"]) return;
+  button.dataset["busy"] = "1";
+  button.setAttribute("aria-disabled", "true");
   const res = await ask(`${s.base}shares/${li.dataset["linkId"]}`, { method: "DELETE" });
   if (!res?.ok) {
+    delete button.dataset["busy"];
+    button.removeAttribute("aria-disabled");
+    // A question whose time ran out meanwhile goes now: the next press asks again.
+    const late = asked.get(button);
+    asked.delete(button);
+    late?.();
     p.toast(failure(p, res));
     return;
   }

@@ -16,26 +16,29 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ruleMatches } from "@markurtz/content/compose";
 import { spanOf } from "@markurtz/content/rows";
+import { DAY, firstDay, lastDay, LOCAL_TIME, realDay, wallTime } from "@markurtz/content/dates";
 import type { Rule, SectionLook } from "@markurtz/content/schema";
 import { allLevels, publicPaths, tagLeaf } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../../app/albums/types.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
-import { Add, Chip, Group, Row, Seg, Tip } from "../kit/parts.tsx";
+import { Add, Chip, Group, Row, Seg, Tip, useEscape } from "../kit/parts.tsx";
 import { nameOf, thumbOf } from "../pictures/model.ts";
 import { PictureWorkspace } from "../pictures.tsx";
+import type { Edit, PageView } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { rowWords } from "../words.ts";
 import { RowActions, rowData } from "./editors.tsx";
-import { bodyIndex, bodyOf, kindOfPage } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { focusBack, keepFocus, useFocusBack, useKept } from "./kept.ts";
-import { usePagePictures } from "./SectionCards.tsx";
+import { Reading, usePageRead } from "./SectionCards.tsx";
 import { Unsent } from "./Unsent.tsx";
 import {
   chipsOf,
   itemOf,
   albumOfPage,
+  keepsPlace,
   pickOf,
   picksUnsent,
   refOf,
@@ -45,6 +48,7 @@ import {
   sectionsOf,
   shortWhen,
   tookOf,
+  viewOf,
 } from "./sections.ts";
 import { coversOf, coversKept } from "./TopScreen.tsx";
 import { SECTION_SCREEN as W } from "./words.ts";
@@ -77,23 +81,28 @@ const counted = (values: readonly { value: string; words: string }[]): Counted[]
   return [...by.values()].toSorted((a, b) => b.count - a.count || a.words.localeCompare(b.words));
 };
 
-/** The days the pictures were taken on, oldest first. */
+/**
+ * The days the pictures were taken on, oldest first. Like the places and tags below, read from each
+ * picture's facts as they will be (its held edits laid over), which is what a rule matches on.
+ */
 export const daysOf = (pictures: readonly Picture[]): Counted[] =>
   counted(
     pictures.flatMap((p) => {
-      const day = p.facts.taken?.slice(0, 10);
+      const day = viewOf(p).taken?.slice(0, 10);
       return day ? [{ value: day, words: shortWhen(day) }] : [];
     }),
   ).toSorted((a, b) => a.value.localeCompare(b.value));
 
-/** The towns, states and countries the pictures were taken in. */
+/** The named spots, towns, states and countries the pictures were taken in. */
 export const placesOf = (pictures: readonly Picture[]): Counted[] =>
   counted(
-    pictures.flatMap((p) =>
-      [p.facts.town, p.facts.state, p.facts.country].flatMap((v) =>
+    pictures.flatMap((p) => {
+      const f = viewOf(p);
+      // A spot named the same as its town counts once for the picture.
+      return [...new Set([f.location, f.town, f.state, f.country])].flatMap((v) =>
         v ? [{ value: v, words: v }] : [],
-      ),
-    ),
+      );
+    }),
   );
 
 /** The tags the pictures carry, every level, as `group:path`. */
@@ -101,30 +110,13 @@ export const tagsOf = (pictures: readonly Picture[]): Counted[] =>
   counted(
     pictures.flatMap((p) =>
       (["who", "what", "scene"] as const).flatMap((g) =>
-        allLevels(publicPaths(p.facts[g])).map((t) => ({ value: `${g}:${t}`, words: tagLeaf(t) })),
+        allLevels(publicPaths(viewOf(p)[g])).map((t) => ({
+          value: `${g}:${t}`,
+          words: tagLeaf(t),
+        })),
       ),
     ),
   );
-
-/** Closes a box on Escape pressed inside it, before the panel's own Escape steps back a screen. */
-const useEscape = (box: { readonly current: HTMLElement | null }, close: () => void): void => {
-  const latest = useRef(close);
-  useEffect(() => {
-    latest.current = close;
-  });
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      latest.current();
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  });
-};
 
 /** The rule with one chip's part taken off. */
 export const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {
@@ -149,6 +141,23 @@ const ruleEdits = (n: number, was: Rule, now: Record<string, unknown>) =>
     value: now[key],
   }));
 
+/**
+ * Why a typed span can't be a rule's, in words; undefined when it can. Each end is a day
+ * (`2024-12-24`, or a month or a year) or a local time (`2024-12-24T18:00`), as the site's own
+ * check reads them, and the span doesn't end before it starts.
+ */
+export const spanProblem = (from: string, to: string): string | undefined => {
+  const ends = [from, to].filter(Boolean);
+  if (!ends.every((v) => (DAY.test(v) || LOCAL_TIME.test(v)) && realDay(v))) return W.badWhen;
+  if (from && to) {
+    // To the second on both sides, a day's end being its last second.
+    const start = from.includes("T") ? wallTime(from) : `${firstDay(from)}T00:00:00`;
+    const end = to.includes("T") ? wallTime(to) : `${lastDay(to)}T23:59:59`;
+    if (end < start) return W.endsBefore;
+  }
+  return undefined;
+};
+
 /** A value to pick, with its count, as a small button. */
 const Pick = ({ c, onPick }: { readonly c: Counted; readonly onPick: () => void }) => (
   <button type="button" className="k-pick" onClick={onPick} title={c.value}>
@@ -163,6 +172,7 @@ const AddRule = ({
   onAdd,
   onClose,
 }: {
+  /** Every picture going on the page: a day is picked from all, a place or tag from those sent. */
   readonly pictures: readonly Picture[];
   readonly onAdd: (part: Record<string, unknown>) => void;
   readonly onClose: () => void;
@@ -172,16 +182,16 @@ const AddRule = ({
   const [adding, setAdding] = useState<Adding>("day");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [problem, setProblem] = useState<string>();
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("input:checked")?.focus();
   }, []);
   useEscape(box, onClose);
+  // The site's build refuses a place or a tag no picture on the site has: those come from the
+  // pictures there, a day from every picture going on the page.
+  const onSite = useMemo(() => pictures.filter((p) => refOf(p) !== undefined), [pictures]);
   const values =
-    adding === "day"
-      ? daysOf(pictures)
-      : adding === "place"
-        ? placesOf(pictures)
-        : tagsOf(pictures);
+    adding === "day" ? daysOf(pictures) : adding === "place" ? placesOf(onSite) : tagsOf(onSite);
   return (
     <fieldset className="k-add-rule" ref={box} aria-label={W.addRule}>
       <div className="k-add-rule-head">
@@ -230,11 +240,14 @@ const AddRule = ({
           className="k-day-span"
           onSubmit={(e) => {
             e.preventDefault();
-            if (from.trim() || to.trim())
-              onAdd({
-                ...(from.trim() && { from: from.trim() }),
-                ...(to.trim() && { to: to.trim() }),
-              });
+            if (!from.trim() && !to.trim()) return;
+            const why = spanProblem(from.trim(), to.trim());
+            setProblem(why);
+            if (why !== undefined) return;
+            onAdd({
+              ...(from.trim() && { from: from.trim() }),
+              ...(to.trim() && { to: to.trim() }),
+            });
           }}
         >
           <label htmlFor={`${id}-from`}>{W.from}</label>
@@ -242,6 +255,8 @@ const AddRule = ({
             id={`${id}-from`}
             value={from}
             placeholder="2024-12-24"
+            aria-invalid={problem !== undefined || undefined}
+            aria-describedby={problem === undefined ? undefined : `${id}-problem`}
             onChange={(e) => setFrom(e.target.value)}
           />
           <label htmlFor={`${id}-to`}>{W.to}</label>
@@ -249,11 +264,18 @@ const AddRule = ({
             id={`${id}-to`}
             value={to}
             placeholder="2024-12-25T18:00"
+            aria-invalid={problem !== undefined || undefined}
+            aria-describedby={problem === undefined ? undefined : `${id}-problem`}
             onChange={(e) => setTo(e.target.value)}
           />
           <button type="submit" className="pill">
             {W.addSpan}
           </button>
+          {problem === undefined ? null : (
+            <p id={`${id}-problem`} role="alert">
+              {problem}
+            </p>
+          )}
         </form>
       ) : null}
     </fieldset>
@@ -261,11 +283,16 @@ const AddRule = ({
 };
 
 /** A picture's time, short: `Dec 24 09:12`. */
-const timeOf = (p: Picture): string =>
-  p.facts.taken ? shortWhen(p.facts.taken.slice(0, 16).replace(" ", "T")) : "";
+const timeOf = (p: Picture): string => {
+  const taken = viewOf(p).taken;
+  return taken ? shortWhen(taken.slice(0, 16).replace(" ", "T")) : "";
+};
 
-/** A picture's place, in words: its town, else its state or country. */
-const placeWords = (p: Picture): string => p.facts.town ?? p.facts.state ?? p.facts.country ?? "";
+/** A picture's place, in words: its named spot, else its town, state or country. */
+const placeWords = (p: Picture): string => {
+  const f = viewOf(p);
+  return f.location ?? f.town ?? f.state ?? f.country ?? "";
+};
 
 /**
  * The section's pictures, by time: a compact row each at Panel, a table at Wide and Full. Picking
@@ -289,7 +316,7 @@ const Pictures = ({
 }) => {
   const dock = useDock();
   const sorted = shown.toSorted((a, b) =>
-    (a.facts.taken ?? "\uffff").localeCompare(b.facts.taken ?? "\uffff"),
+    (viewOf(a).taken ?? "\uffff").localeCompare(viewOf(b).taken ?? "\uffff"),
   );
   if (sorted.length === 0) return <p className="quiet">{W.noPictures}</p>;
   return (
@@ -319,7 +346,7 @@ const Pictures = ({
             </span>
             <span className="k-pic-time">{timeOf(p)}</span>
             <span className="k-pic-place">{placeWords(p)}</span>
-            <span className="k-pic-words">{p.facts.alt ?? p.facts.caption ?? ""}</span>
+            <span className="k-pic-words">{viewOf(p).alt ?? viewOf(p).caption ?? ""}</span>
           </li>
         );
       })}
@@ -329,8 +356,9 @@ const Pictures = ({
 
 /** What the section holds besides its pictures: its words, notes and maps, each opening its screen. */
 const Inside = (props: EditorProps & { readonly sectionId: string | undefined }) => {
-  const { page, row, save, go, sectionId } = props;
+  const { page, row, save, saveBy, go, sectionId } = props;
   const n = bodyIndex(row.id) as number;
+  const saveNow = savingBy(page, save, saveBy);
   const [words, setWords] = useState<"text" | "note" | "map">();
   const wordsBox = useRef<HTMLFormElement>(null);
   useEscape(wordsBox, () => setWords(undefined));
@@ -342,10 +370,14 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
   const [typed, setTyped] = useState("");
   const id = useId();
   const under = page.rows.filter((r) => r.under === row.id);
-  const end = n + spanOf(bodyOf(page), n);
   const insert = (value: Record<string, unknown>): void => {
-    save([{ path: ["body", end], insert: [value] }]);
-    go?.({ name: "row", row: `body.${end}` });
+    // After the section's last row as the writes before left it, not as the screen last drew it.
+    // The panel steps to where it lands.
+    saveNow((now) => {
+      const at = n + spanOf(bodyOf(now), n);
+      go?.({ name: "row", row: `body.${at}` });
+      return [{ path: ["body", at], insert: [value] }];
+    });
   };
   return (
     <Group
@@ -423,7 +455,8 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
  * workspace reads the pictures itself: the section's are those it takes, by id, one a line.
  */
 const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) => {
-  const { page, save, inner } = props;
+  const { page, save, saveBy, inner } = props;
+  const saveNow = savingBy(page, save, saveBy);
   // Kept by the ids it holds, so the workspace sorts its pictures again only as they change.
   const only = useMemo(() => {
     const these = new Set(ids.split("\n"));
@@ -436,8 +469,10 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
       covers={coversOf(page.doc).filter((c): c is number => typeof c === "number")}
       onCover={(numbers) => {
         // A cover not sent yet, which the workspace doesn't list, stays a cover.
-        const next = coversKept(coversOf(page.doc), numbers);
-        save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }]);
+        saveNow((now) => {
+          const next = coversKept(coversOf(now.doc), numbers);
+          return [next.length ? { path: ["covers"], value: next } : { path: ["covers"] }];
+        });
       }}
       bare
       view="list"
@@ -450,16 +485,43 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
   );
 };
 
+/**
+ * The edits that keep the rows naming a section (a map inside it) on it as its title, and with it
+ * its id, changes: each such row is written with the id the section takes under its new title.
+ */
+export const renamedRefs = (now: PageView, n: number, title: string): Edit[] => {
+  const was = sectionsOf(now).find((s) => s.n === n)?.id;
+  const body = bodyOf(now);
+  const row = body[n];
+  if (was === undefined || typeof row !== "object" || row === null) return [];
+  const next = sectionsOf({
+    ...now,
+    doc: { ...now.doc, body: body.map((r, i) => (i === n ? { ...row, section: title } : r)) },
+  }).find((s) => s.n === n)?.id;
+  if (next === undefined || next === was) return [];
+  return body.flatMap((r, i): Edit[] => {
+    const place =
+      typeof r === "object" && r !== null ? (r as { place?: unknown }).place : undefined;
+    return typeof place === "object" &&
+      place !== null &&
+      (place as { section?: unknown }).section === was
+      ? [{ path: ["body", i, "place", "section"], value: next }]
+      : [];
+  });
+};
+
 /** A section's screen on a page with pictures. */
 export const SectionScreen = (props: EditorProps) => {
-  const { page, row, save, typing, onTyping } = props;
+  const { page, row, save, saveBy, typing, onTyping } = props;
   const n = bodyIndex(row.id) as number;
+  const saveNow = savingBy(page, save, saveBy);
   const data = rowData(props);
   const written = kindOfPage(page)?.shape.flow === "written";
   const section = sectionsOf(page).find((s) => s.n === n);
   const rule: Rule = section?.rule ?? {};
-  const pictures = usePagePictures(page);
-  const took = pictures ? tookOf(page, pictures) : undefined;
+  const reading = usePageRead(page);
+  const pictures = reading.pictures;
+  const took = useMemo(() => (pictures ? tookOf(page, pictures) : undefined), [page, pictures]);
   const mine = took?.sections.get(n);
   const [adding, setAdding] = useKept(`${page.address}#${row.id}:adding`, false);
   const [picking, setPicking] = useKept(`${page.address}#${row.id}:picking`, false);
@@ -467,8 +529,13 @@ export const SectionScreen = (props: EditorProps) => {
   // Adding a rule or taking one off hands the focus to Add a rule, across the reload too.
   const toAdd = `${page.address}#${row.id}:add-rule`;
   const addBox = useFocusBack<HTMLSpanElement>(toAdd);
-  const writeRule = (now: Record<string, unknown>): void => save(ruleEdits(n, rule, now));
-  const items = rule.items ?? [];
+  // Each change is made from the rule as the writes before it left it, so two quick picks or chips
+  // taken off before the panel draws again both land.
+  const changeRule = (change: (rule: Rule) => Record<string, unknown>): void =>
+    saveNow((now) => {
+      const was: Rule = sectionsOf(now).find((s) => s.n === n)?.rule ?? {};
+      return ruleEdits(n, was, change(was));
+    });
   const inSection = new Set(mine?.pictures ?? []);
   const { items: _, ...parts } = rule;
   // A picture the rule's other parts take stays in: only a pick can be ticked out.
@@ -479,8 +546,11 @@ export const SectionScreen = (props: EditorProps) => {
   const unsent = picksUnsent(page);
   const tick = (p: Picture, on: boolean): void => {
     const ref = pickOf(p, unsent) as number | string;
-    const next = on ? [...items, ref] : items.filter((r) => r !== ref);
-    writeRule({ ...rule, items: next.length ? next : undefined });
+    changeRule((was) => {
+      const had = was.items ?? [];
+      const next = on ? (had.includes(ref) ? had : [...had, ref]) : had.filter((r) => r !== ref);
+      return { ...was, items: next.length ? next : undefined };
+    });
   };
   const chips = chipsOf(section?.rule);
   const look = (typeof data["look"] === "string" ? data["look"] : "grid") as SectionLook;
@@ -494,9 +564,14 @@ export const SectionScreen = (props: EditorProps) => {
               id={titleId}
               field="section"
               value={typeof data["section"] === "string" ? data["section"] : ""}
-              commit={(words) =>
-                words.trim() && save([{ path: ["body", n, "section"], value: words }])
-              }
+              commit={(words) => {
+                if (!words.trim()) return;
+                saveNow((now) => [
+                  { path: ["body", n, "section"], value: words },
+                  // A map inside it names the section by its id, which follows its title.
+                  ...renamedRefs(now, n, words),
+                ]);
+              }}
             />
           </div>
           <div className="field">
@@ -533,7 +608,7 @@ export const SectionScreen = (props: EditorProps) => {
                 on
                 onRemove={() => {
                   focusBack(toAdd, addBox.current);
-                  writeRule(withoutChip(rule, c));
+                  changeRule((was) => withoutChip(was, c));
                 }}
               >
                 {c.words}
@@ -547,14 +622,16 @@ export const SectionScreen = (props: EditorProps) => {
             <AddRule
               pictures={pictures}
               onAdd={(part) => {
-                const merged: Record<string, unknown> = { ...rule };
-                for (const [k, v] of Object.entries(part))
-                  merged[k] =
-                    Array.isArray(v) && Array.isArray(merged[k])
-                      ? [...new Set([...(merged[k] as unknown[]), ...v])]
-                      : v;
                 keepFocus(toAdd);
-                writeRule(merged);
+                changeRule((was) => {
+                  const merged: Record<string, unknown> = { ...was };
+                  for (const [k, v] of Object.entries(part))
+                    merged[k] =
+                      Array.isArray(v) && Array.isArray(merged[k])
+                        ? [...new Set([...(merged[k] as unknown[]), ...v])]
+                        : v;
+                  return merged;
+                });
                 setAdding(false);
               }}
               onClose={() => {
@@ -594,10 +671,10 @@ export const SectionScreen = (props: EditorProps) => {
               onTick={tick}
             />
           ) : (
-            <p className="quiet">{W.reading}</p>
+            <Reading read={reading} words={W.reading} />
           )}
         </Group>
-        <RowActions {...props} still={kindOfPage(page)?.shape.flow === "time"} />
+        <RowActions {...props} still={keepsPlace(page)} />
       </div>
     </TypingContext>
   );

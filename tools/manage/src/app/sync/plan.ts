@@ -206,7 +206,7 @@ const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] => {
 };
 
 /** The routes, narrowed to one album: a folder that goes there and elsewhere goes there only. */
-export const onlyTo =
+const onlyTo =
   (routes: Routes, album: AlbumId): Routes =>
   (folder) =>
     routes(folder).filter((r) => itemOf(r.item).path === album);
@@ -215,7 +215,7 @@ export const onlyTo =
  * The files a Sync of an album reads: every file of its connected folders whose nearest folder
  * of the settings goes to the album, less the pictures left out.
  */
-export const filesFor = (
+const filesFor = (
   local: Local,
   album: AlbumId,
   leave: readonly string[] = [],

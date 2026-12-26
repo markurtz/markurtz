@@ -99,14 +99,14 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
     const settings = join(local, "settings.yaml");
     writeFileSync(
       settings,
-      `albums:\n  studio/albums/antarctica:\n    - path: ${shots}\ntimeline: []\n`,
+      `albums:\n  studio/albums/antarctica:\n    - path: ${JSON.stringify(shots)}\ntimeline: []\n`,
     );
     site = siteToRun();
     const launched = await launch({
       ...process.env,
-      MEDIA_DRIVER: "",
-      MEDIA_LOCAL: settings,
-      MEDIA_SITE: site,
+      MANAGE_DRIVER: "",
+      MANAGE_LOCAL: settings,
+      MANAGE_SITE: site,
     });
     ({ app, start } = launched);
     base = launched.site;
@@ -172,14 +172,20 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
     async (dock, width) => {
       const page = await fillIn(dock, width);
       // Fill in's first view says them: a list at Panel, the table with more room.
+      // The RAWs carry the longest reasons there are, cut to a few words; a row's words can
+      // come a moment after the row, so both are waited for.
+      const long = (rows: Awaited<ReturnType<typeof measure>>): number =>
+        rows.filter((m) => /export|\+\d/u.test(m.words)).length;
       await expect
-        .poll(async () => (await measure(page)).length, { timeout: 60_000 })
-        .toBeGreaterThanOrEqual(4);
+        .poll(
+          async () => {
+            const rows = await measure(page);
+            return rows.length >= 4 && long(rows) > 0;
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(true);
       const all = await measure(page);
-      // The RAWs carry the longest reasons there are, cut to a few words.
-      expect(all.map((m) => m.words).filter((w) => /export|\+\d/u.test(w)).length).toBeGreaterThan(
-        0,
-      );
       for (const m of all) {
         const at = `${dock} ${width}: "${m.words}"`;
         expect(inside(m.box, m.home), `${at} leaves its row`).toBe(true);

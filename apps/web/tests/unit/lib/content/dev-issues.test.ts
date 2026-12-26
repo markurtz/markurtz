@@ -5,12 +5,20 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   byPage,
+  heldRead,
+  inFolder,
   issueAt,
+  oneAtATime,
   pageOfFolder,
   reportByPage,
   setIssues,
 } from "../../../../src/lib/content/dev-issues";
 import { ContentError } from "../../../../src/lib/content/load";
+
+/** A read that stops with a problem. */
+const fails = (error: unknown) => (): never => {
+  throw error;
+};
 
 afterEach(() => {
   setIssues("one", new Map());
@@ -86,5 +94,121 @@ describe("dev issues", { tags: ["sanity"] }, () => {
     reportByPage("one");
     expect(issueAt("/lab/projects/a/")).toBeUndefined();
     logged.mockRestore();
+  });
+
+  test("a media.yaml's problem goes to the page that shows it: Home, or a card-only entry's list", () => {
+    const pages = byPage("src/content/", undefined, [
+      "home/media.yaml: file 1 has no alt",
+      "professional/research/a-paper/media.yaml: file 1 has no alt",
+      "professional/speaking/a-talk/media.yaml: file 2 has no alt",
+      "professional/software/guidellm/media.yaml: file 1 has no alt",
+      "professional/experience/burst/media.yaml: file 1 has no alt",
+      "lab/projects/coffee-table/media.yaml: file 1 has no alt",
+    ]);
+    expect([...pages.keys()]).toEqual([
+      "/",
+      "/professional/research",
+      "/professional/speaking",
+      "/professional/software",
+      "/professional",
+      "/lab/projects/coffee-table",
+    ]);
+  });
+
+  describe("a read that stops at its first problem", () => {
+    const ROOT = "/site/src/content";
+    const bad = new ContentError(`${ROOT}/lab/recipes/ragu/recipe.cook`, ["time: not a time"]);
+
+    test("a build lets the problem through", () => {
+      expect(() => heldRead("one", "/lab/recipes", ROOT, fails(bad), [], false)).toThrow(bad);
+      expect(issueAt("/lab/recipes")).toBeUndefined();
+    });
+
+    test("the dev server logs it, holds it for the list and the entry's page, and goes on empty", () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(heldRead("one", "/lab/recipes", ROOT, fails(bad), [], true)).toEqual([]);
+      expect(logged).toHaveBeenCalledWith(String(bad));
+      expect([issueAt("/lab/recipes/"), issueAt("/lab/recipes/ragu/")]).toEqual([bad, bad]);
+      expect(issueAt("/lab/recipes/bread/")).toBeUndefined();
+      // The file fixed, the next read clears what was held.
+      expect(heldRead("one", "/lab/recipes", ROOT, () => ["ragu"], [], true)).toEqual(["ragu"]);
+      expect(issueAt("/lab/recipes/ragu/")).toBeUndefined();
+      logged.mockRestore();
+    });
+
+    test("a problem in a file outside the kind's folders is held for the list alone", () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const site = new ContentError(`${ROOT}/site.yaml`, ["weights.flour: not a number"]);
+      expect(heldRead("one", "/lab/recipes", ROOT, fails(site), {}, true)).toEqual({});
+      expect(issueAt("/lab/recipes")).toBe(site);
+      expect(issueAt("/")).toBeUndefined();
+      logged.mockRestore();
+    });
+
+    test("anything but a content problem is not the dev server's to hold", () => {
+      const broken = new TypeError("not content");
+      expect(() => heldRead("one", "/lab/recipes", ROOT, fails(broken), [], true)).toThrow(broken);
+    });
+  });
+});
+
+describe("the dev server's reloads", { tags: ["sanity"] }, () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("a burst of changes is one read, and a change during a read is one more after it", async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    const gate: { open?: () => void } = {};
+    const run = vi.fn<() => Promise<void>>(async () => {
+      order.push("start");
+      await new Promise<void>((done) => {
+        gate.open = done;
+      });
+      order.push("end");
+    });
+    const changed = oneAtATime(run);
+    changed();
+    changed();
+    changed();
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(40);
+    expect(run).toHaveBeenCalledOnce();
+    // Two changes while it reads: it is not started again until it ends, and then once.
+    changed();
+    changed();
+    await vi.advanceTimersByTimeAsync(40 * 3);
+    expect(run).toHaveBeenCalledOnce();
+    gate.open?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(["start", "end", "start"]);
+    gate.open?.();
+    await vi.advanceTimersByTimeAsync(40 * 3);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  test("a read that fails still lets the next change read again", async () => {
+    vi.useFakeTimers();
+    const run = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("mid-edit"))
+      .mockResolvedValue(undefined);
+    const changed = oneAtATime(async () => {
+      await run().catch(() => undefined);
+    });
+    changed();
+    await vi.advanceTimersByTimeAsync(40);
+    changed();
+    await vi.advanceTimersByTimeAsync(40);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  test("a path counts as the content folder's only inside it, not beside it", () => {
+    expect(inFolder("src/content", "src/content/lab/page.yaml")).toBe(true);
+    expect(inFolder("src/content", "src/content")).toBe(true);
+    expect(inFolder("src/content", "src/content-old/page.yaml")).toBe(false);
+    expect(inFolder("src/content", "src/pages/index.astro")).toBe(false);
   });
 });

@@ -40,10 +40,11 @@ const useNear = (box: Element | null): boolean => {
       const doc = box.getRootNode() as Document | ShadowRoot;
       return doc.activeElement !== null && box.contains(doc.activeElement);
     };
-    const seen = new IntersectionObserver(([e]) => setNear(Boolean(e?.isIntersecting) || holds()), {
-      root,
-      rootMargin: NEAR,
-    });
+    // Several changes can come at once in a fast scroll: the last is how it stands now.
+    const seen = new IntersectionObserver(
+      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting) || holds()),
+      { root, rootMargin: NEAR },
+    );
     seen.observe(box);
     return () => seen.disconnect();
   }, [box]);
@@ -74,18 +75,21 @@ export const Page = ({
 }) => {
   const [box, setBox] = useState<HTMLElement | null>(null);
   const near = useNear(box);
-  const [height, setHeight] = useState(guess);
+  // Its height as last measured, and the guess that was for: a page that now holds other rows (a
+  // view switched, a filter set, a narrower dock) stands in at its new guess, not its old size.
+  const [sized, setSized] = useState({ guess, height: guess });
+  const height = sized.guess === guess ? sized.height : guess;
   const drawn = near || keep;
   // The height it had while drawn, for the stand-in once it empties.
   useEffect(() => {
     if (!drawn || !box || typeof ResizeObserver === "undefined") return undefined;
-    const sized = new ResizeObserver(([e]) => {
+    const watch = new ResizeObserver(([e]) => {
       const h = e?.contentRect.height;
-      if (h) setHeight(h);
+      if (h) setSized({ guess, height: h });
     });
-    sized.observe(box);
-    return () => sized.disconnect();
-  }, [drawn, box]);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [drawn, box, guess]);
   const stand =
     As === "tbody" ? (
       <tr aria-hidden="true" className="pw-page-stand">

@@ -16,10 +16,10 @@ import PageHeader from "../components/PageHeader.astro";
 import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
 import { useTranslations } from "../i18n/utils";
-import { fill } from "../lib/cards";
+import { fill, plural } from "../lib/cards";
 import { content, pageCopy } from "../lib/content";
 import { gearUses } from "../lib/gear";
-import { gearId, toolkitSections } from "../lib/toolkit";
+import { gearId, toolkitKey, toolkitSections } from "../lib/toolkit";
 import { pageContext } from "../lib/html";
 
 const ctx = pageContext("toolkit/");
@@ -29,14 +29,18 @@ const t = useTranslations();
 const groups = toolkitSections(content.toolkit);
 const kinds = groups.reduce((n, g) => n + g.cards.length, 0);
 const marks = groups.map(({ id, name }, i) => ({ id, label: name, at: i }));
-/** The page each "From my toolkit" link names: its path without the last slash. */
-const keyOf = (path: string): string => path.replace(/\/$/, "");
+/** The pages that used each piece of gear, by its card and name, read once. */
+const uses = new Map<string, string[]>();
+for (const u of gearUses)
+  for (const g of u.gear) {
+    const key = `${g.card}\n${g.name}`;
+    const pages = uses.get(key) ?? [];
+    if (!pages.includes(toolkitKey(u.path))) pages.push(toolkitKey(u.path));
+    uses.set(key, pages);
+  }
 /** The pages that used one piece of gear, as a toolkit link names them. */
 const usedBy = (card: string, name: string): string =>
-  gearUses
-    .filter((u) => u.gear.some((g) => g.card === card && g.name === name))
-    .map((u) => keyOf(u.path))
-    .join(" ");
+  (uses.get(`${card}\n${name}`) ?? []).join(" ");
 ---
 
 <Base>
@@ -52,17 +56,17 @@ const usedBy = (card: string, name: string): string =>
           {fill("toolkit.count", {
             kinds,
             groups: groups.length,
-            k: kinds === 1 ? "" : "s",
-            g: groups.length === 1 ? "" : "s",
+            k: plural(kinds),
+            g: plural(groups.length),
           })}
         </p>
         <JumpBar marks={marks} label={t("list.jump")} min={2} />
       </div>
     </div>
   </div>
-  <div class="frame tk-fors">
+  <div class="frame tk-fors" data-pagefind-ignore="all">
     {gearUses.map((u) => (
-      <p class="tk-for" data-tk-for={keyOf(u.path)} tabindex="-1" hidden>
+      <p class="tk-for" data-tk-for={toolkitKey(u.path)} tabindex="-1" hidden>
         <span class="tk-for-t">{fill("toolkit.showing", { title: u.title })}</span>
         <a class="btn btn--sm" href={ctx.href(u.path)}>
           <Icon name="arrow-left" />
@@ -95,19 +99,19 @@ const usedBy = (card: string, name: string): string =>
                     <Held text={g.name} />
                   </h4>
                   <ul class="chips tk-chips" role="list">
-                    {g.items.map((it) => (
-                      <li
-                        id={gearId(card.id, it.name)}
-                        data-used={usedBy(card.id, it.name) || undefined}
-                      >
-                        <Chip sub={it.why}>{it.name}</Chip>
-                        {usedBy(card.id, it.name) && (
-                          <span class="tk-used vh" hidden>
-                            {t("toolkit.used")}
-                          </span>
-                        )}
-                      </li>
-                    ))}
+                    {g.items.map((it) => {
+                      const used = usedBy(card.id, it.name);
+                      return (
+                        <li id={gearId(card.id, it.name)} data-used={used || undefined}>
+                          <Chip sub={it.why}>{it.name}</Chip>
+                          {used && (
+                            <span class="tk-used vh" data-pagefind-ignore hidden>
+                              {t("toolkit.used")}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))}

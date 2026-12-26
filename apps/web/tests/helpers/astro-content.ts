@@ -26,7 +26,7 @@ const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/cont
 const SAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 
 /** The repo's collections, with the sample media records joined to its own. */
-const withSamples = (
+export const withSamples = (
   c: ReturnType<typeof readCollections>,
 ): ReturnType<typeof readCollections> => ({
   ...c,
@@ -41,14 +41,17 @@ const withSamples = (
 const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {
   collections: withSamples(readCollections(CONTENT)),
   pages: readPages(CONTENT),
+  docs: {},
   overrides: {},
 });
 interface Shared {
+  /** The collections that are page documents, each read the first time it is asked for. */
+  readonly docs: { hosted?: unknown[]; projects?: unknown[]; studio?: unknown[] };
   readonly collections: ReturnType<typeof readCollections>;
   readonly pages: ReturnType<typeof readPages>;
   readonly overrides: Record<string, unknown>;
 }
-const { collections, pages, overrides } = shared;
+const { collections, pages, docs, overrides } = shared;
 
 type Name = keyof typeof collections | "pages" | "hosted";
 
@@ -65,9 +68,9 @@ export const getCollection = async (name: Name) => {
 const realCollection = (name: Name) => {
   if (name === "pages") return pages;
   // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
-  if (name === "hosted") return readHosted(CONTENT);
-  if (name === "projects") return readProjects(CONTENT);
-  if (name === "studio") return readPageDocs(CONTENT, PAGE_DIRS.albums);
+  if (name === "hosted") return (docs.hosted ??= readHosted(CONTENT));
+  if (name === "projects") return (docs.projects ??= readProjects(CONTENT));
+  if (name === "studio") return (docs.studio ??= readPageDocs(CONTENT, PAGE_DIRS.albums));
   // The site's posts collection is the external posts; the content module adds the hosted ones.
   if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
   const value = collections[name];

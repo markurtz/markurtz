@@ -29,9 +29,14 @@ const regions = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Fi
 const tags = filterTags();
 // An album's group under a tag carries the album's own list attributes (year, words, region), so
 // the list's other filters narrow the tag's photos as they narrow the albums.
+const attrsOf = new Map<string, Record<string, string>>();
 const albumAttrs = (w: Work): Record<string, string> => {
+  const kept = attrsOf.get(w.slug);
+  if (kept) return kept;
   const { "data-item": _, ...attrs } = itemAttrs(studioItems([w])[0] as ListItem);
-  return { ...attrs, "data-album": w.slug };
+  const own = { ...attrs, "data-album": w.slug };
+  attrsOf.set(w.slug, own);
+  return own;
 };
 ---
 
@@ -102,6 +107,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       slot="before"
       class="section saved-gals"
       aria-labelledby="saved-h"
+      data-pagefind-ignore="all"
       data-saved-gals
       data-one={s["onePhoto"]}
       data-many={s["photos"]}
@@ -115,6 +121,14 @@ const albumAttrs = (w: Work): Record<string, string> => {
             <p class="section-intro saved-note">
               <Icon name="lock" />
               {s["galleriesNote"]}
+              <button
+                class="link-btn"
+                type="button"
+                data-forget-all
+                aria-label={s["forgetAllLabel"]}
+              >
+                {s["forgetAll"]}
+              </button>
             </p>
           </div>
         </div>
@@ -129,6 +143,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
                 <div class="gc-main">
                   <span class="saved-lock">
                     <Icon name="lock" />
+                    {s["clientMark"]}
                   </span>
                   <div class="gc-over">
                     <p class="gc-eye"></p>
@@ -152,7 +167,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
       </div>
     </section>
     <div class="frame">
-      <p class="saved-none" data-saved-none>
+      <p class="saved-none" data-saved-none data-pagefind-ignore="all" tabindex="-1">
         <Icon name="lock" />
         {s["clientsLine"]}
       </p>
@@ -165,7 +180,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
   import { initSavedGalleries } from "../../scripts/saved-galleries";
   import { initTagFilter } from "../../scripts/tags";
   everyPage(() => {
-    initSavedGalleries();
+    void initSavedGalleries();
     initTagFilter();
   });
 </script>

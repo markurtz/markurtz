@@ -2,12 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The page the site shows, as the panel lists it, and edits written into its page.yaml at once.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import {
   anchorOf,
+  pageFileOf,
+  pageFolders,
   pagesIn,
+  pathOf,
+  shownAt,
   picturesIn,
   pictureKeysIn,
   shownFilesIn,
@@ -22,6 +26,7 @@ import { InputError } from "../../../src/shared/job.ts";
 import { formatYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
 import { tick, untick } from "../../helpers/sync.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 /** A content folder holding these files, by path. */
 const content = (files: Record<string, string>): string => {
@@ -254,9 +259,64 @@ body:
     expect(formatYaml("page.yaml", text)).toBe(text);
   });
 
+  test("a one-line list given a record is written a line an item; plain again, it keeps its lines", () => {
+    const was =
+      "title: Toolkit\nsummary: What I use.\nbody:\n  - gear: Cameras\n    groups:\n      Canon bodies: [EOS R5 Mark II, EOS R8 Mark II]\n      Lenses: [RF 24-70mm]\n";
+    const dir = content({ "toolkit/page.yaml": was });
+    const group = ["body", 0, "groups", "Canon bodies"];
+    writePage(dir, "/toolkit/", stampOf(was), [
+      { path: group, value: [{ "EOS R5 Mark II": "My main body." }, "EOS R8 Mark II"] },
+    ]);
+    const text = readFileSync(join(dir, "toolkit/page.yaml"), "utf8");
+    expect(text).toContain(
+      "      Canon bodies:\n        - EOS R5 Mark II: My main body.\n        - EOS R8 Mark II\n",
+    );
+    // The group beside it stays as typed.
+    expect(text).toContain("      Lenses: [RF 24-70mm]\n");
+    writePage(dir, "/toolkit/", stampOf(text), [{ path: group, value: ["EOS R8 Mark II"] }]);
+    expect(readFileSync(join(dir, "toolkit/page.yaml"), "utf8")).toContain(
+      "      Canon bodies:\n        - EOS R8 Mark II\n",
+    );
+  });
+
+  test("refuses a write of facts that breaks one of the kind's rules, and lets a broken page be put right", () => {
+    const site =
+      "labels:\n  orgs: [personal]\n  software:\n    kind: [tool]\n    role: [Creator]\n    status: [Active]\n";
+    const facts = "  kind: tool\n  role: Creator\n  status: Active\n  org: personal\n";
+    const was = `title: Tool\nsummary: A tool.\ndate: 2024\nfacts:\n  repo: markurtz/tool\n${facts}`;
+    const file = "professional/software/tool/page.yaml";
+    const dir = content({ [file]: was, "site.yaml": site });
+    const at = "/professional/software/tool/";
+    // The repo alone taken out leaves neither a repo nor an owner: refused, the file as it was.
+    expect(() =>
+      writePage(dir, at, stampOf(was), [{ path: ["facts", "repo"], value: undefined }]),
+    ).toThrow(/page\.yaml would be refused: software has a repo/);
+    expect(() =>
+      writePage(dir, at, stampOf(was), [{ path: ["facts", "stars"], value: -1 }]),
+    ).toThrow(/would be refused: stars: /);
+    expect(readFileSync(join(dir, file), "utf8")).toBe(was);
+    // Swapped in one write, it passes.
+    const swapped = writePage(dir, at, stampOf(was), [
+      { path: ["facts", "repo"], value: undefined },
+      { path: ["facts", "owner"], value: "markurtz" },
+    ]);
+    expect(swapped.doc).toMatchObject({ facts: { owner: "markurtz" } });
+    // A page broken by hand still takes a write that leaves its fault as it was, and the one
+    // that puts it right; its body is its editors' own to check.
+    const broken = `title: Tool\nsummary: A tool.\ndate: 2024\nfacts:\n${facts}`;
+    writeFileSync(join(dir, file), broken);
+    const titled = writePage(dir, at, stampOf(broken), [{ path: ["summary"], value: "Mine." }]);
+    expect(
+      writePage(dir, at, titled.stamp, [{ path: ["facts", "owner"], value: "markurtz" }]).doc,
+    ).toMatchObject({ summary: "Mine.", facts: { owner: "markurtz" } });
+  });
+
   test("a key the page didn't have goes where the format writes it", () => {
     const was = "title: Biscuits\ndate: 2024\nfacts:\n  course: bread\n";
-    const dir = content({ "lab/recipes/biscuits/page.yaml": was });
+    const dir = content({
+      "lab/recipes/biscuits/page.yaml": was,
+      "site.yaml": "labels:\n  recipes:\n    tag: [baking]\n",
+    });
     writePage(dir, "/lab/recipes/biscuits/", stampOf(was), [
       { path: ["summary"], value: "Flaky." },
       { path: ["body"], value: [{ cook: "recipe" }] },
@@ -359,6 +419,7 @@ body:
       [{ path: ["title", 0], insert: [1] }],
       [{ path: ["title", 0], count: 2 }],
       [{ path: ["body", 3], count: 2 }],
+      [{ path: ["body", 99], count: 1 }],
       [{ path: ["body", 0], count: 0 }],
       [{ path: ["body", 0], moveTo: 9 }],
       [{ path: ["body", 0], moveTo: -1 }],
@@ -412,5 +473,81 @@ describe("every page, for Search", { tags: ["sanity"] }, () => {
     const bare = content({ "x/page.yaml": "title: X\n" });
     // A folder no kind holds lists with no kind.
     expect(pagesIn(bare)).toEqual([{ address: "/x/", title: "X" }]);
+  });
+});
+
+// Which page document an address of the site shows, and the address a page's folder is shown at.
+/** A pages folder with a page.yaml in each of these folders. */
+const pages = tempFolder("manage-pages-");
+for (const folder of [
+  "",
+  "lab/projects/coffee-table",
+  "professional/software",
+  "about",
+  "toolkit",
+  "blog/posts/2023-03-state-of-ml",
+  "blog/posts/_example",
+  "blog/explainers",
+  "studio/clients",
+  "studio/clients/terms",
+  "studio/albums/antarctica",
+  "über",
+]) {
+  mkdirSync(join(pages, folder), { recursive: true });
+  writeFileSync(join(pages, pageFileOf(folder)), `title: ${folder || "Home"}\n`);
+}
+afterAll(() => rmSync(pages, { recursive: true, force: true }));
+
+/** The folder of the page an address shows, or none. */
+const folderAt = (address: string): string | undefined => {
+  const page = readPage(pages, address);
+  return "folder" in page ? page.folder : undefined;
+};
+
+describe("an address's page", { tags: ["smoke"] }, () => {
+  test.each([
+    ["/", ""],
+    ["/lab/projects/coffee-table/", "lab/projects/coffee-table"],
+    ["/professional/software", "professional/software"],
+    ["/about/?x=1#top", "about"],
+    ["http://127.0.0.1:5180/toolkit/", "toolkit"],
+    ["/blog/state-of-ml/", "blog/posts/2023-03-state-of-ml"],
+    ["/blog/explainers/", "blog/explainers"],
+    ["/studio/clients/", "studio/clients"],
+    ["/studio/clients/terms/", "studio/clients/terms"],
+    ["/studio/albums/antarctica/", "studio/albums/antarctica"],
+    ["/studio/albums/antarctica/12/", "studio/albums/antarctica"],
+    ["/%C3%BCber/", "über"],
+  ])("%s is the page in %j", (address, folder) => {
+    expect(folderAt(address)).toBe(folder);
+  });
+
+  test("a template, a missing page and an address that can't be one are no page", () => {
+    expect(folderAt("/blog/posts/_example/")).toBeUndefined();
+    expect(folderAt("/blog/missing/")).toBeUndefined();
+    expect(pageFolders(pages)).not.toContain("blog/posts/_example");
+    expect(pageFolders(join(pages, "nowhere"))).toEqual([]);
+  });
+
+  test("an address that climbs out, names a hidden part or can't be read is no page", () => {
+    // The address is read as the browser reads it: a dot-dot stays inside the site.
+    expect(pathOf("/a/%2e%2e/b/")).toBe("b");
+    expect(pathOf("/../../etc/")).toBe("etc");
+    expect(pathOf("/.git/config")).toBeUndefined();
+    expect(pathOf("/x/.env/")).toBeUndefined();
+    expect(pathOf("/a%5Cb/")).toBeUndefined();
+    expect(pathOf("/%E0%A4%A/")).toBeUndefined();
+    expect(folderAt("/x/.env/")).toBeUndefined();
+  });
+
+  test("a folder's address is the way back", () => {
+    for (const folder of pageFolders(pages)) expect(folderAt(shownAt(folder))).toBe(folder);
+    expect(shownAt("")).toBe("/");
+    expect(shownAt("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml/");
+  });
+
+  test("a page's document is page.yaml in its folder", () => {
+    expect(pageFileOf("")).toBe("page.yaml");
+    expect(pageFileOf("about")).toBe("about/page.yaml");
   });
 });

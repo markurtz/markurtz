@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import { keys } from "@markurtz/media-contract/gallery";
-import type { RecordFile } from "@markurtz/media-contract/records";
+import { recordFile, type RecordFile } from "@markurtz/media-contract/records";
 import {
   fillFile,
   type Gh,
@@ -73,7 +73,19 @@ const MAIN = { [ANT]: { files: [] } };
 const name = (ref: string): string =>
   ref.replace(/^refs\/(heads|remotes\/origin)\//, "").replace(/^origin\//, "");
 
-/** git with releases whose records name some keys, main's records and other branches' records. */
+/** A record written before page folders, at `media/<page path>.yaml`: its key in the fake git. */
+const before = (path: string): string => `old:${path}`;
+
+/** A record's file in the fake git, by its page folder: today's place, or the one before page folders. */
+const fileOf = (folder: string): string =>
+  folder.startsWith("old:")
+    ? `apps/web/src/content/media/${folder.slice("old:".length)}.yaml`
+    : `apps/web/${recordFile(folder)}`;
+
+/**
+ * git with releases whose records name some keys, main's records and other branches' records.
+ * Each record is given by its page folder (Home's is ""), and sits where a record does today.
+ */
 const fakeGit =
   (
     releases: Record<string, { at: number; files?: Record<string, unknown> }>,
@@ -105,16 +117,13 @@ const fakeGit =
     if (args[0] === "rev-parse") return "apps/web/\n";
     if (args[0] === "ls-tree") {
       const files = refs[name(args[args.indexOf("--") - 1] as string)]?.files;
-      return files
-        ? Object.keys(files)
-            .map((f) => `apps/web/src/content/media/${f}.yaml`)
-            .join("\n")
-        : "";
+      return files ? Object.keys(files).map(fileOf).join("\n") : "";
     }
     const at = (args[1] as string).lastIndexOf(":");
     const ref = (args[1] as string).slice(0, at);
-    const path = (args[1] as string).slice(at + 1 + "apps/web/src/content/media/".length, -5);
-    const body = refs[name(ref)]?.files?.[path];
+    const file = (args[1] as string).slice(at + 1);
+    const files = refs[name(ref)]?.files ?? {};
+    const body = files[Object.keys(files).find((f) => fileOf(f) === file) ?? ""];
     if (body === undefined) return undefined;
     return body === null ? "" : JSON.stringify(body);
   };
@@ -122,9 +131,9 @@ const fakeGit =
 beforeEach(() => {
   site = siteCopy();
   bucket = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", bucket);
   vi.stubEnv("CI", "");
 });
 
@@ -165,6 +174,32 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       GH,
     );
     expect("keys" in use && [...use.keys]).toContain(imageFile(`${ANT}-pr/01`, "0123abcd", 480));
+  });
+
+  test("reads Home's record, a dated post's, and a release's from before page folders", () => {
+    const POST = "blog/posts/2025-06-the-post";
+    const git = fakeGit(
+      {
+        v1: {
+          at: NOW - DAY,
+          files: { [before(ANT)]: { files: [imageEntry(1, { widths: [480] })] } },
+        },
+      },
+      {
+        "": { files: [imageEntry(2, { widths: [480] })] },
+        [POST]: { files: [imageEntry(3, { widths: [480] })] },
+        [ANT]: { files: [imageEntry(4, { widths: [480] })] },
+      },
+    );
+    const use = inUse(git, NOW, GH);
+    expect("keys" in use && [...use.keys].toSorted()).toEqual(
+      [
+        imageFile("blog/posts/the-post/03", "0123abcd", 480),
+        imageFile("home/02", "0123abcd", 480),
+        imageFile(`${ANT}/01`, "0123abcd", 480),
+        imageFile(`${ANT}/04`, "0123abcd", 480),
+      ].toSorted(),
+    );
   });
 
   test("read from the tags' records", () => {
@@ -235,6 +270,11 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(inUse(origin("0999\trefs/heads/main\n0123\trefs/tags/v1"), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's main differ"),
     });
+    // A branch and a tag of one name are two refs: a branch origin has that this clone lacks is
+    // seen, though a tag of its name matches.
+    expect(inUse(origin(`0999\trefs/heads/v1\n${v1Main}`), NOW, GH)).toEqual({
+      unknown: expect.stringContaining("this clone's v1 differ"),
+    });
     const offline: Git = (args) => (args[0] === "ls-remote" ? undefined : fakeGit(v1)(args));
     expect(inUse(offline, NOW, GH)).toEqual({
       unknown: expect.stringContaining("try again online"),
@@ -249,7 +289,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     mkdirSync(dirname(nested), { recursive: true });
     renameSync(site, nested);
     site = nested;
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     const g = (...args: string[]) =>
       execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
     g("init", "-q", "-b", "main");
@@ -597,10 +637,17 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
     await sharp({ create: { width: 48, height: 32, channels: 3, background: "#123456" } })
       .webp()
       .toFile(copy);
+    // A look draws no preview: it only asks whether the copy is there.
+    const drawn = vi.spyOn(sharp.prototype, "toBuffer");
     expect(await fillRecords(undefined, { dryRun: true })).toEqual({
       items: [{ path: ANT, added: ["01 IMG_0001.jpg: preview, pin, license"] }],
       written: false,
     });
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
+    // Given the app's own places, their pin is the one written.
+    const own = await fillRecords(ANT, { dryRun: true }, { pinOf: async () => undefined });
+    expect(own.items[0]?.added).toEqual(["01 IMG_0001.jpg: preview, license"]);
     await expect(fillRecords(ANT, { confirm: [] })).rejects.toThrow("changed since the preview");
     expect(
       (await fillRecords(ANT, { confirm: [`${ANT} 01 IMG_0001.jpg: preview, pin, license`] }))
@@ -615,13 +662,13 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       license: "CC BY-NC 4.0",
       place: { pin: [expect.any(Number), expect.any(Number)] },
     });
-    expect(r.runs[0]?.command).toBe("media app: fill");
+    expect(r.runs[0]?.command).toBe("Site manager: fill");
     expect(await fillRecords()).toEqual({ items: [], written: false });
     await expect(fillRecords("studio/albums/none")).rejects.toThrow("has no record");
   });
   test("one file's details", async () => {
     const storage = localStorage(scratch());
-    const nowhere = { named: async () => undefined };
+    const nowhere = { pinOf: async () => undefined };
     const film = {
       n: 1,
       kind: "video",
@@ -647,5 +694,24 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       nowhere,
     );
     expect(pinned.added).toEqual([]);
+    // A named place with no town is pinned as a sync pins it.
+    const asked: unknown[] = [];
+    const harbor = await fillFile(
+      "p",
+      "album",
+      { ...film, place: { name: "Neko Harbor", code: "AQ" }, license: "x" },
+      storage,
+      {
+        pinOf: async (facts) => {
+          asked.push(facts);
+          return { lat: -64.84, lon: -62.53 };
+        },
+      },
+    );
+    expect(harbor.added).toEqual(["pin"]);
+    expect(harbor.file.place).toEqual({ name: "Neko Harbor", code: "AQ", pin: [-64.84, -62.53] });
+    expect(asked).toEqual([
+      { location: "Neko Harbor", town: undefined, country: undefined, countryCode: "AQ" },
+    ]);
   });
 });

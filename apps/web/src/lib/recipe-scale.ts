@@ -9,8 +9,8 @@
  */
 
 /** The smallest and largest scale the page offers. */
-export const SCALE_MIN = 0.1;
-export const SCALE_MAX = 20;
+const SCALE_MIN = 0.1;
+const SCALE_MAX = 20;
 
 /** The fraction characters a visitor may paste, by value. */
 const VULGAR: Readonly<Record<string, number>> = {
@@ -138,22 +138,45 @@ const countText = (v: number, fractions: boolean): { text: string; shown: number
   return { text: n > 0 ? `${n} ${mark}` : mark, shown: n + at };
 };
 
+/** The count a yield starts with and the word after it: "2 flatbread" in "2 flatbread (12-inch)". */
+const ONE_OF = /^(\s*(?:(?:about|makes)\s+)?[\d.]+\s+)([a-z]+)\b/i;
+
+/** A thing's name for more than one of it: loaves, batches, flatbreads. */
+const plural = (word: string): string => {
+  if (/(?:s|x|ch|sh)$/i.test(word)) return `${word}es`;
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(?:oaf|alf)$/i.test(word)) return `${word.slice(0, -1)}ves`;
+  return `${word}s`;
+};
+
 /**
  * The servings or yield fact scaled: a count, or a range of them, at the start, after an "About"
  * or "Makes" if there is one, such as "24 cookies", "4 to 6 servings" or "About 2 1/4 cups".
- * Fractions stay fractions, and a cup becomes cups as it grows. Anything else, such as "One
- * 12-inch flatbread", stays as written.
+ * Fractions stay fractions, a cup becomes cups as it grows, and one of a thing becomes several:
+ * "1 loaf (1½ lb)" doubled is "2 loaves (1½ lb)". Anything else, such as "One 12-inch flatbread",
+ * stays as written.
  *
  * @param text The fact as the page writes it at 1×.
  * @param scale How many times the recipe.
  */
-export const scaleCount = (text: string, scale: number): string =>
-  text.replace(YIELD, (_, pad: string, from: string, sep?: string, to?: string, cup?: string) => {
-    const fractions = /[/⅛¼⅓⅜½⅝⅔¾⅞]/.test(from + (to ?? "")) || Boolean(cup);
-    const a = countText((parseQuantity(from) ?? 0) * scale, fractions);
-    const b = to === undefined ? undefined : countText((parseQuantity(to) ?? 0) * scale, fractions);
-    const range = b === undefined ? "" : `${sep ?? " to "}${b.text}`;
-    const last = (b ?? a).shown;
-    const unit = cup ? cup.replace(/cups?/i, last > 1 ? "cups" : "cup") : "";
-    return `${pad}${a.text}${range}${unit}`;
-  });
+export const scaleCount = (text: string, scale: number): string => {
+  let many = false;
+  const scaled = text.replace(
+    YIELD,
+    (_, pad: string, from: string, sep?: string, to?: string, cup?: string) => {
+      const fractions = /[/⅛¼⅓⅜½⅝⅔¾⅞]/.test(from + (to ?? "")) || Boolean(cup);
+      const a = countText((parseQuantity(from) ?? 0) * scale, fractions);
+      const b =
+        to === undefined ? undefined : countText((parseQuantity(to) ?? 0) * scale, fractions);
+      const range = b === undefined ? "" : `${sep ?? " to "}${b.text}`;
+      const last = (b ?? a).shown;
+      const unit = cup ? cup.replace(/cups?/i, last > 1 ? "cups" : "cup") : "";
+      // One of a thing that grows past one names the thing in the plural.
+      many = !cup && to === undefined && parseQuantity(from) === 1 && last > 1;
+      return `${pad}${a.text}${range}${unit}`;
+    },
+  );
+  return many
+    ? scaled.replace(ONE_OF, (_, count: string, word: string) => count + plural(word))
+    : scaled;
+};

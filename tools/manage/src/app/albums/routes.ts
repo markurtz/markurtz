@@ -18,15 +18,22 @@ import { albumFactsFor } from "../../catalog/album-gear.ts";
 import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
 import { acceptTag, isPlainName, isPlainTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
-import { readTicked, type TickedList, tickedStamp, writeTicked } from "../../sync/ticked.ts";
+import {
+  printsOf,
+  readTicked,
+  type TickedEntry,
+  type TickedList,
+  tickedStamp,
+  writeTicked,
+} from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
-import { type AppContext, checked } from "../server.ts";
-import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
-import { InputError } from "../../shared/job.ts";
-import { heldCounts, heldEditsOf, readHeld, writeHeld } from "./held.ts";
+import { albumPath, albumWord, type AppContext, checked } from "../server.ts";
+import { albumTitleOf, type Cloud, listAlbums } from "./list.ts";
+import { InputError, type Job } from "../../shared/job.ts";
+import { attentionOf } from "./attention.ts";
+import { heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
-import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
 import { sharedReads } from "./reads.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
@@ -67,23 +74,69 @@ const recordOr = (album: string): unknown => {
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
   /** An item's ticked list; a client gallery's first is started from the photos it has. */
-  const tickedNow = async (album: string): Promise<TickedList> => {
+  const seedOf = async (album: string): Promise<(() => TickedEntry[]) | undefined> => {
     const item = itemOf(album);
-    if (item.kind !== "gallery") return readTicked(item.path);
+    if (item.kind !== "gallery") return undefined;
     const gallery = await ctx.scanner.gallery(item.slug);
-    return readTicked(item.path, () =>
+    return () =>
       (gallery?.photos ?? []).map((p) =>
         Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
-      ),
-    );
+      );
   };
+  const tickedNow = async (album: string): Promise<TickedList> =>
+    readTicked(itemOf(album).path, await seedOf(album));
   /**
    * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
    * galleries are other ones.
    */
-  const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
-  const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
+  const attention = attentionOf(ctx.localFile);
+  const attentionNow = () => attention.of(ctx.mode.dev);
   const readMedia = sharedReads<Awaited<ReturnType<typeof albumMedia>>>();
+  /** An album's media as its screen reads it, under a job when it is asked for by the page. */
+  const mediaOf = (album: AlbumId, job: Job): ReturnType<typeof albumMedia> =>
+    albumMedia(
+      ctx.scanner,
+      readLocal(ctx.localFile),
+      album,
+      {
+        records: readableRecords().records,
+        gallery: ctx.scanner.gallery,
+        url: filmUrlOf(thumbs()),
+      },
+      job,
+      heldEditsOf(readHeld(ctx.localFile, album).held),
+    );
+  /**
+   * Counts what needs Mark in the albums not counted yet, one at a time, so the list shows a
+   * number for an album before it is first opened. One pass at a time; an album that can't be
+   * read (a drive unplugged) is passed over and tried again at the next pass.
+   */
+  let counting: Promise<void> | undefined;
+  const countRest = (): void => {
+    if (!ctx.countUnopened || counting) return;
+    const dev = ctx.mode.dev;
+    const rest = (Object.keys(readLocal(ctx.localFile).albums) as AlbumId[]).filter(
+      (album) => !attention.of(dev).has(album),
+    );
+    if (!rest.length) return;
+    counting = (async () => {
+      /* oxlint-disable no-await-in-loop -- one album at a time, behind whatever the page asks */
+      for (const album of rest)
+        try {
+          attention.set(dev, album, (await mediaOf(album, {})).attention);
+        } catch {
+          // Passed over: counted when it is opened, or at the next pass.
+        }
+      /* oxlint-enable no-await-in-loop */
+      counting = undefined;
+      ctx.jobs.tell({ type: "library" });
+    })();
+  };
+  /**
+   * The fingerprints of the files in each item's folders, as its media was last read: a tick or
+   * an untick is of the pictures that read showed.
+   */
+  const here = new Map<string, ReadonlySet<string>>();
   /** How many times the library's folders have changed: a read from before is out of date. */
   let heard = 0;
   ctx.jobs.listen((news) => {
@@ -114,27 +167,24 @@ export const albumApiOf = (ctx: AppContext) => {
     client: () => clientFromEnv(ctx.mode.dev).storage,
     ...ctx.thumbs,
   });
-  const id = z.object({ id: z.string().min(1) });
-  /** Whether the old folder settings still wait to move, and for which folders. */
-  const waiting = () =>
-    ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
+  const id = z.object({ id: albumWord });
   return (
     new Hono()
-      .get("/albums", async (c) =>
-        c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
-      )
+      .get("/albums", async (c) => {
+        const listed = await listAlbums(readLocal(ctx.localFile), await cloud());
+        countRest();
+        return c.json(listed);
+      })
       // The pictures ticked to go up: an album or gallery with no list starts with what it has.
-      .get(
-        "/albums/ticked",
-        checked("query", z.strictObject({ album: z.string().min(1) })),
-        async (c) => c.json(await tickedNow(c.req.valid("query").album)),
+      .get("/albums/ticked", checked("query", z.strictObject({ album: albumPath })), async (c) =>
+        c.json(await tickedNow(c.req.valid("query").album)),
       )
       .post(
         "/albums/ticked",
         checked(
           "json",
           z.strictObject({
-            album: z.string().min(1),
+            album: albumPath,
             // The stamp the ticks were made over: another tab's write since is a 409.
             stamp: z.string(),
             on: z.array(entrySchema).max(10_000).default([]),
@@ -148,9 +198,11 @@ export const albumApiOf = (ctx: AppContext) => {
           const item = itemOf(album);
           if (item.kind !== "gallery" && !allItems().some((f) => f.item.path === item.path))
             throw new InputError(`${item.path} isn't a page of the site`);
-          // Read first, so a gallery's list is started from its photos before it changes.
-          await tickedNow(album);
-          const wrote = writeTicked(itemOf(album).path, { on, off }, stamp);
+          // A gallery's first list starts from its photos, so the write is made over those.
+          const wrote = writeTicked(item.path, { on, off }, stamp, {
+            seed: await seedOf(album),
+            here: here.get(item.path),
+          });
           if (wrote.kept) return c.json({ stamp: wrote.stamp });
           return c.json(
             { error: "changed since you looked", stamp: wrote.now.stamp, ticked: wrote.now.ticked },
@@ -203,19 +255,10 @@ export const albumApiOf = (ctx: AppContext) => {
           return c.json(added);
         },
       )
-      .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
-        const local = readLocal(ctx.localFile);
-        const { path } = c.req.valid("query");
-        // Only a folder attached to an album is listed: the page can't walk the disk.
-        if (!Object.values(local.albums).some((own) => own.some((f) => f.path === path)))
-          throw new InputError(`${path} is attached to no album`);
-        return c.json(treeOf(local, path));
-      })
       // One read of an album at a time, however many parts of the page ask for it.
       .get("/albums/media", checked("query", id), async (c) => {
         const album = c.req.valid("query").id;
-        const local = readLocal(ctx.localFile);
-        const counts = attentionNow();
+        const { dev } = ctx.mode;
         const held = readHeld(ctx.localFile, album);
         const { attention: needs, ...media } = await readMedia(
           album,
@@ -228,26 +271,11 @@ export const albumApiOf = (ctx: AppContext) => {
             heard,
           ],
           (signal) =>
-            ctx.jobs.run(
-              `Loading ${albumTitleOf(album)}`,
-              (job) =>
-                albumMedia(
-                  ctx.scanner,
-                  local,
-                  album,
-                  {
-                    records: readableRecords().records,
-                    gallery: ctx.scanner.gallery,
-                    url: filmUrlOf(thumbs()),
-                  },
-                  job,
-                  heldEditsOf(held.held),
-                ),
-              signal,
-            ),
+            ctx.jobs.run(`Loading ${albumTitleOf(album)}`, (job) => mediaOf(album, job), signal),
           c.req.raw.signal,
         );
-        counts.set(album, needs);
+        attention.set(dev, album, needs);
+        here.set(itemOf(album).path, printsOf(media.pictures.filter((p) => p.where !== "cloud")));
         return c.json(media);
       })
       .get(
@@ -266,45 +294,42 @@ export const albumApiOf = (ctx: AppContext) => {
         },
       )
       // How many edits each album holds, as the site's Changes counts them.
-      .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
-      .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
-        c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
-      )
+      .get("/held", checked("query", z.strictObject({ album: albumPath })), (c) => {
+        return c.json(readHeld(ctx.localFile, c.req.valid("query").album));
+      })
       .put(
         "/held",
         checked(
           "json",
           z.strictObject({
-            album: z.string().min(1),
-            held: z.array(z.record(z.string(), z.unknown())).max(5000),
+            album: albumPath,
+            // Each edit as a sync will read it: one it couldn't read is passed over here, as the
+            // read passes over it, so a list kept by an older version can still be saved again.
+            held: z.array(z.unknown()).max(5000),
             carried: z.array(z.record(z.string(), z.unknown())).max(5000),
             // The version the edits were made over: another tab's write since is a 409.
             over: z.string(),
           }),
         ),
         (c) => {
-          const { album, held, carried, over } = c.req.valid("json");
+          const { album, carried, over, held: sent } = c.req.valid("json");
+          const held = sent.filter(
+            (h) => z.looseObject({ edit: heldEditSchema }).safeParse(h).success,
+          );
           const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
-          return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
+          if (!wrote.kept) return c.json(wrote.now, 409);
+          // How many were passed over, so the page can say an edit wasn't kept.
+          const passed = sent.length - held.length;
+          return c.json(passed ? { ...wrote, passed } : wrote);
         },
       )
-      .get("/local", (c) => {
-        const waits = waiting();
-        return c.json({
-          local: readLocal(ctx.localFile),
-          stamp: stampOf(ctx.localFile),
-          waits: waits ? [...waits.missing] : null,
-        });
-      })
+      .get("/local", (c) =>
+        c.json({ local: readLocal(ctx.localFile), stamp: stampOf(ctx.localFile) }),
+      )
       .put(
         "/local",
         checked("json", z.strictObject({ local: z.unknown(), stamp: z.string() })),
         (c) => {
-          // Saving now would make the settings file, and the old ones would never move.
-          if (waiting())
-            throw new InputError(
-              "the folder settings in .env haven't moved yet: plug in the folders they name, or move without them, first",
-            );
           const { local, stamp } = c.req.valid("json");
           const saved = writeLocal(local, stamp, ctx.localFile);
           ctx.onLocal?.(saved);
@@ -312,19 +337,5 @@ export const albumApiOf = (ctx: AppContext) => {
           return c.json({ local: saved, stamp: stampOf(ctx.localFile) });
         },
       )
-      .post("/local/move", checked("json", z.strictObject({ without: z.boolean() })), (c) => {
-        const moved =
-          ctx.envFile === undefined
-            ? undefined
-            : moveOldSettings(ctx.envFile, ctx.localFile, { without: c.req.valid("json").without });
-        if (!moved) throw new InputError("there are no old folder settings to move");
-        if (!moved.moved)
-          throw new InputError(
-            `these folders aren't here yet: ${moved.missing.join(", ")}. Plug them in, or move without them`,
-          );
-        ctx.onLocal?.(moved.local);
-        ctx.jobs.tell({ type: "library" });
-        return c.json({ dropped: [...moved.dropped], report: moved.report });
-      })
   );
 };

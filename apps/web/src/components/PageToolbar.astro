@@ -59,7 +59,13 @@ interface Props {
 const { id, facets, words, sort = true, line = true } = Astro.props;
 ---
 
-<div class="list pg-tools" data-toolbar data-remove={words.remove} hidden>
+<div
+  class="list pg-tools"
+  data-toolbar
+  data-remove={words.remove}
+  data-pagefind-ignore="all"
+  hidden
+>
   <div class="toolbar cg-toolbar">
     <form class="search-box tb-search" role="search" data-tb-search>
       <label class="vh" for={id}>
@@ -76,8 +82,8 @@ const { id, facets, words, sort = true, line = true } = Astro.props;
       </summary>
       <div class="cg-pop" role="group" aria-label={words.filterLabel}>
         {facets.map((f) => (
-          <div data-facet={f.id} hidden={!f.values?.length}>
-            <h3>{f.label}</h3>
+          <fieldset data-facet={f.id} hidden={!f.values?.length}>
+            <legend>{f.label}</legend>
             <div class="cg-chips" data-chips>
               {(f.values ?? []).map((v) => (
                 <button
@@ -91,7 +97,7 @@ const { id, facets, words, sort = true, line = true } = Astro.props;
                 </button>
               ))}
             </div>
-          </div>
+          </fieldset>
         ))}
         <p class="cg-pop-foot">
           <span data-tb-pop-count></span>

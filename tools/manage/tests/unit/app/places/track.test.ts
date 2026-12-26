@@ -60,9 +60,32 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
     const tracks = new Tracks(join(d, "tracks"));
-    expect(await tracks.all([])).toBe(NO_TRACK);
-    const both = await tracks.all([file, join(FIXTURES, "track.gpx")]);
-    expect(both.points.length).toBeGreaterThan(4);
+    expect(await tracks.readable([])).toEqual({ track: NO_TRACK, unread: [] });
+    const both = await tracks.readable([file, join(FIXTURES, "track.gpx")]);
+    expect(both.track.points.length).toBeGreaterThan(4);
+    // One that doesn't read is named and leaves the rest; none that reads is the asker's problem.
+    const gone = join(d, "gone.json");
+    const some = await tracks.readable([gone, file]);
+    expect(some.track.points).toHaveLength(2);
+    expect(some.unread).toEqual([
+      { file: gone, problem: expect.stringMatching(/is its drive connected/) },
+    ]);
+    await expect(tracks.readable([gone])).rejects.toThrow(InputError);
+  });
+
+  test("a read begun before the file changed isn't given for the file as it is now", async () => {
+    const d = scratch();
+    const file = join(d, "Timeline.json");
+    writeFileSync(file, timeline(-54.8));
+    const tracks = new Tracks(join(d, "tracks"));
+    const first = tracks.one(file);
+    writeFileSync(file, timeline(-55));
+    utimesSync(file, new Date(2030, 0, 1), new Date(2030, 0, 1));
+    const second = tracks.one(file);
+    expect((await second).points[0]?.lat).toBe(-55);
+    await first;
+    expect(tracks.reading(file)).toBe(false);
+    expect((await tracks.one(file)).points[0]?.lat).toBe(-55);
   });
 
   test("says when a file is missing or no track, and lives without a cache it can't write", async () => {

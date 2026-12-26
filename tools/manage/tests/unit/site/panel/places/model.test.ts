@@ -12,6 +12,7 @@ import {
   opText,
   parsePoint,
   placeEdits,
+  placeClearEdits,
   placeText,
   spanOf,
   spotOf,
@@ -45,7 +46,8 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
       files: ["/p/a.jpg", "/p/a.jpg.xmp"],
       lat: -54.8,
       lon: -68.3,
-      taken: "2024-12-24 10:00:00",
+      // With its hundredths, so a shift writes them back and the file's own are kept.
+      taken: "2024-12-24 10:00:00.50",
       zone: "-03:00",
     });
     expect(spotOf(pic("b.jpg", { lat: "", lon: 1 }))).not.toHaveProperty("lat");
@@ -61,10 +63,26 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     );
     expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.23°N 2.00°E");
     expect(placeText(spotOf(pic("a")))).toBe("No place");
+    // A region alone is a place, said once when its country has the same name.
+    const ice = spotOf(pic("a", { state: "Antarctica", country: "Antarctica" }));
+    expect(placeText(ice)).toBe("Antarctica");
+    const region = spotOf(pic("b", { state: "Tierra del Fuego" }));
+    expect(placeText(region)).toBe("Tierra del Fuego");
+    // And one that can be cleared.
+    expect(placeClearEdits([region], "Clear place")).toEqual([
+      {
+        title: "Clear place",
+        edit: {
+          files: region.files,
+          set: {},
+          clear: ["location", "town", "state", "country", "countryCode"],
+        },
+      },
+    ]);
     expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
       "2024-12-24 10:00:00 -03:00",
     );
-    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00" })))).toBe(
+    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00.25" })))).toBe(
       "2024-12-24 10:00:00",
     );
     expect(timeText(spotOf(pic("a")))).toBe("No time");
@@ -75,6 +93,10 @@ describe("a place", { tags: ["smoke"] }, () => {
   test("typed as a point, or not", () => {
     expect(parsePoint(" -54.8, -68.3 ")).toEqual({ lat: -54.8, lon: -68.3 });
     expect(parsePoint("10 20")).toEqual({ lat: 10, lon: 20 });
+    // As the tool itself shows a point, pasted back.
+    expect(parsePoint("54.79°S 68.29°W")).toEqual({ lat: -54.79, lon: -68.29 });
+    expect(parsePoint(" 48.85 n, 2.35 e ")).toEqual({ lat: 48.85, lon: 2.35 });
+    expect(parsePoint("95°N 10°E")).toBe("off");
     expect(parsePoint("Ushuaia")).toBeUndefined();
     // Past the poles or the date line, or 0, 0 (a camera with no GPS fix): no place on Earth.
     expect(parsePoint("95, 0")).toBe("off");
@@ -94,6 +116,8 @@ describe("a place", { tags: ["smoke"] }, () => {
       "Neko Harbor, Antarctica",
     );
     expect(townText({})).toBe("No place");
+    // A region named as its country is said once.
+    expect(townText({ state: "Antarctica", country: "Antarctica" })).toBe("Antarctica");
   });
 
   test("as one edit for all the pictures with files here", () => {
@@ -146,6 +170,29 @@ describe("a time", { tags: ["smoke"] }, () => {
     ]);
     expect(timeSetEdits(at, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
     expect(timeSetEdits({ ...at, files: [] }, "2024-12-24 11:00:00")).toEqual([]);
+  });
+
+  test("a time of its own keeps hundredths it didn't change, and takes a zone off", () => {
+    const fine = spotOf(pic("a", { taken: "2024-12-24 10:00:00.25", zone: "-03:00" }));
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00.25")).toEqual([]);
+    expect(timeSetEdits(fine, "2024-12-24 10:00:01")[0]?.edit.set).toEqual({
+      taken: "2024-12-24 10:00:01",
+    });
+    expect(timeSetEdits(fine, "2024-12-24 10:00:00", "")[0]?.edit).toEqual({
+      files: ["/p/a", "/p/a.xmp"],
+      clear: ["zone"],
+    });
+    // No zone to take off, and none given: nothing.
+    expect(timeSetEdits(bare, "2024-12-24 10:00:00", "")).toEqual([]);
+    // A shift and a zone that keeps the moment move the hundredths with the time.
+    expect(movedOf(fine, { kind: "shift", ms: 60_000 })).toEqual({
+      taken: "2024-12-24 10:01:00.25",
+    });
+    expect(movedOf(fine, { kind: "zone", zone: "+01:00", keep: "moment" })).toEqual({
+      taken: "2024-12-24 14:00:00.25",
+      zone: "+01:00",
+    });
   });
 
   test("shifted, or given a zone keeping the moment or the clock reading", () => {

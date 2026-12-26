@@ -2,24 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The search pop-up in the page: what opens and closes it, where focus goes, how results and the
-// count are written, and how the keyboard moves through them. Over the header's markup, with a
-// stand-in for Pagefind's script.
+// count are written, and how the keyboard moves through them. Over the header as the site writes
+// it, with a stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeDialogs, fakeScrollIntoView } from "../../helpers/stand-ins";
 import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
 import { resetStrings } from "../../../src/scripts/strings";
+import { mountSample } from "../../helpers/components";
 
-/** The header's search button and dialog, as SiteHeader writes them. */
-const HEADER = `
-<button class="theme-btn" type="button">Theme</button>
-<button data-search-open hidden>Search</button>
-<dialog data-search-dialog aria-label="Search the site">
-  <form data-search-form><input id="site-q" type="search" /></form>
-  <button type="button" data-search-close>Close search</button>
-  <p data-search-status>Try a place, a project or a recipe.</p>
-  <div data-search-results></div>
-  <ul data-search-none hidden><li><a href="/lab/">Lab</a></li></ul>
-</dialog>`;
+/** The site header's markup, with its search button and dialog, as SiteHeader writes them. */
+let HEADER = "";
 
 /** A result. */
 const hit = (url: string, title: string, section: string): Hit => ({
@@ -71,16 +64,10 @@ const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}): Keyb
   return e;
 };
 
-beforeAll(() => {
-  // jsdom has no modal dialogs: opening and closing just set the open flag.
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.open = false;
-    this.dispatchEvent(new Event("close"));
-  };
-  Element.prototype.scrollIntoView = (): void => undefined;
+beforeAll(async () => {
+  HEADER = (await mountSample("SiteHeader.astro")).innerHTML;
+  fakeDialogs();
+  fakeScrollIntoView();
 });
 
 beforeEach(() => {
@@ -102,6 +89,17 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect(button().hidden).toBe(true);
     press(window, "k", { ctrlKey: true });
     expect(load).not.toHaveBeenCalled();
+  });
+
+  test("a page's own search box shows with the button, and stays hidden where search can't run", () => {
+    const box = '<form data-search-from hidden><input name="q" /></form>';
+    document.body.innerHTML = `${HEADER}${box}`;
+    start();
+    expect(button().hidden).toBe(false);
+    expect((document.querySelector("form[data-search-from]") as HTMLElement).hidden).toBe(false);
+    document.body.innerHTML = box;
+    start();
+    expect((document.querySelector("form[data-search-from]") as HTMLElement).hidden).toBe(true);
   });
 
   test("a dialog missing parts never opens", async () => {
@@ -159,7 +157,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     button().click();
     await settle();
     await settle();
-    expect(status()).toBe("Loading search…");
+    expect(status()).toBe("Search isn’t available right now.");
     dialog().close();
     button().click();
     await settle();
@@ -168,17 +166,38 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect(status()).toBe("Try a place, a project or a recipe.");
   });
 
+  test("a search typed while the index can't load says so, and the next one that loads shows its results", async () => {
+    const { pf } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")] });
+    const load = vi
+      .fn<(url: string) => Promise<unknown>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(pf);
+    start(load);
+    button().click();
+    await settle();
+    await type("chili");
+    expect(status()).toBe("Search isn’t available right now.");
+    expect(options()).toHaveLength(0);
+    await type("chili");
+    expect(options().map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/"]);
+    expect(status()).toBe("1 result");
+  });
+
   test("a search typed before the index loads keeps its results, not the hint", async () => {
-    const { pf } = fakeIndex({});
+    const { pf } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")] });
     let arrive: (v: unknown) => void = nothing;
     start(() => new Promise((r) => (arrive = r)));
     button().click();
     await settle();
     expect(status()).toBe("Loading search…");
-    input().value = "chili";
+    await type("chili");
+    expect(status()).toBe("Loading search…");
     arrive(pf);
     await settle();
-    expect(status()).toBe("Loading search…");
+    await settle();
+    expect(options().map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/"]);
+    expect(status()).toBe("1 result");
   });
 
   test("writes results grouped by section, counts them and selects the first", async () => {
@@ -207,6 +226,11 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect($("[data-search-none]").hidden).toBe(true);
     await type("chili");
     expect(status()).toBe("1 result");
+    // An emptied box has no results, so it names none as the active one.
+    await type("");
+    expect(options()).toHaveLength(0);
+    expect(input().hasAttribute("aria-activedescendant")).toBe(false);
+    expect(status()).toBe("Try a place, a project or a recipe.");
   });
 
   test("a search that finds nothing says so and offers the sections", async () => {
@@ -354,21 +378,66 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     start(load);
     button().click();
     await settle();
+    // The dialog in the middle of a 1280 by 800 window.
+    dialog().getBoundingClientRect = () => new DOMRect(340, 100, 600, 500);
+    const on = (kind: string, clientX: number, clientY: number): boolean =>
+      dialog().dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX, clientY }));
     input().click();
     expect(dialog().open).toBe(true);
-    dialog().click();
+    // A press on the dialog's own padding stays.
+    on("pointerdown", 345, 105);
+    on("click", 345, 105);
+    expect(dialog().open).toBe(true);
+    // A drag that selects the box's words and ends beside the dialog stays too.
+    on("pointerdown", 500, 300);
+    on("click", 100, 300);
+    expect(dialog().open).toBe(true);
+    on("pointerdown", 100, 300);
+    on("click", 100, 300);
     expect(dialog().open).toBe(false);
   });
 
-  test("another search box on the page opens it with its words", async () => {
+  test("a browser with command buttons and closedby closes it by itself: the script adds nothing", async () => {
+    // What the browser acts on is in the header's markup.
+    const close = $<HTMLButtonElement>("[data-search-close]");
+    expect(close.getAttribute("commandfor")).toBe(dialog().id);
+    expect(close.getAttribute("command")).toBe("close");
+    expect(dialog().getAttribute("closedby")).toBe("any");
+    Object.defineProperty(HTMLButtonElement.prototype, "command", {
+      configurable: true,
+      value: "",
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "closedBy", {
+      configurable: true,
+      value: "",
+    });
+    try {
+      const { load } = fakeIndex({});
+      start(load);
+      button().click();
+      await settle();
+      dialog().getBoundingClientRect = () => new DOMRect(340, 100, 600, 500);
+      // jsdom acts on neither, so a second close by the script would show as a closed dialog.
+      close.click();
+      for (const kind of ["pointerdown", "click"])
+        dialog().dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX: 100, clientY: 300 }));
+      expect(dialog().open).toBe(true);
+    } finally {
+      delete (HTMLButtonElement.prototype as { command?: string }).command;
+      delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
+    }
+  });
+
+  test("another search box opens it with its words, on a page a tab band brought in too", async () => {
+    const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")], "": [] });
+    start(load);
+    // The boxes join the page after the search is wired, as a page brought in by a tab band's do.
     document.body.insertAdjacentHTML(
       "beforeend",
       `<form data-search-from action="/blog/"><input name="q" value="chili" /></form><form data-search-from></form>`,
     );
-    const { load } = fakeIndex({ chili: [hit("/lab/recipes/chili/", "Chili", "lab")], "": [] });
-    start(load);
     const [words, bare] = [...document.querySelectorAll<HTMLFormElement>("form[data-search-from]")];
-    const e = new Event("submit", { cancelable: true });
+    const e = new Event("submit", { bubbles: true, cancelable: true });
     words?.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(true);
     await settle();
@@ -377,7 +446,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     await settle();
     await settle();
     expect(options().map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/"]);
-    bare?.dispatchEvent(new Event("submit", { cancelable: true }));
+    bare?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     expect(input().value).toBe("");
   });
@@ -393,12 +462,12 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect($(".search-hit-t").textContent).toBe("/blog/notes/");
   });
 
-  test("on its own it loads Pagefind from the site, and a page without it stays loading", async () => {
+  test("on its own it loads Pagefind from the site, and a page without it says search is not available", async () => {
     initSearch();
     button().click();
     await vi.waitFor(() => expect(dialog().open).toBe(true));
     await settle();
-    expect(status()).toBe("Loading search…");
+    expect(status()).toBe("Search isn’t available right now.");
   });
 
   test("the site's root from the page decides where Pagefind is loaded from", async () => {

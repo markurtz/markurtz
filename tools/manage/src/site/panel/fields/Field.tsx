@@ -11,6 +11,7 @@
 
 import {
   createContext,
+  type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -20,10 +21,11 @@ import {
   useState,
 } from "react";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Chip, Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
+import { useUnsaved } from "../unsaved.ts";
 import { Typed } from "./typed.tsx";
 import {
   addOne,
@@ -59,11 +61,49 @@ const droppedKey = (address: string, field: string): string => `manage.dropped:$
 /** What the picture a field names lacked when it was dropped, if this tab dropped it. */
 const lackedOf = (key: string | undefined, n: unknown): readonly string[] => {
   if (key === undefined || typeof n !== "number") return [];
-  const kept = JSON.parse(sessionStorage.getItem(key) ?? "{}") as {
-    n?: number;
-    gaps?: string[];
-  };
-  return kept.n === n && Array.isArray(kept.gaps) ? kept.gaps : [];
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(key) ?? "{}") as {
+      n?: number;
+      gaps?: string[];
+    } | null;
+    return kept?.n === n && Array.isArray(kept.gaps) ? kept.gaps : [];
+  } catch {
+    // A note that can't be read says nothing: the field still draws.
+    return [];
+  }
+};
+
+/** Keeps a note for the page's next load. A browser that refuses the write only loses the note. */
+const keepNote = (key: string, words: string): void => {
+  try {
+    sessionStorage.setItem(key, words);
+  } catch {
+    // Storage full or switched off: the field goes on without the note.
+  }
+};
+
+/** Takes a kept note, read once. One that can't be read is as good as none. */
+const takeNote = (key: string): string | null => {
+  try {
+    const kept = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    return kept;
+  } catch {
+    return null;
+  }
+};
+
+/** A number as it is written on a page: digits, with a sign or a decimal point at most. */
+const PLAIN_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/;
+
+/**
+ * What a number box hands on: the number typed, nothing for an empty box, and any other words as
+ * they are, for the fact's rule to refuse by name. `0x10` and `1e3` are words here, never 16 or 1000.
+ */
+export const typedNumber = (words: string): unknown => {
+  const typed = words.trim();
+  if (typed === "") return undefined;
+  return PLAIN_NUMBER.test(typed) ? Number(typed) : words;
 };
 
 export interface FieldProps {
@@ -91,7 +131,7 @@ const numberOr = (words: string): string | number =>
  */
 const typedValue = (spec: FieldSpec, words: string): unknown => {
   if (spec.type === "date" && /^\d{4}$/.test(words.trim())) return Number(words.trim());
-  if (spec.id.endsWith(".plans")) return numberOr(words);
+  if (spec.fileOr) return numberOr(words);
   return words;
 };
 
@@ -101,6 +141,40 @@ const moved = <T,>(list: readonly T[], from: number, by: -1 | 1): T[] => {
   const next = [...list];
   [next[from], next[to]] = [next[to] as T, next[from] as T];
   return next;
+};
+
+/**
+ * A key for each row of a list that has none of its own, which goes with the row as it moves and
+ * goes away with the row taken off. Keyed by its place instead, a box with words typed and not yet
+ * handed on would stay put and hand them on as the row that took its place.
+ *
+ * @param count How many rows the list holds now.
+ */
+const useRowKeys = (count: number) => {
+  const [held, setHeld] = useState<{ readonly keys: readonly number[]; readonly next: number }>({
+    keys: [],
+    next: 0,
+  });
+  let now = held;
+  // Rows added, or changed in the file: the list keeps its first keys and grows or shrinks at its end.
+  if (held.keys.length !== count) {
+    const more = Math.max(0, count - held.keys.length);
+    now = {
+      keys: [
+        ...held.keys.slice(0, count),
+        ...Array.from({ length: more }, (_, i) => held.next + i),
+      ],
+      next: held.next + more,
+    };
+    setHeld(now);
+  }
+  return {
+    keys: now.keys,
+    move: (from: number, by: -1 | 1): void =>
+      setHeld({ keys: moved(now.keys, from, by), next: now.next }),
+    remove: (n: number): void =>
+      setHeld({ keys: now.keys.filter((_, i) => i !== n), next: now.next }),
+  };
 };
 
 /** Move up, Move down and Remove for one item of a list. */
@@ -126,7 +200,7 @@ const ItemTools = ({
       disabled={n === 0}
       onClick={() => onMove(-1)}
     >
-      <Icon name="chevron-down" flip />
+      <Icon name="down" flip />
     </button>
     <button
       type="button"
@@ -136,7 +210,7 @@ const ItemTools = ({
       disabled={n === count - 1}
       onClick={() => onMove(1)}
     >
-      <Icon name="chevron-down" />
+      <Icon name="down" />
     </button>
     <button
       type="button"
@@ -145,7 +219,7 @@ const ItemTools = ({
       title={FIELD_WORDS.remove}
       onClick={onRemove}
     >
-      <Icon name="x" />
+      <Icon name="close" />
     </button>
   </span>
 );
@@ -275,7 +349,7 @@ export const AddButton = ({
 /** How a picture's drop went. */
 type Dropped =
   | { readonly state: "staging" }
-  | { readonly state: "staged"; readonly gaps: readonly string[] }
+  | { readonly state: "staged"; readonly n: number; readonly gaps: readonly string[] }
   | { readonly state: "failed"; readonly message: string };
 
 /**
@@ -290,20 +364,34 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
   const key = stager && droppedKey(stager.address, spec.id);
   const [dropped, setDropped] = useState<Dropped>();
   const [over, setOver] = useState(false);
+  // The drop in hand: one that lands after a later drop, or after the field is gone, says nothing.
+  const turn = useRef(0);
+  useEffect(
+    () => () => {
+      turn.current = -1;
+    },
+    [],
+  );
   const take = async (file: File | undefined): Promise<void> => {
     if (!file || !stager || key === undefined) return;
+    turn.current += 1;
+    const mine = turn.current;
     setDropped({ state: "staging" });
     try {
       const { n, gaps } = await stager.stage(file);
       // Staging changes the page's media, and the site may draw the page again: kept for then.
-      sessionStorage.setItem(key, JSON.stringify({ n, gaps }));
-      setDropped({ state: "staged", gaps });
+      keepNote(key, JSON.stringify({ n, gaps }));
+      if (turn.current !== mine) return;
+      setDropped({ state: "staged", n, gaps });
       onChange(n);
     } catch (e) {
+      if (turn.current !== mine) return;
       setDropped({ state: "failed", message: e instanceof Error ? e.message : String(e) });
     }
   };
-  const gaps = dropped?.state === "staged" ? dropped.gaps : lackedOf(key, value);
+  // What a staged picture lacks is said only while the field still names that picture.
+  const gaps =
+    dropped?.state === "staged" && dropped.n === value ? dropped.gaps : lackedOf(key, value);
   const others = gaps.filter((g) => g !== "alt text");
   return (
     <>
@@ -316,7 +404,7 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
             aria-label={`${FIELD_WORDS.remove}: ${pictureWords(value)}`}
             onClick={() => onChange(undefined)}
           >
-            <Icon name="x" />
+            <Icon name="close" />
           </button>
         </div>
       ) : (
@@ -350,7 +438,12 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
             onDragEnter={() => setOver(true)}
             onDragLeave={() => setOver(false)}
             onDrop={() => setOver(false)}
-            onChange={(e) => void take(e.currentTarget.files?.[0])}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              // Emptied, so the same file chosen again after a failure is a change once more.
+              e.currentTarget.value = "";
+              void take(file);
+            }}
           />
         </label>
       ) : null}
@@ -371,13 +464,12 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
 /** A growing list of lines. */
 const Lines = ({ spec, value, onChange }: FieldProps) => {
   const items = asList(value).map(asText);
+  const rows = useRowKeys(items.length);
   return (
     <>
       <ol className="items">
         {items.map((item, n) => (
-          // Lines have no key of their own; their place in the list is what the file holds.
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item">
+          <li key={rows.keys[n]} className="item">
             <Typed
               field={`${spec.id}.${n}`}
               aria-label={itemName(spec.label, n)}
@@ -388,8 +480,14 @@ const Lines = ({ spec, value, onChange }: FieldProps) => {
               name={itemName(spec.label, n)}
               n={n}
               count={items.length}
-              onMove={(by) => onChange(moved(items, n, by))}
-              onRemove={() => onChange(items.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                onChange(moved(items, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                onChange(items.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -452,7 +550,7 @@ const Picker = ({
   const mark = `manage.refocus:${location.pathname}:${field}`;
   const backHere = (): void => {
     back.current = true;
-    sessionStorage.setItem(mark, String(Date.now()));
+    keepNote(mark, String(Date.now()));
   };
   // Each draw after one of those: the finder is shut, and the add button is there again.
   useEffect(() => {
@@ -463,8 +561,7 @@ const Picker = ({
   });
   // Drawn again as the page loaded again soon after: the focus goes back to the add button once.
   useEffect(() => {
-    const kept = Number(sessionStorage.getItem(mark));
-    sessionStorage.removeItem(mark);
+    const kept = Number(takeNote(mark));
     if (Date.now() - kept < REFOCUS_MS) addButton.current?.focus();
   }, [mark]);
   const matches = useMemo(() => {
@@ -476,6 +573,13 @@ const Picker = ({
   }, [offers, picked, query]);
   const found = matches.slice(0, 8);
   const listId = useId();
+  /** Adds a choice, and shuts the finder with the focus back on the add button. */
+  const pick = (value: string): void => {
+    onChange([...picked, value]);
+    setQuery("");
+    setFinding(false);
+    backHere();
+  };
   return (
     <>
       <ol className="items">
@@ -524,6 +628,11 @@ const Picker = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              // Enter takes the first match, as the tag finder does.
+              if (isEnter(e) && found[0]) {
+                e.preventDefault();
+                pick(found[0].value);
+              }
               if (e.key === "Escape") {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
@@ -535,16 +644,7 @@ const Picker = ({
           <ul className="links" id={listId} aria-label={find}>
             {found.map((o) => (
               <li key={o.value}>
-                <button
-                  type="button"
-                  className="pick"
-                  onClick={() => {
-                    onChange([...picked, o.value]);
-                    setQuery("");
-                    setFinding(false);
-                    backHere();
-                  }}
-                >
+                <button type="button" className="pick" onClick={() => pick(o.value)}>
                   <span className="row-name">{o.name}</span>
                   {o.detail === undefined ? null : <span className="row-detail">{o.detail}</span>}
                 </button>
@@ -619,23 +719,52 @@ const Names = ({ spec, value, onChange }: FieldProps) => {
   );
 };
 
-/** Links by label: each a web address, or a file of the page's own by its number. */
+/** The first `Link N` no row has yet, for a link added. */
+const freeLabel = (pairs: readonly (readonly [string, string])[]): string => {
+  const taken = new Set(pairs.map(([k]) => k.trim()));
+  for (let n = pairs.length + 1; ; n += 1) if (!taken.has(`Link ${n}`)) return `Link ${n}`;
+};
+
+/** The first label two rows share, spaces at either end aside; none when each is its own. */
+const sharedLabel = (pairs: readonly (readonly [string, string])[]): string | undefined => {
+  const labels = pairs.map(([k]) => k.trim());
+  return labels.find((k, i) => labels.indexOf(k) !== i);
+};
+
+/**
+ * Links by label: each a web address, or a file of the page's own by its number. The file keeps
+ * them by label, so two rows can't share one: rows that do are held as typed, with the reason,
+ * and nothing is written until each label is its own. One row never takes another's place.
+ */
 const Links = ({ spec, value, onChange }: FieldProps) => {
-  const pairs = Object.entries(isRecord(value) ? value : {}).map(([k, v]): [string, string] => [
+  const written = Object.entries(isRecord(value) ? value : {}).map(([k, v]): [string, string] => [
     k,
     asText(v),
   ]);
-  const write = (next: (readonly [string, string])[]): void =>
+  // The rows as typed, while two share a label.
+  const [typed, setTyped] = useState<readonly (readonly [string, string])[]>();
+  const pairs = typed ?? written;
+  const shared = sharedLabel(pairs);
+  const rows = useRowKeys(pairs.length);
+  useUnsaved(shared === undefined ? 0 : 1);
+  const note = useId();
+  const write = (next: readonly (readonly [string, string])[]): void => {
+    if (sharedLabel(next) !== undefined) {
+      setTyped(next);
+      return;
+    }
+    setTyped(undefined);
     onChange(Object.fromEntries(next.map(([k, v]) => [k, numberOr(v)])));
+  };
   return (
     <>
       <ol className="items">
         {pairs.map(([label, to], n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item pair">
+          <li key={rows.keys[n]} className="item pair">
             <Typed
               field={`${spec.id}.${n}.label`}
               aria-label={`${FIELD_WORDS.linkLabel}, ${itemName(spec.label, n)}`}
+              aria-describedby={shared !== undefined && label.trim() === shared ? note : undefined}
               placeholder={FIELD_WORDS.linkLabel}
               value={label}
               commit={(words) => write(pairs.map((p, i) => (i === n ? ([words, to] as const) : p)))}
@@ -653,13 +782,24 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
               name={label || itemName(spec.label, n)}
               n={n}
               count={pairs.length}
-              onMove={(by) => write(moved(pairs, n, by))}
-              onRemove={() => write(pairs.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                write(moved(pairs, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                write(pairs.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
       </ol>
-      <AddButton onAdd={() => write([...pairs, [`Link ${pairs.length + 1}`, ""]])}>
+      {shared === undefined ? null : (
+        <p className="field-error" role="alert" id={note}>
+          {`${FIELD_WORDS.refused} ${FIELD_WORDS.linkShared(shared)}`}
+        </p>
+      )}
+      <AddButton onAdd={() => write([...pairs, [freeLabel(pairs), ""]])}>
         <Icon name="plus" /> {FIELD_WORDS.addLink}
       </AddButton>
     </>
@@ -675,12 +815,12 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
   );
   const write = (next: { title: string; when: string }[]): void =>
     onChange(next.map((t) => (t.when.trim() ? { title: t.title, when: t.when } : t.title)));
+  const rows = useRowKeys(items.length);
   return (
     <>
       <ol className="items">
         {items.map((t, n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item pair">
+          <li key={rows.keys[n]} className="item pair">
             <Typed
               field={`${spec.id}.${n}.title`}
               aria-label={`${FIELD_WORDS.titleWords}, ${itemName(spec.label, n)}`}
@@ -699,8 +839,14 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
               name={t.title || itemName(spec.label, n)}
               n={n}
               count={items.length}
-              onMove={(by) => write(moved(items, n, by))}
-              onRemove={() => write(items.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                rows.move(n, by);
+                write(moved(items, n, by));
+              }}
+              onRemove={() => {
+                rows.remove(n);
+                write(items.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -716,12 +862,16 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
 const Rows = ({ spec, value, onChange }: FieldProps) => {
   const rows = asList(value).map((r) => asList(r).map(asText));
   const width = Math.max(1, rows[0]?.length ?? 1);
+  const held = useRowKeys(rows.length);
   return (
     <>
       <ol className="items">
         {rows.map((row, n) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item cells" style={{ "--cells": width } as React.CSSProperties}>
+          <li
+            key={held.keys[n]}
+            className="item cells"
+            style={{ "--cells": width } as React.CSSProperties}
+          >
             {Array.from({ length: width }, (_, c) => (
               <Typed
                 // oxlint-disable-next-line react/no-array-index-key
@@ -746,8 +896,14 @@ const Rows = ({ spec, value, onChange }: FieldProps) => {
               name={row[0] || itemName(spec.label, n)}
               n={n}
               count={rows.length}
-              onMove={(by) => onChange(moved(rows, n, by))}
-              onRemove={() => onChange(rows.filter((_, i) => i !== n))}
+              onMove={(by) => {
+                held.move(n, by);
+                onChange(moved(rows, n, by));
+              }}
+              onRemove={() => {
+                held.remove(n);
+                onChange(rows.filter((_, i) => i !== n));
+              }}
             />
           </li>
         ))}
@@ -764,6 +920,8 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
   const { spec, value, onChange, errors } = props;
   const own = isRecord(value) ? value : undefined;
   const id = useId();
+  // A problem one of its own fields says is said there, once.
+  const saidInside = (spec.fields ?? []).some((f) => errors?.get(f.id) === props.error);
   // Remove takes its own button away: the focus goes on to Add, which takes its place.
   const add = useRef<HTMLButtonElement>(null);
   const removed = useRef(false);
@@ -811,7 +969,7 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
           />
         );
       })}
-      {props.error ? (
+      {props.error && !saidInside ? (
         <p className="field-error" role="alert">
           {props.error}
         </p>
@@ -824,11 +982,15 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
           onChange(undefined);
         }}
       >
-        <Icon name="x" /> {removeOne(spec.label)}
+        <Icon name="close" /> {removeOne(spec.label)}
       </button>
     </fieldset>
   );
 };
+
+/** Whether a key is Enter meant for a finder, not one that picks a word while composing text. */
+const isEnter = (e: KeyboardEvent): boolean =>
+  e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229;
 
 /** A whole day as page.yaml writes it, which a calendar can show. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -860,12 +1022,17 @@ const DateBox = ({
         title={pickDay(spec.label)}
         onClick={() => {
           const box = calendar.current as HTMLInputElement;
-          box.value = DAY.test(text) ? text : "";
+          // The day as the box beside it reads now: one just typed is not yet the saved value.
+          const typed = box.parentElement?.querySelector<HTMLInputElement>(
+            "input:not(.field-date-calendar)",
+          );
+          const now = typed?.value.trim() ?? text;
+          box.value = DAY.test(now) ? now : "";
           try {
             box.showPicker();
           } catch {
-            // A browser with no picker to show: the box takes the focus, to type or arrow in.
-            box.focus();
+            // A browser with no picker to show: the date is typed, in the box that can be seen.
+            typed?.focus();
           }
         }}
       >
@@ -901,18 +1068,34 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
     .filter((c) => !picked.includes(c.value))
     .filter((c) => !q || `${c.words} ${c.value}`.toLowerCase().includes(q));
   const listId = useId();
+  // After a tag is added or taken off, or Escape, the focus goes back to the add button.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+  useEffect(() => {
+    if (back.current && !finding) {
+      back.current = false;
+      addButton.current?.focus();
+    }
+  });
   const add = (v: string): void => {
     onChange([...picked, v]);
     setQuery("");
+    setFinding(false);
+    back.current = true;
   };
   return (
     <div className="field-tags">
-      {picked.map((v) => (
+      {picked.map((v, n) => (
         <Chip
-          key={v}
+          // A tag written twice by hand keeps a chip for each, taken off one at a time.
+          // oxlint-disable-next-line react/no-array-index-key
+          key={`${n}:${v}`}
           icon="tag"
           {...(choices.some((c) => c.value === v) ? {} : { title: FIELD_WORDS.notListed })}
-          onRemove={() => onChange(picked.filter((x) => x !== v))}
+          onRemove={() => {
+            onChange(picked.filter((_, i) => i !== n));
+            back.current = true;
+          }}
         >
           {wordsOf(v)}
         </Chip>
@@ -931,7 +1114,8 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) {
+              // Enter that picks a word while composing text is the keyboard's, not the finder's.
+              if (isEnter(e) && matches[0]) {
                 e.preventDefault();
                 add(matches[0].value);
               }
@@ -939,6 +1123,7 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
                 setFinding(false);
+                back.current = true;
               }
             }}
           />
@@ -956,7 +1141,7 @@ const Tags = ({ spec, value, onChange }: FieldProps) => {
           </output>
         </span>
       ) : (
-        <button type="button" className="add" onClick={() => setFinding(true)}>
+        <button type="button" className="add" ref={addButton} onClick={() => setFinding(true)}>
           <Icon name="plus" /> {FIELD_WORDS.addTag}
         </button>
       )}
@@ -1030,10 +1215,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
             field={spec.id}
             inputMode={spec.whole ? "numeric" : "decimal"}
             value={asText(value)}
-            commit={(words) => {
-              const n = Number(words.trim());
-              onChange(words.trim() === "" ? undefined : Number.isFinite(n) ? n : words);
-            }}
+            commit={(words) => onChange(typedNumber(words))}
           />
         </Frame>
       );
@@ -1103,6 +1285,21 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
                 {c.words}
               </button>
             ))}
+            {/* A value written by hand that the list lacks shows too, to be seen and taken off. */}
+            {[...on]
+              .filter((v) => !order.includes(v))
+              .map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="chip"
+                  aria-pressed
+                  title={FIELD_WORDS.notAChoice}
+                  onClick={() => onChange([...on].filter((x) => x !== v))}
+                >
+                  {v}
+                </button>
+              ))}
           </div>
         </Frame>
       );

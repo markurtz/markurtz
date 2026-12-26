@@ -7,6 +7,7 @@
 // Paradise Harbor"), a card with a small map, a route on a map, or a card listing the places.
 // Places are towns, never a spot, drawn with the site's own map.
 import Icon from "@markurtz/icons/Icon.astro";
+import { placeLook } from "@markurtz/content/compose";
 import type { Block, PageLayout, Width } from "@markurtz/content/schema";
 import Held from "./Held.astro";
 import PlaceMap from "./PlaceMap.astro";
@@ -33,9 +34,8 @@ const t = useTranslations();
 const places: BlockPlace[] = block.type === "place" ? blockPlaces(block, layout, items, near) : [];
 const look = block.type === "place" ? block.look : undefined;
 const named = (p: BlockPlace): string => (p.country ? `${p.name}, ${p.country}` : p.name);
-const route = look === "route-line" || look === "route-map";
+const { route, map } = look ? placeLook(look) : { route: false, map: false };
 const words = route ? places.map((p) => p.name).join(" → ") : places.map(named).join(" · ");
-const map = look === "map-card" || look === "route-map";
 ---
 
 {block.type === "text" ? (

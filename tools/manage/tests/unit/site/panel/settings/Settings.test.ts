@@ -139,6 +139,8 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(box, { key: "a" });
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("textbox", { name: "Rename: tool" })).toBeNull();
+    // The focus goes back to the button the box came from, not to the page.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename: tool" }));
     expect(api.changeLabel).not.toHaveBeenCalled();
   });
 
@@ -150,6 +152,8 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0] as HTMLElement);
     await waitFor(() => expect(add).toHaveProperty("value", ""));
     expect(api.changeLabel).toHaveBeenLastCalledWith("s1", "software.kind", { add: "models" });
+    // What it says is that it is done, not the name of a button.
+    expect(screen.getByText("Saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove: app" }));
     await waitFor(() =>
       expect(api.changeLabel).toHaveBeenLastCalledWith("s1", "software.kind", { drop: "app" }),
@@ -207,6 +211,13 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(within(table).getByRole("rowheader", { name: "flour" }));
     expect(grams.getAttribute("aria-invalid")).toBeNull();
     fireEvent.change(name, { target: { value: " Sugar " } });
+    // A thousands comma, or a comma beside a point, is asked again: it would save 1.2.
+    for (const thousands of ["1,200", "1,200.5"]) {
+      fireEvent.change(grams, { target: { value: thousands } });
+      fireEvent.click(add);
+      expect(screen.getByRole("alert").textContent).toBe("Grams in one cup, above 0, such as 120.");
+    }
+    expect(api.writeSettings).not.toHaveBeenCalled();
     fireEvent.change(grams, { target: { value: "200,5" } });
     fireEvent.click(add);
     await waitFor(() =>

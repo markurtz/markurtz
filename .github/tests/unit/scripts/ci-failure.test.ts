@@ -4,9 +4,9 @@
 // The failure notice against a fake GitHub API: a failed run opens or comments on the issue, and
 // a passing run closes it only when every job it reported ran and passed.
 import { describe, expect, test } from "vitest";
-import { keepOpenReason, report, reportedJobs } from "../../../scripts/ci-failure.mjs";
+import { report } from "../../../scripts/ci-failure.mjs";
 import { withEnv } from "@markurtz/testing/env";
-import { readIn, tempDir } from "@markurtz/testing/fs";
+import { fakeScript } from "../../helpers/github-script";
 
 type Job = { name: string; conclusion: string | null; html_url?: string };
 type Issue = {
@@ -17,7 +17,7 @@ type Issue = {
   pull_request?: object;
 };
 
-/** A fake github-script API: what it holds, and every write it saw. */
+/** The shared fake, holding these issues, comments and jobs. */
 const fake = ({
   issues = [] as Issue[],
   comments = [] as { body: string }[],
@@ -27,50 +27,25 @@ const fake = ({
   head = "a".repeat(40),
   ref = "refs/heads/main",
 } = {}) => {
-  const branches: string[] = [];
-  const writes: [string, Record<string, unknown>][] = [];
-  const notices: string[] = [];
-  const lists = new Map<unknown, unknown[]>();
-  const rest = {
-    issues: {
-      listForRepo: () => undefined,
-      listComments: () => undefined,
-      createComment: async (a: Record<string, unknown>) => void writes.push(["comment", a]),
-      update: async (a: Record<string, unknown>) => void writes.push(["update", a]),
-      create: async (a: Record<string, unknown>) => {
-        writes.push(["create", a]);
-        return { data: { number: 5, html_url: "https://example.test/5" } };
-      },
+  const script = fakeScript({
+    lists: {
+      "issues.listForRepo": issues,
+      "issues.listComments": comments,
+      "actions.listJobsForWorkflowRun": jobs,
     },
-    actions: { listJobsForWorkflowRun: () => undefined },
-    repos: {
-      get: async () => ({ data: { default_branch: "main" } }),
-      getBranch: async (a: { branch: string }) => {
-        branches.push(a.branch);
-        return { data: { commit: { sha: head } } };
-      },
-    },
+    eventName: event,
+    sha,
+    head,
+    ref,
+  });
+  return {
+    ...script,
+    /** The branches whose tip was asked for. */
+    branches: () =>
+      script.reads.filter(([name]) => name === "repos.getBranch").map(([, args]) => args["branch"]),
+    /** The listings asked for, in order. */
+    listed: () => script.reads.map(([name]) => name).filter((name) => /\.list[A-Z]/.test(name)),
   };
-  lists.set(rest.issues.listForRepo, issues);
-  lists.set(rest.issues.listComments, comments);
-  lists.set(rest.actions.listJobsForWorkflowRun, jobs);
-  const api = {
-    github: { rest, paginate: async (fn: unknown) => lists.get(fn) ?? [] },
-    context: {
-      repo: { owner: "o", repo: "r" },
-      workflow: "main",
-      serverUrl: "https://github.example",
-      runId: 42,
-      runNumber: 7,
-      eventName: event,
-      sha,
-      ref,
-    },
-    core: { notice: (m: string) => void notices.push(m) },
-  };
-  const out = tempDir();
-  withEnv({ GITHUB_STEP_SUMMARY: `${out}/summary.md` });
-  return { api, writes, notices, branches, summary: () => readIn(out, "summary.md") };
 };
 
 const ISSUE: Issue = {
@@ -80,33 +55,10 @@ const ISSUE: Issue = {
   html_url: "https://example.test/3",
 };
 
-describe("reportedJobs and keepOpenReason", { tags: ["sanity"] }, () => {
-  test("reads the failed jobs from the body and comments", () => {
-    expect([
-      ...reportedJobs([
-        ISSUE.body,
-        "- [Deploy / Pages](u): cancelled\n- [x](u): success",
-        undefined,
-      ]),
-    ]).toEqual(["CI / Test (web)", "Deploy / Pages"]);
-  });
-
-  test("keeps the issue open while a reported job didn't run and pass", () => {
-    const reported = new Set(["a", "b"]);
-    expect(
-      keepOpenReason(reported, [
-        { name: "a", conclusion: "success" },
-        { name: "b", conclusion: "success" },
-      ]),
-    ).toBe("");
-    expect(
-      keepOpenReason(reported, [
-        { name: "a", conclusion: "success" },
-        { name: "b", conclusion: "skipped" },
-      ]),
-    ).toBe("these jobs didn't run and pass in this run: b");
-  });
-});
+/** The reported job, passing. */
+const PASSED: Job[] = [{ name: "CI / Test (web)", conclusion: "success" }];
+/** What closing an issue writes. */
+const CLOSES = ["issues.createComment", "issues.update"];
 
 describe("report", { tags: ["sanity"] }, () => {
   test("a skipped run changes nothing", async () => {
@@ -128,28 +80,77 @@ describe("report", { tags: ["sanity"] }, () => {
       labels: ["ci-failure"],
     });
     expect(first.writes[0]?.[1]["body"]).toContain("- [CI / Test (web)](u1): failure");
-    expect(first.summary()).toContain("Opened [#5](https://example.test/5)");
+    expect(first.summary()).toContain("Opened [#9](https://example.test/9)");
     const again = fake({ jobs: [], issues: [{ ...ISSUE, pull_request: {} }, ISSUE] });
     await report(again.api, { status: "failure" });
-    expect(again.writes).toEqual([["comment", expect.objectContaining({ issue_number: 3 })]]);
+    expect(again.writes).toEqual([
+      ["issues.createComment", expect.objectContaining({ issue_number: 3 })],
+    ]);
     expect(again.writes[0]?.[1]["body"]).toContain("- See the run for details.");
   });
 
   test("a passing run closes the issue when every reported job passed", async () => {
-    const f = fake({ issues: [ISSUE], jobs: [{ name: "CI / Test (web)", conclusion: "success" }] });
+    const f = fake({ issues: [ISSUE], jobs: PASSED });
     await report(f.api, { status: "success" });
-    expect(f.writes.map(([kind]) => kind)).toEqual(["comment", "update"]);
+    expect(f.writes).toEqual([
+      ["issues.createComment", expect.objectContaining({ issue_number: 3 })],
+      [
+        "issues.update",
+        expect.objectContaining({ issue_number: 3, state: "closed", state_reason: "completed" }),
+      ],
+    ]);
     expect(f.summary()).toContain("Closed [#3]");
+    // Only this label's open issues are read.
+    expect(f.reads.find(([name]) => name === "issues.listForRepo")?.[1]).toMatchObject({
+      labels: "ci-failure",
+      state: "open",
+    });
+  });
+
+  test("a job that timed out is a failed one: listed when it fails, and reported after", async () => {
+    const f = fake({ jobs: [{ name: "CI / E2E (web)", conclusion: "timed_out", html_url: "u" }] });
+    await report(f.api, { status: "failure" });
+    expect(f.writes[0]?.[1]["body"]).toContain("- [CI / E2E (web)](u): timed_out");
+    // The line it wrote is one the next passing run reads back: the job must run and pass.
+    const after = fake({
+      issues: [{ ...ISSUE, body: "- [CI / E2E (web)](u): timed_out" }],
+      jobs: PASSED,
+    });
+    await report(after.api, { status: "success" });
+    expect(after.notices).toEqual([
+      "Kept #3 open: these jobs didn't run and pass in this run: CI / E2E (web).",
+    ]);
+  });
+
+  test("the reported jobs are the failed lines of the body and every comment, and no other line", async () => {
+    // A cancelled job in a comment counts; a line that says success, and a comment with no
+    // body, name no job to wait for.
+    const f = fake({
+      issues: [ISSUE],
+      comments: [
+        { body: "- [Deploy / Pages](u): cancelled\n- [x](u): success" },
+        {} as { body: string },
+      ],
+      jobs: [...PASSED, { name: "Deploy / Pages", conclusion: "success" }],
+    });
+    await report(f.api, { status: "success" });
+    expect(f.writes.map(([kind]) => kind)).toEqual(CLOSES);
+    const missing = fake({
+      issues: [ISSUE],
+      comments: [{ body: "- [Deploy / Pages](u): cancelled" }],
+      jobs: PASSED,
+    });
+    await report(missing.api, { status: "success" });
+    expect(missing.notices).toEqual([
+      "Kept #3 open: these jobs didn't run and pass in this run: Deploy / Pages.",
+    ]);
   });
 
   test("a run that skipped a reported job keeps the issue open", async () => {
     const f = fake({
       issues: [ISSUE],
       comments: [{ body: "- [Deploy / Pages](u): failure" }],
-      jobs: [
-        { name: "CI / Test (web)", conclusion: "success" },
-        { name: "Deploy / Pages", conclusion: "skipped" },
-      ],
+      jobs: [...PASSED, { name: "Deploy / Pages", conclusion: "skipped" }],
     });
     await report(f.api, { status: "success" });
     expect(f.writes).toEqual([]);
@@ -158,45 +159,56 @@ describe("report", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("allow-close off, or a push behind main, keeps it open; no issue is a no-op", async () => {
+  test("allow-close off keeps it open", async () => {
     const off = fake({ issues: [ISSUE] });
     await report(off.api, { status: "success", allowClose: false });
+    expect(off.writes).toEqual([]);
     expect(off.notices[0]).toBe("Kept #3 open: one or more jobs in this run were skipped.");
-    const behind = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      head: "b".repeat(40),
-    });
+  });
+
+  test("a push behind main keeps it open", async () => {
+    const behind = fake({ issues: [ISSUE], jobs: PASSED, head: "b".repeat(40) });
     await report(behind.api, { status: "success" });
+    expect(behind.writes).toEqual([]);
     expect(behind.notices[0]).toBe("Kept #3 open: aaaaaaa is behind main at bbbbbbb.");
-    // A release branch's push is checked against its own tip, and closes the issue there.
-    const release = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      ref: "refs/heads/release/0.4",
-    });
+  });
+
+  test("a release branch's push is checked against its own tip, and closes the issue there", async () => {
+    const release = fake({ issues: [ISSUE], jobs: PASSED, ref: "refs/heads/release/0.4" });
     await report(release.api, { status: "success" });
-    expect(release.branches).toEqual(["release/0.4"]);
-    expect(release.writes.map(([kind]) => kind)).toEqual(["comment", "update"]);
-    // A tag's push has no branch: main's tip.
-    const tag = fake({
-      issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
-      ref: "refs/tags/v1",
-    });
+    expect(release.branches()).toEqual(["release/0.4"]);
+    expect(release.writes.map(([kind]) => kind)).toEqual(CLOSES);
+  });
+
+  test("a tag's push has no branch, so it is checked against main's tip", async () => {
+    const tag = fake({ issues: [ISSUE], jobs: PASSED, ref: "refs/tags/v1" });
     await report(tag.api, { status: "success" });
-    expect(tag.branches).toEqual(["main"]);
+    expect(tag.branches()).toEqual(["main"]);
+    expect(tag.writes.map(([kind]) => kind)).toEqual(CLOSES);
+  });
+
+  test("a scheduled run closes it whatever main's tip is, after reading the jobs and comments", async () => {
     const schedule = fake({
       issues: [ISSUE],
-      jobs: [{ name: "CI / Test (web)", conclusion: "success" }],
+      jobs: PASSED,
       event: "schedule",
       head: "b".repeat(40),
     });
     await report(schedule.api, { status: "success" });
-    expect(schedule.writes.map(([kind]) => kind)).toEqual(["comment", "update"]);
+    expect(schedule.writes.map(([kind]) => kind)).toEqual(CLOSES);
+    expect(schedule.listed()).toEqual([
+      "issues.listForRepo",
+      "actions.listJobsForWorkflowRun",
+      "issues.listComments",
+    ]);
+  });
+
+  test("a passing run with no issue to close reads the open issues and nothing else", async () => {
     const none = fake();
     await report(none.api, { status: "success" });
+    expect(none.writes).toEqual([]);
     expect(none.summary()).toContain("No open `ci-failure` issue for this workflow.");
+    expect(none.listed()).toEqual(["issues.listForRepo"]);
   });
 
   test("without a summary file it writes nothing there", async () => {

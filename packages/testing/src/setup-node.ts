@@ -6,8 +6,8 @@
 // real network, use setup-live.ts instead.
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
-import { useGitIdentity } from "./git-identity";
-import { checkTags } from "./tags";
+import { useGitIdentity } from "./git-identity.ts";
+import { checkTags } from "./tags.ts";
 
 /** Request handlers shared by every test; a test adds its own with server.use(). */
 export const server = setupServer();

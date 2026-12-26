@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- base ---------- */
+/* The header's height, and where what sticks under it sits */
 :root {
-  --r-lg: 12px;
+  --head-h: 68px;
+  --stick: calc(var(--head-h) + 20px);
 }
 *,
 *::before,
@@ -15,7 +15,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-padding-top: 88px;
+  scroll-padding-top: var(--stick);
   background: var(--color-bg);
 }
 body {
@@ -26,7 +26,6 @@ body {
   background: var(--color-bg);
   color: var(--color-ink);
   font: 400 1rem/1.6 var(--font-display);
-  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -162,7 +161,7 @@ code {
 :focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 main {
   flex: 1;
@@ -216,4 +215,13 @@ main {
 }
 .stack-s > * + * {
   margin-top: 12px;
+}
+
+/* A dialog that covers the page keeps the wheel and the swipe to itself: the page behind it stays put. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }

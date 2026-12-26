@@ -11,7 +11,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { instant, offsetAt, offsetIn } from "../../meta/times.ts";
@@ -20,15 +20,13 @@ import { siteDir } from "../../shared/site.ts";
 import { regionAt, regionsOf, type Outline } from "../../meta/geo.ts";
 import { GEONAMES_CREDIT } from "../../meta/online.ts";
 import { TOWN_KM } from "../../meta/places.ts";
-import { readLocal, writeLocal } from "../albums/local.ts";
+import { readLocal, stampOf, writeLocal } from "../albums/local.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type Path, pathOf } from "./history.ts";
+import { accountSaved, placesDir } from "./service.ts";
 import { tracksBeside } from "./track.ts";
 import { PlaceSearch } from "./search.ts";
-
-/** The folder the places kept on this machine live in: beside the settings, never committed. */
-export const placesDir = (localFile: string): string => join(dirname(localFile), "places");
 
 /** A UTC offset as a picture's zone holds it. */
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
@@ -44,8 +42,8 @@ export const countriesOf = (outlines: readonly Outline[]) => ({
       coordinates: o.p.map((ring) => {
         const first = ring[0];
         const last = ring.at(-1);
-        const closed = first && last && (first[0] !== last[0] || first[1] !== last[1]);
-        return [closed ? [...ring, first] : [...ring]];
+        const open = first && last && (first[0] !== last[0] || first[1] !== last[1]);
+        return [open ? [...ring, first] : [...ring]];
       }),
     },
   })),
@@ -129,6 +127,8 @@ export const placesApiOf = (ctx: AppContext) => {
       ),
       (c) => {
         const { account, off } = c.req.valid("json");
+        // Over the settings as they are read here: a file changed in between is refused.
+        const stamp = stampOf(ctx.localFile);
         const settings = readLocal(ctx.localFile);
         const had = settings.places ?? {};
         const next = {
@@ -141,7 +141,9 @@ export const placesApiOf = (ctx: AppContext) => {
               : {}),
           ...((off ?? had.off) ? { off: true } : {}),
         };
-        writeLocal({ ...settings, places: next }, undefined, ctx.localFile);
+        writeLocal({ ...settings, places: next }, stamp, ctx.localFile);
+        // The answer below says the state as it is now, not as it was read a moment ago.
+        accountSaved(ctx.localFile);
         return c.json(onlineNow());
       },
     )
@@ -154,7 +156,14 @@ export const placesApiOf = (ctx: AppContext) => {
           name: z.string().trim().min(1).max(200),
           lat: z.number().min(-90).max(90),
           lon: z.number().min(-180).max(180),
+          // The rest of where it is, so the place comes back whole when it is picked again.
+          town: z.string().max(200).optional(),
+          state: z.string().max(200).optional(),
           country: z.string().max(200).optional(),
+          countryCode: z
+            .string()
+            .regex(/^[A-Z]{2}$/, "a country code is two letters, such as AR")
+            .optional(),
         }),
       ),
       (c) => {
@@ -162,10 +171,6 @@ export const placesApiOf = (ctx: AppContext) => {
         return c.json({ ok: true });
       },
     )
-    .get("/places/town", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
-      const town = await places.named(c.req.valid("query").q);
-      return c.json(town?.at ? { town } : { town: null });
-    })
     .get(
       "/places/near",
       checked(
@@ -252,13 +257,15 @@ export const placesApiOf = (ctx: AppContext) => {
             const files = named();
             if (files.some((f) => !tracks.ready(f)))
               job.progress?.(0, 1, "Loading location history");
-            const track = await tracks.all(files);
-            return fill(
+            // One file that doesn't read leaves the others' history to fill from, and is named.
+            const { track, unread } = await tracks.readable(files);
+            const found = await fill(
               tool,
               places,
               { kind, targets: asked, context: around, track, known: hand },
               job,
             );
+            return { ...found, unread: unread.map((u) => u.problem) };
           },
           c.req.raw.signal,
         );

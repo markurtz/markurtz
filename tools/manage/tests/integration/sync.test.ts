@@ -31,7 +31,7 @@ const ANT = "studio/albums/antarctica";
 
 /** Uploads go to the scratch site's own media folder and galleries to a local one, whatever .env says. */
 beforeEach(() => {
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_DRIVER", "");
 });
 
 afterEach(() => {
@@ -60,7 +60,7 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     raw(d, "IMG_0003.CR3");
     putRecord(site, ANT, { kind: "album" });
 
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     // The 1-star export isn't ticked: it stays off.
     tick(ANT, [join(d, "IMG_0001.jpg"), join(d, "IMG_0003.CR3")]);
     const sent = await syncNow([d], { to: ANT });
@@ -107,7 +107,7 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     await hdrPhoto(d, "IMG_0001.jpg", facts, 1000);
     await photo(d, "IMG_0002.jpg", { ...facts, "ExifIFD:DateTimeOriginal": "2024:12:28 09:26:01" });
     putRecord(site, ANT, { kind: "album" });
-    vi.stubEnv("MEDIA_SITE", site);
+    vi.stubEnv("MANAGE_SITE", site);
     tickAll(ANT, d);
     await syncNow([d], { to: ANT });
 
@@ -135,7 +135,6 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     ]);
     // Every copy is on the host, and a second run sends nothing.
     expect(await checkHosts(ANT)).toMatchObject({ missing: [], strays: [] });
-    tickAll(ANT, d);
     expect((await syncNow([d], { to: ANT })).results).toEqual([
       { path: ANT, counts: { same: 2 }, sent: 0, written: false },
     ]);
@@ -160,8 +159,8 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     other(d, "leg.3mf");
     const project = "lab/projects/coffee-table";
     putRecord(site, project, { kind: "project" });
-    vi.stubEnv("MEDIA_SITE", site);
-    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    vi.stubEnv("MANAGE_SITE", site);
+    vi.stubEnv("MANAGE_PDFTOPPM", await fakePdftoppm());
     tickAll(project, d);
     expect((await syncNow([d], { to: project })).results).toEqual([
       { path: project, counts: { new: 3 }, sent: 3, written: true },
@@ -187,8 +186,8 @@ describe("syncing to a client gallery", { tags: ["sanity"], timeout: 60_000 }, (
     const { LOCAL_SECRET } = await import("../../src/shared/client.ts");
     const site = siteCopy();
     const bucket = scratch();
-    vi.stubEnv("MEDIA_SITE", site);
-    vi.stubEnv("MEDIA_CLIENT_DIR", bucket);
+    vi.stubEnv("MANAGE_SITE", site);
+    vi.stubEnv("MANAGE_CLIENT_DIR", bucket);
     vi.stubEnv("CI", "");
     const d = join(scratch(), "Lee party");
     mkdirSync(d);

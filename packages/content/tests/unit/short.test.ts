@@ -4,11 +4,13 @@
 // The short form: page.yaml as written, read into the model, and the model written back.
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { anyPageSchema, pageSchema, type Block, type Section } from "../../src/schema";
+import { pageSchema, type Block, type Section } from "../../src/schema";
 import {
   headingId,
   problemsOf,
   readPage,
+  rowWord,
+  safeId,
   writePage,
   type ModelPage,
   type PageShape,
@@ -39,6 +41,14 @@ const ALBUM = {
 /** A page read, and its problems as `path: message`. */
 const issues = (raw: unknown, shape: PageShape = written): string[] =>
   readPage(raw, shape).issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+
+/** A page of one section and one text row, with what the row adds. */
+const oneRow = (row: Record<string, unknown>) => ({
+  body: [
+    { section: "A", from: "2024-12-24" },
+    { text: "Hi", ...row },
+  ],
+});
 
 describe("readPage", { tags: ["smoke"] }, () => {
   test("the format's album reads as the model: own keys beside the shared ones, then its layout", () => {
@@ -119,7 +129,11 @@ describe("readPage", { tags: ["smoke"] }, () => {
         at: { end: "section-part-one" },
       },
     ]);
-    expect(anyPageSchema.safeParse(page).success).toBe(false);
+    // The page has no date, and the schema says so where it is.
+    const refused = pageSchema({}).safeParse(page);
+    expect(refused.error?.issues.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([
+      expect.stringMatching(/^date: /),
+    ]);
   });
 
   test("a page laid out by time puts a row under a section at its start, or its end when asked", () => {
@@ -229,7 +243,7 @@ describe("readPage", { tags: ["smoke"] }, () => {
       },
       { id: "words-b4", type: "cook", file: "recipe" },
     ]);
-    expect(anyPageSchema.safeParse({ ...page, date: "2024" }).success).toBe(true);
+    expect(pageSchema({}).safeParse({ ...page, date: "2024" }).success).toBe(true);
   });
 
   test("a section with no title keeps its own id, or takes one", () => {
@@ -623,5 +637,129 @@ describe("problemsOf", { tags: ["smoke"] }, () => {
       "title: too short",
       "the file: a project needs a build",
     ]);
+  });
+});
+
+describe("keys under facts", { tags: ["sanity"] }, () => {
+  test("a shared key under facts is refused even when the page doesn't write it beside title", () => {
+    const { page, issues: found } = readPage(
+      { title: "Home", facts: { draft: true, summary: "s", top: "plain" } },
+      written,
+    );
+    expect(found.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([
+      'facts.draft: "draft" is a page key, not a fact: write it beside title',
+      'facts.summary: "summary" is a page key, not a fact: write it beside title',
+      'facts.top: "top" is a page key, not a fact: write it beside title',
+    ]);
+    expect(page).not.toHaveProperty("draft");
+    expect(page).not.toHaveProperty("summary");
+  });
+
+  test("a key the reader makes from the body is refused under facts, not lifted or replaced", () => {
+    const { page, issues: found } = readPage(
+      { title: "Home", facts: { intro: "sneaky", flow: "time", sections: "junk", blocks: 123 } },
+      written,
+    );
+    expect(found.map((i) => i.path.join("."))).toEqual([
+      "facts.intro",
+      "facts.flow",
+      "facts.sections",
+      "facts.blocks",
+    ]);
+    expect(found[0]?.message).toBe('"intro" is made from the body, not a fact: leave it out');
+    expect(page).not.toHaveProperty("intro");
+    expect(page).toMatchObject({ flow: "written", sections: [], blocks: [] });
+  });
+});
+
+describe("where a row sits", { tags: ["sanity"] }, () => {
+  test("a row with two places is told, and keeps the first", () => {
+    const read = readPage(
+      {
+        body: [
+          { section: "A", from: "2024-12-24" },
+          { text: "Hi", after: 1, before: 2 },
+        ],
+      },
+      time,
+    );
+    expect(read.issues).toEqual([
+      { path: ["body", 1, "before"], message: "a row sits in one place: it has after and before" },
+    ]);
+    expect((read.page["blocks"] as Block[])[0]?.at).toEqual({ after: 1 });
+  });
+
+  test("end takes true alone, and counts as a place", () => {
+    expect(readPage(oneRow({ end: "no" }), time).issues).toEqual([
+      {
+        path: ["body", 1, "end"],
+        message: "end takes true alone: leave it out for a row that leads its section",
+      },
+    ]);
+    expect(readPage(oneRow({ end: false }), time).issues).toHaveLength(1);
+    expect(readPage(oneRow({ end: true }), time).issues).toEqual([]);
+    expect(readPage(oneRow({ end: true, time: "2024-12-24T10:00" }), time).issues).toEqual([
+      { path: ["body", 1, "end"], message: "a row sits in one place: it has time and end" },
+    ]);
+  });
+});
+
+describe("a page written over the page it was", { tags: ["sanity"] }, () => {
+  test("a block tied to a picture under a section that is gone leads the page, with those after it", () => {
+    const was = {
+      body: [
+        { section: "Old", from: "2024-12-24" },
+        { text: "Swells.", after: 6, id: "swells" },
+      ],
+    };
+    const page: ModelPage = {
+      flow: "time",
+      sections: [],
+      blocks: [
+        { id: "swells", type: "text", text: "Swells.", at: { after: 6 } },
+        { id: "b2", type: "text", text: "Another", at: { after: 7 } },
+      ],
+    };
+    expect(writePage(page, { flow: "time", intro: false }, [], was)).toEqual({
+      body: [
+        { text: "Swells.", after: 6, id: "swells" },
+        { text: "Another", after: 7, id: "b2" },
+      ],
+    });
+  });
+
+  test("a block stays under the section it was written under while the section is still there", () => {
+    const was = {
+      body: [
+        { section: "Kept", from: "2024-12-24" },
+        { text: "Swells.", after: 6, id: "swells" },
+      ],
+    };
+    const { page } = readPage(was, { flow: "time", intro: false });
+    expect(writePage(page as ModelPage, { flow: "time", intro: false }, [], was)).toEqual(was);
+  });
+});
+
+describe("the reader's small parts", { tags: ["smoke"] }, () => {
+  test("a row's word is the one word among its keys", () => {
+    expect(rowWord({ id: "a", note: "n" })).toBe("note");
+    expect(rowWord({ id: "a" })).toBeUndefined();
+    expect(rowWord({ text: "a", cook: "recipe" })).toBeUndefined();
+    expect(rowWord(["text"])).toBeUndefined();
+  });
+
+  test("an id the layout keeps for its own rows takes section- in front, as a heading's anchor does", () => {
+    expect(["day-1", "lead", "rest", "part-one"].map((id) => safeId(headingId(id)))).toEqual([
+      "section-day-1",
+      "section-lead",
+      "section-rest",
+      "section-part-one",
+    ]);
+    expect(safeId(headingId("What's next"))).toBe("whats-next");
+  });
+
+  test("a problem in a block the page doesn't have is placed by its number, without throwing", () => {
+    const read = readPage({ body: [] }, written);
+    expect(read.where(["blocks", 3, "groups", 0, "name"])).toEqual(["body", 3, "groups", "0"]);
   });
 });

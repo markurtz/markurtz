@@ -113,78 +113,73 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(again.reads[0]?.info.tree).toEqual(["What|Seal"]);
   });
 
-  // Seven files made, read and written by exiftool, twice: near the default limit on a busy machine.
-  test(
-    "a trip: the track places photos and finds the zone, for originals and exports alike",
-    { timeout: 20_000 },
-    async () => {
-      const d = scratch();
-      const o = join(d, "originals");
-      const e = join(d, "exports");
-      mkdirSync(o);
-      mkdirSync(e);
-      const files = [
-        raw(o, "IMG_0001.CR3", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
-        sidecar(o, "IMG_0001.xmp"),
-        raw(o, "IMG_0002.CR3", { ...CAMERA, ...time("2024:12:24 10:20:00", "50") }),
-        await picture(e, "Ushuaia-1.jpg", {
-          ...CAMERA,
-          ...time("2024:12:24 10:20:00", "50"),
-          "XMP-dc:Title": "Harbor",
-        }),
-        await picture(e, "IMG_0001.jpg", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
-        await picture(e, "IMG_0003.jpg", {
-          ...time("2024:12:24 10:40:00"),
-          "ExifIFD:OffsetTimeOriginal": "-03:00",
-        }),
-        video(e, "clip.mp4", { "QuickTime:CreateDate": "2024:12:24 13:30:00" }),
-      ];
-      const plan = await fix(files, { track: TRACK });
-      expect(plan.planned).toHaveLength(4);
-      expect(changesOf(plan, "exports/IMG_0001.jpg")).toMatchObject({
-        zone: "-03:00",
-        town: "Ushuaia",
-        countryCode: "AR",
-      });
-      // A fill is about times and places: the sidecar's rating and tags stay where they are.
-      expect(changesOf(plan, "exports/IMG_0001.jpg").rating).toBeUndefined();
-      expect(changesOf(plan, "originals/IMG_0002.CR3")).toMatchObject({ zone: "-03:00" });
-      expect(changesOf(plan, "exports/clip.mp4")).toMatchObject({
-        taken: "2024-12-24 10:30:00",
-        zone: "-03:00",
-        lat: "-54.8085",
-        lon: "-68.3025",
-      });
-      // Each guess with its round, the chain of reasons a file's facts came by.
-      expect(
-        plan.guesses
-          .filter((g) => g.file.endsWith("clip.mp4"))
-          .map((g) => [g.round, g.facts.join(), g.reason]),
-      ).toEqual([
-        [1, "place", "from the track at its time"],
-        [1, "zone", "the time zone where it was taken (America/Argentina/Ushuaia)"],
-      ]);
-      expect(plan.guesses.filter((g) => g.facts.includes("zone") && !g.round)).toHaveLength(2);
-      expect(plan.rounds).toBe(2);
-      expect(plan.conflicts).toEqual([]);
-      expect(plan.gaps.map((g) => g.facts)).toEqual([["alt"], ["alt"], ["alt"], ["alt"]]);
+  test("a trip: the track places photos and finds the zone, for originals and exports alike", async () => {
+    const d = scratch();
+    const o = join(d, "originals");
+    const e = join(d, "exports");
+    mkdirSync(o);
+    mkdirSync(e);
+    const files = [
+      raw(o, "IMG_0001.CR3", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
+      sidecar(o, "IMG_0001.xmp"),
+      raw(o, "IMG_0002.CR3", { ...CAMERA, ...time("2024:12:24 10:20:00", "50") }),
+      await picture(e, "Ushuaia-1.jpg", {
+        ...CAMERA,
+        ...time("2024:12:24 10:20:00", "50"),
+        "XMP-dc:Title": "Harbor",
+      }),
+      await picture(e, "IMG_0001.jpg", { ...CAMERA, ...time("2024:12:24 10:05:00", "25") }),
+      await picture(e, "IMG_0003.jpg", {
+        ...time("2024:12:24 10:40:00"),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+      }),
+      video(e, "clip.mp4", { "QuickTime:CreateDate": "2024:12:24 13:30:00" }),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(plan.planned).toHaveLength(4);
+    expect(changesOf(plan, "exports/IMG_0001.jpg")).toMatchObject({
+      zone: "-03:00",
+      town: "Ushuaia",
+      countryCode: "AR",
+    });
+    // A fill is about times and places: the sidecar's rating and tags stay where they are.
+    expect(changesOf(plan, "exports/IMG_0001.jpg").rating).toBeUndefined();
+    expect(changesOf(plan, "originals/IMG_0002.CR3")).toMatchObject({ zone: "-03:00" });
+    expect(changesOf(plan, "exports/clip.mp4")).toMatchObject({
+      taken: "2024-12-24 10:30:00",
+      zone: "-03:00",
+      lat: "-54.8085",
+      lon: "-68.3025",
+    });
+    // Each guess with its round, the chain of reasons a file's facts came by.
+    expect(
+      plan.guesses
+        .filter((g) => g.file.endsWith("clip.mp4"))
+        .map((g) => [g.round, g.facts.join(), g.reason]),
+    ).toEqual([
+      [1, "place", "from the track at its time"],
+      [1, "zone", "the time zone where it was taken (America/Argentina/Ushuaia)"],
+    ]);
+    expect(plan.guesses.filter((g) => g.facts.includes("zone") && !g.round)).toHaveLength(2);
+    expect(plan.rounds).toBe(2);
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.gaps.map((g) => g.facts)).toEqual([["alt"], ["alt"], ["alt"], ["alt"]]);
 
-      const { written, failed } = await writePlan(tool, plan);
-      expect(failed).toEqual([]);
-      expect(written).toBe(plan.writes.length);
-      expect(
-        tagsOf(join(o, "IMG_0001.xmp"), "-XMP-photoshop:City", "-XMP-exif:DateTimeOriginal"),
-      ).toMatchObject({
-        "XMP-photoshop:City": "Ushuaia",
-        "XMP-exif:DateTimeOriginal": "2024:12:24 10:05:00.25-03:00",
-      });
-      expect(tagsOf(join(e, "clip.mp4"), "-Keys:CreationDate")["Keys:CreationDate"]).toBe(
-        "2024:12:24 10:30:00-03:00",
-      );
-      const second = await fix(files, { track: TRACK });
-      expect(second.changes).toEqual([]);
-    },
-  );
+    const { written, failed } = await writePlan(tool, plan);
+    expect(failed).toEqual([]);
+    expect(written).toBe(plan.writes.length);
+    expect(
+      tagsOf(join(o, "IMG_0001.xmp"), "-XMP-photoshop:City", "-XMP-exif:DateTimeOriginal"),
+    ).toMatchObject({
+      "XMP-photoshop:City": "Ushuaia",
+      "XMP-exif:DateTimeOriginal": "2024:12:24 10:05:00.25-03:00",
+    });
+    expect(tagsOf(join(e, "clip.mp4"), "-Keys:CreationDate")["Keys:CreationDate"]).toBe(
+      "2024:12:24 10:30:00-03:00",
+    );
+    const second = await fix(files, { track: TRACK });
+    expect(second.changes).toEqual([]);
+  });
 
   test("a camera clock an hour off, set right from the track", async () => {
     const d = scratch();
@@ -206,6 +201,49 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(plan.guesses[0]?.reason).toBe(
       "the camera clock looks -2h off: the track fits only after moving it",
     );
+  });
+
+  test("each camera's clock is fitted by itself: one that is off doesn't move another's right times", async () => {
+    const d = scratch();
+    const shot = (name: string, model: string, at: string) =>
+      picture(d, name, {
+        ...time(`2024:12:24 ${at}`),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+        "IFD0:Make": "Canon",
+        "IFD0:Model": model,
+      });
+    // Four from a camera two hours ahead, and one from a camera that is right.
+    const files = [
+      await shot("a1.jpg", "EOS R5", "12:05:00"),
+      await shot("a2.jpg", "EOS R5", "12:15:00"),
+      await shot("a3.jpg", "EOS R5", "12:25:00"),
+      await shot("a4.jpg", "EOS R5", "12:35:00"),
+      await shot("b1.jpg", "EOS R8", "10:10:00"),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(changesOf(plan, "a1.jpg").taken).toBe("2024-12-24 10:05:00");
+    expect(changesOf(plan, "a4.jpg").taken).toBe("2024-12-24 10:35:00");
+    expect(changesOf(plan, "b1.jpg").taken).toBeUndefined();
+    expect(changesOf(plan, "b1.jpg")).toMatchObject({ town: "Ushuaia" });
+  });
+
+  test("two cameras with as many pictures each: the one that is off is still set right", async () => {
+    const d = scratch();
+    const shot = (name: string, model: string, at: string) =>
+      picture(d, name, {
+        ...time(`2024:12:24 ${at}`),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+        "IFD0:Model": model,
+      });
+    const files = [
+      await shot("a1.jpg", "EOS R5", "12:05:00"),
+      await shot("a2.jpg", "EOS R5", "12:35:00"),
+      await shot("b1.jpg", "EOS R8", "10:10:00"),
+      await shot("b2.jpg", "EOS R8", "10:40:00"),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(changesOf(plan, "a1.jpg").taken).toBe("2024-12-24 10:05:00");
+    expect(changesOf(plan, "b2.jpg").taken).toBeUndefined();
   });
 
   test("a film that kept UTC and a zone moves with its camera's clock", async () => {
@@ -477,6 +515,21 @@ describe("rounds", { tags: ["sanity"] }, () => {
         { from: Date.UTC(2024, 11, 24, 12), to: Date.UTC(2024, 11, 24, 14), minutes: -180 },
         day(26, 0),
         day(28, 540),
+      ],
+    };
+    const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));
+    expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
+  });
+
+  test("a long Timeline span still holds after a short one that started later and ended", async () => {
+    const d = scratch();
+    // Spans are in the order they start: weeks at home hold the day, though an hour's span that
+    // started later ended days before it.
+    const timeline = {
+      points: [],
+      zones: [
+        { from: Date.UTC(2024, 11, 1), to: Date.UTC(2024, 11, 25), minutes: -180 },
+        { from: Date.UTC(2024, 11, 20), to: Date.UTC(2024, 11, 20, 2), minutes: 60 },
       ],
     };
     const zoneless = await picture(d, "z.jpg", time("2024:12:24 10:30:00"));

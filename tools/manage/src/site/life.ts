@@ -21,6 +21,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
+  cpSync,
   existsSync,
   fsyncSync,
   mkdirSync,
@@ -31,7 +32,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { SLUG } from "@markurtz/media-contract/records";
 import {
@@ -58,6 +59,7 @@ import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
 import { albumFacts, type FolderFacts, slugOf } from "../catalog/new.ts";
 import { InputError } from "../shared/job.ts";
+import { localDay } from "../shared/words.ts";
 import { formatYaml } from "../shared/yaml.ts";
 import { confirmMark, markGuess, wordsOfKey } from "./fill.ts";
 import {
@@ -71,6 +73,7 @@ import {
   StaleError,
   stampOf,
 } from "./document.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** A change refused because a file changed since its plan was shown: the plan as it is now. */
 export class PlanChangedError<T> extends StaleError {
@@ -83,9 +86,6 @@ export class PlanChangedError<T> extends StaleError {
 
 /** How the tool writes YAML: no line folded, flow lists with no inner spaces, empty left empty. */
 const PRINT = { lineWidth: 0, flowCollectionPadding: false, nullStr: "" } as const;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Every page of the content folder, read once for one plan. */
 interface Pages {
@@ -243,7 +243,6 @@ const fixedOf = (content: string, folder: string): string | undefined =>
 /** A pointer's id, unique on the site. */
 const idOf = (p: Pointer): string => `${p.from}/${p.file}#${p.path.join(".")}:${p.written}`;
 
-/** The uses of a page, as the panel lists them. */
 /**
  * Where a page that names another is seen: its own address, or for an entry shown only as a card
  * (a role, a paper), its card on its list.
@@ -396,12 +395,29 @@ const writeChange = (
     for (const next of written) rmSync(next, { force: true });
     throw error;
   }
-  for (const { next, at } of beside) {
-    const now =
-      move?.to !== undefined && next.startsWith(join(content, move.from) + "/")
-        ? join(content, move.to, next.slice(join(content, move.from).length + 1))
-        : next;
-    renameSync(now, join(content, at));
+  // From here each file takes its place. One that can't puts back every file that did, the
+  // folder where it was and nothing written beside, so the site is as it was before the change.
+  const under = move ? join(content, move.from) + sep : undefined;
+  const put: { at: string; was: Buffer | undefined }[] = [];
+  try {
+    for (const { next, at } of beside) {
+      const now =
+        move?.to !== undefined && under !== undefined && next.startsWith(under)
+          ? join(content, move.to, next.slice(under.length))
+          : next;
+      const place = join(content, at);
+      const was = existsSync(place) ? readFileSync(place) : undefined;
+      renameSync(now, place);
+      put.push({ at: place, was });
+    }
+  } catch (error) {
+    for (const { at, was } of put.toReversed())
+      if (was === undefined) rmSync(at, { force: true });
+      else writeFileSync(at, was);
+    // The folder goes back with what was written beside its files, which is then taken away.
+    if (move?.to !== undefined) renameSync(join(content, move.to), join(content, move.from));
+    for (const next of written) rmSync(next, { force: true });
+    throw error;
   }
   // A folder taken away goes last, once every file that named it is changed.
   if (move && move.to === undefined)
@@ -470,9 +486,19 @@ const comparePaths = (a: readonly (string | number)[], b: readonly (string | num
   return a.length - b.length;
 };
 
+/**
+ * An entry's own files, by name: the plain files in its folder. A folder inside it and a hidden
+ * file (the Finder's `.DS_Store`) are neither read for a plan nor copied.
+ */
+const ownFiles = (content: string, folder: string): string[] =>
+  readdirSync(join(content, folder), { withFileTypes: true })
+    .filter((f) => f.isFile() && !f.name.startsWith("."))
+    .map((f) => f.name)
+    .toSorted();
+
 /** Every file a plan reads: the entry's own and each that names it. */
 const filesOf = (pages: Pages, folder: string, pointers: readonly Pointer[]): string[] => {
-  const own = readdirSync(join(pages.content, folder)).map((f) => `${folder}/${f}`);
+  const own = ownFiles(pages.content, folder).map((f) => `${folder}/${f}`);
   const naming = pointers.map((p) =>
     p.form === "cook" ? `${p.from}/${p.file}` : pageFileOf(p.from),
   );
@@ -493,10 +519,10 @@ export interface RenamePlan {
   readonly stamp: string;
 }
 
-/** Why a slug can't be an entry's, or undefined when it can. */
 /** The longest slug an entry takes: an address stays readable, and a folder's name a disk takes. */
-export const SLUG_MAX = 80;
+const SLUG_MAX = 80;
 
+/** Why a slug can't be an entry's, or undefined when it can. */
 const slugProblem = (slug: string): string | undefined =>
   !SLUG.test(slug)
     ? `"${slug}" is not a slug: lower-case letters and digits, words joined by hyphens`
@@ -553,6 +579,7 @@ export const renamePlan = (content: string, address: string, slug: string): Rena
  * Moves an entry's folder to a new slug and fixes every pointer to it, as one change. No redirect
  * is written.
  *
+ * @param moved Told the folder it left and the one it took, once it has moved.
  * @throws PlanChangedError when a file changed since the plan's stamp.
  */
 export const renameEntry = (
@@ -560,6 +587,7 @@ export const renameEntry = (
   address: string,
   slug: string,
   stamp: string,
+  moved?: (from: string, to: string) => void,
 ): RenamePlan => {
   const pages = readPages(content);
   const { plan, folder, to, pointers } = planRename(pages, address, slug);
@@ -579,6 +607,7 @@ export const renameEntry = (
     cook: (text) => moveCook(text, was, slug),
   });
   writeChange(content, writes, { from: folder, to });
+  moved?.(folder, to);
   return plan;
 };
 
@@ -658,9 +687,18 @@ const dropItem = (doc: Document, path: readonly (string | number)[]): void => {
 /**
  * Takes an entry away as one change: its folder goes, and every pointer to it is taken off.
  *
+ * @param bin Where its folder is copied first, so it can be put back: the trash's place for this
+ *   delete. Left out, the folder goes for good.
+ * @param gone Told the folder that went and its page's title, once it has.
  * @throws PlanChangedError when a file changed since the plan's stamp.
  */
-export const deleteEntry = (content: string, address: string, stamp: string): DeletePlan => {
+export const deleteEntry = (
+  content: string,
+  address: string,
+  stamp: string,
+  bin?: string,
+  gone?: (folder: string, title: string) => void,
+): DeletePlan => {
   const pages = readPages(content);
   const { plan, folder, pointers } = planDelete(pages, address);
   if (plan.stamp !== stamp)
@@ -671,7 +709,18 @@ export const deleteEntry = (content: string, address: string, stamp: string): De
     link: (words) => dropLinks(words, folder),
     cook: (text) => dropCook(text, ownSlug(folder), plan.title),
   });
-  writeChange(content, writes, { from: folder, to: undefined });
+  if (bin !== undefined) {
+    mkdirSync(dirname(join(bin, folder)), { recursive: true });
+    cpSync(join(content, folder), join(bin, folder), { recursive: true });
+  }
+  try {
+    writeChange(content, writes, { from: folder, to: undefined });
+  } catch (error) {
+    // Nothing went: its copy in the trash would only be a second one.
+    if (bin !== undefined) rmSync(bin, { recursive: true, force: true });
+    throw error;
+  }
+  gone?.(folder, plan.title);
   return plan;
 };
 
@@ -741,7 +790,7 @@ const plainly = (message: string): string =>
 const today = (kind: Kind, site: Site, now: Date): string | undefined => {
   const date = kind.facts(labelsFrom(site))["date"];
   if (!date) return undefined;
-  const day = now.toISOString().slice(0, 10);
+  const day = localDay(now);
   return [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
 };
 
@@ -756,7 +805,7 @@ const entryKind = (name: string): Kind => {
 const startOf = (kind: Kind, site: Site, now: Date): Record<string, unknown> => {
   const own = kind.facts(labelsFrom(site));
   // Each kind gets today as it dates entries: a day where its rule takes one.
-  const date = today(kind, site, now) ?? Number(now.getUTCFullYear());
+  const date = today(kind, site, now) ?? Number(now.getFullYear());
   const needs = problemsOf(kind, site, { title: "-" });
   return {
     ...(("date" in own || "date" in needs) && { date }),
@@ -1159,7 +1208,7 @@ const withoutMedia = (doc: Document): void => {
 
 /**
  * Copies an entry as a new draft under a new title and slug: its page.yaml and Cooklang, never
- * its media. Its place in the list is after every entry there.
+ * its media.
  */
 export const duplicateEntry = (
   content: string,
@@ -1181,7 +1230,7 @@ export const duplicateEntry = (
   if (at.problem || !at.folder) return { ok: false, problems: { slug: at.problem as string } };
   const writes: Writes = new Map([[pageFileOf(at.folder), wordsOf(was, doc)]]);
   // Its other files go with it (Cooklang, a picture its words show); its media record never does.
-  for (const file of readdirSync(join(content, folder)))
+  for (const file of ownFiles(content, folder))
     if (file !== "page.yaml" && file !== "media.yaml" && !file.endsWith(".writing"))
       writes.set(`${at.folder}/${file}`, readFileSync(join(content, folder, file)));
   writeChange(content, writes);

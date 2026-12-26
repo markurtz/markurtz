@@ -29,7 +29,7 @@ const items: (readonly [IconName, string, string, string])[] = [
 ];
 ---
 
-<div class="share" data-share hidden>
+<div class="share" data-share data-pagefind-ignore="all" hidden>
   <button
     class="btn share-btn"
     type="button"
@@ -39,7 +39,7 @@ const items: (readonly [IconName, string, string, string])[] = [
     aria-label={fill("share.menuLabel", { label: unmark(share.label) })}
   >
     <Icon name="share" />
-    <span data-share-say>{t("share.button")}</span>
+    <span data-say>{t("share.button")}</span>
   </button>
   <div class="share-menu" id={id} role="menu" hidden>
     {items.map(([icon, label, text, done]) => (
@@ -49,5 +49,4 @@ const items: (readonly [IconName, string, string, string])[] = [
       </button>
     ))}
   </div>
-  <span class="vh" aria-live="polite" data-share-live></span>
 </div>

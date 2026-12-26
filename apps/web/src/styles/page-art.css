@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's page-art.css: colors for the page-art runtime. */
+/* Colors for the page-art runtime. */
 
 /* page-art.css: colors for page-art.js. Ink = currentColor of the host (icon when finished),
    --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). In light mode
@@ -33,8 +33,7 @@
   stroke: var(--mk);
   stroke-linejoin: round;
 }
-:root[data-theme="light"] .page-art,
-.light .page-art {
+:root[data-theme="light"] .page-art {
   --plate-ink: var(--palette-art-mark-light);
   --plate-line: var(--palette-art-line-light);
   --mk: var(--palette-art-mark-light);
@@ -47,7 +46,8 @@
   }
 }
 
-/* page art hosts (build six): cards and edge pictures sit on navy in both themes, like the old covers */
+/* Page art hosts: a card's picture sits on navy in the dark theme, and on the card's own surface
+   with a hairline in the light one (below). */
 .art.page-art {
   display: block;
   aspect-ratio: 5 / 3;
@@ -87,6 +87,31 @@ html:root .art.page-art {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* A still is a picture, so it can't take the page's colors, and a visitor who asks for less motion
+   keeps it in place of the drawing. Where its ink would vanish it turns over, keeping its hues:
+   page tops and edge pictures are drawn in black, for a light page; a card's picture near white,
+   for the navy plate. */
+:is(.ph-art, .edge-art).page-art > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+:root[data-theme="light"] :is(.ph-art, .edge-art).page-art > img {
+  filter: none;
+}
+:root[data-theme="light"] .art.page-art[data-page-art]:not(.edge-art) > img {
+  filter: invert(1) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) :is(.ph-art, .edge-art).page-art > img {
+    filter: none;
+  }
+  :root:not([data-theme="dark"]) .art.page-art[data-page-art]:not(.edge-art) > img {
+    filter: invert(1) hue-rotate(180deg);
+  }
+}
+/* The viewer's plate is navy in both themes. */
+html:root:root .pv-frame .art.page-art > img {
+  filter: none;
 }
 .ph-art.page-art {
   overflow: hidden;

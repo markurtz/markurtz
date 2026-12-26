@@ -41,7 +41,7 @@ describe("job", { tags: ["smoke"] }, () => {
   });
 
   test("a job is recorded as the app unless it says", () => {
-    expect(byOf({}, "sync")).toBe("media app: sync");
+    expect(byOf({}, "sync")).toBe("Site manager: sync");
     expect(byOf({ by: "test" }, "sync")).toBe("test");
   });
 

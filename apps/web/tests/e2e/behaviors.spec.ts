@@ -9,12 +9,13 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
+import { buildCookRecipe } from "../helpers/cook";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 import { siteConfig } from "../../src/site.config";
 
 /**
- * The recipe courses' rails and the groups of Mains, from the real recipes. Breakfast and Desserts
- * have one recipe each, so they share a rail.
+ * The recipe courses' rails, one a course in the page's order, and the groups of Mains, from the
+ * real recipes.
  */
 const COURSES = [
   "Mains",
@@ -41,10 +42,10 @@ test(
   },
 );
 
-/** An element's laid-out size, before any transform. */
 /** A box's middle, across. */
 const middle = (b: { x: number; width: number }): number => b.x + b.width / 2;
 
+/** An element's laid-out size, before any transform. */
 const size = (el: HTMLElement): number[] => [el.offsetWidth, el.offsetHeight];
 
 test(
@@ -232,6 +233,37 @@ test(
 );
 
 test(
+  "a click beside the photo in the viewer closes it, and a click on the photo doesn't",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    await page.goto("./studio/albums/antarctica/");
+    await page.locator("[data-lightbox]").first().click();
+    const viewer = page.locator("dialog.pv");
+    const photo = viewer.locator(".pv-frame.on img");
+    await expect
+      .poll(() => photo.evaluate((i: HTMLImageElement) => i.naturalWidth))
+      .toBeGreaterThan(0);
+    const frame = (await viewer.locator(".pv-frame.on").boundingBox())!;
+    const shown = (await photo.boundingBox())!;
+    // The photo is as large as it shows, so the frame has room beside it or above it.
+    const beside = shown.x - frame.x;
+    const above = shown.y - frame.y;
+    expect(Math.max(beside, above)).toBeGreaterThan(8);
+    await page.mouse.click(shown.x + shown.width / 2, shown.y + shown.height / 2);
+    await expect(viewer).toBeVisible();
+    const [x, y] =
+      beside > above
+        ? [shown.x - 4, shown.y + shown.height / 3]
+        : [shown.x + shown.width / 3, shown.y - 4];
+    expect(
+      await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.className, [x, y]),
+    ).toContain("pv-frame");
+    await page.mouse.click(x, y);
+    await expect(viewer).toBeHidden();
+  },
+);
+
+test(
   "the theme button cycles System, Light and Dark and remembers it",
   { tag: "@sanity" },
   async ({ page }) => {
@@ -341,6 +373,27 @@ test(
   },
 );
 
+test(
+  "the header's border follows the scroll after a tab band's switch, as on a fresh load",
+  { tag: "@sanity" },
+  async ({ page }) => {
+    const head = page.locator(".site-head");
+    await page.goto("./studio/");
+    await expect(head).not.toHaveClass(/is-scrolled/);
+    await page.locator("[data-tabs] a", { hasText: "Map" }).click();
+    await expect(page).toHaveURL(/\/studio\/map\/$/);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(head).not.toHaveClass(/is-scrolled/);
+    await page.evaluate(() => {
+      document.body.style.minHeight = "300vh";
+      scrollTo(0, 400);
+    });
+    await expect(head).toHaveClass(/is-scrolled/);
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(head).not.toHaveClass(/is-scrolled/);
+  },
+);
+
 test.describe("Lab's lists", { tag: "@sanity" }, () => {
   const LISTS = [
     ["lab/projects/", "Projects"],
@@ -402,7 +455,7 @@ test(
     const aids = page.locator("[data-rc-aids]");
     const custom = aids.getByRole("textbox", { name: "Scale by" });
     const servings = aids.getByRole("textbox", { name: "Servings" });
-    const flour = page.locator('.rc-list [data-rc-ing="0"] .amt');
+    const quinoa = page.locator('.rc-list [data-rc-ing="0"] .amt');
     const fact = page.locator("[data-rc-serves]");
     const pick = (name: string) => aids.getByRole("button", { name, exact: true });
     await expect(servings).toHaveValue("4");
@@ -411,7 +464,7 @@ test(
 
     await servings.fill("6");
     await expect(custom).toHaveValue("1.5");
-    await expect(flour).toHaveText("1 ½ cups");
+    await expect(quinoa).toHaveText("1 ½ cups");
     await expect(fact).toHaveText("6");
     await expect(pick("1×")).toHaveAttribute("aria-pressed", "false");
 
@@ -432,17 +485,13 @@ test(
     await pick("2×").click();
     await expect(servings).toHaveValue("8");
     await expect(custom).toHaveValue("2");
-    await expect(flour).toHaveText("2 cups");
+    await expect(quinoa).toHaveText("2 cups");
     await page.reload();
     await expect(servings).toHaveValue("8");
     await expect(pick("2×")).toHaveAttribute("aria-pressed", "true");
   },
 );
-/**
- * The cooking dock. Not getByRole("region", { name }): Playwright 1.65's Firefox crashes when axe
- * runs on a page where Playwright has worked out a region's name (1.66 doesn't). The first test
- * checks the role and the name as attributes instead.
- */
+/** The cooking dock, by its own mark; the first test checks its role and its name. */
 const cookDock = (page: Page): Locator => page.locator('[data-dock="cook"]');
 
 test.describe("cooking", { tag: "@sanity" }, () => {
@@ -522,7 +571,7 @@ test.describe("cooking", { tag: "@sanity" }, () => {
  * host and a tool linked to Toolkit. No real project has a guide yet, so the test puts this one in
  * the browser's dock before the page loads, as Build would have.
  */
-const GUIDE = {
+const GUIDE = buildCookRecipe({
   slug: "lab/projects/bench",
   title: "Bench",
   kind: "guide",
@@ -561,7 +610,7 @@ const GUIDE = {
       uses: [1],
     },
   ],
-};
+});
 
 test.describe("building", { tag: "@sanity" }, () => {
   test("Build mode shows one step at a time with its photo, tools and a checklist it keeps", async ({
@@ -705,6 +754,7 @@ test.describe("downloading", () => {
         await page.getByRole("button", { name: "Download all" }).click();
         await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
         await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
+        await expect(summary).toBeFocused();
         await expect(rows.first()).toBeHidden();
         await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
       } finally {

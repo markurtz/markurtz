@@ -63,6 +63,46 @@ describe("the recipe's parts", { tags: ["smoke"] }, () => {
     expect(unweighed(RECIPE, {}).map((i) => i.name)).toEqual(["butter", "milk"]);
     expect(unweighed(RECIPE, { butter: 227 }).map((i) => i.name)).toEqual(["milk"]);
   });
+
+  test("a cup counts wherever the ingredient is used, not only at its first use", () => {
+    const text = "Add @oil{1%tbsp}, then @oil{1%cup} and @oil{2%cups}.";
+    expect(unweighed(text, {})).toEqual([{ name: "oil", amount: "1", unit: "cup" }]);
+    expect(unweighed(text, { oil: 218 })).toEqual([]);
+  });
+
+  test("a weight is found whatever the case of its name, in the recipe and in site.yaml", () => {
+    const text =
+      "---\nweights:\n  Brown Sugar: 213\n---\nMix @brown sugar{1%cup} and @Flour{2%cups}.";
+    expect(ownWeights(text)).toEqual({ "brown sugar": 213 });
+    expect(unweighed(text, {}).map((i) => i.name)).toEqual(["Flour"]);
+    expect(unweighed(text, { flour: 120 })).toEqual([]);
+    expect(unweighed(text, { FLOUR: 120 })).toEqual([]);
+  });
+
+  test("the recipe's weights read past a blank line or a comment, and a quoted name", () => {
+    const facts = [
+      "---",
+      "weights: # grams in a cup",
+      "  flour: 120",
+      "",
+      "  # the rolls",
+      '  "rolls, warm": 120 # a note',
+      "  'baker''s sugar': 190",
+      '  "a \\"b\\"": 5',
+      '  "open: 3',
+      "servings: 2",
+      "  late: 9",
+      "---",
+      "",
+    ].join("\n");
+    expect(ownWeights(facts)).toEqual({
+      flour: 120,
+      "rolls, warm": 120,
+      "baker's sugar": 190,
+      'a "b"': 5,
+      '"open': 3,
+    });
+  });
 });
 
 describe("a pasted recipe", { tags: ["smoke"] }, () => {
@@ -131,5 +171,46 @@ describe("an import in place of a recipe", { tags: ["smoke"] }, () => {
     expect(keepFacts(there, "---\nyield (a: 2\nservings: 4\n---\n\nNew.\n")).toBe(
       "---\nservings: 8\ncuisine: American\nyield (a: 2\n---\n\nNew.\n",
     );
+  });
+
+  test("an ingredient is marked only as a word of its own, the longest name first", () => {
+    expect(
+      importRecipe(
+        [
+          "Ingredients",
+          "2 tbsp oil",
+          "1 tsp salt",
+          "1 egg",
+          "1/4 cup olive oil",
+          "Steps",
+          "Bring water to a boil with unsalted butter, eggshells and the veggies.",
+          "Stir in the olive oil, then the oil; add salt.",
+        ].join("\n"),
+      ),
+    ).toBe(
+      [
+        "Gather @egg{1}.",
+        "",
+        "Bring water to a boil with unsalted butter, eggshells and the veggies.",
+        "",
+        "Stir in the @olive oil{1/4%cups}, then the @oil{2%tbsp}; add @salt{1%tsp}.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("a step that says how much it makes is kept; a line that says only that is the servings", () => {
+    expect(
+      importRecipe(
+        "Ingredients\n2 tbsp oil\nSteps\nAdd oil and salt. Makes 12 muffins.\nThis makes 12 cookies; cool on a rack.\n",
+      ),
+    ).toBe(
+      "---\nservings: 12\n---\n\nAdd @oil{2%tbsp} and salt. Makes 12 muffins.\n\nThis makes 12 cookies; cool on a rack.\n",
+    );
+    expect(
+      importRecipe(
+        "Ingredients\n2 tbsp oil\nSteps\nHeat the oil.\nMakes 12 muffins.\nYield: 6 servings\n",
+      ),
+    ).toBe("---\nservings: 12\n---\n\nHeat the @oil{2%tbsp}.\n");
   });
 });

@@ -10,8 +10,8 @@
 # own //:lint, which is this. Only this runs a verb everywhere: mise's //...:<verb> would include
 # the root's verb, which would run every project again, without end.
 #
-# --block names a project by its folder's name (web, tokens, infra), the repo's own checks
-# (repo), or a group: packages is every project in packages/. Each task gets the verb's own
+# --block names a project by its folder's name, the repo's own checks (repo), or a group:
+# packages is every project in packages/. A wrong name prints the real ones. Each task gets the verb's own
 # flags, rebuilt from mise's usage_* variables, and its paths after `--`, made full, since each
 # runs in its own folder. Every task of a verb declares the same flags and ignores the ones that
 # do not apply to it. A failing project does not stop the next, so one run reports every
@@ -40,10 +40,18 @@ listing() {
 		$1 ~ /^\/\/:repo:[^:]+$/ { print "repo", "repo", $1, substr($1, 9) }'
 }
 
+# A listing that fails stops the verb here: with no task to run it would otherwise pass, having
+# checked nothing.
+listed=$(listing) || {
+	echo "error: mise could not list the tasks, so $verb ran nothing" >&2
+	exit 1
+}
+
 tasks=()
 known=" "
 ran=" "
 while read -r block group task task_verb; do
+	if [ -z "$block" ]; then continue; fi
 	known="$known$block $group "
 	if [ "$task_verb" != "$verb" ]; then continue; fi
 	if [ -z "${blocks[*]:-}" ]; then
@@ -58,7 +66,7 @@ while read -r block group task task_verb; do
 			break
 		fi
 	done
-done < <(listing)
+done <<<"$listed"
 
 # A --block no project is named fails, rather than running nothing and passing.
 for name in ${blocks[@]+"${blocks[@]}"}; do
@@ -85,24 +93,42 @@ for name in ${blocks[@]+"${blocks[@]}"}; do
 	esac
 done
 
+# A verb with no task at all fails as well: every verb has the repo's or a project's task, so
+# none means the listing came back without them.
+if [ -z "${tasks[*]:-}" ]; then
+	echo "error: no project has a $verb task, so $verb ran nothing" >&2
+	exit 1
+fi
+
 # usage_sarif_dir=out → --sarif-dir <full path of out>, since each project runs in its own
-# folder and the reports belong where the verb was typed; usage_check=true → --check.
+# folder and the reports belong where the verb was typed; usage_check=true → --check. The
+# variables are read by name, so a value that holds a line starting usage_ is never taken for a
+# flag, and a flag that takes a value keeps it whatever it says (--target true).
 args=()
-while IFS='=' read -r name value; do
+for name in ${!usage_@}; do
+	value=${!name}
+	flag=--$(printf '%s' "${name#usage_}" | tr _ -)
 	case "$name" in
 		usage_block | usage_paths) ;;
+		usage_sarif_dir)
+			case "$value" in
+				"") ;;
+				/*) args+=("$flag" "$value") ;;
+				*) args+=("$flag" "$PWD/$value") ;;
+			esac
+			;;
+		usage_target)
+			if [ -n "$value" ]; then args+=("$flag" "$value"); fi
+			;;
 		*)
-			flag=--$(printf '%s' "${name#usage_}" | tr _ -)
-			case "$flag=$value" in
-				--sarif-dir=/*) args+=("$flag" "$value") ;;
-				--sarif-dir=?*) args+=("$flag" "$PWD/$value") ;;
-				*=true) args+=("$flag") ;;
-				*=false | *=) ;;
+			case "$value" in
+				true) args+=("$flag") ;;
+				false | "") ;;
 				*) args+=("$flag" "$value") ;;
 			esac
 			;;
 	esac
-done < <(env | grep '^usage_' | sort)
+done
 
 # Each project runs in its own folder, so a path typed here goes on in full.
 paths=()
@@ -121,9 +147,12 @@ fi
 # Every TypeScript project's setup installs the one shared workspace (//:node:setup): the first
 # does it, and the rest see its mark and skip it, so one setup runs pnpm once.
 if [ "$verb" = setup ]; then
-	NODE_SETUP_ONCE="${TMPDIR:-/tmp}/markurtz-node-setup.$$"
+	# In a folder of this run's own: a name anyone could guess in a shared /tmp could be put
+	# there first, and every project's setup would skip the install.
+	once=$(mktemp -d "${TMPDIR:-/tmp}/markurtz-setup.XXXXXX")
+	NODE_SETUP_ONCE="$once/node"
 	export NODE_SETUP_ONCE
-	trap 'rm -f "$NODE_SETUP_ONCE"' EXIT
+	trap 'rm -rf "$once"' EXIT
 fi
 
 status=0
@@ -151,7 +180,15 @@ if [ "$verb" = serve ]; then
 		if [ -n "${all// /}" ]; then
 			kill -TERM $all 2>/dev/null
 			kill -CONT $all 2>/dev/null
+			# Three seconds to go by themselves, then whatever is left is killed.
+			local tries=0
+			while [ "$tries" -lt 30 ] && kill -0 $all 2>/dev/null; do
+				sleep 0.1
+				tries=$((tries + 1))
+			done
+			kill -KILL $all 2>/dev/null
 		fi
+		return 0
 	}
 	trap 'stop; exit 130' INT
 	trap 'stop; exit 143' TERM
@@ -160,7 +197,17 @@ if [ "$verb" = serve ]; then
 		mise run --quiet "$task" ${args[@]+"${args[@]}"} </dev/null &
 		pids+=($!)
 	done
-	for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || status=1; done
+	# The first server to end ends them all (the exit trap stops the rest): one that fails at
+	# once must not leave the others running with nobody watching. Bash 3.2 has no `wait -n`.
+	while [ "${#pids[@]}" -gt 0 ]; do
+		for pid in "${pids[@]}"; do
+			if ! kill -0 "$pid" 2>/dev/null; then
+				wait "$pid" || status=1
+				break 2
+			fi
+		done
+		sleep 0.2
+	done
 	exit "$status"
 fi
 for task in ${tasks[@]+"${tasks[@]}"}; do

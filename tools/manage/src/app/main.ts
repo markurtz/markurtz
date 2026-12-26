@@ -19,17 +19,16 @@ import { dev } from "astro";
 import { Hono } from "hono";
 import { placesOf } from "./places/service.ts";
 import { fileHash } from "../sync/make/file.ts";
-import { hasGainMap } from "../sync/make/image.ts";
-import { isWide } from "../sync/read.ts";
+import { headerReaders } from "../sync/read.ts";
 import { probe } from "../sync/make/video.ts";
 import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
 import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
-import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
+import { refuseOldNames } from "../shared/old-names.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
@@ -75,29 +74,16 @@ export const launchOf = (args: readonly string[]): Launch => {
 
 /* v8 ignore start -- the launch itself; its parts are tested on their own */
 const main = async (): Promise<void> => {
+  refuseOldNames();
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
-  if (!(await claimPort(launch.port, thisMachine(process.env["MEDIA_LOCAL"] ?? LOCAL_FILE))))
-    process.exit(1);
+  // The end-to-end test points the app at local settings of its own.
+  const localFile = process.env["MANAGE_LOCAL"] ?? LOCAL_FILE;
+  if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
   const key = randomBytes(24).toString("base64url");
-  // The end-to-end test points the app at local settings of its own; only the real file is ever
-  // moved from .env.
-  const own = process.env["MEDIA_LOCAL"];
-  const localFile = own ?? LOCAL_FILE;
-  const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
-  if (moved?.moved === false)
-    console.log(
-      `The folder settings in .env wait to move until every library folder is here. Plug in each one, or move without them from the app:\n    ${moved.missing.join("\n    ")}`,
-    );
-  else if (moved) {
-    console.log(`Moved the folders in .env and their ${OLD_FILE} files into ${localFile}.`);
-    for (const d of moved.dropped) console.log(`  Not kept whole: ${d}`);
-    console.log(
-      `  The full report is in ${moved.report}. Nothing reads the old files now; delete them when you like.`,
-    );
-  }
   const caches = new Caches();
-  const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
+  const header = headerReaders();
+  const tool = new CachedExifTool(caches, process.env["MANAGE_EXIFTOOL"] ?? "exiftool", readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };
@@ -121,15 +107,17 @@ const main = async (): Promise<void> => {
       places: placesOf(tool, localFile),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
-      hdr: (file) => caches.answer(file, "hdr", () => hasGainMap(file)),
-      wide: (file) => caches.answer(file, "wide", () => isWide(file)),
+      hdr: (file) => caches.answer(file, "hdr", () => header.hdr(file)),
+      wide: (file) => caches.answer(file, "wide", () => header.wide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
+    countUnopened: true,
     forgetGalleries: () => {
       galleries.dev.forget();
       galleries.production.forget();
+      // The gallery preview too: a link already open shows what was just sent.
+      ctx.preview?.forget();
     },
-    ...(own === undefined ? { envFile: ENV_FILE } : {}),
     onLocal: (local) => {
       unwatch();
       unwatch = watching(foldersOf(local));
@@ -179,6 +167,8 @@ const main = async (): Promise<void> => {
     execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
   const stop = async (): Promise<void> => {
     unwatch();
+    // Answers looked up in the last second are written before the tool goes.
+    ctx.scanner.places.flush();
     await site.stop();
     await tool.close();
     caches.close();

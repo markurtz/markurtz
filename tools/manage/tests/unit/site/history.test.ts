@@ -3,14 +3,14 @@
 
 // A page's History: the panel's saves (close ones of the same fields joined), its record's runs and
 // git's commits of its own files, newest first.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { activityOf, historyOf, saveLog } from "../../../src/site/history.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
-const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
+const log = () => join(tempFolder("manage-saves-"), "history", "saves.jsonl");
 
 /** A time on 23 December 2026, ten minutes apart for each step. */
 const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));
@@ -108,6 +108,18 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a third save joined to a page's line leaves another page's line alone", () => {
+    const saves = saveLog(log());
+    saves.add("about", ["Title"], new Date("2026-12-23T10:00:00Z"));
+    saves.add("home", ["Summary"], new Date("2026-12-23T10:01:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:02:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:03:00Z"));
+    expect(saves.all().toSorted((a, b) => a.at.localeCompare(b.at))).toEqual([
+      { at: "2026-12-23T10:01:00.000Z", kind: "save", what: "Summary", folder: "home" },
+      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "Title", folder: "about" },
+    ]);
+  });
+
   test("its record's runs and git's commits of its own files, newest first", async () => {
     const repo = scratchRepo({
       "about/page.yaml": "title: About\n",
@@ -147,7 +159,7 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       "a/media.yaml": recordOf([
         runOf("media sync paper --to a --yes", { new: 3, "details changed": 1, same: 9 }),
         runOf("media catalog new paper a --from paper --yes"),
-        runOf("media app: remove", { removed: 2 }),
+        runOf("Site manager: remove", { removed: 2 }),
         runOf("media catalog set --title A"),
         runOf("written by hand"),
       ]),

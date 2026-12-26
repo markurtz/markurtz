@@ -3,7 +3,7 @@
 
 // A sync as the app runs one, the plan then sending it; a job previewed then confirmed; and a
 // job refusing a request.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect } from "vitest";
 import { InputError, type Job } from "../../src/shared/job.ts";
@@ -52,14 +52,19 @@ export const tick = (item: string, files: readonly string[]): void => {
 /** Unticks files for an item. */
 export const untick = (item: string, files: readonly string[]): void => {
   const { stamp } = readTicked(item);
-  writeTicked(item, { off: files.map((file) => ({ name: basename(file), file })) }, stamp);
+  const wrote = writeTicked(
+    item,
+    { off: files.map((file) => ({ name: basename(file), file })) },
+    stamp,
+  );
+  if (!wrote.kept) throw new Error(`${item}'s ticked list changed while unticking`);
 };
 
 /** Ticks every file in a folder, and in the folders beneath it, for an item. */
 export const tickAll = (item: string, folder: string): void =>
   tick(
     item,
-    (readdirSync(folder, { recursive: true, encoding: "utf8" }) as string[])
-      .map((f) => join(folder, f))
-      .filter((f) => statSync(f).isFile()),
+    readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => join(f.parentPath, f.name)),
   );

@@ -12,7 +12,7 @@
  * @module
  */
 
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { Tip } from "../kit/parts.tsx";
 import type { OnEdit } from "./Cells.tsx";
@@ -32,6 +32,7 @@ export const Bulk = ({
   place,
   shift,
   wantsAlt,
+  worded = 0,
   ticks,
 }: {
   /** Choose ticks and unticks; Fill in edits. */
@@ -49,6 +50,8 @@ export const Bulk = ({
   /** Shift time for the pictures, drawn. */
   readonly shift?: ReactNode;
   readonly wantsAlt: boolean;
+  /** How many of the pictures selected have words already: Words says it replaces them. */
+  readonly worded?: number;
   readonly ticks: boolean;
 }) => {
   const close = (): void => onTool(undefined);
@@ -65,8 +68,8 @@ export const Bulk = ({
     <section className="pw-bulk" aria-label={W.selected(ids.length)}>
       {tool === "words" ? (
         <TextTool
-          key={ids.length}
           label={W.wordsFor(ids.length)}
+          warn={worded ? W.wordsOver(worded) : undefined}
           onApply={(text) => {
             onEdit(W.wordsFor(ids.length), { set: { alt: text } });
             close();
@@ -77,7 +80,6 @@ export const Bulk = ({
       {tool === "tags" ? (
         <Drawn tool="tags" onClose={close}>
           <TagPicker
-            key={ids.length}
             label={W.tagFor(ids.length)}
             onPick={(tag) => {
               onEdit(W.tagAdded(leafOf(tag)), { add: [tag] });
@@ -153,13 +155,26 @@ const Drawn = ({
   readonly children: ReactNode;
 }) => {
   const box = useRef<HTMLDivElement>(null);
+  useToolEscape(box, tool, onClose);
+  return (
+    <div ref={box} className="pw-bulk-tool">
+      {children}
+    </div>
+  );
+};
+
+/** Escape from anywhere in a tool's box closes it, the focus back on the button that opened it. */
+const useToolEscape = (
+  box: { readonly current: HTMLElement | null },
+  tool: BulkTool,
+  onClose: () => void,
+): void => {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
     const at = box.current;
-    /* v8 ignore next -- a guard: the box is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: globalThis.KeyboardEvent): void => {
       if (e.key !== "Escape") return;
@@ -171,37 +186,33 @@ const Drawn = ({
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  }, [tool]);
-  return (
-    <div ref={box} className="pw-bulk-tool">
-      {children}
-    </div>
-  );
+  }, [box, tool]);
 };
 
 /** A tool that takes a line of text: words for all. */
 const TextTool = ({
   label,
+  warn,
   onApply,
   onCancel,
 }: {
   readonly label: string;
+  /** What applying it costs, said under the box before it is pressed. */
+  readonly warn: string | undefined;
   readonly onApply: (text: string) => void;
   readonly onCancel: () => void;
 }) => {
   const id = useId();
   const [text, setText] = useState("");
-  const escape = (e: KeyboardEvent): void => {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    e.stopPropagation();
-    onCancel();
-  };
+  const form = useRef<HTMLFormElement>(null);
+  // From the box or from Apply: Escape closes the tool, not the selection behind it.
+  useToolEscape(form, "words", onCancel);
   const apply = (): void => {
     if (text.trim()) onApply(text.trim());
   };
   return (
     <form
+      ref={form}
       className="pw-bulk-tool"
       onSubmit={(e) => {
         e.preventDefault();
@@ -213,16 +224,21 @@ const TextTool = ({
       </label>
       <input
         id={id}
+        aria-describedby={warn ? `${id}-warn` : undefined}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened by its button, to type in
         autoFocus
         placeholder={label}
         value={text}
-        onKeyDown={escape}
         onChange={(e) => setText(e.target.value)}
       />
       <button type="submit" className="pw-apply" disabled={!text.trim()}>
         {W.apply}
       </button>
+      {warn ? (
+        <small id={`${id}-warn`} className="pw-bulk-warn">
+          {warn}
+        </small>
+      ) : null}
     </form>
   );
 };

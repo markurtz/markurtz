@@ -13,6 +13,7 @@ describe("VideoButton", { tags: ["sanity"] }, () => {
       await mountSample("VideoButton.astro", { title: "A ⟦talk⟧", priority: true })
     ).querySelector("a.video") as HTMLElement;
     expect(b.getAttribute("href")).toBe(`https://www.youtube.com/watch?v=${b.dataset["yt"]}`);
+    expect(b.getAttribute("rel")).toBe("noopener");
     expect(b.dataset["title"]).toBe("A talk");
     expect(b.getAttribute("aria-label")).toBe(fill("video.play", { title: "A talk" }));
     const img = b.querySelector("img") as HTMLElement;

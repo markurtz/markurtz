@@ -106,15 +106,29 @@ export const fixable = (kind: Kind): boolean =>
  * exiftool's backups (`<name>_original`) and {@link ignored} files left out. */
 export const gather = (paths: readonly string[]): string[] => {
   const found = new Set<string>();
+  // The folders being gone through, by where each really is: a link back up to one of them is
+  // not followed, so a loop ends. A link to a folder elsewhere is read as its own folder.
+  const within = new Set<string>();
   const walk = (path: string): void => {
-    if (!statSync(path).isDirectory()) {
+    // A link to nothing is no file to read.
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (!stat) return;
+    if (!stat.isDirectory()) {
       found.add(path);
       return;
     }
+    const real = `${stat.dev}:${stat.ino}`;
+    if (within.has(real)) return;
+    within.add(real);
     for (const entry of readdirSync(path))
       if (!entry.startsWith(".") && !entry.endsWith("_original") && !ignored(entry))
         walk(join(path, entry));
+    within.delete(real);
   };
-  for (const p of paths) walk(resolve(p));
+  for (const p of paths) {
+    // A path named itself must be there; a broken link met inside a folder is passed by.
+    statSync(resolve(p));
+    walk(resolve(p));
+  }
   return [...found].toSorted();
 };

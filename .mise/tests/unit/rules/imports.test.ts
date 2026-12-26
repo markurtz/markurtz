@@ -5,40 +5,21 @@
 // imports an app, and a tool imports only packages, never the site. The one exception: the Site
 // manager runs the client Worker's own code (apps/api, its fetch handler alone) to show a client
 // gallery on the dev site as a client sees it. Tests may reach further.
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { trackedFiles } from "../../helpers/tracked";
 
 /** Each workspace package's folder by name. */
 const PACKAGES = new Map(
-  execFileSync(
-    "git",
-    ["ls-files", "--cached", "--others", "--exclude-standard", "*/package.json"],
-    {
-      encoding: "utf8",
-    },
-  )
-    .split("\n")
-    .filter((f) => /^(apps|packages|tools)\//.test(f))
+  trackedFiles("*/package.json")
+    .filter((f) => /^(apps|packages|tools)\/[^/]+\/package\.json$/.test(f))
     .map((f) => [(JSON.parse(readFileSync(f, "utf8")) as { name: string }).name, dirname(f)]),
 );
 
-const SOURCES = execFileSync(
-  "git",
-  [
-    "ls-files",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "apps/*/src",
-    "packages/*/src",
-    "tools/*/src",
-  ],
-  { encoding: "utf8" },
-)
-  .split("\n")
-  .filter((f) => /\.([cm]?[jt]sx?|astro)$/.test(f));
+const SOURCES = trackedFiles("apps/*/src/*", "packages/*/src/*", "tools/*/src/*").filter((f) =>
+  /\.([cm]?[jt]sx?|astro)$/.test(f),
+);
 
 /** The areas a folder's code may import from, besides its own. */
 const MAY_USE: Readonly<Record<string, readonly string[]>> = {
@@ -53,23 +34,38 @@ const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The repo path an import names, or nothing for an npm or built-in module. */
-const target = (file: string, spec: string): string | undefined => {
+const target = (
+  file: string,
+  spec: string,
+  packages: ReadonlyMap<string, string>,
+): string | undefined => {
   if (spec.startsWith(".")) return join(dirname(file), spec);
-  const name = spec.split("/").slice(0, 2).join("/");
-  return PACKAGES.get(name);
+  // A scoped package's name is its first two parts, any other's its first.
+  const name = spec
+    .split("/")
+    .slice(0, spec.startsWith("@") ? 2 : 1)
+    .join("/");
+  return packages.get(name);
 };
 
 /** A source's own folder: `apps/api`. */
 const homeOf = (file: string): string => file.split("/").slice(0, 2).join("/");
 
 /** The imports in a file that its folder may not make. */
-const badImports = (file: string, text: string): string[] =>
+const badImports = (
+  file: string,
+  text: string,
+  packages: ReadonlyMap<string, string> = PACKAGES,
+): string[] =>
   [...text.matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g)].flatMap(([, spec]) => {
-    const to = target(file, spec as string);
+    const to = target(file, spec as string, packages);
     if (to === undefined || to === homeOf(file) || to.startsWith(`${homeOf(file)}/`)) return [];
     if (EXCEPTIONS[homeOf(file)]?.includes(spec as string)) return [];
     const area = to.split("/")[0] as string;
     const from = file.split("/")[0] as string;
+    // The rule is between apps/, packages/ and tools/: the repo's own shared files (a policy
+    // reader in .mise/lib/, a root config) are no project's.
+    if (!(area in MAY_USE)) return [];
     return MAY_USE[from]?.includes(area) ? [] : [spec as string];
   });
 
@@ -94,10 +90,49 @@ describe("imports between folders", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a file of the repo's own, outside every project, may be imported", () => {
+    expect(
+      badImports("packages/testing/src/a.ts", 'import x from "../../../.mise/lib/helper.ts";'),
+    ).toEqual([]);
+  });
+
+  test("a package without a scope is found by its first part", () => {
+    const packages = new Map([["plain", "tools/plain"]]);
+    expect(badImports("apps/web/src/a.ts", 'import x from "plain/lib/y";', packages)).toEqual([
+      "plain/lib/y",
+    ]);
+    expect(badImports("apps/web/src/a.ts", 'import x from "plainer";', packages)).toEqual([]);
+  });
+
   test("every source file keeps to it", () => {
+    for (const area of ["apps/", "packages/", "tools/"])
+      expect(SOURCES.some((f) => f.startsWith(area))).toBe(true);
     const bad = SOURCES.flatMap((f) =>
       badImports(f, readFileSync(f, "utf8")).map((spec) => `${f}: ${spec}`),
     );
     expect(bad).toEqual([]);
+  });
+
+  test("what the site's code imports, and its search, are its runtime dependencies", () => {
+    // The license scan reads runtime dependencies only, so a package the site is built from, or
+    // one whose files reach visitors (the search), has to be listed there.
+    const { dependencies } = JSON.parse(readFileSync("apps/web/package.json", "utf8")) as {
+      dependencies: Record<string, string>;
+    };
+    const used = SOURCES.filter((f) => f.startsWith("apps/web/src/")).flatMap((f) =>
+      [...readFileSync(f, "utf8").matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g)]
+        .map(([, spec]) => spec as string)
+        .filter(
+          (spec) => /^(@[a-z\d-]+\/)?[a-z\d][\w.-]*(\/|$)/.test(spec) && !/^[a-z]+:/.test(spec),
+        )
+        .map((spec) =>
+          spec
+            .split("/")
+            .slice(0, spec.startsWith("@") ? 2 : 1)
+            .join("/"),
+        ),
+    );
+    const missing = [...new Set([...used, "pagefind"])].filter((name) => !(name in dependencies));
+    expect(missing).toEqual([]);
   });
 });

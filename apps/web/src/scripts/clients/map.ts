@@ -21,7 +21,7 @@ import {
   type View,
 } from "../../lib/map-shapes";
 import { $, $$ } from "../dom";
-import { initMaps } from "../map";
+import { initMaps, teardownMap } from "../map";
 import type { Portal } from "./page";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -101,6 +101,17 @@ export const townsOf = (g: Gallery, photos: readonly Photo[]): MapTown[] => {
   return [...out.values()];
 };
 
+/** How many times the Map tab's map has been asked for: only the newest request draws. */
+let drawn = 0;
+
+/** Takes the Map tab's map away, stopped first, so it leaves no listener behind. */
+const dropMap = (panel: HTMLElement): void => {
+  const old = $("[data-map]", panel);
+  if (!old) return;
+  teardownMap(old);
+  old.remove();
+};
+
 /**
  * Draws the Map tab for the photos showing: the map with a pin per town and the list of towns.
  *
@@ -127,7 +138,8 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
       return li;
     }),
   );
-  $("[data-map]", panel)?.remove();
+  const turn = ++drawn;
+  dropMap(panel);
   if (towns.length === 0) return;
   let all: readonly Outline[];
   try {
@@ -135,6 +147,8 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
   } catch {
     return;
   }
+  // A newer drawing took over while the outlines were on their way: this one is left undrawn.
+  if (turn !== drawn) return;
   const fig = p.tpl("map");
   const view = fit(
     towns.map((t) => t.pin),
@@ -153,6 +167,8 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
       href: "#timeline",
       "data-x": x.toFixed(2),
       "data-y": y.toFixed(2),
+      // The shared map script (scripts/map.ts) counts a merged pin by this list, each id once:
+      // album slugs on the site's maps, the town's photo ids here.
       "data-albums": t.photos.join(" "),
       "data-town": t.name,
       "aria-label":
@@ -167,8 +183,6 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
     pins.append(a);
   }
   svg.replaceChildren(land(all, view, towns), pins);
-  // Only the newest drawing stays, when filters change while the outlines are on their way.
-  $("[data-map]", panel)?.remove();
   panel.prepend(fig);
   initMaps();
 };

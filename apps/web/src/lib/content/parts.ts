@@ -21,7 +21,7 @@ export interface PartSection {
 }
 
 /** A page's rows: those before its first section, then each section. */
-export interface PartGroups {
+interface PartGroups {
   readonly lead: readonly PagePart[];
   readonly sections: readonly PartSection[];
 }
@@ -40,10 +40,10 @@ export const groupParts = (parts: readonly PagePart[]): PartGroups => {
 };
 
 /** A row of cards: pages of their own, hand-picked entries, or every entry of a kind. */
-export type CardsPart = Extract<PagePart, { row: "pages" | "picks" | "list" }>;
+type CardsPart = Extract<PagePart, { row: "pages" | "picks" | "list" }>;
 
 /** A section of cards, as Home and the list pages show it: its intro, its cards, its "see all". */
-export interface CardsSection {
+interface CardsSection {
   readonly id: string;
   readonly title: string;
   readonly intro?: string;
@@ -57,7 +57,7 @@ export interface CardsSection {
  *
  * @param page The page's page.yaml, for messages.
  * @param section The section.
- * @throws When the section holds anything else: more words, a second row of cards, or none.
+ * @throws When the section holds anything else: more words, a second row of cards or link, or none.
  */
 export const cardsSection = (page: string, section: PartSection): CardsSection => {
   let intro: string | undefined;
@@ -67,8 +67,11 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
     throw new Error(`${page}: the section "${section.title}" ${what}`);
   };
   for (const part of section.parts)
-    if (part.row === "text" && part.more && cards) more = part.more;
-    else if (part.row === "text" && !part.more && !cards && intro === undefined) intro = part.text;
+    if (part.row === "text" && part.more && cards) {
+      if (more) fail("has two links after its cards; keep one");
+      more = part.more;
+    } else if (part.row === "text" && !part.more && !cards && intro === undefined)
+      intro = part.text;
     else if (part.row === "pages" || part.row === "picks" || part.row === "list") {
       if (cards) fail("has two rows of cards; give the second a section of its own");
       cards = part;
@@ -86,7 +89,7 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
 };
 
 /** A section of words, as a list page shows it under its list: one line, and a "see all". */
-export interface TextSection {
+interface TextSection {
   readonly id: string;
   readonly title: string;
   readonly intro?: string;
@@ -119,7 +122,7 @@ export const textSection = (page: string, section: PartSection): TextSection => 
 };
 
 /** A list row. */
-export type ListPart = Extract<PagePart, { row: "list" }>;
+type ListPart = Extract<PagePart, { row: "list" }>;
 
 /**
  * A list page's rows: its list of every entry of its kind first, then sections of words.
@@ -173,9 +176,11 @@ export const listSections = (
   kind: string,
 ): readonly (PartSection & { readonly list: ListPart })[] => {
   const { lead, sections } = groupParts(parts);
+  if (lead.length > 0)
+    throw new Error(`${page}: every ${kind} row of this page sits in a section, under its heading`);
   return sections.map((section) => {
     const [list, ...rest] = section.parts;
-    if (lead.length > 0 || rest.length > 0 || list?.row !== "list" || list.kind !== kind)
+    if (rest.length > 0 || list?.row !== "list" || list.kind !== kind)
       throw new Error(
         `${page}: each section of this page holds one ${kind} row ("${section.title}")`,
       );

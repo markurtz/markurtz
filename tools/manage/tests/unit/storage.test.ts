@@ -2,12 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The storage drivers syncs and the catalog work through.
-// @vitest-environment node
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { join } from "node:path";
+import { describe, expect, test, vi } from "vitest";
 import {
   ATTEMPTS,
   localStorage,
@@ -21,7 +20,8 @@ import {
   stoppable,
   storageFromEnv,
   type Storage,
-} from "../../src/storage";
+} from "../../src/storage.ts";
+import { tempFolder } from "../helpers/temp.ts";
 
 /** Text as bytes. */
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
@@ -80,7 +80,7 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
 };
 
 const drivers: [string, () => Storage][] = [
-  ["local", () => localStorage(mkdtempSync(join(tmpdir(), "media-")))],
+  ["local", () => localStorage(tempFolder("media-"))],
   [
     "r2",
     () =>
@@ -95,6 +95,25 @@ const drivers: [string, () => Storage][] = [
       }),
   ],
 ];
+
+describe("the local driver's lists", { tags: ["regression"] }, () => {
+  test("a list starts at its prefix's folder, and a file deleted since has no age", async () => {
+    const dir = tempFolder("manage-list-");
+    const s = localStorage(dir);
+    await s.put("a/b/1.txt", bytes("1"), "text/plain");
+    await s.put("a/b2/2.txt", bytes("2"), "text/plain");
+    await s.put("c/3.txt", bytes("3"), "text/plain");
+    expect(await s.list("a/b")).toEqual(["a/b/1.txt", "a/b2/2.txt"]);
+    expect(await s.list("a/b/")).toEqual(["a/b/1.txt"]);
+    expect(await s.list("a/none/")).toEqual([]);
+    expect(await s.list()).toEqual(["a/b/1.txt", "a/b2/2.txt", "c/3.txt"]);
+    // A prefix that climbs out names nothing, and nothing outside the folder is read.
+    expect(await s.list("../")).toEqual([]);
+    // Another run deletes a file between the list and its age.
+    const racing: Storage = { ...s, list: async () => ["a/b/1.txt", "a/gone.txt"] };
+    expect((await racing.listAged?.("a/"))?.map((o) => o.key)).toEqual(["a/b/1.txt"]);
+  });
+});
 
 describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, make) => {
   test("lists files with when each was last written", async () => {
@@ -143,7 +162,8 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     expect(await storage.bytes("g/gallery.json")).toEqual(new TextEncoder().encode('{"a":1}'));
     expect(await storage.bytes("g/none.json")).toBeUndefined();
     // Saved to disk, as a film too big to hold is.
-    const path = join(mkdtempSync(join(tmpdir(), "media-save-")), "gallery.json");
+    // Into a folder that isn't there yet: it is made.
+    const path = join(tempFolder("manage-save-"), "new", "gallery.json");
     expect(await storage.save("g/gallery.json", path)).toBe(true);
     expect(readFileSync(path, "utf8")).toBe('{"a":1}');
     expect(await storage.save("g/none.json", path)).toBe(false);
@@ -225,6 +245,21 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     expect(sig(base)).not.toBe(sig({ ...base, secretAccessKey: "s2" }));
     expect(sig(base)).not.toBe(sig({ ...base, body: "y" }));
     expect(sig(base)).not.toBe(sig({ ...base, now: new Date("2026-12-08T00:00:00Z") }));
+  });
+
+  test("signs a header named twice in different case once", () => {
+    const signed = signS3({
+      method: "GET",
+      url: new URL("https://examplebucket.s3.amazonaws.com/test.txt"),
+      headers: { Range: "bytes=0-9", range: "bytes=0-9" },
+      body: "",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      now: new Date("2013-05-24T00:00:00Z"),
+    });
+    expect(signed["authorization"]).toContain(
+      "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,",
+    );
   });
 
   test("matches AWS's published Signature Version 4 example (GET Object)", () => {
@@ -333,9 +368,9 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
 
   test("the environment picks the driver, and R2 needs its keys", () => {
     expect(storageFromEnv({}).name).toMatch(/^local/);
-    expect(() => storageFromEnv({ MEDIA_DRIVER: "r2" })).toThrow(/R2_ACCOUNT_ID/);
+    expect(() => storageFromEnv({ MANAGE_DRIVER: "r2" })).toThrow(/R2_ACCOUNT_ID/);
     const keys = {
-      MEDIA_DRIVER: "r2",
+      MANAGE_DRIVER: "r2",
       R2_ACCOUNT_ID: "a",
       R2_BUCKET: "media",
       R2_ACCESS_KEY_ID: "k",
@@ -356,7 +391,7 @@ describe("uploads stay off CI", { tags: ["sanity"] }, () => {
   test("the R2 driver refuses to run in CI", () => {
     expect(() =>
       storageFromEnv({
-        MEDIA_DRIVER: "r2",
+        MANAGE_DRIVER: "r2",
         CI: "true",
         R2_ACCOUNT_ID: "a",
         R2_BUCKET: "b",
@@ -399,6 +434,62 @@ const flaky = (answers: (number | Error)[]) => {
 };
 
 describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
+  test("a download's body gets the time its size needs, not one request's ten minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const sized = (length: string) =>
+        r2Storage({
+          accountId: "acct",
+          bucket: "b",
+          accessKeyId: "k",
+          secretAccessKey: "s",
+          publicUrl: "https://m.test",
+          fetch: async (_url, init) => {
+            signals.push(init?.signal as AbortSignal);
+            return new Response("film", { headers: { "content-length": length } });
+          },
+        });
+      const out = join(tempFolder("manage-save-"), "film.mp4");
+      // A film of 3 GB whose body is still arriving: within its time after the ten minutes a
+      // small request gets, and cut off only once the time its size needs is up.
+      const slow = r2Storage({
+        accountId: "acct",
+        bucket: "b",
+        accessKeyId: "k",
+        secretAccessKey: "s",
+        publicUrl: "https://m.test",
+        fetch: async (_url, init) => {
+          signals.push(init?.signal as AbortSignal);
+          const body = new ReadableStream<Uint8Array>({
+            start(c) {
+              init?.signal?.addEventListener("abort", () => c.error(init.signal?.reason));
+            },
+          });
+          return new Response(body, { headers: { "content-length": String(3 * 1024 ** 3) } });
+        },
+      });
+      const cut = slow.save("g/film.mp4", out).then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(timeoutFor(3 * 1024 ** 3));
+      expect(signals[0]?.aborted).toBe(true);
+      expect((await cut)?.message).toContain("timed out");
+      // Cut off, it leaves no part of the film to be taken for the whole.
+      expect(existsSync(out)).toBe(false);
+      // One that has arrived is done with its timer: nothing is cut off, or left waiting, later.
+      expect(await sized("").save("g/film.mp4", out)).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
+      expect(signals[1]?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a guarded read or write the bucket refuses says so", async () => {
     await expect(flaky([403]).s.readTagged?.("a.json")).rejects.toThrow(
       "R2 get a.json failed: 403",
@@ -440,7 +531,7 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
   });
 
   test("a file is streamed from disk with its length, unsigned, and reopened for a retry", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "film-"));
+    const dir = tempFolder("film-");
     const film = join(dir, "clip.mp4");
     writeFileSync(film, "0123456789");
     const { s, seen } = flaky([502]);
@@ -478,7 +569,7 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
     // Stopped before it starts: nothing is asked.
     await expect(host.put("b.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow("stopped");
     expect(seen).toHaveLength(1);
-    const local = stoppable(localStorage(mkdtempSync(join(tmpdir(), "media-"))), stop.signal);
+    const local = stoppable(localStorage(tempFolder("media-")), stop.signal);
     await expect(local.put("c.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow("stopped");
     expect(await local.has("c.webp")).toBe(false);
     // No job, no signal: the host as it is.
@@ -486,7 +577,7 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
   });
 
   test("the local driver copies a file from disk", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "media-"));
+    const dir = tempFolder("media-");
     const film = join(dir, "clip.mp4");
     writeFileSync(film, "film");
     const local = localStorage(join(dir, "out"));
@@ -516,8 +607,8 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
 
 describe("staged copies", { tags: ["smoke"] }, () => {
   test("are as new as their newer copy, and a host with no dates leaves them dateless", async () => {
-    const here = localStorage(mkdtempSync(join(tmpdir(), "media-")));
-    const there = localStorage(mkdtempSync(join(tmpdir(), "media-")));
+    const here = localStorage(tempFolder("media-"));
+    const there = localStorage(tempFolder("media-"));
     await there.put("a/x.webp", bytes("old"), "image/webp");
     await here.put("a/x.webp", bytes("new"), "image/webp");
     await there.put("a/y.webp", bytes("y"), "image/webp");
@@ -533,11 +624,22 @@ describe("staged copies", { tags: ["smoke"] }, () => {
   });
 
   test("go into the staging folder and read from it first, then the host", async () => {
-    const here = mkdtempSync(join(tmpdir(), "staged-"));
-    const there = mkdtempSync(join(tmpdir(), "host-"));
+    const here = tempFolder("staged-");
+    const there = tempFolder("host-");
     const host = localStorage(there, "https://m.test/");
     await host.put("a/on-host.webp", new TextEncoder().encode("host"), "image/webp");
     await host.put("a/both.webp", new TextEncoder().encode("old"), "image/webp");
+    // A delete the host refuses leaves the staged copy too.
+    const kept = localStorage(tempFolder("staged-"));
+    await kept.put("a/kept.webp", new TextEncoder().encode("staged"), "image/webp");
+    const refuses: Storage = {
+      ...host,
+      delete: async () => {
+        throw new Error("refused");
+      },
+    };
+    await expect(stagedStorage(kept, refuses).delete("a/kept.webp")).rejects.toThrow("refused");
+    expect(await kept.has("a/kept.webp")).toBe(true);
     const s = stagedStorage(localStorage(here), host);
     expect(s.name).toBe(`local (${there}), staged in local (${here})`);
     await s.put("a/both.webp", new TextEncoder().encode("new"), "image/webp");
@@ -551,7 +653,7 @@ describe("staged copies", { tags: ["smoke"] }, () => {
     expect(await s.has("a/new.webp")).toBe(true);
     expect(await s.has("a/on-host.webp")).toBe(true);
     expect(await s.has("a/none.webp")).toBe(false);
-    const out = join(here, "..", `${basename(here)}-saved`);
+    const out = join(tempFolder("manage-saved-"), "saved");
     expect(await s.save("a/new.webp", out)).toBe(true);
     expect(readFileSync(out, "utf8")).toBe("staged");
     expect(await s.save("a/on-host.webp", out)).toBe(true);
@@ -565,8 +667,8 @@ describe("staged copies", { tags: ["smoke"] }, () => {
   });
 
   test("the environment stages over its host while the Site manager runs", () => {
-    const here = mkdtempSync(join(tmpdir(), "staged-"));
-    expect(storageFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local .*, staged in local/);
-    expect(hostFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local \([^,]*\)$/);
+    const here = tempFolder("staged-");
+    expect(storageFromEnv({ MANAGE_STAGED: here }).name).toMatch(/^local .*, staged in local/);
+    expect(hostFromEnv({ MANAGE_STAGED: here }).name).toMatch(/^local \([^,]*\)$/);
   });
 });

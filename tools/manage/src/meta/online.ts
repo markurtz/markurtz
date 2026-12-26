@@ -18,31 +18,34 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import { meters } from "./geo.ts";
+import { writeWhole } from "../shared/yaml.ts";
 
 /** The service's address. */
-export const GEONAMES = "https://secure.geonames.org";
+const GEONAMES = "https://secure.geonames.org";
 
 /** The credit the service asks for, where its names show. */
 export const GEONAMES_CREDIT = "Place names from GeoNames (CC BY 4.0)";
 
 /** What each call costs, in the service's credits. */
-export const CREDITS = { search: 1, nearby: 4, ocean: 1 } as const;
+const CREDITS = { search: 1, nearby: 4, ocean: 1 } as const;
 
 /** How far below the service's limits the tool stops: 1,000 an hour and 10,000 a day. */
 export const HOUR_LIMIT = 900;
 export const DAY_LIMIT = 9000;
 
 /** How long a call may take before the caller falls back. */
-export const ASK_MS = 4000;
+const ASK_MS = 4000;
 
 /** How many calls go to the service at once; the rest wait their turn. */
 export const IN_FLIGHT = 2;
 
 /** How many spots' names are kept: the least recently asked go first. */
 export const SPOTS_KEPT = 20_000;
+
+/** How many searches' answers are kept for the session: the oldest go first. */
+export const SEARCHES_KEPT = 200;
 
 /** A place the service names. */
 export interface Named {
@@ -64,7 +67,7 @@ export interface Named {
 export type NotNow = "off" | "limit" | "unreachable";
 
 /** How far a kind of place may be and still name a point, in km, by feature code; none for kinds never used. */
-export const NAME_KM: Readonly<Record<string, number>> = {
+const NAME_KM: Readonly<Record<string, number>> = {
   // Towns and villages: never past 25 km.
   PPL: 10,
   PPLA: 25,
@@ -143,9 +146,13 @@ export const NAME_KM: Readonly<Record<string, number>> = {
 /** The feature classes a nearby lookup asks for: places, water, land, parks, sites. */
 const NEAR_CLASSES = ["P", "H", "T", "L", "S"] as const;
 
-/** A spot as the names are kept by: a grid of 0.05°, about 5 km. */
+/**
+ * A spot as the names are kept by: a grid of 0.01°, about 1 km, the point a lookup sends. A
+ * landmark names only what is within a km or two of it, so a wider grid would give its name, or
+ * its "nothing here", to pictures several km away.
+ */
 export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
-  `${(Math.round(p.lat * 20) / 20).toFixed(2)},${(Math.round(p.lon * 20) / 20).toFixed(2)}`;
+  `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
 
 /** A GeoNames row, as its JSON calls give one. */
 interface Row {
@@ -163,7 +170,7 @@ interface Row {
 }
 
 /** A row as a place: a town's names for a populated place, else the place's own name. */
-export const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefined => {
+const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefined => {
   const name = row.name || row.toponymName;
   const lat = Number(row.lat);
   const lon = Number(row.lng);
@@ -285,13 +292,16 @@ export class GeoNamesService {
     const account = this.setup.account();
     if (!account) return "off" as const;
     if (this.state() !== "on") return "limit" as const;
+    // A call that waits is handed the place of the one that ends, so a call that comes in
+    // between can never take it as well.
     if (this.flying >= IN_FLIGHT) await new Promise<void>((go) => this.waiting.push(go));
-    this.flying += 1;
+    else this.flying += 1;
     try {
       return await this.send(path, query, cost, account);
     } finally {
-      this.flying -= 1;
-      this.waiting.shift()?.();
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.flying -= 1;
     }
   }
 
@@ -336,7 +346,9 @@ export class GeoNamesService {
 
   /** Places by name, as typed: at most `limit`, or why not now. Kept for the session only. */
   search(q: string, limit = 8): Promise<Named[] | NotNow> {
-    const key = q.trim().toLowerCase();
+    // Nothing typed asks nothing, and spends no credit.
+    if (!q.trim()) return Promise.resolve([]);
+    const key = `${limit} ${q.trim().toLowerCase()}`;
     let got = this.searches.get(key);
     if (!got) {
       got = this.call(
@@ -358,6 +370,8 @@ export class GeoNamesService {
         return rows.flatMap((r) => namedOf(r) ?? []);
       });
       this.searches.set(key, got);
+      while (this.searches.size > SEARCHES_KEPT)
+        this.searches.delete(this.searches.keys().next().value as string);
     }
     return got;
   }
@@ -437,14 +451,18 @@ export class GeoNamesService {
     this.saving.unref?.();
   }
 
+  /** Writes what is kept if a write is still waiting: asked as the tool stops. */
+  flush(): void {
+    if (this.saving) this.save();
+  }
+
   /** Writes what is kept now. */
   save(): void {
     clearTimeout(this.saving);
     this.saving = undefined;
-    const file = this.setup.file;
-    mkdirSync(dirname(file), { recursive: true });
-    const part = `${file}.part`;
-    writeFileSync(part, JSON.stringify({ use: this.use, spots: [...this.spots] } satisfies Kept));
-    renameSync(part, file);
+    writeWhole(
+      this.setup.file,
+      JSON.stringify({ use: this.use, spots: [...this.spots] } satisfies Kept),
+    );
   }
 }

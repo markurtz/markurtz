@@ -69,7 +69,10 @@ describe("Base", { tags: ["smoke"] }, () => {
     expect(meta(head, "og:image:alt")).toBe("Mark Kurtz: Studio");
     expect(html).toContain(THEME_SCRIPT);
     expect(head.querySelector('script[type="application/ld+json"]')).toBeNull();
-    expect(head.querySelectorAll('link[rel="alternate"]')).toHaveLength(3);
+    // One feed: the blog's RSS.
+    expect(
+      [...head.querySelectorAll('link[rel="alternate"]')].map((l) => l.getAttribute("type")),
+    ).toEqual(["application/rss+xml"]);
     expect(JSON.parse(head.getElementById(CLIENT_STRINGS_ID)?.textContent ?? "")).toHaveProperty(
       "copy.done",
     );
@@ -89,9 +92,29 @@ describe("Base", { tags: ["smoke"] }, () => {
   );
 
   test("a post hosted here is an article; its banner preview names it", async () => {
-    const { head } = await base({ title: "A ⟦post⟧" }, "blog/a-post/");
+    const { head } = await base({ title: "A ⟦post⟧", article: true }, "blog/a-post/");
     expect(meta(head, "og:type")).toBe("article");
     expect(meta(head, "og:image:alt")).toBe("Mark Kurtz: A post");
+  });
+
+  test.each(["blog/explainers/", "blog/notes/"])(
+    "the list page %s, one folder under Blog, is the website's and not an article",
+    async (path) => {
+      const { head } = await base({ title: "A list" }, path);
+      expect(meta(head, "og:type")).toBe("website");
+    },
+  );
+
+  test.each([
+    ["a 4K film", { width: 3840, height: 2160 }, ["1920", "1080"]],
+    ["an upright film", { width: 1080, height: 1920 }, ["1080", "1920"]],
+    ["a wide film", { width: 2560, height: 1080 }, ["2560", "1080"]],
+  ])("%s states the size of the copy its preview plays", async (_name, size, [width, height]) => {
+    const film = buildFilm({ key: `studio/an-album/${size.width}`, ...size });
+    withMedia({ films: [film] });
+    const { head } = await base({ title: "Film", film: { key: film.key } }, "studio/a/film/");
+    expect(meta(head, "og:video:width")).toBe(width);
+    expect(meta(head, "og:video:height")).toBe(height);
   });
 
   test("Home is a website with the site's name and Person data", async () => {

@@ -4,8 +4,7 @@
 // Changes: what differs from live (origin/main), by page and field, on a scratch repository; Undo
 // of one field keeps the other lines, Undo of a file puts it back byte for byte, and neither
 // touches git's index or the branch checked out.
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -20,6 +19,7 @@ import {
 import { StaleError, stampOf } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 const HOME =
   "# Home, by hand.\ntitle: Mark Kurtz\nsummary: Hi.\nbody:\n  - section: One\n  - text: Words.\n";
@@ -264,13 +264,12 @@ describe("undo", { tags: ["smoke"] }, () => {
     await expect(undoFile(ctx, "../../package.json", undefined)).rejects.toThrow(
       /isn't in the content/,
     );
-    writeFileSync(join(repo.content, "page.yaml"), "title: Again\n");
   });
 
   test("a folder linked to one outside the content folder is no way out of it", async () => {
     const repo = scratchRepo(START);
     const ctx = ctxOf(repo);
-    const away = mkdtempSync(join(tmpdir(), "manage-away-"));
+    const away = tempFolder("manage-away-");
     writeFileSync(join(away, "page.yaml"), "title: Away\n");
     symlinkSync(away, join(repo.content, "lab"));
     const stamp = stampOf("title: Away\n");
@@ -286,11 +285,12 @@ describe("undo", { tags: ["smoke"] }, () => {
 
 describe("pages with picture edits held", { tags: ["sanity"] }, () => {
   test("names each page an album's held edits are for, by its title", () => {
-    const dir = mkdtempSync(join(tmpdir(), "held-"));
+    const dir = tempFolder("held-");
     write(dir, {
       "page.yaml": "title: Home\n",
       "studio/albums/ice/page.yaml": "title: Ice\n",
       "studio/albums/bare/page.yaml": "- a list\n",
+      "studio/albums/torn/page.yaml": "title: [\n",
     });
     expect(heldPages(dir, {})).toEqual([]);
     expect(
@@ -304,12 +304,21 @@ describe("pages with picture edits held", { tags: ["sanity"] }, () => {
       },
       { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice", held: 2 },
     ]);
+    // A page whose file can't be read just now is listed by its folder, not a failed answer.
+    expect(heldPages(dir, { "studio/albums/torn": 3 })).toEqual([
+      {
+        folder: "studio/albums/torn",
+        address: "/studio/albums/torn/",
+        title: "studio/albums/torn",
+        held: 3,
+      },
+    ]);
     rmSync(dir, { recursive: true });
   });
 
   test("deleting a page is refused for Home and for a folder with no page", async () => {
     const repo = scratchRepo({ "page.yaml": "title: Home\n" });
-    const bin = join(mkdtempSync(join(tmpdir(), "manage-bin-")), "t");
+    const bin = join(tempFolder("manage-bin-"), "t");
     await expect(deletePage(ctxOf(repo), "", bin)).rejects.toThrow(/is on the site/);
     await expect(deletePage(ctxOf(repo), "gone", bin)).rejects.toThrow(
       /gone has no page to delete/,

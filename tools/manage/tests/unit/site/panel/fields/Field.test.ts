@@ -51,6 +51,10 @@ const Held = ({ spec, start }: { readonly spec: FieldSpec; readonly start: unkno
   return createElement(Field, { spec, value, onChange: setValue });
 };
 
+/** What each text box on the screen holds, in order. */
+const lines = (): string[] =>
+  screen.getAllByRole<HTMLInputElement>("textbox").map((box) => box.value);
+
 /** Types into a box and waits out the pause. */
 const type = (box: HTMLElement, words: string): void => {
   fireEvent.change(box, { target: { value: words } });
@@ -92,11 +96,16 @@ describe("a typed field", { tags: ["smoke"] }, () => {
     type(screen.getByLabelText<HTMLInputElement>(/X/), "2020-10");
     expect(date.onChange).toHaveBeenLastCalledWith("2020-10");
     cleanup();
-    const plans = draw({ id: "facts.design.plans" }, null);
+    // A fact marked as taking a file's number hands a whole number on as one, by its mark alone.
+    const plans = draw({ id: "facts.any", fileOr: true }, null);
     type(screen.getByLabelText(/X/), " 3 ");
     expect(plans.onChange).toHaveBeenLastCalledWith(3);
     type(screen.getByLabelText(/X/), "soon");
     expect(plans.onChange).toHaveBeenLastCalledWith("soon");
+    cleanup();
+    const named = draw({ id: "facts.design.plans" }, null);
+    type(screen.getByLabelText(/X/), "3");
+    expect(named.onChange).toHaveBeenLastCalledWith("3");
   });
 
   test("takes a web address", () => {
@@ -112,6 +121,15 @@ describe("a typed field", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(13);
     type(box, "lots");
     expect(onChange).toHaveBeenLastCalledWith("lots");
+    // Only a number as a page writes it is one: other spellings go on as words to be refused.
+    type(box, "0x10");
+    expect(onChange).toHaveBeenLastCalledWith("0x10");
+    type(box, "1e3");
+    expect(onChange).toHaveBeenLastCalledWith("1e3");
+    type(box, " -1.5 ");
+    expect(onChange).toHaveBeenLastCalledWith(-1.5);
+    type(box, ".5");
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
     type(box, " ");
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     cleanup();
@@ -167,6 +185,11 @@ describe("chips", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(["a", "c", "zz"]);
     fireEvent.click(screen.getByRole("button", { name: "C" }));
     expect(onChange).toHaveBeenLastCalledWith(["zz"]);
+    // A value written by hand that the list lacks shows as a chip too, and a press takes it off.
+    const stray = screen.getByRole("button", { name: "zz" });
+    expect(stray.getAttribute("title")).toContain("Not one of this fact's choices");
+    fireEvent.click(stray);
+    expect(onChange).toHaveBeenLastCalledWith(["c"]);
     cleanup();
     draw({ type: "labels", help: "Pick." }, undefined, "No.");
     expect(screen.getByRole("group").getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
@@ -186,9 +209,14 @@ describe("a date", { tags: ["smoke"] }, () => {
     if (!calendar) throw new Error("no calendar");
     const shown = vi.fn<() => void>();
     calendar.showPicker = shown;
+    // A month typed is no day for a calendar to open on.
     fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
     expect(shown).toHaveBeenCalledOnce();
-    expect(calendar.value).toBe("2024-12-23");
+    expect(calendar.value).toBe("");
+    // A day just typed, not yet saved, is the day it opens on: the box is read as it is now.
+    fireEvent.change(box, { target: { value: "2024-12-24" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
+    expect(calendar.value).toBe("2024-12-24");
     fireEvent.change(calendar, { target: { value: "2025-01-03" } });
     expect(onChange).toHaveBeenLastCalledWith("2025-01-03");
   });
@@ -202,7 +230,8 @@ describe("a date", { tags: ["smoke"] }, () => {
     };
     fireEvent.click(screen.getByRole("button", { name: "Pick date on a calendar" }));
     expect(calendar.value).toBe("");
-    expect(document.activeElement).toBe(calendar);
+    // The box that can be seen takes the focus, never the hidden calendar.
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
   });
 });
 
@@ -261,16 +290,40 @@ describe("a page's tags", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("button", { name: "Photos" })).toBeNull();
     fireEvent.change(find, { target: { value: "vid" } });
     expect(screen.getByText("1 found")).toBeTruthy();
+    // Enter that picks a word while composing text adds nothing.
+    fireEvent.keyDown(find, { key: "Enter", isComposing: true });
+    expect(screen.queryByRole("button", { name: "Take off Videos" })).toBeNull();
     fireEvent.keyDown(find, { key: "Enter" });
-    expect(screen.getByText("Videos")).toBeTruthy();
-    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(screen.getByRole("button", { name: "Take off Videos" })).toBeTruthy();
+    // A tag added shuts the finder, the focus back on the add button for the next.
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    const add = screen.getByRole("button", { name: "Tag" });
+    expect(document.activeElement).toBe(add);
+    fireEvent.click(add);
+    const again = screen.getByRole("searchbox", { name: "Find a tag" });
+    fireEvent.change(again, { target: { value: "zzz" } });
     expect(screen.getByText(/No tag matches/)).toBeTruthy();
-    fireEvent.change(find, { target: { value: "tra" } });
+    fireEvent.keyDown(again, { key: "Enter" });
+    fireEvent.change(again, { target: { value: "tra" } });
     fireEvent.click(screen.getByRole("button", { name: "Travel" }));
     expect(screen.getByRole("button", { name: "Take off Travel" })).toBeTruthy();
-    fireEvent.keyDown(find, { key: "Enter" });
-    fireEvent.keyDown(find, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+    // Escape shuts it, and a chip taken off leaves the focus there too: never on the page.
+    fireEvent.click(screen.getByRole("button", { name: "Tag" }));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
     expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(screen.getByRole("button", { name: "Take off Travel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tag" }));
+  });
+
+  test("a tag written twice by hand is two chips, taken off one at a time", () => {
+    const { onChange } = draw(spec, ["photo", "odd", "odd"]);
+    const crosses = screen.getAllByRole("button", { name: "Take off odd" });
+    expect(crosses).toHaveLength(2);
+    fireEvent.click(crosses[1] as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith(["photo", "odd"]);
   });
 });
 
@@ -313,6 +366,23 @@ describe("a list of lines", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(["one", "2", ""]);
   });
 
+  test("words typed and not yet handed on go with their line as another is moved or taken off", () => {
+    const spec = { id: "did", path: ["did"], label: "Did", required: false, type: "list" } as const;
+    render(createElement(Held, { spec, start: ["a", "b", "c"] }));
+    // Typed in the last line, and the first taken off before the pause is over.
+    fireEvent.change(screen.getByLabelText("Did, line 3"), { target: { value: "see" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Did, line 1" }));
+    expect(lines()).toEqual(["b", "see"]);
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(lines()).toEqual(["b", "see"]);
+    // Typed again, and moved up before the pause: the words move with their line.
+    fireEvent.change(screen.getByLabelText("Did, line 2"), { target: { value: "sea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Did, line 2" }));
+    expect(lines()).toEqual(["sea", "b"]);
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(lines()).toEqual(["sea", "b"]);
+  });
+
   test("holds no lines when the value isn't a list", () => {
     draw({ type: "list", label: "Did" }, "odd");
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
@@ -336,8 +406,21 @@ describe("pages picked by title", { tags: ["smoke"] }, () => {
     ).toEqual(["Stool/lab/projects/stool/", "About/about/", "X/x/"]);
     fireEvent.change(find, { target: { value: "zzz" } });
     expect(screen.getByText("No page matches.")).toBeTruthy();
-    fireEvent.change(find, { target: { value: "stool" } });
-    fireEvent.click(within(list).getByRole("button"));
+    // Enter with nothing found, or while composing text, picks nothing.
+    fireEvent.keyDown(find, { key: "Enter" });
+    fireEvent.change(find, { target: { value: "about" } });
+    fireEvent.keyDown(find, { key: "Enter", isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    // Enter takes the first match, as in the tag finder.
+    fireEvent.keyDown(find, { key: "Enter" });
+    expect(onChange).toHaveBeenLastCalledWith(["/lab/projects/bench", "/gone/", "/about"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a page by title" }), {
+      target: { value: "stool" },
+    });
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Find a page by title" })).getByRole("button"),
+    );
     expect(onChange).toHaveBeenLastCalledWith([
       "/lab/projects/bench",
       "/gone/",
@@ -453,6 +536,17 @@ describe("pages of some kinds, and names from Toolkit", { tags: ["smoke"] }, () 
     // Once only: it was taken.
     expect(sessionStorage.getItem(mark)).toBeNull();
     first.unmount();
+    // A browser that hands back no notes draws the field all the same.
+    const refused = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("no storage");
+    });
+    const blind = render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
+    expect(screen.getByRole("button", { name: "Add from Toolkit" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    refused.mockRestore();
+    blind.unmount();
     sessionStorage.setItem(mark, String(Date.now() - 60_000));
     render(
       createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
@@ -498,6 +592,48 @@ describe("links by label", { tags: ["smoke"] }, () => {
       Slides: 2,
       "Link 3": "",
     });
+  });
+
+  test("a link added takes the first label no row has, and never another row's place", () => {
+    // One link left named Link 2, as after the first of two is removed.
+    const { onChange } = draw({ type: "links", label: "Links" }, { "Link 2": "https://x.test" });
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    expect(onChange).toHaveBeenLastCalledWith({ "Link 2": "https://x.test", "Link 3": "" });
+  });
+
+  test("two rows that share a label are held as typed, with the reason, until each has its own", () => {
+    const spec: FieldSpec = {
+      id: "facts.links",
+      path: ["facts", "links"],
+      label: "Links",
+      required: false,
+      type: "links",
+    };
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(
+      createElement(Field, {
+        spec,
+        value: { Paper: "https://a.b", Slides: "https://c.d" },
+        onChange,
+      }),
+    );
+    // The second label retyped as the first, spaces aside: nothing is handed on, nothing merged.
+    type(screen.getByLabelText("Label, Links, line 2"), "Paper ");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe(
+      "Not saved: two links can't share the label Paper. Give each its own.",
+    );
+    expect(screen.getByLabelText("Label, Links, line 2").getAttribute("aria-describedby")).toBe(
+      alert.id,
+    );
+    // Its address typed meanwhile is kept with it.
+    type(screen.getByLabelText("Web address or file number, Links, line 2"), "https://e.f");
+    expect(onChange).not.toHaveBeenCalled();
+    type(screen.getByLabelText("Label, Links, line 2"), "Deck");
+    expect(onChange).toHaveBeenLastCalledWith({ Paper: "https://a.b", Deck: "https://e.f" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("hold none when the value isn't a map, and name a link with no label by its line", () => {
@@ -618,6 +754,25 @@ describe("a group", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith({ gear: ["saw"] });
     fireEvent.click(screen.getByRole("button", { name: "Remove build" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+    // The group's problem that one of its own fields says already is said once, at that field.
+    cleanup();
+    render(
+      createElement(Field, {
+        spec: {
+          id: "facts.x",
+          path: ["facts", "x"],
+          label: "Build",
+          required: false,
+          ...GROUP,
+        } as FieldSpec,
+        value: { time: "A week" },
+        onChange,
+        error: "Too long.",
+        errors: new Map([["facts.x.time", "Too long."]]),
+      }),
+    );
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual(["Too long."]);
+    expect(screen.getByLabelText(/Time/).getAttribute("aria-invalid")).toBe("true");
   });
 
   test("with no fields of its own draws only its controls", () => {
@@ -673,6 +828,16 @@ describe("a picture", { tags: ["smoke"] }, () => {
     return onChange;
   };
 
+  /** The field over a value it holds itself, as the facts form holds it. */
+  const HeldPicture = ({ stage }: { readonly stage: (file: File) => Promise<StagedFile> }) => {
+    const [value, setValue] = useState<unknown>();
+    return createElement(
+      StageContext.Provider,
+      { value: { address: "/talks/a/", stage } },
+      createElement(Field, { spec: SPEC, value, onChange: setValue }),
+    );
+  };
+
   test("of the page's own shows its number, taken off by Remove", () => {
     const onChange = drawn(2);
     expect(screen.getByText("Picture 2 of this page's own")).toBeTruthy();
@@ -708,7 +873,6 @@ describe("a picture", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(3);
     const lacks =
       "It has no words yet, so it waits off the page: add them under Pictures. It has no place yet.";
-    expect(screen.getByRole("status").textContent).toBe(lacks);
     // Drawn again, as after the page reloads, it still says so while the field names it.
     cleanup();
     drawn(3, stage);
@@ -717,10 +881,83 @@ describe("a picture", { tags: ["smoke"] }, () => {
     drawn(4, stage);
     expect(screen.getByRole("status").textContent).toBe("");
     cleanup();
-    sessionStorage.setItem("manage.dropped:/talks/a/:facts.img", "{}");
-    drawn(3, stage);
+    // A note that says nothing, or can't be read at all, leaves the field drawn and quiet.
+    for (const kept of ["{}", "null", "not a note"]) {
+      sessionStorage.setItem("manage.dropped:/talks/a/:facts.img", kept);
+      drawn(3, stage);
+      expect(screen.getByRole("status").textContent).toBe("");
+      cleanup();
+    }
+    sessionStorage.clear();
+  });
+
+  test("taken off, it stops saying what the staged picture lacked", async () => {
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>(async () => ({
+      n: 3,
+      gaps: ["alt text"],
+    }));
+    render(createElement(HeldPicture, { stage }));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Drop a picture here/), {
+        target: { files: [new File(["x"], "hall.jpg")] },
+      });
+    });
+    expect(screen.getByRole("status").textContent).toContain("It has no words yet");
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Picture 3 of this page's own" }));
     expect(screen.getByRole("status").textContent).toBe("");
     sessionStorage.clear();
+  });
+
+  test("a drop that lands late, after a newer one or after the field is gone, changes nothing", async () => {
+    const first = Promise.withResolvers<StagedFile>();
+    const second = Promise.withResolvers<StagedFile>();
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>();
+    stage.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const onChange = drawn(undefined, stage);
+    const box = screen.getByLabelText(/Drop a picture here/);
+    fireEvent.change(box, { target: { files: [new File(["x"], "a.jpg")] } });
+    fireEvent.change(box, { target: { files: [new File(["x"], "b.jpg")] } });
+    await act(async () => second.resolve({ n: 5, gaps: [] }));
+    expect(onChange).toHaveBeenLastCalledWith(5);
+    await act(async () => first.reject(new Error("too late")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onChange).toHaveBeenCalledOnce();
+    // Gone before its drop lands: nothing is handed on.
+    cleanup();
+    const last = Promise.withResolvers<StagedFile>();
+    stage.mockReturnValueOnce(last.promise);
+    const gone = drawn(undefined, stage);
+    fireEvent.change(screen.getByLabelText(/Drop a picture here/), {
+      target: { files: [new File(["x"], "c.jpg")] },
+    });
+    cleanup();
+    await act(async () => last.resolve({ n: 6, gaps: [] }));
+    expect(gone).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  test("a browser that keeps no notes still stages, and the file box is emptied for the next", async () => {
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>(async () => ({ n: 3, gaps: [] }));
+    const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    const onChange = drawn(undefined, stage);
+    const box = screen.getByLabelText(/Drop a picture here/);
+    let emptied = 0;
+    Object.defineProperty(box, "value", {
+      configurable: true,
+      get: () => "",
+      set: () => {
+        emptied += 1;
+      },
+    });
+    await act(async () => {
+      fireEvent.change(box, { target: { files: [new File(["x"], "hall.jpg")] } });
+    });
+    expect(onChange).toHaveBeenLastCalledWith(3);
+    // The same file chosen again after a failure is a change once more.
+    expect(emptied).toBe(1);
+    refused.mockRestore();
   });
 
   test("chosen is staged too; one refused says why, and nothing dropped does nothing", async () => {

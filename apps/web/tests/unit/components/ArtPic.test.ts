@@ -26,7 +26,6 @@ describe("ArtPic", { tags: ["sanity"] }, () => {
     ).querySelector(".page-art") as HTMLElement;
     expect(art.className).toBe("edge-art art page-art");
     expect(art.dataset["pageArt"]).toBe("speaking");
-    expect(art.hasAttribute("data-page-art-once")).toBe(true);
     expect(art.hasAttribute("data-page-art-label")).toBe(false);
     expect(art.querySelector("img")?.hasAttribute("loading")).toBe(false);
   });

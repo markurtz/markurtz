@@ -34,7 +34,7 @@ const CONFIG = resolve(import.meta.dirname, "../../../../.config/yamlfmt.yaml");
 const WAIT_MS = 10_000;
 
 /** How much text the formatter may give back: a picture record runs to megabytes. */
-export const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
+const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * YAML text laid out as the repo's formatter lays it out.
@@ -151,15 +151,15 @@ export const formatYamlAsync = (
     });
     child.on("error", (e: NodeJS.ErrnoException) => {
       error ??= e;
-      // A program that never started never closes.
-      if (e.code === "ENOENT") end(null, null);
+      // A program that never started never closes, whatever kept it from starting.
+      if (child.pid === undefined) end(null, null);
     });
     child.on("close", end);
     child.stdin.end(text);
   });
 
 /** The end of a file's name while it is being written: the site's loader passes these by. */
-export const WRITING = ".writing";
+const WRITING = ".writing";
 
 /**
  * Writes a file whole or not at all. The text goes to a file of its own beside it, named for this

@@ -4,32 +4,26 @@
 // The test layout lint: every file under a tests/ folder sits in a tier, every unit test mirrors
 // one source file (or is a rules test in a source/ or rules/ folder), and no test builds content by
 // hand. Tags are checked as each test runs (packages/testing/src/tags.ts).
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { HEADER_LINE, layoutProblem, mirrorsOf, textProblem } from "../../helpers/layout";
-import { tagProblem } from "@markurtz/testing/tags";
+import { trackedFiles } from "../../helpers/tracked";
 
-/** Every tracked or new file under a tests/ folder. */
-const TEST_FILES = execFileSync(
-  "git",
-  [
-    "ls-files",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "tests",
-    "apps/*/tests",
-    "packages/*/tests",
-    "tools/*/tests",
-    "infra/tests",
-    ".github/tests",
-    ".mise/tests",
-  ],
-  { encoding: "utf8" },
-)
-  .split("\n")
-  .filter((f) => f && existsSync(f));
+/**
+ * Every tracked or new file under a tests/ folder, and every test file wherever it sits (one
+ * outside every tests/ folder breaks the layout).
+ */
+const TEST_FILES = trackedFiles(
+  "tests/*",
+  "apps/*/tests/*",
+  "packages/*/tests/*",
+  "tools/*/tests/*",
+  "infra/tests/*",
+  ".github/tests/*",
+  ".mise/tests/*",
+  "*.test.ts",
+  "*.spec.ts",
+);
 
 describe("layoutProblem", { tags: ["sanity"] }, () => {
   test.each([
@@ -76,6 +70,11 @@ describe("layoutProblem", { tags: ["sanity"] }, () => {
       "is a test in tests/helpers/, which holds only shared setup and the template",
     ],
     ["tests/e2e/a.test.ts", "is not a .spec.ts file (Playwright)"],
+    ["tools/manage/tests/e2e/site.test.ts", undefined],
+    ["tools/manage/tests/e2e/site.spec.ts", "is not a .test.ts file (Vitest)"],
+    ["infra/tests/e2e/domains.test.ts", undefined],
+    ["infra/tests/e2e/domains.spec.ts", "is not a .test.ts file (Vitest)"],
+    ["apps/web/src/lib/html.test.ts", "sits outside every tests/ folder"],
     ["apps/web/tests/unit/a.spec.ts", "is not a .test.ts file"],
     ["apps/web/tests/unit/lib/a.browser.test.ts", "is a browser test outside tests/unit/scripts/"],
   ])("%s → %s", (file, problem) => {
@@ -87,11 +86,13 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
   test.each([
     ["apps/web/tests/unit/lib/html.test.ts", "apps/web/src/lib/html.ts"],
     ["apps/web/tests/unit/components/Btn.test.ts", "apps/web/src/components/Btn.astro"],
+    ["apps/web/tests/unit/components/Icon.test.ts", "packages/icons/src/astro/Icon.astro"],
     [
       "apps/web/tests/unit/scripts/art/art-page.browser.test.ts",
       "apps/web/src/scripts/art/art-page.js",
     ],
     ["apps/web/tests/unit/mise/colors.test.ts", "apps/web/.mise/lib/colors.ts"],
+    ["apps/web/tests/unit/mise/build.test.ts", "apps/web/.mise/tasks/build"],
     ["apps/api/tests/unit/links.test.ts", "apps/api/src/links.ts"],
     ["tools/manage/tests/unit/storage.test.ts", "tools/manage/src/storage.ts"],
     ["tools/manage/tests/unit/page/App.test.ts", "tools/manage/src/page/App.tsx"],
@@ -138,9 +139,21 @@ describe("textProblem", { tags: ["sanity"] }, () => {
     ],
     ["a clean test", "tests/unit/a.test.ts", `${HEADER}buildPost({ slug: "a" });\n`, undefined],
     [
+      "a hand-built record on one line",
+      "tests/unit/a.test.ts",
+      `${HEADER}const r = [{ slug: ${JSON.stringify("a")}, title: "A" }];\n`,
+      "builds a content record by hand: use a builder from apps/web/tests/helpers/builders.ts",
+    ],
+    [
       "a builder's overrides",
       "tests/unit/a.test.ts",
       `${HEADER}buildWork({\n  slug: "a",\n  title: "A" });\n`,
+      undefined,
+    ],
+    [
+      "a builder's overrides that open on the next line",
+      "tests/unit/a.test.ts",
+      `${HEADER}buildWork(\n  {\n    slug: "a",\n    title: "A" },\n);\n`,
       undefined,
     ],
   ])("%s", (_, file, text, problem) => {
@@ -148,39 +161,80 @@ describe("textProblem", { tags: ["sanity"] }, () => {
   });
 });
 
+/**
+ * Unit tests that mirror no source file yet. Each leaves this list when it is renamed after the
+ * file it tests, merged into that file's test, or moved to a source/ or rules/ folder; nothing is
+ * added to it.
+ */
+const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
+  "tools/manage/tests/unit/app/places/reader.test.ts",
+  "tools/manage/tests/unit/site/live.test.ts",
+  "tools/manage/tests/unit/site/panel/dock.test.ts",
+  "tools/manage/tests/unit/site/panel/life/offline.test.ts",
+  "tools/manage/tests/unit/site/panel/pictures/cells.test.ts",
+  "tools/manage/tests/unit/site/panel/pictures/tags.test.ts",
+  "tools/manage/tests/unit/site/panel/places/gps-kept.test.ts",
+  "tools/manage/tests/unit/site/panel/places/sample.test.ts",
+  "tools/manage/tests/unit/site/panel/styles.test.ts",
+  "tools/manage/tests/unit/site/staging.test.ts",
+]);
+
+/**
+ * Every file of the repo and every folder that holds one, by its name as written. A Mac's disk
+ * finds `Cells.tsx` when it is asked for `cells.tsx`, so a name is looked up here and not on the
+ * disk.
+ */
+const FILES = new Set(
+  trackedFiles().flatMap((file) => {
+    const parts = file.split("/");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+  }),
+);
+
+/** The source files a unit test could mirror when none of them exists, or nothing. */
+const unmatched = (file: string): string[] => {
+  const sources = mirrorsOf(file) ?? [];
+  return sources.length > 0 && !sources.some((s) => FILES.has(s)) ? sources : [];
+};
+
 describe("every test file", { tags: ["smoke"] }, () => {
+  test("the list covers every project's tests", () => {
+    for (const folder of [
+      "tests/",
+      "apps/web/tests/",
+      "apps/api/tests/",
+      "packages/tokens/tests/",
+      "tools/manage/tests/",
+      "infra/tests/",
+      ".github/tests/",
+      ".mise/tests/",
+    ])
+      expect(TEST_FILES.some((f) => f.startsWith(folder))).toBe(true);
+  });
+
   test.each(TEST_FILES)("%s sits in the layout and follows the file rules", (file) => {
     expect(layoutProblem(file)).toBeUndefined();
     const text = file.endsWith(".ts") ? readFileSync(file, "utf8") : undefined;
     expect(text === undefined ? undefined : textProblem(file, text)).toBeUndefined();
     // A unit test with no source file to mirror shows the files it could mirror.
-    const sources = mirrorsOf(file) ?? [];
-    const unmatched = sources.length > 0 && !sources.some((s) => existsSync(s)) ? sources : [];
-    expect(unmatched).toEqual([]);
+    expect(MIRRORS_NOTHING_YET.has(file) ? [] : unmatched(file)).toEqual([]);
+  });
+
+  test("a file on a not-yet list still breaks its rule", () => {
+    expect([...MIRRORS_NOTHING_YET].filter((f) => unmatched(f).length === 0)).toEqual([]);
   });
 });
 
-describe("tagProblem", { tags: ["sanity"] }, () => {
-  test.each([
-    [["sanity"], undefined],
-    [["regression", "on_nightly"], undefined],
-    [["smoke", "live"], undefined],
-    [[], "needs exactly one intent tag (smoke, sanity, regression), has none"],
-    [
-      ["smoke", "sanity"],
-      "needs exactly one intent tag (smoke, sanity, regression), has smoke, sanity",
-    ],
-    [["sanity", "on_main", "on_weekly"], "has more than one cadence tag: on_main, on_weekly"],
-  ])("%j → %s", (tags, problem) => {
-    expect(tagProblem(tags)).toBe(problem);
-  });
-});
+/** Whether a client script has a unit test file, run in Node or in the browser. */
+const tested = (script: string): boolean => {
+  const base = script.replace("apps/web/src/", "apps/web/tests/unit/").replace(/\.ts$/, "");
+  return FILES.has(`${base}.test.ts`) || FILES.has(`${base}.browser.test.ts`);
+};
 
 describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
-  test.each(["viewer", "more", "media", "pic"])(
-    "apps/web/src/scripts/%s.ts has a unit test file",
-    (name) => {
-      expect(existsSync(`apps/web/tests/unit/scripts/${name}.test.ts`)).toBe(true);
-    },
-  );
+  const scripts = trackedFiles("apps/web/src/scripts/*").filter((f) => f.endsWith(".ts"));
+  test("every script in apps/web/src/scripts/ has a unit test file", () => {
+    expect(scripts.length).toBeGreaterThan(30);
+    expect(scripts.filter((f) => !tested(f))).toEqual([]);
+  });
 });

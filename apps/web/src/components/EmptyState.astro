@@ -21,7 +21,7 @@ const { title, icon, link } = Astro.props;
 ---
 
 <div class="empty-state">
-  {icon && <Icon name={icon} />}
+  {icon && <Icon name={icon} size="lg" />}
   <p class="empty-state-h">{title}</p>
   {link && (
     <a class="empty-state-a" href={link[0]}>

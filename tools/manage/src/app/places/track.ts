@@ -57,7 +57,7 @@ const readOff = (file: string): Promise<Track> =>
   });
 
 /** The most bytes of a file that can be read as text at once. */
-export const MOST_BYTES = constants.MAX_STRING_LENGTH;
+const MOST_BYTES = constants.MAX_STRING_LENGTH;
 
 /** A file as the cache knows it: changed when its size or modified time does. */
 interface Seen {
@@ -114,7 +114,7 @@ export class Tracks {
   private readonly dir: string;
   private readonly most: number;
   private readonly held = new Map<string, Seen & { readonly track: Track }>();
-  private readonly reads = new Map<string, Promise<Track>>();
+  private readonly reads = new Map<string, Seen & { read: Promise<Track> }>();
 
   /** @param most The largest file it reads, in bytes (as much as fits in one text). */
   constructor(dir: string, most = MOST_BYTES) {
@@ -152,35 +152,26 @@ export class Tracks {
     const held = this.held.get(file);
     if (held && held.size === seen.size && held.mtimeMs === seen.mtimeMs) return held.track;
     // A read already under way is shared, so a file is read once however often it's asked for.
+    // One begun before the file changed is of the file as it was: this ask reads it again.
     const going = this.reads.get(file);
-    if (going) return going;
+    if (going && going.size === seen.size && going.mtimeMs === seen.mtimeMs) return going.read;
     const read = (async () => {
       const track = this.fromDisk(file, seen) ?? (await this.read(file, seen));
       this.held.set(file, { ...seen, track });
       return track;
     })();
-    this.reads.set(file, read);
+    const mine = { ...seen, read };
+    this.reads.set(file, mine);
     try {
       return await read;
     } finally {
-      this.reads.delete(file);
+      if (this.reads.get(file) === mine) this.reads.delete(file);
     }
   }
 
   /** Whether a file is being read now. */
   reading(file: string): boolean {
     return this.reads.has(file);
-  }
-
-  /** Every file's tracks, as one. */
-  async all(files: readonly string[]): Promise<Track> {
-    if (!files.length) return NO_TRACK;
-    const tracks: Track[] = [];
-    for (const f of files) {
-      // oxlint-disable-next-line no-await-in-loop -- one at a time: each may be hundreds of MB
-      tracks.push(await this.one(f));
-    }
-    return joinTracks(tracks);
   }
 
   /**
@@ -190,6 +181,7 @@ export class Tracks {
   async readable(
     files: readonly string[],
   ): Promise<{ track: Track; unread: readonly { file: string; problem: string }[] }> {
+    if (!files.length) return { track: NO_TRACK, unread: [] };
     const tracks: Track[] = [];
     const unread: { file: string; problem: string }[] = [];
     for (const file of files) {
@@ -200,7 +192,8 @@ export class Tracks {
         unread.push({ file, problem: (error as Error).message });
       }
     }
-    if (files.length && !tracks.length) throw new Error(unread[0]?.problem);
+    if (files.length && !tracks.length)
+      throw new InputError(unread[0]?.problem ?? "The location history can't be read");
     return { track: joinTracks(tracks), unread };
   }
 

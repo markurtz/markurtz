@@ -372,6 +372,86 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
+  test("one either-or fact swapped for the other is written as one change, never half of it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const labels = (RAW as { labels: { software: Record<string, string[]> } }).labels.software;
+    const p = props({
+      ...TALK,
+      address: "/professional/software/tool/",
+      kind: "software",
+      doc: {
+        title: "Tool",
+        summary: "A tool.",
+        date: 2024,
+        facts: {
+          repo: "markurtz/tool",
+          kind: labels["kind"]?.[0],
+          role: labels["role"]?.[0],
+          status: labels["status"]?.[0],
+          org: "personal",
+        },
+      },
+    });
+    const told = vi.fn<(form: string, n: number) => void>();
+    render(createElement(UnsavedContext.Provider, { value: told }, createElement(Facts, p)));
+    // An owner beside a repo breaks the rule: held, with the rule's reason.
+    fireEvent.change(await screen.findByLabelText(/^Account/), { target: { value: "markurtz" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Not saved: software has a repo/);
+    // The repo taken out: the two pass together, and go in one write. The repo alone gone, with
+    // the owner still unwritten, would be a file the site refuses.
+    fireEvent.change(screen.getByLabelText(/^Repository/), { target: { value: "" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenCalledTimes(1);
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "repo"], value: undefined },
+      { path: ["facts", "owner"], value: "markurtz" },
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+  });
+
+  test("a change that would only pass with a value the file doesn't hold is held too", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    render(createElement(Facts, p));
+    // An end before the start is refused and never written.
+    fireEvent.change(await screen.findByLabelText(/^Until/), { target: { value: "2018" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    // The start moved before it: both are sound now, and both are written, so none stays unsaved.
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: "2017" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenCalledTimes(1);
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["date"], value: 2017 },
+      { path: ["until"], value: 2018 },
+    ]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a value held lets go once the file's own value changes outside the form", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    const told = vi.fn<(form: string, n: number) => void>();
+    const drawn = (page: api.PageView) =>
+      createElement(UnsavedContext.Provider, { value: told }, createElement(Facts, { ...p, page }));
+    const view = render(drawn(TALK));
+    const date = await screen.findByLabelText<HTMLInputElement>(/^Date/);
+    fireEvent.change(date, { target: { value: "20x9" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 1);
+    // The page read again with nothing changed at the field: the value typed stays.
+    view.rerender(drawn({ ...TALK, doc: { ...DOC, title: "Scaling up" } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Date/).value).toBe("20x9");
+    // The date put back another way (an Undo in Changes): the form shows the file's.
+    view.rerender(drawn({ ...TALK, doc: { ...DOC, date: 2021 } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Date/).value).toBe("2021");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+  });
+
   test("Markdown is written as typed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props({ ...TALK, kind: "experiment", doc: { title: "E", facts: {} } });
@@ -381,6 +461,39 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     });
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "setup"], value: "Tried *it*.  " }]);
+  });
+
+  test("a link to a file the page's own files don't show says so, and is held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      files: [1, 3],
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: 2, Slides: 3 } },
+      },
+    });
+    render(createElement(Facts, p));
+    await screen.findByLabelText("Web address or file number, Links, line 1");
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
+      "This page has no file 2 the site shows: add it under Pictures, or give a web address.",
+    );
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "4" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "1" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "links"], value: { Paper: 1, Slides: 3 } },
+    ]);
   });
 
   test("a link added stays unwritten until it has an address, and words are trimmed", async () => {
@@ -403,6 +516,31 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: "  NeurIPS " } });
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "venue"], value: "NeurIPS" }]);
+  });
+
+  test("a link's label is written without spaces around it, and the last link taken out writes none", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: "https://a.b" } },
+      },
+    });
+    render(createElement(Facts, p));
+    fireEvent.change(await screen.findByLabelText("Label, Links, line 1"), {
+      target: { value: " Docs " },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "links"], value: { Docs: "https://a.b" } },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove: / }));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "links"], value: undefined }]);
   });
 });
 
@@ -476,6 +614,43 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     wrote.resolve({ ok: false, clash: true, page: { address: TALK.address, file: undefined } });
     expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
     await waitFor(() => expect(api.writePage).toHaveBeenCalledOnce());
+  });
+
+  test("shown for another entry, start again: nothing of the last entry shows over the next", async () => {
+    const other = { ...TALK, address: "/professional/speaking/other/", title: "Other" };
+    const slow = Promise.withResolvers<api.PageView>();
+    vi.mocked(api.readPage).mockResolvedValueOnce(TALK).mockReturnValueOnce(slow.promise);
+    vi.mocked(api.writePage).mockResolvedValue({ ok: true, page: TALK });
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    fireEvent.change(await screen.findByLabelText(/^Organization/), { target: { value: "washu" } });
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    view.rerender(createElement(EntryFacts, { address: other.address }));
+    // The last entry's form and its Saved line are gone while the next is read.
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.queryByLabelText(/^Venue/)).toBeNull();
+    await act(async () => slow.resolve({ ...other, doc: { ...DOC, facts: { venue: "Boone" } } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Venue/).value).toBe("Boone");
+  });
+
+  test("a write that lands after its entry's screen is gone says nothing", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const wrote = Promise.withResolvers<api.Wrote>();
+    vi.mocked(api.writePage).mockReturnValueOnce(wrote.promise);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    const org = await screen.findByLabelText(/^Organization/);
+    fireEvent.change(org, { target: { value: "washu" } });
+    await screen.findByText("Saving…");
+    // A second change is queued behind the first; the screen goes before either lands.
+    fireEvent.change(org, { target: { value: "burst" } });
+    view.unmount();
+    vi.mocked(api.writePage).mockResolvedValueOnce({ ok: true, page: { ...TALK, stamp: "s3" } });
+    await act(async () => wrote.resolve({ ok: true, page: { ...TALK, stamp: "s2" } }));
+    // The queued write still goes, over the page as the first left it.
+    await waitFor(() => expect(api.writePage).toHaveBeenCalledTimes(2));
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything());
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   test("write nothing for an entry with no file, and read nothing once gone", async () => {

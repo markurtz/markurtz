@@ -9,7 +9,8 @@
  * @module
  */
 
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useBusy, useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
@@ -34,12 +35,18 @@ const useSwitch = <K extends string>(
       live = false;
     };
   }, [read, key]);
+  // One write at a time: a second choice made while one is on its way could answer first.
+  const writing = useRef(false);
   const set = async (next: boolean): Promise<void> => {
+    if (writing.current) return;
+    writing.current = true;
     setError(undefined);
     try {
       setOn((await media<Record<K, boolean>>(write, { [key]: next }, "PUT"))[key]);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      writing.current = false;
     }
   };
   return { on, set, error };
@@ -61,30 +68,6 @@ export const WritesTo = () => {
         ))}
       </fieldset>
       <p className="quiet">{W.writesHelp}</p>
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
-  );
-};
-
-/** Settings' RAW files: whether edits are written into RAW files too, off until turned on. */
-export const RawFiles = () => {
-  const { on, set, error } = useSwitch("/raw-writes", "/raw-writes", "writeRaw");
-  const help = useId();
-  return (
-    <div className="up">
-      <label className="pic-check">
-        <input
-          type="checkbox"
-          checked={on === true}
-          disabled={on === undefined}
-          aria-describedby={help}
-          onChange={(e) => void set(e.target.checked)}
-        />
-        {W.rawWrite}
-      </label>
-      <p className="quiet" id={help}>
-        {W.rawHelp}
-      </p>
       {error ? <p role="alert">{error}</p> : null}
     </div>
   );
@@ -125,18 +108,17 @@ const Action = ({
   readonly look: () => Promise<Found>;
 }) => {
   const [found, setFound] = useState<Found>();
-  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const [error, setError] = useState<string>();
   const hid = useId();
+  const [busy, run] = useBusy(setError);
   const doing = (what: () => Promise<void>): void => {
-    setBusy(true);
-    setError(undefined);
     setSaid(undefined);
-    what()
-      .catch((e: unknown) => setError((e as Error).message))
-      .finally(() => setBusy(false));
+    void run(what);
   };
+  // Escape closes what was found, as its Keep or Close does, unless it is being run.
+  const sheet = useRef<HTMLFieldSetElement>(null);
+  useEscape(sheet, () => busy || setFound(undefined));
   return (
     <section className="up-action" aria-labelledby={hid} aria-busy={busy}>
       <h3 id={hid} className="live-head">
@@ -146,8 +128,10 @@ const Action = ({
       <button
         type="button"
         className="action"
-        disabled={disabled || busy}
+        disabled={disabled}
+        aria-disabled={busy || undefined}
         onClick={() =>
+          busy ||
           doing(async () => {
             setFound(undefined);
             setFound(await look());
@@ -157,7 +141,7 @@ const Action = ({
         {W.look}
       </button>
       {found ? (
-        <fieldset className="cl-ask" aria-label={label}>
+        <fieldset className="cl-ask" aria-label={label} ref={sheet}>
           {found.body}
           <div className="pic-actions">
             {found.run ? (
@@ -165,8 +149,9 @@ const Action = ({
                 type="button"
                 className="action"
                 data-danger={found.run.danger ? true : undefined}
-                disabled={busy}
+                aria-disabled={busy || undefined}
                 onClick={() =>
+                  busy ||
                   doing(async () => {
                     await media<unknown>(`/cloud/${found.id}/run`, {});
                     setFound(undefined);
@@ -177,7 +162,12 @@ const Action = ({
                 {found.run.label}
               </button>
             ) : null}
-            <button type="button" className="action" onClick={() => setFound(undefined)}>
+            <button
+              type="button"
+              className="action"
+              aria-disabled={busy || undefined}
+              onClick={() => busy || setFound(undefined)}
+            >
               {found.run ? W.keep : W.close}
             </button>
           </div>
@@ -268,13 +258,14 @@ export const lookFill = async (): Promise<Found> => {
 
 /** Settings' Storage. */
 export const Storage = () => {
-  const { on: dev } = useSwitch("/mode", "/dev", "dev");
+  const { on: dev, error } = useSwitch("/mode", "/dev", "dev");
   // The public storage and the site's records have no dev copies: with Dev on, these wait.
   const off = dev !== false;
   return (
     <div className="up">
       <p className="quiet">{W.storageSays}</p>
       {dev ? <p className="quiet">{W.productionOnly}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
       <Action label={W.check} help={W.checkHelp} disabled={off} look={lookCheck} />
       <Action label={W.clean} help={W.cleanHelp} disabled={off} look={lookClean} />
       <Action label={W.fill} help={W.fillHelp} disabled={off} look={lookFill} />

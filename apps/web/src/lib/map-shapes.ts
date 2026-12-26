@@ -63,6 +63,8 @@ export const BLOCK_SPAN = 4;
  * @param min The narrowest view, in map units, so a single town isn't a street map.
  */
 export const fit = (pins: readonly Pin[], aspect = 2, min = 40): View => {
+  // No pins to fit: the whole world, where the least and most of nothing gave no numbers at all.
+  if (pins.length === 0) return [0, 0, WORLD_W, WORLD_H];
   const pts = pins.map(project);
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
@@ -216,6 +218,36 @@ const near = (lon: number, lat: number, ring: readonly number[]): number => {
 /** A town on the coast can sit just off a region's simplified edge: this far still counts. */
 const SHORE = 0.4;
 
+/** A flat ring's box, in degrees: its least and most longitude and latitude. */
+type Box = readonly [lon0: number, lon1: number, lat0: number, lat1: number];
+
+/** Each ring's box, worked out once: the outlines are read once and asked about for every place. */
+const BOXES = new WeakMap<readonly number[], Box>();
+
+const boxOf = (ring: readonly number[]): Box => {
+  let box = BOXES.get(ring);
+  if (!box) {
+    let [lon0, lon1, lat0, lat1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < ring.length; i += 2) {
+      const lon = ring[i] as number;
+      const lat = ring[i + 1] as number;
+      if (lon < lon0) lon0 = lon;
+      if (lon > lon1) lon1 = lon;
+      if (lat < lat0) lat0 = lat;
+      if (lat > lat1) lat1 = lat;
+    }
+    box = [lon0, lon1, lat0, lat1];
+    BOXES.set(ring, box);
+  }
+  return box;
+};
+
+/** Whether a point is within `pad` degrees of a ring's box: only then can the ring hold it or come that near. */
+const inBox = (lon: number, lat: number, ring: readonly number[], pad = 0): boolean => {
+  const [lon0, lon1, lat0, lat1] = boxOf(ring);
+  return lon >= lon0 - pad && lon <= lon1 + pad && lat >= lat0 - pad && lat <= lat1 + pad;
+};
+
 /**
  * The regions that hold some places, each shaded by how many photos were taken in it: the more
  * photos, the deeper, on a log scale so one big trip doesn't wash the rest out. A place in no region
@@ -236,11 +268,14 @@ export const regionPaths = (
   const photos = new Map<RegionOutline, number>();
   for (const { pin, photos: n } of spots) {
     const [lat, lon] = pin;
-    let found = outlines.find((r) => r.p.some((ring) => inside(lon, lat, ring)));
+    let found = outlines.find((r) =>
+      r.p.some((ring) => inBox(lon, lat, ring) && inside(lon, lat, ring)),
+    );
     if (!found) {
       let best = SHORE;
       for (const r of outlines)
         for (const ring of r.p) {
+          if (!inBox(lon, lat, ring, best)) continue;
           const d = near(lon, lat, ring);
           if (d < best) [best, found] = [d, r];
         }
@@ -250,9 +285,17 @@ export const regionPaths = (
   const most = Math.max(1, ...photos.values());
   const tol = (view[2] / px) * 0.6;
   const digits = digitsFor(view);
-  return [...photos].map(([r, n]) => {
+  const [vx, vy, vw, vh] = view;
+  const pad = vw * 0.1;
+  return [...photos].flatMap(([r, n]) => {
     const d = r.p
       .map((ring) => {
+        // A ring off the map, or too small to see at this size, is not drawn (as for countries).
+        const [lon0, lon1, lat0, lat1] = boxOf(ring);
+        const [x0, y1] = project([lat0, lon0]);
+        const [x1, y0] = project([lat1, lon1]);
+        if (x1 < vx - pad || x0 > vx + vw + pad || y1 < vy - pad || y0 > vy + vh + pad) return "";
+        if (Math.max(x1 - x0, y1 - y0) < tol * 1.5) return "";
         const pts: [number, number][] = [];
         for (let i = 0; i < ring.length; i += 2)
           pts.push(project([ring[i + 1] as number, ring[i] as number]));
@@ -261,6 +304,7 @@ export const regionPaths = (
       .join("");
     const share = most > 1 ? Math.log(Math.max(n, 1)) / Math.log(most) : 1;
     const level = share > 2 / 3 ? 3 : share > 1 / 3 ? 2 : 1;
-    return { name: r.n, d, photos: n, level };
+    // A region with nothing left to draw in this view is left out.
+    return d ? [{ name: r.n, d, photos: n, level } as const] : [];
   });
 };

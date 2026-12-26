@@ -1,33 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 .detail-video .video,
 .detail-video .player {
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
-/* A project's downloads: one row each, its name a link, what it is beside it. */
-.downloads {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--color-line);
-  list-style: none;
-}
-.downloads li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  justify-content: space-between;
-  margin: 0;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--color-line);
-}
-.downloads a {
-  font-weight: 600;
-}
-
 .rc-acts {
   display: flex;
   flex-wrap: wrap;
@@ -47,7 +24,7 @@
   background: var(--color-surface-sunken);
   color: var(--color-ink);
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .rc-acts .btn {
     min-height: var(--target);
   }
@@ -71,13 +48,6 @@
 .rc-adjust .seg button {
   min-height: 34px;
   padding: 0 11px;
-}
-.seg button[aria-pressed="true"] {
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow:
-    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
-    0 0 0 1px var(--color-line);
 }
 /* A typed scale or number of servings, beside the quick scales: a small box in the same pill. */
 .rc-num {
@@ -112,10 +82,7 @@
 .rc-adjust .rc-serves {
   padding: 3px 3px 3px 12px;
 }
-@media (max-width: 600px) {
-  .rc-adjust .seg {
-    width: auto;
-  }
+@media (width <= 600px) {
   .rc-adjust .seg button,
   .rc-num input {
     min-height: 38px;
@@ -141,7 +108,7 @@
   margin-top: 16px;
   margin-bottom: 72px;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .rc-grid {
     grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
     gap: clamp(48px, 6vw, 88px);
@@ -149,8 +116,8 @@
   }
   .rc-ings {
     position: sticky;
-    top: 88px;
-    max-height: calc(100dvh - 104px);
+    top: var(--stick);
+    max-height: calc(100dvh - var(--stick) - 16px);
     padding: 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -230,7 +197,7 @@ div.rc-ing {
   margin: -4px 0 8px 28px;
   font-size: 0.85rem;
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .rc-ing {
     min-height: var(--target);
     padding: 11px 0;
@@ -314,13 +281,21 @@ div.rc-ing {
 .amt--step::after {
   content: ")";
 }
+/* An ingredient a swap leaves out: its name struck through, and no amount beside it */
+.ing-name.ing-out {
+  text-decoration: line-through;
+  color: var(--color-ink-muted);
+}
+.amt:empty {
+  display: none;
+}
 .rc-timer {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
   border: 1px solid var(--color-line);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--color-surface);
   color: var(--color-link);
   font: inherit;

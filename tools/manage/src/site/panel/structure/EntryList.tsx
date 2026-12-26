@@ -15,23 +15,47 @@
  * @module
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { kindNamed } from "@markurtz/content/kinds";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type Kind, kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { siteWithOrgs } from "../fields/orgs.ts";
 import { readSettings } from "../api.ts";
 import type { FieldSpec } from "../fields/spec.ts";
+import { TypingContext } from "../fields/typed.tsx";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
 import { Row } from "../kit/parts.tsx";
 import { NEW_TITLE_KEY, newScreen } from "../life/parts.tsx";
 import { ONE } from "../life/words.ts";
+import { ChangedContext } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { type Entries, type Entry, readEntries } from "./api.ts";
 import { ENTRY } from "./entry-words.ts";
 import { EntryForm } from "./EntryScreen.tsx";
+import { useKept } from "./kept.ts";
 import { columnsOf, EntryTable, labelWords, StateMark, yearsOf } from "./Table.tsx";
 import { STRUCTURE } from "./words.ts";
+
+/** A kind by its name, or none for a name the registry doesn't have. */
+const kindOrNone = (name: string): Kind | undefined => {
+  try {
+    return kindNamed(name);
+  } catch {
+    return undefined;
+  }
+};
+
+/** What a list is called, for a screen reader: its kinds' own words ("Blog posts"), not their ids. */
+export const listLabel = (kinds: readonly string[]): string =>
+  [...new Set(kinds.map((k) => kindOrNone(k)?.nouns?.label ?? k))].join(", ");
 
 /** The screen of a card-only entry's details, by its folder. */
 export const entryRow = (folder: string): string => `entry:${folder}`;
@@ -44,15 +68,25 @@ export const entryOf = (row: string): string | undefined =>
 export const useEntries = (kinds: readonly string[], where?: Readonly<Record<string, unknown>>) => {
   const [entries, setEntries] = useState<Entries>();
   const [failed, setFailed] = useState<string>();
-  const key = `${kinds.join(",")}|${JSON.stringify(where ?? {})}`;
+  // What is asked for, as one string: the read is asked again only when it changes.
+  const key = JSON.stringify([kinds, where ?? {}]);
+  // A write anywhere in the panel may change an entry's line: the list is read again after it.
+  const changed = useContext(ChangedContext);
+  // The newest ask: an answer to an older one (a slower read, a list since left) is dropped.
+  const asked = useRef(0);
   const read = useCallback(async (): Promise<void> => {
+    const [k, w] = JSON.parse(key) as [string[], Record<string, unknown>];
+    // No kind to list (a run of doors, cards no page has any more): nothing to ask for.
+    if (k.length === 0) return;
+    asked.current += 1;
+    const mine = asked.current;
     try {
-      const [k, w] = key.split("|") as [string, string];
-      const got = await readEntries(k.split(","), JSON.parse(w) as Record<string, unknown>);
+      const got = await readEntries(k, w);
+      if (mine !== asked.current) return;
       setEntries(got);
       setFailed(undefined);
     } catch (e) {
-      setFailed(e instanceof Error ? e.message : String(e));
+      if (mine === asked.current) setFailed(e instanceof Error ? e.message : String(e));
     }
   }, [key]);
   useEffect(() => {
@@ -61,8 +95,13 @@ export const useEntries = (kinds: readonly string[], where?: Readonly<Record<str
     // Another window, VS Code or a merged change may change them: read again on coming back.
     const back = (): void => void read();
     globalThis.addEventListener("focus", back);
-    return () => globalThis.removeEventListener("focus", back);
-  }, [read]);
+    return () => {
+      globalThis.removeEventListener("focus", back);
+      // Left, or asked for another list: whatever is still on its way is dropped.
+      asked.current += 1;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again as content changes
+  }, [read, changed]);
   return { entries, failed, read, setEntries };
 };
 
@@ -137,7 +176,9 @@ export const filterEntries = (
   if (filter === "pinned") return list.filter((e) => e.pin === true);
   if (filter === "draft") return list.filter((e) => e.draft === true);
   if (filter.startsWith("state:")) return list.filter((e) => `state:${e.state}` === filter);
-  const [id, value] = filter.split("=") as [string, string];
+  // A label's value may hold an = of its own: the field's id ends at the first.
+  const at = filter.indexOf("=");
+  const [id, value] = [filter.slice(0, at), filter.slice(at + 1)];
   const spec = columns.find((c) => c.id === id);
   const key = spec?.path.at(-1) ?? "";
   return list.filter((e) => String(e.facts[key] ?? "") === value);
@@ -296,14 +337,19 @@ export const EntryList = ({
       ?.focus({ preventScroll: false });
   }, [back, entries, dock]);
   const site = useSite();
-  const columns = useMemo(
-    () => (site && kinds[0] ? columnsOf(kindNamed(kinds[0]), site) : []),
-    [site, kinds],
-  );
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<ListFilter>("");
-  const [sort, setSort] = useState<ListSort>("site");
-  const [open, setOpen] = useState<string>();
+  const columns = useMemo(() => {
+    // A kind the registry doesn't have lists with no label columns.
+    const kind = kinds[0] === undefined ? undefined : kindOrNone(kinds[0]);
+    return site && kind ? columnsOf(kind, site) : [];
+  }, [site, kinds]);
+  // What the list shows is kept across the reload each write brings: its search, filter, sort and,
+  // at Full, the entry open beside the table.
+  const kept = `list:${JSON.stringify([kinds, where ?? {}])}`;
+  const [query, setQuery] = useKept(`${kept}:query`, "");
+  const [filter, setFilter] = useKept<ListFilter>(`${kept}:filter`, "");
+  const [sort, setSort] = useKept<ListSort>(`${kept}:sort`, "site");
+  const [open, setOpen] = useKept<string>(`${kept}:open`, "");
+  const typing = useContext(TypingContext);
   const list = useMemo(
     () =>
       sortEntries(
@@ -347,7 +393,7 @@ export const EntryList = ({
         {bar}
         {count}
         {list.length === 0 ? <p className="quiet">{STRUCTURE.noEntries}</p> : null}
-        <ul className="rows entry-rows" aria-label={kinds.join(", ")}>
+        <ul className="rows entry-rows" aria-label={listLabel(kinds)}>
           {list.map((entry) => (
             <li key={entry.folder} className="row-item">
               <Row
@@ -376,7 +422,7 @@ export const EntryList = ({
       columns={dock === "full" ? columns : columns.slice(0, 3)}
       open={dock === "full" ? opened?.folder : undefined}
       onOpen={openEntry}
-      label={kinds.join(", ")}
+      label={listLabel(kinds)}
       // At Full an entry opens beside the table; elsewhere one with a page of its own goes there.
       opensBeside={dock === "full"}
     />
@@ -385,6 +431,7 @@ export const EntryList = ({
     <div className="entries" ref={box}>
       {bar}
       {count}
+      {list.length === 0 ? <p className="quiet">{STRUCTURE.noEntries}</p> : null}
       {dock === "full" && opened ? (
         <div className="list-split">
           {table}
@@ -392,8 +439,8 @@ export const EntryList = ({
             <EntryForm
               key={opened.folder}
               address={`${opened.address}/`}
-              typing={undefined}
-              onTyping={() => undefined}
+              typing={typing.typing}
+              onTyping={typing.onTyping}
               go={go}
             />
           </section>

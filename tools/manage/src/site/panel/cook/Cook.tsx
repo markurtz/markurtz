@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import {
   type CookFile,
   readCook,
@@ -22,7 +22,7 @@ import {
 } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { TypingContext, useTyped } from "../fields/typed.tsx";
-import { importRecipe, keepFacts, tokens, unweighed } from "./cooklang.ts";
+import { importRecipe, keepFacts, tokens, unweighed, weightKey } from "./cooklang.ts";
 import { COOK_WORDS } from "./words.ts";
 
 /** The text, colored by part, behind the textarea that holds it (and on the recipe's card). */
@@ -104,7 +104,9 @@ const Weights = ({
   const add = async (name: string): Promise<void> => {
     const n = Number(grams[name]);
     if (!Number.isFinite(n) || n <= 0) return setProblem(COOK_WORDS.gramsNeeded);
-    const wrote = await writeSettings(settings.stamp, [{ path: ["weights", name], value: n }]);
+    const wrote = await writeSettings(settings.stamp, [
+      { path: ["weights", weightKey(name)], value: n },
+    ]);
     if (wrote.ok) {
       setProblem(undefined);
       onSettings(wrote.file);

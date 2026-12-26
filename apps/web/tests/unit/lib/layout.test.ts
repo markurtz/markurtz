@@ -66,11 +66,34 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
     expect(l.csp("private")).not.toContain("wasm-unsafe-eval");
   });
 
-  test("the two differ in 'wasm-unsafe-eval' alone", async () => {
+  test("a private page differs in what it has no use for: WebAssembly and YouTube", async () => {
     const l = await layoutWith({});
-    expect(l.csp("public").replace(" 'wasm-unsafe-eval'", "")).toBe(l.csp("private"));
+    expect(
+      l
+        .csp("public")
+        .replace(" 'wasm-unsafe-eval'", "")
+        .replace(" https://i.ytimg.com", "")
+        .replace("frame-src https://www.youtube-nocookie.com", "frame-src 'none'"),
+    ).toBe(l.csp("private"));
+    expect(l.csp("private")).not.toMatch(/youtube|ytimg/);
+    expect(l.csp("quiet")).toBe(l.csp("public"));
     expect(l.csp("public").match(/wasm-unsafe-eval/g)).toHaveLength(1);
     expect(l.csp("public")).not.toMatch(/'unsafe-eval'|'unsafe-inline'/);
+  });
+
+  test("no policy has a doubled or a trailing space, with the media host on the site or off it", async () => {
+    for (const base of ["/media/", "https://m.example.test/"]) {
+      // oxlint-disable-next-line no-await-in-loop -- each host is its own fresh module
+      const l = await layoutWith({ PUBLIC_MEDIA_BASE: base });
+      for (const policy of [l.csp("public"), l.csp("private"), l.embedCsp()]) {
+        expect(policy).not.toMatch(/ {2}| ;| $/);
+        // The host as a source of its own, not as part of another.
+        const sources = policy.split(/[ ;]+/);
+        expect(sources.some((source) => source === "https://m.example.test")).toBe(
+          base.startsWith("https"),
+        );
+      }
+    }
   });
 
   test("only a public page lets the production beacon load and report", async () => {
@@ -111,6 +134,38 @@ describe("cspKindOf", { tags: ["sanity"] }, () => {
     for (const path of [...l.PRIVATE_PATHS, ...l.QUIET_PATHS])
       expect(path).toMatch(/^[a-z][a-z/-]*\/$/);
   });
+});
+
+describe("previewFilmSize", { tags: ["sanity"] }, () => {
+  test.each([
+    [
+      { width: 3840, height: 2160 },
+      { width: 1920, height: 1080 },
+    ],
+    [
+      { width: 1920, height: 1080 },
+      { width: 1920, height: 1080 },
+    ],
+    [
+      { width: 1080, height: 1920 },
+      { width: 1080, height: 1920 },
+    ],
+    [
+      { width: 4096, height: 1716 },
+      { width: 2578, height: 1080 },
+    ],
+  ])("%o plays as %o, its short side 1080", async (film, size) => {
+    const l = await layoutWith({});
+    expect(l.previewFilmSize(film)).toEqual(size);
+  });
+
+  test.each([[undefined], [{ width: 0, height: 0 }], [{ width: 1920, height: Number.NaN }]])(
+    "a film whose size isn't known (%o) states none",
+    async (film) => {
+      const l = await layoutWith({});
+      expect(l.previewFilmSize(film)).toBeNull();
+    },
+  );
 });
 
 describe("ogImageKey", { tags: ["sanity"] }, () => {

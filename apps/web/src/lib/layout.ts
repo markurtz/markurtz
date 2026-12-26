@@ -16,8 +16,10 @@ import {
   MEDIA_BASE,
   absolute,
 } from "./config";
+import { FILM_COPIES } from "@markurtz/media-contract/files";
 import { palette } from "@markurtz/tokens";
 import type { PageMeta } from "./routes";
+import { isPrivate, isQuiet } from "./private-paths";
 import { ytThumb } from "./youtube";
 import { siteConfig } from "../site.config";
 
@@ -36,38 +38,23 @@ export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
 /** The origin of an absolute address, or nothing for a relative one. */
-export const originOf = (url: string): string[] =>
-  /^https?:\/\//.test(url) ? [new URL(url).origin] : [];
+const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
 
 /** Where YouTube's thumbnails come from (src/lib/youtube.ts), for the image sources of a CSP. */
-export const YT_THUMBS = "https://i.ytimg.com";
+const YT_THUMBS = "https://i.ytimg.com";
 
 /**
  * Which rule a page gets: public pages run the site search, which needs WebAssembly; quiet pages
  * run it too but count no visits and send no referrer; the client portal and shared links have no
  * search and keep the strict rule.
  */
-export type CspKind = "public" | "quiet" | "private";
+type CspKind = "public" | "quiet" | "private";
 
-/**
- * The pages that keep the strict rule, by address: the client portal and shared links. `_headers`
- * gives each of these folders the strict policy in place of the public one, and no referrer.
- */
-export const PRIVATE_PATHS = ["studio/clients/", "s/"] as const;
-
-/**
- * The pages a private link lands on that keep the site's search: the page a dead share link opens.
- * They count no visits and send no referrer, like the private pages.
- */
-export const QUIET_PATHS = ["link-expired/"] as const;
+export { PRIVATE_PATHS, QUIET_PATHS } from "./private-paths";
 
 /** The rule for a page's path under the site's root (`studio/clients/`, `studio/`). */
 export const cspKindOf = (path: string): CspKind =>
-  PRIVATE_PATHS.some((p) => path.startsWith(p))
-    ? "private"
-    : QUIET_PATHS.some((p) => path.startsWith(p))
-      ? "quiet"
-      : "public";
+  isPrivate(path) ? "private" : isQuiet(path) ? "quiet" : "public";
 
 /**
  * Whether a page counts its visits with Cloudflare's beacon: public pages in the production build
@@ -100,10 +87,11 @@ export const csp = (kind: CspKind = "public"): string => {
     ],
     // No inline styles: a photo's aspect ratio is a class.
     ["style-src", ["'self'"]],
-    ["img-src", ["'self'", "data:", YT_THUMBS, ...media]],
+    // A private page embeds no film from YouTube, so it allows neither its frames nor its thumbnails.
+    ["img-src", ["'self'", "data:", ...(kind === "private" ? [] : [YT_THUMBS]), ...media]],
     ["media-src", ["'self'", ...media]],
     ["font-src", ["'self'"]],
-    ["frame-src", ["https://www.youtube-nocookie.com"]],
+    ["frame-src", kind === "private" ? ["'none'"] : ["https://www.youtube-nocookie.com"]],
     ["connect-src", ["'self'", ...report]],
     ["form-action", ["'self'"]],
     ["base-uri", ["'self'"]],
@@ -133,11 +121,11 @@ main .pic-blur{object-fit:cover;filter:blur(12px);transform:scale(1.1)}
  * only from this site, the media host and YouTube's thumbnails.
  */
 export const embedCsp = (): string => {
-  const media = originOf(MEDIA_BASE).join(" ");
+  const media = originOf(MEDIA_BASE);
   return [
     "default-src 'none'",
-    `img-src 'self' data: ${YT_THUMBS} ${media}`,
-    `media-src 'self' ${media}`,
+    ["img-src 'self' data:", YT_THUMBS, ...media].join(" "),
+    ["media-src 'self'", ...media].join(" "),
     "style-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -158,6 +146,18 @@ export const sentCsp = (kind: CspKind | "embed"): string =>
 export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>
   // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.
   page.film ? `${page.film.key}-poster` : page.image && !ytThumb(page.image) ? page.image : "";
+
+/**
+ * The size a link preview states for a film: the copy it plays, whose short side is 1080 pixels, in
+ * the film's own shape. Nothing for a film whose size isn't known.
+ */
+export const previewFilmSize = (
+  film: { readonly width: number; readonly height: number } | undefined,
+): { readonly width: number; readonly height: number } | null => {
+  if (!film || !(film.width > 0) || !(film.height > 0)) return null;
+  const scale = FILM_COPIES[0] / Math.min(film.width, film.height);
+  return { width: Math.round(film.width * scale), height: Math.round(film.height * scale) };
+};
 
 /** The schema.org Person on the home page. */
 export const personLd = (): Record<string, unknown> => ({

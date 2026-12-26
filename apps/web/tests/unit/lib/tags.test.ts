@@ -6,7 +6,7 @@
 // Every tag here is fixture content; the site's own photos carry none yet.
 import { describe, expect, test } from "vitest";
 import { labels, type Image, type Media, type Work } from "../../../src/lib/content";
-import { TAG_MIN, filterTags, photoTags, tagsOfPhoto, tagValue } from "../../../src/lib/tags";
+import { filterTags, photoTags, tagsOfPhoto, tagValue } from "../../../src/lib/tags";
 import { buildImage, buildWork } from "../../helpers/builders";
 import { withCollections } from "../../helpers/content";
 
@@ -100,7 +100,7 @@ describe("photoTags", { tags: ["sanity"] }, () => {
 });
 
 describe("filterTags", { tags: ["sanity"] }, () => {
-  test(`offers a tag once ${TAG_MIN} photos carry it, and not before`, async () => {
+  test(`offers a tag once ${3} photos carry it, and not before`, async () => {
     const lib = await withLabels();
     expect(lib.filterTags(lib.photoTags(albums, media)).map((t) => t.name)).toEqual(["penguin"]);
   });

@@ -129,7 +129,18 @@ export const Pop = ({
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   useLayoutEffect(() => {
-    if (state === "open") box.current?.querySelector<HTMLElement>("input, button, select")?.focus();
+    if (state === "open") {
+      const at = box.current;
+      // The choice that is on takes the focus, so the arrows step from it.
+      (
+        at?.querySelector<HTMLElement>("input:checked") ??
+        at?.querySelector<HTMLElement>("input, button, select")
+      )?.focus();
+      // Opened from a button at the panel's left edge, the box would run off it: it hangs from
+      // the button's left side there.
+      const within = at?.closest(".pw-bars")?.getBoundingClientRect().left ?? 0;
+      if (at && at.getBoundingClientRect().left < within) at.dataset["side"] = "start";
+    }
     if (state === "back") button.current?.focus({ preventScroll: true });
   }, [state]);
   useEffect(() => {
@@ -163,7 +174,7 @@ export const Pop = ({
         aria-label={words ? `${label}: ${words}` : label}
         title={title ?? (words ? `${label}: ${words}` : label)}
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         data-on={on || undefined}
         disabled={disabled}
         onClick={() => setState(open ? "shut" : "open")}
@@ -186,13 +197,19 @@ const Choices = <T extends string>({
   options,
   value,
   onPick,
+  onDone,
 }: {
   readonly label: string;
   readonly options: readonly { readonly value: T; readonly label: string }[];
   readonly value: T | undefined;
   readonly onPick: (value: T) => void;
+  /** Closes the list: a choice was pressed, or Enter. */
+  readonly onDone: () => void;
 }) => {
   const name = useId();
+  // The arrows pick the next choice as they move, which leaves the list open; a press picks and
+  // closes, and so does Enter.
+  const byArrow = useRef(false);
   return (
     <fieldset className="pw-choices">
       <legend>{label}</legend>
@@ -202,7 +219,15 @@ const Choices = <T extends string>({
             type="radio"
             name={name}
             checked={o.value === value}
-            onChange={() => onPick(o.value)}
+            onKeyDown={(e) => {
+              byArrow.current = e.key.startsWith("Arrow");
+              if (e.key === "Enter") onDone();
+            }}
+            onChange={() => {
+              onPick(o.value);
+              if (!byArrow.current) onDone();
+              byArrow.current = false;
+            }}
           />
           <span>{o.label}</span>
           {o.value === value ? <Icon name="check" /> : null}
@@ -218,8 +243,9 @@ export const Pick = <T extends string>({
   label,
   any,
   value,
-  options,
+  options: offered,
   onPick,
+  wordsOf,
 }: {
   readonly icon: IconName;
   readonly label: string;
@@ -228,7 +254,15 @@ export const Pick = <T extends string>({
   /** Each value with its words, in groups when given a group's name. */
   readonly options: readonly (readonly [T, string, string?])[];
   readonly onPick: (value: T | undefined) => void;
+  /** The words of a value no picture has any more, so the filter in use still shows and clears. */
+  readonly wordsOf?: (value: T) => string;
 }) => {
+  // The value in use is always among the choices: one no picture has any more (a tag removed, a
+  // folder detached) still narrows the pictures until it is changed here.
+  const options =
+    value === undefined || offered.some((o) => o[0] === value)
+      ? offered
+      : [...offered, [value, wordsOf?.(value) ?? value] as const];
   const groups = [...new Set(options.map((o) => o[2] ?? ""))];
   const option = ([v, words]: readonly [T, string, string?]) => (
     <option key={v} value={v}>
@@ -310,6 +344,17 @@ const Counted = <T extends string>({
 const STARS = [5, 4, 3, 2, 1, 0] as const;
 
 /** A stored tag (`what|Animals|Penguins`) as a filter says it: `Animals › Penguins`. */
+/**
+ * A folder as its filter names it: its own name, with the folder it is in where another attached
+ * folder has the same name (`DriveA/Day1` beside `DriveB/Day1`).
+ */
+export const folderWords = (folder: string, all: readonly string[]): string => {
+  const parts = folder.split("/").filter(Boolean);
+  const name = parts.at(-1) ?? folder;
+  const twin = all.some((f) => f !== folder && f.split("/").findLast(Boolean) === name);
+  return twin && parts.length > 1 ? parts.slice(-2).join("/") : name;
+};
+
 const tagWords = (tag: string): string => tag.split("|").slice(1).join(" \u203a ");
 
 /** Choose's bar. */
@@ -378,7 +423,7 @@ export const ChooseBarView = ({
           options={STARS.map((n) => [String(n), W.starsAtLeast(n)])}
           onPick={(v) => set("stars", v === undefined ? undefined : Number(v))}
         />
-        {others.length ? (
+        {others.length || bar.tag !== undefined ? (
           <Pick<string>
             icon="tag"
             label={W.tag}
@@ -386,9 +431,10 @@ export const ChooseBarView = ({
             value={bar.tag}
             options={others.map((t) => [t, tagWords(t), t.startsWith("what|") ? W.what : W.scene])}
             onPick={(v) => set("tag", v)}
+            wordsOf={tagWords}
           />
         ) : null}
-        {people.length ? (
+        {people.length || bar.person !== undefined ? (
           <Pick<string>
             icon="user"
             label={W.people}
@@ -396,9 +442,10 @@ export const ChooseBarView = ({
             value={bar.person}
             options={people.map((t) => [t, tagWords(t)])}
             onPick={(v) => set("person", v)}
+            wordsOf={tagWords}
           />
         ) : null}
-        {cameras.length > 1 ? (
+        {cameras.length > 1 || bar.camera !== undefined ? (
           <Pick<string>
             icon="camera"
             label={W.camera}
@@ -408,14 +455,15 @@ export const ChooseBarView = ({
             onPick={(v) => set("camera", v)}
           />
         ) : null}
-        {folders.length > 1 ? (
+        {folders.length > 1 || bar.folder !== undefined ? (
           <Pick<string>
             icon="folder"
             label={W.folder}
             any={W.anyFolder}
             value={bar.folder}
-            options={folders.map((f) => [f, f.split("/").at(-1) || f])}
+            options={folders.map((f) => [f, folderWords(f, folders)])}
             onPick={(v) => set("folder", v)}
+            wordsOf={(f) => folderWords(f, folders)}
           />
         ) : null}
       </div>
@@ -508,10 +556,8 @@ export const FillBar = ({
               label={W.groupBy}
               options={groups.map((g) => ({ value: g, label: W.group[g] }))}
               value={bar.group}
-              onPick={(group) => {
-                onBar({ ...bar, group });
-                close();
-              }}
+              onPick={(group) => onBar({ ...bar, group })}
+              onDone={close}
             />
           )}
         </Pop>
@@ -524,10 +570,8 @@ export const FillBar = ({
                 label: W.sort[s],
               }))}
               value={bar.sort}
-              onPick={(sort) => {
-                onBar({ ...bar, sort });
-                close();
-              }}
+              onPick={(sort) => onBar({ ...bar, sort })}
+              onDone={close}
             />
           )}
         </Pop>

@@ -12,11 +12,11 @@
 // With `slides`, more covers cross-fade over the first in turn (src/scripts/slides.ts).
 // With `hdr` (a project's or a post's page), an HDR cover is the page's main image: HDR screens get
 // its HDR copy, kept near the page's white, and the viewer it opens its largest.
-import DetailChips from "./DetailChips.astro";
+import DetailActs from "./DetailActs.astro";
 import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
+import UpTitle from "./UpTitle.astro";
 import Img from "./Img.astro";
-import ShareButton from "./ShareButton.astro";
 import VideoButton from "./VideoButton.astro";
 import { heroArt } from "../lib/art";
 import { artImage } from "../lib/assets";
@@ -74,6 +74,20 @@ const photo = Boolean(
 // The `line` slot takes markup in place of `line`, such as a link to where a post first ran.
 const lineHtml = Astro.slots.has("line") ? (await Astro.slots.render("line")).trim() : "";
 const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("actions")).trim() : "";
+/** The side cover's wrapper: a link that opens the viewer, for a real photo. */
+const Open = photo ? "a" : Fragment;
+const opens =
+  photo && cover.img
+    ? {
+        class: "dv-side-open",
+        "data-slides": slides.length ? "" : undefined,
+        href: ctx.src(cover.img),
+        "data-full": ctx.src(cover.img),
+        "data-full-hdr": hdrSrc(cover.img),
+        "data-lightbox": true,
+        "data-caption": unmark(title),
+      }
+    : {};
 const artKey = heroArt(ctx.path, cover.art);
 const still = artImage("heroes", artKey);
 ---
@@ -94,25 +108,23 @@ const still = artImage("heroes", artKey);
           hdr={hdr ? "soft" : undefined}
         />
         {slides.map((key) => (
-          <Img key={key} alt="" sizes="100vw" cls="dv-cover dv-slide" />
+          <Img
+            key={key}
+            alt=""
+            sizes="100vw"
+            cls="dv-cover dv-slide"
+            hdr={hdr ? "soft" : undefined}
+          />
         ))}
       </>
     ) : (
-      <div class="dv-art page-art" data-page-art={artKey} data-page-art-once>
+      <div class="dv-art page-art" data-page-art={artKey}>
         <img src={still.src} width={1920} height={660} alt="" />
       </div>
     )}
     <div class="frame dv-head">
       <h1 class="ph-title dv-title">
-        <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
-          <Held text={up[0]} />
-        </a>
-        <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
-          /
-        </span>
-        <span class="ph-here">
-          <Held text={title} />
-        </span>
+        <UpTitle up={up} title={title} />
       </h1>
       {(lineHtml || line) && (
         <p class="dv-line">{lineHtml ? <Fragment set:html={lineHtml} /> : <Held text={line} />}</p>
@@ -124,28 +136,14 @@ const still = artImage("heroes", artKey);
     <div class="frame dv-grid">
       <div class="dv-text">
         <h1 class="ph-title dv-title">
-          <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
-            <Held text={up[0]} />
-          </a>
-          <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
-            /
-          </span>
-          <span class="ph-here">
-            <Held text={title} />
-          </span>
+          <UpTitle up={up} title={title} />
         </h1>
         {(lineHtml || line) && (
           <p class="ph-lede">
             {lineHtml ? <Fragment set:html={lineHtml} /> : <Held text={line} />}
           </p>
         )}
-        <DetailChips chips={chips} label={chipsLabel} />
-        {(actionsHtml || share) && (
-          <div class="dv-acts">
-            {actionsHtml && <Fragment set:html={actionsHtml} />}
-            {share && <ShareButton share={share} />}
-          </div>
-        )}
+        <DetailActs chips={chips} chipsLabel={chipsLabel} actions={actionsHtml} share={share} />
       </div>
       {mode === "side" && (
         <figure class="dv-side">
@@ -158,35 +156,27 @@ const still = artImage("heroes", artKey);
             />
           ) : cover.pic ? (
             <ArtPic kind="covers" name={cover.pic} width={640} height={384} />
-          ) : cover.img && photo ? (
-            <a
-              class="dv-side-open"
-              data-slides={slides.length ? "" : undefined}
-              href={ctx.src(cover.img)}
-              data-full={ctx.src(cover.img)}
-              data-full-hdr={hdrSrc(cover.img)}
-              data-lightbox
-              data-caption={unmark(title)}
-            >
-              <Img
-                key={cover.img}
-                alt={cover.alt ?? title}
-                sizes="(min-width: 960px) 520px, 100vw"
-                priority
-                hdr={hdr ? "soft" : undefined}
-              />
-              {slides.map((key) => (
-                <Img key={key} alt="" sizes="(min-width: 960px) 520px, 100vw" cls="dv-slide" />
-              ))}
-            </a>
           ) : (
             cover.img && (
-              <Img
-                key={cover.img}
-                alt={cover.alt ?? title}
-                sizes="(min-width: 960px) 520px, 100vw"
-                priority
-              />
+              <Open {...opens}>
+                <Img
+                  key={cover.img}
+                  alt={cover.alt ?? title}
+                  sizes="(min-width: 960px) 520px, 100vw"
+                  priority
+                  hdr={photo && hdr ? "soft" : undefined}
+                />
+                {photo &&
+                  slides.map((key) => (
+                    <Img
+                      key={key}
+                      alt=""
+                      sizes="(min-width: 960px) 520px, 100vw"
+                      cls="dv-slide"
+                      hdr={hdr ? "soft" : undefined}
+                    />
+                  ))}
+              </Open>
             )
           )}
         </figure>
@@ -196,12 +186,6 @@ const still = artImage("heroes", artKey);
 )}
 {mode === "behind" && (chips.length > 0 || actionsHtml || share) && (
   <div class="frame dv-body">
-    <DetailChips chips={chips} label={chipsLabel} />
-    {(actionsHtml || share) && (
-      <div class="dv-acts">
-        {actionsHtml && <Fragment set:html={actionsHtml} />}
-        {share && <ShareButton share={share} />}
-      </div>
-    )}
+    <DetailActs chips={chips} chipsLabel={chipsLabel} actions={actionsHtml} share={share} />
   </div>
 )}

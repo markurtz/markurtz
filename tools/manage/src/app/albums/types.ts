@@ -80,29 +80,6 @@ export interface AlbumFolder {
   readonly state: "connected" | "offline";
 }
 
-/** One folder beneath an attached folder, as its tree lists it. */
-export interface Subfolder {
-  /** Its path from the attached folder, such as `Day 2/Rejects`. */
-  readonly path: string;
-  /** How many files it holds, those of the folders beneath it included. */
-  readonly files: number;
-  /**
-   * The albums it goes to when it is attached by itself, in which case it goes where it says and
-   * the folders beneath it with it, so they aren't listed.
-   */
-  readonly attached?: readonly AlbumId[];
-}
-
-/** The folders beneath an attached folder, outermost first, each before those beneath it. */
-export interface FolderTree {
-  readonly path: string;
-  /** Files directly in the folder itself. */
-  readonly files: number;
-  readonly subfolders: readonly Subfolder[];
-  /** Set when the folder isn't there now (a drive unplugged): it has no tree to show. */
-  readonly offline?: true;
-}
-
 /** Where a picture is: in the cloud and an attached folder, only in the cloud, or only here. */
 export type Where = "both" | "cloud" | "local";
 

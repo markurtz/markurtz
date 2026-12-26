@@ -4,6 +4,8 @@
 // The photo viewer: it opens on the photo pressed, steps with the buttons, the
 // strip and the arrow keys, wraps at the ends, leaves out hidden photos and puts a work's film first.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeDialogs } from "../../helpers/stand-ins";
+import { VIEWER_STEP } from "../../../src/scripts/dom";
 import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
@@ -16,6 +18,8 @@ const linked = (n: string, about = true): string =>
 let gallery: HTMLElement;
 let filmed: HTMLElement;
 let dlg: HTMLDialogElement;
+/** Whether the first page, which had no photos, was left without the viewer's dialog. */
+let noDialogYet = false;
 
 /** The viewer's position line, such as "2 / 3". */
 const pos = (): string => dlg.querySelector("[data-pos]")?.textContent ?? "";
@@ -31,36 +35,51 @@ const key = (k: string): void => {
   dlg.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
 };
 
-/** jsdom has no modal dialogs: opening and closing just set the open flag. */
-function showModal(this: HTMLDialogElement): void {
-  this.open = true;
-}
-function close(this: HTMLDialogElement): void {
-  this.open = false;
-  this.dispatchEvent(new Event("close"));
-}
-
 beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = showModal;
-  HTMLDialogElement.prototype.close = close;
+  fakeDialogs();
+  // The viewer is wired on a first page with no photos, as a tab band's first page can be; the
+  // photos come with the page brought in after it.
+  document.body.innerHTML = "<main><p>Just words.</p></main>";
+  initViewer();
+  noDialogYet = document.querySelector("dialog.pv") === null;
   document.body.innerHTML = `<ul data-gallery data-caption="Hawaii">${photo(1)}${photo(2, true)}${photo(3)}${photo(4)}</ul>
 <ul data-gallery data-caption="Antarctica" data-film="/media/f.mp4" data-film-poster="/t/f.jpg">${photo(5)}${photo(6)}</ul>`;
   [gallery, filmed] = [...document.querySelectorAll<HTMLElement>("[data-gallery]")] as [
     HTMLElement,
     HTMLElement,
   ];
-  initViewer();
+  // The dialog joins the page the first time the viewer opens.
+  gallery
+    .querySelector("a")
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   dlg = document.querySelector("dialog.pv") as HTMLDialogElement;
 });
 
+// Each test starts as a page a tab band brought in does: the body holds the page's own parts and
+// not the viewer's dialog, which has to join the page again when it opens.
 beforeEach(() => {
   dlg.close();
-  document.body.replaceChildren(gallery, filmed, dlg);
+  document.body.replaceChildren(gallery, filmed);
 });
 
 /** An item page's About panel, as its fetch answers, with this heading. */
 const panelOf = (cap: string): string =>
   `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
+
+describe("the viewer after a tab band's switch", { tags: ["sanity"] }, () => {
+  test("a first page with no photos has no dialog on it", () => {
+    expect(noDialogYet).toBe(true);
+  });
+
+  test("a page brought in opens its photos, in one dialog that is on the page again", () => {
+    expect(dlg.isConnected).toBe(false);
+    press(gallery.querySelector("a"));
+    expect(document.querySelectorAll("dialog.pv")).toHaveLength(1);
+    expect(dlg.isConnected).toBe(true);
+    expect(dlg.open).toBe(true);
+    expect(pos()).toBe("1 / 3");
+  });
+});
 
 describe("stripStart", { tags: ["sanity"] }, () => {
   test.each([
@@ -435,6 +454,35 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
   });
 
+  test("stepping tells the page, and a keyboard left in a closed menu goes to the next photo's More, or Close", () => {
+    const more = `<div class="tile-acts"><button class="tile-link" data-more>More</button></div>`;
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Menus"><li><a href="/media/m1.jpg" data-lightbox><img src="/t/m1.jpg" alt="M1"></a>${more}</li><li><a href="/media/m2.jpg" data-lightbox><img src="/t/m2.jpg" alt="M2"></a>${more}</li><li><a href="/media/m3.jpg" data-lightbox><img src="/t/m3.jpg" alt="M3"></a></li></ul>`,
+    );
+    const stepped = vi.fn<() => void>();
+    document.addEventListener(VIEWER_STEP, stepped);
+    press(document.querySelector('[data-caption="Menus"] a'));
+    stepped.mockClear();
+    // The More menu's entry has the keyboard, as when the menu is open inside the viewer.
+    dlg.insertAdjacentHTML(
+      "beforeend",
+      `<div class="tile-menu"><button role="menuitem">Copy credit line</button></div>`,
+    );
+    const entry = dlg.querySelector(".tile-menu button") as HTMLElement;
+    entry.focus();
+    keyOn(entry, "ArrowRight");
+    expect(stepped).toHaveBeenCalledOnce();
+    expect(pos()).toBe("2 / 3");
+    expect(document.activeElement).toBe(dlg.querySelector("[data-pv-acts] [data-more]"));
+    // The next photo has no buttons of its own.
+    entry.focus();
+    keyOn(entry, "ArrowRight");
+    expect(document.activeElement?.hasAttribute("data-pv-close")).toBe(true);
+    document.removeEventListener(VIEWER_STEP, stepped);
+    dlg.querySelector(".tile-menu")?.remove();
+  });
+
   test("a film whose buttons can't be found, or with no link, has none", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -501,16 +549,6 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     keyOn(pic, " ");
     expect(dlg.open).toBe(true);
   });
-
-  test("a page with no picture gets no viewer", () => {
-    const before = document.querySelectorAll("dialog.pv").length;
-    const saved = [...document.body.childNodes];
-    document.body.replaceChildren();
-    initViewer();
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(0);
-    document.body.replaceChildren(...saved);
-    expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
-  });
 });
 
 const album = (a = "07", b = "02"): void => {
@@ -526,7 +564,7 @@ const album = (a = "07", b = "02"): void => {
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
 describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
-  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
+  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button commandfor="about" command="close" data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
 
   test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
     album();
@@ -547,7 +585,9 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       await tick();
       const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
       expect(panel.open).toBe(true);
-      expect(panel.id).toBe("");
+      // The panel and its close button go by an id of the viewer's own, not the page's.
+      expect(panel.id).toMatch(/^pv-about-\d+$/);
+      expect(panel.querySelector("[data-about-close]")?.getAttribute("commandfor")).toBe(panel.id);
       expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
       // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
       press(panel.querySelector(".about-cap"));
@@ -568,6 +608,33 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       await tick();
       expect(button.hidden).toBe(true);
       dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("Back with a photo's About open closes the panel with the viewer", async () => {
+    album();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<() => Promise<{ ok: boolean; text: () => Promise<string> }>>(async () => ({
+        ok: true,
+        text: async () => ABOUT,
+      })),
+    );
+    vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      press(dlg.querySelector("[data-pv-about]"));
+      await tick();
+      await tick();
+      const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
+      expect(panel.open).toBe(true);
+      dispatchEvent(new PopStateEvent("popstate"));
+      expect(dlg.open).toBe(false);
+      expect(panel.open).toBe(false);
     } finally {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();

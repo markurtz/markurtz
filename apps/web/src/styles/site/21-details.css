@@ -24,7 +24,9 @@
 .dv--art {
   min-height: clamp(300px, 34vw, 440px);
 }
+/* An HDR picture with no preview sits in a <picture>, which has no box of its own. */
 .dv--behind > .dv-cover,
+.dv--behind > picture > .dv-cover,
 .dv--behind > .pic.dv-cover,
 .dv--behind > .pic.dv-cover > img {
   position: absolute;
@@ -74,15 +76,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv--behind .ph-title {
   color: var(--palette-white);
-}
-.dv--behind .ph-up {
-  color: color-mix(in srgb, var(--palette-slate-100) 72%, transparent);
-}
-.dv--behind .ph-up:hover {
-  color: var(--palette-white);
-}
-.dv--behind .ph-sep {
-  color: color-mix(in srgb, var(--palette-slate-100) 45%, transparent);
 }
 .dv-line {
   margin: 14px 0 0;
@@ -136,7 +129,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   height: 100%;
   object-fit: cover;
 }
-@media (min-width: 960px) {
+@media (width >= 960px) {
   .dv--side .dv-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
     gap: clamp(32px, 5vw, 80px);
@@ -167,9 +160,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 .share {
   position: relative;
 }
-.share[hidden] {
-  display: none;
-}
 .share-btn[aria-expanded="true"] {
   border-color: var(--color-mark);
 }
@@ -187,13 +177,10 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   min-width: 210px;
   padding: 6px;
   border: 1px solid var(--color-line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-ink);
   box-shadow: var(--shadow-overlay);
-}
-.share-menu[hidden] {
-  display: none;
 }
 .share-menu button {
   display: flex;
@@ -201,7 +188,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   gap: 10px;
   padding: 9px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: none;
   color: inherit;
   font: 500 0.92rem/1.2 var(--font-body);
@@ -239,9 +226,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-panel {
   padding-block: clamp(20px, 2.5vw, 32px) 0;
-}
-.dv-panel[hidden] {
-  display: none;
 }
 /* On paper every part prints, one after another, as the tabs don't. */
 @media print {
@@ -300,7 +284,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   display: grid;
   gap: 2px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: inherit;
   text-decoration: none;
 }
@@ -322,9 +306,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   justify-self: start;
   margin: 2px 6px 4px;
 }
-.dl-all[hidden] {
-  display: none;
-}
 
 /* A top's cover slideshow: each other cover fades in over the first in turn
    (src/scripts/slides.ts). */
@@ -339,6 +320,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   position: relative;
 }
 .dv-side-open > .dv-slide,
+.dv-side-open > picture > .dv-slide,
 .dv-side-open > .pic.dv-slide > img {
   position: absolute;
   inset: 0;

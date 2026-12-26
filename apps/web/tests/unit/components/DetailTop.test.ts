@@ -5,6 +5,7 @@
 // then buttons and Share), with the cover behind the title, beside it, or none.
 import { describe, expect, test } from "vitest";
 import { PHOTO, YT, mountSample } from "../../helpers/components";
+import { HDR_KEY, withHdrPhoto } from "../../helpers/hdr";
 
 describe("DetailTop", { tags: ["sanity"] }, () => {
   test("a cover behind the title, then the chips and Share under it", async () => {
@@ -83,5 +84,20 @@ describe("DetailTop", { tags: ["sanity"] }, () => {
     expect(side.querySelector(".dv-side-open[data-slides] .dv-slide")).not.toBeNull();
     const one = (await mountSample("DetailTop.astro")).querySelector("header") as HTMLElement;
     expect(one.hasAttribute("data-slides")).toBe(false);
+  });
+});
+
+describe("HDR photos", { tags: ["sanity"] }, () => {
+  test("a page top's further covers are offered in HDR like its first", async () => {
+    const { mountSample: mountHdr } = await withHdrPhoto(() => import("../../helpers/components"));
+    for (const mode of ["behind", "side"]) {
+      // oxlint-disable-next-line no-await-in-loop -- two mounts, in turn
+      const body = await mountHdr("DetailTop.astro", { slides: [HDR_KEY], hdr: true, mode });
+      const slide = body.querySelector(".dv-slide") as HTMLElement;
+      const source = (slide.closest("picture") ?? slide).querySelector("source");
+      expect(source?.getAttribute("media")).toBe("(dynamic-range: high)");
+    }
+    const plain = await mountHdr("DetailTop.astro", { slides: [HDR_KEY] });
+    expect(plain.querySelector(".dv-slide source, picture .dv-slide")).toBeNull();
   });
 });

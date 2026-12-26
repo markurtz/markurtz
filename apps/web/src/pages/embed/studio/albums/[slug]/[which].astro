@@ -12,35 +12,28 @@ import type { GetStaticPaths } from "astro";
 import FilmTag from "../../../../../components/FilmTag.astro";
 import Img from "../../../../../components/Img.astro";
 import { fill } from "../../../../../lib/cards";
-import { content, type Work } from "../../../../../lib/content";
+import type { Work } from "../../../../../lib/content";
 import { OWNER } from "../../../../../lib/config";
 import { pageContext, plain, unmark } from "../../../../../lib/html";
 import {
   itemLinks,
+  itemMedia,
   itemPath,
   itemRecord,
-  itemSlug,
   itemTitle,
   photoAlt,
-  studioItemsOf,
+  studioItemPaths,
   type Which,
 } from "../../../../../lib/studio";
 import { embedCsp } from "../../../../../lib/layout";
 import { siteConfig } from "../../../../../site.config";
 
-export const getStaticPaths = (() =>
-  content.studio.flatMap((s) =>
-    studioItemsOf(s).map((which) => ({
-      params: { slug: s.slug, which: itemSlug(s, which) },
-      props: { s, which },
-    })),
-  )) satisfies GetStaticPaths;
+export const getStaticPaths = studioItemPaths satisfies GetStaticPaths;
 
 const { s, which } = Astro.props as { s: Work; which: Which };
 const ctx = pageContext(`embed/${itemPath(s, which)}`);
 Astro.locals.ctx = ctx;
-const film = which === "film" ? s.film : undefined;
-const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
+const { film, key } = itemMedia(s, which);
 const href = itemLinks(ctx, s)(which).page;
 const record = itemRecord(s, which);
 const title = `${unmark(plain(itemTitle(s, which)))} · ${siteConfig.name}`;

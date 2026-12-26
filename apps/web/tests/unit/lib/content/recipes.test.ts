@@ -5,11 +5,11 @@
 // steps read into ingredients, sections, steps and timers, swaps tied to an ingredient, and the cup
 // weights file.
 // @vitest-environment node
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { readCollections, readLabels } from "../../../../src/lib/content/files";
+import { CONTENT_DIR, readCollections, readLabels } from "../../../../src/lib/content/files";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
@@ -184,6 +184,15 @@ describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
       kind: "text",
       text: "425°F",
     });
+    // A unit that is a word keeps its space; a range's two ends both stay.
+    const said = (body: string): string =>
+      (firstParts(body) ?? []).map((p) => (p.kind === "text" ? p.text : "@")).join("");
+    expect(said("Simmer about 30 minutes with 1 cup of the @stock{}.")).toBe(
+      "Simmer about 30 minutes with 1 cup of the @.",
+    );
+    expect(said("Heat the oven to 425 to 450°F, rub with @oil{}.")).toBe(
+      "Heat the oven to 425 to 450°F, rub with @.",
+    );
     expect(firstParts("Wait ~{a while} with @oil{}.")).toContainEqual({ kind: "text", text: "" });
     expect(firstParts("Rest ~{20}, add @oil{}.")).toContainEqual({
       kind: "timer",
@@ -228,6 +237,12 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     expect(issuesOf("@bread{2}", `${FACTS}\nprep time: soon`)).toEqual([
       `prep time: "soon" isn't a time, such as "15 minutes"`,
     ]);
+    // The whole of a time is read, and it is more than none.
+    for (const bad of ["15 minutes or 30 seconds", "about 1 hour", "0 minutes"])
+      expect(issuesOf("@bread{2}", `${FACTS}\nprep time: ${bad}`)).toEqual([
+        `prep time: "${bad}" isn't a time, such as "15 minutes"`,
+      ]);
+    expect(read("@bread{2}", `${FACTS}\nprep time: 1 hr 15 min`).prep).toBe(75);
     expect(issuesOf("@bread{2}", FACTS.replace("breakfast", "brunch")).join(" ")).toMatch(
       /unknown recipe course label "brunch"/,
     );
@@ -244,6 +259,21 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a source's link is a web address and a video is a YouTube id, as elsewhere on the site", () => {
+    const good = read(
+      "@bread{2}",
+      `${FACTS}\nvideo: dQw4w9WgXcQ\nsource:\n  label: A book\n  url: https://x.test/book`,
+    );
+    expect(good.video).toBe("dQw4w9WgXcQ");
+    expect(good.source?.url).toBe("https://x.test/book");
+    expect(
+      issuesOf("@bread{2}", `${FACTS}\nsource:\n  label: A book\n  url: "javascript:alert(1)"`),
+    ).toEqual([expect.stringMatching(/^source\.url: /)]);
+    expect(() => read("@bread{2}", `${FACTS}\nvideo: https://youtu.be/dQw4w9WgXcQ`)).toThrow(
+      /page\.yaml is not valid[\s\S]*video: a YouTube video's id/,
+    );
+  });
+
   test("swaps are kept by the ingredient they replace, with the same amount by default", () => {
     const r = read(
       "Spread @butter{1%tbsp}.",
@@ -255,6 +285,28 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
         { use: "ghee", ratio: 1 },
       ],
     });
+  });
+
+  test("a swap may give its own amount, or leave the ingredient out", () => {
+    const r = read(
+      "Fry @sage{12-15%leaves} with @bacon{2%slices}.",
+      `${FACTS}\nswaps:\n  sage:\n    - use: marjoram\n      amount: 1\n      unit: tbsp\n  bacon:\n    - out: true\n      note: For a vegetarian plate.`,
+    );
+    expect(r.swaps).toEqual({
+      sage: [{ use: "marjoram", ratio: 1, amount: 1, unit: "tbsp" }],
+      bacon: [{ use: "", out: true, ratio: 1, note: "For a vegetarian plate." }],
+    });
+  });
+
+  test.each([
+    ["- use: ghee\n      out: true", /`use`, or `out: true`/],
+    ["- note: Skip it.", /`use`, or `out: true`/],
+    ["- use: ghee\n      ratio: 2\n      amount: 1", /a `ratio` or its own `amount`/],
+    ["- out: true\n      unit: tbsp", /has no ratio, amount or unit/],
+  ])("a swap written two ways at once fails: %s", (swap, message) => {
+    expect(issuesOf("Spread @butter{1%tbsp}.", `${FACTS}\nswaps:\n  butter:\n    ${swap}`)).toEqual(
+      [expect.stringMatching(message)],
+    );
   });
 
   test("a swap for an ingredient the steps don't use fails", () => {
@@ -380,6 +432,18 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The content problem a read stops with. */
+const thrown = (run: () => unknown): ContentError => {
+  let caught: unknown;
+  try {
+    run();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(ContentError);
+  return caught as ContentError;
+};
+
 describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
   test("recipes come in the courses' order, newest first in each, then by title", () => {
     const root = tempDir();
@@ -396,9 +460,48 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
     add("c", "Gamma", 2024, "side");
     add("d", "Delta", 2010, "main");
     add("_template", "Template", 2010, "main");
+    add(".hidden", "Hidden", 2010, "main");
     writeFileSync(join(dir, "notes.txt"), "not a recipe");
+    // A stray folder with neither of a recipe's files is no recipe.
+    mkdirSync(join(dir, "photos"));
     expect(readRecipes(root, labels).map((r) => r.slug)).toEqual(["d", "c", "a", "b"]);
     expect(readRecipes(tempDir(), labels)).toEqual([]);
+  });
+
+  test("a recipe's folder with only one of its two files fails and names the one missing", () => {
+    for (const [has, lacks] of [
+      ["page.yaml", "recipe.cook"],
+      ["recipe.cook", "page.yaml"],
+    ] as const) {
+      const root = tempDir();
+      const dir = join(root, "lab", "recipes", "half");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, has), "title: Half\n");
+      expect(() => readRecipes(root, labels)).toThrow(
+        new RegExp(`half is not valid:[\\s\\S]*${lacks.replace(".", "\\.")} is missing`),
+      );
+    }
+  });
+
+  test("a mistake in a file's YAML fails as a content problem that names the file", () => {
+    const broken = "title: [Toast\n";
+    const { cook } = files(FACTS, "@bread{2}");
+    expect(
+      thrown(() => readRecipe("lab/recipes/toast", "toast", { page: broken, cook }, labels)).file,
+    ).toBe("lab/recipes/toast/page.yaml");
+    expect(
+      thrown(() =>
+        readRecipe(
+          "lab/recipes/toast",
+          "toast",
+          { page: files(FACTS, "").page, cook: `---\n${broken}---\n\n@bread{2}\n` },
+          labels,
+        ),
+      ).file,
+    ).toBe("lab/recipes/toast/recipe.cook");
+    const root = tempDir();
+    writeFileSync(join(root, "site.yaml"), `weights: [flour\n`);
+    expect(thrown(() => readWeights(root)).file).toBe(join(root, "site.yaml"));
   });
 
   test("every real recipe reads", () => {
@@ -528,5 +631,16 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
       withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
     ).toHaveLength(2);
     expect(draftRecipes("src/content", true)).toEqual(new Set());
+  });
+});
+
+describe("the site's own recipes", { tags: ["sanity"] }, () => {
+  test("each says its diet labels, even when it has none, so no recipe is left unlabeled by accident", () => {
+    const dir = join(CONTENT_DIR, "lab", "recipes");
+    const missing = readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .filter((d) => !/^diet:/m.test(readFileSync(join(dir, d.name, "recipe.cook"), "utf8")))
+      .map((d) => d.name);
+    expect(missing).toEqual([]);
   });
 });

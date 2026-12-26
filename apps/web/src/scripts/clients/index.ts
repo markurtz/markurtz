@@ -17,20 +17,20 @@
  * @module
  */
 
+import { ROUTES } from "@markurtz/media-contract/token";
 import { $, $$, closest } from "../dom";
 import { initToolbar, type Toolbar } from "../toolbar";
 import { sizeBlocks } from "../page-grid";
 import { anyOn, shown, type Filters } from "./filter";
 import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
-import { findPortal, focusLost, type Portal } from "./page";
+import { findPortal, type Portal } from "./page";
 import { canShare, isToken, openSession, type Session } from "./session";
 import { initDownloads, openDownloads } from "./download";
 import { downloadSelected, downloadShown, makeSheet, type Sheet } from "./share";
 import { forget, loadSaved, save, type Saved } from "./store";
 
 /** The page every refused link lands on. */
-const EXPIRED = "/link-expired/";
 
 /** Remembers an opened client link on this browser. Gives whether its gallery is new here. */
 const remember = (token: string, s: Session): boolean => {
@@ -49,6 +49,15 @@ const remember = (token: string, s: Session): boolean => {
   });
 };
 
+/** How long typing in the search box rests before the gallery is laid out again, in ms. */
+const TYPING_PAUSE = 400;
+
+/** Counts the openings, so an answer that comes after a newer opening began is dropped. */
+let opening = 0;
+
+/** The opening that failed last, which Retry starts again. */
+let failed: { readonly token: string; readonly isNew: boolean } | undefined;
+
 /** Opens a token's gallery. */
 const open = async (
   p: Portal,
@@ -60,23 +69,22 @@ const open = async (
   // A sheet or a viewer left open belongs to the gallery before.
   for (const d of $$<HTMLDialogElement>("dialog[open]")) d.close();
   p.show("loading");
+  // A second link pasted while this one loads starts its own opening: only the latest is shown.
+  const mine = (opening += 1);
+  failed = undefined;
   let s: Session | undefined;
   try {
     s = await openSession(token);
   } catch {
+    if (mine !== opening) return;
+    failed = { token, isNew };
     p.show("retry");
-    p.el("[data-retry]").addEventListener(
-      "click",
-      () => void open(p, grid, bar, token, { isNew }),
-      {
-        once: true,
-      },
-    );
     return;
   }
+  if (mine !== opening) return;
   if (!s) {
     if (!p.isShare) forget(loadSaved().find((x) => x.token === token)?.gallery ?? "");
-    location.replace(EXPIRED);
+    location.replace(ROUTES.expired);
     return;
   }
   // The token leaves the address bar once its gallery is open, so it isn't left on screen or in
@@ -87,7 +95,7 @@ const open = async (
   bar.reset();
   const first = !p.isShare && remember(token, s) && isNew;
   p.show("gallery");
-  showTabs(p, s);
+  showTabs(p, s, bar);
   grid.layOut(s);
   if (first) p.toast(p.t("stored"));
   // Links you've made, for a link that may make some.
@@ -100,14 +108,27 @@ const open = async (
 const hasMap = ({ gallery: g }: Session): boolean =>
   g.photos.some((x) => x.where !== undefined && g.places?.[x.where] !== undefined);
 
-/** Shows the Timeline and Map tabs for a gallery with a map; one without shows its timeline. */
-const showTabs = (p: Portal, s: Session): void => {
+/**
+ * Shows the Timeline and Map tabs for a gallery with a map; one without shows its timeline, with
+ * the tabs put back on Timeline so they agree with the panels when a gallery with a map opens next.
+ * Sort goes while the map shows, on a page loaded at the map too.
+ */
+const showTabs = (p: Portal, s: Session, bar: Toolbar): void => {
   const on = hasMap(s);
   p.el("[data-cg-tabs]").hidden = !on;
   if (!on) {
     p.el("#timeline").hidden = false;
     p.el("[data-map-panel]").hidden = true;
+    for (const [id, picked] of [
+      ["#timeline-tab", true],
+      ["#map-tab", false],
+    ] as const) {
+      const tab = $(id, p.root);
+      tab?.setAttribute("aria-selected", String(picked));
+      if (tab) tab.tabIndex = picked ? 0 : -1;
+    }
   }
+  bar.sortable(!mapShows(p));
 };
 
 /** Whether the Map tab is the one showing. */
@@ -147,14 +168,6 @@ const route = async (p: Portal, grid: Grid, bar: Toolbar): Promise<void> => {
   else location.replace(p.root.dataset["studio"] ?? "/studio/");
 };
 
-/** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
-const toFilter = (p: Portal): void => {
-  if (!focusLost()) return;
-  ($("[data-tb-active] .chip", p.root) ?? p.el("[data-tb-filter] summary")).focus({
-    preventScroll: true,
-  });
-};
-
 /** What each button and link does, by the selector it matches; the first match answers. */
 const actions = (
   p: Portal,
@@ -170,14 +183,14 @@ const actions = (
       (b) => {
         const id = (b.closest("[data-photo]") as HTMLElement).dataset["photo"] as string;
         if (!state.selected.delete(id)) state.selected.add(id);
-        grid.render();
+        grid.paint();
       },
     ],
     [
       "[data-sel-clear]",
       () => {
         state.selected.clear();
-        grid.render();
+        grid.paint();
         p.keepFocus();
       },
     ],
@@ -231,11 +244,17 @@ export const initClients = (): void => {
   const { root, state, isShare } = p;
   // The grid is made next; the toolbar tells it each change from then on.
   let grid: Grid | undefined;
+  let typing: ReturnType<typeof setTimeout> | undefined;
   const bar = initToolbar(
     p.el("[data-toolbar]"),
     (_, what) => {
+      clearTimeout(typing);
+      // Each key would lay the whole gallery out again: the layout waits for a pause in typing.
+      if (what === "words") {
+        typing = setTimeout(() => grid?.render(), TYPING_PAUSE);
+        return;
+      }
       grid?.render();
-      if (what === "filter" || what === "clear") toFilter(p);
     },
     p.el("[data-stick]"),
   );
@@ -246,6 +265,10 @@ export const initClients = (): void => {
   const sheet = isShare ? undefined : makeSheet(p);
   const inGallery = actions(p, shownGrid, bar, sheet);
   initDownloads();
+  // One Retry handler, which starts the opening that failed last: a second failure adds no second.
+  p.el("[data-retry]").addEventListener("click", () => {
+    if (failed) void open(p, shownGrid, bar, failed.token, { isNew: failed.isNew });
+  });
 
   // Each drawing of the timeline, and the Map tab showing, draws the maps that show.
   root.addEventListener("cg:drawn", () => void drawMaps(p));
@@ -273,6 +296,12 @@ export const initClients = (): void => {
     if (!isShare && isToken(location.hash.slice(1))) void route(p, shownGrid, bar);
   });
 
-  if (isShare) void open(p, shownGrid, bar, location.pathname.split("/")[2] ?? "");
+  if (isShare)
+    void open(
+      p,
+      shownGrid,
+      bar,
+      location.pathname.slice(ROUTES.share.length + 1).split("/")[0] ?? "",
+    );
   else void route(p, shownGrid, bar);
 };

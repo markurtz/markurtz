@@ -116,7 +116,8 @@ const tidy = (spec: FieldSpec, value: unknown): unknown => {
       return Object.fromEntries(
         Object.entries(v)
           .filter(([, x]) => !isBlank(x))
-          .map(([k, x]) => [k, clean(x)]),
+          // A link's label is a key: written without spaces at either end, like any words.
+          .map(([k, x]) => [k.trim(), clean(x)]),
       );
     return v;
   };
@@ -138,13 +139,29 @@ const fileProblems = (
     return (spec.fields ?? []).flatMap((f) =>
       fileProblems(f, value[f.path.at(-1) as string], files, pictures),
     );
-  if (spec.type === "text" && typeof value === "number" && !(files ?? []).includes(value))
+  const shown = files ?? [];
+  // A picture's own number is left be: one just dropped waits off the page until it has its words.
+  if (spec.type === "text" && typeof value === "number" && !shown.includes(value))
     return [[spec.id, noFileWords(value)]];
+  // A link may name a file of the page's by its number too.
+  if (spec.type === "links" && isRecord(value)) {
+    const lost = Object.values(value).find(
+      (to): to is number => typeof to === "number" && !shown.includes(to),
+    );
+    return lost === undefined ? [] : [[spec.id, noFileWords(lost)]];
+  }
   // A site picture by its key: one the site shows, once the keys are read.
   if (spec.type === "picture" && typeof value === "string" && pictures && !pictures.has(value))
     return [[spec.id, noPictureWords(value)]];
   return [];
 };
+
+/** A value as it is told apart from another: nothing written and an empty value read the same. */
+const sig = (v: unknown): string => JSON.stringify(isEmpty(v) ? null : v);
+
+/** Whether a field's value is written as nothing: empty, or links with none left. */
+const writesNothing = (spec: FieldSpec, v: unknown): boolean =>
+  isEmpty(v) || (spec.type === "links" && isRecord(v) && Object.keys(v).length === 0);
 
 /** A value held in the form: one the site refuses, or one with lines not filled in yet. */
 interface Held {
@@ -152,6 +169,8 @@ interface Held {
   readonly value: unknown;
   readonly written: unknown;
   readonly refused: boolean;
+  /** The file's value for the field when it was held, to tell a change made outside the form. */
+  readonly base: string;
   /** Refused by a rule across the facts (a project needs a build, a design or code). */
   readonly whole?: boolean;
 }
@@ -230,7 +249,17 @@ export const FactsForm = ({
 }) => {
   const pictures = useContext(NamesContext)?.get("pictures");
   // Values held in the form, by field: shown as typed, and checked as they would be written.
-  const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
+  const [kept, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
+  // A field changed outside the form (an Undo in Changes, another window, a hand edit) shows as
+  // the file has it: a value held over what the file held before is let go.
+  const held = useMemo(() => {
+    const now = new Map(kept);
+    for (const [id, h] of kept) {
+      const at = sig(valueAt(doc, h.path));
+      if (at !== h.base && at !== sig(h.written)) now.delete(id);
+    }
+    return now.size === kept.size ? kept : now;
+  }, [kept, doc]);
   const shown = useMemo(
     () => [...held.values()].reduce((d, h) => withValue(d, h.path, h.value), doc),
     [doc, held],
@@ -258,28 +287,85 @@ export const FactsForm = ({
 
   const change = (spec: FieldSpec, value: unknown): void => {
     const written = tidy(spec, value);
-    const problems = checkFacts(kindNamed(kind), site, withValue(checked, spec.path, written));
-    // A rule across the facts refuses the change that breaks it; one broken before (by hand)
-    // leaves other changes free, so it can be put right.
-    const whole = problems.has("") && problems.get("") !== errors.get("");
-    const refused =
-      Boolean(problems.get(spec.id)) ||
-      whole ||
-      fileProblems(spec, written, files, pictures).length > 0 ||
-      (spec.required && isEmpty(written));
-    setHeld((was) => {
-      const now = new Map(was);
-      if (refused || JSON.stringify(written) !== JSON.stringify(value))
-        now.set(spec.id, { path: spec.path, value, written, refused, ...(whole && { whole }) });
-      else now.delete(spec.id);
+    const rules = kindNamed(kind);
+    // What waits to be written: the values refused before, and this one. Each is checked on the
+    // file as it is, never on a value the file doesn't hold.
+    const waiting = new Map<string, { spec: FieldSpec; value: unknown; written: unknown }>();
+    for (const f of fields) {
+      const h = held.get(f.id);
+      if (f.id === spec.id) waiting.set(f.id, { spec, value, written });
+      else if (h?.refused) waiting.set(f.id, { spec: f, value: h.value, written: h.written });
+    }
+    const over = (ids: readonly string[]): Short =>
+      ids.reduce((d, id) => {
+        const w = waiting.get(id) as { spec: FieldSpec; written: unknown };
+        return withValue(d, w.spec.path, w.written);
+      }, doc);
+    // A rule across the facts refuses the change that breaks it; one the file breaks already (by
+    // hand) leaves other changes free, so it can be put right.
+    const broken = checkFacts(rules, site, doc).get("");
+    const ownBad = (id: string, problems: ReadonlyMap<string, string>): boolean => {
+      const w = waiting.get(id) as { spec: FieldSpec; written: unknown };
+      return (
+        Boolean(problems.get(id)) ||
+        fileProblems(w.spec, w.written, files, pictures).length > 0 ||
+        Boolean(w.spec.required && isEmpty(w.written))
+      );
+    };
+    const passes = (ids: readonly string[]): boolean => {
+      const problems = checkFacts(rules, site, over(ids));
+      return (
+        !(problems.has("") && problems.get("") !== broken) &&
+        !ids.some((id) => ownBad(id, problems))
+      );
+    };
+    // Every value that is sound in itself goes together when the facts pass with them all: one
+    // either-or fact swapped for the other is two values that only pass as a pair. Otherwise each
+    // goes that passes with those before it, this change first.
+    const all = [...waiting.keys()];
+    const together = checkFacts(rules, site, over(all));
+    const sound = all.filter((id) => !ownBad(id, together));
+    const going: string[] = [];
+    if (passes(sound)) going.push(...sound);
+    else
+      for (const id of [spec.id, ...sound.filter((x) => x !== spec.id)])
+        if (sound.includes(id) && passes([...going, id])) going.push(id);
+    const before = held.get(spec.id);
+    setHeld(() => {
+      const now = new Map(held);
+      for (const id of all) {
+        const w = waiting.get(id) as { spec: FieldSpec; value: unknown; written: unknown };
+        const refused = !going.includes(id);
+        if (refused || JSON.stringify(w.written) !== JSON.stringify(w.value))
+          now.set(id, {
+            path: w.spec.path,
+            value: w.value,
+            written: w.written,
+            refused,
+            base: held.get(id)?.base ?? sig(valueAt(doc, w.spec.path)),
+            // Sound in itself, so it is a rule across the facts that holds it.
+            ...(refused && sound.includes(id) && { whole: true }),
+          });
+        else now.delete(id);
+      }
       return now;
     });
     // A line added but not filled in yet changes nothing in the file.
+    const inFile = before && !before.refused ? before.written : valueAt(doc, spec.path);
     const blankOnly =
       JSON.stringify(written) !== JSON.stringify(value) &&
-      JSON.stringify(written) === JSON.stringify(valueAt(checked, spec.path));
-    if (!refused && !blankOnly)
-      save([{ path: [...spec.path], value: isEmpty(written) ? undefined : written }]);
+      JSON.stringify(written) === JSON.stringify(inFile);
+    const edits = going
+      .filter((id) => id !== spec.id || !blankOnly)
+      .map((id) => {
+        const w = waiting.get(id) as { spec: FieldSpec; written: unknown };
+        return {
+          path: [...w.spec.path],
+          value: writesNothing(w.spec, w.written) ? undefined : w.written,
+        };
+      });
+    // One write for them all, so the file never holds half of a pair.
+    if (edits.length) save(edits);
   };
 
   const field = (spec: FieldSpec) => {

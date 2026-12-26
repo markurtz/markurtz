@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What every part of the portal shares: its state, its words, its templates, how a view or a
- * toast is shown, and how a day and a time read.
+ * What every part of the portal shares: its state, its words, its templates, and how a view or a
+ * toast is shown. How a day reads is in lib/dates.ts.
  *
  * @module
  */
 
-import { $, $$ } from "../dom";
+import { fillSlots } from "../../lib/fill";
+import { $, $$, focusLost } from "../dom";
 import type { Sort } from "@markurtz/content/compose";
 import { noFilters, type Filters } from "./filter";
 import type { Session } from "./session";
@@ -18,10 +19,6 @@ const TOAST_MS = 4000;
 /** How long one with an address to copy by hand stays. */
 export const LONG_TOAST_MS = 60_000;
 
-/** Whether what the keyboard was on has gone or is hidden. */
-export const focusLost = (): boolean =>
-  document.activeElement === document.body || Boolean(document.activeElement?.closest("[hidden]"));
-
 /** What the toolbar has on: the search (lower case), the tags by facet, and the order. */
 export interface View {
   readonly words: string;
@@ -30,7 +27,7 @@ export interface View {
 }
 
 /** What is open and what is switched on. */
-export interface State {
+interface State {
   session: Session | undefined;
   /** The toolbar's, once it is wired. */
   view: View;
@@ -83,12 +80,13 @@ export const findPortal = (): Portal | undefined => {
     target.focus({ preventScroll: true });
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** How far down the gallery was when Links you've made took its place. */
+  let galleryAt: number | undefined;
   return {
     root,
     isShare: root.dataset["portal"] === "share",
     state,
-    t: (key, vars = {}) =>
-      (words[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? "")),
+    t: (key, vars = {}) => fillSlots(words[key] ?? key, vars, true),
     el,
     tpl: (name) =>
       (
@@ -97,6 +95,10 @@ export const findPortal = (): Portal | undefined => {
     keepFocus,
     show(view) {
       const wasHere = root.contains(document.activeElement);
+      const from = $("[data-view]:not([hidden])", root)?.dataset["view"];
+      // Back from the links, the gallery is where it was left; any other change starts at the top.
+      const back = view === "gallery" && from === "links" ? galleryAt : undefined;
+      galleryAt = from === "gallery" && view === "links" ? scrollY : undefined;
       for (const v of $$("[data-view]", root)) v.hidden = v.dataset["view"] !== view;
       // The selection's dock belongs to the gallery; the selection waits there for the way back.
       const docked = view === "gallery" && state.selected.size > 0;
@@ -104,7 +106,7 @@ export const findPortal = (): Portal | undefined => {
       document.documentElement.classList.toggle("has-dock", docked);
       box.hidden = true;
       if (wasHere) keepFocus();
-      scrollTo(0, 0);
+      scrollTo(0, back ?? 0);
     },
     toast(text, ms = TOAST_MS) {
       // The open photo viewer covers the rest of the page, so the toast goes inside it.

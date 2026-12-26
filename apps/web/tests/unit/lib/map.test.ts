@@ -13,6 +13,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from "../../../src/lib/map";
+import regions from "../../../src/assets/map/regions.json";
 
 describe("the world map", { tags: ["sanity"] }, () => {
   test("projects the date line to the edges and the north above the south", () => {
@@ -21,6 +22,11 @@ describe("the world map", { tags: ["sanity"] }, () => {
     expect(project([60, 0])[1]).toBeLessThan(project([-60, 0])[1]);
     expect(project([90, 0])[1]).toBe(project([84, 0])[1]);
     expect(WORLD).toEqual([0, 0, WORLD_W, WORLD_H]);
+  });
+
+  test("a map with no pins to fit shows the whole world, never a view of no numbers", () => {
+    expect(fit([])).toEqual(WORLD);
+    expect(fit([], 1, 100)).toEqual(WORLD);
   });
 
   test("fits a view around pins, wide pins or tall ones, at least its smallest size", () => {
@@ -72,5 +78,27 @@ describe("the world map", { tags: ["sanity"] }, () => {
     // With no more than one photo anywhere, every region takes the deepest shade.
     const one = regionPaths(WORLD, 1200, [{ pin: [37.1, -113.6], photos: 1 }]);
     expect(one.map((r) => [r.name, r.level])).toEqual([["Utah", 3]]);
+  });
+
+  test("every region has a name of its own, never the source data's placeholder for one", () => {
+    const odd = regions.map((r) => r.n).filter((n) => /[?+]|^[A-Z]{3}\b/.test(n));
+    expect(odd).toEqual([]);
+    expect(regions.filter((r) => r.n === "Antarctica")).toHaveLength(1);
+  });
+
+  test("a region off the view is not drawn, and one in it leaves out its parts too small to see", () => {
+    const spots = [
+      { pin: [37.1, -113.6], photos: 200 }, // St. George, Utah
+      { pin: [21.31, -157.86], photos: 3 }, // Honolulu, Hawaii
+    ] as const;
+    const utah = fit([[37.1, -113.6]]);
+    expect(regionPaths(utah, 600, spots).map((r) => [r.name, r.level])).toEqual([["Utah", 3]]);
+    // Hawaii's islands: every one drawn close in, only the big ones on a map of the world.
+    const rings = (view: Parameters<typeof regionPaths>[0], px: number): number =>
+      regionPaths(view, px, spots)
+        .find((r) => r.name === "Hawaii")
+        ?.d.split("M").length ?? 0;
+    expect(rings(fit([[21.31, -157.86]], 2, 30), 1200)).toBeGreaterThan(rings(WORLD, 300));
+    expect(rings(WORLD, 300)).toBeGreaterThan(0);
   });
 });

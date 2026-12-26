@@ -201,6 +201,21 @@ describe("Add weight", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(screen.queryByText("Can't weigh in metric")).toBeNull());
   });
 
+  test("writes a weight under the name in lower case, as Settings keeps them", async () => {
+    vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "Mix @Whole Milk{1%cup}." });
+    vi.mocked(api.writeSettings).mockResolvedValue({ ok: false, clash: false, message: "no" });
+    render(createElement(Cook, props()));
+    await box();
+    fireEvent.change(screen.getByLabelText("Grams in a cup of Whole Milk"), {
+      target: { value: "240" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add weight" }));
+    await screen.findByText("no");
+    expect(api.writeSettings).toHaveBeenLastCalledWith("s1", [
+      { path: ["weights", "whole milk"], value: 240 },
+    ]);
+  });
+
   test("shows nothing when every cup is weighed, or the settings have no weights", async () => {
     vi.mocked(api.readSettings).mockResolvedValue({ raw: null, stamp: "s1" });
     vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "Mix @salt{1%tsp}." });
@@ -276,6 +291,26 @@ const card = (dock: Dock) => {
 };
 
 describe("the recipe's card", { tags: ["smoke"] }, () => {
+  test("says when a later read fails, and shows the recipe again when one works", async () => {
+    vi.mocked(api.readCook).mockResolvedValue(FILE);
+    const go = vi.fn<(screen: Screen) => void>();
+    const drawn = (stamp: string) =>
+      createElement(
+        DockContext,
+        { value: "panel" as Dock },
+        createElement(CookCard, { page: { ...PAGE, stamp }, row: PAGE.rows[0] as Row, go }),
+      );
+    const view = render(drawn("s1"));
+    await screen.findByRole("button");
+    vi.mocked(api.readCook).mockRejectedValue(new Error("The tool stopped"));
+    view.rerender(drawn("s2"));
+    expect((await screen.findByRole("alert")).textContent).toBe("The tool stopped");
+    vi.mocked(api.readCook).mockResolvedValue(FILE);
+    view.rerender(drawn("s3"));
+    await screen.findByRole("button");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("counts its ingredients and steps; past its facts, each tip and heading left out", () => {
     const text =
       "---\nservings: 4\n---\n\n= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n";

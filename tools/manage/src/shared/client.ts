@@ -6,9 +6,9 @@
  * with, the address the links open, and the client Worker's KV namespace (the revoked list and the
  * shares). Nothing about a client enters the repo.
  *
- * With `MEDIA_DRIVER=r2` it is the real bucket, secret and namespace (a dev job: the dev ones, which
+ * With `MANAGE_DRIVER=r2` it is the real bucket, secret and namespace (a dev job: the dev ones, which
  * only ever hold sample galleries); KV is reached through wrangler, so it needs `wrangler login`
- * once. Otherwise everything is local: the bucket is a folder (`MEDIA_CLIENT_DIR`, or
+ * once. Otherwise everything is local: the bucket is a folder (`MANAGE_CLIENT_DIR`, or
  * tools/manage/.clients), KV is a JSON file in it, links are signed with LOCAL_SECRET. The local
  * client Worker keeps its own bucket, so those links open nothing: they are for trying the app.
  *
@@ -16,9 +16,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { localStorage, r2Storage, type Storage } from "../storage.ts";
+import { writeWhole } from "./yaml.ts";
 
 /** Where each environment's links open. */
 export const ORIGINS = {
@@ -119,7 +120,8 @@ export const fileKv =
     const [verb, key = ""] = args;
     if (verb === "get") return all[key]?.value ?? "Value not found";
     if (verb === "list") {
-      const prefix = args[args.indexOf("--prefix") + 1] ?? "";
+      const at = args.indexOf("--prefix");
+      const prefix = at === -1 ? "" : (args[at + 1] ?? "");
       return JSON.stringify(
         Object.entries(all)
           .filter(([name]) => name.startsWith(prefix))
@@ -130,14 +132,13 @@ export const fileKv =
     }
     if (verb !== "put") throw new Error(`the local KV has no "${verb}"`);
     all[key] = { value: args[2] ?? "" };
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
+    writeWhole(file, `${JSON.stringify(all, null, 2)}\n`);
     return "";
   };
 
 /** The local galleries' folder. */
-export const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  env["MEDIA_CLIENT_DIR"] ?? resolve(import.meta.dirname, "../../.clients");
+const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
+  env["MANAGE_CLIENT_DIR"] ?? resolve(import.meta.dirname, "../../.clients");
 
 /**
  * Where client galleries go, from the environment.
@@ -147,7 +148,7 @@ export const localClientDir = (env: NodeJS.ProcessEnv = process.env): string =>
  */
 export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env): Client => {
   if (env["CI"]) throw new Error("Client galleries are made on your own machine, never in CI");
-  if (env["MEDIA_DRIVER"] !== "r2") {
+  if (env["MANAGE_DRIVER"] !== "r2") {
     const dir = localClientDir(env);
     return {
       name: `local (${dir})`,

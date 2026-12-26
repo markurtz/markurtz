@@ -10,6 +10,7 @@ import type { GetStaticPaths } from "astro";
 import DetailChips from "../../../../components/DetailChips.astro";
 import DetailTabs from "../../../../components/DetailTabs.astro";
 import DetailTop from "../../../../components/DetailTop.astro";
+import EmptyState from "../../../../components/EmptyState.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import HomeRow from "../../../../components/HomeRow.astro";
 import Held from "../../../../components/Held.astro";
@@ -18,7 +19,7 @@ import PageTimeline from "../../../../components/PageTimeline.astro";
 import PageToolbar from "../../../../components/PageToolbar.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
-import StudioUp from "../../../../components/StudioUp.astro";
+import UpTitle from "../../../../components/UpTitle.astro";
 import VideoButton from "../../../../components/VideoButton.astro";
 import PlaceList from "../../../../components/PlaceList.astro";
 import StudioMap from "../../../../components/StudioMap.astro";
@@ -34,8 +35,9 @@ import { pageItems } from "../../../../lib/page-items";
 import { slidesOf, topMode } from "../../../../lib/page-top";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
-import { placeHref, placesOf, type Country } from "../../../../lib/places";
+import { placeHref, placeLabel, placesOf, type Country } from "../../../../lib/places";
 import { comingSoon, itemLinks, photoAlt, workPath } from "../../../../lib/studio";
+import { fileKey } from "@markurtz/media-contract/records";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
@@ -53,20 +55,23 @@ const filmLink = links("film");
 const path = `studio/albums/${s.slug}`;
 const layout = pageLayout(path);
 const intro = await md(s.story);
-/** A photo's place in the album, cover first, by its file number: its page and its words. */
-const position = (n: number): number =>
-  s.photos.indexOf(`${path}/${String(n).padStart(2, "0")}`) + 1;
+/** Each photo's place in the album, cover first, by its key. */
+const placeOf = new Map(s.photos.map((key, i) => [key, i + 1]));
+/** A photo's place in the album by its file number (0 for a file that isn't one of its photos). */
+const position = (n: number): number => placeOf.get(fileKey(path, n)) ?? 0;
 // Its top: a film plays at the top unless the page document opens another way.
 const filmTop = film && (layout.top?.layout ?? "film") === "film" ? film : null;
 // The film's file number: the top plays it, or it sits among the photos with its own page.
 const filmFile = s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
 const filmNumber = filmTop ? filmFile : undefined;
 const mode = topMode(layout.top?.layout, "behind");
+// The album's chips, worked out once for whichever top shows them.
+const chips = albumChips(ctx, s);
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
 const places = placesOf(s);
 const pins = places.map(({ country, place }) => ({
-  label: country.split ? `${place.name}, ${country.name}` : country.name,
+  label: placeLabel(country, place),
   href: ctx.href(placeHref(country, place)),
   pin: place.pin,
   albums: [s.slug],
@@ -90,17 +95,23 @@ const facets = toolbarFacets(
 const fileOf = (key: string): number => Number(key.slice(key.lastIndexOf("/") + 1));
 const pinPhotos = Object.fromEntries(
   places.map(({ country, place }) => [
-    country.split ? `${place.name}, ${country.name}` : country.name,
+    placeLabel(country, place),
     (place.photos[s.slug] ?? []).map(fileOf),
   ]),
 );
 const timeline = !s.yt && !comingSoon(s);
+// The count is of the photos the timeline shows: a video or an album with none yet has no count.
 const tabs = [
-  { id: "timeline", label: t("map.timeline"), icon: "timeline" as const, count: s.photos.length },
+  {
+    id: "timeline",
+    label: t("map.timeline"),
+    icon: "timeline" as const,
+    ...(timeline ? { count: s.photos.length } : {}),
+  },
   ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" as const }] : []),
 ];
 const more3 = content.studio
-  .filter((o) => o !== s)
+  .filter((o) => o.slug !== s.slug)
   .toSorted((a, b) => b.year - a.year)
   .slice(0, 3);
 ---
@@ -124,10 +135,7 @@ const more3 = content.studio
         </div>
         <div class="cin-text">
           <h1 class="wk-title">
-            <StudioUp />
-            <span class="ph-here">
-              <Held text={s.title} />
-            </span>
+            <UpTitle up={[t("nav.studio"), "studio/"]} title={s.title} />
           </h1>
         </div>
       </header>
@@ -138,14 +146,14 @@ const more3 = content.studio
         mode={mode}
         cover={comingSoon(s) ? { art: albumArt(s.slug) } : { img: first }}
         slides={comingSoon(s) ? [] : slidesOf(path, layout.top?.covers, first)}
-        chips={albumChips(ctx, s)}
+        chips={chips}
         chipsLabel={t("studio.factsLabel")}
         share={albumShare(s)}
       />
     )}
     {filmTop && (
       <div class="frame dv-body">
-        <DetailChips chips={albumChips(ctx, s)} label={t("studio.factsLabel")} />
+        <DetailChips chips={chips} label={t("studio.factsLabel")} />
         <div class="dv-acts">
           <ShareButton share={albumShare(s)} />
         </div>
@@ -167,7 +175,9 @@ const more3 = content.studio
           <div class="detail-video">
             <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
           </div>
-        ) : comingSoon(s) ? null : (
+        ) : comingSoon(s) ? (
+          <EmptyState title={t("studio.photosSoon")} icon="camera" />
+        ) : (
           <PageTimeline
             path={path}
             layout={layout}
@@ -175,16 +185,20 @@ const more3 = content.studio
             leave={filmNumber === undefined ? [] : [filmNumber]}
             film={filmTop ? (s.film ?? null) : null}
             filmLink={filmTop ? filmLink.page : undefined}
-            alt={(n) => (position(n) > 0 ? photoAlt(s, position(n)) : undefined)}
+            alt={(n) => {
+              const at = position(n);
+              return at > 0 ? photoAlt(s, at) : undefined;
+            }}
             toolbar={{ places: pinPhotos }}
             hdr
-            links={(n) =>
-              position(n) > 0
-                ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }
+            links={(n) => {
+              const at = position(n);
+              return at > 0
+                ? { ...links(at), label: fill("studio.photoN", { n: at }) }
                 : n === filmFile
                   ? { ...filmLink, label: fill("studio.filmLabel", { title: s.title }) }
-                  : undefined
-            }
+                  : undefined;
+            }}
           />
         )}
       </section>

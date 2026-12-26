@@ -35,22 +35,10 @@ export const artSubjects = (root: ParentNode): string[] => [
   ),
 ];
 
-/**
- * The subjects a tab band says its section's other pages show, so they load with this page's own:
- * the runtime knows only the subjects whose scripts it has loaded.
- *
- * @param root Where to look.
- * @returns Each subject named.
- */
-export const tabArt = (root: ParentNode): string[] =>
-  [...root.querySelectorAll<HTMLElement>("[data-tab-art]")]
-    // Every band names its subjects (the selector needs it).
-    .flatMap((el) => (el.dataset["tabArt"] as string).split(" "));
-
-/** The runtime, once loaded: its setup and the subjects it has measured. */
+/** The runtime, once loaded: its setup and the subjects whose scripts have loaded. */
 type ArtWindow = Window & {
-  PageArt?: { init: () => void };
-  SUBJ?: Record<string, string>;
+  PageArt?: { init: (root?: ParentNode) => void };
+  ART_DRAWINGS?: Record<string, unknown>;
 };
 
 /** Loads one runtime script. */
@@ -86,7 +74,10 @@ const loadRuntime = async (hosts: HTMLElement[], subjects: string[]): Promise<vo
   await load("art-page.js");
 };
 
-/** Starts the runtime on a page: loads it the first time, else has it look again. */
+/**
+ * Starts the runtime on a page: loads it the first time; after that loads only the subjects this
+ * page shows that no earlier page did, and has the runtime look again.
+ */
 const startArt = async (
   root: ParentNode,
   hosts: HTMLElement[],
@@ -94,10 +85,18 @@ const startArt = async (
 ): Promise<void> => {
   const art = window as ArtWindow;
   if (art.PageArt) {
-    const known = art.SUBJ ?? {};
-    for (const el of root.querySelectorAll<HTMLElement>(HOSTS))
-      if (!((el.dataset["pageArt"] as string) in known)) el.dataset["pageArtReady"] = "1";
-    art.PageArt.init();
+    const known = (): Record<string, unknown> => art.ART_DRAWINGS ?? {};
+    const missing = subjects.filter((k) => !(k in known()));
+    try {
+      if (missing.length > 0) {
+        const { withScript, loadSubjects } = await import("./art-subjects");
+        await loadSubjects(withScript(missing));
+      }
+    } finally {
+      // A subject with no script, or whose script didn't come, keeps its still.
+      showStills(hosts.filter((el) => !((el.dataset["pageArt"] as string) in known())));
+      art.PageArt.init(root);
+    }
     return;
   }
   try {
@@ -110,14 +109,15 @@ const startArt = async (
 
 /**
  * Loads the art runtime if the page shows art and the visitor has not asked for less motion; the
- * runtime starts itself once loaded. A page brought in later by a tab band has new hosts: the
- * runtime looks again, once it has loaded if it is still loading, and a host whose subject it never
- * measured keeps its still drawing. A load that fails leaves every host its still, not a blank.
+ * runtime starts itself once loaded. A page brought in later by a tab band has new hosts: their
+ * subjects' scripts load, once the runtime has if it is still loading, and the runtime looks
+ * again. A subject with no script keeps its still drawing, and a load that fails leaves every host
+ * its still, not a blank.
  *
  * @param root Where to look for art.
  */
 export const initArt = async (root: ParentNode = document): Promise<void> => {
-  const subjects = [...new Set([...artSubjects(root), ...tabArt(root)])];
+  const subjects = artSubjects(root);
   if (subjects.length === 0 || reducedMotion()) return;
   // This page's own hosts: a tab may bring in another page while the runtime loads.
   const hosts = [...root.querySelectorAll<HTMLElement>(HOSTS)];

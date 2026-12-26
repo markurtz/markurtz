@@ -96,7 +96,15 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     expect(warn).toHaveBeenCalledTimes(1);
     await expect(checkMedia({ strict: true }, files, "")).rejects.toThrow(
       /PUBLIC_MEDIA_BASE is not set/,
+    ); // A host with no https:// can't be asked at all: that is said, and no file is fetched.
+    await expect(checkMedia({ strict: true, fetcher: there }, files, "/media/")).rejects.toThrow(
+      'PUBLIC_MEDIA_BASE ("/media/") is not a web address',
     );
+    const asked = vi.fn<typeof fetch>();
+    expect(await checkMedia({ strict: false, fetcher: asked, warn }, files, "media/")).toEqual(
+      files,
+    );
+    expect(asked).not.toHaveBeenCalled();
   });
 
   test("an HDR photo's HDR copies are checked beside its WebPs", () => {
@@ -175,6 +183,14 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     const build = await og.ogImage("lab/projects/pet-shelf/01", { strict: false });
     expect(build).not.toBe(album);
     expect(await og.ogImage("lab/projects/coffee-table/01", { strict: false })).toBe(build);
+  });
+
+  test("a preview whose file could not be read is read again, not kept as a failure", async () => {
+    const og = await withRecords({}, () => import("../../../src/lib/og"));
+    const elsewhere = vi.spyOn(process, "cwd").mockReturnValue("/nowhere/at/all");
+    await expect(og.ogImage("site/coming-soon", { strict: false })).rejects.toThrow(/ENOENT/);
+    elsewhere.mockRestore();
+    expect((await og.ogImage("site/coming-soon", { strict: false })).length).toBeGreaterThan(0);
   });
 
   test("a real film's preview is its poster on the media host", () => {

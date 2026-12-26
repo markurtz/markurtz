@@ -6,6 +6,7 @@ import {
   amountText,
   celsius,
   convert,
+  swapAmount,
   duration,
   isoDuration,
   number,
@@ -39,6 +40,8 @@ describe("number", { tags: ["sanity"] }, () => {
     [2.75, "2 ¾"],
     [0.9, "⅞"],
     [1.99, "2"],
+    [0.0125, "⅛"],
+    [0, "0"],
   ])("writes %d as a cook does: %j", (n, text) => {
     expect(number(n)).toBe(text);
   });
@@ -121,7 +124,37 @@ describe("convert", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("swapAmount", { tags: ["sanity"] }, () => {
+  const sage = { from: 12, to: 15, unit: "leaves" };
+
+  test("is the original's amount times the swap's ratio, in the swap's unit when it names one", () => {
+    expect(swapAmount(sage, { ratio: 0.5 })).toEqual({ from: 6, to: 7.5, unit: "leaves" });
+    expect(swapAmount({ from: 1, unit: "tbsp" }, { ratio: 1, unit: "tsp" })).toEqual({
+      from: 1,
+      to: undefined,
+      unit: "tsp",
+    });
+  });
+
+  test("is the swap's own amount when it gives one, with no range", () => {
+    expect(swapAmount(sage, { ratio: 1, amount: 1, unit: "tbsp" })).toEqual({
+      from: 1,
+      unit: "tbsp",
+      fixed: undefined,
+    });
+  });
+
+  test("is nothing when the swap leaves the ingredient out", () => {
+    expect(swapAmount(sage, { ratio: 1, out: true })).toBeUndefined();
+  });
+});
+
 describe("amountText", { tags: ["sanity"] }, () => {
+  test("a can becomes cans past one", () => {
+    expect(amountText(convert({ from: 1, unit: "can" }, 2, "us"))).toBe("2 cans");
+    expect(amountText(convert({ from: 2, unit: "cans" }, 0.5, "us"))).toBe("1 can");
+  });
+
   test.each([
     [{ from: 1.5, unit: "cup" }, "1 ½ cups"],
     [{ from: 1, unit: "cup" }, "1 cup"],
@@ -188,6 +221,9 @@ describe("duration", { tags: ["sanity"] }, () => {
     [60, "1 hr"],
     [75, "1 hr 15 min"],
     [0, "0 min"],
+    [59.6, "1 hr"],
+    [119.6, "2 hr"],
+    [74.4, "1 hr 14 min"],
   ])("reads %d minutes as %j", (minutes, text) => {
     expect(duration(minutes)).toBe(text);
   });
@@ -199,6 +235,8 @@ describe("isoDuration", { tags: ["sanity"] }, () => {
     [60, "PT1H"],
     [75, "PT1H15M"],
     [0, "PT0M"],
+    [59.6, "PT1H"],
+    [119.6, "PT2H"],
   ])("writes %d minutes as %j", (minutes, text) => {
     expect(isoDuration(minutes)).toBe(text);
   });

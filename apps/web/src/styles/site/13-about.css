@@ -1,15 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- about ---------- */
 .about-grid {
   display: grid;
   gap: 40px;
   align-items: start;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .about-grid {
     grid-template-columns: 340px minmax(0, 1fr);
     gap: 72px;
@@ -25,7 +23,7 @@
   border-radius: 16px;
 }
 
-/* Colophon: type samples and color swatches (About final picks) */
+/* Colophon: type samples and color swatches */
 .colo-h {
   margin: 0 0 16px;
 }
@@ -77,6 +75,8 @@
   border-radius: calc(var(--radius-md) - 2px);
   border: 1px solid var(--color-line);
   margin-bottom: 6px;
+  /* The swatch is the color it names, in a forced-colors theme too. */
+  forced-color-adjust: none;
 }
 .colo-chip--teal-500 {
   background: var(--palette-teal-500);
@@ -103,9 +103,6 @@
 .privacy-table td:last-child {
   white-space: normal;
 }
-.foot-base a {
-  color: inherit;
-}
 /* Toolkit: three groups, each a run of kinds. A kind's name and line on the left, its sub-groups
    (a small label over its chips) on the right; on a phone they stack. */
 .tk-kinds {
@@ -118,7 +115,7 @@
   padding: 20px 0;
   border-top: 1px solid var(--color-line);
 }
-@media (min-width: 760px) {
+@media (width >= 760px) {
   .tk-kind {
     grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
   }
@@ -190,15 +187,12 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
-.tk-for[hidden] {
-  display: none;
-}
 .tk-for-t {
   flex: 1 1 260px;
   font-weight: 600;
 }
 html:has(.tk-for:not([hidden])) {
-  scroll-padding-top: 168px;
+  scroll-padding-top: calc(var(--stick) + 80px);
 }
 /* A piece used: a teal chip, its "Used here" read out but not shown */
 .tk-chips .is-used .chip {

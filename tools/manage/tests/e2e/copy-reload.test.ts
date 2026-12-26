@@ -46,14 +46,14 @@ describe("a reload the panel causes", { tags: ["sanity"] }, () => {
     const settings = join(local, "settings.yaml");
     writeFileSync(
       settings,
-      `albums:\n  studio/albums/antarctica:\n    - path: ${shots}\ntimeline: []\n`,
+      `albums:\n  studio/albums/antarctica:\n    - path: ${JSON.stringify(shots)}\ntimeline: []\n`,
     );
     site = siteToRun();
     const launched = await launch({
       ...process.env,
-      MEDIA_DRIVER: "",
-      MEDIA_LOCAL: settings,
-      MEDIA_SITE: site,
+      MANAGE_DRIVER: "",
+      MANAGE_LOCAL: settings,
+      MANAGE_SITE: site,
     });
     ({ app, start } = launched);
     base = launched.site;

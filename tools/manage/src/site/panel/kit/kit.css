@@ -11,8 +11,7 @@
  * ground in both themes (only what is turned off is fainter), and no text is under 11 px.
  *
  * Widths: `.panel[data-dock]` is panel, wide or full, and `.screen` is a size container, so a part
- * lays out for the room it has: `.k-cols` goes to two columns past 560 px, and `.k-only-panel`,
- * `.k-past-panel` and `.k-only-full` show a part at some widths only.
+ * lays out for the room it has: `.k-cols` goes to two columns past 560 px.
  */
 
 .manage {
@@ -25,7 +24,9 @@
   /* The least size of whatever can be pressed. */
   --k-target: 24px;
   --k-line: var(--color-line);
-  --k-hover: var(--color-surface-hover);
+  /* A step off the raised surface the panel sits on: in the dark theme the site's own hover
+     color is that surface's, and showed nothing. */
+  --k-hover: color-mix(in srgb, var(--color-ink) 8%, var(--color-surface-raised));
   --k-sunken: var(--color-surface-sunken);
   --k-accent: var(--color-link);
   --k-accent-soft: color-mix(in srgb, var(--color-link) 12%, var(--color-surface-raised));
@@ -374,7 +375,7 @@
 .k-guess {
   flex: none;
   color: var(--k-amber);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-weight: 700;
 }
 
@@ -519,6 +520,8 @@
   white-space: nowrap;
   border-radius: 5px;
   cursor: pointer;
+  /* Its hidden input is placed in it, not in whatever is placed around the control. */
+  position: relative;
 }
 
 .k-seg label.on {
@@ -631,12 +634,6 @@
   }
 }
 
-.panel:not([data-dock="panel"]) .k-only-panel,
-.panel[data-dock="panel"] .k-past-panel,
-.panel:not([data-dock="full"]) .k-only-full {
-  display: none !important;
-}
-
 /* A card's title, when it opens the card's own screen. */
 .k-card-open {
   max-width: 100%;
@@ -732,7 +729,6 @@
   text-align: left;
   background: var(--color-ink);
   border-radius: 6px;
-  pointer-events: none;
 }
 
 /* In the top layer, placed by its icon (Hint in parts.tsx): nothing it sits in can cut it. */
@@ -775,4 +771,33 @@
 .manage ::placeholder {
   color: var(--k-faint);
   opacity: 1;
+}
+
+/* High contrast: what is on, picked or missing is told by the system's own colors and a line,
+   since backgrounds and soft tints are taken away. */
+@media (forced-colors: active) {
+  .k-tick span {
+    border-color: ButtonText;
+  }
+
+  .k-tick input:checked + span,
+  .k-seg label.on,
+  .k-chip.on {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .k-chip.on .ic {
+    color: HighlightText;
+  }
+
+  .k-tick input:disabled + span {
+    border-color: GrayText;
+  }
+
+  .k-fill.need {
+    border: 1px dashed Mark;
+  }
 }

@@ -38,15 +38,16 @@ import {
   has,
   isTagGroup,
   parseRelease,
+  type Read,
   RELEASES,
   setFact,
 } from "./facts.ts";
 import type { FixResult } from "./fix.ts";
 import { resultOf } from "./fix.ts";
-import { ordered } from "./pairs.ts";
+import { ordered, pairUp } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
-import { normalZone, parseStamp } from "./times.ts";
+import { isReal, normalZone, parseStamp } from "./times.ts";
 
 /** One picture's edit. */
 export interface FileEdit {
@@ -97,8 +98,12 @@ export interface EditResult extends FixResult {
 export const valueOf = (fact: Fact, raw: string): { value: Facts[Fact]; zone?: string } => {
   const v = raw.trim();
   if (fact === "taken") {
+    // A camera's odd time is read as it is; a typed one must be a real time, and its zone a zone.
     const stamp = parseStamp(v);
-    if (!stamp) throw new Error(`taken "${v}" is not a time such as 2024-12-24 10:00:00`);
+    if (!stamp || !isReal(stamp.local))
+      throw new Error(`taken "${v}" is not a time such as 2024-12-24 10:00:00`);
+    if (!stamp.zone && /[+\-\u2212]\d{2}:?\d{2}$/.test(v))
+      throw new Error(`taken "${v}" ends in a zone that isn't one, such as -03:00`);
     return { value: stamp.local, ...(stamp.zone ? { zone: stamp.zone } : {}) };
   }
   if (fact === "zone") {
@@ -266,7 +271,7 @@ const movedOnly = (w: Checked): boolean =>
 
 /**
  * Names the place a moved picture is now at, as the fixer would: the place service's name for the
- * spot (a town within {@link TOWN_KM}, a harbour, a sea), offline a town within TOWN_KM, else the
+ * spot (a town within TOWN_KM of it, a harbour, a sea), offline a town within TOWN_KM, else the
  * country its outline gives; the old names go.
  *
  * @returns The facts it names, set or taken out.
@@ -301,39 +306,71 @@ export const planEdits = async (
   const byFile = new Map(reads.map((r) => [r.info.file, r]));
   const gazetteer = new Gazetteer(tool);
   // Each edit is about its own facts: one picture's edit never writes another's facts into it,
-  // even where its paired files disagree on them. Edits of the same picture build on each other,
-  // in order: a zone given after a shift writes the shifted time with it, never the file's.
-  const after = new Map<string, Facts>();
-  const edited = wanted.flatMap((w) => {
+  // even where its paired files disagree on them. Edits that share a file build on each other,
+  // in order, whatever other files each names: a zone given after a shift writes the shifted time
+  // with it, never the file's, and a tag added to one picture keeps the tag an earlier edit gave
+  // it with others. Each file comes out in one plan, so it is written, and undone, once.
+  const after = new Map<string, { facts: Facts; scope: Set<Fact> }>();
+  /* oxlint-disable no-await-in-loop -- edits in order: each builds on the ones before it */
+  for (const w of wanted) {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
-    if (!members.length) return [];
-    const unit = { members, why: [] };
-    const scope = new Set<Fact>();
-    const prior = members.map((m) => after.get(m.info.file));
-    const same = prior[0] !== undefined && prior.every((p) => p === prior[0]);
-    const facts = withChecked(same ? (prior[0] as Facts) : merged(unit), w);
-    for (const m of members) after.set(m.info.file, facts);
-    for (const fact of w.clear) scope.add(fact);
+    if (!members.length) continue;
+    const scope = new Set<Fact>(w.clear);
     for (const [fact, v] of w.set) {
       scope.add(fact);
       if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
     }
     for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-    return [{ w, unit, facts, scope }];
-  });
-  const named = await Promise.all(
-    edited.map(({ w, facts }) => (naming && movedOnly(w) ? namesAt(gazetteer, facts) : [])),
-  );
-  const planned: Planned[] = edited.map(({ w, unit, facts, scope }, n) => {
-    const cleared = new Set(w.clear);
-    for (const f of named[n] ?? []) {
-      scope.add(f);
-      if (!has(facts, f)) cleared.add(f);
+    // An edit of several pictures is each picture's own: only one picture's files (a RAW and
+    // its export, a Live Photo's two) share facts, the export's leading. Those no edit has
+    // touched yet, or that an earlier edit left alike, take the edit together. Where earlier
+    // edits left them apart (one of them edited alone), each takes it over what it was left
+    // with, never over another's facts.
+    const starts = pairUp(members).units.flatMap((unit) => {
+      const files = ordered(unit.members);
+      const prior = files.map((m) => after.get(m.info.file)?.facts);
+      return prior.every((p) => p === prior[0])
+        ? [{ files, from: prior[0] ?? merged({ members: files, why: [] }) }]
+        : files.map((m, n) => ({ files: [m], from: prior[n] ?? m.facts }));
+    });
+    for (const { files, from } of starts) {
+      const facts = withChecked(from, w);
+      const own = new Set(scope);
+      // Named where it is after this edit, before a later one builds on it.
+      if (naming && movedOnly(w)) for (const f of await namesAt(gazetteer, facts)) own.add(f);
+      for (const m of files)
+        after.set(m.info.file, {
+          facts,
+          scope: new Set([...(after.get(m.info.file)?.scope ?? []), ...own]),
+        });
     }
-    // Taking out a group's last tag clears the group in the files, not leaves them as they were.
-    for (const t of w.remove) if (!has(facts, t.group)) cleared.add(t.group);
-    return { unit, facts, guesses: [], cleared, scope };
-  });
+  }
+  /* oxlint-enable no-await-in-loop */
+  // Files left with the same facts, the same ones edited, are one picture's: one plan for them.
+  const units = new Map<string, Read[]>();
+  const planned: Planned[] = [];
+  const ids = new Map<Facts, number>();
+  for (const r of ordered(reads)) {
+    // Every file read is one an edit names, so each has what its edits left it with.
+    const left = after.get(r.info.file)!;
+    if (!ids.has(left.facts)) ids.set(left.facts, ids.size);
+    const key = `${ids.get(left.facts)} ${[...left.scope].toSorted().join(" ")}`;
+    const members = units.get(key);
+    if (members) members.push(r);
+    else {
+      const first = [r];
+      units.set(key, first);
+      planned.push({
+        unit: { members: first, why: [] },
+        facts: left.facts,
+        guesses: [],
+        // What the edits leave a picture without is cleared in its files, not left as it was:
+        // a fact taken out, an old place name, a group whose last tag went.
+        cleared: new Set([...left.scope].filter((f) => !has(left.facts, f))),
+        scope: left.scope,
+      });
+    }
+  }
   const scope = new Set<Fact>();
   for (const p of planned) for (const f of p.scope ?? []) scope.add(f);
   const plan = finish(planned, [], scope);
@@ -379,15 +416,28 @@ export const undoOf = (plan: Plan): FileEdit[] => {
   );
 };
 
-/** The facts read back after a write to see that they landed: times and place names. */
+/** The facts read back after a write to see that they landed: times and places. */
 const LANDED: ReadonlySet<string> = new Set([
   "taken",
   "zone",
+  "lat",
+  "lon",
+  "location",
   "town",
   "state",
   "country",
   "countryCode",
 ]);
+
+/** How far a point read back may be from the one written, in degrees: a file keeps fractions. */
+const POINT_SLACK = 0.000_01;
+
+/** Whether a fact read back from a file is the one planned for it. */
+const landed = (field: string, there: string, to: string): boolean => {
+  if (there === to) return true;
+  if (field !== "lat" && field !== "lon") return false;
+  return there !== "" && to !== "" && Math.abs(Number(there) - Number(to)) <= POINT_SLACK;
+};
 
 /**
  * Reads the written files back and names each time or place fact that didn't land as planned:
@@ -407,7 +457,7 @@ const missedOf = async (
   return [...last.values()].flatMap((c) => {
     const facts = now.get(c.file);
     const there = facts ? factText(facts, c.field as Fact) : "";
-    return there === c.to
+    return landed(c.field, there, c.to)
       ? []
       : [
           {

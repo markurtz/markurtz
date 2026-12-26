@@ -11,8 +11,14 @@
 import { timingSafeEqual } from "node:crypto";
 
 /** The cookie the launch key lives in. */
-export const KEY_COOKIE = "media_key";
+export const KEY_COOKIE = "manage_key";
 
-/** Whether two secrets are the same, in time that doesn't tell how much of them matched. */
-export const sameSecret = (a: string, b: string): boolean =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/**
+ * Whether two secrets are the same, in time that doesn't tell how much of them matched. They are
+ * compared as bytes: two of one length in characters can differ in bytes, which is a no.
+ */
+export const sameSecret = (a: string, b: string): boolean => {
+  const one = Buffer.from(a);
+  const other = Buffer.from(b);
+  return one.length === other.length && timingSafeEqual(one, other);
+};

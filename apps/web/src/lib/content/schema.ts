@@ -72,7 +72,7 @@ export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tag
 export type Labels = z.infer<typeof labelsSchema>;
 
 /** A card that opens another page: a door on Home. */
-export type PageCard = {
+type PageCard = {
   readonly name: string;
   readonly path: string;
   readonly icon: string;
@@ -162,7 +162,7 @@ export type Talk = Omit<TalkIn, "img"> & {
 /** A Lab project file's front matter, checked. */
 export type ProjectPage = ModelOf<typeof PROJECT>;
 /** A Lab project's facts as its pages read them, from its page document. */
-export interface ProjectFacts {
+interface ProjectFacts {
   readonly order: number;
   readonly title: string;
   readonly desc: string;

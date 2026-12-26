@@ -31,23 +31,32 @@ import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
 
 /** The recipes folder, inside the content folder: one folder per recipe. */
-export const RECIPES_DIR = dirOf("recipe");
+const RECIPES_DIR = dirOf("recipe");
 /** A recipe's Cooklang file, in its folder. */
-export const COOK_NAME = "recipe.cook";
+const COOK_NAME = "recipe.cook";
 
 const text = z.string().min(1);
 /** A time such as "15 minutes", "1 hour" or "1 hr 15 min", in minutes. */
 const time = text.transform((v, ctx) => {
   let minutes = 0;
-  const parts = [
-    ...v.matchAll(/(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi),
-  ];
-  for (const [, n, u] of parts)
+  const part = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/gi;
+  for (const [, n, u] of v.matchAll(part))
     minutes += Number(n) * ((u ?? "").toLowerCase().startsWith("h") ? 60 : 1);
-  if (parts.length === 0)
+  // The whole of it must be amounts of time, and more than none: "15 minutes or so" and
+  // "0 minutes" are refused, not read as 15 and 0.
+  if (v.replace(part, "").trim() !== "" || minutes <= 0)
     ctx.addIssue({ code: "custom", message: `"${v}" isn't a time, such as "15 minutes"` });
   return minutes;
 });
+
+/** A file's YAML, read; a mistake in it is reported with the file's name. */
+const yamlOf = (file: string, raw: string): unknown => {
+  try {
+    return parse(raw);
+  } catch (error) {
+    throw new ContentError(file, [(error as Error).message.split("\n")[0] ?? "not YAML"]);
+  }
+};
 
 /** A string that must be one of the labels in site.yaml. */
 const one = (list: readonly string[], what: string) =>
@@ -56,19 +65,34 @@ const one = (list: readonly string[], what: string) =>
   });
 
 /** A recipe's page document: the shared keys, where it sits in the list, and its layout. */
-export const recipePage = (labels: Labels) =>
+const recipePage = (labels: Labels) =>
   pageSchema({
     course: one(labels.recipes.course, "recipe course"),
     /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
     group: one(labels.recipes.group, "recipe group").optional(),
     tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
-    video: text.optional(),
+    /** A YouTube video's id, as talks and projects give theirs. */
+    video: z
+      .string()
+      .regex(/^[\w-]{11}$/, "a YouTube video's id is its 11 letters, numbers, - and _")
+      .optional(),
     /** The gear it's made with, by its names in toolkit/page.yaml: its page links to them there. */
     gear: z.array(text).default([]),
   });
 
 /** The facts at the top of a recipe's Cooklang file: what cooking it takes. */
-export const cookFacts = (labels: Labels) =>
+/** One swap as a recipe's facts give it. */
+interface SwapFact {
+  /** What to use instead; empty when the swap leaves the ingredient out. */
+  readonly use: string;
+  readonly out?: true | undefined;
+  readonly ratio: number;
+  readonly amount?: number | undefined;
+  readonly unit?: string | undefined;
+  readonly note?: string | undefined;
+}
+
+const cookFacts = (labels: Labels) =>
   z.strictObject({
     servings: z.number().int().positive(),
     /** What it makes when it isn't servings, such as "12 cookies". */
@@ -77,21 +101,46 @@ export const cookFacts = (labels: Labels) =>
     "cook time": time.optional(),
     cuisine: text.optional(),
     diet: z.array(one(labels.recipes.diet, "recipe diet")).default([]),
-    source: z.strictObject({ label: text, url: z.url().optional() }).optional(),
+    source: z
+      .strictObject({ label: text, url: z.url({ protocol: /^https?$/ }).optional() })
+      .optional(),
     /** Alternatives, by the ingredient they replace. */
     swaps: z
       .record(
         text,
         z.array(
-          z.strictObject({
-            use: text,
-            /** How much, against the original: 1 (the default) is the same amount. */
-            ratio: z.number().positive().default(1),
-            /** The unit, when it isn't the original's. */
-            unit: text.optional(),
-            /** What to expect. */
-            note: text.optional(),
-          }),
+          z
+            .strictObject({
+              /** What to use instead. */
+              use: text.optional(),
+              /** `true` where the swap is to leave the ingredient out, in place of `use`. */
+              out: z.literal(true).optional(),
+              /** How much, against the original: 1 (the default) is the same amount. */
+              ratio: z.number().positive().optional(),
+              /** The swap's own amount at 1×, in place of a ratio. */
+              amount: z.number().positive().optional(),
+              /** The unit, when it isn't the original's. */
+              unit: text.optional(),
+              /** What to expect. */
+              note: text.optional(),
+            })
+            .refine((s) => (s.use === undefined) === (s.out === true), {
+              message: "a swap gives `use`, or `out: true` to leave the ingredient out, not both",
+            })
+            .refine((s) => s.ratio === undefined || s.amount === undefined, {
+              message: "a swap gives a `ratio` or its own `amount`, not both",
+            })
+            .refine((s) => !s.out || (s.ratio ?? s.amount ?? s.unit) === undefined, {
+              message: "a swap that leaves the ingredient out has no ratio, amount or unit",
+            })
+            .transform((s): SwapFact => ({
+              use: s.use ?? "",
+              out: s.out,
+              ratio: s.ratio ?? 1,
+              amount: s.amount,
+              unit: s.unit,
+              note: s.note,
+            })),
         ),
       )
       .default({}),
@@ -100,7 +149,7 @@ export const cookFacts = (labels: Labels) =>
   });
 
 /** The shared weights file: grams in a cup, by ingredient. */
-export const weightsSchema = z.record(text, z.number().positive());
+const weightsSchema = z.record(text, z.number().positive());
 
 /** One ingredient in the list. */
 export interface RecipeIngredient {
@@ -203,7 +252,7 @@ const amountOf = (q: Quantity | null): { amount?: Amount; words?: string } => {
 const split = (file: string, raw: string): { facts: unknown; body: string } => {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
   if (!m) throw new ContentError(file, ["the facts at the top need --- above and below them"]);
-  return { facts: parse(m[1] ?? "") ?? {}, body: m[2] ?? "" };
+  return { facts: yamlOf(file, m[1] ?? "") ?? {}, body: m[2] ?? "" };
 };
 
 /** A schema's problems, one line each, for a file. */
@@ -211,7 +260,7 @@ const issuesOf = (issues: readonly z.core.$ZodIssue[], what: string): string[] =
   issues.map((i) => `${i.path.join(".") || what}: ${i.message}`);
 
 /** A Cooklang file's steps as read: its marked items, its parts and steps, its tools and notes. */
-export interface CookSteps {
+interface CookSteps {
   /** Each `@` item, in the order the steps first name it. */
   readonly ingredients: readonly RecipeIngredient[];
   readonly sections: readonly RecipeSection[];
@@ -290,7 +339,12 @@ export const readSteps = (body: string): CookSteps => {
           // A number in the words, such as an oven's 425°F: written back as it was.
           const q = r.inline_quantities?.[at];
           const a = amountOf(q ?? null).amount;
-          return { kind: "text", text: a ? `${a.from}${q?.unit ?? ""}` : "" };
+          // A unit that is a word stands apart from its number ("30 minutes"); a sign does not.
+          const unit = q?.unit ?? "";
+          return {
+            kind: "text",
+            text: a ? `${a.from}${/^\p{L}/u.test(unit) ? " " : ""}${unit}` : "",
+          };
         }
         return { kind: "text", text: it.value ?? "" };
       });
@@ -340,7 +394,7 @@ export const readRecipe = (
 ): Recipe => {
   const pageFile = `${folder}/page.yaml`;
   const file = `${folder}/${COOK_NAME}`;
-  const short = readPage(parse(files.page) ?? {}, kindNamed("recipe").shape);
+  const short = readPage(yamlOf(pageFile, files.page) ?? {}, kindNamed("recipe").shape);
   const page = recipePage(labels).safeParse(short.page);
   const problems = problemsOf(short, page.success ? [] : page.error.issues);
   if (problems.length > 0 || !page.success) throw new ContentError(pageFile, problems);
@@ -481,21 +535,32 @@ export const readRecipes = (
           .filter(
             (d) =>
               d.isDirectory() &&
-              !d.name.startsWith("_") &&
+              !/^[._]/.test(d.name) &&
               !(dir === join(root, RECIPES_DIR) && drafts.has(d.name)),
           )
-          .map((d) =>
-            readRecipe(
-              join(dir, d.name),
-              d.name,
-              {
-                page: readFileSync(join(dir, d.name, "page.yaml"), "utf8"),
-                cook: readFileSync(join(dir, d.name, COOK_NAME), "utf8"),
-              },
-              labels,
-              gear,
-            ),
-          )
+          .flatMap((d) => {
+            const folder = join(dir, d.name);
+            const [page, cook] = ["page.yaml", COOK_NAME].map((name) => join(folder, name));
+            const has = [page, cook].map((file) => existsSync(file as string));
+            // A stray folder with neither file is no recipe; one with only one of them is a mistake.
+            if (!has[0] && !has[1]) return [];
+            if (!has[0] || !has[1])
+              throw new ContentError(folder, [
+                `a recipe needs both page.yaml and ${COOK_NAME}: ${has[0] ? COOK_NAME : "page.yaml"} is missing`,
+              ]);
+            return [
+              readRecipe(
+                folder,
+                d.name,
+                {
+                  page: readFileSync(page as string, "utf8"),
+                  cook: readFileSync(cook as string, "utf8"),
+                },
+                labels,
+                gear,
+              ),
+            ];
+          })
       : [],
   );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
@@ -512,7 +577,7 @@ export const readRecipes = (
 export const readWeights = (root: string): Record<string, number> => {
   const file = join(root, "site.yaml");
   if (!existsSync(file)) return {};
-  const site = (parse(readFileSync(file, "utf8")) ?? {}) as { weights?: unknown };
+  const site = (yamlOf(file, readFileSync(file, "utf8")) ?? {}) as { weights?: unknown };
   const checked = weightsSchema.safeParse(site.weights ?? {});
   if (!checked.success)
     throw new ContentError(

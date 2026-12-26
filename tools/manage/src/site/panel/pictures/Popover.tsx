@@ -44,10 +44,10 @@ export const Popover = ({
   useLayoutEffect(() => {
     const el = box.current;
     const at = anchor.current;
-    /* v8 ignore next -- a guard: both are drawn before this runs */
     if (!el || !at) return undefined;
     /* v8 ignore start -- only a browser that draws popovers in the top layer places one */
-    if (TOP) el.showPopover();
+    // Shown once: an effect run twice over (a strict mount) would throw on the second show.
+    if (TOP && !el.matches(":popover-open")) el.showPopover();
     const place = (): void => {
       if (!TOP) return;
       // The panel's foot is the floor: a form from a low row opens over its anchor, and one too
@@ -59,6 +59,8 @@ export const Popover = ({
         width: window.innerWidth,
         height: floor,
       });
+      // No taller than the room above the foot: a tall form (a place's map) scrolls inside itself.
+      el.style.setProperty("--pw-pop-max", `${Math.max(0, floor - 2 * EDGE)}px`);
       el.style.top = `${Math.max(EDGE, Math.min(p.top, floor - EDGE - size.height))}px`;
       el.style.left = `${p.left}px`;
     };
@@ -72,18 +74,24 @@ export const Popover = ({
       el.querySelector<HTMLElement>("[data-first]") ??
       el.querySelector<HTMLElement>("input, select, textarea, button")
     )?.focus();
+    // A scroll inside the panel stays inside its shadow root, so it is heard there as well as on
+    // the window: the form follows its anchor whichever of the two scrolls.
+    const root = el.getRootNode();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    root.addEventListener("scroll", place, true);
     return () => {
-      /* v8 ignore next -- only where the browser draws popovers */
+      /* v8 ignore start -- only where the browser draws popovers */
       grown?.disconnect();
+      if (TOP && el.isConnected && el.matches(":popover-open")) el.hidePopover();
+      /* v8 ignore stop */
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
+      root.removeEventListener("scroll", place, true);
     };
   }, [anchor]);
   useEffect(() => {
     const el = box.current;
-    /* v8 ignore next -- a guard: drawn before this runs */
     if (!el) return undefined;
     const away = (e: Event): void => {
       const path = e.composedPath();
@@ -96,16 +104,36 @@ export const Popover = ({
       close.current(true);
       anchor.current?.focus({ preventScroll: true });
     };
+    // Tab out of it closes it: the focus never sits behind a form still open. A move into
+    // another form (one it opened) or back to its anchor leaves it be.
+    const left = (e: FocusEvent): void => {
+      const to = e.relatedTarget as Element | null;
+      if (!to || el.contains(to) || to === anchor.current || to.closest(".pw-popover")) return;
+      close.current(false);
+    };
     document.addEventListener("pointerdown", away, true);
     el.addEventListener("keydown", key);
+    el.addEventListener("focusout", left);
     return () => {
       document.removeEventListener("pointerdown", away, true);
       el.removeEventListener("keydown", key);
+      el.removeEventListener("focusout", left);
     };
   }, [anchor]);
   const done = (): void => {
+    const at = anchor.current;
+    // Where the focus goes when the change takes the anchor away (a chip removed or renamed):
+    // its cell's add button, else its row.
+    const near =
+      at?.closest(".pw-tags")?.querySelector<HTMLElement>(".pw-tag-add") ??
+      at?.closest<HTMLElement>("[data-row]");
     onClose(true);
-    anchor.current?.focus({ preventScroll: true });
+    at?.focus({ preventScroll: true });
+    // Looked at once the change is drawn. The form itself is gone by then (closing it is what
+    // `done` does), so the look can't be tied to its life: it reads only what is still drawn.
+    setTimeout(() => {
+      if (at && !at.isConnected && near?.isConnected) near.focus({ preventScroll: true });
+    });
   };
   return (
     <div

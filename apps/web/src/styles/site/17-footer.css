@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
-/* ---------- footer: side by side, on the page background ---------- */
+/* ---------- footer: its links, then its base line, on the page background ---------- */
 .site-foot {
   margin-top: auto;
   border-top: 1px solid var(--color-line);
@@ -67,6 +65,9 @@
   color: var(--color-ink-muted);
   font-size: 0.85rem;
 }
+.foot-base a {
+  color: inherit;
+}
 .foot-base .lockup {
   font-size: 0.95rem;
 }
@@ -74,10 +75,7 @@
   width: 28px;
   height: 28px;
 }
-@media (min-width: 820px) {
-  .foot-in {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+@media (width >= 820px) {
   .foot-right {
     align-items: flex-end;
   }

@@ -18,7 +18,6 @@ import {
   albumsOf,
   historyDir,
   historyFile,
-  logEvent,
   logTo,
   logWrite,
   markUndone,
@@ -81,6 +80,11 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);
     expect(albumsOf(local, join(inner, "b.jpg"))).toEqual([BENCH]);
     expect(albumsOf(local, join(d, "away", "c.jpg"))).toEqual([]);
+    // Nearest by where each folder really is: a short link to the inner folder is still nearer.
+    const short = join(d, "l");
+    symlinkSync(inner, short);
+    const linked = { ...EMPTY, albums: { [ANT]: [{ path: trip }], [BENCH]: [{ path: short }] } };
+    expect(albumsOf(linked, join(inner, "b.jpg"))).toEqual([BENCH]);
 
     expect(logWrite(file, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
     const at = new Date("2026-12-17T10:00:00Z");
@@ -94,9 +98,7 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       { title: "Two", files: 1, undo: [{ files: [join(inner, "b.jpg")] }], wrote: [] },
       at,
     );
-    const sent = logEvent(file, ANT, { title: "Sync", files: 3 });
-    expect(sent?.kind).toBe("sync");
-    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["Sync", "One"]);
+    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["One"]);
     expect(readHistory(file, LEE).map((e) => e.title)).toEqual(["One"]);
     expect(readHistory(file, BENCH).map((e) => e.title)).toEqual(["Two"]);
     expect(readHistory(file, "studio/albums/none")).toEqual([]);
@@ -108,14 +110,11 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       join(d, "history", "saves.jsonl"),
       '{"at":"2026-12-23T00:00:00Z","folder":"x","fields":[]}\nnull\n',
     );
-    expect(readAll(file).map((e) => e.title)).toEqual(["Sync", "Two", "One"]);
+    expect(readAll(file).map((e) => e.title)).toEqual(["Two", "One"]);
 
     markUndone(file, one?.id as string, two?.id as string);
     expect(readHistory(file, LEE)[0]?.undoneBy).toBe(two?.id);
     expect(() => undoable(file, one?.id as string)).toThrow("One was undone already");
-    expect(() => undoable(file, sent?.id as string)).toThrow(
-      "Sync was a sync: sync again to change it",
-    );
     expect(() => undoable(file, "nope")).toThrow(InputError);
     expect(undoable(file, two?.id as string).title).toBe("Two");
     const records = logTo(file, [ANT], {
@@ -129,6 +128,8 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       "Rename changed the media records too, so it can't be undone here: change the tags back",
     );
     expect(logTo(file, [], { title: "Nowhere", files: 0, undo: [], wrote: [] })).toBeUndefined();
+    // An id names its process, so two launches writing in one millisecond never share one.
+    expect(records?.id.endsWith(`-${process.pid}`)).toBe(true);
   });
 
   test("reads no history before there is any", () => {

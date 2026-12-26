@@ -4,10 +4,13 @@
 // The panel's routes behind the tool's guard: the page an address shows, every page, and writes
 // at once, refused with 409 and the page as it is now when the file changed since it was read, and
 // whether the site still draws a page.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { waitingFile } from "../../../src/app/cloud-edit/waiting.ts";
+import { historyFile } from "../../../src/app/history/log.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -36,7 +39,7 @@ beforeEach(() => {
   site = scratch();
   mkdirSync(join(site, "src/content/about"), { recursive: true });
   writeFileSync(join(site, "src/content/about/page.yaml"), ABOUT);
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   app = appOf({
     key: KEY,
     port: PORT,
@@ -54,6 +57,13 @@ afterAll(async () => {
 });
 
 /** Calls a panel route as the panel does, from the site's own page. */
+/** The saves in History, oldest first: each one's page folder and what it says. */
+const said = async (): Promise<(string | undefined)[][]> =>
+  ((await (await call("/activity")).json()) as { kind: string; folder?: string; what: string }[])
+    .filter((h) => h.kind === "save")
+    .map((h) => [h.folder, h.what])
+    .toReversed();
+
 const call = (path: string, init: RequestInit = {}) =>
   app.request(`/api/site${path}`, {
     ...init,
@@ -137,13 +147,13 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A content folder with a recipe list, two recipes, one using the other, and the settings. */
 /** Writes a file of the content folder. */
 const at = (file: string, text: string): void => {
   mkdirSync(join(site, "src/content", file, ".."), { recursive: true });
   writeFileSync(join(site, "src/content", file), text);
 };
 
+/** A content folder with a recipe list, two recipes, one using the other, and the settings. */
 const recipes = (): void => {
   at("site.yaml", "labels:\n  recipes:\n    course: [main, bread]\n");
   at("lab/recipes/page.yaml", "title: Recipes\nbody:\n  - cards: recipe\n");
@@ -178,6 +188,10 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
       facts: { date: "2025-01-04", camera: expect.stringContaining("EOS R8") },
     });
     expect((await post("/new/folder", { path: join(dir, "gone") })).status).toBe(400);
+    // A file is no folder: refused before it is walked as one.
+    const named = await post("/new/folder", { path: join(dir, "a.jpg") });
+    expect(named.status).toBe(400);
+    expect(await named.json()).toMatchObject({ error: `no folder at ${join(dir, "a.jpg")}` });
   });
 
   test("make and copy an entry, and copy a row", async () => {
@@ -208,10 +222,19 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ page: { title: "Recipes" } });
+    // The copy is a line in History; the one refused is not.
+    expect(await said()).toEqual([["lab/recipes", "Row 1 copied"]]);
   });
 
   test("rename and delete after their plans, and refuse a plan a file changed under", async () => {
     recipes();
+    // Its folders on this machine, the edits waiting for them and its history.
+    const settings = join(site, "settings.yaml");
+    const pics = scratch();
+    saveLocal({ ...EMPTY, albums: { "lab/recipes/rolls": [{ path: pics }] } }, settings);
+    mkdirSync(join(site, "history"), { recursive: true });
+    writeFileSync(waitingFile(settings, "lab/recipes/rolls"), "[]\n");
+    writeFileSync(historyFile(settings, "lab/recipes/rolls"), "");
     const plan = (await json(call("/rename?address=%2Flab%2Frecipes%2Frolls%2F&slug=buns"))) as {
       stamp: string;
     };
@@ -230,6 +253,12 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(readFileSync(join(site, "src/content/lab/recipes/chili/recipe.cook"), "utf8")).toBe(
       "Serve @./buns{}.\n",
     );
+    expect(await said()).toEqual([["lab/recipes/buns", "Renamed from rolls"]]);
+    // What this machine keeps for the page goes with it to its new address.
+    expect(readLocal(settings).albums).toEqual({ "lab/recipes/buns": [{ path: pics }] });
+    expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(true);
+    expect(existsSync(historyFile(settings, "lab/recipes/buns"))).toBe(true);
+    expect(existsSync(waitingFile(settings, "lab/recipes/rolls"))).toBe(false);
     const gone = (await json(call("/delete?address=%2Flab%2Frecipes%2Fbuns%2F"))) as {
       stamp: string;
     };
@@ -239,6 +268,16 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(
       await json(post("/delete", { address: "/lab/recipes/buns/", stamp: gone.stamp })),
     ).toMatchObject({ next: "/lab/recipes/" });
+    // A page this machine keeps nothing for is renamed with no settings written.
+    const chili = (await json(call("/rename?address=%2Flab%2Frecipes%2Fchili%2F&slug=stew"))) as {
+      stamp: string;
+    };
+    await post("/rename", { address: "/lab/recipes/chili/", slug: "stew", stamp: chili.stamp });
+    expect(readLocal(settings).albums).toEqual({});
+    // Deleted, its folders are attached to nothing and no edit waits for it; its history stays.
+    expect(readLocal(settings).albums).toEqual({});
+    expect(existsSync(waitingFile(settings, "lab/recipes/buns"))).toBe(false);
+    expect(existsSync(historyFile(settings, "lab/recipes/buns"))).toBe(true);
   });
 
   test("a plan or a row copy refused for another reason says why", async () => {
@@ -276,6 +315,8 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     expect(await wrote.json()).toMatchObject({ raw: { weights: { flour: 120, sugar: 200 } } });
     const stale = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
     expect(stale.status).toBe(409);
+    // A line in History for the write, of no page; none for the one refused.
+    expect(await said()).toEqual([[undefined, "Site settings: weights › sugar"]]);
     expect(await stale.json()).toMatchObject({
       error: "site.yaml changed since the panel read it",
       settings: { raw: { weights: { sugar: 200 } } },
@@ -305,6 +346,7 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     expect(await wrote.json()).toMatchObject({ text: `${BAKE}\n` });
     const stale = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
     expect(stale.status).toBe(409);
+    expect(await said()).toEqual([["lab/recipes/biscuits", "Recipe"]]);
     expect(await stale.json()).toMatchObject({
       error: "lab/recipes/biscuits/recipe.cook changed since the panel read it",
       cook: { text: `${BAKE}\n` },
@@ -351,6 +393,7 @@ describe("the labels routes", { tags: ["smoke"] }, () => {
     const stale = await call("/labels", { method: "PUT", body });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ labels: { lists: [{ list: "software.kind" }] } });
+    expect(await said()).toEqual([[undefined, "Labels: software.kind"]]);
     const now = (await (await call("/labels")).json()) as { stamp: string };
     const used = await call("/labels", {
       method: "PUT",

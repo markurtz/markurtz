@@ -5,7 +5,8 @@
  * Lab's experiments: one folder each in `src/content/lab/experiments/`, holding its page.yaml (what
  * I wanted to know, what I tried and what happened, under facts, then its body rows) and, once it
  * has pictures, its media.yaml. Each is read and checked by the experiment kind's own schema; a
- * draft is left out of a build where every page is read.
+ * draft is left out of a build where every page is read. Its record is checked against it here,
+ * as a recipe's is: the experiments are read apart from the collections the other records name.
  *
  * @module
  */
@@ -15,6 +16,10 @@ import { join } from "node:path";
 import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { yearOf } from "@markurtz/content/dates";
+import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
+import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
+import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
+import { layoutIssues } from "./pages.ts";
 import { readFolders, readSiteFile } from "./short.ts";
 
 /** The experiments' folder, inside the content folder: one folder per experiment. */
@@ -44,6 +49,8 @@ export interface Experiment {
   readonly pin?: boolean | undefined;
   /** Its top and its body rows, as a written page lays them out. */
   readonly layout: PageLayout;
+  /** Its photo's key, once it has one: its first cover its record shows, else the record's first. */
+  readonly image?: string | undefined;
 }
 
 /**
@@ -92,3 +99,60 @@ export const readExperiments = (root: string): Experiment[] =>
         .toSorted(
           (a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.slug.localeCompare(b.slug),
         );
+
+/**
+ * The slugs of the draft experiments a build leaves out: none on the dev site, which shows them.
+ *
+ * @param root The content folder.
+ * @param showDrafts Whether drafts are shown.
+ */
+export const draftExperiments = (
+  root: string,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): ReadonlySet<string> =>
+  new Set(
+    showDrafts
+      ? []
+      : [...draftFolders(root)]
+          .filter((f) => f.startsWith(`${EXPERIMENTS_DIR}/`))
+          .map((f) => f.slice(EXPERIMENTS_DIR.length + 1)),
+  );
+
+/**
+ * The experiments with their photos, checked against the media records.
+ *
+ * @param list The experiments.
+ * @param content The live records, and the page paths of the draft ones.
+ * @param left The slugs of the draft experiments the build left out, which are no strays.
+ * @throws When a record names no experiment, or a page names a picture its record doesn't have.
+ */
+export const withPictures = (
+  list: readonly Experiment[],
+  content: Pick<Content, "records" | "drafts">,
+  left: ReadonlySet<string> = new Set(),
+): Experiment[] => {
+  const slugs = new Set(list.map((e) => e.slug));
+  const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
+    const at = parseItemPath(path);
+    return at?.kind === "experiment" && !slugs.has(at.slug) && !left.has(at.slug);
+  });
+  if (stray.length)
+    throw new ContentError(
+      MEDIA_RECORDS,
+      stray.map(
+        (path) => `${path}/media.yaml: no experiment "${path.slice(path.lastIndexOf("/") + 1)}"`,
+      ),
+    );
+  // A draft's record isn't among those given, so its page's pictures can't be checked yet.
+  const pages = list
+    .map((e) => ({ path: itemPath("experiment", e.slug), layout: e.layout }))
+    .filter(({ path }) => !content.drafts.has(path));
+  const issues = layoutIssues(pages, new Map(content.records));
+  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
+  return list.map((e) => {
+    const path = itemPath("experiment", e.slug);
+    const record = content.records.get(path);
+    const cover = record && coverFile(record, e.layout.top?.covers);
+    return cover ? { ...e, image: fileKey(path, cover.n) } : e;
+  });
+};

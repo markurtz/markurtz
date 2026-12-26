@@ -73,31 +73,55 @@ export interface Ingredient {
   readonly unit: string;
 }
 
+/** Every use of an ingredient the recipe gives an amount, in order. */
+const uses = (text: string): Ingredient[] =>
+  tokens(text).flatMap((t) => {
+    const m =
+      t.part === "ingredient" ? /^@\??(?:\.\/)?(.+?)\{([^%}]*)%?([^}]*)\}$/.exec(t.text) : null;
+    return m
+      ? [
+          {
+            name: (m[1] as string).trim(),
+            amount: (m[2] as string).trim(),
+            unit: (m[3] as string).trim(),
+          },
+        ]
+      : [];
+  });
+
 /** The ingredients the recipe gives an amount and a unit, in order, each once. */
 export const ingredients = (text: string): Ingredient[] => {
   const found = new Map<string, Ingredient>();
-  for (const t of tokens(text)) {
-    if (t.part !== "ingredient") continue;
-    const m = /^@\??(?:\.\/)?(.+?)\{([^%}]*)%?([^}]*)\}$/.exec(t.text);
-    if (!m) continue;
-    const name = (m[1] as string).trim();
-    if (!found.has(name))
-      found.set(name, { name, amount: (m[2] as string).trim(), unit: (m[3] as string).trim() });
-  }
+  for (const i of uses(text)) if (!found.has(i.name)) found.set(i.name, i);
   return [...found.values()];
 };
 
-/** The grams in a cup the recipe gives itself, in its facts' `weights`. */
+/** A weight's key as it is looked up: an ingredient's name in lower case, whatever wrote it. */
+export const weightKey = (name: string): string => name.trim().toLowerCase();
+
+/** A key of the facts as YAML may quote it: `"rolls, warm"` or `'rolls'` gives the words inside. */
+const unquoted = (key: string): string => {
+  const quote = key[0];
+  if (key.length < 2 || (quote !== '"' && quote !== "'") || !key.endsWith(quote)) return key;
+  const inside = key.slice(1, -1);
+  return quote === '"' ? inside.replace(/\\(["\\])/g, "$1") : inside.replace(/''/g, "'");
+};
+
+/**
+ * The grams in a cup the recipe gives itself, in its facts' `weights`, by {@link weightKey}. A
+ * blank line or a comment among them is passed over; the list ends at the next fact.
+ */
 export const ownWeights = (text: string): Readonly<Record<string, number>> => {
   const facts = tokens(text).find((t) => t.part === "facts")?.text ?? "";
   const out: Record<string, number> = {};
   const lines = facts.split("\n");
-  const start = lines.findIndex((l) => /^weights:\s*$/.test(l));
+  const start = lines.findIndex((l) => /^weights:\s*(?:#.*)?$/.test(l));
   if (start < 0) return out;
   for (const line of lines.slice(start + 1)) {
-    const m = /^\s+(.+?):\s*([\d.]+)\s*$/.exec(line);
+    if (/^\s*(?:#.*)?$/.test(line)) continue;
+    const m = /^\s+("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^:]+?)\s*:\s*([\d.]+)\s*(?:#.*)?$/.exec(line);
     if (!m) break;
-    out[m[1] as string] = Number(m[2]);
+    out[weightKey(unquoted(m[1] as string))] = Number(m[2]);
   }
   return out;
 };
@@ -105,16 +129,25 @@ export const ownWeights = (text: string): Readonly<Record<string, number>> => {
 /** Units the metric switch measures a cup in: without grams for it, it shows milliliters. */
 const CUPS = new Set(["cup", "cups", "c"]);
 
+/** A table of weights by {@link weightKey}, however its keys are written. */
+const byKey = (table: Readonly<Record<string, number>>): ReadonlyMap<string, number> =>
+  new Map(Object.entries(table).map(([name, grams]) => [weightKey(name), grams]));
+
 /**
  * The ingredients measured in cups that the metric switch can't weigh: neither the recipe nor
- * site.yaml's weights give their grams in a cup, so they show in milliliters.
+ * site.yaml's weights give their grams in a cup, so they show in milliliters. Every use of an
+ * ingredient counts, not only its first, and a name's case doesn't.
  */
 export const unweighed = (text: string, shared: Readonly<Record<string, number>>): Ingredient[] => {
   const own = ownWeights(text);
-  return ingredients(text).filter(
-    (i) =>
-      CUPS.has(i.unit.toLowerCase()) && own[i.name] === undefined && shared[i.name] === undefined,
-  );
+  const table = byKey(shared);
+  const found = new Map<string, Ingredient>();
+  for (const i of uses(text)) {
+    const key = weightKey(i.name);
+    if (!CUPS.has(i.unit.toLowerCase()) || found.has(key)) continue;
+    if (own[key] === undefined && !table.has(key)) found.set(key, i);
+  }
+  return [...found.values()];
 };
 
 /** Units a pasted ingredient line may start with, as Cooklang writes them. */
@@ -208,12 +241,23 @@ const asCook = (i: { name: string; amount: string; unit: string; note: string })
   return `@${i.name}{${inside}}${i.note ? `(${i.note})` : ""}`;
 };
 
-/** Where a step first names an ingredient outside the marks already in it, or -1. */
+/** A letter or a digit: a name next to one is part of a longer word ("salt" in "unsalted"). */
+const WORD = /[\p{L}\p{N}]/u;
+
+/**
+ * Where a step first names an ingredient as a word of its own, outside the marks already in it,
+ * or -1: "oil" is not in "boil", nor "salt" in "unsalted".
+ */
 const plainAt = (step: string, name: string): number => {
   const lower = step.toLowerCase();
   const marks = [...step.matchAll(MARK)].map((m) => [m.index, m.index + m[0].length] as const);
-  for (let at = lower.indexOf(name); at >= 0; at = lower.indexOf(name, at + 1))
+  for (let at = lower.indexOf(name); at >= 0; at = lower.indexOf(name, at + 1)) {
+    const before = lower[at - 1];
+    const after = lower[at + name.length];
+    if (before !== undefined && WORD.test(before)) continue;
+    if (after !== undefined && WORD.test(after)) continue;
     if (!marks.some(([from, to]) => at >= from && at < to)) return at;
+  }
   return -1;
 };
 
@@ -221,6 +265,8 @@ const plainAt = (step: string, name: string): number => {
 const INGREDIENTS = /^\s*(?:#+\s*)?ingredients\s*:?\s*$/i;
 const STEPS = /^\s*(?:#+\s*)?(?:instructions|directions|method|steps|preparation)\s*:?\s*$/i;
 const SERVES = /(?:serves|servings|yield|makes)\s*:?\s*(\d+)/i;
+/** A line that is nothing but how much the recipe makes: "Serves 4", "Makes 12 muffins". */
+const SERVES_LINE = /^(?:serves|servings|yields?|makes)\s*:?\s*\d+(?:\s+[\p{L}-]+){0,2}\.?$/iu;
 
 /**
  * A recipe pasted from notes or a web page, as Cooklang to tidy: its servings as a fact, then each
@@ -241,7 +287,7 @@ export const importRecipe = (pasted: string): string => {
     const line = raw.trim();
     if (INGREDIENTS.test(line)) part = "ingredients";
     else if (STEPS.test(line)) part = "steps";
-    else if (!line || SERVES.test(line)) continue;
+    else if (!line || SERVES_LINE.test(line)) continue;
     else if (part === "ingredients") found.push(readIngredient(line));
     else if (part === "steps") steps.push(line.replace(/^(?:step\s*)?\d+[.):]\s*/i, ""));
     else if (headed) continue;
@@ -251,15 +297,19 @@ export const importRecipe = (pasted: string): string => {
     else steps.push(line.replace(/^\d+[.)]\s*/, ""));
   }
   const used = new Set<number>();
+  // The longest names first, so "olive oil" is marked whole before "oil" can take its last word.
+  const longest = found
+    .map((ing, n) => ({ ing, n }))
+    .toSorted((a, b) => b.ing.name.length - a.ing.name.length || a.n - b.n);
   const marked = steps.map((step) => {
     let out = step;
-    found.forEach((ing, n) => {
-      if (used.has(n) || !ing.name) return;
+    for (const { ing, n } of longest) {
+      if (used.has(n) || !ing.name) continue;
       const at = plainAt(out, ing.name);
-      if (at < 0) return;
+      if (at < 0) continue;
       used.add(n);
       out = `${out.slice(0, at)}${asCook(ing)}${out.slice(at + ing.name.length)}`;
-    });
+    }
     return out;
   });
   const rest = found.filter((ing, n) => !used.has(n) && ing.name);

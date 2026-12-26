@@ -78,9 +78,11 @@ import {
   passes,
   type PictureState,
   stateOf,
+  wordsOf,
 } from "./pictures/shape.ts";
 import {
   type ChooseBar,
+  chooseFiltered,
   countsOf,
   FIRST_CHOOSE,
   folderOf,
@@ -89,7 +91,7 @@ import {
   stageOf,
 } from "./pictures/stages.ts";
 import { dropRow, keepRow, keptRow } from "./pictures/screen.ts";
-import { Send } from "./pictures/Stage.tsx";
+import { Send } from "./pictures/Send.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
 import { coversOf, coversKept } from "./structure/TopScreen.tsx";
@@ -274,14 +276,11 @@ export const PictureWorkspace = ({
   );
   const items = useItems(pictures, judge);
   const tagsFrom = useTagsFrom(pictures, onTagsScreen);
-  // A client gallery takes every photo: Fill in has them all.
-  const fillItems = useMemo(() => (send ? items : items.filter((x) => x.state.on)), [items, send]);
+  // Fill in has the ticked pictures, a client gallery's too: only those are sent.
+  const fillItems = useMemo(() => items.filter((x) => x.state.on), [items]);
   const fillPictures = useMemo(() => fillItems.map((x) => x.picture), [fillItems]);
   const guesses = useGuesses(fillPictures);
-  const counts = useMemo(
-    () => countsOf(send ? fillItems : items, guesses),
-    [items, fillItems, guesses, send],
-  );
+  const counts = useMemo(() => countsOf(items, guesses), [items, guesses]);
 
   const shownItems =
     stage === "choose"
@@ -460,7 +459,7 @@ export const PictureWorkspace = ({
     };
     at.addEventListener("keydown", key);
     return () => at.removeEventListener("keydown", key);
-  });
+  }, [anySelected]);
   // A picture gone since it was opened: back to the views.
   useEffect(() => {
     if (got && view.name === "one" && !got.pictures.some((p) => p.id === view.id))
@@ -488,7 +487,6 @@ export const PictureWorkspace = ({
     (title: string, edit: Omit<FileEdit, "files">): void => {
       const files = filesOf(ids);
       const cloud = cloudOf(ids);
-      /* v8 ignore next -- a guard: every picture shown has its files or its site entry */
       if (!files.length && !cloud.length) return;
       keep(album, (k) => ({
         ...k,
@@ -559,6 +557,7 @@ export const PictureWorkspace = ({
         onTick={(on) => onTick([id], on)}
         onAccept={onAccept}
         onStep={onStep(id)}
+        ends={{ first: order[0] === id, last: order.at(-1) === id }}
         onClose={() => {
           if (mode === "screen") go({ name: "work" }, id);
           else {
@@ -570,14 +569,17 @@ export const PictureWorkspace = ({
         usedIn={sectionOf?.(item.picture)}
         page={address === undefined ? undefined : { address, stamp }}
         wantsAlt={wantsAlt}
-        ticks={!send && stage === "choose"}
+        ticks={stage === "choose"}
         editors={EDITORS}
       />
     );
   };
   const calls = useCalls({
     onPick: (id: string, how: How) => {
-      setSelected((s) => picked(s, id, order, how, last.current));
+      // The last one picked as it is now: read when the selection is worked out, it would
+      // already be this one.
+      const before = last.current;
+      setSelected((s) => picked(s, id, order, how, before));
       last.current = id;
     },
     onSelectAll: (ids, on) =>
@@ -602,9 +604,11 @@ export const PictureWorkspace = ({
       setTool(t);
     },
   });
+  // The album's pictures, for the place picker: the places it uses, and the pins around.
+  const around = useMemo(() => spotsOf(pictures), [pictures]);
   const editorsFrom = useMemo(
-    () => ({ picture: (id: string) => byId.get(id), onHold, guesses }),
-    [byId, guesses, onHold],
+    () => ({ picture: (id: string) => byId.get(id), onHold, guesses, around }),
+    [byId, guesses, onHold, around],
   );
 
   if (error) return <p role="alert">{W.unread(error)}</p>;
@@ -657,8 +661,10 @@ export const PictureWorkspace = ({
     calls,
     one: (id) => oneOf(id, "inline"),
     wantsAlt,
-    ticks: !send,
-    dated: stage === "fill" && bar.group !== "day",
+    ticks: true,
+    // A day's group says the date; without one (Fill in grouped another way, Choose by rating)
+    // each line says its own.
+    dated: stage === "fill" ? bar.group !== "day" : chooseBar.sort === "rating",
     drawer: false,
   };
   const drawer =
@@ -668,6 +674,15 @@ export const PictureWorkspace = ({
     fillItems.some((x) => x.picture.id === kept.open);
   const skippedFiles = (got as { readonly skipped?: { readonly count: number } }).skipped?.count;
 
+  // What narrows the view, put back to everything: the view and its order stay.
+  const narrowed =
+    stage === "choose"
+      ? chooseFiltered(chooseBar)
+      : Boolean(bar.shown.fill || bar.shown.search) && fillItems.length > 0;
+  const clearFilters = (): void =>
+    stage === "choose"
+      ? setChoose({ view: chooseBar.view, sort: chooseBar.sort, pick: "all" })
+      : setBar({ ...bar, shown: {} });
   const empty = (
     <p className="pw-quiet">
       {!items.length
@@ -676,7 +691,12 @@ export const PictureWorkspace = ({
           : W.none
         : stage === "choose" || fillItems.length
           ? W.noneShown
-          : W.noneTicked}
+          : W.noneTicked}{" "}
+      {items.length && narrowed ? (
+        <button type="button" className="action" onClick={clearFilters}>
+          {W.clearFilters}
+        </button>
+      ) : null}
     </p>
   );
 
@@ -715,7 +735,6 @@ export const PictureWorkspace = ({
             ) : bar.view === "time" ? (
               <TimeView
                 pictures={shownItems.map((x) => x.picture)}
-                held={held}
                 onHold={onHold}
                 selected={selected}
                 onSelect={setSelected}
@@ -742,6 +761,7 @@ export const PictureWorkspace = ({
         tool={tool}
         onTool={setTool}
         onEdit={onEdit(ids)}
+        worded={selectedPictures.filter((p) => wordsOf(p)).length}
         onTick={(on) => onTick(ids, on)}
         onClear={() => {
           setSelected(new Set());
@@ -753,6 +773,7 @@ export const PictureWorkspace = ({
             onHold={onHold}
             onDone={() => setTool(undefined)}
             guesses={guesses}
+            around={around}
           />
         }
         shift={
@@ -763,7 +784,7 @@ export const PictureWorkspace = ({
           />
         }
         wantsAlt={wantsAlt}
-        ticks={!send}
+        ticks
       />
     ) : null;
 
@@ -788,38 +809,43 @@ export const PictureWorkspace = ({
             </div>
           )}
           {stage === "check" ? (
-            send ? (
-              <Send
-                album={album}
-                onBack={() => setStage("fill")}
-                onDone={(words) => {
-                  setStage("choose");
-                  say(words);
-                  again();
-                }}
-              />
-            ) : (
-              <Check
-                album={album}
-                items={items}
-                held={held}
-                away={away}
-                onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
-                onSaid={(words) => {
-                  say(words);
-                  copies.again();
-                  again();
-                }}
-                onDiscard={() => {
-                  // The files' values stand: the site's edits waiting for them are dropped too.
-                  void dropWaiting(album, held)
-                    .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
-                    .catch((e: unknown) => say((e as Error).message));
-                }}
-                onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
-                onScreen={inner ? setSub : undefined}
-              />
-            )
+            <Check
+              album={album}
+              items={items}
+              held={held}
+              away={away}
+              onHeld={(change) => keep(album, (k) => ({ ...k, held: change(k.held) }))}
+              onSaid={(words) => {
+                say(words);
+                copies.again();
+                again();
+              }}
+              onDiscard={() => {
+                // The files' values stand: the site's edits waiting for them are dropped too.
+                void dropWaiting(album, held)
+                  .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
+                  .catch((e: unknown) => say((e as Error).message));
+              }}
+              onFill={(id) => setStage("fill", { from: "check", ...(id ? { open: id } : {}) })}
+              onScreen={inner ? setSub : undefined}
+              // A client gallery's last stage is its Send, read again as its edits are written.
+              {...(send
+                ? {
+                    send: (
+                      <Send
+                        key={held.length}
+                        album={album}
+                        onBack={() => setStage("fill")}
+                        onDone={(words) => {
+                          setStage("choose");
+                          say(words);
+                          again();
+                        }}
+                      />
+                    ),
+                  }
+                : {})}
+            />
           ) : (
             views
           )}

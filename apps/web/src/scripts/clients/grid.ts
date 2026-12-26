@@ -21,7 +21,8 @@ import {
 } from "@markurtz/media-contract/gallery";
 import {
   compose,
-  sectionOf,
+  placeItems,
+  placeLook,
   type Cell,
   type ComposeItem,
   type Row,
@@ -29,7 +30,8 @@ import {
 import { galleryItem } from "@markurtz/content/gallery";
 import type { Block, GalleryPage } from "@markurtz/content/schema";
 import { gridClass, ratioClass } from "../../lib/ratio";
-import { $, $$, reducedMotion } from "../dom";
+import { $, $$ } from "../dom";
+import { playSlides } from "../slides";
 import { sizeBlocks } from "../page-grid";
 import { anyOn, drawMenu, shown } from "./filter";
 import type { Jump, Toolbar } from "../toolbar";
@@ -42,8 +44,6 @@ import { paragraphs } from "./words";
 const IN_VIEW_PX = 60;
 /** The gap, in px, left under the sticky line after a jump. */
 const JUMP_GAP_PX = 12;
-/** How long each cover shows when there are several, in ms. */
-const COVER_MS = 6000;
 /** A page document with nothing in it: the gallery by its parts of the day. */
 const NO_PAGE: GalleryPage = { flow: "time", sections: [], blocks: [] };
 
@@ -53,6 +53,8 @@ export interface Grid {
   layOut(s: Session): void;
   /** Brings every row, count, tile, tag and button in step with the sort, filters and selection. */
   render(): void;
+  /** Brings the ticks, the selection's bar and its counts in step with the selection alone. */
+  paint(): void;
   /** Scrolls to a row of the timeline, by its id. */
   jump(row: string): void;
 }
@@ -150,18 +152,11 @@ const blockTowns = (
   readonly pin?: readonly [number, number] | undefined;
 }[] => {
   const { places } = block;
-  const townsOf = (ids: readonly (string | number)[]): { name: string }[] =>
-    [...new Set(ids.flatMap((id) => c.photos.get(String(id))?.where ?? []))].map((name) => ({
-      name,
-    }));
-  if (places === "page") return townsOf(c.g.photos.map((x) => x.id));
-  if (places === "nearby")
-    return townsOf(row.cells.flatMap((x) => (x.kind === "item" ? [x.item.id] : [])));
-  if ("section" in places) {
-    const owner = sectionOf(c.page.sections, c.items);
-    return townsOf([...owner].flatMap(([id, s]) => (s === places.section ? [id] : [])));
-  }
-  return places.map((x) => ({ name: x.name, country: x.country, pin: x.pin }));
+  if (Array.isArray(places))
+    return places.map((x) => ({ name: x.name, country: x.country, pin: x.pin }));
+  const near = row.cells.flatMap((x) => (x.kind === "item" ? [x.item] : []));
+  const from = placeItems(block, c.page.sections, c.items, near);
+  return [...new Set(from.flatMap((i) => i.place?.town ?? []))].map((name) => ({ name }));
 };
 
 /** A text, note or place block's cell. */
@@ -177,7 +172,7 @@ const blockCell = (c: Context, block: Block, width: number, row: Row): HTMLEleme
     const names = towns.map((x) => x.name);
     li.dataset["look"] = block.look;
     li.hidden = towns.length === 0;
-    const route = block.look === "route-line" || block.look === "route-map";
+    const { route, map } = placeLook(block.look);
     if (block.look === "text-card") {
       // A card lists its towns under a heading, as an album's does.
       const head = document.createElement("p");
@@ -196,7 +191,7 @@ const blockCell = (c: Context, block: Block, width: number, row: Row): HTMLEleme
       inner.append(line);
     }
     // A map look draws its towns on a small map once the map's outlines are here.
-    if (block.look === "map-card" || block.look === "route-map") {
+    if (map) {
       inner.dataset["mapTowns"] = JSON.stringify(towns);
       if (route) inner.dataset["mapRoute"] = "";
     }
@@ -234,7 +229,9 @@ const rowTitle = (c: Context, row: Row): string | undefined => {
   const { first, last } = row.span ?? {};
   const from = first && "part" in first ? part(first.part) : "";
   const to = last && "part" in last ? part(last.part) : "";
-  return from === to ? from || c.p.t("railRest") : c.p.t("span", { from, to });
+  // A span with one end unnamed is named by the end that has a name, never "Ceremony to" nothing.
+  if (!from || !to || from === to) return from || to || c.p.t("railRest");
+  return c.p.t("span", { from, to });
 };
 
 /** One row of the timeline: its heading with its hours and what it holds, its words, its grid. */
@@ -306,8 +303,10 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const { root, state } = p;
   const stick = p.el("[data-stick]");
   const timeline = p.el("[data-ptl]");
+  /** The Timeline tab's panel, which the Map tab hides. */
+  const panel = p.el("#timeline");
   let context: Context | undefined;
-  let slides: ReturnType<typeof setInterval> | undefined;
+  let stopSlides: (() => void) | undefined;
 
   /**
    * Tells the styles how tall the sticky lines are, so each sticks below the one above it, and
@@ -316,15 +315,13 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const measure = (): void => {
     root.style.setProperty("--cg-stick", `${headHeight()}px`);
     root.style.setProperty("--cg-line", `${stick.offsetHeight}px`);
-    // The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css).
-    const pickBar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
-    document.documentElement.style.setProperty("--dock-room", `${pickBar.offsetHeight}px`);
     // Each block takes the grid rows its words need (scripts/page-grid.ts, shared with albums).
     sizeBlocks(timeline, ".cg-blk");
   };
 
-  const onScroll = (): void => {
-    if (!state.session || p.el("[data-view='gallery']").hidden) return;
+  const follow = (): void => {
+    // Under the Map tab the timeline is hidden: there is nothing to follow, and nothing to measure.
+    if (!state.session || p.el("[data-view='gallery']").hidden || panel.hidden) return;
     const top = headHeight();
     stick.classList.toggle("is-stuck", stick.getBoundingClientRect().top <= top + 1);
     const line = top + stick.offsetHeight;
@@ -338,6 +335,17 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       if (a.dataset["jump"] === current) a.setAttribute("aria-current", "true");
       else a.removeAttribute("aria-current");
     }
+  };
+
+  /** A scroll is followed once a frame, however many scroll events the frame brings. */
+  let waiting = false;
+  const onScroll = (): void => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => {
+      waiting = false;
+      follow();
+    });
   };
 
   /** The words saying how many photos show. */
@@ -368,7 +376,6 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
 
   const render = (): void => {
     const g = state.session?.gallery;
-    /* v8 ignore if -- a guard; the page renders only with a gallery open */
     if (!g || !context) return;
     const { selected } = state;
     const visible = new Set(shown(p).map((x) => x.id));
@@ -376,23 +383,36 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const n = visible.size;
     const on = anyOn(p);
     const jumps = drawRows(context, visible);
-    for (const [id, li] of context.tiles) {
-      li.classList.toggle("is-sel", selected.has(id));
-      $(".pick", li)?.setAttribute("aria-pressed", String(selected.has(id)));
-    }
     bar.show(countText(n, g.photos.length), n, jumps);
     // Download all is the one ready-made zip only for the whole gallery, unfiltered.
     p.el("[data-download-label]").textContent =
       state.session?.link.whole === true && !on ? p.t("downloadAll") : downloadLabel(n);
     const shareView = $("[data-share-view]", root);
     if (shareView) {
-      p.el("[data-share-label]").textContent = on ? p.t("shareThese", { n }) : p.t("share");
+      // One photo left by the filters is "this photo", as its Download says "1 photo".
+      p.el("[data-share-label]").textContent = !on
+        ? p.t("share")
+        : n === 1
+          ? p.t("shareOne")
+          : p.t("shareThese", { n });
       shareView.hidden = n === 0 || !canShare(state.session, on ? n : null);
     }
     p.el("[data-download-view]").hidden = n === 0 || !p.canDownload();
     // A view-only share link has no ticks to show, so no Select either.
     p.el("[data-select]").hidden = p.isShare && !p.canDownload();
+    paint();
+    measure();
+    follow();
+  };
 
+  /** The selection alone: each tile's tick, and the bar at the foot of the window with its counts. */
+  const paint = (): void => {
+    if (!context) return;
+    const { selected } = state;
+    for (const [id, li] of context.tiles) {
+      li.classList.toggle("is-sel", selected.has(id));
+      $(".pick", li)?.setAttribute("aria-pressed", String(selected.has(id)));
+    }
     root.classList.toggle("has-sel", selected.size > 0);
     // The selection lives in the dock at the foot of the window.
     p.el("[data-dock='pick']").hidden = selected.size === 0;
@@ -403,8 +423,13 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const selShare = $("[data-sel-share]");
     if (selShare) selShare.hidden = !canShare(state.session, selected.size);
     p.el("[data-sel-download-label]").textContent = downloadLabel(selected.size);
-    measure();
-    onScroll();
+    keepRoom();
+  };
+
+  /** The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css). */
+  const keepRoom = (): void => {
+    const pickBar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
+    document.documentElement.style.setProperty("--dock-room", `${pickBar.offsetHeight}px`);
   };
 
   /** The top: its covers in its layout, the title and the line under it, and the welcome note. */
@@ -418,7 +443,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     // The page's images are made here: an image with no address yet isn't valid HTML.
     // The Play button sits among the top's buttons, so it is found anywhere in the top.
     for (const old of [...$$(":scope > .cg-hero", box), ...$$(".cg-hero-play", box)]) old.remove();
-    clearInterval(slides);
+    stopSlides?.();
     const covers = layout === "plain" ? [] : (page.top?.covers ?? [g.cover]).map(String);
     const heroes = covers.map((id, i) => {
       const hero = image(photoUrl(s, id, "web"), "", "cg-hero");
@@ -429,15 +454,9 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       return hero;
     });
     box.prepend(...heroes);
-    // Several covers cross-fade, one at a time, unless motion is turned down.
-    if (heroes.length > 1 && !reducedMotion()) {
-      let at = 0;
-      slides = setInterval(() => {
-        heroes[at]?.classList.remove("is-on");
-        at = (at + 1) % heroes.length;
-        heroes[at]?.classList.add("is-on");
-      }, COVER_MS);
-    }
+    // Several covers play once over the first, as an album's do (scripts/slides.ts): each takes
+    // a turn, waiting while the pointer or the keyboard is on the top or the gallery is put away.
+    stopSlides = playSlides(box, heroes.slice(1));
     // A film's top plays its film in the viewer.
     const film = g.photos.find((x) => x.id === covers[0])?.film;
     if (layout === "film" && film) {
@@ -466,8 +485,20 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     );
   };
 
+  // The timeline drawn while hidden (a town picked on the map filters it under the Map tab) has
+  // no sizes to measure: its blocks and the bar's height are measured when it shows again.
+  new MutationObserver(() => {
+    if (panel.hidden) return;
+    measure();
+    follow();
+  }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+
   addEventListener("scroll", onScroll, { passive: true });
-  addEventListener("resize", measure);
+  addEventListener("resize", () => {
+    measure();
+    // A turned phone wraps the bar differently.
+    keepRoom();
+  });
 
   return {
     layOut(s) {
@@ -487,6 +518,7 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
       render();
     },
     render,
+    paint,
     jump(id) {
       const section = document.getElementById(id);
       if (!section) return;

@@ -29,6 +29,15 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(publicPaths()).not.toContain("lab/experiments/");
   });
 
+  test("Studio's map has a title and description of its own", () => {
+    const map = routeMeta("studio/map/");
+    const studio = routeMeta("studio/");
+    expect(map.title).toBe("Studio map");
+    expect(map.description).toBe("Where my photos and films were taken, on a map.");
+    expect(studio.title).not.toBe(map.title);
+    expect(studio.description).not.toBe(map.description);
+  });
+
   test("every Studio item has a page", () => {
     for (const s of content.studio)
       for (const which of studioItemsOf(s))
@@ -39,6 +48,9 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(() => routeMeta("nowhere/")).toThrow(/No route/);
   });
 });
+
+/** A photo the site has, for a post's picture: the build refuses a key no record holds. */
+const PHOTO = content.media.images[0]?.key as string;
 
 describe("routes for records the site has none of yet", { tags: ["sanity"] }, () => {
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
@@ -53,7 +65,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
             title: "Pictured",
             date: "2026-03-01",
             summary: "Has a photo.",
-            img: "site/avatar",
+            img: PHOTO,
           }),
         ],
       },
@@ -70,9 +82,13 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
       image: "",
       description: undefined,
       current: "blog/",
+      article: true,
     });
+    // Only a hosted post is an article: Blog's own page and its lists, one folder under it, are not.
+    for (const path of ["blog/", "blog/explainers/", "blog/notes/"])
+      expect(metaOf(path).article).toBeUndefined();
     expect(metaOf("blog/pictured/")).toMatchObject({
-      image: "site/avatar",
+      image: PHOTO,
       description: "Has a photo.",
     });
   });

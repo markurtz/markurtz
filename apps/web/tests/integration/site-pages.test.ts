@@ -52,14 +52,15 @@ describe("the built pages", { tags: ["sanity"] }, () => {
         if (!href || /^(mailto|tel|data|javascript):/.test(href)) continue;
         const path = localPath(site, page.path, href);
         if (path === undefined) continue;
-        const target = path.replace(/#.*$/, "");
-        if (!site.has(target)) {
+        if (!site.has(path)) {
           broken.push(href);
           continue;
         }
         const hash = new URL(href, "http://x/").hash.slice(1);
         if (!hash) continue;
-        const into = site.pages.get(target) ?? (target === page.path ? page : undefined);
+        // A page is kept by its folder, however the link names it: `about`, `about/` or its file.
+        const folder = path.replace(/index\.html$/, "");
+        const into = site.pages.get(folder) ?? site.pages.get(`${folder}/`);
         if (into && !into.doc.getElementById(decodeURIComponent(hash))) broken.push(href);
       }
       expect(broken).toEqual([]);
@@ -82,18 +83,32 @@ describe("the built pages", { tags: ["sanity"] }, () => {
           (s) => !/json/.test(s.getAttribute("type") ?? ""),
         ),
       ];
+      // Each hash is in the list for its own kind: a script's among the scripts, a style's among
+      // the styles.
+      const listed = (kind: string): string =>
+        csp.split(";").find((d) => d.trim().startsWith(`${kind} `)) ?? "";
       const unlisted = inline
-        .map((e) => hashOf(e.textContent ?? ""))
-        .filter((h) => !csp.includes(h));
+        .filter(
+          (e) =>
+            !listed(e.tagName === "STYLE" ? "style-src" : "script-src").includes(
+              hashOf(e.textContent ?? ""),
+            ),
+        )
+        .map((e) => `${e.tagName.toLowerCase()}: ${(e.textContent ?? "").slice(0, 60)}`);
       expect(unlisted).toEqual([]);
+      // No policy here allows a style attribute, so a page that writes one loses that style.
+      expect(page.doc.querySelectorAll("[style]")).toHaveLength(0);
     },
   );
 
-  test("every canonical starts with the site address, or names the original a moved post links", () => {
-    const wrong = PAGES.map((p) => [
-      p.doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "",
-      firstRan(p),
-    ]).filter(([href, original]) => href && !href.startsWith(siteConfig.url) && href !== original);
+  test("every listed page's canonical starts with the site address, or names the original a moved post links", () => {
+    const wrong = PAGES.filter((p) => !noindex(p))
+      .map((p) => [
+        p.path,
+        p.doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "",
+        firstRan(p),
+      ])
+      .filter(([, href, original]) => !href?.startsWith(siteConfig.url) && href !== original);
     expect(wrong).toEqual([]);
     expect(siteConfig.url).toBe("https://markurtz.com/");
   });
@@ -189,8 +204,9 @@ describe("the built Studio", { tags: ["regression"] }, () => {
     );
     const home = site.pages.get("") as BuiltPage;
     const row = home.doc.querySelector("#captured-on-the-road-h")?.closest("section");
+    // Home's picks, the album with photos first.
     expect(row?.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
-      "studio/albums/eclipse-cruise-2026/",
+      "studio/albums/antarctica/",
     );
   });
 });

@@ -12,6 +12,7 @@ import {
   type AppContext,
   inFolders,
   KEY_COOKIE,
+  MANAGE_HEADER,
   MOST_STREAMS,
   ownPage,
   PICK_SCRIPT,
@@ -21,7 +22,7 @@ import {
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
-import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
+import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -46,9 +47,9 @@ let local = "";
 let ctx: AppContext;
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   lib = join(d, "pics");
@@ -113,6 +114,7 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     const ok = await ask("/api/mode");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("x-frame-options")).toBe("DENY");
+    expect(ok.headers.get(MANAGE_HEADER)).toBe("1");
     expect(ok.headers.get("access-control-allow-origin")).toBeNull();
   });
 
@@ -140,21 +142,6 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
 });
 
 describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
-  test("keeps whether edits are written into RAW files, off until turned on", async () => {
-    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: false });
-    const put = (writeRaw: unknown) =>
-      ask("/api/raw-writes", { method: "PUT", body: JSON.stringify({ writeRaw }) });
-    expect(await (await put(true)).json()).toEqual({ writeRaw: true });
-    expect(readLocal(ctx.localFile).writeRaw).toBe(true);
-    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: true });
-    // Off is said by leaving the key out, and the folders stay as they were.
-    const before = readLocal(ctx.localFile).albums;
-    expect(await (await put(false)).json()).toEqual({ writeRaw: false });
-    expect(readLocal(ctx.localFile)).not.toHaveProperty("writeRaw");
-    expect(readLocal(ctx.localFile).albums).toEqual(before);
-    expect((await put("yes")).status).toBe(400);
-  });
-
   test("says which host jobs use, and switches to dev", async () => {
     expect(await (await ask("/api/mode")).json()).toEqual({ dev: false });
     const dev = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
@@ -167,25 +154,28 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
 
   test("with Dev on, Publish and Stage are refused, saying why, and nothing is staged", async () => {
     await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
-    expect(isDev()).toBe(true);
-    const published = await ask("/api/site/publish", { method: "POST", body: "{}" });
-    expect(published.status).toBe(400);
-    expect(((await published.json()) as { error: string }).error).toBe(
-      "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
-    );
-    expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
-    const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
-    const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
-      method: "POST",
-      body: new Uint8Array([1]),
-      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
-    });
-    expect(staged.status).toBe(400);
-    expect(((await staged.json()) as { error: string }).error).toContain(
-      "Dev is on, and staging a picture would change the live site",
-    );
-    expect(existsSync(join(dirname(local), "staged"))).toBe(false);
-    await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: false }) });
+    try {
+      expect(isDev()).toBe(true);
+      const published = await ask("/api/site/publish", { method: "POST", body: "{}" });
+      expect(published.status).toBe(400);
+      expect(((await published.json()) as { error: string }).error).toBe(
+        "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
+      );
+      expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
+      const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
+      const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
+        method: "POST",
+        body: new Uint8Array([1]),
+        headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+      });
+      expect(staged.status).toBe(400);
+      expect(((await staged.json()) as { error: string }).error).toContain(
+        "Dev is on, and staging a picture would change the live site",
+      );
+      expect(existsSync(join(dirname(local), "staged"))).toBe(false);
+    } finally {
+      await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: false }) });
+    }
     expect(isDev()).toBe(false);
   });
 
@@ -201,10 +191,17 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       headers: { "if-none-match": tag },
     });
     expect(again.status).toBe(304);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const gone = await ask(
       `/api/thumb?${new URLSearchParams({ file: join(lib, "gone.jpg"), size: "thumb" })}`,
     );
     expect(gone.status).toBe(500);
+    // A fault of the tool's own is said in the terminal too, with the request it came from.
+    expect(warned).toHaveBeenCalledWith(
+      "GET /api/thumb failed:",
+      expect.objectContaining({ message: expect.any(String) }),
+    );
+    warned.mockRestore();
     expect((await ask(`/api/thumb?${new URLSearchParams({ file: a, size: "huge" })}`)).status).toBe(
       400,
     );
@@ -269,6 +266,12 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     writeFileSync(still, "x");
     expect((await ask(url(still))).status).toBe(400);
     expect((await ask(url(join(scratch(), "x.mp4")))).status).toBe(400);
+    // A folder named like a film is no film to play.
+    const folder = join(lib, "trip", "clips.mp4");
+    mkdirSync(folder);
+    const named = await ask(url(folder));
+    expect(named.status).toBe(400);
+    expect(await named.json()).toEqual({ error: `${folder} isn't a film` });
     // An empty film is empty; one gone since the scan says so.
     const empty = join(lib, "trip", "empty.mp4");
     writeFileSync(empty, "");
@@ -321,6 +324,15 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     leave.abort();
     await reader.cancel();
     await Promise.all(more.map((r) => r.body?.cancel()));
+    // A page that left before its stream began holds no place either.
+    await Promise.all(
+      Array.from({ length: MOST_STREAMS + 2 }, async () => {
+        const left = await Promise.resolve(
+          ask("/api/events", { signal: AbortSignal.abort() }),
+        ).catch(() => undefined);
+        await left?.body?.cancel().catch(() => undefined);
+      }),
+    );
     // Let go, they make room again.
     await vi.waitFor(async () => {
       const again = await ask("/api/events", { signal: AbortSignal.timeout(50) });
@@ -370,6 +382,7 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
   /** A preview that links to one gallery and answers each request with its path. */
   const stand: Preview = {
     answer: async (req) => new Response(`worker ${new URL(req.url).pathname}`),
+    forget: () => undefined,
     link: async (gallery) => {
       if (gallery !== "alex-sam") throw new NotSent(`${gallery} has no photos sent yet`);
       return "/studio/clients/#a.b";
@@ -403,6 +416,13 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
     });
     expect(none.status).toBe(400);
     expect(await none.json()).toEqual({ error: "nobody has no photos sent yet" });
+    // A word that is no gallery's id never reaches the storage or the draft folder.
+    const bad = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "../lee" }),
+    });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toContain("not a gallery's id");
     ctx = { ...ctx, preview: { ...stand, link: () => Promise.reject(new Error("broken")) } };
     const broken = await ask("/api/clients/preview", {
       method: "POST",

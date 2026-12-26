@@ -6,12 +6,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   changeLabel,
+  KEEPALIVE_MOST,
   checkPage,
   readAlbumGear,
   readCook,
   readLabels,
   readPage,
   readNames,
+  readJson,
   readPages,
   readSettings,
   SITE_API,
@@ -82,6 +84,30 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       clash: false,
       message: "a page needs a title",
     });
+    // A clash whose answer can't be read, or brings no page, is said as a refusal.
+    answer(409, "<html>", "Conflict");
+    expect(await writePage("/a/", "s1", [])).toEqual({
+      ok: false,
+      clash: false,
+      message: "Conflict",
+    });
+    answer(409, "<html>", "Conflict");
+    expect(await writeCook("/a/", "s", "Mix.")).toEqual({
+      ok: false,
+      clash: true,
+      message: "Conflict",
+      file: undefined,
+    });
+  });
+
+  test("a write is sent to outlive the page only while it is small enough to", async () => {
+    const calls = answer(200, {});
+    await writePage("/a/", "s1", [{ path: ["title"], value: "A" }]);
+    expect(calls[0]?.[1]?.keepalive).toBe(true);
+    // Past the browser's limit for such a request it would be refused outright: sent plainly.
+    await writeCook("/a/", "s", "é".repeat(KEEPALIVE_MOST / 2));
+    expect(calls[1]?.[1]?.keepalive).toBeUndefined();
+    expect(JSON.parse(String(calls[1]?.[1]?.body))).toMatchObject({ address: "/a/" });
   });
 
   test("ask whether the site draws a page; a failed call says nothing against it", async () => {
@@ -137,6 +163,17 @@ describe("the settings and Cooklang calls", { tags: ["smoke"] }, () => {
     });
     answer(400, { error: "no place" });
     expect(await writeSettings("s", [])).toEqual({ ok: false, clash: false, message: "no place" });
+    // A clash that gives no reason says its status, not "undefined".
+    answer(409, {}, "Conflict");
+    expect(await writeSettings("s", [])).toMatchObject({ clash: true, message: "Conflict" });
+  });
+
+  test("a call with a body keeps the headers it was given", async () => {
+    const calls = answer(200, {});
+    await readJson("/x", { method: "POST", body: "{}", headers: { "X-Mine": "1" } });
+    expect(calls[0]?.[1]?.headers).toEqual({ "X-Mine": "1", "Content-Type": "application/json" });
+    await readJson("/x", { headers: { "X-Mine": "1" } });
+    expect(calls[1]?.[1]?.headers).toEqual({ "X-Mine": "1" });
   });
 });
 

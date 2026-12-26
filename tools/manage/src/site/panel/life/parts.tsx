@@ -58,8 +58,8 @@ export const useLife = (address: string, stamp: string | undefined): Life | unde
     // one the server refuses does.
     const load = async (): Promise<void> => {
       // Offline, the page's life is unknown: the parts that use it stay hidden.
-      const got = await readLife(address, stamp).catch(() => undefined);
-      if (live) setLife(got?.ok ? got.value : undefined);
+      const got = await readLife(address, stamp);
+      if (live) setLife(got.ok ? got.value : undefined);
     };
     void load();
     return () => {

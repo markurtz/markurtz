@@ -59,7 +59,7 @@
 }
 
 .life-list a:hover {
-  background: var(--color-surface-hover);
+  background: var(--k-hover);
 }
 
 .life-page {
@@ -98,6 +98,7 @@
 .life-toggle,
 .life-step,
 .life-new,
+.life-pick,
 .life-go {
   justify-self: start;
   min-height: var(--target);
@@ -119,8 +120,24 @@
 
 .life-toggle:hover,
 .life-step:hover,
-.life-new:hover {
-  background: var(--color-surface-hover);
+.life-new:hover,
+.life-pick:hover {
+  background: var(--k-hover);
+}
+
+/* A step that can't be taken now: plainly off, and no hand over it. */
+.life-toggle:disabled,
+.life-pick:disabled {
+  color: var(--color-ink-muted);
+  cursor: default;
+  background: none;
+  opacity: 0.6;
+}
+
+/* New's folder: its button, what it found, and why a folder was refused, one under another. */
+.life-folder {
+  display: grid;
+  gap: var(--space-1);
 }
 
 .life-go {

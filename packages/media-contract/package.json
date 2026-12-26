@@ -2,15 +2,18 @@
   "name": "@markurtz/media-contract",
   "version": "0.0.0",
   "private": true,
-  "description": "What the site, the client Worker and the media tools must agree on: media file names, item records, the gallery's shape and the link format.",
+  "description": "What the site, the client Worker and the Site manager must agree on: media file names, item records, the gallery's shape and the link format.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
     "./files": "./src/files.ts",
     "./gallery": "./src/gallery.ts",
     "./gear": "./src/gear.ts",
+    "./headers": "./src/headers.ts",
+    "./limits": "./src/limits.ts",
     "./records": "./src/records.ts",
     "./tags": "./src/tags.ts",
+    "./time": "./src/time.ts",
     "./token": "./src/token.ts"
   },
   "dependencies": {

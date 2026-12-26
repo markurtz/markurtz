@@ -12,14 +12,13 @@
  */
 
 import { LAYOUTS, type Layout } from "@markurtz/content/schema";
-import type { Picture } from "../../../app/albums/types.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
 import { Add, Group, Tip } from "../kit/parts.tsx";
 import { nameOf, thumbOf } from "../pictures/model.ts";
 import type { EditorProps } from "../registry.ts";
-import { kindOfPage } from "./PageRows.tsx";
-import { usePagePictures } from "./SectionCards.tsx";
+import { kindOfPage, savingBy } from "./PageRows.tsx";
+import { type PageRead, Reading, usePageRead } from "./SectionCards.tsx";
 import { focusBack, useFocusBack, useKept } from "./kept.ts";
 import { pickOf, picksUnsent, refOf } from "./sections.ts";
 import { Unsent } from "./Unsent.tsx";
@@ -94,8 +93,9 @@ export const coversKept = (
 };
 
 /** Top's Layout and cover screen. */
-export const TopScreen = ({ page, save }: EditorProps) => {
-  const pictures = usePagePictures(page);
+export const TopScreen = ({ page, save, saveBy }: EditorProps) => {
+  const reading = usePageRead(page);
+  const pictures = reading.pictures;
   const [choosing, setChoosing] = useKept(`${page.address}#top:choosing`, false);
   const dock = useDock();
   // Make the card and Take off hand the focus to Choose covers, across the reload too.
@@ -106,8 +106,19 @@ export const TopScreen = ({ page, save }: EditorProps) => {
   // An album's or a project's cover may be a picture not sent yet, named by its fingerprint.
   const unsent = picksUnsent(page);
   const byRef = new Map((pictures ?? []).map((p) => [pickOf(p, unsent), p]));
-  const writeCovers = (next: readonly (number | string)[]): void =>
-    save([{ path: ["covers"], value: next.length ? next : undefined }]);
+  // Each change is made from the covers as the writes before it left them: two quick picks made
+  // before the panel draws again both land.
+  const saveNow = savingBy(page, save, saveBy);
+  const changeCovers = (
+    change: (covers: readonly (number | string)[]) => readonly (number | string)[],
+  ): void =>
+    saveNow((now) => {
+      const was = coversOf(now.doc);
+      const next = change(was);
+      return next.length === was.length && next.every((c, i) => c === was[i])
+        ? undefined
+        : [{ path: ["covers"], value: next.length ? next : undefined }];
+    });
   const named = (c: number | string): string => {
     const p = byRef.get(c);
     return p ? nameOf(p) : String(c);
@@ -167,7 +178,7 @@ export const TopScreen = ({ page, save }: EditorProps) => {
                       title={W.makeFirstTip}
                       onClick={() => {
                         focusBack(toChoose, chooseBox.current);
-                        writeCovers([c, ...covers.filter((x) => x !== c)]);
+                        changeCovers((was) => [c, ...was.filter((x) => x !== c)]);
                       }}
                     >
                       <Icon name="star" />
@@ -180,7 +191,7 @@ export const TopScreen = ({ page, save }: EditorProps) => {
                     title={W.takeOffTip}
                     onClick={() => {
                       focusBack(toChoose, chooseBox.current);
-                      writeCovers(covers.filter((x) => x !== c));
+                      changeCovers((was) => was.filter((x) => x !== c));
                     }}
                   >
                     <Icon name="close" />
@@ -194,11 +205,13 @@ export const TopScreen = ({ page, save }: EditorProps) => {
         )}
         {choosing ? (
           <Choose
-            pictures={pictures}
+            reading={reading}
             covers={covers}
             unsent={unsent}
             onTick={(ref, on) =>
-              writeCovers(on ? [...covers, ref] : covers.filter((x) => x !== ref))
+              changeCovers((was) =>
+                on ? (was.includes(ref) ? was : [...was, ref]) : was.filter((x) => x !== ref),
+              )
             }
           />
         ) : null}
@@ -209,18 +222,21 @@ export const TopScreen = ({ page, save }: EditorProps) => {
 
 /** The page's pictures as tiles to tick in or out as covers; one not on the site yet can't be. */
 const Choose = ({
-  pictures,
+  reading,
   covers,
   unsent,
   onTick,
 }: {
-  readonly pictures: readonly Picture[] | undefined;
+  /** The page's pictures, being read, read, or not readable. */
+  readonly reading: PageRead;
   readonly covers: readonly (number | string)[];
   /** Whether a picture not sent yet can be a cover, by its fingerprint. */
   readonly unsent: boolean;
   readonly onTick: (ref: number | string, on: boolean) => void;
 }) => {
-  if (!pictures) return <p className="quiet">{W.reading}</p>;
+  const pictures = reading.pictures;
+  if (!pictures) return <Reading read={reading} words={W.reading} />;
+  if (pictures.length === 0) return <p className="quiet">{W.noneTicked}</p>;
   return (
     <ul className="k-choose" aria-label={W.choose}>
       {pictures.map((p) => {
@@ -246,7 +262,7 @@ const Choose = ({
                 onChange={(e) => ref !== undefined && onTick(ref, e.target.checked)}
               />
               {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span />}
-              {waits && ref !== undefined ? <Unsent words={W.unsent} /> : null}
+              {waits && ref !== undefined ? <Unsent words={W.unsent} plain /> : null}
             </label>
           </li>
         );

@@ -10,6 +10,7 @@ import { hasRoute, renderRoute } from "../../../../../helpers/pages";
 import { withTaggedPhotos } from "../../../../../helpers/tags";
 import { withSampleRecord } from "../../../../../helpers/page-sample";
 import { useTranslations } from "../../../../../../src/i18n/utils";
+import { withHdrPhoto } from "../../../../../helpers/hdr";
 
 const t = useTranslations();
 
@@ -81,6 +82,27 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     expect(plain?.textContent?.trim()).toBe("aurora");
   });
 
+  test("its tag chips are the ones the browser tests show", async () => {
+    // The site's photos carry no tags yet, so the browser tests (apps/web/tests/e2e/tags.spec.ts)
+    // add this snapshot, tests/fixtures/photo-tags.snap, to a built photo page's chips. Rewrite
+    // it with `vitest run -u` when a chip's markup changes.
+    const pages = await withTaggedPhotos(3, () => import("../../../../../helpers/pages"));
+    const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
+    const chips = [...doc.querySelectorAll(".dv-chips > li")].filter((li) =>
+      ["penguin", "aurora"].includes(li.textContent?.trim() ?? ""),
+    );
+    expect(chips).toHaveLength(2);
+    const html = [
+      // REUSE-IgnoreStart
+      "<!-- SPDX-License-Identifier: Apache-2.0 -->",
+      "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+      // REUSE-IgnoreEnd
+      ...chips.map((li) => li.outerHTML),
+      "",
+    ].join("\n");
+    await expect(html).toMatchFileSnapshot("../../../../../fixtures/photo-tags.snap");
+  });
+
   test("with the penguin on two photos, it is plain text, not a link", async () => {
     const pages = await withTaggedPhotos(2, () => import("../../../../../helpers/pages"));
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
@@ -97,5 +119,41 @@ describe("studio/albums/[slug]/[which].astro's tags", { tags: ["sanity"] }, () =
     const { doc } = await pages.renderRoute(FILE, { slug: "tag-north", which: "01" });
     expect(doc.querySelector("figure.item-fig")?.lastElementChild?.tagName).toBe("FIGCAPTION");
     expect(doc.querySelector("figure .dv-chips")).toBeNull();
+  });
+});
+
+describe("HDR photos", { tags: ["sanity"] }, () => {
+  test("an HDR photo's page shows it in HDR, opens the viewer in HDR and says it is HDR", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/[which].astro", {
+      slug: "hdr-album",
+      which: "01",
+    });
+    expect(doc.querySelector(".item-media source")?.getAttribute("media")).toBe(
+      "(dynamic-range: high)",
+    );
+    expect(doc.querySelector(".item-media img.hdr-full")).not.toBeNull();
+    expect(doc.querySelector("[data-full-hdr]")?.getAttribute("data-full-hdr")).toMatch(
+      /hdr-album\/01\/2400-0123abcd-hdr\.jpg$/,
+    );
+    const chip = [...doc.querySelectorAll(".dv-chips a.chip")].find(
+      (a) => a.textContent?.trim() === "HDR",
+    );
+    expect(chip?.getAttribute("href")).toBe("../../../../colophon/#hdr-photos");
+  });
+
+  test("an SDR photo's page is as it was: no HDR source, copy or chip", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/[which].astro", {
+      slug: "hdr-album",
+      which: "02",
+    });
+    expect(doc.querySelector("picture, source, [data-full-hdr]")).toBeNull();
+    const chips = [...doc.querySelectorAll(".dv-chips .chip")].map((c) => c.textContent?.trim());
+    expect(chips).not.toContain("HDR");
   });
 });

@@ -140,20 +140,6 @@ describe("sortKeys, sortGroups, sortNames and sortMarks", { tags: ["sanity"] }, 
   });
 });
 
-describe("isYear and viewCls", { tags: ["sanity"] }, () => {
-  test.each([
-    ["2024", true],
-    ["Pinned", false],
-    ["20245", false],
-  ])("%s is a year: %s", (label, want) => {
-    expect(isYear(label)).toBe(want);
-  });
-
-  test("the one-column view has its own class", () => {
-    expect([viewCls("rc"), viewCls("grid")]).toEqual(["view rc-one", "view view--grid"]);
-  });
-});
-
 describe("filterGroups", { tags: ["sanity"] }, () => {
   test("groups options by param in first-seen order, counts each, drops empty options and groups", () => {
     const items = [

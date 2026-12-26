@@ -3,8 +3,8 @@
 
 /*
  * The facts form, Toolkit, the recipe editor and Settings, in the panel's terms: a field's name
- * over its control, what it takes in muted words under it, and the site's reason in amber when it
- * refuses a value. Lists are hairline rows with their tools at the end; chips fill when on.
+ * over its control, what it takes behind the hint beside its name, and the site's reason in amber
+ * when it refuses a value. Lists are hairline rows with their tools at the end; chips fill when on.
  */
 
 .field-optional {
@@ -117,10 +117,6 @@ fieldset.field.group > legend {
 .tool:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.icon-box.flip svg {
-  transform: rotate(180deg);
 }
 
 .add {
@@ -1335,5 +1331,15 @@ fieldset.field > legend .k-tip,
 .fill-line {
   margin: 0 0 var(--space-2);
   color: var(--color-warning);
+  font-size: var(--text-sm);
+}
+
+/* A guess for a fact that holds another value: offered under its field, to take or leave. */
+.field-guess {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  margin: 0;
   font-size: var(--text-sm);
 }

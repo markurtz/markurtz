@@ -3,14 +3,37 @@
 
 // A recipe's page: one per recipe, with its ingredients and its steps; its intro from its page
 // document, and a Photos tab once its record has more than its cover.
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { renderRoute, routesOf } from "../../../../helpers/pages";
 import { recipes, type Recipe } from "../../../../../src/lib/content";
 import { withSampleRecord } from "../../../../helpers/page-sample";
 
 const FILE = "lab/recipes/[slug].astro";
 
+/** The recipes a recipe's page shows under More recipes, by slug. */
+const shown = async (slug: string): Promise<string[]> => {
+  const { doc } = await renderRoute(FILE, { slug });
+  const more = doc.querySelector("#more-h")?.closest("section") as HTMLElement;
+  return [...more.querySelectorAll(".hm-row a[href*='lab/recipes/']")]
+    .map((a) => a.getAttribute("href")?.replace(/^.*lab\/recipes\/([^/]*)\/?$/, "$1") ?? "")
+    .filter(Boolean);
+};
+
 describe("lab/recipes/[slug].astro", { tags: ["sanity"] }, () => {
+  test("More recipes are the ones that go with this one, so two recipes don't show the same three", async () => {
+    const lists = await Promise.all(recipes.slice(0, 8).map((r) => shown(r.slug)));
+    expect(lists.every((list, at) => !list.includes(recipes[at]?.slug ?? ""))).toBe(true);
+    expect(new Set(lists.map((list) => list.join(" "))).size).toBeGreaterThan(1);
+    // A recipe's first is one that shares a tag or its course, where any does.
+    const [first] = recipes;
+    const alike = recipes.filter(
+      (o) =>
+        o !== first &&
+        (o.course === first?.course || o.tags.some((tag) => first?.tags.includes(tag))),
+    );
+    expect(alike.map((o) => o.slug)).toContain(lists[0]?.[0]);
+  });
+
   test("every recipe has one page", async () => {
     const slugs = (await routesOf(FILE)).map((r) => r.params["slug"]);
     expect(slugs.toSorted()).toEqual(recipes.map((r) => r.slug).toSorted());
@@ -66,5 +89,32 @@ describe("lab/recipes/[slug].astro", { tags: ["sanity"] }, () => {
     } finally {
       r.layout = layout;
     }
+  });
+
+  // Last in the file: it loads the page afresh with a stand-in Toolkit.
+  test("a tool Toolkit shows links there, in the tools line and in the steps; the rest stay words", async () => {
+    vi.resetModules();
+    vi.doMock("../../../../../src/lib/gear", async (actual) => {
+      const gear = await actual<typeof import("../../../../../src/lib/gear")>();
+      return {
+        ...gear,
+        // Toolkit holds the pastry cutter for this test, and none of the recipe's other tools.
+        gearNamed: (name: string) =>
+          name === "pastry cutter" ? { ...gear.gearNamed("EOS R8"), id: "cutter" } : undefined,
+      };
+    });
+    onTestFinished(() => {
+      vi.doUnmock("../../../../../src/lib/gear");
+      vi.resetModules();
+    });
+    const { doc } = await renderRoute(FILE, { slug: "biscuits" });
+    const line = [...doc.querySelectorAll(".rc-tools a")];
+    expect(line.map((a) => a.textContent)).toEqual(["pastry cutter"]);
+    expect(line[0]?.getAttribute("href")).toMatch(/toolkit\/\?for=lab\/recipes\/biscuits#cutter$/);
+    expect(doc.querySelector(".rc-tools")?.textContent).toContain("large bowl");
+    const inStep = [...doc.querySelectorAll(".rc-step a")].find(
+      (a) => a.textContent === "pastry cutter",
+    );
+    expect(inStep?.getAttribute("href")).toBe(line[0]?.getAttribute("href"));
   });
 });

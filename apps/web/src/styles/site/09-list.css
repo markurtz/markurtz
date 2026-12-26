@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- tab band ---------- */
 /* A section's pages (or one thing's parts) as large underlined tabs under the page top, full
    width, so they read as where you are, apart from the list's own toolbar below. A section's own
@@ -68,7 +66,7 @@
   font: 500 0.8rem/1 var(--font-mono);
   font-style: normal;
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .tab-band a {
     gap: 8px;
     font-size: 1rem;
@@ -89,17 +87,6 @@
 .tab-sum + .section {
   padding-top: 24px;
 }
-/* The tabs switch in place: the site header and footer stay put, the band and page cross-fade */
-.site-head {
-  view-transition-name: site-head;
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none;
-  }
-}
 
 /* ---------- list template ---------- */
 /* One toolbar row: search takes the room, then Sort and Filters; on a phone search takes a row and
@@ -119,25 +106,40 @@
 .toolbar .tb-filters {
   height: 46px;
 }
-.tb-sort {
-  position: relative;
+/* Sort: the box holds the label and the menu side by side, so the word and the value can't
+   overlap at any text size */
+.toolbar .tb-sort {
   display: flex;
   align-items: center;
+  height: 46px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+.toolbar .tb-sort:focus-within {
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent);
 }
 .tb-sort-l {
-  position: absolute;
-  top: 50%;
-  left: 16px;
-  z-index: 1;
-  transform: translateY(-50%);
+  padding-left: 16px;
   color: var(--color-ink);
   font-size: 0.95rem;
-  pointer-events: none;
+  white-space: nowrap;
 }
 .toolbar .tb-sort select {
-  min-width: 190px;
-  padding-left: 62px;
+  flex: 1 1 auto;
+  min-width: 128px;
+  height: 100%;
+  padding-left: 8px;
+  border: 0;
+  background: transparent;
   font-size: 0.95rem;
+}
+.toolbar .tb-sort select:focus {
+  box-shadow: none;
 }
 .tb-filters {
   gap: 8px;
@@ -161,7 +163,7 @@
   border-color: var(--color-mark);
   box-shadow: 0 0 0 1px var(--color-mark);
 }
-@media (max-width: 600px) {
+@media (width <= 600px) {
   .toolbar .tb-search {
     flex: 1 1 100%;
   }
@@ -274,7 +276,8 @@
 }
 .search-box input:focus,
 .select select:focus {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--color-mark);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent);
 }
@@ -284,16 +287,34 @@
   margin-top: 8px;
 }
 .select {
+  position: relative;
   flex: 0 0 auto;
 }
 .select select {
   padding: 0 40px 0 16px;
   appearance: none;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 14px center;
-  background-size: 16px;
+}
+/* The menu's arrow: a shape cut from the text color, so it follows the theme */
+.select::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  background-color: var(--color-ink-muted);
+  -webkit-mask: var(--select-arrow) center / contain no-repeat;
+  mask: var(--select-arrow) center / contain no-repeat;
+  pointer-events: none;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  .select::after {
+    background-color: FieldText;
+    forced-color-adjust: none;
+  }
 }
 .count {
   margin-bottom: 20px;
@@ -321,10 +342,6 @@
 }
 
 /* Highlights: small cards in the pinned band */
-.view--compact {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-  gap: 12px;
-}
 .cp {
   display: flex;
   align-items: center;
@@ -389,17 +406,6 @@
   text-overflow: ellipsis;
 }
 
-/* Large grid: Studio, where the photos lead */
-.view--grid-lg {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  gap: 24px;
-}
-.view--grid-lg .gc-title {
-  font-size: clamp(1.3rem, 1.15rem + 0.5vw, 1.6rem);
-}
-.view--grid-lg .gc--over .gc-over {
-  padding: 72px 24px 22px;
-}
 .rail {
   display: grid;
   gap: 12px 32px;
@@ -409,21 +415,18 @@
   font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
   font-weight: 700;
   letter-spacing: -0.03em;
-  color: color-mix(in srgb, var(--color-ink) 50%, var(--color-bg));
+  color: color-mix(in srgb, var(--color-ink) 60%, var(--color-bg));
   font-variant-numeric: tabular-nums;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .rail {
     grid-template-columns: 96px minmax(0, 1fr);
   }
   .rail-y {
     padding-top: 14px;
     position: sticky;
-    top: 90px;
+    top: var(--stick);
     align-self: start;
-  }
-  .rail:has(.view--rows) .rail-y {
-    padding-top: 10px;
   }
 }
 /* Sub-groups within a group (Recipes' Mains): each a smaller heading on the rail over its own rows.
@@ -446,7 +449,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-@media (min-width: 900px) {
+@media (width >= 900px) {
   .rail--subs > .rail-y {
     grid-area: 1 / 1;
     z-index: 1;
@@ -464,7 +467,7 @@
   }
   .rail-s {
     position: sticky;
-    top: calc(90px + var(--rail-h));
+    top: calc(var(--stick) + var(--rail-h));
     align-self: start;
     padding-top: 16px;
   }
@@ -506,17 +509,6 @@
   font-weight: 600;
 }
 
-/* Client gallery filters */
-.facet {
-  display: grid;
-  gap: 6px;
-}
-@media (min-width: 760px) {
-  .facet {
-    grid-template-columns: 130px minmax(0, 1fr);
-    align-items: center;
-  }
-}
 .btn--danger {
   background: var(--color-danger);
   border-color: var(--color-danger);
@@ -584,7 +576,8 @@
 .seg button:hover {
   color: var(--color-ink);
 }
-.seg button[aria-current] {
+/* The chosen one of a recipe's scales or units */
+.seg button[aria-pressed="true"] {
   background: var(--color-surface-raised);
   color: var(--color-ink);
   box-shadow:
@@ -592,7 +585,7 @@
     0 0 0 1px var(--color-line);
 }
 
-/* Year timeline (Mark, 2026-11-24, A + B): year links beside the count; the year in the left column stays pinned */
+/* Year timeline: year links beside the count; the year in the left column stays pinned */
 .tl-row {
   display: flex;
   flex-wrap: wrap;
@@ -642,7 +635,7 @@
   text-decoration-color: var(--color-mark);
 }
 .tl-links a.is-off {
-  opacity: 0.35;
+  opacity: 0.65;
 }
 .ptl > .tl-row {
   margin-bottom: 8px;

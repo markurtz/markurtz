@@ -48,6 +48,8 @@ interface Site {
   /** How the next write answers: as written, a clash, refused, or not at all. */
   next: "ok" | "clash" | "refuse" | "throw";
   pagesFail: boolean;
+  /** Pages listed beside the three, for a long list. */
+  more: number;
   readFail: string | undefined;
 }
 
@@ -58,6 +60,7 @@ const serve = (start: PageView | NoPage): Site => {
     writes: [],
     next: "ok",
     pagesFail: false,
+    more: 0,
     readFail: undefined,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -69,6 +72,10 @@ const serve = (start: PageView | NoPage): Site => {
         { address: "/", title: "Home" },
         { address: "/a/", title: "Antarctica" },
         { address: "/studio/", title: "Studio" },
+        ...Array.from({ length: site.more }, (_, i) => ({
+          address: `/blog/post-${i}/`,
+          title: `Post ${i}`,
+        })),
       ]);
     }
     if (init?.method === "PUT") {
@@ -134,6 +141,14 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   Element.prototype.setPointerCapture = vi.fn<Element["setPointerCapture"]>();
   vi.stubGlobal("innerWidth", 1440);
+  // The outline on the site watches sizes, which jsdom never changes.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
 });
 
 afterEach(() => {
@@ -145,6 +160,20 @@ afterEach(() => {
 });
 
 describe("the page's list", { tags: ["smoke"] }, () => {
+  test("a page named like the screen open on it has both in where the panel is", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    serve({ ...PAGE, title: "Go to a page" });
+    open();
+    await screen.findByRole("heading", { name: "Go to a page" });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(region().querySelector(".crumbs")?.textContent).toBe("A/Go to a page/Go to a page"),
+    );
+    // Two that read the same are still two: React is given a key for each.
+    expect(said.mock.calls.flat().join(" ")).not.toContain("same key");
+    said.mockRestore();
+  });
+
   test("names the page and lists what can change, with the heading focused", async () => {
     serve(PAGE);
     open();
@@ -338,6 +367,9 @@ describe("Search", { tags: ["smoke"] }, () => {
     const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
     links[0]?.addEventListener("click", opened);
     fireEvent.keyDown(box, { key: "x" });
+    // Enter that picks a character being composed opens nothing.
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(opened).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
     expect(opened).toHaveBeenCalledTimes(1);
     // With nothing found, the keys do nothing.
@@ -346,17 +378,31 @@ describe("Search", { tags: ["smoke"] }, () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  test("opens from the head, and a failed list reads as none", async () => {
+  test("opens from the head, and a list that can't be read says why, not that none matches", async () => {
     const site = serve(PAGE);
     site.pagesFail = true;
     open();
     await screen.findByRole("heading", { name: "Antarctica" });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(await screen.findByText("No page matches.")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't read the pages: no");
+    expect(screen.queryByText("No page matches.")).toBeNull();
     // Back from Search, the focus goes to the Search button it came from.
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
     await screen.findByRole("heading", { name: "Antarctica" });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search" }));
+  });
+
+  test("says how many it shows of those it found, when it shows only some", async () => {
+    const site = serve(PAGE);
+    site.more = 60;
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    act(() => keys.search());
+    expect(await screen.findByText("Showing 50 of 63")).toBeTruthy();
+    expect(screen.getAllByRole("link")).toHaveLength(50);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "post-1" } });
+    expect(screen.getAllByRole("link")).toHaveLength(11);
+    expect(screen.queryByText(/^Showing/)).toBeNull();
   });
 
   test("works on a page with no file too", async () => {
@@ -493,6 +539,21 @@ describe("writes", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(status().textContent).toBe("Couldn't save: offline"));
   });
 
+  test("a write that failed stays said while others are saved, until its own fact is written", async () => {
+    const { site, save } = await editor();
+    site.next = "throw";
+    save([{ path: ["summary"], value: "Lost" }]);
+    await waitFor(() => expect(status().textContent).toBe("Couldn't save: offline"));
+    // Another fact is written: the foot doesn't go back to Saved over the one that wasn't.
+    site.next = "ok";
+    save([{ path: ["title"], value: "One" }]);
+    await waitFor(() => expect(site.writes).toHaveLength(1));
+    await waitFor(() => expect(status().dataset["status"]).toBe("failed"));
+    expect(status().textContent).toBe("Couldn't save: offline");
+    save([{ path: ["summary"], value: "Kept" }]);
+    await waitFor(() => expect(status().textContent).toBe("Saved"));
+  });
+
   test("a thrown non-Error still reads, and the foot shows Saving… meanwhile", async () => {
     const { save } = await editor();
     let free: (() => void) | undefined;
@@ -570,11 +631,14 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     await screen.findByRole("heading", { name: "Antarctica" });
     const button = screen.getByRole("button", { name: "Menu" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
+    // Closed, there is no list in the page for the button to name.
+    expect(button.hasAttribute("aria-controls")).toBe(false);
     fireEvent.click(button);
     const items = screen.getAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(["Needs you", "History"]);
     expect(document.activeElement).toBe(items[0]);
     expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).toBeTruthy();
     press("ArrowDown");
     expect(document.activeElement).toBe(items[1]);
     press("ArrowDown");
@@ -960,6 +1024,30 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     expect(within(outline).getByText("list part")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
+  test("at Full, an entry a list page lists is drawn in two as well, each side scrolling", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve({ ...PAGE, kind: "post" });
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(true);
+    // The entry's own facts can't be read here: its heading stands in once that is known.
+    await screen.findByRole("heading", { name: "Antarctica" });
+    // A screen in one column is not.
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findAllByRole("link");
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(false);
+  });
+
+  test("at Full, nothing is outlined on the site the panel covers", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    document.body.insertAdjacentHTML("afterbegin", `<main><h1>On the site</h1></main>`);
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(document.querySelector(".outline")).toBeNull();
   });
 
   test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {

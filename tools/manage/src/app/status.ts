@@ -35,7 +35,7 @@ import { printsOf, tickedTest } from "../sync/ticked.ts";
  * host check, which runs on demand; a file the record has that the folder lacks is listed apart,
  * as absent.
  */
-export const STATUSES = {
+const STATUSES = {
   out: ["changed", "deselected", "missing"],
   local: ["not selected", "blocked", "ready"],
   online: ["public", "client", "draft"],
@@ -48,7 +48,7 @@ export type Group = keyof typeof STATUSES;
 export type Status = (typeof STATUSES)[Group][number];
 
 /** The groups, most urgent first. */
-export const URGENCY: readonly Group[] = ["out", "local", "online"];
+const URGENCY: readonly Group[] = ["out", "local", "online"];
 
 /** A status's group. */
 export const groupOf = (status: Status): Group =>

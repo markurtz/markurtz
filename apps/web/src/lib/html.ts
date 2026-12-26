@@ -23,6 +23,13 @@ import { content, imageByKey } from "./content";
 import { markHeld, unmark } from "./held";
 
 export { unmark };
+
+/**
+ * A value as the text of a data script element: JSON, with every `<` written as its code so no
+ * value can close the element.
+ */
+export const jsonScript = (value: unknown): string =>
+  JSON.stringify(value).replace(/</g, "\\u003c");
 import { YT_THUMB_SIZE, ytThumb } from "./youtube";
 
 import { esc } from "./escape";
@@ -47,6 +54,17 @@ export const slug = (value: unknown): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
+
+/**
+ * A heading's id from its words, as the Markdown pipeline gives a heading: lower case, punctuation
+ * dropped, each space a hyphen ("What's next?" is `whats-next`).
+ */
+export const headingId = (value: unknown): string =>
+  plain(value)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+    .trim()
+    .replace(/ /g, "-");
 
 /** Formats an ISO date as "Nov 2025", the brand's date style. */
 export const month = (iso: string): string =>
@@ -111,7 +129,7 @@ export interface PageContext {
 }
 
 /** An image's attributes: its largest file, its srcset when it has several sizes, and its size. */
-export interface ImgAttrs {
+interface ImgAttrs {
   readonly src: string;
   readonly srcset: string | undefined;
   /** An HDR photo's HDR copies, as a srcset, for the large views to offer HDR screens. */

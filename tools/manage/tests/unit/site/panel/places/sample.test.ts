@@ -22,8 +22,8 @@ const tool = new CachedExifTool(caches);
 const ANT = "studio/albums/antarctica";
 
 beforeEach(() => {
-  vi.stubEnv("MEDIA_SITE", siteCopy());
-  vi.stubEnv("MEDIA_DRIVER", "");
+  vi.stubEnv("MANAGE_SITE", siteCopy());
+  vi.stubEnv("MANAGE_DRIVER", "");
 });
 
 afterAll(async () => {

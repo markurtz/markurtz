@@ -13,7 +13,7 @@
 import { z } from "zod";
 
 /** One place a folder's files go. */
-export const routeSchema = z.strictObject({
+const routeSchema = z.strictObject({
   /** The item's page path; a client gallery's is `studio/clients/<name>`. */
   item: z.string(),
 });

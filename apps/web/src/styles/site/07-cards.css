@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- cards ---------- */
 .card {
   position: relative;
@@ -49,26 +47,6 @@
 }
 .view--grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-}
-.view--talks-lg {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-  gap: 28px;
-}
-.view--rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-.view--rows > li {
-  display: block;
-}
-.view--rows.view--pinned {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-  gap: 20px;
-}
-.view--rows.view--pinned > li {
-  display: flex;
 }
 
 /* Row card: one base for roles, software, papers and patents, and posts. Same padding, title size
@@ -181,19 +159,19 @@
 .row:hover .row-aside .art.page-art {
   transform: scale(1.04);
 }
-@media (min-width: 820px) {
+@media (width >= 820px) {
   .row--aside {
     grid-template-columns: minmax(0, 1fr) 240px;
     gap: 28px;
     align-items: center;
   }
 }
-@media (max-width: 819.98px) {
+@media (width < 820px) {
   .row-aside {
     order: -1;
   }
 }
-@media (max-width: 599px) {
+@media (width <= 600px) {
   .row {
     padding: 18px;
   }
@@ -264,9 +242,6 @@
 .ltile-ink,
 .ltile .logo {
   grid-area: 1 / 1;
-}
-.ltile-ink,
-.ltile .logo {
   width: 32px;
   height: 32px;
 }
@@ -308,7 +283,7 @@
   width: 42px;
   height: 42px;
 }
-@media (max-width: 599px) {
+@media (width <= 600px) {
   .repo .ltile {
     width: 36px;
     height: 36px;
@@ -317,12 +292,6 @@
   .repo .ltile .logo {
     width: 26px;
     height: 26px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ltile-ink,
-  .ltile .logo {
-    transition: none;
   }
 }
 
@@ -551,11 +520,11 @@
 /* title on the photo */
 .gc--over {
   border-color: transparent;
-  border-radius: var(--r-lg);
+  border-radius: var(--radius-lg);
   background: transparent;
 }
 .gc--over .gc-main {
-  border-radius: var(--r-lg);
+  border-radius: var(--radius-lg);
 }
 /* The title sits on the photo in the same grid cell, not lifted out of it, so the link it holds
    covers the whole card. */
@@ -606,11 +575,6 @@
 .gc--over:focus-within {
   border-color: transparent;
   box-shadow: 0 0 0 2px var(--color-mark);
-}
-.gc--over:hover .gc-main > img:not(:where(.pic img)),
-.gc--over:hover .gc-main > span:where(.pic),
-.gc--over:hover .gc-main > .art.page-art {
-  transform: scale(1.04);
 }
 
 /* a film on a card: poster, then a muted preview while the pointer is over the card */

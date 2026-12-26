@@ -11,16 +11,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { factWords, PICTURE_WORDS as W } from "../words.ts";
 import {
-  cloudChanges,
-  type CloudPreviewed,
-  dropWaiting,
   GALLERIES,
   type Held,
-  heldAfter,
-  media,
-  type Previewed,
+  type HeldPreview,
+  heldWithout,
+  previewHeld,
   shownValue,
   type WriteAnswer,
+  writeHeld,
 } from "./model.ts";
 import { useScreen } from "./screen.ts";
 import { WORKSPACE_WORDS as SAVE } from "./words.ts";
@@ -30,7 +28,11 @@ export const byField = <T extends { readonly field: string }>(
   changes: readonly T[],
 ): [string, T[]][] => {
   const out = new Map<string, T[]>();
-  for (const c of changes) out.set(c.field, [...(out.get(c.field) ?? []), c]);
+  for (const c of changes) {
+    const into = out.get(c.field);
+    if (into) into.push(c);
+    else out.set(c.field, [c]);
+  }
   return [...out];
 };
 
@@ -49,48 +51,25 @@ export const Save = ({
   readonly held: readonly Held[];
   readonly onBack: () => void;
   readonly onDone: (said: string) => void;
-  /** The edits still waiting, once a write has taken some off. */
-  readonly onHeld: (left: readonly Held[]) => void;
+  /** Changes the edits waiting, from what they are now: a write takes off what it wrote. */
+  readonly onHeld: (change: (now: readonly Held[]) => readonly Held[]) => void;
 }) => {
-  const [look, setLook] = useState<
-    { files?: Previewed; cloud?: CloudPreviewed } | { error: string }
-  >();
-  // The files a write couldn't write, and how many it did.
-  const [failures, setFailures] = useState<{ failed: WriteAnswer["failed"]; written: number }>();
+  const [look, setLook] = useState<HeldPreview | { error: string }>();
+  // The files a write couldn't write, how many it did, and the web copies the site couldn't stamp.
+  const [failures, setFailures] = useState<{
+    failed: WriteAnswer["failed"];
+    written: number;
+    site: readonly string[];
+  }>();
   const [busy, setBusy] = useState(false);
   const heading = useScreen(onBack);
   const hid = useId();
   // The edits as the screen opened: Save writes what it previewed.
-  const asked = useRef({
-    title: held.length === 1 ? (held[0] as Held).title : W.editsOf(held.length),
-    // Each edit's files alone: the site's copies go to the cloud-edit routes.
-    edits: held.flatMap(({ edit }) => {
-      const { files, set, clear, add, remove } = edit;
-      return files.length
-        ? [
-            {
-              files,
-              ...(set ? { set } : {}),
-              ...(clear ? { clear } : {}),
-              ...(add ? { add } : {}),
-              ...(remove ? { remove } : {}),
-            },
-          ]
-        : [];
-    }),
-    changes: cloudChanges(held),
-  });
+  const asked = useRef(held);
   useEffect(() => {
     let live = true;
-    const { title, edits, changes } = asked.current;
-    Promise.all([
-      edits.length ? media<Previewed>("/edits", { title, edits }) : undefined,
-      changes.length ? media<CloudPreviewed>("/cloud-edit/preview", { album, changes }) : undefined,
-    ])
-      .then(
-        ([files, cloud]) =>
-          live && setLook({ ...(files ? { files } : {}), ...(cloud ? { cloud } : {}) }),
-      )
+    previewHeld(album, asked.current)
+      .then((seen) => live && setLook(seen))
       .catch((e: unknown) => live && setLook({ error: (e as Error).message }));
     return () => {
       live = false;
@@ -102,29 +81,10 @@ export const Save = ({
   const write = async (): Promise<void> => {
     if (busy || !shown) return;
     setBusy(true);
-    let left: readonly Held[] = held;
-    let answer: WriteAnswer = { written: files, failed: [] };
     try {
-      if (shown.files) {
-        answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
-        // What went into the files waits no more, whatever happens on the site next.
-        left = heldAfter(held, new Set(answer.failed.map((f) => f.file)), false);
-        onHeld(left);
-      }
-      if (shown.cloud) {
-        await media<unknown>(`/cloud-edit/${shown.cloud.id}/run`, {});
-        // Each edit left waits for its files alone: those are all that failed.
-        left = heldAfter(left, new Set(left.flatMap((h) => h.edit.files)), true);
-      }
-      // An edit made on the site leaves its waiting list once its files hold it.
-      const still = new Set(left.flatMap((h) => (h.waiting ? [h.waiting] : [])));
-      await dropWaiting(
-        album,
-        held.filter((h) => !h.waiting || !still.has(h.waiting)),
-      );
-      if (answer.failed.length) {
-        onHeld(left);
-        setFailures({ failed: answer.failed, written: answer.written });
+      const { answer, site } = await writeHeld(album, shown, asked.current, onHeld);
+      if (answer.failed.length || site.length) {
+        setFailures({ failed: answer.failed, written: answer.written, site });
         setBusy(false);
         return;
       }
@@ -144,15 +104,45 @@ export const Save = ({
       {look && "error" in look ? <p role="alert">{look.error}</p> : null}
       {failures ? (
         <div role="alert">
-          <p>{W.failedHead(failures.failed.length, failures.written)}</p>
-          <ul className="checks">
-            {failures.failed.map((f) => (
-              <li key={f.file}>{W.failedOf(f.file.split("/").at(-1) as string, f.error)}</li>
-            ))}
-          </ul>
+          {failures.failed.length ? (
+            <>
+              <p>{W.failedHead(failures.failed.length, failures.written)}</p>
+              <ul className="checks">
+                {failures.failed.map((f) => (
+                  <li key={f.file}>{W.failedOf(f.file.split("/").at(-1) as string, f.error)}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {failures.site.length ? (
+            <>
+              <p>{W.siteFailedHead(failures.site.length)}</p>
+              <ul className="checks">
+                {failures.site.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </div>
       ) : null}
-      {shown?.files && !failures ? (
+      {shown && nothing && !failures ? (
+        <>
+          <p>{W.saveNothing}</p>
+          <button
+            type="button"
+            className="action"
+            onClick={() => {
+              const written = asked.current;
+              onHeld((now) => heldWithout(now, written, []));
+              onDone(W.saveCleared);
+            }}
+          >
+            {W.saveClear}
+          </button>
+        </>
+      ) : null}
+      {shown?.files && !failures && !nothing ? (
         <>
           <p>{W.saveSays(files)}</p>
           <ul className="checks pw-save-groups" aria-label={W.saveSays(files)}>
@@ -203,12 +193,11 @@ export const Save = ({
           <p className="quiet">{W.saveOnSiteThen(album.startsWith(GALLERIES))}</p>
         </>
       ) : null}
-      {shown && !failures ? (
+      {shown && !failures && !nothing ? (
         <button
           type="button"
           className="action"
           data-primary
-          disabled={nothing}
           aria-disabled={busy}
           onClick={() => void write()}
         >

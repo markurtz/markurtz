@@ -13,6 +13,7 @@
  */
 
 import { content, type Paper, type Repo } from "./content";
+import { env } from "./env";
 import { siteConfig } from "../site.config";
 
 /** How long one fetch may take before the stored numbers are used instead. */
@@ -25,29 +26,31 @@ const SCHOLAR_ROW =
 /** The profile's total citations: the first number in its "Cited by" table. */
 const SCHOLAR_TOTAL = /class="gsc_rsb_std">(\d+)</;
 
-const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
-
 /** A title as Scholar and the site can both match it: lower case, letters and digits only. */
-const ENTITIES: Record<string, string> = { amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" };
 const titleKey = (title: string): string =>
   title
     .replace(/\*\*/g, "")
-    .replace(/&(amp|quot|#39|lt|gt);/g, (_, e: string) => ENTITIES[e] as string)
+    // Every HTML code is a mark between words here (an apostrophe, a dash, an ampersand), by its
+    // name or its number, so none is left to read as letters and digits of the title.
+    .replace(/&(?:#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, " ")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
 /**
- * A paper's count on Scholar: its exact title, or one title starting with the other. A title with
- * no letters or digits matches nothing, since every title starts with the empty one.
+ * A paper's count on Scholar: its exact title, or one title starting with the whole words of the
+ * other (a title with or without its subtitle); of several, the one closest in length. A title
+ * with no letters or digits matches nothing, since every title starts with the empty one.
  */
 const scholarCites = (byTitle: ReadonlyMap<string, number>, title: string): number | undefined => {
   const k = titleKey(title);
   if (!k) return undefined;
   const exact = byTitle.get(k);
   if (exact !== undefined) return exact;
-  for (const [s, n] of byTitle) if (s.startsWith(k) || k.startsWith(s)) return n;
-  return undefined;
+  const near = [...byTitle]
+    .filter(([s]) => s.startsWith(`${k} `) || k.startsWith(`${s} `))
+    .toSorted(([a], [b]) => Math.abs(a.length - k.length) - Math.abs(b.length - k.length));
+  return near[0]?.[1];
 };
 
 const get = async (url: string, headers: Record<string, string> = {}): Promise<Response> => {
@@ -135,11 +138,12 @@ export const starsOf = (r: Pick<Repo, "id" | "stars">): number | undefined =>
   stars?.get(r.id) ?? r.stars;
 
 /**
- * GitHub stars across my repositories: the fetched counts added up. Since the stored number is a
- * total, a partial sum never goes below it; when nothing was fetched it stands alone.
+ * GitHub stars across my repositories: the fetched counts added up, a repository whose fetch
+ * failed counted by the number stored with it. Since the stored number is a total, a partial sum
+ * never goes below it; when nothing was fetched it stands alone.
  */
 const fetchedStars = (got: ReadonlyMap<string, number>): number => {
-  const sum = [...got.values()].reduce((a, n) => a + n, 0);
+  const sum = PUBLIC_REPOS.reduce((a, r) => a + (got.get(r.id) ?? r.stars ?? 0), 0);
   return got.size < PUBLIC_REPOS.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
 };
 export const STARS: number = stars ? fetchedStars(stars) : siteConfig.metrics.stars;
@@ -166,7 +170,7 @@ export const roughly = (n: number): string => {
 };
 
 /** How many papers and patents are stored. */
-export const PAPERS: number = content.research.filter((p) => p.kind === "Paper").length;
+export const PAPERS: number = content.research.filter((p) => p.kind !== "Patent").length;
 export const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
 
 /** A profile's handle with `{papers}` and `{citations}` filled in. */

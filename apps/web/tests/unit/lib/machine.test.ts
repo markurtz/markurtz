@@ -6,13 +6,8 @@ import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
-  atom,
-  BUNDLED,
   headers,
-  HSTS,
-  IMMUTABLE,
   TEXT_FILES,
-  jsonFeed,
   llms,
   redirects,
   REDIRECTS,
@@ -25,7 +20,7 @@ import { publicPaths, routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
 import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
-import { withCollections, withRecords } from "../../helpers/content";
+import { withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
 
 const xml = (text: string): Document => {
@@ -59,16 +54,6 @@ describe("machine files", { tags: ["sanity"] }, () => {
       expect(item.querySelector("link")?.textContent).toMatch(/^https:\/\//);
   });
 
-  test("the Atom feed parses", () => {
-    expect(xml(atom()).querySelectorAll("entry")).toHaveLength(content.posts.length);
-  });
-
-  test("the JSON feed is JSON Feed 1.1", () => {
-    const feed = JSON.parse(jsonFeed()) as { version: string; items: { id: string }[] };
-    expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
-    expect(feed.items).toHaveLength(content.posts.length);
-  });
-
   test("the sitemap lists absolute addresses and no embeds", () => {
     const locs = [...xml(sitemap()).querySelectorAll("loc")].map((l) => l.textContent ?? "");
     expect(locs.length).toBeGreaterThan(20);
@@ -82,8 +67,8 @@ describe("machine files", { tags: ["sanity"] }, () => {
     const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
     const [all = "", workers] = ["/*", "https://:sub.workers.dev/*"].map(block);
     expect(all.split("\n")[0]).toBe("/*");
-    expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
-    expect(HSTS).toBe("max-age=31536000; includeSubDomains");
+    expect(all).toContain(`Strict-Transport-Security: ${"max-age=31536000; includeSubDomains"}`);
+    expect("max-age=31536000; includeSubDomains").toBe("max-age=31536000; includeSubDomains");
     expect(all).toContain(`Content-Security-Policy: ${sentCsp("public")}\n`);
     expect(all).not.toContain("X-Robots-Tag");
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
@@ -97,10 +82,16 @@ describe("machine files", { tags: ["sanity"] }, () => {
       for (const path of ["/studio/clients/", "/s/"]) expect(text).not.toContain(path);
   });
 
-  test("_redirects sends each address with no page on, permanently, to a page the site builds", () => {
-    expect(redirects()).toBe(
-      "/studio/albums/ /studio/ 301\n/studio/places/ /studio/map/ 301\n/lab/ /lab/projects/ 301\n",
-    );
+  test("_redirects sends each address with no page on, with or without its last slash, permanently, to a page the site builds", () => {
+    expect(redirects().trimEnd().split("\n")).toEqual([
+      "/studio/albums /studio/ 301",
+      "/studio/albums/ /studio/ 301",
+      "/studio/places /studio/map/ 301",
+      "/studio/places/ /studio/map/ 301",
+      "/lab /lab/projects/ 301",
+      "/lab/ /lab/projects/ 301",
+    ]);
+    expect(redirects().endsWith("\n")).toBe(true);
     const built = new Set(routes.map((r) => `/${r.path}`));
     for (const [from, to] of REDIRECTS) {
       expect(built.has(from)).toBe(false);
@@ -121,7 +112,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
       () => import("../../../src/lib/machine"),
     );
     expect(machine.redirects()).toContain(
-      "/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
+      "/studio/albums/brasil /studio/albums/brazil-2025/ 301\n/studio/albums/brasil/* /studio/albums/brazil-2025/:splat 301\n",
     );
   });
 
@@ -153,7 +144,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
   ] as const)("%s answers with only the %s CSP", (path, kind) => {
     const sent = headersFor(headers(false), path);
     expect(sent.get("content-security-policy")).toBe(`${csp(kind)}; frame-ancestors 'none'`);
-    expect(sent.get("strict-transport-security")).toBe(HSTS);
+    expect(sent.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
     expect(sent.get("referrer-policy")).toBe(
       kind === "private" ? "no-referrer" : "strict-origin-when-cross-origin",
     );
@@ -174,8 +165,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
   });
 
   test("_headers lets the hash-named files in _astro/ be kept for a year, and nothing else", () => {
-    expect(cacheOf(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
-    expect(IMMUTABLE).toBe("public, max-age=31536000, immutable");
+    expect(cacheOf(`/${"_astro"}/icons.0123456789.svg`)).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect("public, max-age=31536000, immutable").toBe("public, max-age=31536000, immutable");
     for (const path of ["/", "/studio/", "/robots.txt", "/favicon.svg"])
       expect({ path, cache: cacheOf(path) }).toEqual({ path, cache: undefined });
   });
@@ -199,10 +192,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(robots(true)).toMatch(/^Disallow: \/$/m);
   });
 
-  test("llms.txt lists every feed, each Lab project and album, and no Studio photo page", () => {
+  test("llms.txt lists the feed, each Lab project and album, and no Studio photo page", () => {
     const text = llms();
-    for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
-      expect(text).toContain(`(${SITE_URL}${feed})`);
+    expect(text).toContain(`(${SITE_URL}blog/feed.xml)`);
+    expect(text).not.toMatch(/atom\.xml|feed\.json/);
     for (const w of content.projects)
       expect(text).toContain(`(${SITE_URL}lab/projects/${w.slug}/)`);
     const albums = publicPaths().filter((p) => /^studio\/albums\/[^/]+\/$/.test(p));
@@ -211,8 +204,8 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(text).not.toMatch(/studio\/albums\/[^/]+\/(?:\d+|film)\/\)/);
   });
 
-  test("llms.txt and the feeds show no held marks", () => {
-    for (const text of [llms(), rss(), atom(), jsonFeed()]) expect(text).not.toMatch(/⟦|\[confirm/);
+  test("llms.txt and the feed show no held marks", () => {
+    for (const text of [llms(), rss()]) expect(text).not.toMatch(/⟦|\[confirm/);
   });
 
   test("security.txt expires a year after the build", () => {
@@ -225,6 +218,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
 /** An archived post: listed with no link, since no copy is online. */
 const archived = (id: string, title: string) =>
   buildPostEntry(id, { title, source: "Old blog", archived: true, date: "2020-01-01" });
+
+/** A feed's item or entry with this title. */
+const titled = (feed: Document, tag: "item" | "entry", title: string): Element | undefined =>
+  [...feed.querySelectorAll(tag)].find((i) => i.querySelector("title")?.textContent === title);
 
 describe("feeds with other posts", { tags: ["sanity"] }, () => {
   test("a hosted post links to its page here and names no source; an archived one links to the blog", async () => {
@@ -260,16 +257,11 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
       .map((i) => i.querySelector("guid"));
     expect(guids.map((g) => g?.getAttribute("isPermaLink"))).toEqual(["false", "false"]);
     expect(new Set(guids.map((g) => g?.textContent)).size).toBe(2);
-    const ids = [...xml(machine.atom()).querySelectorAll("entry > id")].map((e) => e.textContent);
-    expect(new Set(ids).size).toBe(ids.length);
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { id: string }[] };
-    expect(new Set(feed.items.map((i) => i.id)).size).toBe(feed.items.length);
   });
 
-  test("each feed carries a post's summary, and escapes its category and words", async () => {
-    const machine = await withCollections(
+  test("the feed carries a post's summary, and escapes its category and words", async () => {
+    const machine = await withRecords(
       {
-        hosted: [],
         posts: [
           buildPostEntry("2026-01-odd", {
             title: "Odd",
@@ -281,34 +273,19 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/machine"),
     );
-    const item = xml(machine.rss()).querySelector("item");
+    const item = titled(xml(machine.rss()), "item", "Odd");
     expect(item?.querySelector("category")?.textContent).toBe("professional/a&b");
     expect(item?.querySelector("description")?.textContent).toBe("Fish & <chips>.");
     expect(item?.querySelector("link")?.textContent).toBe("https://example.com/a?b=1&c=2");
-    const entry = xml(machine.atom()).querySelector("entry");
-    expect(entry?.querySelector("summary")?.textContent).toBe("Fish & <chips>.");
-    expect(entry?.querySelector("category")?.getAttribute("term")).toBe("professional/a&b");
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { summary: string }[] };
-    expect(feed.items[0]?.summary).toBe("Fish & <chips>.");
   });
 
-  test("a post with no summary has none in any feed", async () => {
-    const machine = await withCollections(
-      { hosted: [], posts: [buildPostEntry("2026-01-bare", { url: "https://example.com/" })] },
+  test("a post with no summary has none in the feed", async () => {
+    const machine = await withRecords(
+      { posts: [buildPostEntry("2026-01-bare", { title: "Bare", url: "https://example.com/" })] },
       () => import("../../../src/lib/machine"),
     );
-    expect(xml(machine.rss()).querySelector("item > description")).toBeNull();
-    expect(xml(machine.atom()).querySelector("entry > summary")).toBeNull();
-    expect(JSON.parse(machine.jsonFeed()).items[0]).not.toHaveProperty("summary");
-  });
-
-  test("with no posts, the Atom feed's update time is the epoch", async () => {
-    const machine = await withCollections(
-      { posts: [], hosted: [] },
-      () => import("../../../src/lib/machine"),
-    );
-    expect(xml(machine.atom()).querySelector("feed > updated")?.textContent).toBe(
-      new Date(0).toISOString(),
-    );
+    const item = titled(xml(machine.rss()), "item", "Bare");
+    expect(item).toBeDefined();
+    expect(item?.querySelector("description")).toBeNull();
   });
 });

@@ -15,10 +15,16 @@ import type { Guide, Recipe } from "./content";
 
 /** A swap a recipe offers for one ingredient. */
 export interface Swap {
+  /** What to use instead; empty when the swap leaves the ingredient out. */
   readonly use: string;
+  /** How much, against the original: 1 is the same amount. */
   readonly ratio: number;
+  /** The swap's own amount at 1×, in place of a share of the original's. */
+  readonly amount?: number | undefined;
   readonly unit?: string | undefined;
   readonly note?: string | undefined;
+  /** The swap leaves the ingredient out: no amount, and nothing to shop for. */
+  readonly out?: boolean | undefined;
 }
 
 /** One ingredient as the dock carries it. */
@@ -36,13 +42,14 @@ export type CookPart =
   | { readonly kind: "timer"; readonly amount: Amount };
 
 /** A tool a guide's step names, with its place on Toolkit's page. */
-export interface CookTool {
+interface CookTool {
   readonly name: string;
+  /** From the site's root (`toolkit/?for=…#id`): the dock shows it on pages at any depth. */
   readonly href?: string | undefined;
 }
 
 /** A guide step's photo, as the dock shows it. */
-export interface CookPhoto {
+interface CookPhoto {
   readonly src: string;
   readonly srcset?: string | undefined;
   readonly width: number;
@@ -51,7 +58,7 @@ export interface CookPhoto {
 }
 
 /** One step as the dock carries it. */
-export interface CookStep {
+interface CookStep {
   readonly n: number;
   readonly parts: readonly CookPart[];
   readonly uses: readonly number[];
@@ -79,6 +86,13 @@ export interface CookRecipe {
   readonly steps: readonly CookStep[];
 }
 
+/** An ingredient's name as a weight table is read: any case, no spaces around it. */
+const plain = (name: string): string => name.trim().toLowerCase();
+
+/** A weight table by plain name, so "Flour" in a step finds a weight saved as "flour". */
+const byPlain = (table: Readonly<Record<string, number>>): Map<string, number> =>
+  new Map(Object.entries(table).map(([name, grams]) => [plain(name), grams]));
+
 /**
  * The dock's copy of a recipe.
  *
@@ -86,18 +100,30 @@ export interface CookRecipe {
  */
 export const cookRecipe = (r: Recipe, shared: Readonly<Record<string, number>>): CookRecipe => {
   const swaps = r.ingredients.map((i) => r.swaps[i.name] ?? []);
-  const names = [...r.ingredients.map((i) => i.name), ...swaps.flat().map((sw) => sw.use)];
+  const names = [
+    ...r.ingredients.map((i) => i.name),
+    ...swaps.flat().flatMap((sw) => (sw.out ? [] : [sw.use])),
+  ];
+  const own = byPlain(r.weights);
+  const all = byPlain(shared);
   return {
     slug: r.slug,
     title: r.title,
     weights: Object.fromEntries(
       names.flatMap((n) => {
-        const g = r.weights[n] ?? shared[n];
+        const g = own.get(plain(n)) ?? all.get(plain(n));
         return g ? [[n, g]] : [];
       }),
     ),
     swaps: swaps.map((list) =>
-      list.map((sw) => ({ use: sw.use, ratio: sw.ratio, unit: sw.unit, note: sw.note })),
+      list.map((sw) => ({
+        use: sw.use,
+        ratio: sw.ratio,
+        amount: sw.amount,
+        unit: sw.unit,
+        note: sw.note,
+        out: sw.out || undefined,
+      })),
     ),
     ingredients: r.ingredients.map((i) => ({ name: i.name, amount: i.amount, words: i.words })),
     steps: r.sections.flatMap((sec) =>

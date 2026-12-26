@@ -36,7 +36,7 @@ beforeEach(() => {
   content = join(site, "src/content");
   mkdirSync(content, { recursive: true });
   cpSync(join(SITE, "src/content/site.yaml"), join(content, "site.yaml"));
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
 });
 
 afterEach(() => {
@@ -244,6 +244,16 @@ describe("checks", { tags: ["smoke"] }, () => {
     expect(checksOf(content, "about", FOLDERS)).toEqual([
       { row: "details", message: "line 2: ⟦guessed words⟧ is held", warn: true },
       { row: "details", message: "line 4: [confirm year] is held", warn: true },
+    ]);
+  });
+
+  test("a mark held in a page's Cooklang file warns too, by its file and line", () => {
+    put({
+      "lab/recipes/rolls/page.yaml": "title: Rolls\n",
+      "lab/recipes/rolls/recipe.cook": "---\nservings: 4\n---\n\n[confirm the steps]\n",
+    });
+    expect(checksOf(content, "lab/recipes/rolls", FOLDERS).filter((c) => c.warn)).toEqual([
+      { row: "details", message: "recipe.cook line 5: [confirm the steps] is held", warn: true },
     ]);
   });
 

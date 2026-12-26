@@ -22,8 +22,9 @@ import {
   type SiteFile,
   writeSettings,
 } from "../api.ts";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { settingsOf, type ToolProps } from "../registry.ts";
+import { WORDS } from "../words.ts";
 import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
 
 /** The message of anything thrown. */
@@ -45,6 +46,12 @@ const Value = ({
 }) => {
   const [renaming, setRenaming] = useState(false);
   const [to, setTo] = useState(value);
+  // Rename's box put away, the focus goes back to the Rename button, not to the page.
+  const back = useRef(false);
+  const stop = (): void => {
+    back.current = true;
+    setRenaming(false);
+  };
   if (renaming)
     return (
       <li className="item">
@@ -67,14 +74,14 @@ const Value = ({
               if (e.key === "Escape") {
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
-                setRenaming(false);
+                stop();
               }
             }}
           />
           <button type="submit" className="primary" disabled={!to.trim() || to.trim() === value}>
             {SETTINGS_WORDS.save}
           </button>
-          <button type="button" className="add quiet-button" onClick={() => setRenaming(false)}>
+          <button type="button" className="add quiet-button" onClick={stop}>
             {SETTINGS_WORDS.cancel}
           </button>
         </form>
@@ -95,12 +102,17 @@ const Value = ({
           className="tool small"
           aria-label={valueControl(SETTINGS_WORDS.rename, value)}
           title={SETTINGS_WORDS.rename}
+          ref={(button) => {
+            if (!button || !back.current) return;
+            back.current = false;
+            button.focus({ preventScroll: true });
+          }}
           onClick={() => {
             setTo(value);
             setRenaming(true);
           }}
         >
-          <Icon name="pen" />
+          <Icon name="edit" />
         </button>
         <button
           type="button"
@@ -110,7 +122,7 @@ const Value = ({
           disabled={pages.length > 0}
           onClick={() => void onChange(list, { drop: value })}
         >
-          <Icon name="x" />
+          <Icon name="close" />
         </button>
       </span>
     </li>
@@ -161,7 +173,7 @@ const List = ({
             setOpen(!open);
           }}
         >
-          <Icon name="chevron-down" flip={open} />
+          <Icon name="down" flip={open} />
           {listName(list, field)}
           <span className="row-detail"> {values.length}</span>
         </button>
@@ -240,7 +252,7 @@ const Weights = ({
                   title={SETTINGS_WORDS.remove}
                   onClick={() => void onWrite(ingredient, undefined)}
                 >
-                  <Icon name="x" />
+                  <Icon name="close" />
                 </button>
               </td>
             </tr>
@@ -251,7 +263,11 @@ const Weights = ({
         className="item weigh"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Number(grams.trim().replace(",", "."));
+          // A comma is the decimal mark ("200,5"). One before exactly three digits, or beside a
+          // point, reads as a thousands mark ("1,200"), which would save 1.2: it is asked again.
+          const typed = grams.trim();
+          const thousands = /,\d{3}$/.test(typed) || (typed.includes(",") && typed.includes("."));
+          const n = thousands ? NaN : Number(typed.replace(",", "."));
           const ingredient = name.trim().toLowerCase();
           if (!ingredient) return setProblem(SETTINGS_WORDS.nameNeeded);
           // One already listed is never written over: its row takes the focus.
@@ -356,7 +372,7 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
         text:
           "from" in change
             ? renamedWords(change.from, change.to.trim(), Boolean(merged), wrote.file.changed)
-            : SETTINGS_WORDS.save,
+            : WORDS.saved,
         failed: false,
       });
       await reload();
@@ -372,9 +388,9 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
       { path: ["weights", name], value: grams },
     ]);
     if (wrote.ok) {
+      // The write gave the file as it now is: nothing to read again.
       setSettings(wrote.file);
       setSaid(undefined);
-      await reload();
       return true;
     }
     setSaid({ text: wrote.clash ? SETTINGS_WORDS.clash : wrote.message, failed: true });
@@ -424,7 +440,7 @@ export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => 
                   onClick={() => go({ name: "tool", tool: t.id })}
                 >
                   <span className="row-name">{t.name}</span>
-                  <Icon name="arrow-right" />
+                  <Icon name="right" />
                 </button>
               </li>
             ))}

@@ -9,11 +9,8 @@
  */
 
 import type { IconName } from "@markurtz/icons";
-import { heroArt } from "./art";
-import { CARD_ART } from "./card-art";
-import { POST_ART } from "./cards";
 import { content, experiments, labProjects, recipes } from "./content";
-import { BLOG_LISTS, RECIPE_ART, blogListPath, postsIn } from "./items";
+import { BLOG_LISTS, blogListPath, postsIn } from "./items";
 import { useTranslations } from "../i18n/utils";
 
 /** One tab: its words, its icon, its page and, on a list, how many things the list holds. */
@@ -25,16 +22,11 @@ export interface Tab {
 }
 
 /** A section's tabs, and the tab for the section's own first page, when it has one. */
-export interface TabSet {
+interface TabSet {
   /** The band's name, for assistive technology. */
   readonly label: string;
   readonly lead?: Tab | undefined;
   readonly tabs: readonly Tab[];
-  /**
-   * Every drawing the section's pages show (page tops, the blog row's cards, recipe cards), which
-   * the first page loads so each page the band brings in can move.
-   */
-  readonly art: readonly string[];
 }
 
 /** The sections laid out as tabs. */
@@ -50,7 +42,7 @@ export type Tabbed = (typeof TABBED)[number];
  */
 export const tabsOf = (section: Tabbed): TabSet => {
   const t = useTranslations();
-  const sets: Record<Tabbed, () => Omit<TabSet, "art">> = {
+  const sets: Record<Tabbed, () => TabSet> = {
     professional: () => ({
       label: t("nav.professional"),
       lead: { label: t("nav.professional"), icon: "professional", path: "professional/" },
@@ -110,27 +102,11 @@ export const tabsOf = (section: Tabbed): TabSet => {
       })),
     }),
   };
-  const set = sets[section]();
-  const pages = [...(set.lead ? [set.lead] : []), ...set.tabs];
-  // Professional's and Lab's pages close with the blog row; talks, Lab's projects and recipes
-  // without a picture of their own are cards with drawings.
-  const extra = {
-    professional: [...POST_ART, ...CARD_ART.talk],
-    lab: [
-      ...POST_ART,
-      ...Object.values(RECIPE_ART).flat(),
-      ...CARD_ART.woodworking,
-      ...CARD_ART["3d-printing"],
-      ...CARD_ART.electronics,
-    ],
-    studio: [],
-    blog: [],
-  }[section];
-  return { ...set, art: [...new Set([...pages.map((p) => heroArt(p.path)), ...extra])] };
+  return sets[section]();
 };
 
 /** Every page a tab band leads to. */
-export const TAB_PATHS: ReadonlySet<string> = new Set(
+const TAB_PATHS: ReadonlySet<string> = new Set(
   TABBED.flatMap((s) => {
     const { lead, tabs } = tabsOf(s);
     return [...(lead ? [lead] : []), ...tabs].map((tab) => tab.path);

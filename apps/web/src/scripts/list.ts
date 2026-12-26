@@ -433,7 +433,10 @@ export const initList = (): void => {
       const drop = closest(e, "[data-drop]");
       const clear = closest(e, "[data-clear]");
       if (drop) {
-        const [k = "", v = ""] = (drop.dataset["drop"] ?? "").split("=");
+        // The name ends at the first =: a value may hold one of its own.
+        const named = drop.dataset["drop"] ?? "";
+        const cut = named.indexOf("=");
+        const [k, v] = cut < 0 ? [named, ""] : [named.slice(0, cut), named.slice(cut + 1)];
         const params = now();
         const vs = params.getAll(k).filter((x) => x !== v);
         params.delete(k);
@@ -451,6 +454,8 @@ export const initList = (): void => {
   });
   panel?.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    // The key is spent here: the cook dock under the page stays open.
+    e.preventDefault();
     setOpen(false);
     open?.focus();
   });
@@ -469,7 +474,16 @@ export const initList = (): void => {
   const life = new AbortController();
   const { signal } = life;
   addEventListener("pagehide", flush, { signal });
-  addEventListener("popstate", cancel, { signal });
+  // Back or Forward: what was typed is dropped, and the list shows what the address now says.
+  addEventListener(
+    "popstate",
+    () => {
+      cancel();
+      chosen = current();
+      apply(chosen);
+    },
+    { signal },
+  );
   // The router may announce Back before the browser's own event reaches this list.
   document.addEventListener(
     "astro:before-preparation",

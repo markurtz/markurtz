@@ -16,6 +16,7 @@ import {
   type Holder,
   type Machine,
 } from "../../../src/app/busy.ts";
+import { MANAGE_HEADER } from "../../../src/app/server.ts";
 
 const servers: Server[] = [];
 afterEach(() => {
@@ -70,6 +71,12 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     expect(await holderOf(1, () => Promise.resolve(true))).toBe("free");
     expect(
       await holderOf(1, busy, answer("Open the address the Site manager printed when it started.")),
+    ).toBe("manage");
+    // A launch says who it is by a header, whatever its words are.
+    expect(
+      await holderOf(1, busy, () =>
+        Promise.resolve(new Response("Not for you.", { headers: { [MANAGE_HEADER]: "1" } })),
+      ),
     ).toBe("manage");
     expect(await holderOf(1, busy, answer("Hello"))).toBe("other");
     expect(await holderOf(1, busy, () => Promise.reject(new Error("refused")))).toBe("other");
@@ -182,5 +189,28 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     expect(stuck.said).toEqual([
       "Couldn't stop it. Stop it with Ctrl-C where it started, then run manage again.",
     ]);
+  });
+
+  test("with nothing found to stop, the port is asked once and nothing is waited for", async () => {
+    let waits = 0;
+    const lost = machine("manage", {
+      listeners: () => Promise.resolve([]),
+      free: () => Promise.resolve(false),
+      wait: () => {
+        waits++;
+        return Promise.resolve();
+      },
+    });
+    expect(await claimPort(5180, lost.m)).toBe(false);
+    expect(waits).toBe(0);
+    expect(lost.said).toEqual([
+      "Couldn't stop it. Stop it with Ctrl-C where it started, then run manage again.",
+    ]);
+    // One that ended by itself in the meantime: the port is free, and the app starts.
+    const ended = machine("manage", {
+      listeners: () => Promise.resolve([]),
+      free: () => Promise.resolve(true),
+    });
+    expect(await claimPort(5180, ended.m)).toBe(true);
   });
 });

@@ -4,7 +4,6 @@
 // A tabbed section's band, built from its tab set, with the page showing marked.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
-import { tabsOf } from "../../../src/lib/tabs";
 
 describe("SectionTabs", { tags: ["sanity"] }, () => {
   test("shows Lab's lists with Recipes current, naming the drawings Lab's pages show", async () => {
@@ -20,6 +19,5 @@ describe("SectionTabs", { tags: ["sanity"] }, () => {
     expect(nav.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe(
       "../../lab/recipes/",
     );
-    expect(nav.dataset["tabArt"]).toBe(tabsOf("lab").art.join(" "));
   });
 });

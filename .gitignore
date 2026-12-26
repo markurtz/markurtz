@@ -327,7 +327,7 @@ apps/*/dist/
 packages/*/dist/
 infra/dist/
 
-# The Site manager's media sync, without MEDIA_DRIVER=r2, writes here for trying it out locally.
+# The Site manager's media sync, without MANAGE_DRIVER=r2, writes here for trying it out locally.
 apps/web/public/media/
 # ...and client galleries here, with their KV in a file.
 tools/manage/.clients/

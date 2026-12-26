@@ -15,6 +15,7 @@ import {
   goTo,
   type Life,
   type PlannedChange,
+  readLife,
 } from "../../../../../src/site/panel/life/api.ts";
 import {
   CopyRow,
@@ -151,6 +152,18 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     entry();
     await screen.findByRole("switch", { name: LIFE.draft });
     expect(calls[0]?.path).toBe("/life?address=%2Flab%2Frecipes%2Fguacamole%2F&version=s1");
+  });
+
+  test("the parts of a screen that ask together share one read; the next asks anew", async () => {
+    const both = [readLife("/a/", "s1"), readLife("/a/", "s1"), readLife("/a/", "s2")];
+    expect(both[1]).toBe(both[0]);
+    await Promise.all(both);
+    expect(calls.map((c) => c.path)).toEqual([
+      "/life?address=%2Fa%2F&version=s1",
+      "/life?address=%2Fa%2F&version=s2",
+    ]);
+    await readLife("/a/", "s1");
+    expect(calls).toHaveLength(3);
   });
 
   test("shows nothing while its life is read, or when it can't be", async () => {
@@ -332,6 +345,16 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
       expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: no such page`),
     );
     expect(went).toEqual([]);
+    // With the tool stopped it says so and can be tried again: the button isn't left busy.
+    answers["/duplicate"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.duplicateGo }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
+    expect(screen.getByRole("button", { name: LIFE.duplicateGo })).toHaveProperty(
+      "disabled",
+      false,
+    );
   });
 });
 
@@ -656,8 +679,18 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("button", { name: LIFE.copySection })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: changed`);
+    answers["/row/duplicate"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
   });
 });
+
+/** A browser's storage that is switched off. */
+const refuse = (): never => {
+  throw new Error("no storage");
+};
 
 describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => {
   test("goes on to where it was taking the site, once, while it is fresh", () => {
@@ -680,6 +713,21 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     expect(goOn(0)).toBe(false);
     expect(went).toEqual([]);
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+
+  test("a note that can't be read or kept stops nothing: the panel still starts", () => {
+    for (const kept of ["not a note", "null"]) {
+      sessionStorage.setItem("manage:going", kept);
+      expect(goOn(0)).toBe(false);
+      expect(sessionStorage.getItem("manage:going")).toBeNull();
+    }
+    const spies = (["getItem", "setItem", "removeItem"] as const).map((name) =>
+      vi.spyOn(Storage.prototype, name).mockImplementation(refuse),
+    );
+    goingTo("/lab/recipes/buns/", 0);
+    expect(goOn(0)).toBe(false);
+    for (const spy of spies) spy.mockRestore();
+    expect(went).toEqual([]);
   });
 
   test("going to a page keeps the note until that page loads", () => {
@@ -709,6 +757,28 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
     await screen.findByRole("alert");
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+
+  test("with the tool stopped a rename says so and forgets where it was going", async () => {
+    answers["/rename"] = {
+      body: {
+        address: LIFE_OF.address,
+        to: "/lab/recipes/buns/",
+        shows: "/lab/recipes/buns/",
+        slug: "buns",
+        changes: [],
+        stamp: "p1",
+      },
+    };
+    await openRename();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
+    await screen.findByText(LIFE.renameNone);
+    answers["/rename"] = "throw";
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
+    expect((await screen.findByRole("alert")).textContent).toContain("offline");
+    // Nothing was renamed: the next page load must not send the site to the new address.
+    expect(sessionStorage.getItem("manage:going")).toBeNull();
+    expect(went).toEqual([]);
   });
 });
 

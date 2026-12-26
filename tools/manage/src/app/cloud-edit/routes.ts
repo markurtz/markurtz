@@ -19,7 +19,7 @@ import { InputError, noDevHost } from "../../shared/job.ts";
 import type { Change, FactValue } from "../albums/types.ts";
 import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
-import { type AppContext, checked } from "../server.ts";
+import { albumPath, type AppContext, checked } from "../server.ts";
 import {
   type CloudPlan,
   type FactChange,
@@ -29,12 +29,13 @@ import {
   writeCloud,
 } from "./edit.ts";
 import { addWaiting, dropWaiting, readWaiting, waitingOf } from "./waiting.ts";
+import { albumClaim, keeperOf } from "../sync/keep.ts";
 
 /** A fact's value in a change, as the page sends it. */
 const valueSchema = z.union([z.string(), z.array(z.string())]).optional();
 
 /** One collected change, as the page sends it. */
-export const changeSchema = z.strictObject({
+const changeSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
   set: z.record(z.string(), valueSchema),
@@ -101,11 +102,7 @@ const entryView = ({ undo: _u, wrote, cloud, ...shown }: LogEntry) => ({
     ]),
   ],
   kind: shown.kind ?? ("files" as const),
-  undoable:
-    !shown.undoneBy &&
-    !shown.records &&
-    shown.kind !== "sync" &&
-    (shown.kind !== "cloud" || cloud !== undefined),
+  undoable: !shown.undoneBy && !shown.records && (shown.kind !== "cloud" || cloud !== undefined),
 });
 
 /** An album's history as the page sees it. */
@@ -119,6 +116,15 @@ export type HistoryEntry = ReturnType<typeof entryView>;
 export const cloudEditApiOf = (ctx: AppContext) => {
   const kept = new Previews<Kept>("e");
   const keep = (preview: Kept): string => kept.keep(preview);
+  const { holding } = keeperOf(ctx);
+  /** Runs a kept preview once, holding its album as a Sync of it does: one writer at a time. */
+  const ran = <R>(
+    id: string,
+    run: (preview: Kept, begin: () => void) => Promise<R>,
+  ): Promise<R> => {
+    const { plan } = kept.peek(id);
+    return holding(albumClaim(plan.album), plan.title, () => kept.run(id, run));
+  };
   const place = (dev: boolean) => placeFromEnv(ctx.scanner.tool, dev);
   /** Refuses work on a public album while Dev is on: only client galleries have a dev host. */
   const onDev = (album: string, what: string): boolean => {
@@ -146,17 +152,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       undoes?.wrote,
     );
   };
-  const albumSchema = z.object({ album: z.string().min(1) });
+  const albumSchema = z.object({ album: albumPath });
   return new Hono()
     .get("/history", checked("query", albumSchema), (c) =>
       c.json(historyView(ctx.localFile, c.req.valid("query").album)),
     )
     .post(
       "/cloud-edit/preview",
-      checked(
-        "json",
-        z.strictObject({ album: z.string().min(1), changes: z.array(changeSchema).min(1) }),
-      ),
+      checked("json", z.strictObject({ album: albumPath, changes: z.array(changeSchema).min(1) })),
       async (c) => {
         const { album, changes } = c.req.valid("json");
         return c.json(await previewFacts(album, changes as Change[], c.req.raw.signal));
@@ -181,13 +184,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       return c.json(await previewFacts(album, changes, c.req.raw.signal, { log: entry.id, wrote }));
     })
     .post("/cloud-edit/:id/run", (c) =>
-      // Taken out first, so a second click can't run it twice; back if it is refused.
-      kept.run(c.req.param("id"), async (preview) => {
+      // Taken out first, so a second click can't run it twice; back if it is refused before it
+      // changed anything. It holds the album as its Sync does: one writer at a time.
+      ran(c.req.param("id"), async (preview, begin) => {
         const { plan, dev, undoes } = preview;
         let done: Awaited<ReturnType<typeof writeCloud>>;
         try {
           done = await ctx.jobs.run(plan.title, (job) =>
-            writeCloud(plan, place(dev), { ...job, dev }),
+            writeCloud(plan, place(dev), { ...job, dev, begin }),
           );
         } finally {
           ctx.forgetGalleries?.();
@@ -222,10 +226,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     )
     .post(
       "/cloud-edit/waiting/drop",
-      checked(
-        "json",
-        z.strictObject({ album: z.string().min(1), ids: z.array(z.string()).min(1) }),
-      ),
+      checked("json", z.strictObject({ album: albumPath, ids: z.array(z.string()).min(1) })),
       (c) => {
         const { album, ids } = c.req.valid("json");
         return c.json({ dropped: dropWaiting(ctx.localFile, album, ids) });

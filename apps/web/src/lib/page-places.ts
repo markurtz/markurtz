@@ -9,7 +9,7 @@
  * @module
  */
 
-import { sectionOf } from "@markurtz/content/compose";
+import { placeItems } from "@markurtz/content/compose";
 import type { Block, PageLayout } from "@markurtz/content/schema";
 import type { PageItem } from "./page-items";
 
@@ -20,11 +20,10 @@ export interface BlockPlace {
   readonly pin?: readonly [number, number] | undefined;
 }
 
-/** Each town the items were taken in, once, in time order. */
+/** Each town the items were taken in, once, in the order given. */
 const townsOf = (items: readonly PageItem[]): BlockPlace[] => {
   const seen = new Map<string, BlockPlace>();
-  const timed = items.toSorted((a, b) => (a.taken ?? "\uffff").localeCompare(b.taken ?? "\uffff"));
-  for (const i of timed) {
+  for (const i of items) {
     const name = i.place?.name ?? i.place?.town ?? i.place?.state ?? i.place?.country;
     if (!name) continue;
     const key = `${name}\u0000${i.place?.country ?? ""}`;
@@ -54,13 +53,6 @@ export const blockPlaces = (
 ): BlockPlace[] => {
   const { places } = block;
   if (Array.isArray(places))
-    return places.map((p) => ({
-      name: p.name,
-      ...(p.country && { country: p.country }),
-      ...(p.pin && { pin: p.pin }),
-    }));
-  if (places === "page") return townsOf(items);
-  if (places === "nearby") return townsOf(near);
-  const owner = sectionOf(layout.sections, items);
-  return townsOf(items.filter((i) => owner.get(i.id) === places.section));
+    return places.map(({ name, country, pin }) => ({ name, country, pin }));
+  return townsOf(placeItems(block, layout.sections, items, near));
 };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Shared setup for the browser tests (browser map):
+// Shared setup for the browser tests:
 // - `test` checks each test's intent and cadence tags and answers the media host
 //   and YouTube's thumbnails from local images, so every run is offline. A request to any
 //   other outside host fails the test, and so does an uncaught error in the page. A test tagged

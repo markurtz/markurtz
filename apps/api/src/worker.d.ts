@@ -17,6 +17,8 @@ export interface WorkerObject {
   readonly size: number;
   readonly etag: string;
   readonly httpEtag: string;
+  /** What it was stored as: a download of an original is sent as its own content type. */
+  readonly httpMetadata?: { readonly contentType?: string };
   readonly uploaded: Date;
   readonly body?: ReadableStream<Uint8Array>;
   readonly json?: () => Promise<unknown>;
@@ -24,10 +26,14 @@ export interface WorkerObject {
   readonly arrayBuffer?: () => Promise<ArrayBuffer>;
 }
 
-/** What the Worker asks of a read: a part of the file, or nothing when its etag is this one. */
+/**
+ * What the Worker asks of a read: a part of the file, and a condition on its etag. A read whose
+ * condition fails (the etag is the one not wanted, or no longer the one wanted) answers with no
+ * body.
+ */
 export interface WorkerGetOptions {
   readonly range?: { readonly offset?: number; readonly length?: number; readonly suffix?: number };
-  readonly onlyIf?: { readonly etagDoesNotMatch?: string };
+  readonly onlyIf?: { readonly etagDoesNotMatch?: string; readonly etagMatches?: string };
 }
 
 /** PHOTOS: the Worker only reads it. */
@@ -78,9 +84,21 @@ export interface WorkerEnv {
   readonly LINK_LIMITER: WorkerLimit;
 }
 
-/** The Worker: answers one request with the bindings it is given. */
+/** What the Workers runtime adds to a request: work it lets finish after the answer is sent. */
+export interface WorkerRuntime {
+  waitUntil(work: Promise<unknown>): void;
+}
+
+/**
+ * The Worker: answers one request with the bindings it is given. Without a runtime, it finishes
+ * all its work before it answers.
+ */
 declare const worker: {
-  readonly fetch: (request: Request, env: WorkerEnv) => Response | Promise<Response>;
+  readonly fetch: (
+    request: Request,
+    env: WorkerEnv,
+    runtime?: WorkerRuntime,
+  ) => Response | Promise<Response>;
 };
 
 export default worker;

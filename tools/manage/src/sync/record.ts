@@ -36,7 +36,7 @@ export const LICENSE_URLS: Readonly<Record<string, string>> = {
 };
 
 /** The license of what is mine alone: a talk's slides and picture, a post's, the site's own. */
-export const RESERVED_LICENSE = "All rights reserved";
+const RESERVED_LICENSE = "All rights reserved";
 
 /** The items whose pictures are not public photos: the site's own, a talk's and a post's. */
 const RESERVED_ITEMS: ReadonlySet<ItemKind | undefined> = new Set(["home", "talk", "post"]);
@@ -58,7 +58,7 @@ export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string |
       : undefined;
 
 /** A file's license: the one its record keeps, else the one it starts with. */
-export const licenseOf = (
+const licenseOf = (
   kind: FileKind,
   before: RecordFile | undefined,
   item?: ItemKind,
@@ -122,15 +122,34 @@ export const shutterText = (seconds: number): string => {
   return `1/${Math.round(1 / seconds)}`;
 };
 
+/** A value to one decimal place, or zero when it is none or no number. */
+const tenth = (v: number | undefined): number =>
+  v && Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+
 /** The exposure as the record keeps it, or nothing when the picture has none. */
 export const exposureOf = (e: Exposure): RecordFile["exposure"] => {
+  // Each as the record keeps it, and only one that is still above zero once rounded.
+  const focal = tenth(e.focal);
+  const aperture = tenth(e.aperture);
+  const iso = e.iso && Number.isFinite(e.iso) ? Math.round(e.iso) : 0;
   const out = {
-    ...(e.focal ? { focal: Math.round(e.focal * 10) / 10 } : {}),
-    ...(e.aperture ? { aperture: Math.round(e.aperture * 10) / 10 } : {}),
-    ...(e.seconds ? { shutter: shutterText(e.seconds) } : {}),
-    ...(e.iso ? { iso: Math.round(e.iso) } : {}),
+    ...(focal > 0 ? { focal } : {}),
+    ...(aperture > 0 ? { aperture } : {}),
+    ...(e.seconds && Number.isFinite(e.seconds) && e.seconds > 0
+      ? { shutter: shutterText(e.seconds) }
+      : {}),
+    ...(iso > 0 ? { iso } : {}),
   };
   return Object.keys(out).length ? out : undefined;
+};
+
+/**
+ * A country's code as the record keeps it: two capital letters. A file's code in another form
+ * (an older three-letter one, such as USA) is left out, and the country's name says it.
+ */
+export const countryCodeOf = (code: string | undefined): string | undefined => {
+  const two = code?.trim().toUpperCase();
+  return two !== undefined && /^[A-Z]{2}$/.test(two) ? two : undefined;
 };
 
 /** Where a picture was taken, at town level or by a named place, or nothing when it doesn't say. */
@@ -141,7 +160,7 @@ export const placeOf = (p: Upload): RecordFile["place"] => {
     ...(f.town ? { town: f.town } : {}),
     ...(f.state ? { state: f.state } : {}),
     ...(f.country ? { country: f.country } : {}),
-    ...(f.countryCode ? { code: f.countryCode.toUpperCase() } : {}),
+    ...(countryCodeOf(f.countryCode) ? { code: countryCodeOf(f.countryCode) } : {}),
     ...((f.town || f.location) && p.pin ? { pin: [p.pin[0], p.pin[1]] as [number, number] } : {}),
   };
   return Object.keys(out).length ? out : undefined;
@@ -201,6 +220,9 @@ export interface Made {
   readonly hdr?: true | undefined;
 }
 
+/** A picture's words, in the order every list of them keeps. */
+export const WORD_FIELDS = ["title", "headline", "caption", "alt"] as const;
+
 /** The fields of Made, in the record's order. */
 const MADE_FIELDS = [
   "width",
@@ -215,32 +237,21 @@ const MADE_FIELDS = [
 ] as const;
 
 /** The fields sync works out for a picture each run; any other field is left as it was. */
-const SET_BY_SYNC = new Set([
+const SET_BY_SYNC = new Set<string>([
+  ...MADE_FIELDS,
+  ...WORD_FIELDS,
   "n",
   "kind",
   "name",
   "fingerprint",
   "version",
   "draft",
-  "width",
-  "height",
-  "widths",
-  "hdr",
-  "copies",
-  "duration",
-  "pages",
-  "bytes",
-  "type",
   "taken",
   "place",
   "camera",
   "lens",
   "exposure",
-  "title",
-  "caption",
-  "alt",
   "tags",
-  "headline",
   "creator",
   "credit",
   "copyright",
@@ -291,8 +302,7 @@ export const entryFor = (
   mode: (typeof TAG_MODES)[number],
   item?: ItemKind,
 ): RecordFile => {
-  const word = (k: "title" | "headline" | "caption" | "alt"): string | undefined =>
-    p.facts[k] ?? before?.[k];
+  const word = (k: (typeof WORD_FIELDS)[number]): string | undefined => p.facts[k] ?? before?.[k];
   const alt = word("alt");
   const shot = isShot(p.kind);
   const taken = shot ? takenOf(p.facts) : undefined;

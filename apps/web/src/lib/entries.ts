@@ -10,6 +10,19 @@
 
 import { dirOf } from "@markurtz/content/kinds";
 
+/**
+ * An entry's address on the site, from its id or slug: its card on its list for software, a paper
+ * or a talk, and its own page for a project, a recipe or an experiment.
+ */
+export const entryPath = {
+  software: (id: string): string => `professional/software/#${id}`,
+  research: (id: string): string => `professional/research/#${id}`,
+  talk: (id: string): string => `professional/speaking/#${id}`,
+  project: (slug: string): string => `lab/projects/${slug}/`,
+  recipe: (slug: string): string => `lab/recipes/${slug}/`,
+  experiment: (slug: string): string => `lab/experiments/${slug}/`,
+} as const;
+
 /** The year of an entry's date, `2024` or `2024-10`. */
 export const yearOf = (date: string): number => Number(date.slice(0, 4));
 
@@ -54,7 +67,7 @@ export const roleTitles = (
 const BUILT_KINDS = ["software", "research", "talk", "project"] as const;
 
 /** A kind a role's `built` names. */
-export type BuiltKind = (typeof BUILT_KINDS)[number];
+type BuiltKind = (typeof BUILT_KINDS)[number];
 
 /** Those kinds by the folder their addresses are in. */
 const BUILT: ReadonlyMap<string, BuiltKind> = new Map(BUILT_KINDS.map((k) => [dirOf(k), k]));

@@ -28,8 +28,9 @@ runs:
       env:
         HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
       with:
         github-token: ${{ inputs.token }}
         script: |-
           const { lookUp } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-info.mjs`);
-          await lookUp({ github, context, core }, { headSha: process.env.HEAD_SHA, headRepo: process.env.HEAD_REPO });
+          await lookUp({ github, context, core }, { headSha: process.env.HEAD_SHA, headRepo: process.env.HEAD_REPO, headBranch: process.env.HEAD_BRANCH });

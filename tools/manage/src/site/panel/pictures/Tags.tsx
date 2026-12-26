@@ -82,10 +82,12 @@ export const matchTags = (
   root: Root,
   limit = 8,
 ): TagOption[] => {
-  // As typed for a new one: a root in front and levels split are read as the path's words.
-  const text = typed
+  // As typed for a new one: a root in front and levels split are read as the path's words. A
+  // root typed in front is the root looked in, whichever one the picker stands on.
+  const front = /^\s*(who|what|scene)\s*:(.*)$/iu.exec(typed);
+  if (front) root = (front[1] as string).toLowerCase() as TagGroup;
+  const text = (front ? (front[2] as string) : typed)
     .toLowerCase()
-    .replace(/^\s*(who|what|scene)\s*:/u, "")
     .split(/[>›|]/u)
     .map((level) => level.trim())
     .filter(Boolean)
@@ -122,7 +124,10 @@ const RECENT = 6;
 export const readRecent = (): readonly string[] => {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(kept) ? kept.filter((t): t is string => typeof t === "string") : [];
+    // Only tags under one of the three roots: anything else kept there has no words to show.
+    return Array.isArray(kept)
+      ? kept.filter((t): t is string => typeof t === "string" && /^(who|what|scene)\|./u.test(t))
+      : [];
   } catch {
     return [];
   }
@@ -146,9 +151,7 @@ export interface TagsFrom {
 /** Settings' Tags screen, by its id. */
 export const TAGS_SCREEN = "tags";
 
-/* v8 ignore start -- a stand-in: the workspace always gives its own */
 const From = createContext<TagsFrom>({ options: [], recent: [], used: () => undefined });
-/* v8 ignore stop */
 
 /** Gives the picker the workspace's tags. */
 export const TagsProvider = From.Provider;
@@ -216,7 +219,7 @@ export const TagPicker = ({
   // New, unless what was typed is a tag in use (offered above) or one already there.
   const fresh =
     made !== undefined &&
-    !skip.includes(made) &&
+    !skip.some((s) => s.toLowerCase() === made.toLowerCase()) &&
     !options.some((o) => tagKey(o).toLowerCase() === made.toLowerCase())
       ? made
       : undefined;
@@ -230,7 +233,6 @@ export const TagPicker = ({
   });
   useEffect(() => {
     const el = box.current;
-    /* v8 ignore next -- a guard: drawn before this runs */
     if (!el) return undefined;
     const key = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || !typed.current) return;
@@ -252,7 +254,15 @@ export const TagPicker = ({
   );
   return (
     <div className="pw-tagpick">
-      <Seg label={W.tagRoot} options={ROOTS} value={root} onChange={setRoot} />
+      <Seg
+        label={W.tagRoot}
+        options={ROOTS}
+        value={root}
+        onChange={(next) => {
+          setRoot(next);
+          setAt(0);
+        }}
+      />
       <input
         ref={box}
         className="pw-tagpick-in"

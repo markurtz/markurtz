@@ -4,7 +4,7 @@
 // Lab's Projects: the tab band above the list, one card per project, and what's coming.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../../helpers/pages";
-import { labProjects } from "../../../../../src/lib/content";
+import { labels, labProjects, pageCopy } from "../../../../../src/lib/content";
 
 const FILE = "lab/projects/index.astro";
 
@@ -28,11 +28,26 @@ describe("lab/projects/index.astro", { tags: ["sanity"] }, () => {
     expect(hrefs.some((h) => h?.includes("workshop"))).toBe(false);
   });
 
+  test("carries the dock, so a build in progress stays within reach from the list", async () => {
+    const { doc } = await renderRoute(FILE);
+    expect(doc.querySelector("[data-dock-add]")?.getAttribute("data-projects")).toMatch(
+      /lab\/projects\/$/,
+    );
+    expect(doc.querySelector("[data-dock-panels]")).not.toBeNull();
+  });
+
   test("has no toolkit button, and no separate row of what's coming after the list", async () => {
     const { doc, body } = await renderRoute(FILE);
     expect(doc.querySelector(".actions")).toBeNull();
     expect(body).not.toContain("See my toolkit");
     // What's still being made leads the list, as In the works, instead of a row of its own.
     expect(doc.querySelector("#soon-h")).toBeNull();
+  });
+
+  test("the Status filter offers every badge a project can carry, and no other", () => {
+    const offered = (pageCopy("projects").rows?.["filters"] ?? []).flatMap((row) =>
+      row[0] === "status" ? [row[1]] : [],
+    );
+    expect(offered.toSorted()).toEqual(labels.projects.badge.toSorted());
   });
 });

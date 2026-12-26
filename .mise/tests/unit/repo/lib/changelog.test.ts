@@ -28,6 +28,53 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
     ).toEqual([]);
   });
 
+  test("a version is SemVer's and a date is a real day", () => {
+    const bad = [
+      "## [0.3.0] - 2026-02-31",
+      "## [0.2.0] - 2026-13-01",
+      "## [01.0.0] - 2026-01-01",
+      "## [0.1.0-rc..1] - 2026-01-01",
+      "## [0.1.0-01] - 2026-01-01",
+      "## [0.1.0-] - 2026-01-01",
+    ];
+    expect(changelogProblems(LOG("## [Unreleased]", ...bad))).toEqual([
+      `"${bad[0]}" is dated a day the calendar doesn't have`,
+      `"${bad[1]}" is dated a day the calendar doesn't have`,
+      ...bad.slice(2).map((line) => `"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`),
+    ]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [1.0.0-rc-1.0a] - 2028-02-29", "## [0.10.0] - 2026-01-01"),
+      ),
+    ).toEqual([]);
+  });
+
+  test("a heading inside a code block is an example, not a release", () => {
+    const text = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "```markdown",
+      "## Notes",
+      "## [9.9.9] - 2026-01-01",
+      "```",
+      "",
+      "~~~~",
+      "## More",
+      "```",
+      "## Still inside",
+      "~~~~",
+      "",
+      "## [0.1.0] - 2026-01-01",
+      "",
+    ].join("\n");
+    expect(changelogProblems(text)).toEqual([]);
+    expect(
+      changelogProblems(text.replace("~~~~\n\n## [0.1.0]", "~~~~\n\n## Loose\n\n## [0.1.0]")),
+    ).toEqual(['"## Loose" is not "## [X.Y.Z] - YYYY-MM-DD"']);
+  });
+
   test("[Unreleased] must come first", () => {
     expect(changelogProblems("# C\n")).toEqual(['the first section must be "## [Unreleased]"']);
     expect(changelogProblems(LOG("## [0.1.0] - 2026-01-01"))).toEqual([
@@ -50,6 +97,39 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
       '"## [0.3.0] - 2026-03-01" must come before "## [0.3.0-rc.1] - 2026-02-10": newest first',
       '"## Notes" is not "## [X.Y.Z] - YYYY-MM-DD"',
       '"## [0.1.0] - 2026-04-01" is dated after "## [0.3.0] - 2026-03-01", the newer release above it',
+    ]);
+  });
+
+  test("a patch on an older line may be dated after the newer release above it, and nothing else may", () => {
+    expect(
+      changelogProblems(
+        LOG(
+          "## [Unreleased]",
+          "## [0.6.0] - 2026-02-01",
+          "## [0.5.1] - 2026-02-10",
+          "## [0.5.0] - 2026-01-01",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [1.0.0] - 2026-02-01", "## [0.9.3] - 2026-03-01"),
+      ),
+    ).toEqual([]);
+    // A line's first release, and a patch on the same line, still come no later than the one above.
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [0.6.0] - 2026-02-01", "## [0.5.0] - 2026-02-10"),
+      ),
+    ).toEqual([
+      '"## [0.5.0] - 2026-02-10" is dated after "## [0.6.0] - 2026-02-01", the newer release above it',
+    ]);
+    expect(
+      changelogProblems(
+        LOG("## [Unreleased]", "## [0.6.2] - 2026-02-01", "## [0.6.1] - 2026-02-10"),
+      ),
+    ).toEqual([
+      '"## [0.6.1] - 2026-02-10" is dated after "## [0.6.2] - 2026-02-01", the newer release above it',
     ]);
   });
 

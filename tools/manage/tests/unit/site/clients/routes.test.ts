@@ -38,7 +38,7 @@ let api: ReturnType<typeof appOf>;
 
 /** Attaches these folders to Lee's gallery. */
 const attach = (...paths: string[]): void =>
-  saveLocal({ ...NO_LOCAL, albums: { [LEE]: paths.map((path) => ({ path, skip: [] })) } }, local);
+  saveLocal({ ...NO_LOCAL, albums: { [LEE]: paths.map((path) => ({ path })) } }, local);
 
 beforeEach(() => {
   const d = scratch();
@@ -112,6 +112,16 @@ describe("reading a gallery's details", { tags: ["smoke"] }, () => {
     expect(readDetails(local, LEE).problem).toMatch(/^title: .*string/);
     writeFileSync(file, "title: [\n");
     expect(readDetails(local, LEE).problem).toContain(file);
+    // A list or a word is no map of keys: said on the read, and refused on the write.
+    for (const text of ["- a\n", "hello\n"]) {
+      writeFileSync(file, text);
+      const { problem, stamp } = readDetails(local, LEE);
+      expect(problem).toBe("gallery.yaml isn't a map of keys");
+      expect(() => writeDetails(local, LEE, stamp, { title: "Lee" })).toThrow(
+        "gallery.yaml isn't a map of keys: nothing was written",
+      );
+      expect(readFileSync(file, "utf8")).toBe(text);
+    }
   });
 
   test("of an address that isn't a client gallery is refused", async () => {

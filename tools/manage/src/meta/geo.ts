@@ -31,7 +31,7 @@ export interface Outline {
 }
 
 /** Whether a point is inside a ring, by counting the edges a line east of it crosses. */
-export const inRing = (lat: number, lon: number, ring: readonly (readonly [number, number])[]) => {
+const inRing = (lat: number, lon: number, ring: readonly (readonly [number, number])[]) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i] as readonly [number, number];
@@ -43,6 +43,8 @@ export const inRing = (lat: number, lon: number, ring: readonly (readonly [numbe
 
 /** The ring's box: its middle, and how big it is. */
 const boxOf = (ring: readonly (readonly [number, number])[]) => {
+  // A ring with no points is no place and has no size.
+  if (!ring.length) return { lat: 0, lon: 0, size: 0 };
   let [w, s, e, n] = [180, 90, -180, -90];
   for (const [lon, lat] of ring) {
     w = Math.min(w, lon);
@@ -53,11 +55,24 @@ const boxOf = (ring: readonly (readonly [number, number])[]) => {
   return { lat: (s + n) / 2, lon: (w + e) / 2, size: (e - w) * (n - s) };
 };
 
-/** The outline a point is in, by name; none at sea or past every outline. */
+/**
+ * The outline a point is in, by name; none at sea or past every outline. The outlines keep no
+ * holes, so a country inside another (Lesotho in South Africa) is in both: the smallest ring
+ * the point is in names it.
+ */
 export const regionAt = (
   outlines: readonly Outline[],
   p: { readonly lat: number; readonly lon: number },
-): string | undefined => outlines.find((o) => o.p.some((ring) => inRing(p.lat, p.lon, ring)))?.n;
+): string | undefined => {
+  let best: { readonly n: string; readonly size: number } | undefined;
+  for (const o of outlines)
+    for (const ring of o.p) {
+      if (!inRing(p.lat, p.lon, ring)) continue;
+      const { size } = boxOf(ring);
+      if (!best || size < best.size) best = { n: o.n, size };
+    }
+  return best?.n;
+};
 
 /** Each outline as a place to pick: put at the middle of its biggest ring. */
 export const regionsOf = (
@@ -68,7 +83,7 @@ export const regionsOf = (
       .map(boxOf)
       .toSorted((a, b) => b.size - a.size)
       .at(0);
-    if (!biggest) return [];
+    if (!biggest?.size) return [];
     return [
       {
         name: o.n,

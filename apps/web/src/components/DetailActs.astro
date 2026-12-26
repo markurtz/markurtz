@@ -1,0 +1,28 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// What follows a detail page's title and line: its row of chips, then its buttons and Share.
+import DetailChips from "./DetailChips.astro";
+import ShareButton from "./ShareButton.astro";
+import type { DetailChip, ShareTarget } from "../lib/details";
+
+interface Props {
+  chips: readonly DetailChip[];
+  /** What the chips are, for screen readers. */
+  chipsLabel?: string | undefined;
+  /** The page's own buttons, as HTML already rendered. */
+  actions: string;
+  share?: ShareTarget | undefined;
+}
+
+const { chips, chipsLabel, actions, share } = Astro.props;
+---
+
+<DetailChips chips={chips} label={chipsLabel} />
+{(actions || share) && (
+  <div class="dv-acts">
+    {actions && <Fragment set:html={actions} />}
+    {share && <ShareButton share={share} />}
+  </div>
+)}

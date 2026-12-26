@@ -6,7 +6,7 @@
  * is (the same rows, grips, Add a section and row screens), each change written into gallery.yaml at
  * once over the version read.
  *
- * A page laid out the old way, or with edits from the old media window waiting for it, is shown
+ * A page laid out the old way, or with edits from the old page editor waiting for it, is shown
  * as Convert would leave it, with Convert and where it keeps the files as they were; nothing is
  * written until Convert is pressed. Waiting edits can be discarded instead, behind a confirm.
  *
@@ -16,6 +16,7 @@
 import {
   createElement,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -26,8 +27,9 @@ import { allLevels } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../app/albums/types.ts";
 import type { GalleryLayout, Need } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
-import { MEDIA_API, readJson } from "./api.ts";
-import { type EditorProps, editorOf } from "./registry.ts";
+import { MANAGE_API, readJson } from "./api.ts";
+import { useEscape } from "./kit/parts.tsx";
+import { type EditorProps, editorOf, type MakeEdits } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
 import { PageRows } from "./structure/PageRows.tsx";
 import { CLIENT_WORDS as W, rowHeading, rowWords, WORDS } from "./words.ts";
@@ -52,7 +54,7 @@ const write = async (
   body: unknown,
   method: string,
 ): Promise<{ layout: GalleryLayout; moved: boolean }> => {
-  const res = await fetch(`${MEDIA_API}${path}`, {
+  const res = await fetch(`${MANAGE_API}${path}`, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -92,6 +94,17 @@ const Converting = ({
   readonly onDiscard: () => void;
 }) => {
   const [asking, setAsking] = useState(false);
+  // The question opens on its safe answer, and Escape gives it, the focus back on the ask.
+  const question = useRef<HTMLFieldSetElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const asker = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEscape(question, () => setAsking(false));
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+    else if (wasAsking.current) asker.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
   const c = layout.converting;
   if (!c) return null;
   return (
@@ -119,7 +132,13 @@ const Converting = ({
       {c.problem === undefined ? (
         <>
           <p className="field-help">{W.convertSays(c.backups)}</p>
-          <button type="button" className="action" data-primary disabled={busy} onClick={onConvert}>
+          <button
+            type="button"
+            className="action"
+            data-primary
+            aria-disabled={busy || undefined}
+            onClick={busy ? undefined : onConvert}
+          >
             {W.convert}
           </button>
         </>
@@ -127,28 +146,38 @@ const Converting = ({
         <p role="alert">{W.cantConvert(c.problem)}</p>
       )}
       {c.discard === undefined ? null : asking ? (
-        <fieldset className="cl-ask" aria-label={W.discard}>
+        <fieldset className="cl-ask" aria-label={W.discard} ref={question}>
           <p>{W.discardSays(c.waiting.length, c.discard)}</p>
           <div className="pic-bar">
             <button
               type="button"
               className="action"
               data-danger
-              disabled={busy}
-              onClick={() => {
-                setAsking(false);
-                onDiscard();
-              }}
+              aria-disabled={busy || undefined}
+              onClick={
+                busy
+                  ? undefined
+                  : () => {
+                      setAsking(false);
+                      onDiscard();
+                    }
+              }
             >
               {W.discard}
             </button>
-            <button type="button" className="action" onClick={() => setAsking(false)}>
+            <button type="button" className="action" ref={keep} onClick={() => setAsking(false)}>
               {W.keep}
             </button>
           </div>
         </fieldset>
       ) : (
-        <button type="button" className="action" disabled={busy} onClick={() => setAsking(true)}>
+        <button
+          type="button"
+          className="action"
+          ref={asker}
+          aria-disabled={busy || undefined}
+          onClick={() => busy || setAsking(true)}
+        >
           {W.discard}
         </button>
       )}
@@ -200,6 +229,19 @@ const RowScreen = (props: EditorProps) => {
   return editor ? createElement(editor, props) : <p className="quiet">{WORDS.noFields}</p>;
 };
 
+/**
+ * gallery.yaml's turn: the version the last write left and the writes still to go, shared by every
+ * part of a gallery's screen that writes the file (its details, its page), so each write goes over
+ * the latest version, whichever part made the one before it.
+ */
+export interface YamlTurn {
+  stamp: string | undefined;
+  queue: Promise<void>;
+}
+
+/** A turn with nothing written yet: the first write goes over the version read. */
+export const yamlTurn = (): YamlTurn => ({ stamp: undefined, queue: Promise.resolve() });
+
 /** What a gallery's own screen draws around its page. */
 export interface Around {
   readonly head: ReactNode;
@@ -217,12 +259,15 @@ export const GalleryPage = ({
   first,
   onBack,
   around,
+  turn,
 }: {
   readonly path: string;
   readonly title: string;
-  /** The page as read, to start from. */
+  /** The page as read, to start from, and again when it is read again. */
   readonly first: GalleryLayout;
   readonly onBack: () => void;
+  /** gallery.yaml's turn, where the screen around the page writes the file too. */
+  readonly turn?: RefObject<YamlTurn>;
   /**
    * The gallery's own screen around the page: its head in place of Back and the heading, its
    * details in Top, its Links between Top and Body, and what follows. Without it, the page is a
@@ -234,10 +279,22 @@ export const GalleryPage = ({
   const [at, setAt] = useState<At>({ name: "rows" });
   const [said, setSaid] = useState<Said>();
   const [typing, setTyping] = useState<Typing>();
-  // Writes go one at a time, each over the version the one before it left.
+  // Writes go one at a time, each over the version the one before it left: the page's own, and
+  // those of the screen around it, which write the same file.
   const latest = useRef(first);
-  const queue = useRef(Promise.resolve());
+  const ownTurn = useRef<YamlTurn>(yamlTurn());
+  const turnRef = turn ?? ownTurn;
   const busy = said?.kind === "saving";
+  // The page read again, after a write from the screen around it: taken when it is the version
+  // the last write left, so a read that comes back late never undoes a newer write.
+  useEffect(() => {
+    if (first === latest.current) return;
+    const { stamp } = turnRef.current;
+    if (stamp !== undefined && first.stamp !== stamp) return;
+    latest.current = first;
+    // oxlint-disable-next-line react/set-state-in-effect -- the file, read again outside
+    setLayout(first);
+  }, [first, turnRef]);
 
   const run = useCallback(
     (
@@ -247,23 +304,41 @@ export const GalleryPage = ({
       const step = async (): Promise<void> => {
         setSaid({ kind: "saving" });
         try {
-          const wrote = await call(latest.current);
+          const now = latest.current;
+          const { stamp } = turnRef.current;
+          const wrote = await call(
+            stamp === undefined || stamp === now.stamp ? now : { ...now, stamp },
+          );
           latest.current = wrote.layout;
+          turnRef.current.stamp = wrote.layout.stamp;
           setLayout(wrote.layout);
           setSaid(wrote.moved ? { kind: "moved" } : done);
         } catch (e) {
           setSaid({ kind: "failed", message: (e as Error).message });
         }
       };
-      queue.current = queue.current.then(step);
+      turnRef.current.queue = turnRef.current.queue.then(step);
     },
-    [],
+    [turnRef],
   );
   const save = useCallback(
     (edits: readonly Edit[]) =>
       run((now) => write("/clients/layout", { path, stamp: now.stamp, edits }, "PUT"), {
         kind: "written",
       }),
+    [path, run],
+  );
+  // Edits made from the page as the writes before it left it, so two in a row never cross.
+  const saveBy = useCallback(
+    (make: MakeEdits) =>
+      run(
+        async (now) => {
+          const edits = now.page ? make(now.page) : undefined;
+          if (!edits?.length) return { layout: now, moved: false };
+          return write("/clients/layout", { path, stamp: now.stamp, edits }, "PUT");
+        },
+        { kind: "written" },
+      ),
     [path, run],
   );
   const go = (screen: Screen): void => {
@@ -277,6 +352,8 @@ export const GalleryPage = ({
   const rowOpen = row?.id;
   useEffect(() => {
     onRow?.(rowOpen === undefined ? undefined : () => setAt({ name: "rows", from: rowOpen }));
+    // Gone from the screen, it has no row to step back from: the way back isn't kept past it.
+    return () => onRow?.(undefined);
   }, [onRow, rowOpen]);
   const ready = page !== undefined && !layout.converting;
 
@@ -294,6 +371,7 @@ export const GalleryPage = ({
             page={page}
             row={row}
             save={save}
+            saveBy={saveBy}
             typing={typing}
             onTyping={setTyping}
             go={go}
@@ -353,6 +431,7 @@ export const GalleryPage = ({
                 cameFrom={at.name === "rows" ? at.from : undefined}
                 go={go}
                 save={save}
+                saveBy={saveBy}
                 topFirst={around?.topFirst}
                 between={around?.between}
               />
@@ -431,7 +510,7 @@ const Unmatched = ({
     readJson<{ pictures: Picture[] }>(
       `/albums/media?${new URLSearchParams({ id: path })}`,
       { signal: gone.signal },
-      MEDIA_API,
+      MANAGE_API,
     )
       .then((got) => {
         if (live) {
@@ -468,4 +547,8 @@ const Unmatched = ({
 
 /** Reads a gallery's page. */
 export const readLayout = (path: string): Promise<GalleryLayout> =>
-  readJson<GalleryLayout>(`/clients/layout?${new URLSearchParams({ path })}`, undefined, MEDIA_API);
+  readJson<GalleryLayout>(
+    `/clients/layout?${new URLSearchParams({ path })}`,
+    undefined,
+    MANAGE_API,
+  );

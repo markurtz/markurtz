@@ -15,7 +15,7 @@ import { FACETS, valuesOf, type ComposeItem, type Facet } from "@markurtz/conten
 import { tagLeaf } from "@markurtz/media-contract/tags";
 
 /** One facet's tags, as the toolbar lists them. */
-export interface FacetValues {
+interface FacetValues {
   readonly id: Facet;
   readonly values: readonly {
     readonly value: string;

@@ -14,7 +14,7 @@
 
 import { useId, useMemo, useState } from "react";
 import type { EditorProps } from "../registry.ts";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Menu, Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { FIELD_WORDS } from "../fields/words.ts";
@@ -115,7 +115,10 @@ const keyedRun = (run: Run, before: Run | undefined): Run => ({
 });
 
 /** Whether a thing is still to be filled in. */
-const blank = (t: Thing): boolean => !t.name.trim() && !t.why.trim();
+const blank = (t: Thing): boolean => !t.name.trim() && !t.why.trim() && !t.exif?.length;
+
+/** Whether a thing holds something (a why, the names a camera writes) but no name to hold it by. */
+const nameless = (t: Thing): boolean => !t.name.trim() && !blank(t);
 
 /** The row as it is written: words trimmed, blanks left out. */
 const writtenOf = (run: Run) => ({
@@ -131,6 +134,22 @@ const writtenOf = (run: Run) => ({
 /** Whether two values are written differently. */
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
+/**
+ * The edits that turn one set of groups into another. With the same names in the same order,
+ * only the groups that changed are written, so the rest of the file's groups stay as typed;
+ * a group added, taken out, renamed or moved writes them all.
+ */
+const groupEdits = (
+  now: Readonly<Record<string, unknown>>,
+  was: Readonly<Record<string, unknown>>,
+): { path: string[]; value: unknown }[] => {
+  if (!differs(now, was)) return [];
+  if (differs(Object.keys(now), Object.keys(was))) return [{ path: [], value: now }];
+  return Object.keys(now)
+    .filter((name) => differs(now[name], was[name]))
+    .map((name) => ({ path: [name], value: now[name] }));
+};
+
 /** Whether two rows write the same. */
 const same = (a: Run, b: Run): boolean =>
   JSON.stringify(writtenOf(a)) === JSON.stringify(writtenOf(b));
@@ -138,6 +157,9 @@ const same = (a: Run, b: Run): boolean =>
 /** Whether a row has a thing still to fill in. */
 const hasBlanks = (run: Run): boolean =>
   run.past.some(blank) || run.groups.some((g) => g.things.some(blank));
+
+/** A name that is a whole number, which a list written by name puts first. */
+const WHOLE_NUMBER = /^(0|[1-9]\d*)$/;
 
 /** Why the site would refuse the row, by the place it's about; empty when it takes it. */
 const problemsOf = (run: Run): Map<string, string> => {
@@ -149,14 +171,17 @@ const problemsOf = (run: Run): Map<string, string> => {
     const name = g.name.trim();
     if (!name) found.set(`group.${n}`, GEAR_WORDS.needed);
     else if (seen.has(name)) found.set(`group.${n}`, GEAR_WORDS.groupTwice);
+    // The groups are written by name, and a name that is a whole number goes ahead of the
+    // rest however they were ordered, so its place could not be kept.
+    else if (WHOLE_NUMBER.test(name)) found.set(`group.${n}`, GEAR_WORDS.groupNumber);
     seen.add(name);
     if (!run.hidden && g.things.every(blank)) found.set(`group.${n}.things`, GEAR_WORDS.groupEmpty);
     g.things.forEach((t, i) => {
-      if (!t.name.trim() && t.why.trim()) found.set(`group.${n}.${i}`, GEAR_WORDS.needed);
+      if (nameless(t)) found.set(`group.${n}.${i}`, GEAR_WORDS.needed);
     });
   });
   run.past.forEach((t, i) => {
-    if (!t.name.trim() && t.why.trim()) found.set(`past.${i}`, GEAR_WORDS.needed);
+    if (nameless(t)) found.set(`past.${i}`, GEAR_WORDS.needed);
   });
   return found;
 };
@@ -321,8 +346,16 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
   const [held, setHeld] = useState<Run>();
   // The file's row as last read, keyed place by place as the row drawn before it.
   const [read, setRead] = useState(() => ({ from: fromFile, run: keyedRun(fromFile, undefined) }));
-  if (read.from !== fromFile)
+  // The rows the panel has sent to be written and not yet seen in the file.
+  const [sent, setSent] = useState<readonly string[]>([]);
+  if (read.from !== fromFile) {
     setRead({ from: fromFile, run: keyedRun(fromFile, held ?? read.run) });
+    // A row in the file that is neither what the panel holds nor one it sent came from outside
+    // (an Undo, another window, an editor): it shows, in place of edits made over the old one.
+    const now = JSON.stringify(writtenOf(fromFile));
+    if (held && !same(held, fromFile) && !sent.includes(now)) setHeld(undefined);
+    if (sent.length) setSent([]);
+  }
   const run = held ?? read.run;
   const problems = useMemo(() => problemsOf(run), [run]);
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
@@ -346,12 +379,17 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
       ...(differs(now.hidden, was.hidden)
         ? [{ path: [...at, "hidden"], value: now.hidden || undefined }]
         : []),
-      ...(differs(now.groups, was.groups) ? [{ path: [...at, "groups"], value: now.groups }] : []),
+      ...groupEdits(now.groups, was.groups).map((e) => ({
+        path: [...at, "groups", ...e.path],
+        value: e.value,
+      })),
       ...(differs(now.past, was.past)
         ? [{ path: [...at, "past"], value: now.past.length ? now.past : undefined }]
         : []),
     ];
-    if (edits.length) save(edits);
+    if (!edits.length) return;
+    setSent((before) => [...before, JSON.stringify(now)]);
+    save(edits);
   };
 
   const groups = (next: readonly Group[]): void => change({ ...run, groups: next });

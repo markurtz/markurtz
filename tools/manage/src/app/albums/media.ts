@@ -258,7 +258,12 @@ export const albumMedia = async (
   const routes = routesOf(local);
   /** Whether a stack's folder goes to this album: its nearest folder of the settings decides. */
   const ours = (stack: Stack): boolean => routes(dirname(stack.id)).some((r) => r.item === id);
-  const cloud = await cloudOf(id, side);
+  // A gallery whose host can't be read shows what the folders hold, unchecked, and says why.
+  let cloudFailed: string | undefined;
+  const cloud = await cloudOf(id, side).catch((error: unknown) => {
+    cloudFailed = (error as Error).message.split("\n")[0] ?? "it couldn't be read";
+    return [];
+  });
   const item = itemOf(id);
   // A gallery with no list yet starts with the photos it has; an album, with its page's. One
   // whose record can't be read shows none ticked, and its list waits until it can be.
@@ -294,7 +299,9 @@ export const albumMedia = async (
     const print = i === undefined ? undefined : cloud[i]?.entry.fingerprint;
     return print !== undefined && here.has(print) ? undefined : i;
   };
-  const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
+  const failed =
+    views.flatMap((v) => v.unchecked).find((u) => u.to === id) ??
+    (cloudFailed === undefined ? undefined : { reason: cloudFailed, noRecord: false });
   let attention = 0;
   // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {

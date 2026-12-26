@@ -39,7 +39,8 @@ import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { STAGED_ENV, stoppable, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
-import { sharedArgs, versionFor } from "../../sync/make/image.ts";
+import { SHARED_TAGS, sharedArgs, versionFor } from "../../sync/make/image.ts";
+import { countryCodeOf } from "../../sync/record.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
 import type { AlbumId, Change, FactValue } from "../albums/types.ts";
@@ -247,8 +248,12 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
     ...(text(v.town) ? { town: text(v.town) } : {}),
     ...(text(v.state) ? { state: text(v.state) } : {}),
     ...(text(v.country) ? { country: text(v.country) } : {}),
-    ...(text(v.countryCode) ? { code: text(v.countryCode)?.toUpperCase() } : {}),
+    ...(text(v.countryCode) ? { code: countryCodeOf(text(v.countryCode)) } : {}),
   };
+  if (text(v.countryCode) && !place.code)
+    throw new InputError(
+      `${f.name}: a country code is two letters, such as AR, not ${text(v.countryCode)}`,
+    );
   // The pin is the town's center: kept while the town stays, dropped (for Fill in) when it moves.
   const old = f.place;
   const moved =
@@ -418,26 +423,6 @@ export const planCloud = async (
   };
 };
 
-/** The tags a web copy's facts are written over: each is cleared first, then set again. */
-const CLEARED = [
-  "XMP-photoshop:City",
-  "XMP-photoshop:State",
-  "XMP-photoshop:Country",
-  "XMP-iptcCore:CountryCode",
-  "XMP-dc:Title",
-  "XMP-photoshop:Headline",
-  "XMP-dc:Description",
-  "XMP-iptcCore:AltTextAccessibility",
-  "XMP-dc:Creator",
-  "XMP-photoshop:Credit",
-  "XMP-dc:Rights",
-  "XMP-xmpRights:WebStatement",
-  "XMP-xmp:CreatorTool",
-  "XMP-lr:HierarchicalSubject",
-  "XMP-dc:Subject",
-  "XMP-iptcExt:PersonInImage",
-];
-
 /** The tags of a picture's copy that say when it was taken, and who made it. */
 const IMAGE_CLEARED = [
   "ExifIFD:DateTimeOriginal",
@@ -472,7 +457,12 @@ export const restampArgs = (f: RecordFile): string[] => {
     put("IFD0:Artist", facts.creator);
     put("IFD0:Copyright", facts.copyright);
   }
-  return [...CLEARED.map((t) => `-${t}=`), ...args, ...sharedArgs(facts, more)];
+  return [
+    // Everything the writer may set is cleared first, so a fact taken away leaves the copy.
+    ...SHARED_TAGS.map((t) => `-${t}=`),
+    ...args,
+    ...sharedArgs(facts, more),
+  ];
 };
 
 /** A record file's web copies on the media host, with their media type: an HDR picture's HDR ones too. */
@@ -529,6 +519,7 @@ export const writeCloud = async (
     if (JSON.stringify(now.value) !== plan.was) throw moved;
     // A client's copies carry no facts: gallery.json is all there is. Written over the version
     // just checked only, so a write in between is never lost.
+    job.begin?.();
     if (!(await writeJsonIf(storage, keys.gallery(slug), plan.next, now))) throw moved;
     return done(0, []);
   }
@@ -536,14 +527,8 @@ export const writeCloud = async (
   if (JSON.stringify(now) !== plan.was)
     throw new InputError(`${plan.album}'s record changed since the preview: preview it again`);
   const next = plan.next as MediaRecord;
-  if (plan.newTags.length)
-    learnTags(
-      plan.newTags.map((t) => {
-        const at = t.indexOf("|");
-        return { group: t.slice(0, at) as TagGroup, name: t.slice(at + 1) };
-      }),
-      false,
-    );
+  // From here copies change: refused after this, the preview is gone, never run a second time.
+  job.begin?.();
   const entries = new Set(plan.pictures.map((p) => p.entry));
   const stamp = await stampCopies(
     plan.album,
@@ -560,6 +545,16 @@ export const writeCloud = async (
   if (JSON.stringify(readRecord(plan.album)) !== plan.was)
     throw new InputError(
       `${plan.album}'s record changed while its copies were stamped: preview it again`,
+    );
+  // New tags join the site's lists only now, with the record that names them: a run refused
+  // above leaves the lists as they were.
+  if (plan.newTags.length)
+    learnTags(
+      plan.newTags.map((t) => {
+        const at = t.indexOf("|");
+        return { group: t.slice(0, at) as TagGroup, name: t.slice(at + 1) };
+      }),
+      false,
     );
   writeRecord(
     plan.album,
@@ -616,7 +611,7 @@ const stampCopies = async (
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
   const storage = stoppable(place.media(), job.signal);
-  const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
+  const dir = mkdtempSync(join(tmpdir(), "manage-stamp-"));
   try {
     for (const f of files) {
       const from = copiesOf(path, f);

@@ -36,12 +36,17 @@ import { factKeys, type Kind, kindAt } from "@markurtz/content/kinds";
 import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/content/short";
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
+import { InputError } from "../shared/job.ts";
 import { contentDir } from "../shared/site.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
 const PLACES: Partial<Record<ItemKind, string>> = Object.fromEntries(
-  (["album", "project", "recipe", "talk", "paper"] as const).map((k) => [k, ITEMS[k].folder]),
+  (["album", "project", "recipe", "experiment", "talk", "paper"] as const).map((k) => [
+    k,
+    ITEMS[k].folder,
+  ]),
 );
 
 /** Where posts' folders are, hosted or published elsewhere: `<yyyy-mm>-<slug>/page.yaml`. */
@@ -68,8 +73,8 @@ const postFiles = (): { slug: string; file: string }[] => {
 /**
  * Where an item's own file would be, whether or not it is there yet.
  *
- * @returns The path, or undefined for a kind with no files in the site (galleries, experiments)
- *   and a post that has no file.
+ * @returns The path, or undefined for a kind with no files in the site (galleries) and a post
+ *   that has no file.
  */
 export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
   if (item.kind === "post") return postFiles().find((f) => f.slug === item.slug)?.file;
@@ -95,8 +100,8 @@ const itemsIn = (kind: ItemKind, dir: string): ItemFile[] => {
 };
 
 /**
- * Every item the site has a file for: albums, projects, recipes, talks, papers and posts, whether
- * or not any media has been sent for it yet. Client galleries and experiments have no files here.
+ * Every item the site has a file for: albums, projects, recipes, experiments, talks, papers and
+ * posts, whether or not any media has been sent for it yet. Client galleries have no files here.
  */
 export const allItems = (): ItemFile[] => {
   const all = [
@@ -216,9 +221,6 @@ const modelOf = (raw: unknown, file: string) => {
  */
 export const readFacts = (file: string): Record<string, unknown> =>
   modelOf(openFacts(file).toJS(), file).page;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * Gives a list's new entries the comments their equals had in the old list (`- 3 # the iceberg`),
@@ -374,18 +376,35 @@ export const keepCover = (
 };
 
 /**
+ * The folder an item's page is in.
+ *
+ * @throws InputError for an item that has no page of its own to move.
+ */
+const pageFolderOf = (item: Item): string => {
+  const file = itemFileOf(item);
+  if (file === undefined) throw new InputError(`${item.path} has no page of its own to rename`);
+  return dirname(file);
+};
+
+/** The folder an item's page moves to under a new short name. */
+export const renamedFolder = (item: Item, slug: string): string => {
+  const at = pageFolderOf(item);
+  // A post keeps its month in front of the new name.
+  const name = basename(at);
+  return join(
+    dirname(at),
+    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
+  );
+};
+
+/**
  * Moves an item's page folder, with everything in it, to its new short name.
  *
  * @returns The new page document.
  */
 export const renameItemFile = (item: Item, slug: string): string => {
-  const at = dirname(itemFileOf(item) as string);
-  // A post keeps its month in front of the new name.
-  const name = basename(at);
-  const moveTo = join(
-    dirname(at),
-    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
-  );
+  const at = pageFolderOf(item);
+  const moveTo = renamedFolder(item, slug);
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
   renameSync(at, moveTo);
   return join(moveTo, PAGE_NAME);

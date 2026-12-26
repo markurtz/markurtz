@@ -41,8 +41,8 @@ const {
     <h3 class="cp-title">
       <a class="stretch" href={href} rel={external ? "noopener" : undefined}>
         <Held text={title} />
+        {external && <Ext />}
       </a>
-      {external && <Ext />}
     </h3>
   </div>
 </article>

@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { filmFile, hdrFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import { SHARED_TAGS, sharedArgs } from "../../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import {
@@ -48,7 +49,7 @@ beforeEach(() => {
   site = siteCopy();
   media = scratch();
   client = scratch();
-  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MANAGE_SITE", site);
   place = { media: () => localStorage(media), client: () => localStorage(client), tool };
 });
 
@@ -206,6 +207,9 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     expect(same.taken).toBe("2024-12-28T09:25:01-03:00");
     expect(same.tags).toEqual({ who: ["Ana"] });
     expect(same.release).toBe("unlimited");
+    expect(() => fileWith(f, { country: "Argentina", countryCode: "ARG" } as never)).toThrow(
+      "a country code is two letters, such as AR, not ARG",
+    );
     const moved = fileWith(f, { town: "Puerto Williams", state: "Magallanes" } as never);
     expect(moved.place).toEqual({ town: "Puerto Williams", state: "Magallanes" });
     expect(moved).not.toHaveProperty("alt");
@@ -533,11 +537,27 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
         },
       }),
     };
-    const plan = await planCloud(ANT, [edit(["1"], { set: { title: "Ice" } })], place);
-    await expect(writeCloud(plan, busy)).rejects.toThrow(
+    const plan = await planCloud(
+      ANT,
+      [edit(["1"], { set: { title: "Ice", what: ["Animals|Krill"] } })],
+      place,
+    );
+    expect(plan.newTags).toEqual(["what|Animals|Krill"]);
+    const lists = readFileSync(join(site, "src/content/site.yaml"), "utf8");
+    const begin = vi.fn<() => void>();
+    await expect(writeCloud(plan, busy, { begin })).rejects.toThrow(
       `${ANT}'s record changed while its copies were stamped: preview it again`,
     );
     expect(readRecord(ANT)?.files[0]?.title).toBeUndefined();
+    // Its copies had begun to change, so it isn't one to run again; its new tag never joined
+    // the site's lists, since the record that names it wasn't written.
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(readFileSync(join(site, "src/content/site.yaml"), "utf8")).toBe(lists);
+    // Refused before anything changed, it has not begun.
+    await expect(writeCloud(plan, place, { begin })).rejects.toThrow(
+      `${ANT}'s record changed since the preview: preview it again`,
+    );
+    expect(begin).toHaveBeenCalledTimes(1);
   });
 
   test("leaves a record file as it was when its facts go round unchanged", async () => {
@@ -595,6 +615,41 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(
       restampArgs({ ...film, kind: "image", taken: undefined } as unknown as RecordFile),
     ).toContain("-ExifIFD:DateTimeOriginal=");
+    // A named place, and the usage terms, taken away since leave the copy: each tag the writer
+    // may set is cleared before the facts are written again.
+    const cleared = restampArgs(film).filter((a) => a.endsWith("="));
+    expect(cleared).toEqual(expect.arrayContaining(SHARED_TAGS.map((t) => `-${t}=`)));
+    expect(cleared).toContain("-XMP-iptcCore:Location=");
+    const full = sharedArgs(
+      {
+        location: "The pier",
+        town: "T",
+        state: "S",
+        country: "C",
+        countryCode: "CC",
+        title: "t",
+        headline: "h",
+        caption: "c",
+        alt: "a",
+        creator: "m",
+        credit: "cr",
+        copyright: "r",
+        who: [],
+        what: [],
+        scene: [],
+        keywords: [],
+      },
+      {
+        license: "l",
+        usage: "u",
+        software: "s",
+        tags: { who: ["Mark"], what: ["x"], scene: ["y"] },
+      },
+    );
+    // The list is the writer's own: no tag is written that it doesn't name.
+    expect([...new Set(full.map((a) => a.slice(1, a.indexOf("="))))].toSorted()).toEqual(
+      [...SHARED_TAGS].toSorted(),
+    );
     expect(copiesOf(ANT, { ...film, kind: "file" } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, copies: undefined } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, kind: "image" } as unknown as RecordFile)).toEqual([]);
@@ -607,14 +662,14 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
   });
 
   test("finds the cloud as .env names it", () => {
-    vi.stubEnv("MEDIA_DRIVER", "");
-    vi.stubEnv("MEDIA_CLIENT_DIR", client);
+    vi.stubEnv("MANAGE_DRIVER", "");
+    vi.stubEnv("MANAGE_CLIENT_DIR", client);
     vi.stubEnv("CI", "");
     const own = placeFromEnv(tool, false);
     expect(own.client().name).toContain("local");
     // A public picture's copies are written nowhere but the staging folder, for Publish.
     expect(() => own.media()).toThrow("none is set");
-    vi.stubEnv("MEDIA_STAGED", client);
+    vi.stubEnv("MANAGE_STAGED", client);
     expect(own.media().name).toContain(`staged in local (${client})`);
   });
 });

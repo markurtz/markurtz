@@ -30,10 +30,11 @@ import {
   type Recipe,
   type Work,
 } from "./content";
-import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
+import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { logoOf } from "./assets";
-import { builtOf, paperLinks, repoName, yearOf } from "./entries";
+import { fillSlots } from "./fill";
+import { builtOf, entryPath, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
 import type { HomeCard as HomeCardKind } from "@markurtz/content/rows";
@@ -45,11 +46,10 @@ const t = useTranslations();
 
 /** An interface string with `{name}` slots filled in. */
 export const fill = (key: UiKey, values: Record<string, string | number>): string =>
-  fillIn(t(key), values);
+  fillSlots(t(key), values);
 
-/** Fills a page's own words, such as "Built at {value}", the way `fill` fills the site's. */
-export const fillIn = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (m, name: string) => String(values[name] ?? m));
+/** The ending a counted word takes in a line that counts two things: none for one, `s` otherwise. */
+export const plural = (n: number): string => (n === 1 ? "" : "s");
 
 /**
  * A profile elsewhere, by its service's name in src/site.config.ts.
@@ -170,7 +170,7 @@ export const postUrl = (ctx: PageContext, p: Post): string =>
   p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? ctx.href("blog/"));
 
 /** A post that links to another site: external and not archived. */
-export const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
+const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
 
 /** Where a post's link goes, by its host, for its link text: "Medium", or an archived copy. */
 const POST_HOSTS: Readonly<Record<string, string>> = {
@@ -194,7 +194,7 @@ export const postLinkText = (p: Post): string =>
       });
 
 /** A post's key for lookups: its slug, or its title when it is external. */
-export const postKey = (p: Post): string => p.slug ?? p.title;
+const postKey = (p: Post): string => p.slug ?? p.title;
 
 /** Posts newest first. */
 export const newest = (list: readonly Post[]): Post[] =>
@@ -226,13 +226,6 @@ export interface SmallCard {
   readonly eye: string;
   readonly title: string;
 }
-
-/** A Lab project as a small card: its year (or its badge), then the title. */
-export const projectSmall = (ctx: PageContext, w: Project): SmallCard => ({
-  href: ctx.href(`lab/projects/${w.slug}/`),
-  eye: w.badge ?? projectField(w, "year"),
-  title: projectField(w, "title"),
-});
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>
@@ -344,9 +337,6 @@ export const homePicks = (
 export const postCover = (p: Pick<Post, "list">, i = 0): string =>
   placeholder(p.list === "explainers" ? "explainer" : p.list === "notes" ? "note" : "post", i);
 
-/** Every drawing a post card can show, as postCover picks them. */
-export const POST_ART = [...CARD_ART.post, ...CARD_ART.explainer, ...CARD_ART.note] as const;
-
 /**
  * The home card for one record.
  *
@@ -363,7 +353,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const logo = logoOf(r.id);
       const { owner, name } = repoName(r);
       return {
-        href: ctx.href(`professional/software/#${r.id}`),
+        href: ctx.href(entryPath.software(r.id)),
         media:
           logo === "none" ? { cover: placeholder("software", i) } : { ...cover("software"), logo },
         tag: r.lang ? { text: r.lang } : undefined,
@@ -374,7 +364,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "talk": {
       const k = talkById(key);
       return {
-        href: ctx.href(`professional/speaking/#${k.id}`),
+        href: ctx.href(entryPath.talk(k.id)),
         media: k.yt
           ? { img: `yt-${k.yt}` }
           : k.img
@@ -389,7 +379,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const p = paperById(key);
       const cites = citesOf(p);
       return {
-        href: ctx.href(`professional/research/#${p.id}`),
+        href: ctx.href(entryPath.research(p.id)),
         media: { cover: placeholder(researchSet(p.kind), i) },
         tag: { text: p.kind },
         eye: [venueOf(p), cites ? fill("card.citations", { n: cites }) : ""]
@@ -401,7 +391,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "project": {
       const w = projectBySlug(key);
       return {
-        href: ctx.href(`lab/projects/${w.slug}/`),
+        href: ctx.href(entryPath.project(w.slug)),
         media: ownPicture(w.img) ? { img: w.img } : { cover: placeholder(projectSet(w.type), i) },
         tag: w.badge ? { text: w.badge } : undefined,
         eye: projectField(w, "year"),
@@ -459,7 +449,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "software") {
         const r = repoById(id);
         return {
-          href: ctx.href(`professional/software/#${r.id}`),
+          href: ctx.href(entryPath.software(r.id)),
           eye: t("role.software"),
           title: repoName(r).name,
           iconName: "code",
@@ -469,7 +459,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "research") {
         const p = paperById(id);
         return {
-          href: ctx.href(`professional/research/#${p.id}`),
+          href: ctx.href(entryPath.research(p.id)),
           eye: venueOf(p) || p.kind,
           title: plain(p.title),
           iconName: "file",
@@ -478,7 +468,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "project") {
         const w = projectBySlug(id);
         return {
-          href: ctx.href(`lab/projects/${w.slug}/`),
+          href: ctx.href(entryPath.project(w.slug)),
           eye: t("role.project"),
           title: projectField(w, "title"),
           iconName: "hammer",
@@ -486,7 +476,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       }
       const k = talkById(id);
       return {
-        href: ctx.href(`professional/speaking/#${k.id}`),
+        href: ctx.href(entryPath.talk(k.id)),
         eye: k.venue,
         title: k.title,
         iconName: "mic",

@@ -32,7 +32,7 @@ export interface FixResult {
 }
 
 /** A plan's changes as a fix's confirmation lists them. */
-export const confirmOf = (changes: Plan["changes"]): string[] =>
+const confirmOf = (changes: Plan["changes"]): string[] =>
   changes.map((c) => `${c.file}\u0000${c.field}\u0000${c.from}\u0000${c.to}`);
 
 /** A plan's result, once written (or not). */

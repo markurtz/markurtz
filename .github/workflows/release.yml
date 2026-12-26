@@ -49,8 +49,12 @@ permissions: {}
 
 cache-mode: none
 
+# Every push waits its turn, and none is dropped: with one run going and one waiting, a third
+# push would otherwise replace the one waiting, and when that was a release's merge, nothing
+# would tag, release or deploy it, and nothing would say so. A dry run has a queue of its own.
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ github.ref_name }}${{ inputs.dry_run && '-dry-run' || '' }}
+  queue: max
   cancel-in-progress: false
 
 defaults:
@@ -68,36 +72,12 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
     steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
       # Only someone who owns CHANGELOG.md may cut a branch or force a version.
       - name: Check the starter may release
         if: github.event_name == 'workflow_dispatch' && (inputs.cut != '' || inputs.version != '')
@@ -131,37 +111,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
       - name: Create release/v<cut> from main
         if: ${{ !env.ACT && !inputs.dry_run }}
         env:
@@ -183,39 +139,14 @@ jobs:
       pull-requests: write
       actions: write
     steps:
-      # It runs only release.mjs (node, git and gh, nothing installed), so it reaches GitHub alone.
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The history and tags, to find the commits since the last release.
           fetch-depth: 0
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
       - name: Open or update the release PR
         id: release
         if: ${{ !env.ACT }}
@@ -248,38 +179,13 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
-      # It runs only release.mjs (node, git and gh, nothing installed), so it reaches GitHub alone.
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      # The firewall, before anything of the repo runs: GitHub alone unless it names more.
+      - uses: ./.github/actions/firewall
+        timeout-minutes: 5
       - name: Tag the merge and create the GitHub release
         if: ${{ !env.ACT }}
         env:
@@ -299,13 +205,10 @@ jobs:
     name: Deploy
     needs: [publish]
     uses: ./.github/workflows/deploy.yml
-    # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
-    # environment, empty while no caller passed secrets on. The repository has no
-    # secrets of its own, so this passes on nothing else.
+    # Passes on the environment's deploy token and nothing else: deploy.yml says why.
     secrets: inherit # zizmor: ignore[secrets-inherit]
     with:
-      # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
-      # for the called workflow's boolean input before the job starts.
+      # A real boolean, as in main.yml.
       dry_run: ${{ inputs.dry_run == true }}
       # The merge's own main.yml run deploys dev; this deploys the release, once, with the content
       # main had when it merged (or newer, when that is already live).
@@ -319,48 +222,13 @@ jobs:
     name: CI failure
     if: ${{ always() && !inputs.dry_run }}
     needs: [check, cut, pr, publish, deploy]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # One notice at a time per workflow, so two failed runs never open two issues.
-    concurrency:
-      group: ci-failure-${{ github.workflow }}
-      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
       issues: write
-    steps:
-      # A firewall start that hangs or fails gets 2 minutes, then one more try.
-      - name: Start the egress firewall
-        id: firewall
-        if: ${{ !env.ACT }}
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - name: Start the egress firewall (second try)
-        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
-        timeout-minutes: 2
-        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
-        with:
-          enable-sudo: false
-          egress-policy: block
-          dns-policy: allowed-domains-only
-          allowed-domains: |-
-            github.com
-            api.github.com
-            codeload.github.com
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/ci-failure
-        with:
-          token: ${{ github.token }}
-          status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}
+    uses: ./.github/workflows/ci-failure.yml
+    with:
+      # A release branch's runs keep an issue of their own: a passing run on main never closes it,
+      # and a passing run there never closes main's.
+      key: ${{ startsWith(github.ref_name, 'release/') && github.ref_name || '' }}
+      status: ${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}

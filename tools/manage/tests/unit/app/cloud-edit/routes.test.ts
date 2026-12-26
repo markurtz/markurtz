@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The cloud edit routes: preview, run by the preview's id, the album's history and undo, the
-// changes waiting to be written back, and arranging an album's pictures.
+// changes waiting to be written back.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
@@ -23,18 +23,13 @@ import { KEEP_PREVIEWS } from "../../../../src/app/previews.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { albumClaim, keeperOf } from "../../../../src/app/sync/keep.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
-import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
-import { itemOf, readRecord } from "../../../../src/catalog/records.ts";
+import { readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
-
-/** The covers an item's page names. */
-const coversOf = (path: string): unknown =>
-  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
-    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5197;
@@ -53,11 +48,11 @@ let forgot = 0;
 
 beforeEach(async () => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   staged = scratch();
-  vi.stubEnv("MEDIA_STAGED", staged);
+  vi.stubEnv("MANAGE_STAGED", staged);
   vi.stubEnv("CI", "");
   const d = scratch();
   const trip = join(d, "trip");
@@ -271,6 +266,20 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     );
   });
 
+  test("waits while the album's Sync runs: one writer at a time, and the preview is kept", async () => {
+    const preview = await ask("/cloud-edit/preview", {
+      album: ANT,
+      changes: [edit(["2"], { title: "Ice" })],
+    });
+    const run = () => ask(`/cloud-edit/${preview.json.id}/run`, {});
+    const during = await keeperOf(ctx).holding(albumClaim(`/${ANT}/`), "Sync", run);
+    expect(during.status).toBe(400);
+    expect(during.json.error).toContain("waits: another one is running for this album");
+    // Another album's writer doesn't hold it.
+    const after = await keeperOf(ctx).holding(albumClaim("studio/albums/other"), "Sync", run);
+    expect(after.json.written).toBe(1);
+  });
+
   test("a run that fails or is stopped part-way still reads client galleries afresh", async () => {
     const preview = await ask("/cloud-edit/preview", {
       album: ANT,
@@ -292,7 +301,6 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
         expect(refused.json.error).toContain("Dev is on, and ");
         expect(refused.json.error).toContain("has no dev host");
       }
-      expect(coversOf(ANT)).toBeUndefined();
     } finally {
       ctx.mode.dev = false;
     }

@@ -3,8 +3,11 @@
 
 /**
  * The CHANGELOG check `repo:lint` runs: the first section is `## [Unreleased]`, then each
- * release is `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-pre`), newest first, its version lower and its
- * date no later than the one above. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
+ * release is `## [X.Y.Z] - YYYY-MM-DD` (or `X.Y.Z-pre`), a SemVer version and a real day, newest
+ * first, its version lower and its date no later than the one above. A heading inside a code
+ * block is an example and is not read. A pre-release sorts below its release (0.3.0-rc.1 < 0.3.0).
+ * One date may be later: a patch on an older line (0.5.1 below 0.6.0), which ships from its
+ * release branch after the newer release did.
  *
  * Usage: node .mise/tasks/repo/lib/changelog.ts [file]
  *
@@ -12,11 +15,33 @@
  */
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const UNRELEASED = "## [Unreleased]";
-const RELEASE = /^## \[(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?\] - (\d{4}-\d{2}-\d{2})$/;
+/** A number as SemVer writes one: no leading zero. */
+const NUMBER = String.raw`(0|[1-9]\d*)`;
+/** A pre-release identifier: a number, or letters, digits and hyphens with a non-digit in them. */
+const PART = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const RELEASE = new RegExp(
+  String.raw`^## \[${NUMBER}\.${NUMBER}\.${NUMBER}(?:-(${PART}(?:\.${PART})*))?\] - (\d{4}-\d{2}-\d{2})$`,
+);
+
+/** Whether a YYYY-MM-DD names a day the calendar has: 2026-02-31 does not. */
+const realDate = (date: string): boolean => {
+  const at = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === date;
+};
+
+/** A text's lines outside its fenced code blocks, where a `## ` is an example, not a heading. */
+const outsideCode = (text: string): string[] => {
+  let fence = "";
+  return text.split("\n").filter((line) => {
+    const mark = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!fence && mark) fence = mark;
+    else if (fence && mark?.startsWith(fence)) fence = "";
+    else return !fence;
+    return false;
+  });
+};
 
 /** A heading's version, as SemVer orders it. */
 interface Version {
@@ -36,7 +61,7 @@ const comparePart = (a: string, b: string): number => {
  * Compares two versions as SemVer 2.0.0 does: by their numbers, then a release above any of its
  * pre-releases, which compare part by part (0.5.0-rc.9 < 0.5.0-rc.10 < 0.5.0).
  */
-export const compareVersions = (a: Version, b: Version): number => {
+const compareVersions = (a: Version, b: Version): number => {
   for (let i = 0; i < 3; i++) {
     const d = (a.core[i] ?? 0) - (b.core[i] ?? 0);
     if (d) return d;
@@ -55,9 +80,16 @@ const versionOf = (m: RegExpExecArray): Version => ({
   pre: m[4] ? m[4].split(".") : [],
 });
 
+/**
+ * Whether a version is a patch on an older line than the one above it: 0.5.1 below 0.6.0, never
+ * 0.5.0 (a line's first release comes before the next line's) or 0.6.1 below 0.6.2.
+ */
+const laterPatch = (here: Version, above: Version): boolean =>
+  (here.core[2] ?? 0) > 0 && (here.core[0] !== above.core[0] || here.core[1] !== above.core[1]);
+
 /** Everything wrong with a CHANGELOG's section headings, one line each. */
 export const changelogProblems = (text: string): string[] => {
-  const headings = text.split("\n").filter((line) => line.startsWith("## "));
+  const headings = outsideCode(text).filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];
   const problems: string[] = [];
   let above: { line: string; version: Version; date: string } | undefined;
@@ -67,10 +99,14 @@ export const changelogProblems = (text: string): string[] => {
       problems.push(`"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`);
       continue;
     }
+    if (!realDate(m[5] as string)) {
+      problems.push(`"${line}" is dated a day the calendar doesn't have`);
+      continue;
+    }
     const here = { line, version: versionOf(m), date: m[5] as string };
     if (above && compareVersions(here.version, above.version) >= 0)
       problems.push(`"${line}" must come before "${above.line}": newest first`);
-    else if (above && here.date > above.date)
+    else if (above && here.date > above.date && !laterPatch(here.version, above.version))
       problems.push(`"${line}" is dated after "${above.line}", the newer release above it`);
     above = here;
   }
@@ -85,5 +121,4 @@ export const main = (file = "CHANGELOG.md"): number => {
 };
 
 /* v8 ignore if -- runs only as a command; repo:lint runs it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main(process.argv[2]);
+if (import.meta.main) process.exitCode = main(process.argv[2]);

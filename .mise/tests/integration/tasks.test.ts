@@ -3,16 +3,22 @@
 
 // The mise tasks run as a person runs them, in a temp copy of the repo with one commit: the list
 // of tasks is the agreed one, a verb reaches its projects with its flags and paths, --changed takes
-// only the files that differ, and a project's failure fails the verb.
+// only the files that differ, and a project's failure fails the verb. The tests share one copy
+// and remove what they add; only the --changed test, which commits, has a copy of its own.
 // @vitest-environment node
-import { execFileSync, spawnSync } from "node:child_process";
-import { describe, expect, test } from "vitest";
-import { readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "vitest";
+import { gitIn, readIn, repoCopy, writeIn } from "@markurtz/testing/fs";
 
 /** The nine verbs, at the root. */
 const VERBS = ["build", "check", "clean", "format", "lint", "scan", "serve", "setup", "test"];
 /** The verbs every TypeScript package has. */
 const PACKAGE = ["clean", "format", "lint", "scan", "setup", "test"];
+/** An app's: a package's, and it builds and serves. */
+const APP = ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"];
 /**
  * Each project's tasks, by its folder ("" for the root's own): verbs, and the few named for what
  * only that project does. The root's node and repo tasks are the repo's own, and the shared
@@ -20,16 +26,16 @@ const PACKAGE = ["clean", "format", "lint", "scan", "setup", "test"];
  */
 const PROJECTS: Record<string, string[]> = {
   "": VERBS,
-  "apps/api": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
-  "apps/web": ["build", "clean", "format", "lint", "scan", "serve", "setup", "test"],
-  infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
+  "apps/api": APP,
+  "apps/web": APP,
+  infra: ["apply", "build", "clean", "format", "lint", "plan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,
   "packages/content": PACKAGE,
   "packages/testing": PACKAGE,
   "packages/tokens": PACKAGE,
-  tests: ["clean", "format", "lint", "scan", "setup", "test"],
-  "tools/manage": ["clean", "format", "lint", "scan", "setup", "test"],
+  tests: PACKAGE,
+  "tools/manage": PACKAGE,
 };
 /** The root's own tasks besides its verbs. */
 const ROOT_TASKS: Record<string, string[]> = {
@@ -41,10 +47,10 @@ const MESSY = "export   const a = {b:1}\n";
 const TIDY = "export const a = { b: 1 };\n";
 
 /** A copy of the repo with everything committed, and mise run in it. */
-const taskRepo = () => {
-  const dir = repoCopy();
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "start");
+const taskRepo = (into?: string) => {
+  const dir = repoCopy(undefined, into);
+  const git = (...args: string[]) => gitIn(dir, ...args);
+  git("commit", "-qm", "start");
   const mise = (...args: string[]) => {
     // A run inside another mise task would read that task's own flags and name.
     const env = Object.fromEntries(
@@ -63,8 +69,20 @@ const taskRepo = () => {
 };
 
 describe("the mise tasks", { tags: ["sanity"] }, () => {
+  let shared = undefined as unknown as ReturnType<typeof taskRepo>;
+  beforeAll(() => {
+    shared = taskRepo(realpathSync(mkdtempSync(join(tmpdir(), "markurtz-test-"))));
+  });
+  afterAll(() => rmSync(shared.dir, { recursive: true, force: true }));
+
+  /** Writes a file into the shared copy for one test. */
+  const add = (path: string, text: string): void => {
+    writeIn(shared.dir, path, text);
+    onTestFinished(() => rmSync(join(shared.dir, path), { force: true }));
+  };
+
   test("are the agreed list, no more and no less", () => {
-    const { mise } = taskRepo();
+    const { mise } = shared;
     const listed = mise("tasks", "ls", "--all", "--hidden", "--no-header")
       .out.split("\n")
       .map((line) => line.split(/\s/)[0] as string)
@@ -80,7 +98,7 @@ describe("the mise tasks", { tags: ["sanity"] }, () => {
     const { dir, git, mise } = taskRepo();
     writeIn(dir, "packages/tokens/src/old.ts", MESSY);
     git("add", "-A");
-    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "old");
+    git("commit", "-qm", "old");
     writeIn(dir, "packages/tokens/src/new.ts", MESSY);
     git("add", "-A");
     const check = mise("run", "format", "--check", "--changed", "--block", "tokens");
@@ -95,21 +113,21 @@ describe("the mise tasks", { tags: ["sanity"] }, () => {
   });
 
   test("lint fails on a broken file, and passes once it is fixed", () => {
-    const { dir, mise } = taskRepo();
+    const { mise } = shared;
     const broken = "export const f = (): number => {\n  debugger;\n  return 1;\n};\n";
-    writeIn(dir, "packages/tokens/src/broken.ts", broken);
+    add("packages/tokens/src/broken.ts", broken);
     const lint = () => mise("run", "lint", "--block", "tokens", "packages/tokens/src/broken.ts");
     const bad = lint();
     expect(bad).toMatchObject({ status: 1 });
     expect(bad.text).toContain("no-debugger");
-    writeIn(dir, "packages/tokens/src/broken.ts", broken.replace("  debugger;\n", ""));
+    add("packages/tokens/src/broken.ts", broken.replace("  debugger;\n", ""));
     const good = lint();
     expect(good).toMatchObject({ status: 0 });
   });
 
   test("one project's failure fails the verb, and the next project still runs", () => {
-    const { dir, mise } = taskRepo();
-    writeIn(dir, "packages/tokens/src/messy.ts", MESSY);
+    const { mise } = shared;
+    add("packages/tokens/src/messy.ts", MESSY);
     const run = mise(
       "run",
       "format",

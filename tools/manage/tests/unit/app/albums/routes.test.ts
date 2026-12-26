@@ -3,7 +3,7 @@
 
 // The album routes through the app: the albums, one album, its media as a job, a cloud
 // thumbnail, and the local settings. On a scratch copy of the site.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
@@ -19,6 +19,7 @@ import type { Storage } from "../../../../src/storage.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { heldCounts } from "../../../../src/app/albums/held.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -34,9 +35,9 @@ let news: News[];
 
 beforeEach(() => {
   site = siteCopy();
-  vi.stubEnv("MEDIA_SITE", site);
-  vi.stubEnv("MEDIA_DRIVER", "");
-  vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  vi.stubEnv("MANAGE_SITE", site);
+  vi.stubEnv("MANAGE_DRIVER", "");
+  vi.stubEnv("MANAGE_CLIENT_DIR", scratch());
   vi.stubEnv("CI", "");
   const d = scratch();
   pics = join(d, "Antarctica");
@@ -101,6 +102,29 @@ const post = (path: string, body: unknown) =>
   ask(path, { method: "POST", body: JSON.stringify(body) });
 
 describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("what needs attention is counted in the background for albums not opened, and kept over a restart", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    type Rows = { albums: { id: string; attention?: number }[] };
+    const row = async () => (await json<Rows>("/albums")).albums.find((r) => r.id === ANT);
+    // Not counted unless the app is told to: tests of other things read no album behind them.
+    expect(await row()).not.toHaveProperty("attention");
+    app = undefined;
+    ctx = { ...ctx, countUnopened: true };
+    const told = new Promise<void>((done) => {
+      ctx.jobs.listen((heard) => (heard.type === "library" ? done() : undefined));
+    });
+    expect(await row()).not.toHaveProperty("attention");
+    await told;
+    // Counted without the album being opened, and with no job in the tray.
+    expect(await row()).toMatchObject({ attention: 0 });
+    expect(ctx.jobs.list()).toEqual([]);
+    // A restart reads the counts back.
+    app = undefined;
+    ctx = { ...ctx, countUnopened: false };
+    expect(await row()).toMatchObject({ attention: 0 });
+  });
+
   test("list the albums, and read one's media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
@@ -142,12 +166,6 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     ctx.jobs.tell({ type: "changed", folder: pics });
     await Promise.all([read, json(`/albums/media?id=${ANT}`)]);
     expect(ctx.jobs.list()[0]).toMatchObject({ state: "done" });
-    // The folders inside an attached folder, and none of any other folder.
-    expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
-      path: pics,
-      files: 1,
-    });
-    expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
     // The pictures ticked to go: a page sent before ticking starts with what is on the site.
     type Ticked = { stamp: string; ticked: { name: string }[]; from: string };
     const first = await json<Ticked>(`/albums/ticked?album=${ANT}`);
@@ -366,46 +384,7 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(((await stale.json()) as { error: string }).error).toContain("changed since");
     // A file read by any route is checked too.
     expect((await ask("/local", { method: "PUT", body: "{}" })).status).toBe(400);
-    expect((await json<{ waits: unknown }>("/local")).waits).toBeNull();
-  });
-
-  test("hold the folder settings while the old ones wait on a folder, then move them", async () => {
-    const d = scratch();
-    const here = join(d, "Here");
-    const gone = join(d, "Drive");
-    mkdirSync(here);
-    const env = join(d, ".env");
-    writeFileSync(env, `MEDIA_LIBRARY="${here}:${gone}"\n`);
-    const fresh = join(d, "settings.yaml");
-    const heard = vi.fn<(local: unknown) => void>();
-    const move = (without: boolean) =>
-      ask("/local/move", { method: "POST", body: JSON.stringify({ without }) });
-    // With settings named by MEDIA_LOCAL, nothing moves from .env.
-    expect(((await (await move(true)).json()) as { error: string }).error).toBe(
-      "there are no old folder settings to move",
-    );
-    ctx = { ...ctx, localFile: fresh, envFile: env, onLocal: heard };
-    const read = await json<{ waits: string[]; stamp: string; local: unknown }>("/local");
-    expect(read.waits).toEqual([gone]);
-    // Saving now would make the file, and the old settings would never move.
-    const put = await ask("/local", {
-      method: "PUT",
-      body: JSON.stringify({ local: read.local, stamp: read.stamp }),
-    });
-    expect(((await put.json()) as { error: string }).error).toContain("haven't moved yet");
-    const waits = await move(false);
-    expect(waits.status).toBe(400);
-    expect(((await waits.json()) as { error: string }).error).toBe(
-      `these folders aren't here yet: ${gone}. Plug them in, or move without them`,
-    );
-    const moved = (await (await move(true)).json()) as { dropped: string[] };
-    expect(moved.dropped[0]).toContain(`${gone}: wasn't plugged in`);
-    expect(heard).toHaveBeenCalled();
-    expect(news).toContainEqual({ type: "library" });
-    expect((await json<{ waits: unknown }>("/local")).waits).toBeNull();
-    expect(((await (await move(true)).json()) as { error: string }).error).toBe(
-      "there are no old folder settings to move",
-    );
+    expect(Object.keys(await json<object>("/local")).toSorted()).toEqual(["local", "stamp"]);
   });
 });
 
@@ -420,5 +399,109 @@ describe("a film's address", { tags: ["smoke"] }, () => {
         },
       }),
     ).toBeUndefined();
+  });
+});
+
+// The held edits' routes, as the panel asks them: one album's, written over its version, and how
+// many each album holds.
+const EDIT = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };
+
+/** Asks a held edits route, giving its status and what it answers. */
+const heldAsk = async (path: string, method = "GET", body?: unknown) => {
+  const res = await ask(path, {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+};
+
+describe("held edits' routes", { tags: ["sanity"] }, () => {
+  test("kept over their version, refused over an older one, and counted by album", async () => {
+    expect(heldCounts(ctx.localFile)).toEqual({});
+    const first = await heldAsk("/held", "PUT", {
+      album: ANT,
+      held: [EDIT],
+      carried: [],
+      over: "",
+    });
+    expect(first).toMatchObject({ status: 200, json: { kept: true } });
+    const late = await heldAsk("/held", "PUT", { album: ANT, held: [], carried: [], over: "" });
+    expect(late).toMatchObject({ status: 409, json: { held: [EDIT] } });
+    expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json).toMatchObject({
+      held: [EDIT],
+    });
+    expect(heldCounts(ctx.localFile)).toEqual({ [ANT]: 1 });
+  });
+
+  test("an album typed with a slash at an end is the same album", async () => {
+    const typed = `/${ANT}/`;
+    expect(
+      (await heldAsk("/held", "PUT", { album: typed, held: [EDIT], carried: [], over: "" })).status,
+    ).toBe(200);
+    expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json).toMatchObject({
+      held: [EDIT],
+    });
+    expect(heldCounts(ctx.localFile)).toEqual({ [ANT]: 1 });
+    // Its history and waiting edits are read under the one name too.
+    expect((await heldAsk(`/cloud-edit/waiting?album=${encodeURIComponent(typed)}`)).status).toBe(
+      200,
+    );
+    expect((await heldAsk(`/history?album=${encodeURIComponent("not/an/album")}`)).status).toBe(
+      400,
+    );
+  });
+
+  test("an edit a sync couldn't read is passed over and counted; a page that is none is refused", async () => {
+    const put = (held: unknown[], album = ANT) =>
+      heldAsk("/held", "PUT", { album, held, carried: [], over: "" });
+    for (const bad of [
+      { title: "No edit" },
+      { title: "Not an edit", edit: "words" },
+      { title: "No files", edit: { set: { alt: "Ice" } } },
+      { title: "An unknown fact", edit: { files: ["/f/a.jpg"], set: { shade: "blue" } } },
+      { title: "A fact that is no words", edit: { files: ["/f/a.jpg"], set: { alt: 3 } } },
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one request after another
+      expect(await put([bad])).toEqual({
+        status: 200,
+        json: { kept: true, version: "", passed: 1 },
+      });
+    expect((await put([EDIT], "../outside")).status).toBe(400);
+    expect((await heldAsk(`/held?album=${encodeURIComponent("../outside")}`)).status).toBe(400);
+    expect(heldCounts(ctx.localFile)).toEqual({});
+    // What the page keeps beside the edit passes: an edit made on the site, waiting, has no files.
+    const waiting = { title: "Waiting", waiting: "w1", edit: { files: [], cloud: { alt: "Ice" } } };
+    expect((await put([EDIT, waiting])).status).toBe(200);
+    // A list kept by an older version, with one odd entry among its edits, saves again without it.
+    const over = String((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["version"]);
+    const again = await heldAsk("/held", "PUT", {
+      album: ANT,
+      held: [EDIT, { title: "Old", edit: "words" }],
+      carried: [],
+      over,
+    });
+    expect(again).toMatchObject({ status: 200, json: { kept: true, passed: 1 } });
+    expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["held"]).toEqual([EDIT]);
+  });
+
+  test("a list that isn't one is refused, and an empty one over its version clears the album", async () => {
+    const whole = { album: ANT, held: [EDIT], carried: [], over: "" };
+    const bad = [
+      { ...whole, album: "" },
+      { ...whole, held: "all" },
+      { ...whole, carried: undefined },
+      { ...whole, over: 3 },
+      { album: ANT },
+    ];
+    const refused = await Promise.all(bad.map((body) => heldAsk("/held", "PUT", body)));
+    expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    expect((await heldAsk("/held?album=")).status).toBe(400);
+    expect(heldCounts(ctx.localFile)).toEqual({});
+    expect((await heldAsk("/held", "PUT", whole)).status).toBe(200);
+    const over = String((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["version"]);
+    const cleared = await heldAsk("/held", "PUT", { album: ANT, held: [], carried: [], over });
+    expect(cleared).toMatchObject({ status: 200, json: { kept: true } });
+    expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["held"]).toEqual([]);
+    expect(heldCounts(ctx.localFile)).toEqual({});
   });
 });

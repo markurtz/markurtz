@@ -10,6 +10,7 @@ import {
   coverKey,
   eventLabel,
   fill,
+  plural,
   postCover,
   researchLink,
   sizeText,
@@ -20,7 +21,6 @@ import {
   stPlace,
   talkWhen,
   venueOf,
-  projectSmall,
   firstLine,
   postLinkText,
   postUrl,
@@ -50,9 +50,18 @@ import { siteConfig } from "../../../src/site.config";
 
 const ctx = pageContext("");
 
+/** A photo the site has, for a post's picture: the build refuses a key no record holds. */
+const PHOTO = data.media.images[0]?.key as string;
+
 describe("fill", { tags: ["sanity"] }, () => {
   test("fills each {name}, and leaves one with no value as it is", () => {
     expect(fill("studio.photoOf", { title: "Ice", n: 2 })).toBe("Ice, photo 2 of {total}");
+  });
+});
+
+describe("plural", { tags: ["sanity"] }, () => {
+  test("one thing takes no ending, and none or several take an s", () => {
+    expect([0, 1, 2].map(plural)).toEqual(["s", "", "s"]);
   });
 });
 
@@ -151,16 +160,6 @@ describe("Studio and Lab lines", { tags: ["sanity"] }, () => {
       "Area · 2024–25",
       "A place · 2024",
     ]);
-  });
-
-  test("a project's small card shows its badge, else its year", () => {
-    const w = { sub: "builds", slug: "x", title: "X", year: 2020 } as unknown as Project;
-    expect(projectSmall(ctx, w)).toEqual({
-      href: "lab/projects/x/",
-      eye: "2020",
-      title: "X",
-    });
-    expect(projectSmall(ctx, { ...w, badge: "Soon" }).eye).toBe("Soon");
   });
 });
 
@@ -276,7 +275,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           buildHostedEntry("2026-01-hosted", {
             title: "Hosted",
             date: "2026-01-02",
-            img: "site/avatar",
+            img: PHOTO,
           }),
         ],
       },
@@ -306,7 +305,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     expect(card("post", "hosted")).toMatchObject({
       href: "blog/hosted/",
       external: false,
-      media: { img: "site/avatar" },
+      media: { img: PHOTO },
       tag: undefined,
     });
   });

@@ -5,7 +5,6 @@
 // section, and a version in every file name.
 import { describe, expect, test } from "vitest";
 import {
-  MEDIA_KEY,
   downloadFile,
   downloadName,
   filmFile,
@@ -39,13 +38,10 @@ describe("media addresses", { tags: ["sanity"] }, () => {
     );
     expect(downloadName("--.Cut list.csv")).toBe("cut-list.csv");
     expect(downloadName("???")).toBe("file");
-  });
-
-  test("a key sits under a section folder", () => {
-    expect(MEDIA_KEY.test("studio/antarctica/01")).toBe(true);
-    expect(MEDIA_KEY.test("home/01")).toBe(true);
-    expect(MEDIA_KEY.test("antarctica-1")).toBe(false);
-    expect(MEDIA_KEY.test("studio/Antarctica/01")).toBe(false);
+    // No dot or hyphen is left at either end, so no name ends where its ending should start.
+    expect(downloadName("notes.")).toBe("notes");
+    expect(downloadName("draft-..")).toBe("draft");
+    expect(downloadName("...")).toBe("file");
   });
 
   test("a real file on the media host needs its version", () => {

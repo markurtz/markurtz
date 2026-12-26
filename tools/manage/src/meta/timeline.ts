@@ -56,11 +56,18 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const at = (where: Point | undefined, when: number | undefined): TrackPoint[] =>
   where && when !== undefined ? [{ ...where, at: when }] : [];
 
+/** A field's number, or NaN: a missing, null or empty field is no number, never zero. */
+const num = (v: unknown): number =>
+  typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : Number.NaN;
+
 /** The UTC offset a segment kept, from its start's field, else from its start time's text. */
 const offsetOf = (segment: unknown): number | undefined => {
   const minutes = field(segment, "startTimeTimezoneUtcOffsetMinutes");
   if (typeof minutes === "number") return minutes;
-  const m = /([+-])(\d{2}):(\d{2})$/.exec(String(field(segment, "startTime") ?? ""));
+  const text = String(field(segment, "startTime") ?? "");
+  // A time in UTC ends in Z: no minutes east or west.
+  if (text.endsWith("Z")) return 0;
+  const m = /([+-])(\d{2}):(\d{2})$/.exec(text);
   return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : undefined;
 };
 
@@ -77,7 +84,7 @@ const segmentPoints = (segment: unknown): TrackPoint[] => {
     return parseLatLng(field(v, "latLng") ?? v);
   };
   const path = list(field(segment, "timelinePath")).flatMap((p) => {
-    const offset = Number(field(p, "durationMinutesOffsetFromStartTime"));
+    const offset = num(field(p, "durationMinutesOffsetFromStartTime"));
     const time =
       msOf(field(p, "time")) ??
       (start !== undefined && !Number.isNaN(offset) ? start + offset * 60_000 : undefined);
@@ -109,9 +116,9 @@ const zonesOf = (segments: readonly unknown[]): ZoneSpan[] =>
 /** Records.json's points. */
 const recordPoints = (locations: readonly unknown[]): TrackPoint[] =>
   locations.flatMap((l) => {
-    const lat = Number(field(l, "latitudeE7"));
-    const lon = Number(field(l, "longitudeE7"));
-    const time = msOf(field(l, "timestamp")) ?? (Number(field(l, "timestampMs")) || undefined);
+    const lat = num(field(l, "latitudeE7"));
+    const lon = num(field(l, "longitudeE7"));
+    const time = msOf(field(l, "timestamp")) ?? (num(field(l, "timestampMs")) || undefined);
     return Number.isNaN(lat) || Number.isNaN(lon)
       ? []
       : at({ lat: lat / 1e7, lon: lon / 1e7 }, time);

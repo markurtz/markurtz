@@ -20,6 +20,7 @@ import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
 import { pageFileOf, pageFolders, shownAt, stampOf } from "./document.ts";
 import { type ListState, standingsOf } from "./needs.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** One entry of a kind. */
 export interface Entry {
@@ -57,14 +58,11 @@ export interface Entries {
   readonly entries: readonly Entry[];
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 /** A date as words, as YAML gives it (a number for a year, words for a month or a day). */
 const dateOf = (v: unknown): string | undefined =>
   typeof v === "number" || typeof v === "string" ? String(v) : undefined;
 
-/** Whether an entry matches a list's narrowing: each key, as written under facts or on top. */
+/** Whether an entry matches a list's narrowing: each key, as written under facts. */
 const matches = (entry: Entry, where: Readonly<Record<string, unknown>> | undefined): boolean =>
   Object.entries(where ?? {}).every(([key, want]) => {
     const has = entry.facts[key];
