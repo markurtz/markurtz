@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
 - Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
@@ -39,7 +40,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
-- The Remove row question and the question before old folder settings move open on their safe answer and close on Escape, the focus back where they were asked
+- The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
 - Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
 - Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep
 - Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into

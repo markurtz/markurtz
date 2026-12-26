@@ -158,7 +158,6 @@ interface Tool {
   staged: number[];
   tree: unknown;
   local: Local;
-  waits: string[] | null;
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
@@ -197,7 +196,6 @@ beforeEach(() => {
     staged: [],
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
-    waits: null,
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
@@ -236,9 +234,7 @@ beforeEach(() => {
       return "error" in tool.media
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
-    if (path === "/local")
-      return Response.json({ local: tool.local, stamp: "s", waits: tool.waits });
-    if (path === "/local/move") return Response.json({ dropped: ["/old"], report: "/s/moved.txt" });
+    if (path === "/local") return Response.json({ local: tool.local, stamp: "s" });
     if (path === "/edits")
       return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
     if (path === "/previews/e1/write") return Response.json(tool.wrote);
@@ -1983,68 +1979,6 @@ describe("Folders, when a write is refused or has nothing to do", { tags: ["sani
     expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
     expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  test("while old settings wait to move, no folder is asked for", async () => {
-    tool.waits = ["/Volumes/Photos"];
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    await screen.findByRole("region", { name: /haven't moved yet/ });
-    const pick = screen.getByRole("button", { name: "Pick a folder" });
-    expect(pick.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(pick);
-    await idle();
-    expect(heard("POST /pick-folders")).toHaveLength(0);
-  });
-});
-
-describe("folder settings waiting to move from .env", { tags: ["smoke"] }, () => {
-  test("named with the folders they wait for; moved without them once sure; refused", async () => {
-    tool.waits = ["/Volumes/Photos", "/Volumes/Old"];
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    const part = await screen.findByRole("region", { name: /haven't moved yet/ });
-    expect(within(part).getByRole("list", { name: "Folders not plugged in" }).textContent).toBe(
-      "/Volumes/Photos/Volumes/Old",
-    );
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    expect(within(part).getByText(/leaves those folders' settings behind/)).toBeTruthy();
-    // The question opens on its safe answer, and Escape answers it, the focus back on the ask.
-    const keepIt = within(part).getByRole("button", { name: "Keep waiting" });
-    expect(document.activeElement).toBe(keepIt);
-    const past = vi.fn<(e: Event) => void>();
-    document.addEventListener("keydown", past);
-    fireEvent.keyDown(keepIt, { key: "Escape" });
-    document.removeEventListener("keydown", past);
-    expect(past).not.toHaveBeenCalled();
-    expect(within(part).queryByRole("button", { name: "Keep waiting" })).toBeNull();
-    expect(document.activeElement).toBe(
-      within(part).getByRole("button", { name: "Move without them" }),
-    );
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    fireEvent.click(within(part).getByRole("button", { name: "Keep waiting" }));
-    expect(heard("POST /local/move")).toHaveLength(0);
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    tool.fail.add("POST /local/move");
-    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
-    expect((await within(part).findByRole("alert")).textContent).toBe("POST /local/move refused");
-    tool.fail.delete("POST /local/move");
-    const sure = within(part).getByRole("button", { name: "Move without them" });
-    fireEvent.click(sure);
-    fireEvent.click(sure);
-    tool.waits = null;
-    expect(
-      await screen.findByText(
-        "Moved the folder settings from .env. 1 not kept whole. The full report is in /s/moved.txt.",
-      ),
-    ).toBeTruthy();
-    expect(heard("POST /local/move")).toHaveLength(2);
-    expect(heard("POST /local/move")[0]?.body).toEqual({ without: true });
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: /haven't moved yet/ })).toBeNull(),
-    );
   });
 });
 
