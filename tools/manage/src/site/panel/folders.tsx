@@ -7,8 +7,9 @@
  * @module
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MEDIA_API, readJson } from "./api.ts";
+import { useEscape } from "./kit/parts.tsx";
 import { PICTURE_WORDS as W } from "./words.ts";
 
 /**
@@ -27,6 +28,17 @@ export const OldMove = ({
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // The question opens on its safe answer and closes on Escape, the focus back where it was asked.
+  const box = useRef<HTMLDivElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEscape(box, () => setSure(false));
+  useEffect(() => {
+    if (sure) keep.current?.focus();
+    else if (asked.current) opener.current?.focus();
+    asked.current = sure;
+  }, [sure]);
   const move = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
@@ -53,7 +65,7 @@ export const OldMove = ({
       </ul>
       <p className="quiet">{W.oldHow}</p>
       {sure ? (
-        <>
+        <div ref={box} style={{ display: "contents" }}>
           <p>{W.oldSure}</p>
           <button
             type="button"
@@ -64,12 +76,12 @@ export const OldMove = ({
           >
             {W.moveWithout}
           </button>
-          <button type="button" className="action" onClick={() => setSure(false)}>
+          <button type="button" className="action" ref={keep} onClick={() => setSure(false)}>
             {W.keepWaiting}
           </button>
-        </>
+        </div>
       ) : (
-        <button type="button" className="action" onClick={() => setSure(true)}>
+        <button type="button" className="action" ref={opener} onClick={() => setSure(true)}>
           {W.moveWithout}
         </button>
       )}

@@ -37,6 +37,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- The Remove row question and the question before old folder settings move open on their safe answer and close on Escape, the focus back where they were asked
 - Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
 - Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep
 - Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into

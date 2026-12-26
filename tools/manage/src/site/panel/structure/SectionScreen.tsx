@@ -23,7 +23,7 @@ import type { Picture } from "../../../app/albums/types.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
-import { Add, Chip, Group, Row, Seg, Tip } from "../kit/parts.tsx";
+import { Add, Chip, Group, Row, Seg, Tip, useEscape } from "../kit/parts.tsx";
 import { nameOf, thumbOf } from "../pictures/model.ts";
 import { PictureWorkspace } from "../pictures.tsx";
 import type { Edit, PageView } from "../api.ts";
@@ -117,26 +117,6 @@ export const tagsOf = (pictures: readonly Picture[]): Counted[] =>
       ),
     ),
   );
-
-/** Closes a box on Escape pressed inside it, before the panel's own Escape steps back a screen. */
-const useEscape = (box: { readonly current: HTMLElement | null }, close: () => void): void => {
-  const latest = useRef(close);
-  useEffect(() => {
-    latest.current = close;
-  });
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      latest.current();
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  });
-};
 
 /** The rule with one chip's part taken off. */
 export const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {

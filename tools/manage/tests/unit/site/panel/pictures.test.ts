@@ -2011,6 +2011,19 @@ describe("folder settings waiting to move from .env", { tags: ["smoke"] }, () =>
     );
     fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
     expect(within(part).getByText(/leaves those folders' settings behind/)).toBeTruthy();
+    // The question opens on its safe answer, and Escape answers it, the focus back on the ask.
+    const keepIt = within(part).getByRole("button", { name: "Keep waiting" });
+    expect(document.activeElement).toBe(keepIt);
+    const past = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", past);
+    fireEvent.keyDown(keepIt, { key: "Escape" });
+    document.removeEventListener("keydown", past);
+    expect(past).not.toHaveBeenCalled();
+    expect(within(part).queryByRole("button", { name: "Keep waiting" })).toBeNull();
+    expect(document.activeElement).toBe(
+      within(part).getByRole("button", { name: "Move without them" }),
+    );
+    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
     fireEvent.click(within(part).getByRole("button", { name: "Keep waiting" }));
     expect(heard("POST /local/move")).toHaveLength(0);
     fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
