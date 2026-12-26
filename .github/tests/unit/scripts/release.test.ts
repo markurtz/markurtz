@@ -852,6 +852,28 @@ describe("openRelease", { tags: ["sanity"] }, () => {
     expect(printed.log.at(-1)).toContain("-f pr=new");
   });
 
+  test("notes longer than a pull request's description can hold are cut at a whole line, and say so", () => {
+    releaseRepo();
+    withEnv({ DRY_RUN: "true" });
+    const lines = Array.from({ length: 900 }, (_, i) => `- change ${i}${" word".repeat(15)}`);
+    writeIn(process.cwd(), "CHANGELOG.md", CHANGELOG(`\n### Fixed\n\n${lines.join("\n")}\n`));
+    commit("fix: many things");
+    const printed = captureConsole();
+    expect(openRelease("main")).toBe("0.0.1");
+    const body = (printed.log[1] as string).split("\n\n").slice(1).join("\n\n");
+    // GitHub refuses a description over 65,536 characters.
+    expect(body.length).toBeLessThan(65_536);
+    expect(body.length).toBeGreaterThan(55_000);
+    const kept = body.split("\n").filter((l) => l.startsWith("- change "));
+    expect(kept.every((l) => lines.includes(l))).toBe(true);
+    expect(kept.length).toBeLessThan(lines.length);
+    expect(body).toMatch(
+      /\n\nThese notes are cut here, .*CHANGELOG\.md in this pull request's files/,
+    );
+    // The CHANGELOG the PR carries has them whole.
+    expect(readIn(process.cwd(), "CHANGELOG.md")).toContain(lines.at(-1) as string);
+  });
+
   test("a dry run with nothing to release leaves the open PR open, and says what it would close", () => {
     const dir = releaseRepo({ "pr list": JSON.stringify({ number: 4, body: "" }) });
     withEnv({ DRY_RUN: "true" });

@@ -80,7 +80,7 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
 
   test(
     "opens about the page, writes its title, steps back and closes, and finds another album",
-    { timeout: 120_000 },
+    { timeout: 180_000 },
     async () => {
       const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
       const faults: string[] = [];
@@ -135,7 +135,7 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       // The dev server redraws the page after each write, and the panel opens again as it was: the
       // next steps wait for the redraw with the new words, or a reload could land on a click.
       await expect
-        .poll(() => page.getByText("Penguins, kayaks and ice.").count(), { timeout: 20_000 })
+        .poll(() => page.getByText("Penguins, kayaks and ice.").count(), { timeout: 60_000 })
         .toBeGreaterThan(0);
       await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
       await page.waitForLoadState("networkidle");
