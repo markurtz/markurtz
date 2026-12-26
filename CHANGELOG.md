@@ -289,6 +289,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - place lookups: a point the service names nothing at (in a city it may list only buildings) takes the offline town near it, names are kept on a 1 km grid instead of 5 km so a landmark no longer names pictures several km away, and a far city is no longer the pin for a village that is not listed
 - a one-line list in a page file that is given an item with words of its own (a thing in a Toolkit group with its why) is written a line an item, instead of a record inside a one-line list
 - times and tracks: a typed time must be one the calendar has and a zone after it a real zone; a shift that rounds up reads `+1m` or `+1h`, not `+60s` or `+59m60s`; a GPX file may quote with either mark and a point whose numbers are not numbers is left out; a track or neighbors across the date line are followed the short way round; a Timeline segment timed in UTC keeps its zone, and a missing point or offset is no longer read as zero; a country inside another (Lesotho) is named by its own outline
+- Fill in fits each camera's clock against the location track by itself, so a camera whose clock is hours off no longer moves the right times of another, and is still set right when the other has as many pictures; with a Timeline, the unused lookup of the track's middle is skipped
 
 ## [0.5.0] - 2026-12-25
 
