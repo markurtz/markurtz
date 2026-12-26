@@ -14,7 +14,7 @@ import {
   SOURCE_OF_EXPORT,
   TIFF_ALONE,
 } from "../../../src/app/scan.ts";
-import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/app/status.ts";
+import { galleryReader } from "../../../src/app/status.ts";
 import { readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
@@ -96,9 +96,6 @@ afterAll(async () => {
   await tool.close();
   caches.close();
 });
-
-/** A standing with the album. */
-const standing = (status: Standing["status"]): Standing => ({ to: ANT, status });
 
 /** Every folder goes to the one album. */
 const toAnt: Routes = () => [{ item: ANT }];
@@ -377,14 +374,6 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     const view = await scanFolder(scanner(), d, [d], {}, routes);
     expect(view.problems).toEqual([]);
     expect(statuses(view)).toEqual({ "a.jpg": ["ready"] });
-  });
-
-  test("put the most urgent first", () => {
-    expect(mostUrgent([standing("public"), standing("ready"), standing("missing")])?.status).toBe(
-      "missing",
-    );
-    expect(mostUrgent([])).toBeUndefined();
-    expect(groupOf("draft")).toBe("online");
   });
 });
 

@@ -61,7 +61,6 @@ import {
   writeRecord,
   writeRecordAsync,
 } from "../catalog/records.ts";
-import { TAG_MODES } from "../catalog/set.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
@@ -96,6 +95,8 @@ import {
   LICENSE_URLS,
   unreleasedIn,
   isShot,
+  TAG_MODES,
+  type TagMode,
   madeOf,
   type Made,
   type Upload,
@@ -309,9 +310,6 @@ const sendMade = async (
   await putWidths(storage, key, version, cover);
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
-
-/** How a run's files join the record's tags. */
-export type TagMode = (typeof TAG_MODES)[number];
 
 /** What a sync is asked to do. */
 export interface SyncInput {
@@ -612,7 +610,7 @@ export const withoutDropped = (
 const unreleasedAt = (
   u: Upload,
   s: { readonly n: number; readonly before?: RecordFile | undefined; readonly outcome: Outcome },
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
 ): string[] =>
   s.outcome === "same" && s.before
     ? isShot(u.kind)

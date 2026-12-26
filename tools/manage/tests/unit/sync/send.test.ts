@@ -26,7 +26,6 @@ import {
   readRecord,
   runLogFile,
 } from "../../../src/catalog/records.ts";
-import { setItem } from "../../../src/catalog/set.ts";
 import { followDev } from "../../../src/shared/dev.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import {
@@ -50,7 +49,14 @@ import {
   video,
   type Tags,
 } from "../../helpers/media.ts";
-import { content, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
+import {
+  content,
+  editFile,
+  editRecord,
+  listTags,
+  putRecord,
+  siteCopy,
+} from "../../helpers/site.ts";
 import { previewed, refused, syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 
 /** How many of the next record writes fail, after `after` that land. */
@@ -577,7 +583,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
-    setItem(ANT, { numbers: [2], caption: "Resting", tags: "what|ice" });
+    editFile(site, ANT, 2, { caption: "Resting", tags: { what: ["seal", "ice"] } });
     // The copies say the new caption and tag, so 02's go up again; then all is the same.
     expect(only((await syncNow([d], { tagsMode: "keep" })).plan).counts).toEqual({
       same: 2,
@@ -1261,9 +1267,9 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
-    setItem(ANT, { cover: 2 });
+    editFacts(join(site, "src/content", ANT, "page.yaml"), { "top.covers": [2] });
     expect(covers()).toEqual([2]);
-    setItem(ANT, { order: "list", numbers: [3, 2, 1] });
+    editRecord(site, ANT, (r) => Object.assign(r, { order: "list", list: [3, 2, 1] }));
 
     await refused(removeFiles(ANT, []), "nothing goes unnamed");
     await refused(removeFiles(ANT, ["9"]), "has no file 9: its files are 01 02 03");
@@ -1301,7 +1307,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, "studio/albums/empty", { kind: "album" });
     await refused(removeFiles("studio/albums/empty", ["1"]), "its files are none yet");
 
-    setItem(ANT, { cover: 1 });
+    editFacts(join(site, "src/content", ANT, "page.yaml"), { "top.covers": [1] });
     await previewed(
       (job) => removeFiles(ANT, ["1"], job),
       (preview) => preview.removed,
@@ -1309,7 +1315,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { ...record(ANT), order: "time", list: undefined });
     expect((await syncNow([d], { to: ANT })).results[0]).toMatchObject({ sent: 3 });
     expect(record(ANT).files.map((f) => f.n)).toEqual([4, 5, 6]);
-    setItem(ANT, { cover: 6 });
+    editFacts(join(site, "src/content", ANT, "page.yaml"), { "top.covers": [6] });
     await previewed(
       (job) => removeFiles(ANT, ["4"], job),
       (preview) => preview.removed,
@@ -1322,7 +1328,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
-    setItem(ANT, { cover: 2 });
+    editFacts(join(site, "src/content", ANT, "page.yaml"), { "top.covers": [2] });
     const page = content(site, `${ANT}/page.yaml`);
     const off = followDev(() => true);
     try {

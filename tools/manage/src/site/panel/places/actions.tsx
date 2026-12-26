@@ -250,9 +250,6 @@ export const ShiftTime = ({ spots, onHold, onDone }: ActionProps) => {
   );
 };
 
-/** What Set place is given: the place picker's props. */
-export type SetPlaceProps = PlacePickerProps;
-
 /** Set place: the place picker, under the name the picture screens know it by. */
 export const SetPlace = PlacePicker;
 export { PlacePicker, type PlacePickerProps };

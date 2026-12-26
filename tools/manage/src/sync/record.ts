@@ -23,9 +23,39 @@ import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
 import { OWNER } from "@markurtz/media-contract/files";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { recordName, softwareName } from "../catalog/gear.ts";
-import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
 import type { Probe } from "./make/video.ts";
+
+/** How new tags join a file's own. */
+export const TAG_MODES = ["add", "keep", "replace"] as const;
+
+/** One of them. */
+export type TagMode = (typeof TAG_MODES)[number];
+
+/**
+ * A file's tags with others joined in.
+ *
+ * @param mode add joins them; keep joins them only to a group the file has none in; replace
+ *   makes them the file's tags.
+ */
+export const joinTags = (
+  f: RecordFile,
+  tags: readonly { group: TagGroup; name: string }[],
+  mode: TagMode,
+): RecordFile => {
+  const out: Partial<Record<TagGroup, string[]>> = {};
+  for (const g of TAG_GROUPS) {
+    const own = mode === "replace" ? [] : [...(f.tags?.[g] ?? [])];
+    const typed = tags.filter((t) => t.group === g).map((t) => t.name);
+    const joined =
+      mode === "keep" && own.length
+        ? own
+        : [...own, ...typed.filter((t) => !own.some((o) => o.toLowerCase() === t.toLowerCase()))];
+    if (joined.length) out[g] = joined;
+  }
+  const { tags: _old, ...rest } = f;
+  return Object.keys(out).length ? { ...rest, tags: out } : rest;
+};
 
 /** The license public pictures and films carry. */
 export const PUBLIC_LICENSE = "CC BY-NC 4.0";
@@ -186,7 +216,7 @@ export const unreleasedIn = (
   p: Upload,
   n: number,
   before: RecordFile | undefined,
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
 ): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
 const shotGaps = (p: Upload, before?: RecordFile, item?: ItemKind): string[] => [
@@ -299,7 +329,7 @@ export const entryFor = (
   n: number,
   made: Made,
   before: RecordFile | undefined,
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
   item?: ItemKind,
 ): RecordFile => {
   const word = (k: (typeof WORD_FIELDS)[number]): string | undefined => p.facts[k] ?? before?.[k];

@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { Document, parseDocument } from "yaml";
+import { Document, parse, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
 import { tempFolder } from "./temp.ts";
@@ -110,6 +110,30 @@ export const putRecord = (site: string, path: string, record: Record<string, unk
   writeFileSync(file, quoteAmbiguous(new Document(record)).toString());
   return file;
 };
+
+/** Changes a record in a scratch site as a person's edit would: read, changed, written back. */
+export const editRecord = (
+  site: string,
+  path: string,
+  change: (record: Record<string, unknown> & { files: Record<string, unknown>[] }) => void,
+): void => {
+  const record = parse(readFileSync(join(site, "src/content", path, RECORD_NAME), "utf8")) as {
+    files: Record<string, unknown>[];
+  };
+  change(record);
+  putRecord(site, path, record);
+};
+
+/** Changes some of one file's words in a record, by its number. */
+export const editFile = (
+  site: string,
+  path: string,
+  n: number,
+  words: Record<string, unknown>,
+): void =>
+  editRecord(site, path, (record) => {
+    Object.assign(record.files.find((f) => f["n"] === n) as object, words);
+  });
 
 /**
  * Puts tags on a scratch site's lists in site.yaml, as accepting them does, so a picture's file

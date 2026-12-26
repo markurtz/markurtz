@@ -12,6 +12,7 @@ import {
   exposureOf,
   copyrightOf,
   gapsOf,
+  joinTags,
   licenseFor,
   madeOf,
   rightsOf,
@@ -242,6 +243,16 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(goesLive(pic({ alt: "x" }), live as RecordFile, {})).toBe(false);
     expect(goesLive(undefined, before, {})).toBe(false);
     expect(goesLive({ ...pic({ alt: "x" }), kind: "pdf" } as Upload, before, {})).toBe(false);
+  });
+
+  test("joining tags to a file's own", () => {
+    const f = entryFor(pic({ what: ["seal"] }), 1, MADE, undefined, "add");
+    const t = [{ group: "scene", name: "ice" }] as const;
+    expect(joinTags(f, t, "add")).toMatchObject({ tags: { what: ["seal"], scene: ["ice"] } });
+    expect(joinTags(f, [{ group: "what", name: "Seal" }], "add")).toMatchObject({
+      tags: { what: ["seal"] },
+    });
+    expect(joinTags(f, [], "replace")).not.toHaveProperty("tags");
   });
 });
 

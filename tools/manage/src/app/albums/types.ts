@@ -73,13 +73,6 @@ export interface AlbumRow {
   readonly folders: number;
 }
 
-/** A folder attached to an album, as the album shows it. */
-export interface AlbumFolder {
-  readonly path: string;
-  /** Connected when it is there, offline when it isn't (a drive unplugged). */
-  readonly state: "connected" | "offline";
-}
-
 /** Where a picture is: in the cloud and an attached folder, only in the cloud, or only here. */
 export type Where = "both" | "cloud" | "local";
 

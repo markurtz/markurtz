@@ -29,7 +29,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -402,18 +401,6 @@ export const writeRecordAsync = async (
   writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
 };
 
-/**
- * Moves one item's record to a new page path, and takes away the old folder once nothing else is
- * in it. An item whose page folder moved has its record there already.
- */
-export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
-  const old = recordPath(from);
-  writeRecord(to, r, onDisk(from));
-  if (old === recordPath(to)) return;
-  rmSync(old, { force: true });
-  if (existsSync(dirname(old)) && !readdirSync(dirname(old)).length) rmdirSync(dirname(old));
-};
-
 /** Every record, by page path, sorted. */
 export const allRecords = (): { path: string; record: MediaRecord }[] =>
   recordPaths().map((path) => ({ path, record: readRecord(path) as MediaRecord }));
@@ -510,11 +497,6 @@ export const withRun = (
 export const forgetRecord = (path: string): void => {
   written(path);
   rmSync(runLogFile(path), { force: true });
-};
-
-/** An item's run log moved to its new address, when the item is renamed. */
-export const moveRunLog = (from: string, to: string): void => {
-  if (existsSync(runLogFile(from))) renameSync(runLogFile(from), runLogFile(to));
 };
 
 /** An item's run log: every run of sync that changed its record, in full, on this machine. */

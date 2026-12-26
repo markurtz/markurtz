@@ -435,9 +435,6 @@ export const workerOf = (ctx: AppContext) =>
 const statusOf = (error: Error): 400 | 500 =>
   error instanceof InputError || (error instanceof HTTPException && error.status < 500) ? 400 : 500;
 
-/** The API's type, for the page's client. */
-export type Api = ReturnType<typeof apiOf>;
-
 /** The app: the guard, the API under /api, and the way in at /start. */
 export const appOf = (ctx: AppContext) =>
   new Hono<{ Bindings: HttpBindings }>()

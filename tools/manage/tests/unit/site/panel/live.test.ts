@@ -25,7 +25,6 @@ import {
   forgetChoice,
   forgetFollowing,
   keptView,
-  useChangeCount,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
 import { heldFor, keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
@@ -290,14 +289,6 @@ const kept = (): unknown =>
   (JSON.parse(sessionStorage.getItem("manage:changes") ?? "{}") as { view?: ChangesView }).view
     ?.changes;
 
-/** A count as the foot and the cards say it, the site's or one page's. */
-const Count = ({ folder }: { readonly folder?: string }) =>
-  createElement(
-    "output",
-    { "aria-label": folder ?? "site" },
-    String(useChangeCount(0, folder) ?? "…"),
-  );
-
 /** History's Take back on the About Publish. */
 const takeBackButton = () =>
   screen.getByRole("button", { name: "Take back content: update About" });
@@ -345,23 +336,6 @@ describe("the foot", { tags: ["smoke"] }, () => {
       ["\u0000settings", "About me"],
       ["about", "Site settings"],
     ]);
-  });
-
-  test("one count, the site's or a page's, as the foot and the cards say it", async () => {
-    render(
-      createElement("div", null, [
-        createElement(Count, { key: "s" }),
-        createElement(Count, { key: "a", folder: "about" }),
-        createElement(Count, { key: "n", folder: "nowhere" }),
-      ]),
-    );
-    await waitFor(() =>
-      expect(screen.getByLabelText("site").textContent).toBe(String(countOf(VIEW.changes))),
-    );
-    expect(screen.getByLabelText("about").textContent).toBe(
-      String(countOf(VIEW.changes.slice(0, 1))),
-    );
-    expect(screen.getByLabelText("nowhere").textContent).toBe("0");
   });
 
   test("Changes says how many and how many checks fail; Publish opens its screen", async () => {

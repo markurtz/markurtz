@@ -16,7 +16,7 @@ import { z } from "zod";
 import { galleriesIn, linkGallery, listLinks, revokeLink } from "../../catalog/links.ts";
 import { readableRecords, recordsBeside } from "../../catalog/records.ts";
 import { NEW_KINDS } from "../../catalog/new.ts";
-import { TAG_MODES } from "../../catalog/set.ts";
+import { TAG_MODES } from "../../sync/record.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
 import { readWaiting } from "../cloud-edit/waiting.ts";

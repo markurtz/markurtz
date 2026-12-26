@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The catalog's parts: names, dates, look-alike tags, items' own files, records and tag lists.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Document } from "yaml";
@@ -13,7 +13,6 @@ import {
   editFacts,
   itemFileOf,
   readFacts,
-  renameItemFile,
   writeItemFile,
 } from "../../../src/catalog/items.ts";
 import { labelValues, readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
@@ -30,17 +29,15 @@ import {
   allRecords,
   emptyRecord,
   itemOf,
-  moveRecord,
   pageFolder,
   quoteAmbiguous,
   recordPath,
   recordText,
   withRun,
 } from "../../../src/catalog/records.ts";
-import { joinTags } from "../../../src/catalog/set.ts";
 import { tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
 import { siteDir } from "../../../src/shared/site.ts";
-import { imageEntry, siteCopy } from "../../helpers/site.ts";
+import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 
 let site = "";
 
@@ -210,16 +207,6 @@ describe("tags", { tags: ["smoke"] }, () => {
     );
     expect([...counts.what]).toEqual([["penguin", 1]]);
   });
-
-  test("joining tags to a file's own", () => {
-    const f = imageEntry(1, { tags: { what: ["seal"] } }) as never;
-    const t = [{ group: "scene", name: "ice" }] as const;
-    expect(joinTags(f, t, "add")).toMatchObject({ tags: { what: ["seal"], scene: ["ice"] } });
-    expect(joinTags(f, [{ group: "what", name: "Seal" }], "add")).toMatchObject({
-      tags: { what: ["seal"] },
-    });
-    expect(joinTags(f, [], "replace")).not.toHaveProperty("tags");
-  });
 });
 
 describe("items' own files", { tags: ["sanity"] }, () => {
@@ -337,15 +324,6 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     writeFileSync(post, "facts: {section: lab,\n  sub: projects}\ntitle: Mine\n");
     editFacts(post, { title: "Yours" });
     expect(readFileSync(post, "utf8")).toBe("facts: {section: lab, sub: projects}\ntitle: Yours\n");
-    writeFileSync(post, "# a comment\ntitle: Yours\n");
-    writeFileSync(join(c, "blog/posts/2026-12-my-post/chart.png"), "png");
-    const moved = renameItemFile(
-      { kind: "post", slug: "my-post", path: "blog/posts/my-post" },
-      "our-post",
-    );
-    expect(moved).toBe(join(c, "blog/posts/2026-12-our-post/page.yaml"));
-    expect(readFileSync(join(c, "blog/posts/2026-12-our-post/chart.png"), "utf8")).toBe("png");
-    expect(existsSync(join(c, "blog/posts/2026-12-my-post"))).toBe(false);
     writeFileSync(join(c, "studio/list.yaml"), "- a\n");
     expect(readFacts(join(c, "studio/list.yaml"))).toMatchObject({ sections: [], blocks: [] });
     expect(() => editFacts(join(c, "studio/list.yaml"), { a: 1 })).toThrow(
@@ -357,32 +335,14 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(readFileSync(talkFile, "utf8")).toBe(
       'title: New\ndate: "2024"\nfacts:\n  venue: A hall\n',
     );
-    const talk = renameItemFile(
-      { kind: "talk", slug: "new-talk", path: "professional/speaking/new-talk" },
-      "old-talk",
-    );
-    expect(talk).toBe(join(c, "professional/speaking/old-talk/page.yaml"));
     writeItemFile(join(c, "professional/speaking/b/page.yaml"), { title: "B" });
-    expect(() =>
-      renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
-    ).toThrow("is there already");
-    // An item with no page of its own has none to rename.
-    expect(() =>
-      renameItemFile({ kind: "gallery", slug: "lee", path: "studio/clients/lee" } as never, "kim"),
-    ).toThrow("studio/clients/lee has no page of its own to rename");
     expect(() => writeItemFile(join(c, "nowhere/x/y/page.yaml"), { title: "X" })).toThrow(
       "in no kind's folder",
     );
     writeItemFile(join(c, "lab/recipes/r/page.yaml"), { title: "R", date: "2024-12-23" });
-    writeFileSync(join(c, "lab/recipes/r/recipe.cook"), "---\nservings: 1\n---\n");
-    renameItemFile({ kind: "recipe", slug: "r", path: "lab/recipes/r" }, "s");
     // A day is quoted, so the site reads it as text.
-    expect(readFileSync(join(c, "lab/recipes/s/page.yaml"), "utf8")).toBe(
+    expect(readFileSync(join(c, "lab/recipes/r/page.yaml"), "utf8")).toBe(
       'title: R\ndate: "2024-12-23"\n',
-    );
-    expect(existsSync(join(c, "lab/recipes/s/recipe.cook"))).toBe(true);
-    expect(() => renameItemFile({ kind: "recipe", slug: "s", path: "lab/recipes/s" }, "s")).toThrow(
-      "is there already",
     );
     // A cover leaves a page's top, which stays while it holds more; a page-less item is left be.
     const page = join(c, "studio/albums/antarctica/page.yaml");
@@ -397,9 +357,8 @@ describe("items' own files", { tags: ["sanity"] }, () => {
 describe("records and tag lists", { tags: ["sanity"] }, () => {
   test("records' text, runs and listing", () => {
     expect(allRecords()).toEqual([]);
-    // A record moved to where it is stays; a site with no content folder has no records.
-    const r1 = emptyRecord("album", false);
-    moveRecord("studio/albums/x", "studio/albums/x", r1);
+    // A site with no content folder has no records.
+    putRecord(site, "studio/albums/x", { kind: "album" });
     expect(allRecords().map((e) => e.path)).toEqual(["studio/albums/x"]);
     rmSync(join(site, "src/content/studio/albums/x"), { recursive: true });
     vi.stubEnv("MANAGE_SITE", join(site, "nowhere"));

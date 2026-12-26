@@ -22,7 +22,7 @@ import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../../sync/gallery.ts";
-import { goesLive } from "../../sync/record.ts";
+import { goesLive, type TagMode } from "../../sync/record.ts";
 import { type FilesRemoved, removeFiles } from "../../sync/remove.ts";
 import { type Routes } from "../../sync/settings.ts";
 import {
@@ -31,7 +31,6 @@ import {
   planSync,
   sendSync,
   type SyncPlan,
-  type TagMode,
   type WordsReplaced,
 } from "../../sync/send.ts";
 import { albumMedia, type CloudSide } from "../albums/media.ts";

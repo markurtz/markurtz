@@ -10,7 +10,7 @@
  * @module
  */
 
-import { type ComponentType, createContext, useContext } from "react";
+import { type ComponentType, createContext } from "react";
 import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -167,13 +167,11 @@ const partsOf = <P>() => {
 };
 
 /** A part of the page's list, above its rows, such as its Draft mark and + New. */
-export type ListPart = Placed<ToolProps>;
 const lists = partsOf<ToolProps>();
 export const addListPart = lists.add;
 export const listPartsOf = lists.list;
 
 /** A part under Details' fields, such as Draft, Used by, Rename and Delete. */
-export type DetailsPart = Placed<EditorProps>;
 const details = partsOf<EditorProps>();
 export const addDetailsPart = details.add;
 export const detailsPartsOf = details.list;
@@ -221,7 +219,6 @@ export interface BodyPartProps {
  * A part of the first screen's Body after its sections' cards, before "Add a section", such as the
  * closing card that takes every picture no section did. It draws nothing on a page it isn't for.
  */
-export type BodyPart = Placed<BodyPartProps>;
 const bodyParts = partsOf<BodyPartProps>();
 export const addBodyPart = bodyParts.add;
 export const bodyPartsOf = bodyParts.list;
@@ -257,7 +254,6 @@ export interface SearchProps {
 }
 
 /** A part under Search's results, such as making a new page with the words typed. */
-export type SearchPart = Placed<SearchProps>;
 const searches = partsOf<SearchProps>();
 export const addSearchPart = searches.add;
 export const searchPartsOf = searches.list;
@@ -269,9 +265,3 @@ export const ChangedContext = createContext(0);
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);
-
-/** Why a row's checks fail, each a line to show on its screen; none when they pass. */
-export const useRowChecks = (row: string): readonly string[] =>
-  useContext(ChecksContext)
-    .filter((f) => f.row === row && !f.fill)
-    .map((f) => f.message);

@@ -21,7 +21,6 @@ import {
   addScreen,
   editRows,
   type ToolProps,
-  useRowChecks,
 } from "../../../../src/site/panel/registry.ts";
 import { useUnsaved } from "../../../../src/site/panel/unsaved.ts";
 
@@ -615,7 +614,6 @@ const Shows = ({ address, page, go }: ToolProps) =>
     createElement("p", null, `at ${address} ${page?.title ?? "no page"}`),
     createElement("button", { type: "button", onClick: () => go({ name: "page" }) }, "Done"),
   );
-const Fails = () => createElement("p", null, useRowChecks("details").join("|") || "passes");
 
 /** Presses a key where the focus is. */
 const press = (key: string): void => {
@@ -769,14 +767,13 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     expect(words.indexOf("first tool")).toBeLessThan(words.indexOf("tool for details"));
   });
 
-  test("the foot holds its parts beside the status; a row's screen reads its failed checks", async () => {
+  test("the foot holds its parts beside the status; a row's screen lists its failed checks", async () => {
     addFoot({ id: "b", order: 2, Part: () => createElement("span", null, "second") });
     addFoot({
       id: "a",
       order: 1,
       Part: ({ page }) => createElement("span", null, `first ${page?.title}`),
     });
-    editRows(["details"], Fails);
     serve({
       ...PAGE,
       failed: [
@@ -803,8 +800,6 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       ["a page needs a title", false],
       ["a held mark", true],
     ]);
-    expect(screen.getByText("a page needs a title|a held mark")).toBeTruthy();
-    editRows(["details"], Details);
   });
 
   test("in a shadow root, as on the site, Back gives the focus to the part of the foot that opened", async () => {
