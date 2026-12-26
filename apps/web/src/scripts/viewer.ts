@@ -224,7 +224,8 @@ export const initViewer = (): void => {
     }
     // The viewer's own markup (written by open below) has the position line and the buttons' box.
     ($("[data-pos]", dlg) as HTMLElement).textContent = `${at + 1} / ${frames.length}`;
-    // The same three buttons as the photo's own tile: Copy link, Embed and More.
+    // The same buttons as the photo's own tile: Copy link, Embed and More on the site, Share and
+    // Download in a client gallery.
     const box = $("[data-pv-acts]", dlg) as HTMLElement;
     // The button the visitor is on goes with its photo, so the keyboard stays in the viewer.
     const was = $$(".tile-link", box).indexOf(document.activeElement as HTMLElement);

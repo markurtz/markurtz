@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Cooking: step timers that keep running wherever you are, and the dock. Cook on a recipe adds it
- * to the dock and opens it. The dock holds one recipe or several and keeps them, their steps and
- * their timers in this browser, so it is still there on the recipes list, on another recipe or
- * after a reload. Closed, it is a bar at the foot of the window with where each recipe is and its
- * next timer; open, it covers the page with each recipe's current step, every timer and one
- * shopping list for all of them.
+ * Cooking and building: step timers that keep running wherever you are, and the dock. Cook on a
+ * recipe, or Build on a project's guide, adds it to the dock and opens it. The dock holds one
+ * recipe or guide or several and keeps them, their steps, their timers and a guide's ticked
+ * materials in this browser, so it is still there on a list, on another page or after a reload.
+ * Closed, it is a bar at the foot of the window with where each one is and its next timer; open,
+ * it covers the page with each one's current step, every timer and one shopping or materials list
+ * for all of them.
  *
  * @module
  */
@@ -40,7 +41,7 @@ export const DATA_KEY = "cook.recipes";
 export const AT_KEY = "cook.at";
 /** Every timer started, by id: what it times and when it ends. */
 export const TIMERS_KEY = "cook.timers";
-/** What each guide's checklists have ticked, by slug: `<step>:m<material>` or `<step>:t<tool>`. */
+/** What each guide's checklists have ticked, by slug: `<step>:m<material>`. Tools are not ticked. */
 export const TICKS_KEY = "cook.ticks";
 
 /**
@@ -1083,9 +1084,10 @@ export const initDock = (): Dock | undefined => {
 /* ---------- a recipe page ---------- */
 
 /**
- * Cooking on one recipe page: its timers, and Cook, which adds it to the dock and opens it.
+ * Cooking on one recipe page, or building on one project's guide: its timers, and Cook or Build,
+ * which adds it to the dock and opens it.
  *
- * @param root The recipe's element.
+ * @param root The recipe's or guide's element.
  * @param say Announces a line to screen readers on the page.
  */
 export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): void => {
@@ -1132,7 +1134,7 @@ const shopCountKey = (building: boolean, one: boolean): ClientKey => {
   return one ? "recipe.shopCountOne" : "recipe.shopCount";
 };
 
-/** The dock on a page with no recipe of its own, such as the recipes list. */
+/** The dock on a page with no recipe or guide of its own, such as the recipes list. */
 export const initCookDock = (): void => {
   initDock();
 };

@@ -9,6 +9,7 @@
     "./files": "./src/files.ts",
     "./gallery": "./src/gallery.ts",
     "./gear": "./src/gear.ts",
+    "./limits": "./src/limits.ts",
     "./records": "./src/records.ts",
     "./tags": "./src/tags.ts",
     "./token": "./src/token.ts"
