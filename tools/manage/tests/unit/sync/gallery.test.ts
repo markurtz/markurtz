@@ -1438,6 +1438,11 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(send(d)).rejects.toThrow("sent from one folder, with no subfolders");
     expect(has(keys.gallery("lee-party"))).toBe(false);
     rmSync(join(d, "More"), { recursive: true });
+    // Another folder named beside it is not one above it: the gallery's own folder is sent.
+    const beside = join(dirname(d), "Beside");
+    mkdirSync(beside);
+    expect((await syncNow([beside, d], { to: G })).plan.items).toHaveLength(1);
+    rmSync(beside, { recursive: true });
     await expect(send(dirname(d))).rejects.toThrow(
       `a client gallery is sent from the folder that holds its photos: ${dirname(d)} has them in ${d}, so name that folder`,
     );

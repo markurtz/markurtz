@@ -212,6 +212,15 @@ const changeIn = (doc: Document, path: readonly string[], from: string, to?: str
   }
 };
 
+/** Puts a file back as it was; one that can't be is left, the refusal that began it being told. */
+const back = (file: string, text: string): void => {
+  try {
+    writeWhole(file, text);
+  } catch {
+    // Told by the refusal its caller throws.
+  }
+};
+
 /**
  * Changes one list of labels over the version of site.yaml read as `stamp`, and for a rename or a
  * merge, every page and filter value that uses the old value.
@@ -235,8 +244,11 @@ export const changeLabel = (
   const path = ["labels", ...list.split(".")];
   const doc = parseDocument(was);
   const takes = labelFields(site).get(list) ?? [];
+  // The pages are read once, however many of the checks below look through them.
+  let read: PageDoc[] | undefined;
+  const pages = (): PageDoc[] => (read ??= pagesOf(content));
   const using = (value: string) =>
-    pagesOf(content).filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)));
+    pages().filter((p) => takes.some((f) => f.kind === p.kind && holds(p, f, value)));
   const edits: { page: PageDoc; edits: Edit[] }[] = [];
 
   if ("add" in change) {
@@ -259,7 +271,7 @@ export const changeLabel = (
     // Another page's org names a role by its folder, so that name stays as the folder is.
     if (
       list === ORGS &&
-      pagesOf(content).some((p) => p.kind === "experience" && basename(p.folder) === change.from)
+      pages().some((p) => p.kind === "experience" && basename(p.folder) === change.from)
     )
       throw new InputError(
         `${change.from} is the folder of a role on Experience, which other pages name it by`,
@@ -284,15 +296,19 @@ export const changeLabel = (
   // A change reaches here only for a list site.yaml has, so the file is there to put back.
   const siteFile = join(content, SITE_NAME);
   const done: PageDoc[] = [];
+  let settled = false;
   try {
     writeSiteDoc(content, was, doc);
+    settled = true;
     for (const { page, edits: e } of edits) {
       writePage(content, page.address, page.stamp, e);
       done.push(page);
     }
   } catch (error) {
-    for (const page of done) writeWhole(page.file, page.text);
-    writeWhole(siteFile, was);
+    // Each file is put back by itself: one that can't be leaves the rest put back all the same,
+    // and the first refusal is the one told. site.yaml only if its own write went through.
+    for (const page of done) back(page.file, page.text);
+    if (settled) back(siteFile, was);
     throw error;
   }
   return { ...labelsIn(content), changed: edits.length };

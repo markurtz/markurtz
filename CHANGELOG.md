@@ -361,6 +361,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
 - `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
 - the branch bar of the repo's own scripts, the shared packages, the client Worker and infra is what their tests measure today, rounded down (96 to 100 by project, where every project had 95); their only coverage skip marks are the lines that run a file as a command
+- the website's bar is what its tests measure today, rounded down (99 for lines and statements, 100 for functions, 96 for branches, where it asked for 100 and 95 and no longer met them); its skip marks left are lines that can't run under test, each with its reason
 - `pr.yml` and `pr-hygiene.yml` no longer start on a merge queue, which the repository does not use; turning a queue on means adding `merge_group` back to both
 - `mise run format` with paths or `--changed` starts a generator (tokens, README blocks, README tables, dev container) only when a file it reads or writes is among them, so the commit hook no longer loads the site's content for an unrelated file; a whole run still starts all four
 - `mise run format` no longer rewrites the two token files when nothing in them changed, and the README and dev container generators share one write-or-check (a file that is current is left alone and no longer printed)
@@ -406,6 +407,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 - start-up no longer waits five seconds on a taken port when it found nothing to stop
 - held edits, ticked lists, the place caches and the needs-attention counts are flushed to the disk before they take the old file's place, so a power cut leaves the old file whole
+- a Sync job is named by its album's title, as loading it is, not by its folder name
+- accepting some of the suggested face tags checks only the accepted pictures' files for changes; one left unticked that changed since no longer refuses the write
+- an edit of what the site says of a picture holds its album the way a Sync does, so the two never write one album at once; its new tags join the site's lists only once its checks have passed, and a run refused after its copies began to change is not run again
+- History has a line for a page renamed, a row copied, a recipe or guide edited, and a change to the site settings or its labels, which left none before
+- a client gallery's Sync and its draft read and check only the gallery's own storage, so they no longer need the public host's keys; a folder named beside a gallery's folder is no longer taken for one above it
+- a download saved to disk makes the folder it goes to, and one cut off part way leaves no part of a file behind; a header named twice in different case is signed once
+- undoing one line of a page's pictures refuses a folder that is a link to one outside the content folder, as undoing a field does, and a path with a backslash
+- a mark left to confirm in a recipe's or guide's Cooklang file, such as the steps New leaves to confirm, is listed among the page's held marks
+- a label rename that fails part way puts back each file by itself, so one that can't be put back no longer leaves the rest as written, and site.yaml is put back only when its own write went through
 
 ## [0.5.0] - 2026-12-25
 

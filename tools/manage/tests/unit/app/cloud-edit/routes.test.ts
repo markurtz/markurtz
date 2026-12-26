@@ -23,6 +23,7 @@ import { KEEP_PREVIEWS } from "../../../../src/app/previews.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { albumClaim, keeperOf } from "../../../../src/app/sync/keep.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -263,6 +264,20 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask(`/cloud-edit/${first.json.id}/run`, {})).json.error).toBe(
       "that preview is gone: preview it again",
     );
+  });
+
+  test("waits while the album's Sync runs: one writer at a time, and the preview is kept", async () => {
+    const preview = await ask("/cloud-edit/preview", {
+      album: ANT,
+      changes: [edit(["2"], { title: "Ice" })],
+    });
+    const run = () => ask(`/cloud-edit/${preview.json.id}/run`, {});
+    const during = await keeperOf(ctx).holding(albumClaim(`/${ANT}/`), "Sync", run);
+    expect(during.status).toBe(400);
+    expect(during.json.error).toContain("waits: another one is running for this album");
+    // Another album's writer doesn't hold it.
+    const after = await keeperOf(ctx).holding(albumClaim("studio/albums/other"), "Sync", run);
+    expect(after.json.written).toBe(1);
   });
 
   test("a run that fails or is stopped part-way still reads client galleries afresh", async () => {

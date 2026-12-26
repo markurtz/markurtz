@@ -231,6 +231,22 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
         out.push({ row, message: `recipe.cook: @./${slug} is no recipe beside this one` });
   }
 
+  // A mark left in its Cooklang file is held too: New leaves the steps of a recipe to confirm.
+  for (const name of ["recipe.cook", "guide.cook"]) {
+    const steps = join(dir, name);
+    if (!existsSync(steps)) continue;
+    readFileSync(steps, "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        for (const m of line.matchAll(HELD))
+          out.push({
+            row: "details",
+            message: `${name} line ${i + 1}: ${m[0].trim()} is held`,
+            warn: true,
+          });
+      });
+  }
+
   // A fact New left to confirm reads in words: the field shows it to fill in, or as a guess.
   text.split("\n").forEach((line, i) => {
     for (const m of line.matchAll(HELD)) {

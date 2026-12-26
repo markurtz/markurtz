@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, sep } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import {
   downloadFile,
@@ -447,6 +447,7 @@ const hashOf = (text: string): string => createHash("sha256").update(text).diges
 const stampsOf = async (
   files: readonly string[],
   items: readonly (ItemPlan | GalleryPlan)[],
+  job: Job = {},
 ): Promise<Record<string, string>> => {
   const out: Record<string, string> = {};
   for (const f of files) {
@@ -459,7 +460,8 @@ const stampsOf = async (
       out[`record ${p.path}`] = existsSync(file) ? hashOf(readFileSync(file, "utf8")) : "none";
     } else {
       // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
-      const now = await readJson<unknown>(clientFromEnv(p.dev).storage, keys.gallery(p.id));
+      const { storage } = job.client ?? clientFromEnv(p.dev);
+      const now = await readJson<unknown>(storage, keys.gallery(p.id));
       out[`gallery ${p.path}`] = now === undefined ? "none" : hashOf(JSON.stringify(now));
     }
   return out;
@@ -835,7 +837,10 @@ export const planSync = async (
   // A gallery's photos are named by the folder that holds them, not a folder above it.
   for (const t of targets.filter(isGallery)) {
     const holder = dirname(t.files[0] as string);
-    const above = existing(paths).find((n) => statSync(n).isDirectory() && n !== holder);
+    // Another folder named beside it is not above it.
+    const above = existing(paths).find(
+      (n) => statSync(n).isDirectory() && holder.startsWith(`${n}${sep}`),
+    );
     if (above !== undefined && t.files.every((f) => dirname(f) === holder))
       throw new InputError(
         `a client gallery is sent from the folder that holds its photos: ${above} has them in ${holder}, so name that folder`,
@@ -843,7 +848,8 @@ export const planSync = async (
   }
   const pub = targets.find((t) => !isGallery(t));
   if (pub) noDevHost(job, `sending ${pub.to ?? "public pictures"}`);
-  const storage = storageFromEnv();
+  // The public host is set up only for a run that sends to it: a gallery has its own.
+  const storage = pub ? storageFromEnv() : undefined;
   const step = stepper(job, targets.length);
   const planAll = async (read: Readers): Promise<(ItemPlan | GalleryPlan)[]> => {
     const out: (ItemPlan | GalleryPlan)[] = [];
@@ -858,7 +864,7 @@ export const planSync = async (
               { ...input, force: input.force },
               job,
             )
-          : await planItem(read, storage, t, input),
+          : await planItem(read, storage as Storage, t, input),
       );
       /* oxlint-enable no-await-in-loop */
       step(t.to ?? dirname(t.files[0] as string));
@@ -877,7 +883,8 @@ export const planSync = async (
       );
     seen.set(p.path, p.folder);
   }
-  return { host: storage.name, items, stamps: { ...(await stampsOf([], items)), ...asRead } };
+  const host = (storage ?? (job.client ?? clientFromEnv(job.dev === true)).storage).name;
+  return { host, items, stamps: { ...(await stampsOf([], items, job)), ...asRead } };
 };
 
 /** Fills the album's empty camera and lenses facts when no file changes. */
@@ -1057,6 +1064,7 @@ export const sendSync = async (
   const now = await stampsOf(
     Object.keys(plan.stamps).filter((k) => !/^(?:record|gallery) /.test(k)),
     plan.items,
+    job,
   );
   const moved = Object.keys(plan.stamps).filter((k) => plan.stamps[k] !== now[k]);
   if (moved.length)
@@ -1066,12 +1074,16 @@ export const sendSync = async (
   job.begin?.();
   return withExifTool(async (tool) => {
     // Stop cuts off an upload, an encode or a zip in flight, not only the next.
-    const storage = stoppable(storageFromEnv(), job.signal);
+    const storage = plan.items.some((p) => p.kind === "item")
+      ? stoppable(storageFromEnv(), job.signal)
+      : undefined;
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {
       /* oxlint-disable no-await-in-loop -- one item at a time */
       const sent =
-        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(tool, p, job);
+        p.kind === "item"
+          ? await sendItem(tool, storage as Storage, p, job)
+          : await sendGallery(tool, p, job);
       /* oxlint-enable no-await-in-loop */
       out.push(sent);
     }

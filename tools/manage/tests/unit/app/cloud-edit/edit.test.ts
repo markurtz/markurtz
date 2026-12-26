@@ -537,11 +537,27 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
         },
       }),
     };
-    const plan = await planCloud(ANT, [edit(["1"], { set: { title: "Ice" } })], place);
-    await expect(writeCloud(plan, busy)).rejects.toThrow(
+    const plan = await planCloud(
+      ANT,
+      [edit(["1"], { set: { title: "Ice", what: ["Animals|Krill"] } })],
+      place,
+    );
+    expect(plan.newTags).toEqual(["what|Animals|Krill"]);
+    const lists = readFileSync(join(site, "src/content/site.yaml"), "utf8");
+    const begin = vi.fn<() => void>();
+    await expect(writeCloud(plan, busy, { begin })).rejects.toThrow(
       `${ANT}'s record changed while its copies were stamped: preview it again`,
     );
     expect(readRecord(ANT)?.files[0]?.title).toBeUndefined();
+    // Its copies had begun to change, so it isn't one to run again; its new tag never joined
+    // the site's lists, since the record that names it wasn't written.
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(readFileSync(join(site, "src/content/site.yaml"), "utf8")).toBe(lists);
+    // Refused before anything changed, it has not begun.
+    await expect(writeCloud(plan, place, { begin })).rejects.toThrow(
+      `${ANT}'s record changed since the preview: preview it again`,
+    );
+    expect(begin).toHaveBeenCalledTimes(1);
   });
 
   test("leaves a record file as it was when its facts go round unchanged", async () => {

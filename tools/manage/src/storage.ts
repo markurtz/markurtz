@@ -128,12 +128,11 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     }
   },
   async save(key, path) {
-    try {
-      await copyFile(join(dir, checkKey(key)), path);
-      return true;
-    } catch {
-      return false;
-    }
+    // Only a file that isn't here is "not there": one that can't be written where asked throws.
+    if (!(await this.has(key))) return false;
+    await mkdir(dirname(path), { recursive: true });
+    await copyFile(join(dir, checkKey(key)), path);
+    return true;
   },
   async list(prefix = "") {
     const walk = async (d: string): Promise<string[]> => {
@@ -256,9 +255,8 @@ export const signS3 = (o: {
     "x-amz-content-sha256": payload,
     "x-amz-date": amzDate,
   };
-  const names = Object.keys(headers)
-    .map((k) => k.toLowerCase())
-    .toSorted();
+  // A name given twice in different case is signed once.
+  const names = [...new Set(Object.keys(headers).map((k) => k.toLowerCase()))].toSorted();
   const lower = Object.fromEntries(
     Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()]),
   );
@@ -476,7 +474,14 @@ export const r2Storage = (o: R2Options): Storage => {
         if (!res.ok) await discard(res);
         if (res.status === 404) return false;
         if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
-        await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
+        await mkdir(dirname(path), { recursive: true });
+        try {
+          await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
+        } catch (error) {
+          // A download cut off leaves no part of a file to be taken for the whole.
+          await rm(path, { force: true });
+          throw error;
+        }
         return true;
       } finally {
         clearTimeout(bodyTimers.get(res));

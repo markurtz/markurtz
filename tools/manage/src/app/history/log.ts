@@ -50,7 +50,10 @@ export interface CloudUndo {
   }[];
 }
 
-/** What an entry was: a write to files, a write to the cloud, or a sync (shown, never undone). */
+/**
+ * What an entry was: a write to files or a write to the cloud. Nothing writes a sync here (a
+ * page's syncs are its run log's); the name stays for the panel, which still passes over it.
+ */
 export type EntryKind = "files" | "cloud" | "sync";
 
 /** One write, as the history keeps it. */
@@ -190,29 +193,15 @@ export const logWrite = (
 };
 
 /**
- * Keeps a sync, or another event that can't be undone, in an album's history: a sync of a folder
- * would call this with the album it sent to.
- */
-export const logEvent = (
-  localFile: string,
-  album: AlbumId,
-  entry: { readonly title: string; readonly files: number },
-  now = new Date(),
-): LogEntry | undefined =>
-  logTo(localFile, [album], { ...entry, kind: "sync", undo: [], wrote: [] }, now);
-
-/**
  * An entry that can still be undone.
  *
- * @throws InputError for one no history has, one already undone, a sync, or a write to files
+ * @throws InputError for one no history has, one already undone, or a write to files
  *   that changed the records too.
  */
 export const undoable = (localFile: string, id: string): LogEntry => {
   const entry = readAll(localFile).find((e) => e.id === id);
   if (!entry) throw new InputError(`the history has no write ${id}`);
   if (entry.undoneBy) throw new InputError(`${entry.title} was undone already`);
-  if (entry.kind === "sync")
-    throw new InputError(`${entry.title} was a sync: sync again to change it`);
   if (entry.records)
     throw new InputError(
       `${entry.title} changed the media records too, so it can't be undone here: change the tags back`,
