@@ -11,7 +11,7 @@
  * @module
  */
 
-import { $, $$ } from "./dom";
+import { $, $$, copyText } from "./dom";
 import { amountFrom, choicesOf, initRecipeCook, store } from "./cook";
 import { uiText } from "./strings";
 import type { Swap } from "../lib/cook-data";
@@ -210,7 +210,8 @@ const initOne = (root: HTMLElement): void => {
   }
 
   // The shopping list: every ingredient as shown now, one a line.
-  $<HTMLButtonElement>("[data-rc-copy]", root)?.addEventListener("click", () => {
+  const copy = $<HTMLButtonElement>("[data-rc-copy]", root);
+  copy?.addEventListener("click", () => {
     const lines = $$<HTMLElement>("[data-rc-ing]", root).map((li) =>
       [
         $<HTMLElement>(".amt", li)?.textContent,
@@ -220,9 +221,7 @@ const initOne = (root: HTMLElement): void => {
         .filter(Boolean)
         .join(" "),
     );
-    void navigator.clipboard
-      ?.writeText(lines.join("\n"))
-      .then(() => say(uiText("recipe.copied", {})));
+    void copyText(copy, lines.join("\n"));
   });
 
   // Timers, and Cook, which adds the recipe to the dock (src/scripts/cook.ts).

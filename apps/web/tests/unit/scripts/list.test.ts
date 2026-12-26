@@ -258,9 +258,10 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(pick("section", "professional").getAttribute("aria-pressed")).toBe("false");
     $("[data-filters]").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     expect($("[data-filters]").hidden).toBe(false);
-    $("[data-filters]").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
+    // Escape is spent on the panel, so nothing under it (the cook dock) closes with it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    $("[data-filters]").dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
     expect($("[data-filters]").hidden).toBe(true);
     expect(document.activeElement).toBe(button);
   });

@@ -83,6 +83,8 @@ export const initShare = (root: ParentNode = document): void => {
     share.addEventListener("keydown", (e) => {
       if (button.getAttribute("aria-expanded") !== "true") return;
       if (e.key === "Escape") {
+        // The key is spent here: the cook dock under the page stays open.
+        e.preventDefault();
         setOpen(share, false);
         button.focus();
         return;

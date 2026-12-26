@@ -56,11 +56,16 @@ describe("initShare", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(picks("a")[1]);
     key(picks("a")[1] as HTMLElement, "x");
     expect(document.activeElement).toBe(picks("a")[1]);
-    key(picks("a")[1] as HTMLElement, "Escape");
+    // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    (picks("a")[1] as HTMLElement).dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
     expect(isOpen("a")).toBe(false);
     expect(document.activeElement).toBe(button("a"));
-    // Keys on a closed menu do nothing.
-    key(button("a"), "Escape");
+    // Keys on a closed menu do nothing, and are left to the page.
+    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    button("a").dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
     expect(isOpen("a")).toBe(false);
     button("a").click();
     key(picks("a")[0] as HTMLElement, "Tab");

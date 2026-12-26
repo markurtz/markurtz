@@ -20,6 +20,8 @@
  * @module
  */
 
+import { fillSlots } from "./fill";
+
 /** The fewest stops a jump bar shows: a list with fewer parts has none. */
 export const MIN_JUMPS = 3;
 
@@ -351,5 +353,5 @@ export const spanLabel = (
   names?: Readonly<Record<string, string>>,
 ): string => {
   const name = (y: number): string => names?.[String(y)] ?? String(y);
-  return from === to ? name(to) : joined.replace("{from}", name(from)).replace("{to}", name(to));
+  return from === to ? name(to) : fillSlots(joined, { from: name(from), to: name(to) });
 };

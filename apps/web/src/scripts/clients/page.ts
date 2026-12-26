@@ -8,6 +8,7 @@
  * @module
  */
 
+import { fillSlots } from "../../lib/fill";
 import { $, $$, focusLost } from "../dom";
 import type { Sort } from "@markurtz/content/compose";
 import { noFilters, type Filters } from "./filter";
@@ -85,8 +86,7 @@ export const findPortal = (): Portal | undefined => {
     root,
     isShare: root.dataset["portal"] === "share",
     state,
-    t: (key, vars = {}) =>
-      (words[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? "")),
+    t: (key, vars = {}) => fillSlots(words[key] ?? key, vars, true),
     el,
     tpl: (name) =>
       (

@@ -832,7 +832,12 @@ describe("the dock", { tags: ["sanity"] }, () => {
     $<HTMLButtonElement>("[data-dock-copy]").click();
     await flush();
     expect(writeText.mock.calls[0]?.[0]).toContain("\nwater");
-    expect(page.live()).toBe(t("recipe.copied"));
+    // The button says how it went, for a moment, and a refused copy says so too.
+    expect(text($("[data-dock-copy]"))).toBe(t("copy.done"));
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    $<HTMLButtonElement>("[data-dock-copy]").click();
+    await flush();
+    expect(text($("[data-dock-copy]"))).toBe(t("copy.failed"));
     // Remove takes one out; Clear empties the dock and hides it.
     const remove = $<HTMLButtonElement>("[data-dock-remove]", page.panels()[0]);
     expect(remove.getAttribute("aria-label")).toBe(fill("recipe.cookRemove", { title: "Beans" }));

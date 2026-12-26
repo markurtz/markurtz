@@ -300,16 +300,38 @@ describe("the shopping list", { tags: ["sanity"] }, () => {
     expect(lines[0]).toBe("4 lb ground beef");
     expect(lines[2]).toBe("4–6 cloves garlic");
     expect(lines.at(-1)).toBe("green onions");
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
     await vi.waitFor(() => {
-      expect(live()).toBe("Shopping list copied");
+      expect(button.textContent).toBe("Copied");
     });
+    expect(el("[data-copy-live]").textContent).toBe("Copied");
   });
 
-  test("does nothing where the browser has no clipboard", () => {
+  test("a refused copy says so on the button, then the button's own label comes back", async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error("no"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     open();
-    expect(() => {
-      el<HTMLButtonElement>("[data-rc-copy]").click();
-    }).not.toThrow();
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
+    const before = button.innerHTML;
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(button.textContent).toBe("Copy failed");
+    expect(el("[data-copy-live]").textContent).toBe("Copy failed");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(button.innerHTML).toBe(before);
+    // The line read out is taken away too, so the next copy is read again.
+    expect(el("[data-copy-live]").textContent).toBe("");
+    vi.useRealTimers();
+  });
+
+  test("where the browser has no clipboard the button says the copy failed", async () => {
+    open();
+    const button = el<HTMLButtonElement>("[data-rc-copy]");
+    button.click();
+    await vi.waitFor(() => {
+      expect(button.textContent).toBe("Copy failed");
+    });
   });
 });
 
