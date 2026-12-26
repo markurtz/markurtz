@@ -61,6 +61,33 @@ export const read = (file: string): string => {
 };
 
 /**
+ * Replaces each marked block's body in a file's text, keeping whether it sits on lines of its
+ * own. A block is what lies between `<!-- >>> <group>:<name> -->` and `<!-- <<< <group>:<name> -->`.
+ *
+ * @param text The file's text.
+ * @param bodies Each block's new body, by name.
+ * @param group The word before the colon in the markers.
+ * @param file The file, for the error.
+ * @throws When a block's markers are missing.
+ */
+export const fill = (
+  text: string,
+  bodies: Readonly<Record<string, string>>,
+  group: string,
+  file: string,
+): string =>
+  Object.entries(bodies).reduce((filled, [name, body]) => {
+    const re = new RegExp(
+      `(<!-- >>> ${group}:${name} -->)(\\n?)[\\s\\S]*?(\\n?)(<!-- <<< ${group}:${name} -->)`,
+    );
+    if (!re.test(filled)) throw new Error(`${file} has no ${group}:${name} block`);
+    return filled.replace(re, (_m, open: string, a: string, b: string, close: string) => {
+      const nl = a || b ? "\n" : "";
+      return `${open}${nl}${body}${nl}${close}`;
+    });
+  }, text);
+
+/**
  * Brings a generated file up to date: writes it when its text changed, or with `check` only says
  * that it is stale.
  *

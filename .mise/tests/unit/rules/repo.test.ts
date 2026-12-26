@@ -119,7 +119,7 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
         says.test(readFileSync(f, "utf8").split("\n").slice(0, 8).join("\n")),
     );
     const locks = /(^|\/)(pnpm-lock\.yaml|[^/]+\.lock)$|^\.mise\/locks\//;
-    expect(generated.length).toBeGreaterThan(2);
+    expect(generated.length).toBeGreaterThan(1);
     expect(marked("linguist-generated", TRACKED).filter((f) => !locks.test(f))).toEqual(generated);
   });
 

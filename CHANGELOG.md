@@ -213,6 +213,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `mise run format` with paths or `--changed` starts a generator (tokens, README blocks, README tables, dev container) only when a file it reads or writes is among them, so the commit hook no longer loads the site's content for an unrelated file; a whole run still starts all four
 - `mise run format` no longer rewrites the two token files when nothing in them changed, and the README and dev container generators share one write-or-check (a file that is current is left alone and no longer printed)
 - TypeScript checks the repo's own scripts, the browser tests, the Worker's tests and the Site manager's tests against ES2025, in step with Node 26, where four configs held ES2023 or ES2024
+- The content guide's words are written in the guide itself (`apps/web/src/content/README.md`), and `mise run format` writes only its tables, between markers, where the whole guide was built from text held in a script
 - the 0.5.0 section of this file was edited once: repeated lines are said once (Changes, Needs you, Settings, a cover that hasn't gone up yet), what breaks and how to move from 0.4.0 lead its Changed list, and three statements now match what shipped (the third picture stage is Check, and a picture never needs a town or a place to go up)
 
 ## [0.5.0] - 2026-12-25

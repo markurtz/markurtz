@@ -67,7 +67,11 @@ describe("the guide's words on the shared keys", { tags: ["sanity"] }, () => {
 
 /** The guide written from a registry with this source text, in place of the repo's own. */
 const guideFrom = (registry: string): string =>
-  repoGuide(SITE, tempDir({ "packages/content/src/kinds.ts": registry }));
+  repoGuide(
+    SITE,
+    tempDir({ "packages/content/src/kinds.ts": registry }),
+    repoFile("apps/web/src/content/README.md"),
+  );
 
 describe("the key comments", { tags: ["sanity"] }, () => {
   test("each key's comment is read from the kind it's defined in, by kind() or own()", () => {
@@ -150,7 +154,7 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("contentGuide", { tags: ["sanity"] }, () => {
+describe("the guide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(SITE);
 
   test("is the checked-in apps/web/src/content/README.md", () => {

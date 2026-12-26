@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Writes `apps/web/src/content/README.md`: where each kind of page lives, what a `page.yaml`
- * holds, each kind's own keys (`facts`), the body rows, the settings in `site.yaml`, held marks,
- * and media and tags. The keys come from the kind registry (`packages/content/src/kinds.ts`):
- * their names, whether they're required and their kind from Zod, and their meaning from the doc
- * comment above each one. `readme.ts` writes it with the README, so `repo:format` keeps it current
- * and `--check` fails when it's stale.
+ * Writes the tables of `apps/web/src/content/README.md`, the guide to the site's content: where
+ * each kind of page lives, the keys of a `page.yaml`, the body rows, each kind's own keys
+ * (`facts`), and the labels and filters in `site.yaml`. The guide's words are written in the
+ * guide itself, around the tables, which sit between `guide:` markers. The keys come from the
+ * kind registry (`packages/content/src/kinds.ts`): their names, whether they're required and
+ * their kind from Zod, and their meaning from the doc comment above each one. `readme.ts` writes
+ * them with the README's blocks, so `repo:format` keeps them current and `--check` fails when
+ * one is stale.
  *
  * @module
  */
@@ -29,7 +31,7 @@ import {
   type RowWord,
   SHARED_KEYS,
 } from "../../../../packages/content/src/short.ts";
-import { escaped } from "./readmes.ts";
+import { escaped, fill } from "./readmes.ts";
 import type { Site } from "../../../../packages/content/src/site.ts";
 
 /** The guide, relative to the repo. */
@@ -287,185 +289,85 @@ const isEntry = (k: Kind): boolean => k.folder.endsWith("<slug>");
 const listed = (values: readonly string[], words: Readonly<Record<string, string>>): string =>
   values.map((v) => (words[v] ? `${v} (${words[v]})` : v)).join(", ") || "none yet";
 
-/** Step-by-step guides for the common changes, at the end of the guide. */
-const WALKTHROUGHS: readonly string[] = [
-  "",
-  "## Walkthroughs",
-  "",
-  "Each change goes live when it merges to `main`, with no release, as long as the released code builds it; `dev.markurtz.com` shows it too (DEVELOPING.md, How publishing works). The Site manager (tools/manage/README.md) makes each of these changes from the page itself; by hand they are:",
-  "",
-  "### Write a hosted post",
-  "",
-  "1. Copy `src/content/blog/posts/_example/` to `src/content/blog/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>`.",
-  "2. Fill in `page.yaml`: `title`, `summary` and `date` (its day), and under `facts` its `section` and `sub`, which take labels from site.yaml's `posts` lists.",
-  "3. Write the post as its `body` rows: `text` rows in Markdown, a `section` row for each heading, and `media` rows for its pictures by their numbers in its `media.yaml` (`media: [3, 4]`, with a `caption`).",
-  "4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.",
-  "",
-  "A post published elsewhere is a folder like a hosted post's, with no body and with `source` and `url` (or `archived: true`) in its facts.",
-  "",
-  "### Add a Lab project",
-  "",
-  "1. Add `src/content/lab/projects/<slug>/page.yaml`, with the keys under project above. `tags` take labels from site.yaml's `projects.tag` list.",
-  "2. Give its facts a `build:`, `design:` or `code:`, or more than one: each is a part of the project, even as `{}`. A part's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.",
-  "3. Write the write-up in its first `text` row, in Markdown: the words before any `## ` heading are the first part's. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
-  "4. Its photos are in its media record, `media.yaml` beside its page document, which the Site manager keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
-  "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit.",
-  "",
-  "### Add a recipe",
-  "",
-  "1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year) and optionally `tags` beside them, and under `facts` its `course`, and optionally `group`, `video` and `gear`. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. `tags` and `diet` take labels from site.yaml's `recipes.tag` and `recipes.diet` lists.",
-  "2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the words for each label are beside it in site.yaml.",
-  "3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say \"the rest of the butter\".",
-  "4. Run `mise run serve`, check `/lab/recipes/<slug>`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.",
-  "",
-  "### Add a guide to a project",
-  "",
-  "1. Add `guide.cook` to the project's folder, `src/content/lab/projects/<slug>/`: its steps in Cooklang, with no facts at the top. Mark each material with `@` and its amount (`@screws{24}`, or `@brackets{=4}` for an amount that never scales), each tool with `#` by its name on Toolkit (`#Ryobi drills{}`), each wait with `~` (`~{30%minutes}`), and each part with a line that starts with `=`. A blank line ends a step.",
-  "2. To show a photo with a step, add `steps` to its facts: the step's number, then the photo's number in its `media.yaml`, such as `3: 7`.",
-  "3. Its page shows a Guide only once the guide has materials and steps, with Build, which walks through it one step at a time in the dock. A tool Toolkit doesn't list, a guide without steps, or a step photo the guide or `media.yaml` doesn't have stops the build and names the file.",
-  "4. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit. The tests build with their own sample guide in `tests/fixtures/guides/`, which never reaches the site.",
-  "",
-  "### Lay out a page",
-  "",
-  "A page's `top`, `covers` and `body` say how it is laid out (the keys above). The model they're read into, and its checks, are in `packages/content/README.md`; a mistake stops the build and names the file and key, and so does a link in its words to a page the site doesn't have.",
-  "",
-  "- `top`: `behind` (the cover fills the top, the default for albums and posts), `side` (the cover beside the title, the default for projects and recipes), `plain` (no cover), `film` (an album's film plays at the top) or `art` (the page's drawing, the default for pages of their own).",
-  "- `covers`: picture numbers from `media.yaml`. The first is the page's cover, its card's picture and its link preview; more cross-fade over it in turn.",
-  "- On an album, `section` rows pull pictures out of their days into a row of their own, labeled by the days they span, and the other rows add words, notes and places to the grid, `after` or `before` a picture, at a `time`, or at a section's `end`.",
-  "- Home is drawn from its rows in order: each `section` row and the one line and `cards` row under it, by hand (`- cards: [/lab/projects/queen-bed]`, or pages of their own as its doors) or every entry of a kind (`- cards: software`, with `where` and `limit`). A section's link comes from its title, unless the row gives an `id`.",
-  "- A list page opens with one `cards` row of its kind, with its `filters`; sections of words may follow it, each one line and a link.",
-  "- A plain page's body is its prose. About, Colophon, 404 and Link expired show their first section's title as their heading, and a page that draws parts of its own (About's links, Colophon's type and tools, the accessibility statement's facts) puts each under a section written with nothing under it, in order.",
-  "- A row a page can't show, such as cards on About, stops the build and names the file.",
-  "",
-  "### Refresh the saved numbers",
-  "",
-  "The site shows my GitHub stars and Google Scholar citations. A deploy fetches them, and every other build, or a deploy whose fetch fails, uses the numbers saved in the repository. CI can't reach Google Scholar, so citations always come from the saved numbers. Refresh them now and then:",
-  "",
-  "1. In `src/site.config.ts`, set `metrics.citations` to the Cited by total on my Scholar profile, and `metrics.stars` to the stars across the public repositories listed under `src/content/professional/software/`.",
-  "2. In each paper's `page.yaml` under `src/content/professional/research/`, set `cites` in its facts to its count on the profile.",
-  "3. To see what a fetch would show, run `FETCH_METRICS=1 mise run serve` and read the numbers on Home. A fetch that fails prints `metrics: ... not fetched` and keeps the saved number.",
-  "4. Run `mise run check` and commit.",
-];
+/** A block that sits on lines of its own, with a blank line each side of it. */
+const apart = (lines: readonly string[]): string => `\n${lines.join("\n")}\n`;
 
 /**
- * The guide's Markdown.
+ * The parts of the guide written from the registry and the settings, by block name. The words
+ * around them are written in the guide itself.
  *
  * @param kinds The kind registry's source text, for the key comments.
  * @param site The settings in `site.yaml`.
  */
-const contentGuide = (kinds: string, site: Site): string => {
+const guideBlocks = (kinds: string, site: Site): Record<string, string> => {
   const docs = kindDocs(kinds);
   const label = labelsFrom(site);
-  const out: string[] = [
-    "<!-- Generated by .mise/tasks/repo/lib/readme.ts from packages/content/src/kinds.ts and src/content/site.yaml. Edit those, then run `mise run format`. -->",
-    "",
-    "# Content",
-    "",
-    "Every word, entry and photo the site shows lives here. Each page is a folder holding a `page.yaml`, and the folder is its address: `professional/software/guidellm/page.yaml` is the entry at /professional/software/guidellm, and `about/page.yaml` is /about. The build reads each one, checks it against its kind, and stops on any problem, naming the file and key. Adding a page needs no code: add a folder and run `mise run check`.",
-    "",
-    "## Folders",
-    "",
-    "| Where | Shown at | Beside page.yaml | What it holds |",
-    "|---|---|---|---|",
-    ...KINDS.filter((k) => isEntry(k) || k.name === "home").map(
-      (k) =>
-        `| \`${fileOf(k)}\` | ${shownAt(k)} | ${besides(k)} | ${cell(KIND_WORDS[k.name] ?? "")} |`,
-    ),
-    "| `src/content/site.yaml` | | | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below). |",
-    "",
-    "A hosted post's folder keeps the month it ran in front of its slug, and the site leaves the month out of its address. A post published elsewhere sits beside them, told apart by the `source` in its facts.",
-    "",
-    "The site's other pages have a folder of their own each, with nothing beside `page.yaml`: " +
-      KINDS.filter((k) => !isEntry(k) && k.name !== "home")
-        .map((k) => `\`${k.folder}\``)
-        .join(", ") +
-      ".",
-    "",
-    "## Held facts",
-    "",
-    "A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and markurtz.com never does: content with one waits instead of going live (`node .github/scripts/release.mjs held --content` lists them), and a release stops while any is left in code (`node .github/scripts/release.mjs held`).",
-    "",
-    "| Mark | Means | Shown as |",
-    "|---|---|---|",
-    "| `⟦text⟧` | a guess: the words are shown, to be confirmed | the words, underlined in amber |",
-    "| `[confirm what]` | a missing fact | a small amber tag |",
-    "",
-    "## The page document",
-    "",
-    "Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post's `date` is a day) or need one (a software entry's `summary`); its own keys go under `facts`.",
-    "",
-    "| Key | What it is |",
-    "|---|---|",
-    ...[...SHARED_KEYS, ...PAGE_KEYS].map((key) => `| \`${key}\` | ${cell(SHARED[key] ?? "")} |`),
-    "",
-    "## Body rows",
-    "",
-    "`body` is one list, top to bottom. Each row starts with the word that says what it is, and the row's words or its list follow that word: `- text: Some words.`, `- section: On the water`, `- cards: software`. Every row but a section's may also take an `id`, a `width` (1 to 3, 3 by default) and where it sits on a page laid out by time: `after` or `before` a picture, at a `time`, or at its section's `end`.",
-    "",
-    "| Row | Its other keys | What it is |",
-    "|---|---|---|",
-    ...ROW_WORDS.map((word) => {
-      const extra = ROW_KEYS[word].filter(
-        (key) => !["id", "width", "after", "before", "time", "end"].includes(key),
-      );
-      return `| \`${word}\` | ${extra.map((key) => `\`${key}\``).join(", ") || "none"} | ${cell(ROWS[word])} |`;
-    }),
-    "",
-    "## Facts by kind",
-    "",
-    "Each kind's own keys, written under `facts`. A shared key a kind narrows is listed with them, and is still written at the top of the file.",
-  ];
-  for (const k of KINDS.filter((kind) => isEntry(kind) || factKeys(kind, label).length)) {
-    const node = jsonOf(z.object(k.facts(label)));
-    const rows = fieldRows(node, docs, [k.name]);
-    out.push("", `### ${k.name}`, "", rows.length ? table(rows) : "No keys of its own.");
-  }
-  out.push(
-    "",
-    "## Settings",
-    "",
-    "`site.yaml` holds the settings pages share.",
-    "",
-    "### Labels",
-    "",
-    "A key that takes a label must use one from `labels`. Add a label there first; any other value fails the build. A list written as `value: words` gives the words pages show for each value.",
-    "",
-    "| List | Labels |",
-    "|---|---|",
-    ...[...site.labels].map(
-      ([path, list]) => `| \`${path}\` | ${cell(listed(list.values, list.words))} |`,
-    ),
-    "",
-    "### Filters",
-    "",
-    "Each list page's filter groups, by the kind it lists: the group's name in the page's address, its heading in the Filters panel, and the values it offers in order with the words each shows. A group with no values offers what the entries give themselves. A list page's `cards` row names the groups it shows.",
-    "",
-    "A filter value is often a label, but its words are written only here, never in `labels` as well, so the two lists can't disagree. Renaming or merging a label (in the Site manager's Settings, or by hand) must update the filter values that use it in the same change.",
-    "",
-    "| Kind | Group | Heading | Values |",
-    "|---|---|---|---|",
-    ...[...site.filters].flatMap(([kind, groups]) =>
-      [...groups].map(
-        ([param, g]) =>
-          `| \`${kind}\` | \`${param}\` | ${cell(g.name)} | ${cell(g.values.values.length ? listed(g.values.values, g.values.words) : "from the entries")} |`,
+  return {
+    folders: apart([
+      "| Where | Shown at | Beside page.yaml | What it holds |",
+      "|---|---|---|---|",
+      ...KINDS.filter((k) => isEntry(k) || k.name === "home").map(
+        (k) =>
+          `| \`${fileOf(k)}\` | ${shownAt(k)} | ${besides(k)} | ${cell(KIND_WORDS[k.name] ?? "")} |`,
       ),
-    ),
-    "",
-    "### Weights",
-    "",
-    "`weights` gives the grams in one US cup of an ingredient, for the metric switch on recipe pages. A recipe can give its own in its Cooklang facts, which wins.",
-  );
-  out.push(
-    "",
-    "## Media and tags",
-    "",
-    "Each page with photos, films or files has a media record beside its page document, `media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the page's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. Pages use the files by number: a picture in a `media` row or `covers`, a paper's PDF in its `links`. The Site manager keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from site.yaml's `media` lists. The site's own pictures, such as the portrait, are Home's: `media.yaml` at the top of the content folder, its first cover the portrait Home and About show. DEVELOPING.md has the steps.",
-    ...WALKTHROUGHS,
-    "",
-  );
-  return out.join("\n");
+      "| `src/content/site.yaml` | | | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below). |",
+    ]),
+    pages: KINDS.filter((k) => !isEntry(k) && k.name !== "home")
+      .map((k) => `\`${k.folder}\``)
+      .join(", "),
+    keys: apart([
+      "| Key | What it is |",
+      "|---|---|",
+      ...[...SHARED_KEYS, ...PAGE_KEYS].map((key) => `| \`${key}\` | ${cell(SHARED[key] ?? "")} |`),
+    ]),
+    rows: apart([
+      "| Row | Its other keys | What it is |",
+      "|---|---|---|",
+      ...ROW_WORDS.map((word) => {
+        const extra = ROW_KEYS[word].filter(
+          (key) => !["id", "width", "after", "before", "time", "end"].includes(key),
+        );
+        return `| \`${word}\` | ${extra.map((key) => `\`${key}\``).join(", ") || "none"} | ${cell(ROWS[word])} |`;
+      }),
+    ]),
+    facts: apart([
+      KINDS.filter((kind) => isEntry(kind) || factKeys(kind, label).length)
+        .map((k) => {
+          const rows = fieldRows(jsonOf(z.object(k.facts(label))), docs, [k.name]);
+          return `### ${k.name}\n\n${rows.length ? table(rows) : "No keys of its own."}`;
+        })
+        .join("\n\n"),
+    ]),
+    labels: apart([
+      "| List | Labels |",
+      "|---|---|",
+      ...[...site.labels].map(
+        ([path, list]) => `| \`${path}\` | ${cell(listed(list.values, list.words))} |`,
+      ),
+    ]),
+    filters: apart([
+      "| Kind | Group | Heading | Values |",
+      "|---|---|---|---|",
+      ...[...site.filters].flatMap(([kind, groups]) =>
+        [...groups].map(
+          ([param, g]) =>
+            `| \`${kind}\` | \`${param}\` | ${cell(g.name)} | ${cell(g.values.values.length ? listed(g.values.values, g.values.words) : "from the entries")} |`,
+        ),
+      ),
+    ]),
+  };
 };
 
-/** The guide for the repo's own registry and settings. */
-export const repoGuide = (site: Site, root = "."): string =>
-  contentGuide(readFileSync(`${root}/${KINDS_FILE}`, "utf8"), site);
+/**
+ * The guide with its blocks written from the repo's own registry and settings.
+ *
+ * @param site The settings in `site.yaml`.
+ * @param root The repo the registry is read from.
+ * @param guide The guide's text, whose words are kept.
+ */
+export const repoGuide = (
+  site: Site,
+  root = ".",
+  guide = readFileSync(`${root}/${GUIDE}`, "utf8"),
+): string =>
+  fill(guide, guideBlocks(readFileSync(`${root}/${KINDS_FILE}`, "utf8"), site), "guide", GUIDE);
