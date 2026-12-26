@@ -21,7 +21,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Icon } from "../kit/icons.tsx";
 import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { type Pin, pinData } from "../map/pins.ts";
-import { colorsNow, mapStyle } from "../map/style.ts";
+import { mapStyle, useMapColors } from "../map/style.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PICK_WORDS as W } from "./words.ts";
 
@@ -64,10 +64,10 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
   const help = useId();
+  const c = useMapColors();
   const editable = onPoint !== undefined;
 
   useEffect(() => {
-    const c = colorsNow();
     let m: MapLibre;
     try {
       m = new MapLibre({
@@ -150,8 +150,9 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
       map.current = undefined;
       setLoaded(false);
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- the map is made once; the point moves it below
-  }, []);
+    // Made again when the theme changes: its colors are written into its style and images.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- the map is made once a theme; the point moves it below
+  }, [c]);
 
   // The pin, and the map on it when it moves far.
   const lat = point?.lat;

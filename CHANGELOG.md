@@ -28,6 +28,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a map open while the theme is switched is drawn again in the new theme's colors
 - a guessed place's name is drawn as a name, not as a point, and a place name with " · " in it stays whole; a map group gives every picture it counts, and pins stacked on one spot say the same count whether some are selected or not
 - a Toolkit group named with a number alone is refused with the reason, since its place in the order couldn't be kept; a change to one group writes that group only
 - Location history stays busy until its list is read again; the online lookups setting can be tried again when its first read fails, its account name can be changed while lookups are off, and two quick changes are saved in the order made

@@ -23,7 +23,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { PIXEL_RATIO, pinImages } from "../map/images.ts";
 import { Icon } from "../kit/icons.tsx";
 import { lineData, mainOf, type Pin, pinData } from "../map/pins.ts";
-import { colorsNow, mapStyle, STREETS, streetLayers } from "../map/style.ts";
+import { mapStyle, STREETS, streetLayers, useMapColors } from "../map/style.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 
@@ -62,9 +62,9 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
   const [broken, setBroken] = useState(false);
   const fitted = useRef(false);
   const help = useId();
+  const c = useMapColors();
 
   useEffect(() => {
-    const c = colorsNow();
     let m: MapLibre;
     try {
       m = new MapLibre({
@@ -136,7 +136,8 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
       fitted.current = false;
       setLoaded(false);
     };
-  }, []);
+    // Made again when the theme changes: its colors are written into its style and images.
+  }, [c]);
 
   useEffect(() => {
     const m = map.current;

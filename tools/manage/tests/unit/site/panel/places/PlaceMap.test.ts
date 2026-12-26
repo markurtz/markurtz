@@ -8,6 +8,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Pin } from "../../../../../src/site/panel/map/pins.ts";
+import { DARK, LIGHT } from "../../../../../src/site/panel/map/style.ts";
 import { FIT_PADDING, PlaceMap } from "../../../../../src/site/panel/places/PlaceMap.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
@@ -58,6 +59,12 @@ const idsIn = (m: FakeMap, source: string): unknown[] =>
     (f) => f.properties.id,
   );
 
+/** The background color a map was made with. */
+const paper = (m: FakeMap): unknown =>
+  (m.options["style"] as { layers: { paint: Record<string, unknown> }[] }).layers[0]?.paint[
+    "background-color"
+  ];
+
 describe("the map", { tags: ["smoke"] }, () => {
   test("its pins, the picked apart, fitted once; the history's line; a click picks", async () => {
     const { onPick, view, path } = draw(new Set(["b"]));
@@ -105,6 +112,36 @@ describe("the map", { tags: ["smoke"] }, () => {
     act(() => again.fire("load"));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(again.sources["countries"]?.setData).not.toHaveBeenCalled();
+  });
+
+  test("a theme switched with the map open makes it again in the new colors", async () => {
+    const heard: (() => void)[] = [];
+    const dropped: (() => void)[] = [];
+    let dark = false;
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return dark;
+      },
+      addEventListener: (_: string, run: () => void) => heard.push(run),
+      removeEventListener: (_: string, run: () => void) => dropped.push(run),
+    }));
+    const { view } = draw();
+    const first = seen.maps[0] as FakeMap;
+    expect(paper(first)).toBe(LIGHT.bg);
+    // The site's own switch.
+    document.documentElement.dataset["theme"] = "dark";
+    await waitFor(() => expect(seen.maps).toHaveLength(2));
+    expect(first.removed).toBe(true);
+    expect(paper(seen.maps[1] as FakeMap)).toBe(DARK.bg);
+    // With no switch set, the system's.
+    delete document.documentElement.dataset["theme"];
+    await waitFor(() => expect(seen.maps).toHaveLength(3));
+    dark = true;
+    act(() => heard.at(-1)?.());
+    await waitFor(() => expect(seen.maps).toHaveLength(4));
+    expect(paper(seen.maps[3] as FakeMap)).toBe(DARK.bg);
+    view.unmount();
+    expect(dropped.length).toBeGreaterThan(0);
   });
 
   test("with no WebGL, a line says so", () => {

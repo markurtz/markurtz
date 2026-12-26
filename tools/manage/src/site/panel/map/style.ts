@@ -13,6 +13,7 @@
  * @module
  */
 
+import { useSyncExternalStore } from "react";
 import type {
   FilterSpecification,
   LayerSpecification,
@@ -68,6 +69,24 @@ export const colorsNow = (): MapColors => {
   if (set) return set === "dark" ? DARK : LIGHT;
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;
 };
+
+/** Tells `changed` when the theme does: the site's own switch, or the system's. */
+const watchTheme = (changed: () => void): (() => void) => {
+  const seen = new MutationObserver(changed);
+  seen.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  const system = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+  system?.addEventListener("change", changed);
+  return () => {
+    seen.disconnect();
+    system?.removeEventListener("change", changed);
+  };
+};
+
+/**
+ * The colors for the theme shown now, kept up as the theme changes: a map is made with its
+ * colors written in, so one open through a switch of theme is made again with the new ones.
+ */
+export const useMapColors = (): MapColors => useSyncExternalStore(watchTheme, colorsNow);
 
 /** An opacity that fades in over two zoom levels from `from`. */
 const fadeIn = (from: number, to = 1): ["interpolate", ["linear"], ["zoom"], ...number[]] => [
