@@ -144,7 +144,7 @@ test.describe("small text on a fill", { tag: "@sanity" }, () => {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto("./studio/albums/antarctica/");
       const [ink, fill] = await page
-        .locator(".cg-badge")
+        .locator("[data-tb-badge]")
         .first()
         .evaluate((el) => {
           const style = getComputedStyle(el);

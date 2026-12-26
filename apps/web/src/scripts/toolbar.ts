@@ -104,15 +104,10 @@ export const initToolbar = (
       if (!pressed) continue;
       const off = document.createElement("button");
       off.type = "button";
-      off.className = "chip";
-      off.setAttribute("aria-pressed", "true");
-      off.dataset["off"] = "";
+      off.className = "chip chip--off";
       off.dataset["f"] = b.dataset["f"];
       off.dataset["v"] = b.dataset["v"];
-      const x = document.createElement("b");
-      x.setAttribute("aria-hidden", "true");
-      x.textContent = "×";
-      off.append(nameOf(b), x);
+      off.textContent = nameOf(b);
       off.setAttribute("aria-label", remove.replace("{name}", nameOf(b)));
       active.push(off);
     }

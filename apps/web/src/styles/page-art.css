@@ -10,9 +10,9 @@
   position: relative;
   overflow: hidden;
   color: var(--plate-ink);
-  --plate-ink: var(--palette-slate-100);
-  --plate-line: var(--palette-teal-400);
-  --mk: var(--palette-art-glow);
+  --plate-ink: light-dark(var(--palette-art-mark-light), var(--palette-slate-100));
+  --plate-line: light-dark(var(--palette-art-line-light), var(--palette-teal-400));
+  --mk: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
 }
 .page-art svg {
   display: block;
@@ -33,21 +33,9 @@
   stroke: var(--mk);
   stroke-linejoin: round;
 }
-:root[data-theme="light"] .page-art {
-  --plate-ink: var(--palette-art-mark-light);
-  --plate-line: var(--palette-art-line-light);
-  --mk: var(--palette-art-mark-light);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .page-art {
-    --plate-ink: var(--palette-art-mark-light);
-    --plate-line: var(--palette-art-line-light);
-    --mk: var(--palette-art-mark-light);
-  }
-}
 
 /* Page art hosts: a card's picture sits on navy in the dark theme, and on the card's own surface
-   with a hairline in the light one (below). */
+   with a hairline under it in the light one. */
 .art.page-art {
   display: block;
   aspect-ratio: 5 / 3;
@@ -56,30 +44,14 @@
   aspect-ratio: 960 / 440;
 }
 html:root .art.page-art {
-  background: var(--palette-navy-950);
-  color: var(--palette-slate-100);
-  --plate-ink: var(--palette-slate-100);
-  --plate-line: var(--palette-teal-400);
-  --mk: var(--palette-art-glow);
+  background: light-dark(var(--color-surface), var(--palette-navy-950));
 }
-/* In light mode the cards take the page tops' colors: the card's own surface, the light field line and
-   the light marker, with a hairline under the art. Dark mode keeps the navy plate. */
 :root[data-theme="light"] .art.page-art {
   border-bottom: 1px solid var(--color-line);
-  background: var(--color-surface);
-  color: var(--palette-art-mark-light);
-  --plate-ink: var(--palette-art-mark-light);
-  --plate-line: var(--palette-art-line-light);
-  --mk: var(--palette-art-mark-light);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) .art.page-art {
     border-bottom: 1px solid var(--color-line);
-    background: var(--color-surface);
-    color: var(--palette-art-mark-light);
-    --plate-ink: var(--palette-art-mark-light);
-    --plate-line: var(--palette-art-line-light);
-    --mk: var(--palette-art-mark-light);
   }
 }
 .page-art > img {

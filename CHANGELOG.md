@@ -15,6 +15,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 ### Changed
 
 - pnpm no longer warns about a setting it is dropping: the version catalog stays a plain list, which Renovate can read, and a test finds an entry nothing uses
+- filters look the same on a list, an album and a client gallery: one pressed tag, one count and one mark for taking a filter off
+- the menus for More, Share and downloads share one look, and their shadow shows on the dark theme
 
 ### Fixed
 

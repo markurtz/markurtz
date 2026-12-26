@@ -97,7 +97,7 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     const active = q("[data-tb-active]");
     expect(active.hidden).toBe(false);
     const off = active.querySelector("button") as HTMLButtonElement;
-    expect(off.textContent).toBe("Sam×");
+    expect(off.textContent).toBe("Sam");
     expect(off.getAttribute("aria-label")).toBe("Remove filter Sam");
     off.click();
     expect(active.hidden).toBe(true);
@@ -113,7 +113,7 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     chip("Ali").click();
     const active = q("[data-tb-active]");
     const first = active.querySelector("button") as HTMLButtonElement;
-    const left = first.textContent === "Sam×" ? "Ali×" : "Sam×";
+    const left = first.textContent === "Sam" ? "Ali" : "Sam";
     // The first of two active tags is taken off: the one left takes the focus.
     first.focus();
     first.click();

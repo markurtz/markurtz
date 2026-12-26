@@ -239,15 +239,6 @@
 .way .status {
   grid-area: status;
 }
-.btn--quiet {
-  background: transparent;
-  border-color: transparent;
-  color: var(--color-ink-muted);
-}
-.btn--quiet:hover {
-  color: var(--color-ink);
-  border-color: var(--color-line);
-}
 @media (width >= 760px) {
   .way {
     grid-template-columns: auto minmax(0, 1fr) minmax(0, 160px) 110px minmax(230px, auto);

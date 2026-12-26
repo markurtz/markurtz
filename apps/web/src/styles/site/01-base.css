@@ -118,6 +118,19 @@ picture {
   opacity: 0;
 }
 
+/* A picture that fills its box, cropped to the box's shape. A box that needs more (a place, a
+   zoom on hover) says so beside its own rules. */
+:is(.door, .hm-m, .row-aside, .video, .gc-main, .vlead, .cp-media, .gallery, .pv-strip, .dv-side)
+  img:not(:where(.pic img)),
+:is(.door, .hm-m, .row-aside, .video, .gc-main, .vlead, .cp-media, .gallery, .pv-strip, .dv-side)
+  span:where(.pic),
+:is(.door, .hm-m, .row-aside, .video, .gc-main, .vlead, .cp-media, .gallery, .pv-strip, .dv-side)
+  .art.page-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /*
  * How bright an HDR photo's highlights may go on an HDR screen: near the page's white, except in
  * the photo viewer and on a photo's own page, which use the screen's whole headroom in either

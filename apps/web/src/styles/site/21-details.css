@@ -121,14 +121,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   background: var(--color-surface-sunken);
   aspect-ratio: 3 / 2;
 }
-.dv-side img,
-.dv-side .pic,
-.dv-side .art.page-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 @media (width >= 960px) {
   .dv--side .dv-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
@@ -172,9 +164,13 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   top: calc(100% + 6px);
   left: 0;
   z-index: 70;
-  display: flex;
-  flex-direction: column;
   min-width: 210px;
+}
+
+/* ---------- menus: More on a photo, Share, and what a download comes as ---------- */
+.tile-menu,
+.share-menu,
+.cg-dl {
   padding: 6px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
@@ -182,31 +178,55 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   color: var(--color-ink);
   box-shadow: var(--shadow-overlay);
 }
-.share-menu button {
+.tile-menu,
+.share-menu {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+}
+/* A menu's rows. Hover and keyboard focus stand out from the menu in both themes: a color of their
+   own, and a focus ring for the keyboard. */
+:is(.tile-menu, .share-menu) button,
+:is(.dl-list, .cg-dl) a {
   padding: 9px 12px;
   border: 0;
   border-radius: var(--radius-md);
   background: none;
   color: inherit;
+  text-decoration: none;
+}
+:is(.tile-menu, .share-menu) button {
   font: 500 0.92rem/1.2 var(--font-body);
   text-align: left;
-  white-space: nowrap;
   cursor: pointer;
+}
+:is(.tile-menu, .share-menu) button:is(:hover, :focus-visible),
+:is(.dl-list, .cg-dl) a:is(:hover, :focus-visible) {
+  background: var(--color-surface-hover);
+}
+:is(.tile-menu, .share-menu) button:focus-visible,
+:is(.dl-list, .cg-dl) a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+/* A download's name, and under it what the file is for */
+:is(.dl-list, .cg-dl) a {
+  display: grid;
+  gap: 2px;
+}
+:is(.dl-list, .cg-dl) small {
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.share-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
 }
 .share-menu button .icon {
   width: 16px;
   height: 16px;
-}
-.share-menu button:hover,
-.share-menu button:focus-visible {
-  background: var(--color-surface-hover);
-}
-.share-menu button:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -2px;
 }
 
 /* ---------- a Lab project's parts ---------- */
@@ -280,27 +300,8 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   padding: 0;
   list-style: none;
 }
-.dl-list a {
-  display: grid;
-  gap: 2px;
-  padding: 9px 12px;
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
-}
 .dl-list b {
   font: 500 0.92rem/1.3 var(--font-body);
-}
-.dl-list small {
-  font-size: 0.8rem;
-}
-.dl-list a:hover,
-.dl-list a:focus-visible {
-  background: var(--color-surface-hover);
-}
-.dl-list a:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -2px;
 }
 .dl-all {
   justify-self: start;
