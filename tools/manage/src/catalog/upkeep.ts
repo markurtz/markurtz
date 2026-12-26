@@ -43,7 +43,7 @@ import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, ledgerKey, readJson, runsKey } from "../shared/client.ts";
 import { byOf, confirmed, InputError, type Job, noDevHost, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
-import { withExifTool } from "../shared/run.ts";
+import { withExifTool, withScratch } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
 import { agedOf, storageFromEnv, type Storage } from "../storage.ts";
 import { makePreview } from "../sync/make/image.ts";
