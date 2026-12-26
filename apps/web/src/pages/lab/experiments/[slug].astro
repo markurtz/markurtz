@@ -17,17 +17,18 @@ import Base from "../../../layouts/Base.astro";
 import { absolute } from "../../../lib/config";
 import { experiments, type Experiment } from "../../../lib/content";
 import { spanText } from "../../../lib/dates";
-import { pageCredit } from "../../../lib/details";
+import { pageShare } from "../../../lib/details";
 import { experimentChips, relatedCards } from "../../../lib/experiments";
 import { pageContext } from "../../../lib/html";
 import { md } from "../../../lib/md";
 import { coverKeys, slidesOf, topMode } from "../../../lib/page-top";
+import { entryPath } from "../../../lib/entries";
 
 export const getStaticPaths = (() =>
   experiments.map((e) => ({ params: { slug: e.slug }, props: { e } }))) satisfies GetStaticPaths;
 
 const { e } = Astro.props as { e: Experiment };
-const path = `lab/experiments/${e.slug}/`;
+const path = entryPath.experiment(e.slug);
 const ctx = pageContext(path);
 Astro.locals.ctx = ctx;
 const page = absolute(path);
@@ -50,7 +51,7 @@ const result = e.result ? await md(e.result) : "";
       slides={slidesOf(record, e.layout.top?.covers, cover)}
       chips={experimentChips(e)}
       chipsLabel={t("experiment.factsLabel")}
-      share={{ page, credit: pageCredit(e.title, page), label: e.title }}
+      share={pageShare(e.title, page)}
     />
     <section class="section section--flush dv-after">
       <div class="frame prose">

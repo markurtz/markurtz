@@ -34,7 +34,7 @@ import { ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { logoOf } from "./assets";
 import { fillSlots } from "./fill";
-import { builtOf, paperLinks, repoName, yearOf } from "./entries";
+import { builtOf, entryPath, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
 import type { HomeCard as HomeCardKind } from "@markurtz/content/rows";
@@ -353,7 +353,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const logo = logoOf(r.id);
       const { owner, name } = repoName(r);
       return {
-        href: ctx.href(`professional/software/#${r.id}`),
+        href: ctx.href(entryPath.software(r.id)),
         media:
           logo === "none" ? { cover: placeholder("software", i) } : { ...cover("software"), logo },
         tag: r.lang ? { text: r.lang } : undefined,
@@ -364,7 +364,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "talk": {
       const k = talkById(key);
       return {
-        href: ctx.href(`professional/speaking/#${k.id}`),
+        href: ctx.href(entryPath.talk(k.id)),
         media: k.yt
           ? { img: `yt-${k.yt}` }
           : k.img
@@ -379,7 +379,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const p = paperById(key);
       const cites = citesOf(p);
       return {
-        href: ctx.href(`professional/research/#${p.id}`),
+        href: ctx.href(entryPath.research(p.id)),
         media: { cover: placeholder(researchSet(p.kind), i) },
         tag: { text: p.kind },
         eye: [venueOf(p), cites ? fill("card.citations", { n: cites }) : ""]
@@ -391,7 +391,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
     case "project": {
       const w = projectBySlug(key);
       return {
-        href: ctx.href(`lab/projects/${w.slug}/`),
+        href: ctx.href(entryPath.project(w.slug)),
         media: ownPicture(w.img) ? { img: w.img } : { cover: placeholder(projectSet(w.type), i) },
         tag: w.badge ? { text: w.badge } : undefined,
         eye: projectField(w, "year"),
@@ -449,7 +449,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "software") {
         const r = repoById(id);
         return {
-          href: ctx.href(`professional/software/#${r.id}`),
+          href: ctx.href(entryPath.software(r.id)),
           eye: t("role.software"),
           title: repoName(r).name,
           iconName: "code",
@@ -459,7 +459,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "research") {
         const p = paperById(id);
         return {
-          href: ctx.href(`professional/research/#${p.id}`),
+          href: ctx.href(entryPath.research(p.id)),
           eye: venueOf(p) || p.kind,
           title: plain(p.title),
           iconName: "file",
@@ -468,7 +468,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       if (kind === "project") {
         const w = projectBySlug(id);
         return {
-          href: ctx.href(`lab/projects/${w.slug}/`),
+          href: ctx.href(entryPath.project(w.slug)),
           eye: t("role.project"),
           title: projectField(w, "title"),
           iconName: "hammer",
@@ -476,7 +476,7 @@ export const builtCards = (ctx: PageContext, addresses: readonly string[] = []):
       }
       const k = talkById(id);
       return {
-        href: ctx.href(`professional/speaking/#${k.id}`),
+        href: ctx.href(entryPath.talk(k.id)),
         eye: k.venue,
         title: k.title,
         iconName: "mic",

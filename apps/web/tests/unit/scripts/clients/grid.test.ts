@@ -419,6 +419,24 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
   });
 });
 
+/**
+ * The photos whose links the viewer would open, as clicks arrive: the viewer opens on a link only
+ * where it shows (the timeline, not behind the map), so one out of sight is marked.
+ */
+const viewerOpens = (): string[] => {
+  const opened: string[] = [];
+  document.addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
+    if (!a) return;
+    e.preventDefault();
+    const shows = a.closest("[hidden]") === null;
+    opened.push(
+      `${a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? ""}${shows ? "" : " hidden"}`,
+    );
+  });
+  return opened;
+};
+
 describe("a gallery's top", { tags: ["sanity"] }, () => {
   test("opens behind its one cover, with no welcome note, when the page says nothing", async () => {
     await openPortal(fakeWorker());
@@ -498,18 +516,7 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
     dispatchEvent(new Event("hashchange"));
     await flush();
     expect(document.querySelectorAll("[data-hero-play]")).toHaveLength(1);
-    const opened: string[] = [];
-    document.addEventListener("click", (e) => {
-      const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
-      if (a) {
-        e.preventDefault();
-        // The viewer opens on the link only where it shows: the timeline, not behind the map.
-        const shows = a.closest("[hidden]") === null;
-        opened.push(
-          `${a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? ""}${shows ? "" : " hidden"}`,
-        );
-      }
-    });
+    const opened = viewerOpens();
     // The page's own tabs, as the site wires them.
     initDetailTabs();
     q("#map-tab").click();
@@ -529,18 +536,7 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
     );
     const play = q("[data-hero-play]");
     expect(play.textContent).toBe("Play the film · 0:42");
-    const opened: string[] = [];
-    document.addEventListener("click", (e) => {
-      const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
-      if (a) {
-        e.preventDefault();
-        // The viewer opens on the link only where it shows: the timeline, not behind the map.
-        const shows = a.closest("[hidden]") === null;
-        opened.push(
-          `${a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? ""}${shows ? "" : " hidden"}`,
-        );
-      }
-    });
+    const opened = viewerOpens();
     play.click();
     q('.cg-pop .chip[data-f="who"][data-v="Family"]').click();
     expect(visible()).not.toContain("p3");
@@ -573,12 +569,14 @@ describe("places", { tags: ["sanity"] }, () => {
   beforeEach(resetOutlines);
 
   test("a place block names its towns as a line, a route, or on a small map", async () => {
-    const photos = GALLERY.photos.map((x) =>
-      x.id === "p1" ? Object.assign({}, x, { where: "Porch" }) : x,
-    );
+    // The gallery lists its photos last taken first: a route still runs in the order taken.
+    const photos = GALLERY.photos
+      .map((x) => (x.id === "p1" ? Object.assign({}, x, { where: "Porch" }) : x))
+      .toReversed();
     const page = {
       blocks: [
         { id: "all", type: "place", places: "page", at: { before: "p1" } },
+        { id: "trip", type: "place", places: "page", look: "route-line", at: { before: "p1" } },
         { id: "near", type: "place", places: "nearby", look: "route-line", at: { after: "p1" } },
         {
           id: "drive",
@@ -602,6 +600,7 @@ describe("places", { tags: ["sanity"] }, () => {
       }),
     );
     expect(q('[data-block="all"] .cg-place').textContent).toBe("Porch and Garden");
+    expect(q('[data-block="trip"] .cg-place').textContent).toBe("Porch → Garden");
     expect(q('[data-block="near"] .cg-place').textContent).toBe("Porch");
     expect(q('[data-block="none"]').hidden).toBe(false);
     // A card lists its towns under a heading.

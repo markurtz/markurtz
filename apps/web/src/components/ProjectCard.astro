@@ -8,6 +8,7 @@ import { firstLine, projectField } from "../lib/cards";
 import type { Project } from "../lib/content";
 import { ownPicture } from "../lib/card-art";
 import { projectArt } from "../lib/items";
+import { entryPath } from "../lib/entries";
 
 interface Props {
   project: Project;
@@ -20,7 +21,7 @@ const { ctx } = Astro.locals;
 
 <PhotoCard
   id={withId ? w.slug : ""}
-  href={ctx.href(`lab/projects/${w.slug}/`)}
+  href={ctx.href(entryPath.project(w.slug))}
   eye={projectField(w, "year")}
   title={projectField(w, "title")}
   desc={projectField(w, "desc", firstLine(w.desc))}

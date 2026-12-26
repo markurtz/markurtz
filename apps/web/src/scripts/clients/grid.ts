@@ -21,7 +21,8 @@ import {
 } from "@markurtz/media-contract/gallery";
 import {
   compose,
-  sectionOf,
+  placeItems,
+  placeLook,
   type Cell,
   type ComposeItem,
   type Row,
@@ -151,18 +152,11 @@ const blockTowns = (
   readonly pin?: readonly [number, number] | undefined;
 }[] => {
   const { places } = block;
-  const townsOf = (ids: readonly (string | number)[]): { name: string }[] =>
-    [...new Set(ids.flatMap((id) => c.photos.get(String(id))?.where ?? []))].map((name) => ({
-      name,
-    }));
-  if (places === "page") return townsOf(c.g.photos.map((x) => x.id));
-  if (places === "nearby")
-    return townsOf(row.cells.flatMap((x) => (x.kind === "item" ? [x.item.id] : [])));
-  if ("section" in places) {
-    const owner = sectionOf(c.page.sections, c.items);
-    return townsOf([...owner].flatMap(([id, s]) => (s === places.section ? [id] : [])));
-  }
-  return places.map((x) => ({ name: x.name, country: x.country, pin: x.pin }));
+  if (Array.isArray(places))
+    return places.map((x) => ({ name: x.name, country: x.country, pin: x.pin }));
+  const near = row.cells.flatMap((x) => (x.kind === "item" ? [x.item] : []));
+  const from = placeItems(block, c.page.sections, c.items, near);
+  return [...new Set(from.flatMap((i) => i.place?.town ?? []))].map((name) => ({ name }));
 };
 
 /** A text, note or place block's cell. */
@@ -178,7 +172,7 @@ const blockCell = (c: Context, block: Block, width: number, row: Row): HTMLEleme
     const names = towns.map((x) => x.name);
     li.dataset["look"] = block.look;
     li.hidden = towns.length === 0;
-    const route = block.look === "route-line" || block.look === "route-map";
+    const { route, map } = placeLook(block.look);
     if (block.look === "text-card") {
       // A card lists its towns under a heading, as an album's does.
       const head = document.createElement("p");
@@ -197,7 +191,7 @@ const blockCell = (c: Context, block: Block, width: number, row: Row): HTMLEleme
       inner.append(line);
     }
     // A map look draws its towns on a small map once the map's outlines are here.
-    if (block.look === "map-card" || block.look === "route-map") {
+    if (map) {
       inner.dataset["mapTowns"] = JSON.stringify(towns);
       if (route) inner.dataset["mapRoute"] = "";
     }

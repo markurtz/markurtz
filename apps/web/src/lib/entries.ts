@@ -10,6 +10,19 @@
 
 import { dirOf } from "@markurtz/content/kinds";
 
+/**
+ * An entry's address on the site, from its id or slug: its card on its list for software, a paper
+ * or a talk, and its own page for a project, a recipe or an experiment.
+ */
+export const entryPath = {
+  software: (id: string): string => `professional/software/#${id}`,
+  research: (id: string): string => `professional/research/#${id}`,
+  talk: (id: string): string => `professional/speaking/#${id}`,
+  project: (slug: string): string => `lab/projects/${slug}/`,
+  recipe: (slug: string): string => `lab/recipes/${slug}/`,
+  experiment: (slug: string): string => `lab/experiments/${slug}/`,
+} as const;
+
 /** The year of an entry's date, `2024` or `2024-10`. */
 export const yearOf = (date: string): number => Number(date.slice(0, 4));
 

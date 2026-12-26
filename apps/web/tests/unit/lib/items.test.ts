@@ -171,9 +171,9 @@ describe("talkItems, projectItems and studioItems", { tags: ["sanity"] }, () => 
     expect(studioItems(content.studio, { [region]: region })[0]?.own?.group).toBe(1);
   });
 
-  test("a project with no badge is finished; one still being made is In the works under time", () => {
+  test("a project with no badge is Done, as its page says; one still being made is In the works under time", () => {
     const w = content.projects.find((p) => !p.badge) as (typeof content.projects)[number];
-    expect(projectItems([w])[0]?.facets["status"]).toEqual(["Finished"]);
+    expect(projectItems([w])[0]?.facets["status"]).toEqual(["Done"]);
     expect(projectItems([w])[0]?.time).toBeUndefined();
     const [made] = projectItems([{ ...w, badge: "In progress" }], {}, "In the works");
     expect(made?.time).toEqual({ group: 9999, label: "In the works" });
