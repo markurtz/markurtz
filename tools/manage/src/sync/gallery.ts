@@ -93,7 +93,7 @@ import {
   type Source,
 } from "./make/clean.ts";
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
-import { HDR_QUALITY, hasGainMap, needsSips, readable, writeCopies } from "./make/image.ts";
+import { HDR_QUALITY, hasGainMap, isHeic, needsSips, readable, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
@@ -621,6 +621,9 @@ export const galleryKeeps = (
   if (u.kind !== "image" && u.kind !== "video")
     return "a client gallery takes pictures and films only, so it stays";
   if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
+  // Its clean original is written by exiftool, which refuses a file that isn't what its name says.
+  if (u.kind === "image" && needsSips(u.name) && !isHeic(u.file))
+    return "it is named as a HEIC but isn't one inside: rename it to what it is (most often .jpg) to send it";
   // A HEIC is turned into a JPEG by the Mac's sips, as an album's is; nothing else here can.
   if (u.kind === "image" && needsSips(u.name) && platform !== "darwin")
     return "it is HEIC, which only a Mac can convert: send it from your Mac, or export it as a JPEG";

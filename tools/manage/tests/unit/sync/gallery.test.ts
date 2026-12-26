@@ -1273,16 +1273,22 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       "plans.3mf: a client gallery takes pictures and films only, so it stays",
     );
     expect(kept).toContain("notime.jpg: it has no capture time; set one first");
-    // A HEIC goes, as an album's does, where a Mac converts it; anywhere else it stays.
+    // A JPEG named as a HEIC stays on any system: exiftool refuses to write its clean original.
     expect(kept).toContain(
-      "phone.heic: it is HEIC, which only a Mac can convert: send it from your Mac, or export it as a JPEG",
+      "phone.heic: it is named as a HEIC but isn't one inside: rename it to what it is (most often .jpg) to send it",
     );
+    // A HEIC goes, as an album's does, where a Mac converts it; anywhere else it stays.
+    const real = join(scratch(), "real.heic");
+    writeFileSync(real, Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic")]));
     const heic = {
       kind: "image",
-      name: "phone.heic",
-      file: join(d, "phone.heic"),
+      name: "real.heic",
+      file: real,
       facts: { taken: "2026-06-14 18:00:00" },
     } as unknown as Upload;
+    expect(galleryKeeps({ ...heic, file: join(d, "phone.heic") }, true, "darwin")).toContain(
+      "isn't one inside",
+    );
     expect(galleryKeeps(heic, true, "darwin")).toBeUndefined();
     expect(galleryKeeps(heic, true, "linux")).toContain("only a Mac can convert");
     expect(galleryKeeps({ ...heic, name: "raw.dng" }, true, "darwin")).toBe(

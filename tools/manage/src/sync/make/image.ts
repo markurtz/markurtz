@@ -21,6 +21,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { closeSync, openSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
@@ -172,6 +173,21 @@ export const hasGainMap = async (file: string): Promise<boolean> => {
 
 /** Whether a picture needs turning into a JPEG before sharp reads it. */
 export const needsSips = (file: string): boolean => /^\.hei[cf]$/i.test(extname(file));
+
+/**
+ * Whether a file named as a HEIC is one inside: its first box is the `ftyp` every HEIC starts
+ * with. A JPEG renamed to .heic isn't, and exiftool refuses to write to it.
+ */
+export const isHeic = (file: string): boolean => {
+  const head = Buffer.alloc(8);
+  const fd = openSync(file, "r");
+  try {
+    readSync(fd, head, 0, 8, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return head.toString("latin1", 4, 8) === "ftyp";
+};
 
 /**
  * A file sharp can read: the picture itself, or a JPEG of a HEIC made by macOS's `sips`.
