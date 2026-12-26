@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The storage drivers syncs and the catalog work through.
-// @vitest-environment node
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,7 +20,7 @@ import {
   stoppable,
   storageFromEnv,
   type Storage,
-} from "../../src/storage";
+} from "../../src/storage.ts";
 
 /** Text as bytes. */
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);

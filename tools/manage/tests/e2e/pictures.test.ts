@@ -104,11 +104,15 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
   const kept = (): string[] => {
     const dir = join(local, "held");
     if (!existsSync(dir)) return [];
-    return readdirSync(dir).flatMap((f) =>
-      (JSON.parse(readFileSync(join(dir, f), "utf8")) as { held: { title: string }[] }).held.map(
-        (h) => h.title,
-      ),
-    );
+    // Only whole lists: one being written sits there under another name until it is whole.
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .toSorted()
+      .flatMap((f) =>
+        (JSON.parse(readFileSync(join(dir, f), "utf8")) as { held: { title: string }[] }).held.map(
+          (h) => h.title,
+        ),
+      );
   };
 
   /** A photo file's alt text, as exiftool reads it. */
