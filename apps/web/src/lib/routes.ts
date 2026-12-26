@@ -12,6 +12,7 @@
 import { pageIssues } from "@markurtz/content/checks";
 import type { PageLayout } from "@markurtz/content/schema";
 import { fill } from "./cards";
+import { posterKey } from "./html";
 import {
   content,
   ContentError,
@@ -151,7 +152,8 @@ export const routes: readonly PageMeta[] = [
     title: s.title,
     description: workDescription(s),
     current: "studio/",
-    image: s.photos[0] ?? "",
+    // An album of a film alone previews the film's poster, as its card shows it.
+    image: s.photos[0] ?? (s.film ? posterKey(s.film.key) : ""),
   })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({

@@ -74,6 +74,8 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
     expect(metaOf("lab/projects/bare/").image).toBe("lab/projects/bare/01");
     // A video-only album stands for itself with its thumbnail, which no preview crops.
     expect(metaOf("studio/albums/video-only/").image).toBe("yt-aaaaaaaaaaa");
+    // An album of a film alone previews the film's poster.
+    expect(metaOf("studio/albums/filmed/").image).toBe("studio/albums/filmed/01-poster");
     expect(metaOf("studio/albums/filmed/film/")).toMatchObject({
       image: "",
       film: { key: "studio/albums/filmed/01" },
