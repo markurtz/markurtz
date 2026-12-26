@@ -234,10 +234,12 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect(list.textContent).toContain("studio/albums/antarctica: pin");
     const repair = within(fill).getByRole("button", { name: "Repair 2 items" });
     expect(repair.hasAttribute("data-danger")).toBe(false);
+    await waitFor(() => expect(ready(repair)).toBe(true));
     fireEvent.click(repair);
     expect(await within(fill).findByText("Site data fixed.")).toBeTruthy();
     expect(tool.ran).toEqual(["k3"]);
     tool.filled = { items: [] };
+    await waitFor(() => expect(ready(look)).toBe(true));
     fireEvent.click(look);
     expect(await within(fill).findByText("Nothing to repair.")).toBeTruthy();
   });
@@ -255,8 +257,10 @@ describe("Storage", { tags: ["smoke"] }, () => {
     tool.fail.add("POST /cloud/k2/run");
     const clean = part("Delete old copies");
     fireEvent.click(within(clean).getByRole("button", { name: "Look" }));
-    fireEvent.click(await within(clean).findByRole("button", { name: "Delete 2 copies" }));
+    const sure = await within(clean).findByRole("button", { name: "Delete 2 copies" });
     // The sheet is drawn a turn before its step ends: its buttons wait for that.
+    await waitFor(() => expect(ready(sure)).toBe(true));
+    fireEvent.click(sure);
     await waitFor(() => expect(ready(look)).toBe(true));
     expect((await within(clean).findByRole("alert")).textContent).toContain(
       "POST /cloud/k2/run refused",

@@ -279,7 +279,14 @@ const Ask = ({
         >
           {label}
         </button>
-        <button type="button" className="action" disabled={busy} onClick={onNo} ref={keep}>
+        {/* Never disabled: asked while the step that looked is still ending, it takes the focus. */}
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          onClick={() => busy || onNo()}
+          ref={keep}
+        >
           {W.keep}
         </button>
       </div>

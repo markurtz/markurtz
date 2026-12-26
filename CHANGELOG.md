@@ -62,6 +62,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Site manager: in Settings, grams typed with a thousands comma ("1,200") are asked again instead of saved as 1.2, and the page is read once, not twice, after a weight is saved.
+- Site manager: a closed menu's button no longer names a list that is not in the page.
+- Site manager: a question about a client gallery or link always opens with the focus on Keep it, also when the step that looked is still ending.
 - A typed field anywhere in the panel keeps words typed back to what the file held when the file changes first, as the title and summary do
 - Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
 - The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
