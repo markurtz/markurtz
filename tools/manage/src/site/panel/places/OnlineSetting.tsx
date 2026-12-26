@@ -62,11 +62,41 @@ export const OnlineSetting = () => {
     turn.current = turn.current
       .then(() => media<OnlineState>("/places/online", body, "PUT"))
       .then((got) => {
-        setNow(got);
+        if (live.current) setNow(got);
         return got;
       })
-      .catch((e: unknown) => setError(String((e as Error).message ?? e)));
+      .catch((e: unknown) => {
+        if (live.current) setError(String((e as Error).message ?? e));
+      });
   };
+
+  /** What saving the name typed would send, or nothing when it is the name kept. */
+  const typedOf = (
+    was: OnlineState | undefined,
+    typed: string,
+  ): { account: string | null; off?: boolean } | undefined =>
+    // A first name turns lookups on: that is why it was typed.
+    was && typed.trim() !== (was.account ?? "")
+      ? { account: typed.trim() || null, ...(was.account ? {} : { off: false }) }
+      : undefined;
+  /** Keeps the name typed: on leaving the box, on Enter, and when the screen closes. */
+  const keep = (): void => {
+    const body = typedOf(now, account);
+    if (body) save(body);
+  };
+  // A name typed and not yet kept when the screen closes (Escape, Back) is kept then.
+  const last = useRef({ now, account });
+  useEffect(() => {
+    last.current = { now, account };
+  });
+  useEffect(
+    () => () => {
+      const body = typedOf(last.current.now, last.current.account);
+      if (body) save(body);
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- once, as it closes
+    [],
+  );
 
   return (
     <fieldset className="pl-online">
@@ -93,10 +123,11 @@ export const OnlineSetting = () => {
           // The name can be put right while lookups are off: that is often why they are.
           disabled={!now}
           onChange={(e) => setAccount(e.target.value)}
-          onBlur={() => {
-            // A first name turns lookups on: that is why it was typed.
-            if (now && account.trim() !== (now.account ?? ""))
-              save({ account: account.trim() || null, ...(now.account ? {} : { off: false }) });
+          onBlur={keep}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            keep();
           }}
         />
       </label>

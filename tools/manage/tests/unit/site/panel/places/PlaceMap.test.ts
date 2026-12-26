@@ -144,6 +144,33 @@ describe("the map", { tags: ["smoke"] }, () => {
     expect(dropped.length).toBeGreaterThan(0);
   });
 
+  test("a group asked for as the map goes is let go", async () => {
+    const onCluster = vi.fn<(ids: readonly string[]) => void>();
+    const view = render(
+      createElement(PlaceMap, {
+        pins: PINS,
+        picked: new Set<string>(),
+        path: [],
+        onPick: vi.fn<(id: string) => void>(),
+        onCluster,
+      }),
+    );
+    const m = seen.maps[0] as FakeMap;
+    act(() => m.fire("load"));
+    seen.leaves = [{ properties: { id: "a" } }];
+    const click = {
+      features: [{ properties: { cluster_id: 1, point_count: 1 } }],
+      lngLat: { lat: 0, lng: 0 },
+    };
+    await act(async () => m.fire("click clusters", click));
+    expect(onCluster).toHaveBeenCalledTimes(1);
+    // Asked again, and the map is gone before the answer.
+    m.fire("click clusters", click);
+    view.unmount();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onCluster).toHaveBeenCalledTimes(1);
+  });
+
   test("with no WebGL, a line says so", () => {
     seen.noWebGl = true;
     draw();

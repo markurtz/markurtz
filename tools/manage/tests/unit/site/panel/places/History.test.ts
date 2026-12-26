@@ -139,6 +139,30 @@ describe("Location history", { tags: ["smoke"] }, () => {
     await waitFor(() => expect((box as HTMLInputElement).value).toBe(""));
   });
 
+  test("two files of one name say their folders, a bare name with none", async () => {
+    tool.timeline = ["/h/Timeline.json", "Timeline.json"];
+    render(createElement(LocationHistory));
+    expect(await screen.findByText("Timeline.json (h)")).toBeTruthy();
+    expect(screen.getByText("Timeline.json (/)")).toBeTruthy();
+  });
+
+  test("answers that come after it closes are let go", async () => {
+    const view = render(createElement(LocationHistory));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove bad.gpx" }));
+    view.unmount();
+    await waitFor(() => expect(tool.timeline).toHaveLength(2));
+    tool.fail.add("GET /timeline");
+    const failing = render(createElement(LocationHistory));
+    failing.unmount();
+    tool.fail.add("PUT /local");
+    tool.fail.delete("GET /timeline");
+    const refused = render(createElement(LocationHistory));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Timeline.json (old)" }));
+    refused.unmount();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(tool.timeline).toHaveLength(2);
+  });
+
   test("says why the files can't be listed", async () => {
     tool.fail.add("GET /timeline");
     render(createElement(LocationHistory));

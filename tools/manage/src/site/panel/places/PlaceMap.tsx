@@ -112,7 +112,8 @@ export const PlaceMap = ({ pins, picked, path, onPick, onCluster, focus }: Place
             const pid = l.properties?.["id"];
             return typeof pid === "string" ? [pid] : [];
           });
-          cluster.current?.(ids, at);
+          // A map gone while it was asked has no group to show.
+          if (!gone) cluster.current?.(ids, at);
           return leaves;
         })
         .catch(() => undefined);

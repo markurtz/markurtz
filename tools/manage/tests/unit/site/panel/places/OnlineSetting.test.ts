@@ -98,6 +98,28 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Add an account name to look places up online.")).toBeTruthy();
   });
 
+  test("a name typed is kept on Enter, and when the screen closes with it unkept", async () => {
+    state = { ...state, account: "m", state: "on" };
+    const view = render(createElement(PlacesOnline));
+    const box = await screen.findByLabelText("GeoNames account name");
+    await waitFor(() => expect(box).toHaveProperty("disabled", false));
+    fireEvent.change(box, { target: { value: "mark" } });
+    // Enter that picks a word while composing text is the keyboard's.
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(box, { key: "a" });
+    expect(puts).toEqual([]);
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+    expect(puts).toEqual([{ account: "mark" }]);
+    // Closed (Escape, Back) with a name typed and the box never left: kept then.
+    fireEvent.change(box, { target: { value: "mark_k" } });
+    view.unmount();
+    await waitFor(() => expect(puts.at(-1)).toEqual({ account: "mark_k" }));
+    // Its answer, and a refusal, come to nothing shown.
+    fails = true;
+    const again = render(createElement(OnlineSetting));
+    again.unmount();
+  });
+
   test("says when lookups resume after the limit", async () => {
     state = { ...state, state: "limit", account: "m", resumes: Date.UTC(2026, 11, 24, 20) };
     await draw();

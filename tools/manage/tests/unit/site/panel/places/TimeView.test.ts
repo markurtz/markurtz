@@ -463,6 +463,12 @@ describe("working through it", { tags: ["smoke"] }, () => {
     fireEvent.click(within(group).getByRole("button", { name: "Set place here" }));
     // The picker opens on the cluster's spot, named by the place service.
     fireEvent.click(await within(group).findByRole("button", { name: /^Port Lockroy/ }));
+    await waitFor(() =>
+      expect(within(group).getByRole("button", { name: "Set place" })).toHaveProperty(
+        "disabled",
+        false,
+      ),
+    );
     fireEvent.click(within(group).getByRole("button", { name: "Set place" }));
     expect(onHold.mock.calls[0]?.[0][0]?.edit).toMatchObject({
       files: ["/p/IMG_1.CR3"],

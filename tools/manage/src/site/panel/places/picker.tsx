@@ -253,15 +253,26 @@ export const PlacePicker = ({
   const wantsOnline = !point && text.length >= ONLINE_LETTERS;
 
   // Why the place service didn't answer, and when it will again.
-  const noteOffline = (why: Offline | undefined): void => {
+  const noteOffline = (why: Offline | undefined, turn: number): void => {
     if (!why || why === "off") {
       setOffline(why ? { why } : undefined);
       return;
     }
+    // Said only while the search it is about is still the one shown.
+    const say = (resumes?: number): void => {
+      if (turn === asked.current) setOffline({ why, ...(resumes ? { resumes } : {}) });
+    };
     void media<{ resumes?: number }>("/places/online")
-      .then((o) => setOffline({ why, ...(o.resumes ? { resumes: o.resumes } : {}) }))
-      .catch(() => setOffline({ why }));
+      .then((o) => say(o.resumes))
+      .catch(() => say());
   };
+  // Closed, every answer still out is let go.
+  useEffect(
+    () => () => {
+      asked.current += 1;
+    },
+    [],
+  );
 
   // Results as you type: what is here at once, the place service after a pause; a point, named.
   useEffect(() => {
@@ -284,7 +295,7 @@ export const PlacePicker = ({
       )
         .then((got) => {
           answer(got.places, online);
-          if (online && turn === asked.current) noteOffline(got.offline);
+          if (online && turn === asked.current) noteOffline(got.offline, turn);
           return got;
         })
         // A search here that fails finds nothing; one online that fails leaves what was found here.
@@ -341,11 +352,27 @@ export const PlacePicker = ({
           });
         return got;
       })
-      .catch(() => undefined);
+      // With no answer the place goes without a country: the wait for one ends.
+      .catch(() => {
+        if (live) setLand({ key: landKey });
+      });
     return () => {
       live = false;
     };
   }, [landKey]);
+  // The place as it would be set: its own facts, with the country its pin is in when it has none.
+  const there = landKey && land.key === landKey ? land : undefined;
+  const own = choose ? townOf(choose) : undefined;
+  const town: Town | undefined =
+    !own || own.country || !there?.country
+      ? own
+      : {
+          ...own,
+          country: there.country,
+          ...(there.countryCode ? { countryCode: there.countryCode } : {}),
+        };
+  // Its country is still being looked up: set now, it would go without one.
+  const landing = Boolean(landKey) && land.key !== landKey;
   // Two results can share a name and a point (a town found here and online), and two places
   // used before a name: each takes how many like it came first, so no two keys are the same.
   const optionKeys = uniqueKeys(
@@ -363,7 +390,8 @@ export const PlacePicker = ({
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => (a + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      // Enter that picks a word while composing text is the keyboard's, not the list's.
       e.preventDefault();
       const f = options[active];
       if (f) pick(f);
@@ -371,17 +399,7 @@ export const PlacePicker = ({
   };
 
   const set = (): void => {
-    if (!choose) return;
-    const own = townOf(choose);
-    const there = landKey && land.key === landKey ? land : undefined;
-    const town: Town =
-      own.country || !there?.country
-        ? own
-        : {
-            ...own,
-            country: there.country,
-            ...(there.countryCode ? { countryCode: there.countryCode } : {}),
-          };
+    if (!town || landing) return;
     onHold(
       placeEdits(reach, town, { replace, keepCountry: !town.country }),
       W.placeSet(townText(town), reach.length),
@@ -543,7 +561,7 @@ export const PlacePicker = ({
       />
       {choose ? (
         <p className="pl-choice">
-          <PlaceLabel line={lineOf({ ...townOf(choose) })} whole />
+          <PlaceLabel line={lineOf({ ...town })} whole />
           {reach.some((s) => !s.files.length) ? <Tip text={TIME_WORDS.siteTown} /> : null}
         </p>
       ) : null}
@@ -572,7 +590,8 @@ export const PlacePicker = ({
           ) : null}
         </p>
       ) : null}
-      {offline ? (
+      {/* Only about a search by words: a point typed, or nothing, asks the service for nothing. */}
+      {offline && wantsOnline ? (
         <p className="tp-quiet">
           {offline.why === "off"
             ? W.off
@@ -614,7 +633,12 @@ export const PlacePicker = ({
         <button type="button" className="tp-btn" onClick={() => close()}>
           {W.cancel}
         </button>
-        <button type="submit" className="tp-btn primary" disabled={!choose || !reach.length}>
+        <button
+          type="submit"
+          className="tp-btn primary"
+          disabled={!choose || !reach.length || landing}
+          aria-busy={landing}
+        >
           {W.set}
         </button>
       </p>

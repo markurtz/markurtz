@@ -369,6 +369,77 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     offline = "off";
     await type(box, "Nekoss");
     await screen.findByText("Online lookups are off");
+    // It is about a search by words: a point typed, or nothing, asks the service for nothing.
+    fireEvent.change(box, { target: { value: "-64.84, -62.53" } });
+    expect(screen.queryByText("Online lookups are off")).toBeNull();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.queryByText("Online lookups are off")).toBeNull();
+    await landed();
+  });
+
+  test("a place with no country waits for its pin's: shown once known, and not set without", async () => {
+    let answer: (() => void) | undefined;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/places/near"))
+        await new Promise<void>((r) => {
+          answer = r;
+        });
+      return real(url, init);
+    });
+    const { onHold, box } = await draw([pic("a.jpg")]);
+    fireEvent.click(screen.getByRole("button", { name: /^Port Lockroy/ }));
+    const setIt = screen.getByRole("button", { name: "Set place" });
+    // The lookup is out: set now, the place would go without its country.
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(setIt).toHaveProperty("disabled", true);
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(onHold).not.toHaveBeenCalled();
+    await act(async () => answer?.());
+    await waitFor(() => expect(setIt).toHaveProperty("disabled", false));
+    // The line that says what will be set says the country too.
+    expect(screen.getByText("Port Lockroy, Antarctica")).toBeTruthy();
+    fireEvent.click(setIt);
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toMatchObject({
+      location: "Port Lockroy",
+      country: "Antarctica",
+    });
+  });
+
+  test("Enter while composing text is the keyboard's: nothing is picked", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    await screen.findAllByRole("option");
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    expect(screen.queryByRole("button", { name: "Set place" })).toHaveProperty("disabled", true);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Set place" })).toHaveProperty("disabled", false),
+    );
+  });
+
+  test("a note that lookups are out, come after the words changed, is let go", async () => {
+    offline = "limit";
+    let answer: (() => void) | undefined;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/places/online"))
+        await new Promise<void>((r) => {
+          answer = r;
+        });
+      return real(url, init);
+    });
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Neko");
+    await waitFor(() => expect(answer).toBeDefined());
+    // The words change, and the service answers them: then the old note comes.
+    offline = undefined;
+    const old = answer;
+    answer = undefined;
+    await type(box, "Nekos");
+    await act(async () => old?.());
+    expect(screen.queryByText(/Online lookups resume at/)).toBeNull();
   });
 
   test("when the tool can't answer: the typed name, the point unnamed, and nothing set before a pick", async () => {
@@ -390,7 +461,10 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     const map = seen.maps.at(-1);
     act(() => map?.fire("load"));
     act(() => map?.fire("click", { lngLat: { lat: -64.8, lng: -63.5 } }));
-    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    // The country its pin is in is asked for: until that ends, it can't be set without one.
+    const setIt = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(setIt).toHaveProperty("disabled", false));
+    fireEvent.click(setIt);
     expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ lat: "-64.8", lon: "-63.5" });
   });
 
