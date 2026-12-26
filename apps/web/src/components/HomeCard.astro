@@ -5,6 +5,7 @@
 // The home page's shared card: 16:9 media with a type pill, a one-line eyebrow and a two-line title.
 // A project with a logo draws it, in the art's ink, as the subject of the software picture.
 import ArtPic from "./ArtPic.astro";
+import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
@@ -58,6 +59,7 @@ const { href, media, eye, title, tag, play = false, external = false } = Astro.p
     <h3 class="hm-t">
       <a class="stretch" href={href} rel={external ? "noopener" : undefined}>
         <Held text={title} />
+        {external && <Ext quiet />}
       </a>
     </h3>
   </div>

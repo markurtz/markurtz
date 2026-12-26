@@ -223,8 +223,8 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect($("[data-filters-n]").textContent).toBe("2");
     const chips = [...document.querySelectorAll<HTMLElement>("[data-chips] button")];
     expect(chips.map((c) => [c.textContent, c.getAttribute("aria-label")])).toEqual([
-      ["Professional", "Remove filter: Professional"],
-      ["About Software", "Remove filter: About Software"],
+      ["Professional", "Remove filter Professional"],
+      ["About Software", "Remove filter About Software"],
     ]);
     expect($("[data-list]").classList.contains("is-narrowed")).toBe(true);
   });

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's page-art.css: colors for the page-art runtime. */
+/* Colors for the page-art runtime. */
 
 /* page-art.css: colors for page-art.js. Ink = currentColor of the host (icon when finished),
    --plate-line = field teal, --mk = marker teal (line, tip, icon while drawn or working). In light mode
@@ -46,7 +46,8 @@
   }
 }
 
-/* page art hosts (build six): cards and edge pictures sit on navy in both themes, like the old covers */
+/* Page art hosts: a card's picture sits on navy in the dark theme, and on the card's own surface
+   with a hairline in the light one (below). */
 .art.page-art {
   display: block;
   aspect-ratio: 5 / 3;

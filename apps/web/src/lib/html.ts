@@ -23,6 +23,13 @@ import { content, imageByKey } from "./content";
 import { markHeld, unmark } from "./held";
 
 export { unmark };
+
+/**
+ * A value as the text of a data script element: JSON, with every `<` written as its code so no
+ * value can close the element.
+ */
+export const jsonScript = (value: unknown): string =>
+  JSON.stringify(value).replace(/</g, "\\u003c");
 import { YT_THUMB_SIZE, ytThumb } from "./youtube";
 
 import { esc } from "./escape";

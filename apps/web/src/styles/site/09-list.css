@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- tab band ---------- */
 /* A section's pages (or one thing's parts) as large underlined tabs under the page top, full
    width, so they read as where you are, apart from the list's own toolbar below. A section's own
@@ -89,7 +87,7 @@
 .tab-sum + .section {
   padding-top: 24px;
 }
-/* The tabs switch in place: the site header and footer stay put, the band and page cross-fade */
+/* The tabs switch in place: the site header stays put, the band and page cross-fade */
 .site-head {
   view-transition-name: site-head;
 }
@@ -589,7 +587,8 @@
 .seg button:hover {
   color: var(--color-ink);
 }
-.seg button[aria-current] {
+/* The chosen one: a list's view (aria-current) or a recipe's scale and units (aria-pressed). */
+.seg button:is([aria-current], [aria-pressed="true"]) {
   background: var(--color-surface-raised);
   color: var(--color-ink);
   box-shadow:
@@ -597,7 +596,7 @@
     0 0 0 1px var(--color-line);
 }
 
-/* Year timeline (Mark, 2026-11-24, A + B): year links beside the count; the year in the left column stays pinned */
+/* Year timeline: year links beside the count; the year in the left column stays pinned */
 .tl-row {
   display: flex;
   flex-wrap: wrap;

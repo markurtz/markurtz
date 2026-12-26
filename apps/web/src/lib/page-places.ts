@@ -9,7 +9,7 @@
  * @module
  */
 
-import { sectionOf } from "@markurtz/content/compose";
+import { sectionOf, wallTime } from "@markurtz/content/compose";
 import type { Block, PageLayout } from "@markurtz/content/schema";
 import type { PageItem } from "./page-items";
 
@@ -20,10 +20,13 @@ export interface BlockPlace {
   readonly pin?: readonly [number, number] | undefined;
 }
 
+/** An item's time by the clock where it was taken, as the page orders them; none sorts last. */
+const at = (i: PageItem): string => (i.taken ? wallTime(i.taken) : "\uffff");
+
 /** Each town the items were taken in, once, in time order. */
 const townsOf = (items: readonly PageItem[]): BlockPlace[] => {
   const seen = new Map<string, BlockPlace>();
-  const timed = items.toSorted((a, b) => (a.taken ?? "\uffff").localeCompare(b.taken ?? "\uffff"));
+  const timed = items.toSorted((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
   for (const i of timed) {
     const name = i.place?.name ?? i.place?.town ?? i.place?.state ?? i.place?.country;
     if (!name) continue;

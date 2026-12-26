@@ -18,7 +18,7 @@ import {
   PREVIEW_BUILD,
   absolute,
 } from "../lib/config";
-import { plain, unmark } from "../lib/html";
+import { plain, unmark, jsonScript } from "../lib/html";
 import { content } from "../lib/content";
 import {
   THEME_SCRIPT,
@@ -52,13 +52,16 @@ const description = unmark(p.description ?? t("site.description"));
 const title = unmark(p.home ? name : `${plain(p.title)} · ${name}`);
 const shortTitle = unmark(p.home ? name : plain(p.title));
 const url = absolute(ctx.path);
+// A page that says its words first ran elsewhere says so to link previews too.
+const canonical = p.canonical ?? url;
+/** Whether the site's search reads this page. */
+const found = searchable(ctx.path, p.noindex);
 const ogKey = ogImageKey({ image: p.image, film: p.film });
 const ogImg = ogKey
   ? absolute(`media/og/${flatKey(ogKey)}.jpg`)
   : absolute(`og/${banner(ctx.path)}.png`);
 // Link previews play the 1080p copy, which is already a full address on the media host.
 const filmSrc = p.film ? ctx.film(p.film.key).src : null;
-const filmUrl = filmSrc ?? "";
 const filmKey = p.film?.key;
 const filmSize = previewFilmSize(content.media.films.find((f) => f.key === filmKey));
 // A post hosted here is an article; every other page (hubs, lists, albums, About) is the website's.
@@ -90,27 +93,27 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <meta name="theme-color" content={dark.bg} media="(prefers-color-scheme: dark)" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {searchable(ctx.path, p.noindex) && (
+    {found && (
       <meta name="pagefind-title" data-pagefind-meta="title[content]" content={shortTitle} />
     )}
     {p.noindex || PREVIEW_BUILD ? (
       <meta name="robots" content="noindex" />
     ) : (
-      <link rel="canonical" href={p.canonical ?? url} />
+      <link rel="canonical" href={canonical} />
     )}
     <meta property="og:type" content={ogType} />
     <meta property="og:title" content={shortTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={url} />
+    <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content={name} />
     <meta property="og:image" content={ogImg} />
     <meta property="og:image:type" content={ogKey ? "image/jpeg" : "image/png"} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={ogAlt} />
-    {p.film && filmSrc && (
+    {filmSrc && (
       <>
-        <meta property="og:video" content={filmUrl} />
+        <meta property="og:video" content={filmSrc} />
         <meta property="og:video:type" content="video/mp4" />
         {filmSize && (
           <>
@@ -153,12 +156,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
         <meta name="astro-view-transitions-fallback" content="swap" />
       </>
     )}
-    {p.home && (
-      <script
-        type="application/ld+json"
-        set:html={JSON.stringify(personLd()).replace(/</g, "\\u003c")}
-      />
-    )}
+    {p.home && <script type="application/ld+json" set:html={jsonScript(personLd())} />}
   </head>
   <body data-root={ctx.root}>
     <a class="skip-link" href="#main">
@@ -167,10 +165,8 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <SiteHeader current={p.current ?? ""} search={hasSearch(ctx.path)} />
     <main
       id="main"
-      data-pagefind-body={searchable(ctx.path, p.noindex) ? "" : undefined}
-      data-pagefind-meta={
-        searchable(ctx.path, p.noindex) ? `section:${searchGroup(ctx.path)}` : undefined
-      }
+      data-pagefind-body={found ? "" : undefined}
+      data-pagefind-meta={found ? `section:${searchGroup(ctx.path)}` : undefined}
     >
       <slot />
     </main>
@@ -186,10 +182,7 @@ const feed = (kind: "feed.rss" | "feed.atom" | "feed.json"): string =>
     <script
       type="application/json"
       id={CLIENT_STRINGS_ID}
-      set:html={JSON.stringify(Object.fromEntries(CLIENT_KEYS.map((k) => [k, t(k)]))).replace(
-        /</g,
-        "\\u003c",
-      )}
+      set:html={jsonScript(Object.fromEntries(CLIENT_KEYS.map((k) => [k, t(k)])))}
     />
     <script>
       import { initArt } from "../scripts/art";

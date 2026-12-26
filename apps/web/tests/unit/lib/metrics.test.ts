@@ -27,6 +27,12 @@ describe("metrics", { tags: ["smoke"] }, () => {
     expect(CITATIONS).toBe(siteConfig.metrics.citations);
   });
 
+  test("the stored numbers say the day they were fetched", () => {
+    const { asOf } = siteConfig.metrics;
+    expect(asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(Date.parse(asOf)).toBeLessThanOrEqual(Date.now());
+  });
+
   test("papers, patents and talks are counted from the stored items", () => {
     expect(PAPERS).toBe(content.research.filter((p) => p.kind === "Paper").length);
     expect(PATENTS).toBe(content.research.filter((p) => p.kind === "Patent").length);
@@ -136,13 +142,45 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
       ),
       http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
     ]);
-    expect(m.STARS).toBe(100_000 * (repos.length - 1));
+    // The total counts the failed one by its stored stars.
+    expect(m.STARS).toBe(100_000 * (repos.length - 1) + (broken?.stars ?? 0));
+    expect(broken?.stars).toBeGreaterThan(0);
     // A repository not fetched keeps its stored stars; the others take their fetched ones.
     expect(m.starsOf(broken as (typeof repos)[number])).toBe(broken?.stars);
     expect(m.starsOf(repos.at(1) as (typeof repos)[number])).toBe(100_000);
     expect(printed.warn).toContainEqual(
       expect.stringMatching(new RegExp(`^metrics: stars of ${broken?.repo ?? ""} not fetched`)),
     );
+  });
+
+  test("a title's HTML codes, by name or number, are marks between its words", async () => {
+    const m = await fresh([
+      http.get("https://api.github.com/repos/:owner/:name", () => HttpResponse.json({})),
+      http.get(scholarUrl(), () =>
+        HttpResponse.text(
+          `<td class="gsc_rsb_std">5</td>${row("What&#39;s new &ndash; pruning&#x27;s limits &amp; more", "21")}${row("It&#8217;s sparse", "22")}`,
+        ),
+      ),
+    ]);
+    const base = { ...(paper as NonNullable<typeof paper>), cites: 3 };
+    expect(m.citesOf({ ...base, title: "What's new – pruning's limits & more" })).toBe(21);
+    expect(m.citesOf({ ...base, title: "It’s sparse" })).toBe(22);
+  });
+
+  test("a title matches another only at a whole word, and the closest of several", async () => {
+    const m = await fresh([
+      http.get("https://api.github.com/repos/:owner/:name", () => HttpResponse.json({})),
+      http.get(scholarUrl(), () =>
+        HttpResponse.text(
+          `<td class="gsc_rsb_std">5</td>${row("Sparse", "1")}${row("Sparse models at scale: a long study of everything", "2")}${row("Sparse models at scale", "3")}`,
+        ),
+      ),
+    ]);
+    const base = { ...(paper as NonNullable<typeof paper>), cites: 9 };
+    // "Sparsely" only starts with the letters of "Sparse": not the same title.
+    expect(m.citesOf({ ...base, title: "Sparsely connected" })).toBe(9);
+    // A subtitle the site adds: the title nearest in length, not the first that starts it.
+    expect(m.citesOf({ ...base, title: "Sparse models at scale: a study" })).toBe(3);
   });
 
   test("a partial star count never goes below the stored total", async () => {

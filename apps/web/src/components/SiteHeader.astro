@@ -122,28 +122,30 @@ const browse = links.filter((l) => !l.around || l.id === "blog");
           <Icon name="x" />
         </button>
       </div>
-      {groups.map((group, g) => (
-        <ul class={g ? "menu-list menu-list--around" : "menu-list"} role="list">
-          {group.map(({ label, href, here, pages }) => (
-            <li>
-              <a href={href} aria-current={here ? "page" : undefined}>
-                {label}
-              </a>
-              {pages.length > 0 && (
-                <ul class="menu-pages" role="list">
-                  {pages.map((p) => (
-                    <li>
-                      <a href={p.href} aria-current={p.here ? "page" : undefined}>
-                        {p.label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      ))}
+      <nav aria-label={t("menu.name")}>
+        {groups.map((group, g) => (
+          <ul class={g ? "menu-list menu-list--around" : "menu-list"} role="list">
+            {group.map(({ label, href, here, pages }) => (
+              <li>
+                <a href={href} aria-current={here ? "page" : undefined}>
+                  {label}
+                </a>
+                {pages.length > 0 && (
+                  <ul class="menu-pages" role="list">
+                    {pages.map((p) => (
+                      <li>
+                        <a href={p.href} aria-current={p.here ? "page" : undefined}>
+                          {p.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
+      </nav>
     </div>
   </div>
   {search && (

@@ -105,6 +105,10 @@ export const placesOf = (
     return country && place ? [{ country, place }] : [];
   });
 
+/** The name a place goes by on a map or a chip: its town and country when its country is split, else its country. */
+export const placeLabel = (country: Country, place: Place): string =>
+  country.split ? `${place.name}, ${country.name}` : country.name;
+
 /** The page a place opens: its own when its country is split, else its country's. */
 export const placeHref = (country: Country, place: Place): string =>
   country.split ? placePath(country, place) : placePath(country);

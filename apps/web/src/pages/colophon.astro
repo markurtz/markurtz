@@ -10,6 +10,7 @@ import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
 import Base from "../layouts/Base.astro";
 import { pageCopy } from "../lib/content";
+import { REPO } from "../lib/config";
 import { pageContext } from "../lib/html";
 import { palette } from "@markurtz/tokens";
 
@@ -17,7 +18,6 @@ Astro.locals.ctx = pageContext("colophon/");
 const copy = pageCopy("colophon");
 const s = copy.strings ?? {};
 const rows = copy.rows ?? {};
-const REPO = "https://github.com/markurtz/markurtz";
 /** The palette token for each color, by hex, so a swatch is a class and not a style attribute. */
 const PALETTE = new Map(Object.entries(palette).map(([name, hex]) => [hex.toLowerCase(), name]));
 const swatch = (hex: string): string => {

@@ -17,7 +17,7 @@ import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
 import { creditLine, embedFrame, type Attribution } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
-import { placeHref, placesOf } from "./places";
+import { placeHref, placeLabel, placesOf } from "./places";
 import { duration } from "./recipe-units";
 import { photoDetails, workPath, type ItemLink } from "./studio";
 import { tagsOfPhoto, type PhotoTag } from "./tags";
@@ -97,7 +97,7 @@ export const albumChips = (
   const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
   const lead = stPlace(s, false);
   const placeChips = places.map(({ country, place }) => ({
-    text: country.split ? `${place.name}, ${country.name}` : country.name,
+    text: placeLabel(country, place),
     href: ctx.href(placeHref(country, place)),
     icon: "pin" as const,
   }));

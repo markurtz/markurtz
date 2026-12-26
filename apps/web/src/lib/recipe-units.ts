@@ -90,7 +90,9 @@ export const number = (n: number, exact = false): string => {
   }
   const whole = Math.floor(n + 1 / 32);
   const rest = n - whole;
-  if (rest < 1 / 32) return String(whole);
+  // An amount too small for any fraction still says there is some: the smallest one.
+  if (rest < 1 / 32)
+    return whole === 0 && n > 0 ? (FRACTIONS[0] as [number, string])[1] : String(whole);
   const [, mark] = FRACTIONS.reduce((a, b) =>
     Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a,
   );
@@ -211,8 +213,10 @@ export const celsius = (text: string): string =>
  * @param minutes The time in minutes.
  */
 export const duration = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  // Rounded first, so 59.6 minutes is an hour and never "60 min".
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min";
 };
 
@@ -222,7 +226,8 @@ export const duration = (minutes: number): string => {
  * @param minutes The time in minutes.
  */
 export const isoDuration = (minutes: number): string => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return `PT${h ? `${h}H` : ""}${m || !h ? `${m}M` : ""}`;
 };

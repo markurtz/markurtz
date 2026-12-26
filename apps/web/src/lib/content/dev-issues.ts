@@ -11,6 +11,7 @@
  * @module
  */
 
+import { resolve, sep } from "node:path";
 import { dirOf } from "@markurtz/content/kinds";
 import { ContentError, type Report } from "./load.ts";
 
@@ -166,4 +167,49 @@ export const heldRead = <T>(
     setIssues(source, new Map([list, ...(entry ? [entry] : [])].map((page) => [page, error])));
     return empty;
   }
+};
+
+/** How long the dev server waits after a file changes before reading again, so one save is one read. */
+export const RELOAD_WAIT_MS = 40;
+
+/**
+ * A reload that never runs twice at once: calls while it waits become one run, and a call while it
+ * runs is one more run after it, so the last run always reads the latest files and no older run
+ * can finish after a newer one.
+ *
+ * @param run The reload.
+ * @param wait How long to wait for more calls before running.
+ * @returns What to call when something changed.
+ */
+export const oneAtATime = (run: () => Promise<void>, wait = RELOAD_WAIT_MS): (() => void) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let again = false;
+  const start = async (): Promise<void> => {
+    running = true;
+    try {
+      await run();
+    } finally {
+      running = false;
+      if (again) {
+        again = false;
+        void start();
+      }
+    }
+  };
+  return () => {
+    if (running) {
+      again = true;
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => void start(), wait);
+  };
+};
+
+/** Whether a path is a folder or a file inside it, and not a neighbor whose name starts the same. */
+export const inFolder = (folder: string, path: string): boolean => {
+  const root = resolve(folder);
+  const at = resolve(path);
+  return at === root || at.startsWith(`${root}${sep}`);
 };

@@ -14,6 +14,7 @@
 
 import { $, $$, closest } from "./dom";
 import { uiText } from "./strings";
+import type { ClientKey } from "../i18n/ui";
 import type { CookRecipe, Swap } from "../lib/cook-data";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 
@@ -292,6 +293,9 @@ export const readTimers = (): Record<string, Timer> =>
     ),
   ) as Record<string, Timer>;
 
+/** How long the dock's live line stays empty before it says the same words again. */
+export const SAY_AGAIN_MS = 60;
+
 /** Timers whose end this page has already announced, or that had ended before it opened. */
 const rang = new Set<string>();
 let ticking = 0;
@@ -305,18 +309,23 @@ const painters = new Set<(now: number, timers: Record<string, Timer>) => void>()
 const tick = (): void => {
   const now = Date.now();
   const timers = readTimers();
+  // Timers that end together are said together, so none is lost under the next.
+  const ended: string[] = [];
   for (const [id, t] of Object.entries(timers))
     if (t.end <= now && !rang.has(id)) {
       rang.add(id);
-      beep();
-      navigator.vibrate?.([200, 100, 200]);
-      announce(uiText("recipe.timeUp", { step: t.what }));
+      ended.push(uiText("recipe.timeUp", { step: t.what }));
     }
+  if (ended.length > 0) {
+    beep();
+    navigator.vibrate?.([200, 100, 200]);
+    announce(ended.join(" "));
+  }
   if (!Object.values(timers).some((t) => t.end > now)) {
     clearInterval(ticking);
     ticking = 0;
   }
-  paint();
+  paint(timers);
 };
 
 /** Counts down while any timer runs. */
@@ -341,9 +350,8 @@ const stopTimer = (id: string): void => {
 };
 
 /** Brings every timer button, and the dock, up to date. */
-const paint = (): void => {
+const paint = (timers: Record<string, Timer> = readTimers()): void => {
   const now = Date.now();
-  const timers = readTimers();
   for (const b of $$<HTMLButtonElement>(".rc-timer[data-timer]")) {
     const t = timers[b.dataset["timer"] as string];
     const label = $<HTMLElement>("span", b);
@@ -403,7 +411,10 @@ const wire = (): void => {
       for (const [id, t] of Object.entries(readTimers())) if (t.end > at) rang.delete(id);
       keepTicking();
     }
-    if (e.key === SET_KEY || e.key === DATA_KEY || e.key === AT_KEY) dock?.render();
+    // Another tab changed what the dock shows: its recipes, a step, a tick or a choice, or it
+    // cleared everything (no key).
+    const shown = [SET_KEY, DATA_KEY, AT_KEY, TICKS_KEY];
+    if (e.key === null || shown.includes(e.key) || e.key.startsWith("recipe.")) dock?.render();
     paint();
   });
   keepTicking();
@@ -735,8 +746,15 @@ export const initDock = (): Dock | undefined => {
   const tpl = $<HTMLTemplateElement>("[data-dock-panel-tpl]", root);
   const clockTpl = $<HTMLTemplateElement>("[data-dock-clock-tpl]", root);
   const live = $<HTMLElement>("[data-dock-live]", root);
+  let saying = 0;
   announce = (text) => {
-    if (live) live.textContent = text;
+    if (!live) return;
+    clearTimeout(saying);
+    // The same words twice are read once, so they are taken away first and put back.
+    if (live.textContent === text) {
+      live.textContent = "";
+      saying = window.setTimeout(() => (live.textContent = text), SAY_AGAIN_MS);
+    } else live.textContent = text;
   };
   let list: CookRecipe[] = [];
   let shopping = "";
@@ -764,22 +782,29 @@ export const initDock = (): Dock | undefined => {
 
   /** The bar's line for each recipe: its next timer, or its step. */
   const paintStatus = (now: number, timers: Record<string, Timer>): void => {
+    if (!status) return;
     const at = readAt();
-    status?.replaceChildren(
-      ...list.map((r) => {
+    const lines = list.map((r) => {
+      const ends = Object.entries(timers)
+        .filter(([id, t]) => timerOf(r.slug, id) && t.end > now)
+        .map(([, t]) => t.end);
+      const next = ends.length ? Math.min(...ends) : undefined;
+      return `${r.title} · ${
+        next === undefined
+          ? uiText("recipe.step", {
+              n: stepAt(r, at) + 1,
+              total: r.steps.length,
+            }).toLowerCase()
+          : uiText("recipe.dockTimer", { time: clock(next - now) })
+      }`;
+    });
+    // It is asked four times a second: the lines are written again only when one has changed.
+    const shown = [...status.children].map((li) => li.textContent);
+    if (shown.length === lines.length && lines.every((line, i) => line === shown[i])) return;
+    status.replaceChildren(
+      ...lines.map((line) => {
         const li = document.createElement("li");
-        const ends = Object.entries(timers)
-          .filter(([id, t]) => timerOf(r.slug, id) && t.end > now)
-          .map(([, t]) => t.end);
-        const next = ends.length ? Math.min(...ends) : undefined;
-        li.textContent = `${r.title} · ${
-          next === undefined
-            ? uiText("recipe.step", {
-                n: stepAt(r, at) + 1,
-                total: r.steps.length,
-              }).toLowerCase()
-            : uiText("recipe.dockTimer", { time: clock(next - now) })
-        }`;
+        li.textContent = line;
         return li;
       }),
     );
@@ -969,7 +994,7 @@ export const initDock = (): Dock | undefined => {
       if (add && to !== undefined) add.setAttribute("href", to);
       const shopH = $<HTMLElement>("[data-dock-shop-h]", root);
       if (shopH)
-        shopH.textContent = uiText(building ? "build.shopCount" : "recipe.shopCount", {
+        shopH.textContent = uiText(shopCountKey(building, lines.length === 1), {
           n: lines.length,
         });
       const note = $<HTMLElement>("[data-dock-shop-note]", root);
@@ -1044,6 +1069,11 @@ export const initDock = (): Dock | undefined => {
     wake();
     wake = noop;
     document.removeEventListener("keydown", onEscape);
+    // The page that follows may have no dock: nothing of this one is left on it. A running timer
+    // still rings there.
+    clearTimeout(saying);
+    announce = noop;
+    document.documentElement.classList.remove("has-dock", "dock-shown");
     dropDock = noop;
   };
   api.render();
@@ -1094,6 +1124,12 @@ export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): 
     });
   } else if (cook) cook.hidden = true;
   paint();
+};
+
+/** The words that count the list's lines: materials for guides alone, and one line as one item. */
+const shopCountKey = (building: boolean, one: boolean): ClientKey => {
+  if (building) return one ? "build.shopCountOne" : "build.shopCount";
+  return one ? "recipe.shopCountOne" : "recipe.shopCount";
 };
 
 /** The dock on a page with no recipe of its own, such as the recipes list. */

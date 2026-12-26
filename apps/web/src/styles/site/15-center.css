@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- center pages: one message layout (MessageView) for 404, link expired and the client
    page without a gallery ---------- */
 .center-page {
@@ -34,7 +32,7 @@
 /* Page header, styled after the share banners: no box; trail, title and meta line up with the
    site header, and the art sits on the right, fading into the page background at its edges */
 
-/* Header box (Mark, 2026-11-24): the art stays inside the header's padding, the same box as the text,
+/* Header box: the art stays inside the header's padding, the same box as the text,
    and the header ends one --ph-gap above the next section's content */
 .ph {
   --ph-pad: clamp(28px, 3.5vw, 48px);
@@ -102,7 +100,7 @@
   max-width: min(54%, 660px);
 }
 
-/* art on the right, title and buttons on the left (Mark, 2026-11-24); stacked only on phones */
+/* art on the right, title and buttons on the left; stacked only on phones */
 @media (min-width: 720px) and (max-width: 1023px) {
   .ph-art {
     width: 42%;

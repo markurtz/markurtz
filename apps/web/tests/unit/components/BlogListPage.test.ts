@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One of Blog's lists: Blog's tabs, then its posts or one quiet line while it has none.
-import { describe, expect, test } from "vitest";
-import { pageCopy } from "../../../src/lib/content";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { content, pageCopy, type Post } from "../../../src/lib/content";
 import { mountSample } from "../../helpers/components";
 
 describe("BlogListPage", { tags: ["sanity"] }, () => {
@@ -37,6 +37,24 @@ describe("BlogListPage", { tags: ["sanity"] }, () => {
     const header = root.querySelector(".ph, header") as HTMLElement;
     expect(header.querySelector('a[href="feed.xml"]')?.textContent).toBe("The feed");
     expect(header.querySelector('a.btn[href="x/"]')?.textContent).toBe("Go");
+  });
+
+  test("Posts with nothing posted says so in its own words, with no link to itself", async () => {
+    const posts = content.posts as Post[];
+    const kept = posts.splice(0);
+    onTestFinished(() => {
+      posts.push(...kept);
+    });
+    const root = await mountSample(
+      "BlogListPage.astro",
+      { list: "posts", copy: { ...pageCopy("blog"), title: "Blog ⟦guess⟧" } },
+      "blog/",
+    );
+    expect(root.querySelector(".empty-state-h")?.textContent).toBe("Nothing posted right now.");
+    expect(root.querySelector(".empty-state-a")).toBeNull();
+    expect(root.querySelector("section.section--list")?.getAttribute("aria-label")).toBe(
+      "Blog guess",
+    );
   });
 
   test("Posts lists every post that isn't an explainer or a note, under the tabs", async () => {
