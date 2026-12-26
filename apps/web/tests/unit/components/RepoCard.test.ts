@@ -4,10 +4,8 @@
 // A repository row: the owner (a closed one: its role's organization) and my part on its top line, the mark in a tile; a closed repo says
 // Not public, links its own page with an external mark (or nothing, with no page), and shows a lock.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { buildRepo } from "../../helpers/builders";
 import { fill } from "../../../src/lib/cards";
 

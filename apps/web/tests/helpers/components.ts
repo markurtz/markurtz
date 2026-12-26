@@ -18,6 +18,10 @@ import { toolbarWords } from "../../src/lib/page-toolbar";
 import { kindNamed } from "@markurtz/content/kinds";
 import { readPage } from "@markurtz/content/short";
 import type { PageLayout } from "@markurtz/content/schema";
+import { useTranslations } from "../../src/i18n/utils";
+
+/** The site's words, by their keys. */
+export const t = useTranslations();
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;

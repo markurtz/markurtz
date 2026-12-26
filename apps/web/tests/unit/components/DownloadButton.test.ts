@@ -5,11 +5,8 @@
 // and its size, then any links to files kept elsewhere, and Download all, shown by the script, only
 // when there are several files. Nothing at all when there is nothing to download.
 import { describe, expect, test } from "vitest";
-import { componentOf, mountSample, SAMPLES } from "../../helpers/components";
+import { componentOf, mountSample, SAMPLES, t } from "../../helpers/components";
 import { renderComponent } from "../../helpers/render";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
 
 describe("DownloadButton", { tags: ["sanity"] }, () => {
   test("lists each file with what it is and its size, then links, and offers Download all", async () => {

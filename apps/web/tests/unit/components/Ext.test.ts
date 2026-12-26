@@ -4,13 +4,10 @@
 // The external link mark: an arrow hidden from screen readers, and words for them. Every link to
 // another site carries it, the same way on every card and page.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
+import { mountSample, t } from "../../helpers/components";
 import { renderRoute } from "../../helpers/pages";
-import { useTranslations } from "../../../src/i18n/utils";
 import { content } from "../../../src/lib/content";
 import { paperLinks } from "../../../src/lib/entries";
-
-const t = useTranslations();
 
 /** The outside links under a root that don't say they go to another site. */
 const unmarked = (root: ParentNode): string[] =>

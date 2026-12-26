@@ -4,10 +4,7 @@
 // One ingredient or material in its list: a tick box in a label, or, when its name links to the
 // recipe it is, in a plain box with the tick box named by the words.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("CookItem", { tags: ["sanity"] }, () => {
   test("ticks in a label, with its amount, name and note", async () => {

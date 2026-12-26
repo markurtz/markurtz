@@ -5,10 +5,8 @@
 // marked Now, titles with their own dates, bullets, what was built there as chips, and one line of
 // counts of a role's software, papers, patents, talks and posts, each linking to its list.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { content } from "../../../src/lib/content";
 
 const roles = async (list: unknown = content.roles): Promise<HTMLElement> =>

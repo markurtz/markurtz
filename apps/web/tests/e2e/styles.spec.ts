@@ -2,22 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The stylesheets in a real browser: printing in dark mode prints dark text on white and leaves out
-// the timeline rows and jump bar; the More menu shows keyboard focus and a hover in both themes;
+// the timeline rows, jump bar, header and footer; the More menu shows keyboard focus and a hover in both themes;
 // and an article's code blocks and tables stay inside the text column.
 import type { Page } from "@playwright/test";
-import { THEMES, expect, test } from "../helpers/e2e";
-
-/** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
-const lightness = (color: string): number => {
-  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
-  return (r + g + b) / 3 / 255;
-};
+import { expect, inkLight, lightness, pageLight, test, THEMES } from "../helpers/e2e";
 
 /** Dark enough to read on white paper. */
 const DARK = 0.4;
 
 test.describe("print", { tag: "@sanity" }, () => {
-  test("in dark mode the page prints dark text on white, without the timeline rows or jump bar", async ({
+  test("in dark mode the page prints dark text on white, without the timeline rows, jump bar, header or footer", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -25,13 +19,14 @@ test.describe("print", { tag: "@sanity" }, () => {
     await expect(page.locator(".tl-row").first()).toBeVisible();
     await page.emulateMedia({ colorScheme: "dark", media: "print" });
     const h1 = page.getByRole("heading", { level: 1 });
-    expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+    expect(await inkLight(h1)).toBeLessThan(DARK);
     const title = page.locator(".row-title").first();
-    expect(lightness(await title.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
-    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(lightness(bg)).toBe(1);
+    expect(await inkLight(title)).toBeLessThan(DARK);
+    expect(await pageLight(page)).toBe(1);
     await expect(page.locator(".tl-row").first()).toBeHidden();
     await expect(page.locator(".jump").first()).toBeHidden();
+    await expect(page.locator(".site-head")).toBeHidden();
+    await expect(page.locator(".site-foot")).toBeHidden();
   });
 
   test("a list's year headings print, and only the résumé's year rail is left out", async ({
@@ -54,17 +49,14 @@ test.describe("print", { tag: "@sanity" }, () => {
       await page.emulateMedia({ colorScheme: "dark" });
       await page.goto(path);
       const h1 = page.locator(title).first();
-      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeGreaterThan(0.9);
+      expect(await inkLight(h1)).toBeGreaterThan(0.9);
       await page.emulateMedia({ colorScheme: "dark", media: "print" });
-      expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(DARK);
+      expect(await inkLight(h1)).toBeLessThan(DARK);
       const top = page.locator(".dv--behind, .media-hero, .cin").first();
       const plate = await top.evaluate((el) => getComputedStyle(el).backgroundColor);
       expect(plate).toBe("rgba(0, 0, 0, 0)");
       for (const line of await page.locator(".dv-line, .media-hero-meta, .ph-up").all())
-        if (await line.isVisible())
-          expect(lightness(await line.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(
-            0.6,
-          );
+        if (await line.isVisible()) expect(await inkLight(line)).toBeLessThan(0.6);
       await expect(page.locator(gone).first()).toBeHidden();
       await expect(page.locator(".dv-cover, .dv-art").first()).toBeHidden();
       await expect(page.locator("#more-h")).toBeHidden();
