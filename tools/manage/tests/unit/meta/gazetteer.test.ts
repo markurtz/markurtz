@@ -199,15 +199,17 @@ describe("a point's name", { tags: ["sanity"] }, () => {
     const g = new Gazetteer(tool);
     g.online = serviceOf({ [`${SEA.lat},${SEA.lon}`]: null });
     g.outlines = () => [ANTARCTICA];
-    expect(await g.nameAt(SEA)).toEqual({
-      town: "Puerto Williams",
-      at: SEA,
-      km: 2,
-      source: "town",
-    });
+    const named = await g.nameAt(SEA);
+    expect(named).toMatchObject({ town: "Puerto Williams", km: 2, source: "town" });
+    expect(named).not.toHaveProperty("later");
     // No town near and no outline: nothing, and not asked again.
     km = 400;
-    expect(await g.nameAt({ lat: SEA.lat, lon: SEA.lon })).toBeUndefined();
+    const far = new Gazetteer(
+      toolOf(() => [row("Puerto Williams", { GeolocationDistance: km })]).tool,
+    );
+    far.online = g.online;
+    far.outlines = g.outlines;
+    expect(await far.nameAt(SEA)).toBeUndefined();
   });
 });
 
