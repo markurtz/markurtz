@@ -16,16 +16,11 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
+import { buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
 import {
-  AT_KEY,
-  SAY_AGAIN_MS,
-  DATA_KEY,
-  SET_KEY,
-  TICKS_KEY,
-  TIMERS_KEY,
   addToDock,
   choicesOf,
   clearDock,
@@ -46,7 +41,7 @@ type Cook = typeof import("../../../src/scripts/cook");
 
 const t = useTranslations();
 
-const RECIPE: CookRecipe = {
+const RECIPE: CookRecipe = buildCookRecipe({
   slug: "cake",
   title: "Cake",
   weights: { flour: 120 },
@@ -57,10 +52,10 @@ const RECIPE: CookRecipe = {
     { name: "salt", words: "a pinch" },
   ],
   steps: [{ n: 1, parts: [{ kind: "text", text: "Mix." }], uses: [0, 1, 2] }],
-};
+});
 
 /** A recipe with every kind of step part: words, ingredients, a tool and a timer. */
-const BEANS: CookRecipe = {
+const BEANS: CookRecipe = buildCookRecipe({
   slug: "beans",
   title: "Beans",
   weights: {},
@@ -97,17 +92,17 @@ const BEANS: CookRecipe = {
     },
     { n: 3, parts: [{ kind: "text", text: "Serve." }], uses: [] },
   ],
-};
+});
 
 /** A recipe whose steps are still to be written. */
-const BARE: CookRecipe = {
+const BARE: CookRecipe = buildCookRecipe({
   slug: "bare",
   title: "Bare",
   weights: {},
   swaps: [],
   ingredients: [],
   steps: [],
-};
+});
 
 /* ---------- a fresh script, and what it leaves behind ---------- */
 
@@ -307,29 +302,36 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     addToDock(BEANS);
     addToDock(RECIPE);
     expect(readSet()).toEqual(["cake", "beans"]);
-    localStorage.setItem(SET_KEY, JSON.stringify(["cake", "gone", "beans"]));
+    localStorage.setItem("cook.set", JSON.stringify(["cake", "gone", "beans"]));
     expect(dockRecipes().map((r) => r.slug)).toEqual(["cake", "beans"]);
   });
 
   test("a kept copy that is broken or from an older shape is left out, and the rest stay", () => {
     addToDock(RECIPE);
     addToDock(BEANS);
-    const kept = JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}") as Record<string, unknown>;
+    const kept = JSON.parse(localStorage.getItem("cook.recipes") ?? "{}") as Record<
+      string,
+      unknown
+    >;
     localStorage.setItem(
-      DATA_KEY,
-      JSON.stringify({ ...kept, cake: { slug: "cake", title: "Cake" }, old: null }),
+      "cook.recipes",
+      JSON.stringify({
+        ...kept,
+        cake: { ...RECIPE, ingredients: undefined, steps: undefined },
+        old: null,
+      }),
     );
     expect(dockRecipes().map((r) => r.slug)).toEqual(["beans"]);
-    localStorage.setItem(DATA_KEY, JSON.stringify([BEANS]));
+    localStorage.setItem("cook.recipes", JSON.stringify([BEANS]));
     expect(dockRecipes()).toEqual([]);
   });
 
   test("taking one out takes its step and timers too; Clear empties it all", () => {
     addToDock(RECIPE);
     addToDock(BEANS);
-    localStorage.setItem(AT_KEY, JSON.stringify({ cake: 1, beans: 2 }));
+    localStorage.setItem("cook.at", JSON.stringify({ cake: 1, beans: 2 }));
     localStorage.setItem(
-      TIMERS_KEY,
+      "cook.timers",
       JSON.stringify({
         "cake-t0": { what: "a", end: 1 },
         "cake-tacos-t0": { what: "c", end: 3 },
@@ -341,8 +343,10 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     // Another recipe whose slug starts the same keeps its timers.
     expect(Object.keys(readTimers())).toEqual(["cake-tacos-t0", "beans-t0"]);
     removeFromDock("cake-tacos");
-    expect(Object.keys(JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}"))).toEqual(["beans"]);
-    expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ beans: 2 });
+    expect(Object.keys(JSON.parse(localStorage.getItem("cook.recipes") ?? "{}"))).toEqual([
+      "beans",
+    ]);
+    expect(JSON.parse(localStorage.getItem("cook.at") ?? "{}")).toEqual({ beans: 2 });
     expect(Object.keys(readTimers())).toEqual(["beans-t0"]);
     clearDock();
     expect(dockRecipes()).toEqual([]);
@@ -350,14 +354,14 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
   });
 
   test("a broken store reads as empty, and only well-formed timers count", () => {
-    localStorage.setItem(SET_KEY, '{"cake":true}');
+    localStorage.setItem("cook.set", '{"cake":true}');
     expect(readSet()).toEqual([]);
-    localStorage.setItem(SET_KEY, '["cake", 2, null]');
+    localStorage.setItem("cook.set", '["cake", 2, null]');
     expect(readSet()).toEqual(["cake"]);
-    localStorage.setItem(DATA_KEY, "[]");
+    localStorage.setItem("cook.recipes", "[]");
     expect(dockRecipes()).toEqual([]);
     localStorage.setItem(
-      TIMERS_KEY,
+      "cook.timers",
       JSON.stringify({ a: { what: "x", end: 5 }, b: null, c: { what: 1, end: 2 }, d: "x" }),
     );
     expect(readTimers()).toEqual({ a: { what: "x", end: 5 } });
@@ -373,12 +377,12 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     });
     expect(() => addToDock(RECIPE)).not.toThrow();
     expect(readSet()).toEqual([RECIPE.slug]);
-    expect(localStorage.getItem(SET_KEY)).toBeNull();
+    expect(localStorage.getItem("cook.set")).toBeNull();
   });
 
   test("a store that fills up keeps what it already saved, beside what it couldn't", () => {
     addToDock(BEANS);
-    localStorage.setItem(TIMERS_KEY, JSON.stringify({ "beans-t0": { what: "Beans", end: 5 } }));
+    localStorage.setItem("cook.timers", JSON.stringify({ "beans-t0": { what: "Beans", end: 5 } }));
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
@@ -388,7 +392,7 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     // Once it saves again, the store is read as before.
     vi.mocked(Storage.prototype.setItem).mockRestore();
     removeFromDock("cake");
-    localStorage.setItem(SET_KEY, JSON.stringify(["beans"]));
+    localStorage.setItem("cook.set", JSON.stringify(["beans"]));
     expect(readSet()).toEqual(["beans"]);
   });
 
@@ -529,7 +533,9 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect($<HTMLButtonElement>("[data-dock-next]").disabled).toBe(true);
     page.next();
     page.prev();
-    expect(JSON.parse(localStorage.getItem(AT_KEY) ?? "{}")).toEqual({ "garlic-green-beans": 1 });
+    expect(JSON.parse(localStorage.getItem("cook.at") ?? "{}")).toEqual({
+      "garlic-green-beans": 1,
+    });
     $<HTMLButtonElement>("[data-dock-close]").click();
     expect(page.sheet.hidden).toBe(true);
     expect(document.documentElement).not.toHaveClass("dock-shown");
@@ -868,20 +874,20 @@ describe("the dock", { tags: ["sanity"] }, () => {
     const page = await openRecipe();
     expect(page.status()[0]).toMatch(new RegExp(`^${TITLE}`));
     addToDock(RECIPE);
-    window.dispatchEvent(new StorageEvent("storage", { key: SET_KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "cook.set" }));
     expect(page.status()).toHaveLength(2);
     localStorage.setItem(
-      TIMERS_KEY,
+      "cook.timers",
       JSON.stringify({ "cake-t0": { what: "Cake", end: Date.now() + 5000 } }),
     );
-    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "cook.timers" }));
     expect(page.runs()).toHaveLength(1);
     window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
     expect(page.status()).toHaveLength(2);
     expect(page.cook.initDock()).toBe(page.cook.initDock());
     // A step another tab moved to shows here once that tab's change arrives.
-    localStorage.setItem(AT_KEY, JSON.stringify({ "garlic-green-beans": 2 }));
-    window.dispatchEvent(new StorageEvent("storage", { key: TICKS_KEY }));
+    localStorage.setItem("cook.at", JSON.stringify({ "garlic-green-beans": 2 }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "cook.ticks" }));
     expect(page.status()[0]).toBe(`${TITLE} · step 3 of 3`);
     // Another tab clearing everything (an event with no key) empties this dock too.
     localStorage.clear();
@@ -929,26 +935,26 @@ describe("the dock", { tags: ["sanity"] }, () => {
     page.press();
     const end = Date.now() + 1000;
     localStorage.setItem(
-      TIMERS_KEY,
+      "cook.timers",
       JSON.stringify({ "a-t0": { what: "Rice", end }, "b-t0": { what: "Beans", end } }),
     );
-    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "cook.timers" }));
     vi.advanceTimersByTime(1250);
     const both = `${fill("recipe.timeUp", { step: "Rice" })} ${fill("recipe.timeUp", { step: "Beans" })}`;
     expect(page.live()).toBe(both);
     // The same two end together again: the line empties, then says them again.
     const again = Date.now() + 1000;
     localStorage.setItem(
-      TIMERS_KEY,
+      "cook.timers",
       JSON.stringify({
         "a-t0": { what: "Rice", end: again },
         "b-t0": { what: "Beans", end: again },
       }),
     );
-    window.dispatchEvent(new StorageEvent("storage", { key: TIMERS_KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "cook.timers" }));
     vi.advanceTimersByTime(1000);
     expect(page.live()).toBe("");
-    vi.advanceTimersByTime(SAY_AGAIN_MS);
+    vi.advanceTimersByTime(60);
     expect(page.live()).toBe(both);
   });
 
@@ -995,7 +1001,7 @@ describe("pages with less", { tags: ["regression"] }, () => {
       <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div></article></template>
       </section>`;
     addToDock(BEANS);
-    localStorage.setItem(AT_KEY, JSON.stringify({ beans: 1 }));
+    localStorage.setItem("cook.at", JSON.stringify({ beans: 1 }));
     const first = await load();
     first.initCookDock();
     first.initDock()?.open();
@@ -1022,7 +1028,7 @@ describe("pages with less", { tags: ["regression"] }, () => {
 /* ---------- Build mode: a project's guide in the dock ---------- */
 
 /** A guide as a project's Guide carries it: two steps, the first with a photo and two tools. */
-const GUIDE: CookRecipe = {
+const GUIDE: CookRecipe = buildCookRecipe({
   slug: "lab/projects/bench",
   title: "Bench",
   kind: "guide",
@@ -1063,7 +1069,7 @@ const GUIDE: CookRecipe = {
       uses: [1],
     },
   ],
-};
+});
 
 describe("Build mode", { tags: ["sanity"] }, () => {
   beforeAll(async () => {
@@ -1148,7 +1154,7 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     expect(check.getAttribute("aria-label")).toBe(t("build.checklist"));
     expect($$("li", check).map(text)).toEqual(["6 2x4 boards"]);
     $<HTMLInputElement>("input", check).click();
-    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+    expect(JSON.parse(localStorage.getItem("cook.ticks") ?? "{}")).toEqual({
       "lab/projects/bench": ["1:m0"],
     });
     page.next();
@@ -1161,7 +1167,7 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     expect(ticked.checked).toBe(true);
     // Unticked again, it is forgotten.
     ticked.click();
-    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+    expect(JSON.parse(localStorage.getItem("cook.ticks") ?? "{}")).toEqual({
       "lab/projects/bench": [],
     });
   });
@@ -1201,12 +1207,12 @@ describe("Build mode", { tags: ["sanity"] }, () => {
   test("taking a guide out, or clearing the dock, forgets its checklist too", () => {
     addToDock(GUIDE);
     localStorage.setItem(
-      TICKS_KEY,
+      "cook.ticks",
       JSON.stringify({ "lab/projects/bench": ["1:m0"], other: ["x"], bad: 3 }),
     );
     removeFromDock(GUIDE.slug);
-    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({ other: ["x"] });
+    expect(JSON.parse(localStorage.getItem("cook.ticks") ?? "{}")).toEqual({ other: ["x"] });
     clearDock();
-    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({});
+    expect(JSON.parse(localStorage.getItem("cook.ticks") ?? "{}")).toEqual({});
   });
 });

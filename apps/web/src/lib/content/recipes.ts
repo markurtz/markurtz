@@ -31,9 +31,9 @@ import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
 
 /** The recipes folder, inside the content folder: one folder per recipe. */
-export const RECIPES_DIR = dirOf("recipe");
+const RECIPES_DIR = dirOf("recipe");
 /** A recipe's Cooklang file, in its folder. */
-export const COOK_NAME = "recipe.cook";
+const COOK_NAME = "recipe.cook";
 
 const text = z.string().min(1);
 /** A time such as "15 minutes", "1 hour" or "1 hr 15 min", in minutes. */
@@ -65,7 +65,7 @@ const one = (list: readonly string[], what: string) =>
   });
 
 /** A recipe's page document: the shared keys, where it sits in the list, and its layout. */
-export const recipePage = (labels: Labels) =>
+const recipePage = (labels: Labels) =>
   pageSchema({
     course: one(labels.recipes.course, "recipe course"),
     /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
@@ -81,7 +81,7 @@ export const recipePage = (labels: Labels) =>
   });
 
 /** The facts at the top of a recipe's Cooklang file: what cooking it takes. */
-export const cookFacts = (labels: Labels) =>
+const cookFacts = (labels: Labels) =>
   z.strictObject({
     servings: z.number().int().positive(),
     /** What it makes when it isn't servings, such as "12 cookies". */
@@ -115,7 +115,7 @@ export const cookFacts = (labels: Labels) =>
   });
 
 /** The shared weights file: grams in a cup, by ingredient. */
-export const weightsSchema = z.record(text, z.number().positive());
+const weightsSchema = z.record(text, z.number().positive());
 
 /** One ingredient in the list. */
 export interface RecipeIngredient {
@@ -226,7 +226,7 @@ const issuesOf = (issues: readonly z.core.$ZodIssue[], what: string): string[] =
   issues.map((i) => `${i.path.join(".") || what}: ${i.message}`);
 
 /** A Cooklang file's steps as read: its marked items, its parts and steps, its tools and notes. */
-export interface CookSteps {
+interface CookSteps {
   /** Each `@` item, in the order the steps first name it. */
   readonly ingredients: readonly RecipeIngredient[];
   readonly sections: readonly RecipeSection[];

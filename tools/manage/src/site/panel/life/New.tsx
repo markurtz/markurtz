@@ -16,6 +16,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { localDay } from "../../../shared/words.ts";
 import { LONG_TITLE, LongTitle } from "../Details.tsx";
+import { typedNumber } from "../fields/Field.tsx";
 import { albumOf, changeLocal, media } from "../pictures/model.ts";
 import type { ToolProps } from "../registry.ts";
 import {
@@ -151,7 +152,11 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const [refusals, setRefusals] = useState(0);
   useEffect(() => {
     if (!refusals) return;
-    formBox.current?.querySelector<HTMLElement>("[aria-invalid=true], [role=alert]")?.focus();
+    const first = formBox.current?.querySelector<HTMLElement>(
+      "[aria-invalid=true], [data-problem], [role=alert]",
+    );
+    // A group of choices can't take the focus itself: its first choice does.
+    (first?.matches("fieldset") ? first.querySelector<HTMLElement>("input") : first)?.focus();
   }, [refusals]);
   const refuse = (said: Readonly<Record<string, string>>): void => {
     setProblems(said);
@@ -169,7 +174,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
         lists.has(k) && typeof v === "string"
           ? [v]
           : numbers.has(k) && typeof v === "string"
-            ? Number(v)
+            ? typedNumber(v)
             : v,
       ]),
     );
@@ -218,6 +223,9 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
             type="button"
             className="life-pick"
             disabled={busy || reading !== undefined}
+            {...(problems["folder"]
+              ? { "aria-describedby": `${dateId}-folder`, "data-problem": true }
+              : {})}
             onClick={() => void pick()}
           >
             {found ? LIFE.pickAgain : LIFE.pickFolder}

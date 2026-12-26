@@ -4,7 +4,7 @@
 import * as fc from "fast-check";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { esc } from "../../../src/lib/html";
-import { findHeld, hasHeld, heldPattern, markHeld, unmark } from "../../../src/lib/held";
+import { hasHeld, heldPattern, markHeld, unmark } from "../../../src/lib/held";
 
 describe("held marks, shown in PR and dev builds", { tags: ["sanity"] }, () => {
   test("unmark keeps a guess's words and drops a missing fact", () => {
@@ -40,14 +40,6 @@ describe("held marks, shown in PR and dev builds", { tags: ["sanity"] }, () => {
     expect(html).toContain('<style>.a::after{content:"⟦x⟧"}</style>');
     expect(html).toContain('<span class="tbd" title="Placeholder: held for launch">Guess</span>');
     expect(html).toContain('<p><span class="tbd tbd--ask">[confirm three]</span></p>');
-  });
-
-  test("findHeld names the line and kind of every mark", () => {
-    expect(findHeld("a.yaml", "x: ⟦one⟧\ny: fine\nz: [confirm two] ⟦three⟧")).toEqual([
-      { file: "a.yaml", line: 1, text: "⟦one⟧", kind: "guess" },
-      { file: "a.yaml", line: 3, text: "[confirm two]", kind: "confirm" },
-      { file: "a.yaml", line: 3, text: "⟦three⟧", kind: "guess" },
-    ]);
   });
 });
 

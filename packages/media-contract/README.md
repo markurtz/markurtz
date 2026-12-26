@@ -25,6 +25,7 @@ Plain functions that run in a browser, a Worker and Node alike; only `records.ts
 | `src/gear.ts`    | Cameras' and lenses' names, so a photo's (`Canon EOS R5m2`) and Toolkit's (`EOS R5 Mark II`) match                                                                              |
 | `src/gallery.ts` | A client gallery's shape, its files' places in the private bucket, and the part of it one link sees                                                                             |
 | `src/headers.ts` | The response headers the site's files and the client Worker's answers send alike: HSTS                                                                                          |
+| `src/limits.ts`  | The waits the client Worker gives in Retry-After (a minute, an hour, a day), which the portal reads to word its answer                                                          |
 | `src/token.ts`   | Signing and checking client and share links                                                                                                                                     |
 | `src/time.ts`    | Days and clock times as records and pages write them: each part's range, and whether a day is one the calendar has                                                              |
 | `src/tags.ts`    | Tags as Lightroom keeps them (Who, What and Scene paths split by `\|`), the public part of a path, pets, and model releases                                                     |

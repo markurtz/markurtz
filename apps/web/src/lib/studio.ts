@@ -9,7 +9,7 @@
  */
 
 import { useTranslations } from "../i18n/utils";
-import { fill, stPlace } from "./cards";
+import { fill } from "./cards";
 import { absolute } from "./config";
 import { COMING_SOON, content, workPath, type Work } from "./content";
 
@@ -84,21 +84,6 @@ export const photoDetails = (
     e?.iso && fill("item.iso", { n: e.iso }),
   ].filter((part): part is string => Boolean(part));
 };
-
-/** When a work was shot: its dates. */
-export const workWhen = (s: Work): string => s.dates;
-
-/** The header line on a work page: place · month year · what's inside. */
-export const workMeta = (s: Work): string =>
-  `${stPlace(s, false)} · ${workWhen(s)} · ${
-    s.yt
-      ? t("studio.metaFilm")
-      : s.film
-        ? s.photos.length === 1
-          ? t("studio.metaFilmAndOne")
-          : fill("studio.metaFilmAnd", { n: s.photos.length })
-        : photoCount(s)
-  }`;
 
 /** Whether an album has nothing uploaded yet and shows only the coming-soon placeholder. */
 export const comingSoon = (s: Work): boolean =>

@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Studio's map in the browser: places too close to tell apart on screen share one pin, which zooms
- * in when tapped until they separate; Zoom back out returns. The pins take one Tab stop, and the
- * arrow keys move between them. Zooming doesn't animate for anyone who asks for less motion.
+ * A map of places in the browser, shared by Studio's map, a country's and a place's page, an
+ * album's Map view and the client portal's: places too close to tell apart on screen share one
+ * pin, which zooms in when tapped until they separate; Zoom back out returns. The pins take one
+ * Tab stop, and the arrow keys move between them. Zooming doesn't animate for anyone who asks for
+ * less motion.
  *
  * @module
  */
@@ -100,7 +102,8 @@ const initOne = (fig: HTMLElement): void => {
       const pts = group.map(at);
       const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
       const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-      // A pin with no album adds none to the count.
+      // A pin with no album adds none to the count. `data-albums` holds what a pin counts, each
+      // once: album slugs on the site's maps, photo ids on a client gallery's.
       const albums = new Set(
         group.flatMap((p) => (p.dataset["albums"] ?? "").split(" ").filter(Boolean)),
       );

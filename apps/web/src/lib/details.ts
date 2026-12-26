@@ -66,7 +66,7 @@ export const pageCredit = (title: string, page: string): string =>
  * @param icon The glyph before each.
  * @param use Its gear (for tests).
  */
-export const gearChips = (
+const gearChips = (
   ctx: PageContext,
   path: string,
   icon: IconName,

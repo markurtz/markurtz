@@ -74,9 +74,6 @@ export const ANALYTICS_REPORT = "https://cloudflareinsights.com";
 /** An absolute address on the site, for canonicals, previews and feeds. */
 export const absolute = (path = ""): string => new URL(path.replace(/^\//, ""), SITE_URL).href;
 
-/** The site's origin and sub-path as the mock wrote `site.origin`, without the trailing slash. */
-export const ORIGIN: string = SITE_URL.replace(/\/$/, "");
-
 /** The site's source, on GitHub. */
 export const REPO = "https://github.com/markurtz/markurtz";
 

@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { type Held, media } from "../pictures/model.ts";
 import { shortTime } from "./time-text.ts";
+import { SOURCE_WORDS } from "./words.ts";
 import {
   fillEdits,
   PLACE_FACTS,
@@ -41,6 +42,10 @@ export interface Guessed {
   /** A time's clock reading and zone, for a view to say in its own short form. */
   readonly taken?: string;
   readonly zone?: string;
+  /** A place's name in words, when the fill names one: its point alone has none. */
+  readonly name?: string;
+  /** A place that came from the track at the picture's time. */
+  readonly track?: true;
   /** Where a place puts the picture, for its pin. */
   readonly at?: { readonly lat: number; readonly lon: number };
 }
@@ -57,10 +62,12 @@ const TIME_FACTS = ["taken", "zone"] as const;
 /** The facts a note is about that make it a time's, not a place's. */
 const TIME_NOTE_FACTS: ReadonlySet<string> = new Set(["taken", "zone"]);
 
+/** The reason the fill gives for a place from the track: what makes its source the track. */
+const TRACK_REASON = "from the track at its time";
+
 /** A reason as a hover says it: a sentence. */
 const said = (reason: string): string => {
-  const r = reason
-    .replace(/^from the track at its time$/, "From your track")
+  const r = (reason === TRACK_REASON ? SOURCE_WORDS.track : reason)
     .replace(
       /^the phone's time zone in the Timeline then$/,
       "Your phone's zone in your location history",
@@ -102,15 +109,22 @@ export const guessedOf = (
       : after.taken
         ? shortTime(after.taken, after.zone)
         : timeText(after);
-  const accept = fillEdits([spot], [{ ...found, target: 0, set }]);
+  // Its edit is named for what it fills, with the reasons that are about that.
+  const accept = fillEdits([spot], [{ ...found, target: 0, set, reasons: shown }], part);
   const at =
     part === "place" && after.lat !== undefined && after.lon !== undefined
       ? { lat: after.lat, lon: after.lon }
       : undefined;
+  const name =
+    part === "place"
+      ? [after.location ?? after.town, after.country].filter(Boolean).join(", ")
+      : "";
   return {
     how,
     text,
     reasons: shown.map(said),
+    ...(name ? { name } : {}),
+    ...(part === "place" && reasons.includes(TRACK_REASON) ? { track: true as const } : {}),
     ...(how === "guess" ? { accept } : {}),
     ...(at ? { at } : {}),
     ...(part === "time" && after.taken ? { taken: after.taken } : {}),
@@ -127,13 +141,16 @@ const knownOf = (s: Spot): { file: string; set: Record<string, string> } | undef
   const now = s.picture.facts as unknown as Record<string, unknown>;
   const set: Record<string, string> = {};
   for (const f of [...PLACE_FACTS, ...TIME_FACTS])
-    if (own[f] !== now[f]) set[f] = now[f] === undefined ? "" : String(now[f]);
+    // A waiting edit holds a number as text: the same value either way is no change.
+    if (String(own[f] ?? "") !== String(now[f] ?? ""))
+      set[f] = now[f] === undefined ? "" : String(now[f]);
   return Object.keys(set).length ? { file: s.files[0] as string, set } : undefined;
 };
 
 /** Whether a picture lacks a place or a time Fill in could give. */
 const lacks = (s: Spot): boolean =>
-  s.lat === undefined || !s.town || !s.country || !s.taken || !s.zone;
+  // A named place is a place: it needs no town beside its name.
+  s.lat === undefined || !(s.location || s.town) || !s.country || !s.taken || !s.zone;
 
 /** Fill in's guesses for the pictures asked, the rest of the page lent from; none if it fails. */
 const guessesFor = async (
@@ -185,7 +202,16 @@ export const useGuesses = (pictures: readonly Picture[]): ReadonlyMap<string, Gu
   const key = useMemo(
     () =>
       JSON.stringify(
-        spots.map((s) => [s.files[0], s.taken, s.zone, s.lat, s.lon, s.town, s.country]),
+        spots.map((s) => [
+          s.files[0],
+          s.taken,
+          s.zone,
+          s.lat,
+          s.lon,
+          s.location,
+          s.town,
+          s.country,
+        ]),
       ),
     [spots],
   );

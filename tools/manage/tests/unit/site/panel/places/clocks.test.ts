@@ -204,6 +204,20 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(rowsZone([])).toBe("+00:00");
   });
 
+  test("an hour starts where the rows' zone starts it, half-hour zones too", () => {
+    const streams = streamsOf(
+      [pic("k", "R8", { taken: "2024-12-24 10:40:00", zone: "+05:30" })].map(spotOf),
+      "?",
+    );
+    const { rows } = rowsOf(streams, "+05:30");
+    expect(rows[0]?.key).toBe("2024-12-24 10");
+    // 10:00 at +05:30 is 04:30 UTC, not UTC's own hour start of 05:00.
+    expect(rows[0]?.from).toBe(Date.UTC(2024, 11, 24, 4, 30));
+    // The location history's point of that hour is one from 10:00 to 11:00 there.
+    const inHour = Date.UTC(2024, 11, 24, 4, 40);
+    expect(pointIn([[inHour, 1, 2]], rows[0]?.from as number)).toEqual({ lat: 1, lon: 2 });
+  });
+
   test("the zone most pictures keep wins, for a stream and for the rows", () => {
     const streams = streamsOf(
       [
@@ -295,6 +309,43 @@ describe("a camera's clock read against the track", { tags: ["smoke"] }, () => {
       clock: "off",
       fix: { by: "track" },
     });
+  });
+
+  test("a camera the track proves off is no proof against the others", () => {
+    // The GoPro has the most pictures and keeps a zone, so the R8 would be read against it:
+    // but its own GPS says its clock is 3 h behind, so the R8's right clock is left alone.
+    const times = ["09:39", "10:18", "12:26", "14:03", "16:02", "16:40"];
+    const zoned = located(times).map((p) =>
+      Object.assign({}, p, { facts: Object.assign({}, p.facts, { zone: "-03:00" }) }),
+    );
+    const streams = streamsOf(
+      [...zoned, ...r8(["09:39", "12:26", "14:03", "16:02"])].map(spotOf),
+      "?",
+      TRACK,
+    );
+    expect(streams.find((s) => s.key === "HERO")).toMatchObject({
+      clock: "off",
+      fix: { by: "track", ms: 3 * 3_600_000 },
+    });
+    const canon = streams.find((s) => s.key === "R8");
+    expect(canon?.fix).toBeUndefined();
+    expect(canon?.clock).toBe("unknown");
+  });
+
+  test("a camera agrees when it shares its moments with any trusted camera, not only the first", () => {
+    // The R8 (most pictures) shoots in the morning; a second zoned camera and the GoPro share
+    // the afternoon as their clocks read now.
+    const morning = r8(["06:01", "06:20", "06:40", "07:00", "07:20", "07:40"]);
+    const noon = ["12:00", "12:30", "13:00", "13:30"];
+    const second = noon.map((t, i) =>
+      pic(`DSC_${i}.ARW`, "A7", { taken: `2024-12-24 ${t}:00`, zone: "-03:00" }),
+    );
+    const third = noon.map((t, i) =>
+      pic(`GX_${i}.MP4`, "HERO", { taken: `2024-12-24 ${t}:20`, zone: "-03:00" }),
+    );
+    const streams = streamsOf([...morning, ...second, ...third].map(spotOf), "?");
+    expect(streams.find((s) => s.key === "HERO")?.clock).toBe("agrees");
+    expect(streams.find((s) => s.key === "A7")?.clock).toBe("agrees");
   });
 
   test("no fix from the track when its points are far, half meet it as they are, it has a gap, or in port", () => {

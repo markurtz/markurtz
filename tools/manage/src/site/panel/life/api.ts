@@ -44,10 +44,17 @@ export type Answer<T> =
 
 /** Calls one of the routes, giving its answer or the reason it failed. */
 const ask = async <T>(path: string, init?: RequestInit): Promise<Answer<T>> => {
-  const res = await fetch(`${SITE_API}${path}`, {
-    ...init,
-    ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${SITE_API}${path}`, {
+      ...init,
+      ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
+    });
+  } catch (e) {
+    // The tool stopped, or the network gone: an answer like any other refusal, with no status,
+    // so every caller's "not ok" says why and lets go of what it was doing.
+    return { ok: false, message: (e as Error).message, status: 0 };
+  }
   const body: unknown = await res.json().catch(() => undefined);
   if (res.ok) return { ok: true, value: body as T };
   const error = (body as { error?: unknown } | undefined)?.error;
@@ -70,8 +77,21 @@ const post = <T>(path: string, body: unknown): Promise<Answer<T>> =>
  *
  * @param version The page's file as last read (its stamp): a changed file is asked for anew.
  */
-export const readLife = (address: string, version = ""): Promise<Answer<Life>> =>
-  ask(`/life${query({ address, version })}`);
+export const readLife = (address: string, version = ""): Promise<Answer<Life>> => {
+  // The parts of one screen that ask together (the page's steps, its details, where it is used)
+  // share one read; the next to ask reads anew.
+  const key = `${address}\n${version}`;
+  const going = lifeReads.get(key);
+  if (going) return going;
+  const mine = ask<Life>(`/life${query({ address, version })}`).finally(() =>
+    lifeReads.delete(key),
+  );
+  lifeReads.set(key, mine);
+  return mine;
+};
+
+/** The reads of a page's life on their way, by the page and its version. */
+const lifeReads = new Map<string, Promise<Answer<Life>>>();
 
 export const readNewForm = (kind: string): Promise<Answer<NewForm>> =>
   ask(`/new${query({ kind })}`);
@@ -112,11 +132,32 @@ export const GOING_MS = 60_000;
  * Notes where a step will take the site, before it changes any file: the dev site reloads as the
  * files change, and the reload can come before the step's answer, which goes nowhere then.
  */
-export const goingTo = (address: string, now: number = Date.now()): void =>
-  sessionStorage.setItem(GOING_KEY, JSON.stringify({ address, at: now }));
+export const goingTo = (address: string, now: number = Date.now()): void => {
+  try {
+    sessionStorage.setItem(GOING_KEY, JSON.stringify({ address, at: now }));
+  } catch {
+    // Storage full or switched off: the step runs, and its answer takes the site there.
+  }
+};
 
 /** Forgets where a step was going: it failed, or it got there. */
-export const notGoing = (): void => sessionStorage.removeItem(GOING_KEY);
+export const notGoing = (): void => {
+  try {
+    sessionStorage.removeItem(GOING_KEY);
+  } catch {
+    // Nothing to forget where nothing can be kept.
+  }
+};
+
+/** The note a step left, or nothing where it can't be read. */
+const going = (): { address?: unknown; at?: unknown } | undefined => {
+  try {
+    const kept = sessionStorage.getItem(GOING_KEY);
+    return kept === null ? undefined : ((JSON.parse(kept) ?? {}) as { address?: unknown });
+  } catch {
+    return {};
+  }
+};
 
 /**
  * Takes the site to an address; the panel opens there again on its own. The note stays until that
@@ -134,9 +175,9 @@ export const goTo = (address: string, now: number = Date.now()): void => {
  * @returns Whether it goes on.
  */
 export const goOn = (now: number = Date.now()): boolean => {
-  const kept = sessionStorage.getItem(GOING_KEY);
-  if (kept === null) return false;
-  const { address, at } = JSON.parse(kept) as { address?: unknown; at?: unknown };
+  const kept = going();
+  if (!kept) return false;
+  const { address, at } = kept;
   const fresh = typeof address === "string" && typeof at === "number" && now - at <= GOING_MS;
   if (!fresh || address === globalThis.location.pathname) {
     notGoing();

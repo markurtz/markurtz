@@ -463,6 +463,39 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "setup"], value: "Tried *it*.  " }]);
   });
 
+  test("a link to a file the page's own files don't show says so, and is held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      files: [1, 3],
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: 2, Slides: 3 } },
+      },
+    });
+    render(createElement(Facts, p));
+    await screen.findByLabelText("Web address or file number, Links, line 1");
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
+      "This page has no file 2 the site shows: add it under Pictures, or give a web address.",
+    );
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "4" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Web address or file number, Links, line 1"), {
+      target: { value: "1" },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "links"], value: { Paper: 1, Slides: 3 } },
+    ]);
+  });
+
   test("a link added stays unwritten until it has an address, and words are trimmed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props({
@@ -581,6 +614,43 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     wrote.resolve({ ok: false, clash: true, page: { address: TALK.address, file: undefined } });
     expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
     await waitFor(() => expect(api.writePage).toHaveBeenCalledOnce());
+  });
+
+  test("shown for another entry, start again: nothing of the last entry shows over the next", async () => {
+    const other = { ...TALK, address: "/professional/speaking/other/", title: "Other" };
+    const slow = Promise.withResolvers<api.PageView>();
+    vi.mocked(api.readPage).mockResolvedValueOnce(TALK).mockReturnValueOnce(slow.promise);
+    vi.mocked(api.writePage).mockResolvedValue({ ok: true, page: TALK });
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    fireEvent.change(await screen.findByLabelText(/^Organization/), { target: { value: "washu" } });
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    view.rerender(createElement(EntryFacts, { address: other.address }));
+    // The last entry's form and its Saved line are gone while the next is read.
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(screen.queryByLabelText(/^Venue/)).toBeNull();
+    await act(async () => slow.resolve({ ...other, doc: { ...DOC, facts: { venue: "Boone" } } }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Venue/).value).toBe("Boone");
+  });
+
+  test("a write that lands after its entry's screen is gone says nothing", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const wrote = Promise.withResolvers<api.Wrote>();
+    vi.mocked(api.writePage).mockReturnValueOnce(wrote.promise);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = render(createElement(EntryFacts, { address: TALK.address }));
+    const org = await screen.findByLabelText(/^Organization/);
+    fireEvent.change(org, { target: { value: "washu" } });
+    await screen.findByText("Saving…");
+    // A second change is queued behind the first; the screen goes before either lands.
+    fireEvent.change(org, { target: { value: "burst" } });
+    view.unmount();
+    vi.mocked(api.writePage).mockResolvedValueOnce({ ok: true, page: { ...TALK, stamp: "s3" } });
+    await act(async () => wrote.resolve({ ok: true, page: { ...TALK, stamp: "s2" } }));
+    // The queued write still goes, over the page as the first left it.
+    await waitFor(() => expect(api.writePage).toHaveBeenCalledTimes(2));
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything());
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   test("write nothing for an entry with no file, and read nothing once gone", async () => {

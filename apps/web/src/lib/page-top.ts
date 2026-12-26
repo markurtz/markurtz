@@ -58,7 +58,7 @@ export const hasMore = (
 };
 
 /** The layouts DetailTop draws: a film top is the page's own to draw. */
-export type TopMode = Exclude<Layout, "film">;
+type TopMode = Exclude<Layout, "film">;
 
 /**
  * The layout a page's top takes: its document's, else the page type's own. A film top needs a

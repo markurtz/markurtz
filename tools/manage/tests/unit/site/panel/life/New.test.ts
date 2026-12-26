@@ -72,6 +72,32 @@ const open = async () => {
 };
 
 describe("newScreenFor", { tags: ["sanity"] }, () => {
+  test("a refused draft whose first problem is a group of choices puts the focus on its first choice", async () => {
+    made = { body: { ok: false, problems: { tags: "pick one" } } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Buns" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    expect(await screen.findByText("pick one")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Grill")));
+    made = { body: {} };
+  });
+
+  test("sends a number fact as the number typed, and other words as they are to be refused", async () => {
+    form = { body: { ...FORM, asks: ["question", "course"], numbers: ["question", "course"] } };
+    made = { body: { ok: false, problems: {} } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Buns" } });
+    fireEvent.change(screen.getByLabelText(keyWords("question")), { target: { value: " 12 " } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ facts: { question: 12 } });
+    fireEvent.change(screen.getByLabelText(keyWords("question")), { target: { value: "1e3" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ facts: { question: "1e3" } });
+    made = { body: {} };
+  });
+
   test("names its screen by its kind, and says so while its form is read", async () => {
     expect(newScreenFor("recipe").displayName).toBe("Newrecipe");
     const Screen = newScreenFor("recipe");
@@ -239,6 +265,20 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     // With no field to blame, the words at the foot take the focus.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
     expect(went).toEqual([]);
+    // With the tool stopped it says so, and the button can be pressed again.
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(`${LIFE.failed}: offline`),
+    );
+    expect(screen.getByRole("button", { name: LIFE.newGo })).toHaveProperty("disabled", false);
+  });
+
+  test("with the tool stopped, the form that can't be read says why", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const Screen = newScreenFor("recipe");
+    render(createElement(Screen, {} as Parameters<typeof Screen>[0]));
+    expect(await screen.findByText(`${LIFE.failed}: offline`)).toBeTruthy();
   });
 });
 
@@ -352,6 +392,18 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     expect(local).toEqual({ albums: {} });
   });
 
+  test("a refused album whose folder is the problem puts the focus on the folder button", async () => {
+    made = { body: { ok: false, problems: { folder: "this folder is an album already" } } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Patagonia" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    const said = await screen.findByText("this folder is an album already");
+    const pick = screen.getByRole("button", { name: LIFE.pickFolder });
+    expect(pick.getAttribute("aria-describedby")).toBe(said.id);
+    await waitFor(() => expect(document.activeElement).toBe(pick));
+    made = { body: {} };
+  });
+
   test("a folder that can't be read says why; none chosen changes nothing", async () => {
     await open();
     picked = [];
@@ -366,6 +418,15 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     reads = { status: 400, body: { error: "no folder at /gone" } };
     fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
     expect(await screen.findByText("no folder at /gone")).toBeTruthy();
+    // The tool stopped while reading it: said the same way, the button free again.
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/site/new/folder") ? Promise.reject(new Error("offline")) : real(url, init),
+    );
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    expect(await screen.findByText("offline")).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.pickFolder })).toHaveProperty("disabled", false);
+    vi.stubGlobal("fetch", real);
     // Picked again, it says what the new one holds.
     reads = {
       body: {

@@ -22,7 +22,7 @@ export interface Tab {
 }
 
 /** A section's tabs, and the tab for the section's own first page, when it has one. */
-export interface TabSet {
+interface TabSet {
   /** The band's name, for assistive technology. */
   readonly label: string;
   readonly lead?: Tab | undefined;
@@ -106,7 +106,7 @@ export const tabsOf = (section: Tabbed): TabSet => {
 };
 
 /** Every page a tab band leads to. */
-export const TAB_PATHS: ReadonlySet<string> = new Set(
+const TAB_PATHS: ReadonlySet<string> = new Set(
   TABBED.flatMap((s) => {
     const { lead, tabs } = tabsOf(s);
     return [...(lead ? [lead] : []), ...tabs].map((tab) => tab.path);

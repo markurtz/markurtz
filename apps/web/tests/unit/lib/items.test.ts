@@ -4,9 +4,19 @@
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { content, labProjects, labels, recipes, type Recipe } from "../../../src/lib/content";
 import {
-  NOT_PUBLIC,
+  content,
+  labProjects,
+  labels,
+  recipes,
+  type Post,
+  type Recipe,
+} from "../../../src/lib/content";
+import {
+  BLOG_LISTS,
+  blogListOf,
+  blogListPath,
+  postsIn,
   RECIPE_ART,
   courseArt,
   byCount,
@@ -35,7 +45,7 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
     const items = softwareItems();
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
-      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
+      expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, "not-public"] : [r.kind]);
       expect(items[i]?.text).toContain(repoName(r).name);
       expect(items[i]?.time).toBeUndefined();
       expect(items[i]?.year).toBe(yearOf(r.date));
@@ -271,5 +281,27 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
     const bare = labProjects().filter((w) => !ownPicture(w.img));
     expect(bare.map((w) => planArt(w.slug))).toEqual(bare.map((_, i) => CARD_ART.plan[i % 3]));
     expect(planArt("not-a-project")).toBe("proj-plan");
+  });
+});
+
+describe("Blog's lists", { tags: ["sanity"] }, () => {
+  test("a post is in Posts unless it names another list", () => {
+    expect(blogListOf({})).toBe("posts");
+    expect(blogListOf({ list: "notes" })).toBe("notes");
+    const posts = [
+      { title: "a", list: "explainers" },
+      { title: "b" },
+      { title: "c", list: "notes" },
+    ] as unknown as Post[];
+    expect(BLOG_LISTS.map((l) => postsIn(l, posts).map((p) => p.title))).toEqual([
+      ["b"],
+      ["a"],
+      ["c"],
+    ]);
+  });
+
+  test("Posts is at blog/, the others under it, and every real post is in Posts for now", () => {
+    expect(BLOG_LISTS.map(blogListPath)).toEqual(["blog/", "blog/explainers/", "blog/notes/"]);
+    expect(postsIn("posts")).toHaveLength(content.posts.length);
   });
 });

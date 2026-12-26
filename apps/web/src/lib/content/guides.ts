@@ -20,7 +20,7 @@ import { readSteps, unitIssues, type RecipeIngredient, type RecipeSection } from
 import type { Gear } from "../toolkit.ts";
 
 /** A project's guide file, in its folder. */
-export const GUIDE_NAME = "guide.cook";
+const GUIDE_NAME = "guide.cook";
 
 /** One project's guide, ready for its page. */
 export interface Guide {

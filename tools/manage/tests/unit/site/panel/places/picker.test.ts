@@ -5,7 +5,7 @@
 // The place picker over a stand-in tool: results as you type (here at once, online after a
 // pause), arrows and Enter, a pasted point, a name of your own, the album's places, the map's
 // pin, Replace GPS, and what it holds and remembers.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
@@ -65,6 +65,8 @@ let here: unknown[];
 let online: unknown[];
 let offline: string | undefined;
 let near: unknown;
+/** The places set by hand before, as the tool remembers them. */
+let yours: unknown[];
 
 beforeEach(() => {
   forgetMaps();
@@ -79,6 +81,7 @@ beforeEach(() => {
   here = [USHUAIA];
   online = [USHUAIA, NEKO];
   offline = undefined;
+  yours = [{ name: "Port Lockroy", lat: -64.82, lon: -63.49 }];
   near = { location: "Neko Harbor", country: "Antarctica", countryCode: "AQ", source: "online" };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const [path = "", query = ""] = url.replace("/_manage/api", "").split("?");
@@ -92,8 +95,7 @@ beforeEach(() => {
           : { places: here },
       );
     if (at === "GET /places/near") return Response.json({ name: near, town: null, region: null });
-    if (at === "GET /places/yours")
-      return Response.json({ places: [{ name: "Port Lockroy", lat: -64.82, lon: -63.49 }] });
+    if (at === "GET /places/yours") return Response.json({ places: yours });
     if (at === "GET /places/online") return Response.json({ resumes: Date.UTC(2026, 11, 24, 20) });
     if (at === "GET /places/countries")
       return Response.json({ type: "FeatureCollection", features: [] });
@@ -127,7 +129,7 @@ const draw = async (
       }),
     );
   });
-  return { onHold, onDone, box: screen.getByRole("searchbox") };
+  return { onHold, onDone, box: screen.getByRole("combobox") };
 };
 
 /** Waits for the country at the pin to be asked for and answered. */
@@ -234,9 +236,93 @@ describe("the place picker", { tags: ["smoke"] }, () => {
         lat: -64.84,
         lon: -62.53,
         country: "Antarctica",
+        countryCode: "AQ",
       }),
     );
     expect(onDone).toHaveBeenCalled();
+  });
+
+  test("a plain town used before comes back as a town, and is remembered as one again", async () => {
+    // As the tool hands back a town set by hand: its name is its town.
+    yours = [
+      {
+        name: "Ushuaia",
+        lat: -54.8,
+        lon: -68.3,
+        town: "Ushuaia",
+        state: "Tierra del Fuego",
+        country: "Argentina",
+        countryCode: "AR",
+      },
+    ];
+    near = { country: "Argentina", countryCode: "AR", source: "offline" };
+    here = [];
+    const { onHold } = await draw([pic("a.jpg")]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Ushuaia/ }));
+    const go = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(go).toHaveProperty("disabled", false));
+    fireEvent.click(go);
+    const whole = {
+      town: "Ushuaia",
+      state: "Tierra del Fuego",
+      country: "Argentina",
+      countryCode: "AR",
+    };
+    // A town, with no location of the same name beside it.
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({
+      lat: "-54.8",
+      lon: "-68.3",
+      ...whole,
+    });
+    await waitFor(() =>
+      expect(calls.find((c) => c.at === "POST /places/remember")?.body).toEqual({
+        name: "Ushuaia",
+        lat: -54.8,
+        lon: -68.3,
+        ...whole,
+      }),
+    );
+  });
+
+  test("a place used before comes back whole, and is remembered whole again", async () => {
+    // As the tool hands back what was remembered: its town, state and country code with it.
+    yours = [
+      {
+        name: "Brown Station",
+        lat: -64.9,
+        lon: -62.87,
+        town: "Paradise Harbor",
+        state: "Graham Land",
+        country: "Antarctica",
+        countryCode: "AQ",
+      },
+    ];
+    near = { country: "Antarctica", countryCode: "AQ", source: "offline" };
+    const { onHold } = await draw([pic("a.jpg")]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Brown Station/ }));
+    const go = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(go).toHaveProperty("disabled", false));
+    fireEvent.click(go);
+    const whole = {
+      town: "Paradise Harbor",
+      state: "Graham Land",
+      country: "Antarctica",
+      countryCode: "AQ",
+    };
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({
+      lat: "-64.9",
+      lon: "-62.87",
+      location: "Brown Station",
+      ...whole,
+    });
+    await waitFor(() =>
+      expect(calls.find((c) => c.at === "POST /places/remember")?.body).toEqual({
+        name: "Brown Station",
+        lat: -64.9,
+        lon: -62.87,
+        ...whole,
+      }),
+    );
   });
 
   test("arrows go round, and a name of its own is offered at the pin", async () => {
@@ -248,8 +334,8 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(box, { key: "ArrowUp" });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(own.getAttribute("aria-pressed")).toBe("true");
-    // The picture has its own GPS point: it keeps it unless Replace is ticked.
-    expect(screen.getByRole("checkbox", { name: "Replace this picture's GPS" })).toBeTruthy();
+    // The name sits at the picture's own GPS point: there is nothing to replace it with yet.
+    expect(screen.queryByRole("checkbox", { name: "Replace this picture's GPS" })).toBeNull();
     // A name of its own takes the country its pin is in, so the picture still has a place.
     await landed();
     fireEvent.click(screen.getByRole("button", { name: "Set place" }));
@@ -365,10 +451,94 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect((await screen.findByText(/Online lookups resume at/)).textContent).toMatch(/\d/);
     offline = "unreachable";
     await type(box, "Nekos");
-    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
+    expect(await screen.findByText("Offline: showing places on this machine")).toBeTruthy();
     offline = "off";
     await type(box, "Nekoss");
     await screen.findByText("Online lookups are off");
+    // It is about a search by words: a point typed, or nothing, asks the service for nothing.
+    fireEvent.change(box, { target: { value: "-64.84, -62.53" } });
+    expect(screen.queryByText("Online lookups are off")).toBeNull();
+    fireEvent.change(box, { target: { value: "" } });
+    expect(screen.queryByText("Online lookups are off")).toBeNull();
+    await landed();
+  });
+
+  test("a place with no country waits for its pin's: shown once known, and not set without", async () => {
+    let answer: (() => void) | undefined;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/places/near"))
+        await new Promise<void>((r) => {
+          answer = r;
+        });
+      return real(url, init);
+    });
+    const { onHold, box } = await draw([pic("a.jpg")]);
+    fireEvent.click(screen.getByRole("button", { name: /^Port Lockroy/ }));
+    const setIt = screen.getByRole("button", { name: "Set place" });
+    // The lookup is out: set now, the place would go without its country.
+    await waitFor(() => expect(answer).toBeDefined());
+    expect(setIt).toHaveProperty("disabled", true);
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(onHold).not.toHaveBeenCalled();
+    await act(async () => answer?.());
+    await waitFor(() => expect(setIt).toHaveProperty("disabled", false));
+    // The line that says what will be set says the country too.
+    expect(screen.getByText("Port Lockroy, Antarctica")).toBeTruthy();
+    fireEvent.click(setIt);
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toMatchObject({
+      location: "Port Lockroy",
+      country: "Antarctica",
+    });
+  });
+
+  test("Enter while composing text is the keyboard's: nothing is picked", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    await screen.findAllByRole("option");
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    expect(screen.queryByRole("button", { name: "Set place" })).toHaveProperty("disabled", true);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Set place" })).toHaveProperty("disabled", false),
+    );
+  });
+
+  test("Enter picks the result the arrows are on, and Enter again sets it", async () => {
+    const { onHold, onDone, box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    await screen.findAllByRole("option");
+    expect(box.getAttribute("aria-autocomplete")).toBe("list");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onHold).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onHold).toHaveBeenCalledTimes(1);
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toMatchObject({ town: "Ushuaia" });
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  test("a note that lookups are out, come after the words changed, is let go", async () => {
+    offline = "limit";
+    let answer: (() => void) | undefined;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/places/online"))
+        await new Promise<void>((r) => {
+          answer = r;
+        });
+      return real(url, init);
+    });
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Neko");
+    await waitFor(() => expect(answer).toBeDefined());
+    // The words change, and the service answers them: then the old note comes.
+    offline = undefined;
+    const old = answer;
+    answer = undefined;
+    await type(box, "Nekos");
+    await act(async () => old?.());
+    expect(screen.queryByText(/Online lookups resume at/)).toBeNull();
   });
 
   test("when the tool can't answer: the typed name, the point unnamed, and nothing set before a pick", async () => {
@@ -390,8 +560,62 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     const map = seen.maps.at(-1);
     act(() => map?.fire("load"));
     act(() => map?.fire("click", { lngLat: { lat: -64.8, lng: -63.5 } }));
-    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    // The country its pin is in is asked for: until that ends, it can't be set without one.
+    const setIt = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(setIt).toHaveProperty("disabled", false));
+    fireEvent.click(setIt);
     expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ lat: "-64.8", lon: "-63.5" });
+  });
+
+  test("Replace GPS is offered once the place chosen has a point of its own", async () => {
+    const { box } = await draw([pic("a.jpg", { lat: -64.8, lon: -63.5 })]);
+    await type(box, "Our camp");
+    fireEvent.click(await screen.findByRole("button", { name: /Use “Our camp”/ }));
+    expect(screen.queryByRole("checkbox", { name: "Replace this picture's GPS" })).toBeNull();
+    // The pin moved on the map: now the picture's GPS could go there.
+    const map = seen.maps.at(-1);
+    act(() => map?.fire("load"));
+    act(() => map?.fire("click", { lngLat: { lat: -64.9, lng: -63.6 } }));
+    expect(screen.getByRole("checkbox", { name: "Replace this picture's GPS" })).toBeTruthy();
+    await landed();
+  });
+
+  test("the results are a list a screen reader follows: the arrows move its active option", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushu");
+    const list = await screen.findByRole("listbox", { name: "Places found" });
+    const options = within(list).getAllByRole("option");
+    expect(box.getAttribute("aria-expanded")).toBe("true");
+    expect(box.getAttribute("aria-controls")).toBe(list.id);
+    expect(box.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(box.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
+    expect(options[1]?.getAttribute("aria-selected")).toBe("true");
+    expect(options[0]?.getAttribute("aria-selected")).toBe("false");
+  });
+
+  test("an online search that fails leaves what was found on this Mac", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.includes("online=1")
+        ? Response.json({ error: "stopped" }, { status: 500 })
+        : real(url, init),
+    );
+    await type(box, "Ushuaia");
+    // After the online search has failed: the town found here is still offered, and it stops looking.
+    await waitFor(() => expect(screen.queryByText("Looking…")).toBeNull());
+    expect(screen.getByRole("button", { name: /^Ushuaia/ })).toBeTruthy();
+  });
+
+  test("the same place found twice is two rows, each its own", async () => {
+    here = [USHUAIA, USHUAIA];
+    online = [USHUAIA, USHUAIA];
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    // Drawn with no two keys the same: the console guard would stop a clash.
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
   });
 
   test("an answer for words since changed is let go", async () => {
@@ -414,7 +638,7 @@ describe("the place picker", { tags: ["smoke"] }, () => {
         : real(url, init),
     );
     await type(box, "Neko");
-    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
+    expect(await screen.findByText("Offline: showing places on this machine")).toBeTruthy();
   });
 
   test("shows what one picture has now, with where it came from; Cancel closes", async () => {
@@ -443,6 +667,24 @@ describe("the place picker", { tags: ["smoke"] }, () => {
       { files: ["/p/a.jpg"], set: {}, clear: names },
       { files: [], cloud: [{ album: "a", entry: "9" }], set: {}, clear: names },
     ]);
+  });
+
+  test("a place set in an edit waiting is said as yours, and its own copy is no pin around it", async () => {
+    const own = { lat: -54.8, lon: -68.3 };
+    const set = {
+      ...pic("a.jpg", { lat: -64.8, lon: -63.5, location: "Neko Harbor" }),
+      stack: { files: [{ file: "/p/a.jpg" }], facts: own },
+    } as unknown as Picture;
+    // The album's list holds the same picture as another object, and one other.
+    const around = [{ ...set }, pic("b.jpg", { lat: -54.9, lon: -68.4 })];
+    await draw([set], { around });
+    expect(screen.getByText("Set by you")).toBeTruthy();
+    expect(screen.queryByText("From GPS in the file")).toBeNull();
+    const map = seen.maps.at(-1);
+    act(() => map?.fire("load"));
+    const pins = JSON.stringify(map?.sources["pins"]?.data);
+    expect(pins).toContain("/p/b.jpg");
+    expect(pins).not.toContain("/p/a.jpg");
   });
 
   test("accepts the pictures' best guesses at once", async () => {

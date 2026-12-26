@@ -10,6 +10,7 @@
     "./gallery": "./src/gallery.ts",
     "./gear": "./src/gear.ts",
     "./headers": "./src/headers.ts",
+    "./limits": "./src/limits.ts",
     "./records": "./src/records.ts",
     "./tags": "./src/tags.ts",
     "./time": "./src/time.ts",

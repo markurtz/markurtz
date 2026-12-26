@@ -139,8 +139,17 @@ const fileProblems = (
     return (spec.fields ?? []).flatMap((f) =>
       fileProblems(f, value[f.path.at(-1) as string], files, pictures),
     );
-  if (spec.type === "text" && typeof value === "number" && !(files ?? []).includes(value))
+  const shown = files ?? [];
+  // A picture's own number is left be: one just dropped waits off the page until it has its words.
+  if (spec.type === "text" && typeof value === "number" && !shown.includes(value))
     return [[spec.id, noFileWords(value)]];
+  // A link may name a file of the page's by its number too.
+  if (spec.type === "links" && isRecord(value)) {
+    const lost = Object.values(value).find(
+      (to): to is number => typeof to === "number" && !shown.includes(to),
+    );
+    return lost === undefined ? [] : [[spec.id, noFileWords(lost)]];
+  }
   // A site picture by its key: one the site shows, once the keys are read.
   if (spec.type === "picture" && typeof value === "string" && pictures && !pictures.has(value))
     return [[spec.id, noPictureWords(value)]];

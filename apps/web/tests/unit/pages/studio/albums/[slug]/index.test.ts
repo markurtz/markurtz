@@ -9,6 +9,7 @@ import { render, renderRoute, routesOf, type Route } from "../../../../../helper
 import { withPlaces } from "../../../../../helpers/places";
 import { pageLayouts, type Work } from "../../../../../../src/lib/content";
 import type { PageLayout } from "@markurtz/content/schema";
+import { withHdrPhoto } from "../../../../../helpers/hdr";
 
 const FILE = "studio/albums/[slug]/index.astro";
 
@@ -174,5 +175,24 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
 
   test("every album renders", async () => {
     expect((await routesOf(FILE)).length).toBeGreaterThan(10);
+  });
+});
+
+describe("HDR photos", { tags: ["sanity"] }, () => {
+  test("an album's grid offers HDR screens its HDR photo, kept near the white; SDR stay WebP", async () => {
+    const { renderRoute: renderHdr } = await withHdrPhoto(
+      () => import("../../../../../helpers/pages"),
+    );
+    const { doc } = await renderHdr("studio/albums/[slug]/index.astro", { slug: "hdr-album" });
+    const sources = [...doc.querySelectorAll(".gallery picture > source")];
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.getAttribute("media")).toBe("(dynamic-range: high)");
+    expect(sources[0]?.getAttribute("srcset")).toMatch(/hdr-album\/01\/480-0123abcd-hdr\.jpg 480w/);
+    expect(doc.querySelector(".gallery picture > img")?.className).toBe("hdr-soft");
+    expect(doc.querySelector(".gallery img.hdr-full")).toBeNull();
+    const links = [...doc.querySelectorAll(".gallery [data-lightbox]")].map((a) =>
+      a.hasAttribute("data-full-hdr"),
+    );
+    expect(links).toEqual([true, false]);
   });
 });

@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Cooking: step timers that keep running wherever you are, and the dock. Cook on a recipe adds it
- * to the dock and opens it. The dock holds one recipe or several and keeps them, their steps and
- * their timers in this browser, so it is still there on the recipes list, on another recipe or
- * after a reload. Closed, it is a bar at the foot of the window with where each recipe is and its
- * next timer; open, it covers the page with each recipe's current step, every timer and one
- * shopping list for all of them.
+ * Cooking and building: step timers that keep running wherever you are, and the dock. Cook on a
+ * recipe, or Build on a project's guide, adds it to the dock and opens it. The dock holds one
+ * recipe or guide or several and keeps them, their steps, their timers and a guide's ticked
+ * materials in this browser, so it is still there on a list, on another page or after a reload.
+ * Closed, it is a bar at the foot of the window with where each one is and its next timer; open,
+ * it covers the page with each one's current step, every timer and one shopping or materials list
+ * for all of them.
  *
  * @module
  */
@@ -33,15 +34,15 @@ export type { CookIngredient, CookPart, CookRecipe, Swap } from "../lib/cook-dat
 /* ---------- what the dock keeps ---------- */
 
 /** The recipes in the dock: their slugs, in the order they were added. */
-export const SET_KEY = "cook.set";
+const SET_KEY = "cook.set";
 /** Each recipe in the dock, as its page carried it, by slug. */
-export const DATA_KEY = "cook.recipes";
+const DATA_KEY = "cook.recipes";
 /** Each recipe's current step in the dock, by slug. */
-export const AT_KEY = "cook.at";
+const AT_KEY = "cook.at";
 /** Every timer started, by id: what it times and when it ends. */
-export const TIMERS_KEY = "cook.timers";
-/** What each guide's checklists have ticked, by slug: `<step>:m<material>` or `<step>:t<tool>`. */
-export const TICKS_KEY = "cook.ticks";
+const TIMERS_KEY = "cook.timers";
+/** What each guide's checklists have ticked, by slug: `<step>:m<material>`. Tools are not ticked. */
+const TICKS_KEY = "cook.ticks";
 
 /**
  * What this visit wrote, for when the browser won't store it (a private window, a full store): the
@@ -55,7 +56,7 @@ const unsaved = new Set<string>();
  * A saved value's text, from the store, or from this visit's own writes where the store wouldn't
  * keep it. The recipe page keeps its choices through this too, so the dock sees them either way.
  */
-export const storedText = (key: string): string | null => {
+const storedText = (key: string): string | null => {
   if (!unsaved.has(key))
     try {
       return localStorage.getItem(key);
@@ -167,7 +168,7 @@ export const clearDock = (): void => {
 };
 
 /** A recipe's choices as its page saved them: scale, units and swaps. */
-export interface Choices {
+interface Choices {
   readonly scale: number;
   readonly system: System;
   readonly swaps: Readonly<Record<string, number>>;
@@ -276,7 +277,7 @@ const beep = (): void => {
 };
 
 /** One timer: what it times, such as "Chili, step 3", and when it ends. */
-export interface Timer {
+interface Timer {
   readonly what: string;
   readonly end: number;
 }
@@ -294,7 +295,7 @@ export const readTimers = (): Record<string, Timer> =>
   ) as Record<string, Timer>;
 
 /** How long the dock's live line stays empty before it says the same words again. */
-export const SAY_AGAIN_MS = 60;
+const SAY_AGAIN_MS = 60;
 
 /** Timers whose end this page has already announced, or that had ended before it opened. */
 const rang = new Set<string>();
@@ -487,7 +488,7 @@ const amountOf = (ing: ReturnType<typeof ingredientAs>): string =>
   [ing.amount && amountText(ing.amount, ing.amount.metric), ing.words].filter(Boolean).join(" ");
 
 /** One line of the merged shopping list. */
-export interface ShopLine {
+interface ShopLine {
   readonly name: string;
   /** The amounts, added up where they share a unit. */
   readonly amount: string;
@@ -560,7 +561,7 @@ export const shoppingList = (
 /* ---------- the dock ---------- */
 
 /** The dock on this page. */
-export interface Dock {
+interface Dock {
   /** Shows what is in it now; hides it when it's empty. */
   render(): void;
   open(): void;
@@ -586,7 +587,7 @@ const timerId = (slug: string, k: number): string => `${slug}-t${k}`;
  * @param slug The recipe's slug.
  * @param id The timer's id.
  */
-export const timerOf = (slug: string, id: string): boolean =>
+const timerOf = (slug: string, id: string): boolean =>
   id.startsWith(`${slug}-t`) && /^\d+$/.test(id.slice(slug.length + 2));
 
 /**
@@ -655,7 +656,7 @@ const timersBefore = (r: CookRecipe, i: number): number =>
  *
  * @returns A function that gives the page back.
  */
-export const coverAround = (el: HTMLElement): (() => void) => {
+const coverAround = (el: HTMLElement): (() => void) => {
   const made: HTMLElement[] = [];
   for (let at: HTMLElement | null = el; at && at !== document.body; at = at.parentElement)
     for (const sib of at.parentElement?.children ?? [])
@@ -1083,9 +1084,10 @@ export const initDock = (): Dock | undefined => {
 /* ---------- a recipe page ---------- */
 
 /**
- * Cooking on one recipe page: its timers, and Cook, which adds it to the dock and opens it.
+ * Cooking on one recipe page, or building on one project's guide: its timers, and Cook or Build,
+ * which adds it to the dock and opens it.
  *
- * @param root The recipe's element.
+ * @param root The recipe's or guide's element.
  * @param say Announces a line to screen readers on the page.
  */
 export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): void => {
@@ -1132,7 +1134,7 @@ const shopCountKey = (building: boolean, one: boolean): ClientKey => {
   return one ? "recipe.shopCountOne" : "recipe.shopCount";
 };
 
-/** The dock on a page with no recipe of its own, such as the recipes list. */
+/** The dock on a page with no recipe or guide of its own, such as the recipes list. */
 export const initCookDock = (): void => {
   initDock();
 };

@@ -4,7 +4,7 @@
 // One working set of props for every component, from the real content: each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
 import { content, pageCopy, recipes, type Work } from "../../src/lib/content";
-import { homeCard, projectSmall } from "../../src/lib/cards";
+import { homeCard } from "../../src/lib/cards";
 import { pageContext } from "../../src/lib/html";
 import { addPlannedFilm, buildWork, PLANNED_FILM } from "./builders";
 import { mount, renderComponent } from "./render";
@@ -404,7 +404,15 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },
-  "SmallCard.astro": { props: { card: projectSmall(ctx, first(content.projects)) } },
+  "SmallCard.astro": {
+    props: {
+      card: {
+        href: ctx.href("lab/experiments/four-bit/"),
+        eye: "2026",
+        title: "Does 4-bit hold up?",
+      },
+    },
+  },
   "StudioCard.astro": { props: { work: photos, withId: true } },
   "StudioUp.astro": { props: {} },
   "ProfileButtons.astro": { props: {} },

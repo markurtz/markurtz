@@ -5,9 +5,10 @@
 // Web Crypto the Worker uses, so links are signed and checked by the real code. The files a photo's
 // address sends are in files.test.ts.
 import { keys } from "@markurtz/media-contract/gallery";
+import { DAY_S } from "@markurtz/media-contract/limits";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import app, { type Env } from "../../src/index";
-import { DAY_S, putShare, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
+import { putShare, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
 import {
   call,
   clientLink,

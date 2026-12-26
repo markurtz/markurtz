@@ -21,7 +21,7 @@ export interface PartSection {
 }
 
 /** A page's rows: those before its first section, then each section. */
-export interface PartGroups {
+interface PartGroups {
   readonly lead: readonly PagePart[];
   readonly sections: readonly PartSection[];
 }
@@ -40,10 +40,10 @@ export const groupParts = (parts: readonly PagePart[]): PartGroups => {
 };
 
 /** A row of cards: pages of their own, hand-picked entries, or every entry of a kind. */
-export type CardsPart = Extract<PagePart, { row: "pages" | "picks" | "list" }>;
+type CardsPart = Extract<PagePart, { row: "pages" | "picks" | "list" }>;
 
 /** A section of cards, as Home and the list pages show it: its intro, its cards, its "see all". */
-export interface CardsSection {
+interface CardsSection {
   readonly id: string;
   readonly title: string;
   readonly intro?: string;
@@ -89,7 +89,7 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
 };
 
 /** A section of words, as a list page shows it under its list: one line, and a "see all". */
-export interface TextSection {
+interface TextSection {
   readonly id: string;
   readonly title: string;
   readonly intro?: string;
@@ -122,7 +122,7 @@ export const textSection = (page: string, section: PartSection): TextSection => 
 };
 
 /** A list row. */
-export type ListPart = Extract<PagePart, { row: "list" }>;
+type ListPart = Extract<PagePart, { row: "list" }>;
 
 /**
  * A list page's rows: its list of every entry of its kind first, then sections of words.

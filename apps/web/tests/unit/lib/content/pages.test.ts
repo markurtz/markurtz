@@ -4,13 +4,13 @@
 // Page documents as the pages read them: albums in their place by date, projects and hosted posts
 // with their keys under the names the pages use.
 import { describe, expect, test } from "vitest";
-import { readAlbums } from "../../../../src/lib/content/files";
+import { content } from "../../../../src/lib/content";
 import { albumRecords, hostedPost, projectRecord } from "../../../../src/lib/content/pages";
 import { albumEntry, buildHostedEntry, buildProjectPage } from "../../../helpers/builders";
 
 describe("albumRecords", { tags: ["sanity"] }, () => {
   test("the albums list newest first by the day each began, as Studio has always listed them", () => {
-    expect(readAlbums().map((a) => a.id)).toEqual([
+    expect(content.studio.map((a) => a.slug)).toEqual([
       "burning-man-2026",
       "eclipse-cruise-2026",
       "jordan-2026",
@@ -31,9 +31,7 @@ describe("albumRecords", { tags: ["sanity"] }, () => {
       "cancun-2018",
       "kennebec-rafting",
     ]);
-    expect(readAlbums().map((a) => a.data.order)).toEqual(
-      Array.from({ length: 19 }, (_, i) => i + 1),
-    );
+    expect(content.studio.map((a) => a.order)).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
   });
 
   test("one day breaks no tie: two albums that began together list by name", () => {

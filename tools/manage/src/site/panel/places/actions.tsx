@@ -259,7 +259,7 @@ export const ShiftTime = ({ spots, onHold, onDone }: ActionProps) => {
           {W.cancel}
         </button>
         <button type="submit" className="tp-btn primary" disabled={!preview.length || busy}>
-          {W.apply(preview.length)}
+          {(mode === "shift" ? W.apply : W.applyZone)(preview.length)}
         </button>
       </p>
     </form>

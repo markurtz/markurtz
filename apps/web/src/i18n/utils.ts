@@ -10,10 +10,6 @@
 
 import { defaultLang, ui, type Lang, type UiKey } from "./ui.ts";
 
-/** The language a value names, or the default one. */
-export const langOf = (value: string | undefined): Lang =>
-  value !== undefined && value in ui ? (value as Lang) : defaultLang;
-
 /**
  * The strings of one language.
  *

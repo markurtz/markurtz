@@ -13,7 +13,7 @@ import { $, closest, $$ } from "./dom";
 import type { OpenSearch } from "./search-dialog";
 
 /** The dialog's script, as much of it as the way in uses. */
-export interface DialogScript {
+interface DialogScript {
   initDialog: (button: HTMLElement, dialog: HTMLDialogElement) => OpenSearch | undefined;
 }
 

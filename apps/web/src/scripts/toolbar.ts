@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The toolbar over a page's photos (PageToolbar.astro), shared by albums and the client portal:
- * the search box, the Filter menu's tags, Sort, the row of active tags, the count and the "Jump
- * to" line. It keeps what is on and tells the page on every change; the page lays its photos out
- * again and gives back what shows. Tags in one facet widen, facets narrow.
+ * The toolbar over a page's photos (PageToolbar.astro), shared by albums, Lab projects and the
+ * client portal: the search box, the Filter menu's tags, Sort, the row of active tags, the count
+ * and the "Jump to" line. It keeps what is on and tells the page on every change; the page lays
+ * its photos out again and gives back what shows. Tags in one facet widen, facets narrow.
  *
  * @module
  */
@@ -13,7 +13,7 @@
 import { $, $$, focusLost } from "./dom";
 
 /** The sorts the toolbar offers. */
-export type ToolbarSort = "oldest" | "newest" | "az";
+type ToolbarSort = "oldest" | "newest" | "az";
 
 /** What is on: the search's words (lower case), the tags by facet, and the sort. */
 export interface ToolbarState {
@@ -26,7 +26,7 @@ export interface ToolbarState {
 export type ToolbarChange = "words" | "filter" | "sort" | "clear";
 
 /** One tag of a facet in the Filter menu, with how many photos have it. */
-export interface ToolbarValue {
+interface ToolbarValue {
   readonly value: string;
   readonly label: string;
   readonly n: number;

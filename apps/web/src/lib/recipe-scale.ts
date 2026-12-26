@@ -9,8 +9,8 @@
  */
 
 /** The smallest and largest scale the page offers. */
-export const SCALE_MIN = 0.1;
-export const SCALE_MAX = 20;
+const SCALE_MIN = 0.1;
+const SCALE_MAX = 20;
 
 /** The fraction characters a visitor may paste, by value. */
 const VULGAR: Readonly<Record<string, number>> = {

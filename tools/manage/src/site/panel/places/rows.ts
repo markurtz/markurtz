@@ -9,7 +9,7 @@
  * @module
  */
 
-import { localAt } from "../../../meta/times.ts";
+import { instant, localAt } from "../../../meta/times.ts";
 import { type Stream, momentOf } from "./clocks.ts";
 import type { Spot } from "./model.ts";
 
@@ -54,7 +54,8 @@ export const rowsOf = (
         continue;
       }
       const key = localAt(at, zone, false).slice(0, 13);
-      const row = by.get(key) ?? { from: Math.floor(at / HOUR) * HOUR, cells: new Map() };
+      // The hour starts where the rows' zone starts it: half an hour off UTC's in +05:30.
+      const row = by.get(key) ?? { from: instant(`${key}:00:00`, zone), cells: new Map() };
       row.cells.set(stream.key, [...(row.cells.get(stream.key) ?? []), s]);
       by.set(key, row);
     }

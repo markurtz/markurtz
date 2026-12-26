@@ -46,7 +46,7 @@ export const externalLinks = {
 };
 
 /** The class of the box a table in prose sits in (src/styles/site/12-articles.css). */
-export const TABLE_BOX = "prose-table";
+const TABLE_BOX = "prose-table";
 
 /**
  * Puts each table in a box that scrolls sideways on a narrow screen, so the table itself stays a

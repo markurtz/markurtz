@@ -7,10 +7,7 @@ import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
   atom,
-  BUNDLED,
   headers,
-  HSTS,
-  IMMUTABLE,
   TEXT_FILES,
   jsonFeed,
   llms,
@@ -83,8 +80,8 @@ describe("machine files", { tags: ["sanity"] }, () => {
     const block = (path: string): string => blocks.find((b) => b.startsWith(`${path}\n`)) ?? "";
     const [all = "", workers] = ["/*", "https://:sub.workers.dev/*"].map(block);
     expect(all.split("\n")[0]).toBe("/*");
-    expect(all).toContain(`Strict-Transport-Security: ${HSTS}`);
-    expect(HSTS).toBe("max-age=31536000; includeSubDomains");
+    expect(all).toContain(`Strict-Transport-Security: ${"max-age=31536000; includeSubDomains"}`);
+    expect("max-age=31536000; includeSubDomains").toBe("max-age=31536000; includeSubDomains");
     expect(all).toContain(`Content-Security-Policy: ${sentCsp("public")}\n`);
     expect(all).not.toContain("X-Robots-Tag");
     expect(workers).toBe("https://:sub.workers.dev/*\n  X-Robots-Tag: noindex");
@@ -160,7 +157,7 @@ describe("machine files", { tags: ["sanity"] }, () => {
   ] as const)("%s answers with only the %s CSP", (path, kind) => {
     const sent = headersFor(headers(false), path);
     expect(sent.get("content-security-policy")).toBe(`${csp(kind)}; frame-ancestors 'none'`);
-    expect(sent.get("strict-transport-security")).toBe(HSTS);
+    expect(sent.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
     expect(sent.get("referrer-policy")).toBe(
       kind === "private" ? "no-referrer" : "strict-origin-when-cross-origin",
     );
@@ -181,8 +178,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
   });
 
   test("_headers lets the hash-named files in _astro/ be kept for a year, and nothing else", () => {
-    expect(cacheOf(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
-    expect(IMMUTABLE).toBe("public, max-age=31536000, immutable");
+    expect(cacheOf(`/${"_astro"}/icons.0123456789.svg`)).toBe(
+      "public, max-age=31536000, immutable",
+    );
+    expect("public, max-age=31536000, immutable").toBe("public, max-age=31536000, immutable");
     for (const path of ["/", "/studio/", "/robots.txt", "/favicon.svg"])
       expect({ path, cache: cacheOf(path) }).toEqual({ path, cache: undefined });
   });

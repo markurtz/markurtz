@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What every part of the portal shares: its state, its words, its templates, how a view or a
- * toast is shown, and how a day and a time read.
+ * What every part of the portal shares: its state, its words, its templates, and how a view or a
+ * toast is shown. How a day reads is in lib/dates.ts.
  *
  * @module
  */
@@ -26,7 +26,7 @@ export interface View {
 }
 
 /** What is open and what is switched on. */
-export interface State {
+interface State {
   session: Session | undefined;
   /** The toolbar's, once it is wired. */
   view: View;

@@ -13,7 +13,12 @@ afterEach(cleanup);
 
 describe("a cell's editors", { tags: ["smoke"] }, () => {
   test("the time editor of a picture that is gone draws nothing", () => {
-    const from = { picture: () => undefined, onHold: () => undefined, guesses: new Map() };
+    const from = {
+      picture: () => undefined,
+      onHold: () => undefined,
+      guesses: new Map(),
+      around: [],
+    };
     const { container } = render(
       h(
         EditorsProvider,

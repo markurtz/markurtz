@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { defaultLang, ui, type UiKey } from "../../../src/i18n/ui";
-import { langOf, useTranslations } from "../../../src/i18n/utils";
+import { useTranslations } from "../../../src/i18n/utils";
 import { content, labels, pageCopy } from "../../../src/lib/content";
 import { SEARCH_GROUPS } from "../../../src/lib/search";
 import { FACETS } from "../../../src/scripts/clients/filter";
@@ -63,14 +63,6 @@ describe("interface strings", { tags: ["smoke"] }, () => {
     });
     const xx = useTranslations("xx" as never);
     expect([xx("nav.blog"), xx("nav.studio")]).toEqual(["Blogue", "Studio"]);
-  });
-
-  test.each([
-    ["en", "en"],
-    ["xx", defaultLang],
-    [undefined, defaultLang],
-  ])("the language %j is %s", (value, lang) => {
-    expect(langOf(value)).toBe(lang);
   });
 
   test("every string is used: named in the source, or built from a list that has it", () => {
