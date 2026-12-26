@@ -1,0 +1,26 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Blog's Explainers and Notes: the posts marked `list: explainers` or `list: notes`, or one quiet
+// line while a list has none. While it is empty it stays out of the sitemap and search
+// (src/lib/routes.ts).
+import type { GetStaticPaths } from "astro";
+import BlogListPage from "../../../components/BlogListPage.astro";
+import Base from "../../../layouts/Base.astro";
+import { pageCopy } from "../../../lib/content";
+import { pageContext } from "../../../lib/html";
+
+export const getStaticPaths = (() =>
+  (["explainers", "notes"] as const).map((list) => ({
+    params: { list },
+    props: { list },
+  }))) satisfies GetStaticPaths;
+
+const { list } = Astro.props;
+Astro.locals.ctx = pageContext(`blog/${list}/`);
+---
+
+<Base>
+  <BlogListPage list={list} copy={pageCopy(list)} />
+</Base>

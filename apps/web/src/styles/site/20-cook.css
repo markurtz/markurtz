@@ -137,8 +137,6 @@
 .dock-photo {
   margin: 14px 0 0;
 }
-.dock-photo[hidden],
-.dock-check[hidden],
 .dock-photo img {
   display: block;
   width: 100%;

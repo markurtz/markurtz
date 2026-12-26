@@ -50,9 +50,16 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     menu.open = true;
     chip("Ali").click();
     expect(menu.open).toBe(true);
-    chip("Ali").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    chip("Ali").dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
     expect(menu.open).toBe(false);
     expect(document.activeElement).toBe(menu.querySelector("summary"));
+    // With the menu closed the key is left to the page.
+    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    chip("Ali").dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
     menu.open = true;
     document.body.click();
     expect(menu.open).toBe(false);

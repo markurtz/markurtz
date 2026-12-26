@@ -12,12 +12,6 @@ import { fill } from "./cards";
 import { esc, plain, type FilmSource } from "./html";
 import { OWNER } from "./config";
 
-/** One photo in a gallery: its key and its 0-based number in the work. */
-export interface GalleryItem {
-  readonly key: string;
-  readonly n: number;
-}
-
 /** The width of an embed's frame. */
 const EMBED_WIDTH = 960;
 

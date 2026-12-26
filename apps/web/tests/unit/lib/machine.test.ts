@@ -6,10 +6,8 @@ import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
-  atom,
   headers,
   TEXT_FILES,
-  jsonFeed,
   llms,
   redirects,
   REDIRECTS,
@@ -22,8 +20,7 @@ import { publicPaths, routes } from "../../../src/lib/routes";
 import { siteConfig } from "../../../src/site.config";
 import { PRIVATE_PATHS, csp, sentCsp } from "../../../src/lib/layout";
 import { headersFor } from "../../helpers/headers";
-import { getCollection } from "../../helpers/astro-content";
-import { withCollections, withRecords } from "../../helpers/content";
+import { withRecords } from "../../helpers/content";
 import { buildHostedEntry, buildPostEntry, buildRecord } from "../../helpers/builders";
 
 const xml = (text: string): Document => {
@@ -55,16 +52,6 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(items).toHaveLength(content.posts.length);
     for (const item of items)
       expect(item.querySelector("link")?.textContent).toMatch(/^https:\/\//);
-  });
-
-  test("the Atom feed parses", () => {
-    expect(xml(atom()).querySelectorAll("entry")).toHaveLength(content.posts.length);
-  });
-
-  test("the JSON feed is JSON Feed 1.1", () => {
-    const feed = JSON.parse(jsonFeed()) as { version: string; items: { id: string }[] };
-    expect(feed.version).toBe("https://jsonfeed.org/version/1.1");
-    expect(feed.items).toHaveLength(content.posts.length);
   });
 
   test("the sitemap lists absolute addresses and no embeds", () => {
@@ -205,10 +192,10 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(robots(true)).toMatch(/^Disallow: \/$/m);
   });
 
-  test("llms.txt lists every feed, each Lab project and album, and no Studio photo page", () => {
+  test("llms.txt lists the feed, each Lab project and album, and no Studio photo page", () => {
     const text = llms();
-    for (const feed of ["blog/feed.xml", "blog/atom.xml", "blog/feed.json"])
-      expect(text).toContain(`(${SITE_URL}${feed})`);
+    expect(text).toContain(`(${SITE_URL}blog/feed.xml)`);
+    expect(text).not.toMatch(/atom\.xml|feed\.json/);
     for (const w of content.projects)
       expect(text).toContain(`(${SITE_URL}lab/projects/${w.slug}/)`);
     const albums = publicPaths().filter((p) => /^studio\/albums\/[^/]+\/$/.test(p));
@@ -217,8 +204,8 @@ describe("machine files", { tags: ["sanity"] }, () => {
     expect(text).not.toMatch(/studio\/albums\/[^/]+\/(?:\d+|film)\/\)/);
   });
 
-  test("llms.txt and the feeds show no held marks", () => {
-    for (const text of [llms(), rss(), atom(), jsonFeed()]) expect(text).not.toMatch(/⟦|\[confirm/);
+  test("llms.txt and the feed show no held marks", () => {
+    for (const text of [llms(), rss()]) expect(text).not.toMatch(/⟦|\[confirm/);
   });
 
   test("security.txt expires a year after the build", () => {
@@ -270,13 +257,9 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
       .map((i) => i.querySelector("guid"));
     expect(guids.map((g) => g?.getAttribute("isPermaLink"))).toEqual(["false", "false"]);
     expect(new Set(guids.map((g) => g?.textContent)).size).toBe(2);
-    const ids = [...xml(machine.atom()).querySelectorAll("entry > id")].map((e) => e.textContent);
-    expect(new Set(ids).size).toBe(ids.length);
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { id: string }[] };
-    expect(new Set(feed.items.map((i) => i.id)).size).toBe(feed.items.length);
   });
 
-  test("each feed carries a post's summary, and escapes its category and words", async () => {
+  test("the feed carries a post's summary, and escapes its category and words", async () => {
     const machine = await withRecords(
       {
         posts: [
@@ -294,14 +277,9 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
     expect(item?.querySelector("category")?.textContent).toBe("professional/a&b");
     expect(item?.querySelector("description")?.textContent).toBe("Fish & <chips>.");
     expect(item?.querySelector("link")?.textContent).toBe("https://example.com/a?b=1&c=2");
-    const entry = titled(xml(machine.atom()), "entry", "Odd");
-    expect(entry?.querySelector("summary")?.textContent).toBe("Fish & <chips>.");
-    expect(entry?.querySelector("category")?.getAttribute("term")).toBe("professional/a&b");
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { title: string; summary: string }[] };
-    expect(feed.items.find((i) => i.title === "Odd")?.summary).toBe("Fish & <chips>.");
   });
 
-  test("a post with no summary has none in any feed", async () => {
+  test("a post with no summary has none in the feed", async () => {
     const machine = await withRecords(
       { posts: [buildPostEntry("2026-01-bare", { title: "Bare", url: "https://example.com/" })] },
       () => import("../../../src/lib/machine"),
@@ -309,20 +287,5 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
     const item = titled(xml(machine.rss()), "item", "Bare");
     expect(item).toBeDefined();
     expect(item?.querySelector("description")).toBeNull();
-    expect(titled(xml(machine.atom()), "entry", "Bare")?.querySelector("summary")).toBeNull();
-    const feed = JSON.parse(machine.jsonFeed()) as { items: { title: string }[] };
-    expect(feed.items.find((i) => i.title === "Bare")).not.toHaveProperty("summary");
-  });
-
-  test("with no posts, the Atom feed's update time is the epoch", async () => {
-    // No post, and no post's media record either: a record with no page stops the build.
-    const media = (await getCollection("media")).filter((e) => !e.id.startsWith("blog/posts/"));
-    const machine = await withCollections(
-      { posts: [], hosted: [], media },
-      () => import("../../../src/lib/machine"),
-    );
-    expect(xml(machine.atom()).querySelector("feed > updated")?.textContent).toBe(
-      new Date(0).toISOString(),
-    );
   });
 });

@@ -19,11 +19,13 @@ import {
   month,
   pageContext,
   plain,
+  headingId,
   slug,
   t,
   hdrSrc,
 } from "../../../src/lib/html";
 import { markHeld } from "../../../src/lib/held";
+import { md } from "../../../src/lib/md";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
 import { content } from "../../../src/lib/content";
 import { buildFilm, withMedia } from "../../helpers/builders";
@@ -96,6 +98,23 @@ describe("slug", { tags: ["sanity"] }, () => {
       }),
     );
     expect(slug("**Red Hat** / AI & ML")).toBe("red-hat-ai-ml");
+  });
+});
+
+describe("headingId", { tags: ["sanity"] }, () => {
+  test("is the id the Markdown pipeline gives a heading with the same words", async () => {
+    const titles = [
+      "What's next?",
+      "A part",
+      "1. Results, in short",
+      "CPU vs. GPU: who wins",
+      "Pruning & quantization (again)",
+      "snake_case and kebab-case",
+      "Café con leche",
+    ];
+    const made = await Promise.all(titles.map((words) => md(`## ${words}`)));
+    expect(titles.map(headingId)).toEqual(made.map((h) => /id="([^"]*)"/.exec(h)?.[1]));
+    expect(headingId("What's next?")).toBe("whats-next");
   });
 });
 

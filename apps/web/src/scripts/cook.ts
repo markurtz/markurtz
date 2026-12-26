@@ -13,7 +13,7 @@
  * @module
  */
 
-import { $, $$, closest } from "./dom";
+import { $, $$, closest, copyText } from "./dom";
 import { uiText } from "./strings";
 import type { ClientKey } from "../i18n/ui";
 import type { CookRecipe, Swap } from "../lib/cook-data";
@@ -1059,9 +1059,8 @@ export const initDock = (): Dock | undefined => {
     clearDock();
     api.render();
   });
-  $<HTMLButtonElement>("[data-dock-copy]", root)?.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(shopping).then(() => announce(uiText("recipe.copied")));
-  });
+  const copy = $<HTMLButtonElement>("[data-dock-copy]", root);
+  copy?.addEventListener("click", () => void copyText(copy, shopping));
   dock = api;
   dropDock = () => {
     painters.delete(painter);

@@ -98,6 +98,14 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       items: [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }],
     },
   },
+  "DetailActs.astro": {
+    props: {
+      chips: [{ text: "2024" }],
+      chipsLabel: "About this album",
+      actions: '<a class="btn" href="https://example.com/plans">Get the plans</a>',
+      share: { page: "https://markurtz.com/x/", credit: "Credit", label: "Antarctica" },
+    },
+  },
   "DetailChips.astro": {
     props: {
       chips: [
@@ -130,16 +138,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     path: "studio/albums/antarctica/",
   },
   "FilmTag.astro": { props: { film: ctx.film(PLANNED_FILM), label: "Film" } },
-  "Gallery.astro": {
-    props: {
-      caption: filmed.title,
-      items: filmed.photos.slice(0, 3).map((key, i) => ({ key, n: i + 1 })),
-      film: filmed.film,
-      alt: (n: number) => photoAlt(filmed, n),
-      links,
-    },
-    path: workPath(filmed),
-  },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
   "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
   "HomeRow.astro": {
@@ -414,7 +412,7 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "StudioCard.astro": { props: { work: photos, withId: true } },
-  "StudioUp.astro": { props: {} },
+  "UpTitle.astro": { props: { up: ["Studio", "studio/"], title: "Antarctica ⟦2024⟧" } },
   "ProfileButtons.astro": { props: {} },
   "SectionTabs.astro": { props: { section: "lab" }, path: "lab/recipes/" },
   "TabBand.astro": {

@@ -52,21 +52,11 @@ describe("the sitemap", { tags: ["sanity"] }, () => {
 });
 
 describe("the feeds and llms.txt", { tags: ["sanity"] }, () => {
-  test.each(["blog/feed.xml", "blog/atom.xml"])(
-    "%s is well-formed XML with the site's address",
-    (file) => {
-      const doc = xml(site.text(file));
-      expect(doc.documentElement.textContent).toContain(ORIGIN);
-    },
-  );
-
-  test("the JSON feed parses and names the version", () => {
-    const feed = JSON.parse(site.text("blog/feed.json")) as {
-      version: string;
-      home_page_url: string;
-    };
-    expect(feed.version).toMatch(/^https:\/\/jsonfeed\.org\/version\/1/);
-    expect(feed.home_page_url.startsWith(ORIGIN)).toBe(true);
+  test("blog/feed.xml is well-formed XML with the site's address, and the only feed", () => {
+    const doc = xml(site.text("blog/feed.xml"));
+    expect(doc.documentElement.textContent).toContain(ORIGIN);
+    expect(site.has("blog/atom.xml")).toBe(false);
+    expect(site.has("blog/feed.json")).toBe(false);
   });
 
   test("llms.txt links only pages the build has", () => {
@@ -87,16 +77,10 @@ describe("the site address", { tags: ["sanity"] }, () => {
     const addresses = [
       ...site.text("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g),
       ...site.text("blog/feed.xml").matchAll(/<link>([^<]+)<\/link>/g),
-      ...site.text("blog/atom.xml").matchAll(/<link[^>]* href="([^"]+)"/g),
       ...site.text("llms.txt").matchAll(/\]\((https?:[^)\s]+)\)/g),
     ].map((m) => m[1] as string);
-    const feed = JSON.parse(site.text("blog/feed.json")) as {
-      items: { url?: string; id: string }[];
-    };
     // Posts published elsewhere link out; every address of the site's own is under its address.
-    const own = [...addresses, ...feed.items.map((i) => i.id)].filter((a) =>
-      /markurtz/.test(new URL(a).host),
-    );
+    const own = addresses.filter((a) => /markurtz/.test(new URL(a).host));
     expect(own.length).toBeGreaterThan(20);
     expect(own.filter((a) => !a.startsWith(siteConfig.url))).toEqual([]);
   });

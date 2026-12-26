@@ -2,93 +2,121 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A hosted post's words, laid out as written (its page.yaml's body): the blocks before its first
-// section, then each section under its heading with its own blocks, in the order compose() gives
-// a written page. Text blocks read as prose, notes stand aside, and a media block is a figure of
-// the post's own photos and films with its line under them. No toolbar, rail or sort: a post reads
-// top to bottom. A post's pictures are its media record's, on the media host, in media blocks.
+// A hosted post's words, laid out as written (its page.yaml's body), in the rows compose() gives a
+// written page: the blocks before its first section, then each section under its heading with its
+// own blocks and the pictures it picks, then any picture nothing names (unless the page hides
+// them). Text blocks read as prose, notes stand aside, a place is a line or a card, and a run of
+// pictures is a figure with its media block's line under it. No toolbar, rail or sort: a post
+// reads top to bottom. A post's pictures are its media record's, on the media host.
+import { compose } from "@markurtz/content/compose";
 import type { Block, PageLayout } from "@markurtz/content/schema";
 import { content } from "../lib/content";
+import { headingId, unmark } from "../lib/html";
 import { md } from "../lib/md";
-import { pageItems } from "../lib/page-items";
+import { pageItems, type PageItem } from "../lib/page-items";
+import { blockPlaces } from "../lib/page-places";
 import FilmTag from "./FilmTag.astro";
+import Held from "./Held.astro";
 import Img from "./Img.astro";
+import PageBlock from "./PageBlock.astro";
 
 interface Props {
   /** The post's page path, such as `blog/posts/a-post`. */
   path: string;
   layout: PageLayout;
+  /** File numbers the page's top shows: not shown again among the pictures nothing names. */
+  top?: readonly number[];
 }
 
-const { path, layout } = Astro.props;
-const shown = new Map(pageItems(path, content.records.get(path)).map((i) => [i.id, i]));
-const inSection = (id: string, edge: "start" | "end") =>
-  layout.blocks.filter(
-    (b) => b.at && edge in b.at && (b.at as Record<string, string>)[edge] === id,
-  );
-const groups = [
-  {
-    heading: "",
-    words: "",
-    blocks: layout.blocks.filter((b) => !b.at || !("start" in b.at || "end" in b.at)),
-  },
-  ...(await Promise.all(
-    layout.sections.map(async (s) => ({
-      heading: s.title ? await md(`## ${s.title}`) : "",
-      words: await md(s.text),
-      blocks: [...inSection(s.id, "start"), ...inSection(s.id, "end")],
-    })),
-  )),
-];
-/** A block, ready to draw. */
-const drawBlock = async (b: Block) => {
-  if (b.type === "media")
-    return {
-      media: b.items.flatMap((ref) => {
-        const item = typeof ref === "number" ? shown.get(ref) : undefined;
-        const alt = content.records.get(path)?.files.find((f) => f.n === ref)?.alt ?? item?.name;
-        return item ? [{ key: item.key, film: item.kind === "film", alt }] : [];
-      }),
-      caption: await md(b.caption),
-    };
-  if (b.type === "text" || b.type === "note")
-    return { note: b.type === "note", html: await md(b.text) };
-  return {};
-};
-const drawn = await Promise.all(
-  groups.map(async ({ heading, words, blocks }) => ({
-    heading,
-    words,
-    blocks: await Promise.all(blocks.map(drawBlock)),
-  })),
+type Media = Extract<Block, { type: "media" }>;
+/** One thing to draw: a figure of pictures, words, or a place. */
+type Part =
+  | { readonly figure: PageItem[]; readonly from: Media | undefined; caption: string }
+  | { readonly html: string; readonly note: boolean }
+  | { readonly place: Extract<Block, { type: "place" }> };
+
+const { path, layout, top = [] } = Astro.props;
+const record = content.records.get(path);
+const items = pageItems(path, record);
+const byId = new Map(items.map((i) => [i.id, i]));
+/** The media block that names each picture first, whose line goes under its figure. */
+const from = new Map<number | string, Media>();
+for (const b of layout.blocks)
+  if (b.type === "media") for (const ref of b.items) if (!from.has(ref)) from.set(ref, b);
+const altOf = (item: PageItem): string =>
+  record?.files.find((f) => f.n === item.id)?.alt ?? item.name ?? "";
+
+// Each block's and section's words as HTML, made once.
+const html = new Map(
+  await Promise.all([
+    ...layout.blocks.map(
+      async (b) =>
+        [
+          `b:${b.id}`,
+          await md(b.type === "media" ? b.caption : "text" in b ? b.text : ""),
+        ] as const,
+    ),
+    ...layout.sections.map(async (s) => [`s:${s.id}`, await md(s.text)] as const),
+  ]),
 );
+const groups = compose(layout, items).rows.map((row) => {
+  const parts: Part[] = [];
+  for (const cell of row.cells) {
+    if (cell.kind === "item") {
+      const item = byId.get(cell.item.id as number);
+      if (!item || (row.id === "rest" && top.includes(item.id))) continue;
+      const source = from.get(item.id);
+      const last = parts.at(-1);
+      if (last && "figure" in last && last.from === source) last.figure.push(item);
+      else parts.push({ figure: [item], from: source, caption: html.get(`b:${source?.id}`) ?? "" });
+    } else if (cell.block.type === "text" || cell.block.type === "note") {
+      parts.push({ html: html.get(`b:${cell.block.id}`) ?? "", note: cell.block.type === "note" });
+    } else if (cell.block.type === "place" && blockPlaces(cell.block, layout, items).length > 0) {
+      parts.push({ place: cell.block });
+    }
+  }
+  const section = row.kind === "section" ? row.section : undefined;
+  return { title: section?.title, words: html.get(`s:${row.id}`) ?? "", parts };
+});
 ---
 
-{drawn.map((g) => (
+{groups.map((g) => (
   <>
-    {g.heading && <Fragment set:html={g.heading} />}
+    {g.title && (
+      <h2 id={headingId(unmark(g.title))}>
+        <Held text={g.title} />
+      </h2>
+    )}
     {g.words && <Fragment set:html={g.words} />}
-    {g.blocks.map((b) =>
-      "media" in b ? (
-        b.media.length > 0 && (
-          <figure class="post-fig">
-            {b.media.map((m) =>
-              m.film ? (
-                <FilmTag film={Astro.locals.ctx.film(m.key)} label={m.alt ?? ""} />
-              ) : (
-                <Img key={m.key} sizes="(min-width: 800px) 760px, 100vw" />
-              ),
-            )}
-            {b.caption && <figcaption set:html={b.caption} />}
-          </figure>
-        )
-      ) : "html" in b ? (
-        b.note ? (
-          <aside class="post-note" set:html={b.html} />
+    {g.parts.map((p) =>
+      "figure" in p ? (
+        <figure class="post-fig">
+          {p.figure.map((m) =>
+            m.kind === "film" ? (
+              <FilmTag film={Astro.locals.ctx.film(m.key)} label={altOf(m)} />
+            ) : (
+              <Img key={m.key} alt={altOf(m)} sizes="(min-width: 800px) 760px, 100vw" />
+            ),
+          )}
+          {p.caption && <figcaption set:html={p.caption} />}
+        </figure>
+      ) : "html" in p ? (
+        p.note ? (
+          <aside class="post-note" set:html={p.html} />
         ) : (
-          <Fragment set:html={b.html} />
+          <Fragment set:html={p.html} />
         )
-      ) : null,
+      ) : (
+        <ul class="post-place" role="list">
+          <PageBlock
+            block={p.place}
+            width={3}
+            layout={layout}
+            items={items}
+            cell={`b:${p.place.id}`}
+          />
+        </ul>
+      ),
     )}
   </>
 ))}

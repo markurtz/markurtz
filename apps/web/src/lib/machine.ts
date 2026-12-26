@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The files written for machines rather than people: the blog's RSS, Atom and JSON feeds,
+ * The files written for machines rather than people: the blog's RSS feed,
  * the sitemap, robots.txt, llms.txt and security.txt. Every address in them is absolute, and held
  * marks become plain words.
  *
@@ -64,54 +64,6 @@ ${items}
 `;
 };
 
-/** The blog as Atom 1.0. */
-export const atom = (): string => {
-  const { name } = site();
-  const posts = postsByDate;
-  const updated = posts[0] ? stamp(posts[0].date).toISOString() : new Date(0).toISOString();
-  const entries = posts
-    .map((p) => {
-      const text = summary(p);
-      return `<entry><title>${esc(unmark(plain(p.title)))}</title><id>${esc(idOf(p))}</id><link href="${esc(link(p))}"/><updated>${stamp(p.date).toISOString()}</updated><category term="${esc(category(p))}"/>${
-        text === undefined ? "" : `<summary>${esc(text)}</summary>`
-      }</entry>`;
-    })
-    .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><title>${esc(name)}</title><id>${esc(absolute("blog/"))}</id><link href="${esc(absolute("blog/"))}"/><link rel="self" href="${esc(absolute("blog/atom.xml"))}"/><author><name>${esc(name)}</name></author><updated>${updated}</updated>
-${entries}
-</feed>
-`;
-};
-
-/** The blog as JSON Feed 1.1. */
-export const jsonFeed = (): string => {
-  const { name, description } = site();
-  return `${JSON.stringify(
-    {
-      version: "https://jsonfeed.org/version/1.1",
-      title: name,
-      description,
-      home_page_url: absolute("blog/"),
-      feed_url: absolute("blog/feed.json"),
-      language: "en",
-      authors: [{ name, url: absolute() }],
-      items: postsByDate.map((p) => {
-        const item: Record<string, unknown> = { id: idOf(p), url: link(p) };
-        if (!p.hosted && p.url) item["external_url"] = p.url;
-        item["title"] = unmark(plain(p.title));
-        const text = summary(p);
-        if (text !== undefined) item["summary"] = text;
-        item["date_published"] = stamp(p.date).toISOString();
-        item["tags"] = [p.section, p.sub];
-        return item;
-      }),
-    },
-    null,
-    2,
-  )}\n`;
-};
-
 /**
  * Every indexable page, for search engines. A preview build (dev.markurtz.com, a pull
  * request's or a local one) lists none, so its pages stay out of search.
@@ -161,8 +113,6 @@ ${top.map(line).join("\n")}
 ## Feeds
 
 - [Blog RSS](${absolute("blog/feed.xml")})
-- [Blog Atom](${absolute("blog/atom.xml")})
-- [Blog JSON Feed](${absolute("blog/feed.json")})
 - [Sitemap](${absolute("sitemap.xml")}): every page
 `;
 };

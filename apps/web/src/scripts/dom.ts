@@ -115,13 +115,18 @@ const said = new WeakMap<
 >();
 
 /**
- * Copies text. A button with a `[data-say]` label (the photo link buttons) keeps its shape and just
- * says "Copied" for a moment. A second click while it says so restarts the moment, and the label
- * that comes back is always the button's own, never "Copied".
+ * Copies text. A button with a `[data-say]` label (the photo link buttons, Share) keeps its shape
+ * and just says "Copied" for a moment. A second click while it says so restarts the moment, and the
+ * label that comes back is always the button's own, never "Copied".
  *
+ * @param done What the button says when the copy worked, where "Copied" is not enough.
  * @returns Whether the copy worked.
  */
-export const copyText = async (button: HTMLElement | null, text: string): Promise<boolean> => {
+export const copyText = async (
+  button: HTMLElement | null,
+  text: string,
+  done = uiText("copy.done"),
+): Promise<boolean> => {
   const say = button ? $("[data-say]", button) : null;
   const target = say ?? button;
   let ok = true;
@@ -138,11 +143,12 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
     document.body.appendChild(Object.assign(document.createElement("span"), { className: "vh" }));
   live.setAttribute("aria-live", "polite");
   live.dataset["copyLive"] = "";
-  live.textContent = uiText(ok ? "copy.done" : "copy.failed");
+  const result = ok ? done : uiText("copy.failed");
+  live.textContent = result;
   const last = said.get(target);
   if (last) clearTimeout(last.timer);
   const before = last ? last.before : target.innerHTML;
-  target.textContent = uiText(ok ? "copy.done" : "copy.failed");
+  target.textContent = result;
   button.classList.add("is-said");
   const timer = setTimeout(() => {
     said.delete(target);

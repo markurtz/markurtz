@@ -454,6 +454,8 @@ export const initList = (): void => {
   });
   panel?.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    // The key is spent here: the cook dock under the page stays open.
+    e.preventDefault();
     setOpen(false);
     open?.focus();
   });

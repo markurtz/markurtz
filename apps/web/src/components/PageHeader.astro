@@ -6,6 +6,7 @@
 // parent as a link before it, a muted line, and the page's art on the right. The art host holds a
 // plain still, so the art runtime sets it up once; the art is decoration (alt="").
 import Held from "./Held.astro";
+import UpTitle from "./UpTitle.astro";
 import { heroArt } from "../lib/art";
 import { artImage } from "../lib/assets";
 
@@ -38,23 +39,7 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
   </div>
   <div class="frame">
     <div class="ph-text">
-      <h1 class="ph-title">
-        {up ? (
-          <>
-            <a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
-              <Held text={up[0]} />
-            </a>
-            <span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
-              /
-            </span>
-            <span class="ph-here">
-              <Held text={title} />
-            </span>
-          </>
-        ) : (
-          <Held text={title} />
-        )}
-      </h1>
+      <h1 class="ph-title">{up ? <UpTitle up={up} title={title} /> : <Held text={title} />}</h1>
       {lede && (
         <p class="ph-lede">
           <Held text={lede} />

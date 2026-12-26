@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A path title's parts, inside its heading: the one way up, a slash, and the page's own title.
+// Search indexes the title alone.
+import Held from "./Held.astro";
+
+interface Props {
+  /** The one way up: the list or section this belongs to, as words and a site path. */
+  up: readonly [string, string];
+  title: string;
+}
+
+const { up, title } = Astro.props;
+const { ctx } = Astro.locals;
+---
+
+<a class="ph-up" href={ctx.href(up[1])} data-pagefind-ignore>
+  <Held text={up[0]} />
+</a>
+<span class="ph-sep" aria-hidden="true" data-pagefind-ignore>
+  /
+</span>
+<span class="ph-here">
+  <Held text={title} />
+</span>
