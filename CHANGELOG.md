@@ -20,7 +20,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - The client portal reads the waits behind "try again in a minute, an hour or tomorrow" from the same place the Worker will, instead of keeping its own copy of the hour.
 - A page's data for scripts and search engines is written one way, so text with `</script>` in it can't end the block early; a page's address in link previews is the address search engines are given; the missing page's search box shows only when the search can run; and the site's name in its install card comes from the site settings.
-- Counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list, 1 file in a download and 1 photo with a film; a removed filter's button says Remove filter and its name.
+- Counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list and 1 file in a download; a removed filter's button says Remove filter and its name.
 - A filter menu's groups are named groups instead of headings out of order, an outside link on a Home card, a compact card and a post's first-ran line says it leaves the site inside the link, the phone menu is a navigation landmark, and profile and video buttons that leave the site carry `noopener`.
 - The Posts list has its own words when empty, keeps its feed links and Subscribe there, and no longer links to itself; a recipe's intro is rendered before the page is drawn.
 - A very small scaled amount in a recipe reads ⅛ instead of 0, and a time just under an hour reads 1 hr instead of 60 min.

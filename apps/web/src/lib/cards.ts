@@ -173,7 +173,7 @@ export const postUrl = (ctx: PageContext, p: Post): string =>
   p.hosted ? ctx.href(`blog/${p.slug}/`) : (p.url ?? ctx.href("blog/"));
 
 /** A post that links to another site: external and not archived. */
-export const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
+const postExternal = (p: Post): boolean => !p.hosted && Boolean(p.url);
 
 /** Where a post's link goes, by its host, for its link text: "Medium", or an archived copy. */
 const POST_HOSTS: Readonly<Record<string, string>> = {
@@ -197,7 +197,7 @@ export const postLinkText = (p: Post): string =>
       });
 
 /** A post's key for lookups: its slug, or its title when it is external. */
-export const postKey = (p: Post): string => p.slug ?? p.title;
+const postKey = (p: Post): string => p.slug ?? p.title;
 
 /** Posts newest first. */
 export const newest = (list: readonly Post[]): Post[] =>
@@ -229,13 +229,6 @@ export interface SmallCard {
   readonly eye: string;
   readonly title: string;
 }
-
-/** A Lab project as a small card: its year (or its badge), then the title. */
-export const projectSmall = (ctx: PageContext, w: Project): SmallCard => ({
-  href: ctx.href(`lab/projects/${w.slug}/`),
-  eye: w.badge ?? projectField(w, "year"),
-  title: projectField(w, "title"),
-});
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>

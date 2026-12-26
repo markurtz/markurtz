@@ -22,9 +22,7 @@ import {
   photosFirst,
   studioItemsOf,
   workDescription,
-  workMeta,
   workPath,
-  workWhen,
   photoDetails,
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
@@ -77,30 +75,6 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
 });
 
 describe("a work's lines", { tags: ["sanity"] }, () => {
-  test.each([
-    ["photos", buildWork({ photos: ["a", "b"] }), "A place · Jan 1–7, 2024 · 2 photos"],
-    ["one photo", buildWork({ photos: ["a"], area: "Short" }), "A place · Jan 1–7, 2024 · 1 photo"],
-    [
-      "a film",
-      buildWork({ photos: ["a", "b"], film: { key: "k", dur: "1:00" } }),
-      "A place · Jan 1–7, 2024 · Film and 2 photos",
-    ],
-    [
-      "a film and one photo",
-      buildWork({ photos: ["a"], film: { key: "k", dur: "1:00" } }),
-      "A place · Jan 1–7, 2024 · Film and 1 photo",
-    ],
-    ["a YouTube work", buildWork({ yt: "abc" }), "A place · Jan 1–7, 2024 · Film"],
-    [
-      "coming soon",
-      buildWork({ photos: [COMING_SOON] }),
-      "A place · Jan 1–7, 2024 · No photos posted yet",
-    ],
-  ])("%s", (_name, work, meta) => {
-    expect(workMeta(work)).toBe(meta);
-    expect(workWhen(work)).toBe("Jan 1–7, 2024");
-  });
-
   test("only a lone coming-soon photo is coming soon", () => {
     expect(comingSoon(buildWork({ photos: [COMING_SOON] }))).toBe(true);
     expect(comingSoon(buildWork({ photos: [COMING_SOON, "a"] }))).toBe(false);

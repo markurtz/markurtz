@@ -14,7 +14,7 @@ import type { PageContext } from "./html";
 import { yearOf } from "./entries";
 
 /** A role or a school, by its id: the `org` a piece of work names. */
-export const roleById = (id: string): Role | School | undefined =>
+const roleById = (id: string): Role | School | undefined =>
   [...content.roles, ...content.education].find((r) => r.id === id);
 
 /** The chip a card shows for where its work was done: the role's name, linking to its card. */

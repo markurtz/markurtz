@@ -11,9 +11,6 @@ import { parse } from "yaml";
 import { useTranslations } from "../../../../src/i18n/utils";
 import {
   CONTENT_DIR,
-  DOCUMENT_SCHEMAS,
-  documentEntry,
-  hostedFolders,
   readCollections,
   readContent,
   readHosted,
@@ -33,13 +30,6 @@ const copy = (): string => {
   cpSync("src/content", root, { recursive: true });
   return root;
 };
-
-describe("documentEntry", { tags: ["sanity"] }, () => {
-  test("a single document is one entry named after its file", () => {
-    expect(documentEntry("toolkit")("a: 1\n")).toEqual({ toolkit: { a: 1 } });
-    expect(Object.keys(DOCUMENT_SCHEMAS)).toEqual(["labels"]);
-  });
-});
 
 describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   test("a YAML syntax error names the file", () => {
@@ -68,7 +58,7 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("hostedFolders", { tags: ["sanity"] }, () => {
+describe("readHosted", { tags: ["sanity"] }, () => {
   test("a hosted post's folder is read, and a template's or one with no page.yaml is not", () => {
     const root = copy();
     const posts = join(root, "blog", "posts");
@@ -80,7 +70,7 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
       "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\nbody:\n  - text: Hello.\n",
     );
     writeFileSync(join(posts, "_template", "page.yaml"), "{}\n");
-    const folders = hostedFolders(root);
+    const folders = readHosted(root).map((p) => p.id);
     expect(folders).toContain("2026-02-a-post");
     expect(folders.filter((f) => f.startsWith("_") || f === "2026-03-empty")).toEqual([]);
     expect(readHosted(root).find((p) => p.id === "2026-02-a-post")).toEqual(
@@ -104,7 +94,7 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
     );
     expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.data.blocks).toEqual([]);
     rmSync(join(root, "blog"), { recursive: true });
-    expect(hostedFolders(root)).toEqual([]);
+    expect(readHosted(root)).toEqual([]);
   });
 });
 

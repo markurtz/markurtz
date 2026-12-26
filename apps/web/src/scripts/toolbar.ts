@@ -13,7 +13,7 @@
 import { $, $$, focusLost } from "./dom";
 
 /** The sorts the toolbar offers. */
-export type ToolbarSort = "oldest" | "newest" | "az";
+type ToolbarSort = "oldest" | "newest" | "az";
 
 /** What is on: the search's words (lower case), the tags by facet, and the sort. */
 export interface ToolbarState {
@@ -26,7 +26,7 @@ export interface ToolbarState {
 export type ToolbarChange = "words" | "filter" | "sort" | "clear";
 
 /** One tag of a facet in the Filter menu, with how many photos have it. */
-export interface ToolbarValue {
+interface ToolbarValue {
   readonly value: string;
   readonly label: string;
   readonly n: number;

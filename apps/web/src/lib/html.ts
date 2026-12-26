@@ -118,7 +118,7 @@ export interface PageContext {
 }
 
 /** An image's attributes: its largest file, its srcset when it has several sizes, and its size. */
-export interface ImgAttrs {
+interface ImgAttrs {
   readonly src: string;
   readonly srcset: string | undefined;
   /** An HDR photo's HDR copies, as a srcset, for the large views to offer HDR screens. */

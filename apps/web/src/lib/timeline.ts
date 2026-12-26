@@ -42,7 +42,7 @@ const JOIN = 0.5;
 /** A row with empty space. */
 const GAP = 8;
 /** Groups up to this size are fitted exactly; a longer one through a window. */
-export const EXACT = 20;
+const EXACT = 20;
 /** The window a long group is fitted through, one row at a time. */
 const WINDOW = 12;
 /** The most fits kept from one search to the next. */
@@ -207,7 +207,7 @@ export const fitGroup = (ps: readonly Priority[]): Row[] => {
 };
 
 /** An item to lay out: its year and priority, and its sub-group's place when it has one. */
-export interface Placed {
+interface Placed {
   readonly year: number;
   readonly priority?: Priority | undefined;
   /** Its sub-group's place in its year: a year's items come in this order, and each run of one sub-group is fitted on its own. */
@@ -215,13 +215,13 @@ export interface Placed {
 }
 
 /** One sub-group of a group: its place (none for the items without one) and its rows. */
-export interface Part {
+interface Part {
   readonly sub?: number | undefined;
   readonly rows: readonly Row[];
 }
 
 /** A group of years under one heading, its items' places in the input, and its rows. */
-export interface Group {
+interface Group {
   /** The oldest and newest year; the same for a single year. */
   readonly from: number;
   readonly to: number;

@@ -21,7 +21,7 @@ import { sizeBlocks } from "./page-grid";
 import { initToolbar, type ToolbarState } from "./toolbar";
 
 /** What the build gives the page, as JSON beside its timeline. */
-export interface PageData {
+interface PageData {
   readonly layout: PageLayout;
   readonly items: readonly ComposeItem[];
   readonly words: RailWords & {

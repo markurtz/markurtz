@@ -80,7 +80,7 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
  * photos show the placeholder, so it stays fast and offline. Pages point at the real photos either
  * way.
  */
-export interface MissingRule {
+interface MissingRule {
   /** The deploy build: read real files from the media host, and fail on any that's missing. */
   readonly strict: boolean;
   readonly fetcher?: typeof fetch;

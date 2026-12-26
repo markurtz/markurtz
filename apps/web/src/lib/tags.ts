@@ -19,7 +19,7 @@ import { TAG_GROUPS, tagLeaf, type Media, type TagGroup } from "./content/schema
 export const TAG_MIN = 3;
 
 /** One photo that carries a tag: its album and its number there. */
-export interface TaggedPhoto {
+interface TaggedPhoto {
   readonly album: Work;
   readonly n: number;
   readonly key: string;

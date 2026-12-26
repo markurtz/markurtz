@@ -19,7 +19,7 @@ export interface GalleryItem {
 }
 
 /** The width of an embed's frame. */
-export const EMBED_WIDTH = 960;
+const EMBED_WIDTH = 960;
 
 /** Who a photo or film is by, and its license, as its credit names them. */
 export interface Attribution {
@@ -30,7 +30,7 @@ export interface Attribution {
 }
 
 /** The license public photos and films carry when their record names none. */
-export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+const PUBLIC_LICENSE = "CC BY-NC 4.0";
 
 /**
  * The iframe the Embed button copies, into someone else's page, so every value in it is escaped.

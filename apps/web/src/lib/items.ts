@@ -31,7 +31,7 @@ import { citesOf, compact, starsOf } from "./metrics";
 const t = useTranslations();
 
 /** Words for a list's values, by value: a filter's labels, such as `{ talk: "Talks" }`. */
-export type Words = Readonly<Record<string, string>>;
+type Words = Readonly<Record<string, string>>;
 
 /** A param's labels from a page's filter rows. */
 export const wordsOf = (filters: readonly Filter[], param: string): Record<string, string> =>
