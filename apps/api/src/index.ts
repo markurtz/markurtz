@@ -43,8 +43,10 @@ import {
   LINK_ID,
   MAX_TOKEN_LENGTH,
   newLinkId,
+  ROUTES,
   sharing,
   signToken,
+  TOKEN_SHAPE,
   verifyToken,
   type Claims,
 } from "@markurtz/media-contract/token";
@@ -79,10 +81,8 @@ export interface Env {
 }
 
 // The Workers runtime refuses a constant exported from this file: only the handler leaves it.
-/** Where the API lives. */
-const API = "/clients/api";
-/** Where share pages live. */
-const SHARE = "/s";
+/** Where the API lives, where share pages live, and the page every refused share address lands on. */
+const { api: API, share: SHARE, expired: EXPIRED } = ROUTES;
 /** The cookie that carries one link's token to its own photo routes. */
 const cookieName = (id: string): string => `l_${id}`;
 /** How long the cookie lives when the link has no expiry, in seconds: the page renews it on every visit. */
@@ -106,9 +106,9 @@ const TOO_MANY = { error: "That's a lot of links at once. Try again in an hour."
 const TOO_MANY_TODAY = { error: "That's a lot of links for one day. Try again tomorrow." } as const;
 /** The one answer to every refused request. */
 const REFUSED = { error: "This link no longer works." } as const;
-/** What a share token looks like: a signed claim, both halves base64url, no longer than one is. */
-const TOKEN = /^[\w-]+\.[\w-]+$/;
-const tokenLike = (text: string): boolean => text.length <= MAX_TOKEN_LENGTH && TOKEN.test(text);
+/** Whether text looks like a share token: a signed claim's shape, and no longer than one is. */
+const tokenLike = (text: string): boolean =>
+  text.length <= MAX_TOKEN_LENGTH && TOKEN_SHAPE.test(text);
 
 /** A request to the Worker, with its bindings. */
 export type Ctx = Context<{ Bindings: Env }>;
@@ -499,9 +499,6 @@ const openingPhoto = (view: Gallery): string => {
   const id = first === undefined ? undefined : String(first);
   return id !== undefined && view.photos.some((p) => p.id === id) ? id : view.cover;
 };
-
-/** The page every refused share address lands on. */
-const EXPIRED = "/link-expired/";
 
 // A share address with its token cut off.
 app.get(`${SHARE}/`, (c) => c.redirect(EXPIRED, 302));

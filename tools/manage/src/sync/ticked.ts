@@ -18,9 +18,10 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { itemOf, localDir, readRecord } from "../catalog/records.ts";
+import { writeWhole } from "../shared/yaml.ts";
 
 /** One ticked picture: its pixels' fingerprint when known, its file name, its file here. */
 export interface TickedEntry {
@@ -66,14 +67,10 @@ const onThePage = (item: string): TickedEntry[] =>
     name: f.name,
   }));
 
-/** Writes a list whole: written aside, then moved in place. */
+/** Writes a list whole: written aside and flushed, then moved in place. */
 const put = (item: string, list: Omit<TickedList, "stamp" | "version">): TickedList => {
   const out: TickedList = { version: 1, stamp: randomUUID(), ...list };
-  const file = tickedFile(item);
-  mkdirSync(tickedDir(), { recursive: true });
-  const aside = `${file}.${process.pid}.tmp`;
-  writeFileSync(aside, `${JSON.stringify(out)}\n`);
-  renameSync(aside, file);
+  writeWhole(tickedFile(item), `${JSON.stringify(out)}\n`);
   return out;
 };
 

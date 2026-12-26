@@ -26,6 +26,7 @@ import { galleryFolder } from "../../app/page/drafts.ts";
 import { type AppContext, checked } from "../../app/server.ts";
 import { StaleError } from "../document.ts";
 import { convertLayout, discardWaiting, fileStamp, readLayout, writeLayout } from "./layout.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** A key's path in gallery.yaml. */
 const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).min(1);
@@ -67,10 +68,6 @@ const issuesOf = (error: z.ZodError): string =>
 
 /** What is said of a gallery.yaml that holds a list or a word. */
 const NOT_A_MAP = `${GALLERY_YAML} isn't a map of keys`;
-
-/** Whether a value is a map of keys. */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A gallery's details, from its folder's gallery.yaml. */
 export const readDetails = (localFile: string, path: string): GalleryDetails => {

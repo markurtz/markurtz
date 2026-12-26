@@ -26,6 +26,7 @@ import { InputError } from "../shared/job.ts";
 import { writeYaml } from "../shared/yaml.ts";
 import { StaleError, stampOf } from "./document.ts";
 import { writeSettings } from "./settings.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** What part of a picture an edit touched, as the panel groups them. */
 export type Aspect = "words" | "place" | "time" | "tags" | "gear" | "credit" | "copy" | "draft";
@@ -120,10 +121,7 @@ export type SaidKey =
   | { readonly kind: "aspect"; readonly aspect: Aspect; readonly ns: readonly number[] }
   | { readonly kind: "setting"; readonly path: readonly string[] };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 type Pic = Record<string, unknown> & { n: number; name?: string };
 
@@ -332,7 +330,7 @@ export const gearSaid = (was: unknown, now: unknown): GearSaid[] | undefined => 
 };
 
 /** A YAML text read, or undefined when it doesn't parse. */
-const readYaml = (text: string | undefined): unknown => {
+export const readYaml = (text: string | undefined): unknown => {
   if (text === undefined) return undefined;
   try {
     return parse(text) as unknown;
@@ -342,7 +340,7 @@ const readYaml = (text: string | undefined): unknown => {
 };
 
 /** Whether a path in the content folder stays inside it: no climbing out, no hidden part. */
-const inside = (file: string): boolean =>
+export const inside = (file: string): boolean =>
   file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
 
 /** The value at a key's path, or undefined. */

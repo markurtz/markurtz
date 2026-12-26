@@ -27,7 +27,7 @@ import { heldEditsOf, readHeld } from "../albums/held.ts";
 import { keptBeside, readLocal } from "../albums/local.ts";
 import { saveLog } from "../../site/history.ts";
 import { albumWord, type AppContext, checked } from "../server.ts";
-import { deleteAlbum, newAlbum, setDetails } from "./albums.ts";
+import { deleteAlbum, newAlbum } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
 
@@ -148,35 +148,6 @@ export const syncApiOf = (ctx: AppContext) => {
           },
         );
         return c.json({ ...head, made: found });
-      },
-    )
-    .post(
-      "/albums/details",
-      checked(
-        "json",
-        z.strictObject({
-          id: albumWord,
-          set: z.strictObject({
-            title: z.string().optional(),
-            summary: z.string().optional(),
-            cover: z.number().int().positive().optional(),
-            order: z.string().optional(),
-          }),
-        }),
-      ),
-      async (c) => {
-        const { id: album, set } = c.req.valid("json");
-        const { found, ...head } = await preview(
-          c.req.raw.signal,
-          `Change ${album}`,
-          async (job) => setDetails(album, set, job),
-          async (job) => {
-            const changed = setDetails(album, set, job);
-            told();
-            return changed;
-          },
-        );
-        return c.json({ ...head, changed: found });
       },
     )
     .post("/albums/delete", checked("json", id), async (c) => {

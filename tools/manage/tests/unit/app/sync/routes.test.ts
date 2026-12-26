@@ -21,8 +21,7 @@ import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.t
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
 import { keepDraft } from "../../../../src/app/page/drafts.ts";
-import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
-import { itemOf, readRecord, recordPath, writeRecord } from "../../../../src/catalog/records.ts";
+import { readRecord, recordPath, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { siteDir } from "../../../../src/shared/site.ts";
@@ -30,11 +29,6 @@ import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 import { tick, tickAll, untick } from "../../../helpers/sync.ts";
 import { readTicked } from "../../../../src/sync/ticked.ts";
-
-/** The covers an item's page names. */
-const coversOf = (path: string): unknown =>
-  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
-    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -763,13 +757,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       album: "studio/albums/ice-cave",
     });
     await call(app, `/cloud/${sync.id}/run`, {});
-    const details = await call<Preview & { changed: { notes: string[] } }>(app, "/albums/details", {
-      id: "studio/albums/ice-cave",
-      set: { cover: 2, title: "", order: "name" },
-    });
-    expect(details.changed.notes).toEqual(["cover 02", "order by name"]);
-    await call(app, `/cloud/${details.id}/run`, {});
-    expect(coversOf("studio/albums/ice-cave")).toEqual([2]);
 
     const gone = await call<Preview & { deleted: { files: string[]; folders: string[] } }>(
       app,
@@ -865,9 +852,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(
       call(app, "/albums/new", { kind: "gallery", title: "x", name: "lee-party" }),
     ).rejects.toThrow(`${LEE} is taken`);
-    await expect(call(app, "/albums/details", { id: LEE, set: { title: "x" } })).rejects.toThrow(
-      "gallery.yaml",
-    );
 
     tickAll(LEE, party);
     const sync = await call<Preview>(app, "/album-sync/preview", { album: LEE });
