@@ -1604,6 +1604,26 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(existsSync(journal)).toBe(false);
   });
 
+  test("a page written while the preview is made is refused as one written since", async () => {
+    const d = await party();
+    await send(d);
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    tick(G, [join(d, "p4.jpg")]);
+    const elsewhere = { ...galleryJson(), title: "Renamed elsewhere" };
+    // The plan has read the page, and is still reading the photos.
+    const p = await planSync(
+      [d],
+      { to: G },
+      {
+        progress: () =>
+          writeFileSync(join(bucket, keys.gallery("lee-party")), JSON.stringify(elsewhere)),
+      },
+    );
+    expect(galleryJson().title).toBe("Renamed elsewhere");
+    await refused(sendSync(p), "changed since the preview, so nothing was sent");
+    expect(has(keys.original("lee-party", "p4"))).toBe(false);
+  });
+
   test("a send over a page written since the preview is refused before any file goes up", async () => {
     const d = await party();
     await send(d);

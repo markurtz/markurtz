@@ -443,11 +443,19 @@ export interface SyncPlan {
 /** A text's short fingerprint. */
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-/** What each part of a plan was made from, as it is now (see {@link SyncPlan.stamps}). */
+/** A gallery page's stamp, from its gallery.json as read. */
+const pageStamp = (page: unknown): string =>
+  page === undefined ? "none" : hashOf(JSON.stringify(page));
+
+/**
+ * What each part of a plan was made from (see {@link SyncPlan.stamps}), as it is now. A plan being
+ * made stamps a gallery by the copy it read (`made`), so a change while it is made is seen.
+ */
 const stampsOf = async (
   files: readonly string[],
   items: readonly (ItemPlan | GalleryPlan)[],
   job: Job = {},
+  made = false,
 ): Promise<Record<string, string>> => {
   const out: Record<string, string> = {};
   for (const f of files) {
@@ -459,10 +467,11 @@ const stampsOf = async (
       const file = recordPath(p.path);
       out[`record ${p.path}`] = existsSync(file) ? hashOf(readFileSync(file, "utf8")) : "none";
     } else {
-      // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
       const { storage } = job.client ?? clientFromEnv(p.dev);
-      const now = await readJson<unknown>(storage, keys.gallery(p.id));
-      out[`gallery ${p.path}`] = now === undefined ? "none" : hashOf(JSON.stringify(now));
+      out[`gallery ${p.path}`] = pageStamp(
+        // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
+        made ? p.previous : await readJson<unknown>(storage, keys.gallery(p.id)),
+      );
     }
   return out;
 };
@@ -884,7 +893,7 @@ export const planSync = async (
     seen.set(p.path, p.folder);
   }
   const host = (storage ?? (job.client ?? clientFromEnv(job.dev === true)).storage).name;
-  return { host, items, stamps: { ...(await stampsOf([], items, job)), ...asRead } };
+  return { host, items, stamps: { ...(await stampsOf([], items, job, true)), ...asRead } };
 };
 
 /** Fills the album's empty camera and lenses facts when no file changes. */
