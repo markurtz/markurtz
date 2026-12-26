@@ -113,10 +113,11 @@ export const UndoEdit = ({
     setLook("looking");
     let got: Look;
     try {
+      const at = `/log/${entry.id}/undo`;
       got =
         entry.kind === "cloud"
-          ? { cloud: await ask<CloudPreviewed>(`/cloud-edit/undo/${entry.id}`, {}) }
-          : { files: await ask<Previewed>(`/log/${entry.id}/undo`, {}) };
+          ? { cloud: await ask<CloudPreviewed>(at, {}) }
+          : { files: await ask<Previewed>(at, {}) };
     } catch (e) {
       got = { error: (e as Error).message };
     }
@@ -126,8 +127,8 @@ export const UndoEdit = ({
     if (busy) return;
     setBusy(true);
     try {
-      if ("files" in shown) await ask(`/previews/${shown.files.id}/write`, {});
-      if ("cloud" in shown) await ask(`/cloud-edit/${shown.cloud.id}/run`, {});
+      const kept = "files" in shown ? shown.files : "cloud" in shown ? shown.cloud : undefined;
+      if (kept) await ask(`/previews/${kept.id}/run`, {});
       if (here.current) setSaid(W.done(entry.title));
       onDone();
     } catch (e) {

@@ -44,7 +44,7 @@ export const Send = ({
     if (busy || !counts) return;
     setBusy(true);
     try {
-      await media<unknown>(`/cloud/${id}/run`, {});
+      await media<unknown>(`/previews/${id}/run`, {});
       onDone(W.sent);
     } catch (e) {
       setLook({ error: (e as Error).message });

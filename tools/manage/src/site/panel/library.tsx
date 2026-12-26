@@ -127,8 +127,11 @@ const Confirm = ({
   const write = (): void => {
     setBusy(true);
     setError(undefined);
-    media<Written>(`/previews/${look.id}/write`, pick ? { accept: chosen.map((c) => c.key) } : {})
-      .then((done) =>
+    media<{ done: Written }>(
+      `/previews/${look.id}/run`,
+      pick ? { accept: chosen.map((c) => c.key) } : {},
+    )
+      .then(({ done }) =>
         onDone(
           done.failed.length
             ? W.writtenBut(done.written, done.failed.length)

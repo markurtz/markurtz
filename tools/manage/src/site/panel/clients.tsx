@@ -84,7 +84,7 @@ interface Looked {
 
 /** Runs a kept preview, once. */
 const run = (id: string, typed?: string): Promise<unknown> =>
-  media(`/cloud/${id}/run`, typed === undefined ? {} : { typed });
+  media(`/previews/${id}/run`, typed === undefined ? {} : { typed });
 
 /** The gallery the site shows, if the panel put it there in this tab. */
 export const shownGallery = (

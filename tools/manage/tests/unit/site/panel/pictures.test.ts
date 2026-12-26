@@ -204,7 +204,7 @@ beforeEach(() => {
     tickConflict: 0,
     disk: { held: [], carried: [] },
     late: null,
-    ran: {},
+    ran: { failed: [] },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -239,7 +239,7 @@ beforeEach(() => {
     if (path === "/local") return Response.json({ local: tool.local, stamp: "s" });
     if (path === "/edits")
       return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
-    if (path === "/previews/e1/write") return Response.json(tool.wrote);
+    if (path === "/previews/e1/run") return Response.json({ done: tool.wrote });
     if (path.endsWith("/life"))
       return Response.json({
         pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
@@ -272,7 +272,7 @@ beforeEach(() => {
         id: "ce1",
         pictures: [{ entry: "2", name: "c.jpg", changes: [{ field: "alt", from: "", to: "Ice" }] }],
       });
-    if (path === "/cloud-edit/ce1/run") return Response.json(tool.ran);
+    if (path === "/previews/ce1/run") return Response.json({ done: tool.ran });
     return Response.json({});
   });
 });
@@ -911,7 +911,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(tag, { key: "Enter" });
     expect(within(rowOf("a.jpg")).getByText("Glacier")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
-    expect(heard("POST /previews/e1/write")).toHaveLength(0);
+    expect(heard("POST /previews/e1/run")).toHaveLength(0);
     expect(stage("Check").getAttribute("aria-label")).toBe("Check: Nothing new");
     // The site reloads: the edits still wait.
     reload();
@@ -935,7 +935,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Write into 1 file" }));
     expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
-    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    expect(heard("POST /previews/e1/run")).toHaveLength(1);
     expect(screen.getByText("No edits waiting")).toBeTruthy();
     // The web copies follow the files.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
@@ -1132,7 +1132,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(
       await screen.findByText("Written into 1 photo file, and on the site for 1 picture."),
     ).toBeTruthy();
-    expect(heard("POST /cloud-edit/ce1/run")).toHaveLength(1);
+    expect(heard("POST /previews/ce1/run")).toHaveLength(1);
   });
 
   test("files exiftool couldn't write are named, and only their edits still wait", async () => {
@@ -1180,11 +1180,11 @@ describe("filling in", { tags: ["smoke"] }, () => {
     wordsOf("c.jpg", "Ice floe");
     toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    tool.fail.add("POST /cloud-edit/ce1/run");
+    tool.fail.add("POST /previews/ce1/run");
     fireEvent.click(
       await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
     );
-    expect(await screen.findByText("POST /cloud-edit/ce1/run refused")).toBeTruthy();
+    expect(await screen.findByText("POST /previews/ce1/run refused")).toBeTruthy();
     // The edit in the files came off the site's waiting list before the site was written.
     expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
     await waitFor(() => expect(kept()).toEqual(["Words of c.jpg"]));
@@ -1612,7 +1612,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
       timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM, held: [] });
-    await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
+    await waitFor(() => expect(heard("POST /previews/c1/run")).toHaveLength(1));
     // A list that can't be written: said, and the tick goes back.
     tool.fail.add("POST /albums/ticked");
     fireEvent.click(tick("b.jpg"));
@@ -2339,9 +2339,9 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     expect(screen.queryByRole("list")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Stage|draft/i);
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: "studio/clients/lee" });
-    tool.fail.add("POST /cloud/c1/run");
+    tool.fail.add("POST /previews/c1/run");
     fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
-    expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud/c1/run refused");
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /previews/c1/run refused");
     fireEvent.keyDown(screen.getByRole("heading"), { key: "Escape" });
     expect(back).toHaveBeenCalled();
     cleanup();
@@ -2377,7 +2377,7 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Check" }));
     tool.fail.delete("POST /edits");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    tool.fail.add("POST /previews/e1/write");
+    tool.fail.add("POST /previews/e1/run");
     fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
     expect((await screen.findByRole("alert")).textContent).toContain("refused");
     fireEvent.keyDown(screen.getByRole("heading", { name: /^Save/ }), { key: "Escape" });
@@ -2604,7 +2604,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
       held: [],
       leave: ["/f/a.jpg"],
     });
-    await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
+    await waitFor(() => expect(heard("POST /previews/c1/run")).toHaveLength(1));
     // Discarded, an edit's words do come from the file again: nothing waits.
     tool.calls = [];
     toStage("Fill in");
@@ -2612,7 +2612,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
     toStage("Check");
     discard();
-    await waitFor(() => expect(heard("POST /cloud/c1/run").length).toBeGreaterThan(1), {
+    await waitFor(() => expect(heard("POST /previews/c1/run").length).toBeGreaterThan(1), {
       timeout: COPIES_WAIT * 8,
     });
     const last = heard("POST /album-sync/preview")[0]?.body as {
@@ -2689,7 +2689,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(write);
     fireEvent.click(write);
     expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
-    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    expect(heard("POST /previews/e1/run")).toHaveLength(1);
     cleanup();
     render(
       createElement(Send, {
@@ -2702,7 +2702,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(send);
     fireEvent.click(send);
     await idle();
-    expect(heard("POST /cloud/c1/run")).toHaveLength(1);
+    expect(heard("POST /previews/c1/run")).toHaveLength(1);
   });
 
   test("a client gallery is ticked like an album: Choose ticks, Fill in has the ticked, Send their edits", async () => {

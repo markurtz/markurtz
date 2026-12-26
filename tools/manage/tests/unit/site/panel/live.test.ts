@@ -8,8 +8,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { CatchUp, ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
-import { withHeld } from "../../../../src/site/panel/api.ts";
+import {
+  type CatchUp,
+  type ChangesView,
+  type Publishing,
+  type Standing,
+  withHeld,
+} from "../../../../src/site/panel/api.ts";
 import {
   addLive,
   askChanges,
@@ -1418,7 +1423,7 @@ const withOriginals = (
     if (path.startsWith("/previews/")) {
       tool.calls.push(`POST ${path}`);
       after?.();
-      return Response.json({ written: 1, failed });
+      return Response.json({ done: { written: 1, failed } });
     }
     return real(url, init);
   });
@@ -1469,7 +1474,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     const order = tool.calls.filter(
       (c) => c.startsWith("POST /previews/") || c === "POST /publish",
     );
-    expect(order).toEqual(["POST /previews/p-/photos/ice/IMG_1.jpg/write", "POST /publish"]);
+    expect(order).toEqual(["POST /previews/p-/photos/ice/IMG_1.jpg/run", "POST /publish"]);
     expect(tool.bodies.at(-1)).toEqual({
       files: [{ file: "studio/albums/ice/media.yaml", stamp: "m2" }],
     });
@@ -1533,9 +1538,9 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
       const path = url.replace("/_manage/api", "");
       if (path === "/cloud-edit/preview")
         return Response.json({ id: "c1", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
-      if (path.startsWith("/cloud-edit/")) {
+      if (path.startsWith("/cloud-edit/") || path === "/previews/c1/run") {
         tool.calls.push(`POST ${path} ${String(init?.body)}`);
-        return Response.json(path.endsWith("/run") ? { failed: siteFails } : {});
+        return Response.json({ done: { failed: siteFails } });
       }
       return inner(url, init);
     });
@@ -1553,9 +1558,9 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     // The file's edit left the site's waiting list as soon as the file held it.
     const order = tool.calls.filter((c) => c.startsWith("POST /previews/") || c.includes("cloud"));
     expect(order).toEqual([
-      "POST /previews/p-/photos/ice/IMG_1.jpg/write",
+      "POST /previews/p-/photos/ice/IMG_1.jpg/run",
       `POST /cloud-edit/waiting/drop ${JSON.stringify({ album, ids: ["w1"] })}`,
-      "POST /cloud-edit/c1/run {}",
+      "POST /previews/c1/run {}",
     ]);
     expect(heldFor(album)).toEqual([late]);
     // With both failing, both are said.
@@ -1570,6 +1575,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
       if (path === "/cloud-edit/preview")
         return Response.json({ id: "c2", pictures: [{ entry: "e9", name: "IMG_9.jpg" }] });
       if (path.startsWith("/cloud-edit/")) return Response.json({});
+      if (path === "/previews/c2/run") return Response.json({ done: { failed: siteFails } });
       return again(url, init);
     });
     act(() => keep(album, (k) => ({ ...k, held: [HELD("/photos/ice/IMG_1.jpg"), onSite] })));

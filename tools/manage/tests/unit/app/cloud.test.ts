@@ -124,7 +124,7 @@ interface Preview {
 /** Sends a folder to its album through the album's Sync. */
 const sync = async (app: ReturnType<typeof appOf>, album: string): Promise<void> => {
   const shown = await call<Preview>(app, "/album-sync/preview", { album });
-  await call(app, `/cloud/${shown.id}/run`, {});
+  await call(app, `/previews/${shown.id}/run`, {});
 };
 
 describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
@@ -137,12 +137,12 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
       title: "Antarctica",
       folders: [{ path: d }],
     });
-    await call(app, `/cloud/${made.id}/run`, {});
+    await call(app, `/previews/${made.id}/run`, {});
     await sync(app, ANT);
 
     const fill = await call<Preview>(app, "/hosts/fill", { path: ANT });
     expect(fill.title).toBe(`Repair site data, ${ANT}`);
-    await call(app, `/cloud/${fill.id}/run`, {});
+    await call(app, `/previews/${fill.id}/run`, {});
   });
 
   test("of a client gallery are checked", async () => {
@@ -160,7 +160,7 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
       { path: LEE },
     );
     expect(check.check).toMatchObject({ checked: 2, strays: [] });
-    await call(app, `/cloud/${check.id}/run`, {});
+    await call(app, `/previews/${check.id}/run`, {});
   });
 });
 
@@ -181,7 +181,9 @@ describe("previews", { tags: ["smoke"] }, () => {
     for (let i = 0; i < KEEP_PREVIEWS; i += 1)
       // oxlint-disable-next-line no-await-in-loop -- one preview after another, in order
       await ask();
-    await expect(call(app, `/cloud/${first.id}/run`, {})).rejects.toThrow("that preview is gone");
+    await expect(call(app, `/previews/${first.id}/run`, {})).rejects.toThrow(
+      "that preview is gone",
+    );
   });
 });
 
@@ -196,8 +198,8 @@ describe("a preview that fails part way", { tags: ["smoke"] }, () => {
         throw new Error("the host went away");
       },
     );
-    await expect(call(app, `/cloud/${id}/run`, {})).rejects.toThrow("the host went away");
-    await expect(call(app, `/cloud/${id}/run`, {})).rejects.toThrow("that preview is gone");
+    await expect(call(app, `/previews/${id}/run`, {})).rejects.toThrow("the host went away");
+    await expect(call(app, `/previews/${id}/run`, {})).rejects.toThrow("that preview is gone");
   });
 });
 
@@ -213,8 +215,8 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
     try {
       await expect(call(app, "/hosts/clean", {})).rejects.toThrow("has no dev host");
       const [one, two] = await Promise.allSettled([
-        call(app, `/cloud/${shown.id}/run`, {}),
-        call(app, `/cloud/${shown.id}/run`, {}),
+        call(app, `/previews/${shown.id}/run`, {}),
+        call(app, `/previews/${shown.id}/run`, {}),
       ]);
       expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
     } finally {
@@ -230,10 +232,10 @@ describe("the hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(check.title).toBe("Verify uploads, all albums");
     const clean = await call<Preview & { cleaned: { old: string[] } }>(app, "/hosts/clean", {});
     expect(clean.title).toBe("Delete old copies");
-    await call(app, `/cloud/${clean.id}/run`, {});
+    await call(app, `/previews/${clean.id}/run`, {});
     const fill = await call<Preview & { filled: { items: unknown[] } }>(app, "/hosts/fill", {});
     expect(fill.title).toBe("Repair site data, all albums");
-    await call(app, `/cloud/${fill.id}/run`, {});
+    await call(app, `/previews/${fill.id}/run`, {});
     expect(
       (
         await call<Preview>(app, "/hosts/fill", { path: ANT }).catch((e: Error) => ({

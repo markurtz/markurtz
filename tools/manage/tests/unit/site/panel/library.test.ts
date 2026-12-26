@@ -89,10 +89,10 @@ beforeEach(() => {
             records: { files: 3, items: ["studio/albums/antarctica"] },
           },
         );
-      case "POST /previews/p1/write":
-      case "POST /previews/p2/write":
+      case "POST /previews/p1/run":
+      case "POST /previews/p2/run":
         await tool.hold;
-        return Response.json(tool.wrote);
+        return Response.json({ done: tool.wrote });
       default:
         return Response.json({ error: `no ${at}` }, { status: 404 });
     }
@@ -148,11 +148,11 @@ describe("Faces", { tags: ["smoke"] }, () => {
     // One picture is left out: only the other is written.
     fireEvent.click(within(found).getByRole("checkbox", { name: "IMG_2.jpg" }));
     expect(checked(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }))).toBe(true);
-    expect(tool.bodies["POST /previews/p1/write"]).toBeUndefined();
+    expect(tool.bodies["POST /previews/p1/run"]).toBeUndefined();
     tool.wrote = { written: 1, failed: [] };
     fireEvent.click(within(found).getByRole("button", { name: "Write into 1 file" }));
     expect((await screen.findByRole("status")).textContent).toBe("Written into 1 file.");
-    expect(tool.bodies["POST /previews/p1/write"]).toEqual([{ accept: [`${A}\u0000who`] }]);
+    expect(tool.bodies["POST /previews/p1/run"]).toEqual([{ accept: [`${A}\u0000who`] }]);
     // The faces are read again.
     await waitFor(() => expect(tool.bodies["GET /faces"]).toHaveLength(2));
   });
@@ -180,7 +180,7 @@ describe("Faces", { tags: ["smoke"] }, () => {
     tool.wrote = { written: 1, failed: [] };
     held.resolve();
     await screen.findByRole("status");
-    expect(tool.bodies["POST /previews/p1/write"]).toHaveLength(1);
+    expect(tool.bodies["POST /previews/p1/run"]).toHaveLength(1);
     // The face is the one just read, not the one picked before the write.
     const form = await screen.findByRole("form", { name: "Tag Ana" });
     expect(await within(form).findByRole("button", { name: "Look at 1 picture" })).toBeTruthy();
@@ -198,7 +198,7 @@ describe("Faces", { tags: ["smoke"] }, () => {
     const found = await screen.findByRole("group", { name: "One picture of Ana" });
     fireEvent.click(within(found).getByRole("button", { name: "Write into 1 file" }));
     await screen.findByRole("status");
-    expect(tool.bodies["POST /previews/p1/write"]).toEqual([{ accept: [A] }]);
+    expect(tool.bodies["POST /previews/p1/run"]).toEqual([{ accept: [A] }]);
   });
 
   test("with none picked, writes nothing; Leave as is closes the look", async () => {
@@ -235,7 +235,7 @@ describe("Faces", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Look at 1 picture" }));
     expect((await screen.findByRole("alert")).textContent).toContain("POST /faces/tag refused");
     tool.fail.clear();
-    tool.fail.add("POST /previews/p1/write");
+    tool.fail.add("POST /previews/p1/run");
     fireEvent.click(screen.getByRole("button", { name: "Look at 1 picture" }));
     const found = await screen.findByRole("group", { name: /pictures of Ana/ });
     fireEvent.click(within(found).getByRole("button", { name: "Write into 2 files" }));
@@ -305,7 +305,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("status")).textContent).toBe(
       "Written into 2 files, and the site records.",
     );
-    expect(tool.bodies["POST /previews/p2/write"]).toEqual([{}]);
+    expect(tool.bodies["POST /previews/p2/run"]).toEqual([{}]);
     await waitFor(() => expect(tool.bodies["GET /tags"]).toHaveLength(2));
     // Written, what was ticked and typed is put away.
     expect(screen.queryByRole("group", { name: /^Change/ })).toBeNull();

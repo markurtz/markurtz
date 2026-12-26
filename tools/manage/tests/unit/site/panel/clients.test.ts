@@ -238,7 +238,7 @@ beforeEach(() => {
           },
         });
       default:
-        if (path.startsWith("/cloud/"))
+        if (path.startsWith("/previews/"))
           return Response.json({ done: { url: "https://markurtz.com/studio/clients/#n.m" } });
         return Response.json({});
     }
@@ -660,7 +660,7 @@ describe("its links", { tags: ["smoke"] }, () => {
       key: "Escape",
     });
     expect(screen.queryByRole("group")).toBeNull();
-    expect(heard("POST /cloud/c-revoke/run")).toHaveLength(0);
+    expect(heard("POST /previews/c-revoke/run")).toHaveLength(0);
     fireEvent.click(
       await freed(screen.getByRole("button", { name: "Revoke the link “For Alex”" })),
     );
@@ -675,7 +675,7 @@ describe("its links", { tags: ["smoke"] }, () => {
       path: "studio/clients/alex-sam",
       id: "L1",
     });
-    expect(heard("POST /cloud/c-revoke/run")[0]?.body).toEqual({});
+    expect(heard("POST /previews/c-revoke/run")[0]?.body).toEqual({});
   });
 
   test("a new link is looked at, then made, and its address copies", async () => {
@@ -802,7 +802,7 @@ describe("Delete", { tags: ["smoke"] }, () => {
     expect(document.activeElement?.textContent).toBe(
       "Alex and Sam is deleted: its photos stay in their folder.",
     );
-    expect(heard("POST /cloud/c-delete/run")[0]?.body).toEqual({
+    expect(heard("POST /previews/c-delete/run")[0]?.body).toEqual({
       typed: "studio/clients/alex-sam",
     });
   });

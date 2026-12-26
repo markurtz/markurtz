@@ -48,7 +48,6 @@ import {
   type Wrote,
 } from "./history/log.ts";
 import { foldersOf, readLocal } from "./albums/local.ts";
-import { Previews } from "./previews.ts";
 import { type AppContext, checked, inFolders } from "./server.ts";
 import {
   changeOf,
@@ -59,6 +58,8 @@ import {
   tagEdits,
   tagsOf,
 } from "./tags.ts";
+import { previewCloudUndo } from "./cloud-edit/routes.ts";
+import { keeperOf } from "./sync/keep.ts";
 
 /** One picture's edit, as the page sends it. */
 export const editSchema = z.strictObject({
@@ -75,33 +76,6 @@ const tagSchema = z.strictObject({
   tags: z.array(z.string()).min(1),
   into: z.string().optional(),
 });
-
-/** A preview the server keeps until it is written. */
-type Kept =
-  | {
-      readonly kind: "edit";
-      readonly title: string;
-      readonly plan: EditPlan;
-      /**
-       * For a preview chosen a picture at a time: its edits, and each file's picture by its lead
-       * file, which the page accepts or leaves.
-       */
-      readonly pictures?: { readonly edits: readonly FileEdit[]; readonly leads: Leads };
-    }
-  | {
-      readonly kind: "undo";
-      readonly title: string;
-      readonly plan: EditPlan;
-      /** The log entry it undoes. */
-      readonly undoes: string;
-    }
-  | {
-      readonly kind: "tags";
-      readonly title: string;
-      readonly plan: EditPlan;
-      readonly input: TagChangeInput;
-      readonly records?: TagChange;
-    };
 
 /** Facts that go together: a guess of one is accepted or left with the others. */
 const LINKED: Readonly<Record<string, string>> = {
@@ -237,8 +211,7 @@ const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined =>
 export const editApiOf = (ctx: AppContext) => {
   // A write to files that never ended, as when the app closed mid-write, is listed in History.
   recoverWriting(ctx.localFile);
-  const kept = new Previews<Kept>("");
-  const keep = (preview: Kept): string => kept.keep(preview);
+  const { keep } = keeperOf(ctx);
   const folders = (): readonly string[] => foldersOf(readLocal(ctx.localFile));
   const { tool } = ctx.scanner;
   const own = (files: readonly string[]): string[] => files.map((f) => inFolders(f, ctx.localFile));
@@ -283,8 +256,55 @@ export const editApiOf = (ctx: AppContext) => {
     if (records) more.after?.();
     // Stopped: what it wrote is in History with its Undo, and the rest is still to write.
     if (stopped) throw done.stopped;
-    return { done, entry };
+    if (entry && more.undoes !== undefined) markUndone(ctx.localFile, more.undoes, entry.id);
+    return writtenOf(done, entry);
   };
+  /** Keeps a write of a plan until it runs. */
+  const keepWrite = (title: string, plan: EditPlan, undoes?: string): string =>
+    keep({
+      title,
+      run: (job, begin) =>
+        write(title, plan, job, { begin, ...(undoes === undefined ? {} : { undoes }) }),
+    });
+  /** Keeps a tag change until it runs: its files, then the media records that name its tags. */
+  const keepTags = (
+    title: string,
+    plan: EditPlan,
+    input: TagChangeInput,
+    records: TagChange,
+  ): string =>
+    keep({
+      title,
+      run: async (job, begin) => {
+        const now = recordChange(input, { dryRun: true });
+        if (JSON.stringify(now?.items) !== JSON.stringify(records.items))
+          throw new InputError("the media records changed since the preview: preview it again");
+        // Refused before a file is written: the records couldn't follow the files.
+        if (now?.items.length) refuseInDev(`writing ${now.items[0]?.path}'s record`);
+        return write(title, plan, job, { after: () => recordChange(input, job), begin });
+      },
+    });
+  /** Keeps edits chosen a picture at a time: the pictures accepted are written, all when none is named. */
+  const keepChosen = (
+    title: string,
+    plan: EditPlan,
+    edits: readonly FileEdit[],
+    leads: Leads,
+  ): string =>
+    keep({
+      title,
+      run: async (job, begin, accept) => {
+        if (!accept) return write(title, plan, job, { begin });
+        // The pictures accepted, each by the lead its keys start with.
+        const want = new Set(accept.map((k) => k.slice(0, k.indexOf("\u0000"))));
+        const chosen = edits.filter((e) => want.has(leads.get(e.files[0] as string) ?? ""));
+        if (!chosen.length) throw new InputError("accept a change to write");
+        const picked = await planEdits(tool, chosen);
+        // Only the accepted pictures' files: one left unticked may have changed since.
+        unchangedSince(new Map([...plan.stamps].filter(([file]) => picked.stamps.has(file))));
+        return write(title, picked, job, { begin });
+      },
+    });
 
   return new Hono()
     .post(
@@ -305,7 +325,7 @@ export const editApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
         );
         const preview = await writeEdits(tool, plan, { dryRun: true });
-        return c.json(shownOf(keep({ kind: "edit", title, plan }), title, preview));
+        return c.json(shownOf(keepWrite(title, plan), title, preview));
       },
     )
     .post("/tags/change", checked("json", tagSchema), async (c) => {
@@ -325,64 +345,18 @@ export const editApiOf = (ctx: AppContext) => {
       const preview = await writeEdits(tool, plan, { dryRun: true });
       return c.json(
         shownOf(
-          keep({ kind: "tags", title, plan, input, ...(records ? { records } : {}) }),
+          records ? keepTags(title, plan, input, records) : keepWrite(title, plan),
           title,
           preview,
           records ? { records } : {},
         ),
       );
     })
-    .post(
-      "/previews/:id/write",
-      checked("json", z.strictObject({ accept: z.array(z.string()).optional() })),
-      async (c) => {
-        const { accept } = c.req.valid("json");
-        // Refused before anything was written, it stays kept: it can be written once it's fixed.
-        const out = await kept.run(c.req.param("id"), (preview, begin) =>
-          ctx.jobs.run(preview.title, async (job) => {
-            if (preview.kind === "edit" && preview.pictures && accept) {
-              const { edits, leads } = preview.pictures;
-              // The pictures accepted, each by the lead its keys start with.
-              const want = new Set(accept.map((k) => k.slice(0, k.indexOf("\u0000"))));
-              const chosen = edits.filter((e) => want.has(leads.get(e.files[0] as string) ?? ""));
-              if (!chosen.length) throw new InputError("accept a change to write");
-              const plan = await planEdits(tool, chosen);
-              // Only the accepted pictures' files: one left unticked may have changed since.
-              unchangedSince(
-                new Map([...preview.plan.stamps].filter(([file]) => plan.stamps.has(file))),
-              );
-              return write(preview.title, plan, job, { begin });
-            }
-            if (preview.kind === "undo") {
-              const done = await write(preview.title, preview.plan, job, {
-                undoes: preview.undoes,
-                begin,
-              });
-              if (done.entry) markUndone(ctx.localFile, preview.undoes, done.entry.id);
-              return done;
-            }
-            if (preview.kind === "tags" && preview.records) {
-              const { input, records } = preview;
-              const now = recordChange(input, { dryRun: true });
-              if (JSON.stringify(now?.items) !== JSON.stringify(records.items))
-                throw new InputError(
-                  "the media records changed since the preview: preview it again",
-                );
-              // Refused before a file is written: the records couldn't follow the files.
-              if (now?.items.length) refuseInDev(`writing ${now.items[0]?.path}'s record`);
-              return write(preview.title, preview.plan, job, {
-                after: () => recordChange(input, job),
-                begin,
-              });
-            }
-            return write(preview.title, preview.plan, job, { begin });
-          }),
-        );
-        return c.json(writtenOf(out.done, out.entry));
-      },
-    )
     .post("/log/:id/undo", async (c) => {
       const entry = undoable(ctx.localFile, c.req.param("id"));
+      // An edit on the site is put back there, over what its copies say now.
+      if (entry.kind === "cloud")
+        return c.json(await previewCloudUndo(ctx, entry, c.req.raw.signal));
       const title = `Undo: ${entry.title}`;
       const { plan, held } = await ctx.jobs.run(
         `Previewing: ${title}`,
@@ -399,9 +373,7 @@ export const editApiOf = (ctx: AppContext) => {
         c.req.raw.signal,
       );
       const preview = await writeEdits(tool, plan, { dryRun: true });
-      return c.json(
-        shownOf(keep({ kind: "undo", title, plan, undoes: entry.id }), title, preview, { held }),
-      );
+      return c.json(shownOf(keepWrite(title, plan, entry.id), title, preview, { held }));
     })
     .get("/faces", async (c) =>
       c.json(
@@ -450,7 +422,7 @@ export const editApiOf = (ctx: AppContext) => {
         const title = `${shown} for ${n} ${n === 1 ? "picture" : "pictures"} of ${name}`;
         const preview = await writeEdits(tool, plan, { dryRun: true });
         return c.json(
-          shownOf(keep({ kind: "edit", title, plan, pictures: { edits, leads } }), title, preview, {
+          shownOf(keepChosen(title, plan, edits, leads), title, preview, {
             leads,
           }),
         );

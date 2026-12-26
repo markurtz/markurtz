@@ -58,7 +58,7 @@ beforeEach(() => {
       case "POST /hosts/fill":
         return Response.json({ id: "k3", filled: tool.filled });
       default: {
-        const run = /^POST \/cloud\/(\w+)\/run$/.exec(at);
+        const run = /^POST \/previews\/(\w+)\/run$/.exec(at);
         if (run) {
           tool.ran.push(run[1] as string);
           return Response.json({ ok: true });
@@ -254,7 +254,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     expect((await within(fill).findByRole("alert")).textContent).toContain(
       "POST /hosts/fill refused",
     );
-    tool.fail.add("POST /cloud/k2/run");
+    tool.fail.add("POST /previews/k2/run");
     const clean = part("Delete old copies");
     fireEvent.click(within(clean).getByRole("button", { name: "Look" }));
     const sure = await within(clean).findByRole("button", { name: "Delete 2 copies" });
@@ -263,7 +263,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     fireEvent.click(sure);
     await waitFor(() => expect(ready(look)).toBe(true));
     expect((await within(clean).findByRole("alert")).textContent).toContain(
-      "POST /cloud/k2/run refused",
+      "POST /previews/k2/run refused",
     );
     // The sheet is drawn a turn before its step ends: its buttons wait for that.
     await waitFor(() => expect(ready(look)).toBe(true));

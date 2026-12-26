@@ -153,7 +153,7 @@ const Action = ({
                 onClick={() =>
                   busy ||
                   doing(async () => {
-                    await media<unknown>(`/cloud/${found.id}/run`, {});
+                    await media<unknown>(`/previews/${found.id}/run`, {});
                     setFound(undefined);
                     setSaid(found.done);
                   })

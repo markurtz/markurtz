@@ -72,7 +72,7 @@ export const makeCopies = async (
   if (wait.length) ({ id, sync } = await look(wait));
   const c = countsOf(sync);
   const work = c.add + c.change + c.off;
-  if (work) await media<unknown>(`/cloud/${id}/run`, {});
+  if (work) await media<unknown>(`/previews/${id}/run`, {});
   return work;
 };
 

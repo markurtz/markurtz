@@ -23,7 +23,7 @@ Site manager:
 - a file on the local media host is written whole or not at all, and two writes of one file at a time no longer lose one
 - a client gallery changed while its preview is made is refused before any photo goes up
 - the panel says when a location history file can't be read, when a waiting edit wasn't kept, and when a list of ticked pictures couldn't be read and started again; one location history file that can't be read no longer stops Fill in
-- The Site manager goes on answering while it reads a gallery's links or looks for leftover files, and a broken film or picture can no longer hold a thumbnail for good
+- the Site manager goes on answering while it reads a gallery's links or looks for leftover files, and a broken film or picture can no longer hold a thumbnail for good
 
 ## [0.6.0] - 2026-12-26
 

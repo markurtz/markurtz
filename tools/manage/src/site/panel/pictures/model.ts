@@ -941,7 +941,7 @@ export const writeHeld = async (
   };
   let site: readonly string[] = [];
   if (shown.files) {
-    answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
+    answer = (await media<{ done: WriteAnswer }>(`/previews/${shown.files.id}/run`, {})).done;
     // What went into the files waits no more, whatever happens on the site next: it comes off
     // here and off the site's waiting list at once, so a later failure can't bring it back.
     const before = mine;
@@ -953,11 +953,11 @@ export const writeHeld = async (
     );
   }
   if (shown.cloud) {
-    const ran = await media<{ failed?: readonly string[] }>(
-      `/cloud-edit/${shown.cloud.id}/run`,
+    const { done } = await media<{ done: { failed: readonly string[] } }>(
+      `/previews/${shown.cloud.id}/run`,
       {},
     );
-    site = ran.failed ?? [];
+    site = done.failed;
     // Each edit left waits for its files alone: those are all that failed.
     took(heldAfter(mine, new Set(mine.flatMap((h) => h.edit.files)), true));
   }
