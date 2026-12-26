@@ -47,7 +47,7 @@ import { resultOf } from "./fix.ts";
 import { ordered, pairUp } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
-import { normalZone, parseStamp } from "./times.ts";
+import { isReal, normalZone, parseStamp } from "./times.ts";
 
 /** One picture's edit. */
 export interface FileEdit {
@@ -98,8 +98,12 @@ export interface EditResult extends FixResult {
 export const valueOf = (fact: Fact, raw: string): { value: Facts[Fact]; zone?: string } => {
   const v = raw.trim();
   if (fact === "taken") {
+    // A camera's odd time is read as it is; a typed one must be a real time, and its zone a zone.
     const stamp = parseStamp(v);
-    if (!stamp) throw new Error(`taken "${v}" is not a time such as 2024-12-24 10:00:00`);
+    if (!stamp || !isReal(stamp.local))
+      throw new Error(`taken "${v}" is not a time such as 2024-12-24 10:00:00`);
+    if (!stamp.zone && /[+\-\u2212]\d{2}:?\d{2}$/.test(v))
+      throw new Error(`taken "${v}" ends in a zone that isn't one, such as -03:00`);
     return { value: stamp.local, ...(stamp.zone ? { zone: stamp.zone } : {}) };
   }
   if (fact === "zone") {

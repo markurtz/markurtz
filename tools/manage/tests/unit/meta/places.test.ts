@@ -31,6 +31,27 @@ describe("places", { tags: ["sanity"] }, () => {
         '<trkpt lat="1" lon="2"></trkpt><trkpt lat="1"><time>2024-01-01T00:00:00Z</time></trkpt>',
       ),
     ).toEqual([]);
+    // Either kind of quote; a point whose numbers aren't numbers is none.
+    expect(
+      parseGpx(
+        "<trkpt lat='1.5' lon='-2.5'><time>2024-01-01T00:00:00Z</time></trkpt>" +
+          '<trkpt lat="north" lon="2"><time>2024-01-01T00:01:00Z</time></trkpt>',
+      ),
+    ).toEqual([{ lat: 1.5, lon: -2.5, at: Date.UTC(2024, 0, 1) }]);
+  });
+
+  test("a track across the date line is followed the short way round", () => {
+    const across = [
+      { lat: 0, lon: 179, at: T0 },
+      { lat: 0, lon: -179, at: T0 + 10 * MIN },
+    ];
+    expect(trackAt(across, T0 + 5 * MIN)).toEqual({ lat: 0, lon: 180 });
+    expect(trackAt(across, T0 + 7.5 * MIN)).toEqual({ lat: 0, lon: -179.5 });
+    const back = [
+      { lat: 0, lon: -179, at: T0 },
+      { lat: 0, lon: 179, at: T0 + 10 * MIN },
+    ];
+    expect(trackAt(back, T0 + 2.5 * MIN)).toEqual({ lat: 0, lon: -179.5 });
   });
 
   test("where the track was, between points and a little past its ends", () => {
