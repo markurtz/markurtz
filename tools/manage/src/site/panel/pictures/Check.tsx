@@ -54,8 +54,6 @@ const Discard = ({
       <button
         type="button"
         className="pw-link danger"
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the question's answer, asked by a click
-        autoFocus
         onClick={onDiscard}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
@@ -68,6 +66,8 @@ const Discard = ({
       <button
         type="button"
         className="pw-link"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the question's safe answer, asked by a click
+        autoFocus
         onClick={back}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;

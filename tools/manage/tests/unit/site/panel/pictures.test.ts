@@ -933,6 +933,8 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     // Asked first: Keep leaves the edits, focus back on Discard edits.
     fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    // The question opens on its safe answer.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep" }));
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard edits" }));
@@ -1733,6 +1735,24 @@ describe("several selected", { tags: ["smoke"] }, () => {
 });
 
 describe("a bulk tool", { tags: ["regression"] }, () => {
+  test("Escape on the words tool's Apply closes the tool alone; its words stay as the selection grows", async () => {
+    drawIn("fill");
+    await grid();
+    select("a.jpg");
+    let bulk = screen.getByRole("region", { name: "1 selected" });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Words" }));
+    const box = within(bulk).getByRole<HTMLInputElement>("textbox");
+    fireEvent.change(box, { target: { value: "Pack ice" } });
+    // One more picture selected: what was typed is still there.
+    select("b.jpg", "add");
+    bulk = screen.getByRole("region", { name: "2 selected" });
+    expect(within(bulk).getByRole<HTMLInputElement>("textbox").value).toBe("Pack ice");
+    fireEvent.keyDown(within(bulk).getByRole("button", { name: "Apply" }), { key: "Escape" });
+    expect(within(bulk).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(screen.getByRole("region", { name: "2 selected" })).toBeTruthy();
+    expect(document.activeElement).toBe(within(bulk).getByRole("button", { name: "Words" }));
+  });
+
   test("Escape in Shift time closes it alone: the selection stays, focus back on its button", async () => {
     const timed = { taken: "2024-12-24 10:00:00", zone: "-03:00" };
     tool.media = {
@@ -2179,6 +2199,16 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     // Enter keeps what was typed; Shift-Enter is a new line.
     fireEvent.keyDown(words, { key: "Enter" });
     expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
+    // Escape from the box, with nothing to put back, steps out to the picture's name: the
+    // picture stays open, and the screen behind it.
+    const heardOutside = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", heardOutside);
+    fireEvent.keyDown(words, { key: "Escape" });
+    fireEvent.keyDown(words, { key: "Escape" });
+    document.removeEventListener("keydown", heardOutside);
+    expect(heardOutside).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "b.jpg" })).toBe(one);
+    expect(document.activeElement?.classList.contains("pw-one-name")).toBe(true);
     // Fill in ticks nothing, on one picture too; in Choose the picture open has its tick.
     expect(within(one).queryByRole("checkbox")).toBeNull();
     fireEvent.keyDown(one, { key: "Escape" });

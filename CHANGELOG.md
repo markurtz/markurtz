@@ -37,6 +37,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
+- Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep
 - Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into
 - "Open client galleries", pressed with the panel open, steps the panel to the list and keeps what it holds unsaved, where it drew the panel anew
 - In the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
