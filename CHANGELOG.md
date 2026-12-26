@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
 - the page art's script no longer carries the loop and undraw it never ran: a picture plays once on screen, or once each time its card is pointed at, exactly as before
 - Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
 - the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
