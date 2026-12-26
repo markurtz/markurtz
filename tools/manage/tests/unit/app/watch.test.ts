@@ -122,6 +122,8 @@ describe("watching", { tags: ["smoke"] }, () => {
       mkdirSync(gone);
       refused.clear();
       vi.advanceTimersByTime(RETRY_MS);
+      // Being back is news by itself: files may have changed while it was away.
+      expect(lost.mock.calls).toEqual([[gone], [held], [gone], [held]]);
       watcherOf(gone).hear("change", "a.jpg");
       watcherOf(held).hear("change", "b.jpg");
       vi.advanceTimersByTime(SETTLE_MS);
@@ -131,12 +133,13 @@ describe("watching", { tags: ["smoke"] }, () => {
       made.clear();
       vi.advanceTimersByTime(RETRY_MS * 3);
       expect(made.size).toBe(0);
-      expect(lost).toHaveBeenCalledTimes(2);
+      expect(lost).toHaveBeenCalledTimes(4);
       // One that goes while watched is looked for again too.
       again.watcher.emit("error", new Error("ENOENT"));
       expect(lost).toHaveBeenLastCalledWith(gone);
       vi.advanceTimersByTime(RETRY_MS);
       expect(made.has(gone)).toBe(true);
+      expect(lost).toHaveBeenCalledTimes(6);
     } finally {
       stop();
     }

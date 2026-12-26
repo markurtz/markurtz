@@ -27,6 +27,7 @@ import { Jobs } from "./jobs.ts";
 import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
 import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
+import { clearScratchThumbs } from "./thumbs.ts";
 import { watchFolders } from "./watch.ts";
 import { refuseOldNames } from "../shared/old-names.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
@@ -80,6 +81,7 @@ const main = async (): Promise<void> => {
   // The end-to-end test points the app at local settings of its own.
   const localFile = process.env["MANAGE_LOCAL"] ?? LOCAL_FILE;
   if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
+  clearScratchThumbs();
   const key = randomBytes(24).toString("base64url");
   const caches = new Caches();
   const header = headerReaders();

@@ -21,6 +21,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -119,6 +120,32 @@ const sourceOf = async (
   return { input: file };
 };
 
+/** Where the thumbnails of folders that can't be written are kept, a folder of its own for each. */
+const scratchRoot = (): string => join(tmpdir(), "manage-thumbs");
+
+/** A folder's own folder in the system's scratch folder. */
+const scratchOf = (folder: string): string =>
+  join(scratchRoot(), createHash("sha256").update(folder).digest("hex").slice(0, 16));
+
+/** How long thumbnails in the scratch folder are kept after the last was made there, in ms. */
+export const SCRATCH_KEPT_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Deletes the scratch folder's thumbnails of folders nothing was made for in a while: a card read
+ * once and put away is never listed again, so nothing else would clear them.
+ *
+ * @returns How many folders' thumbnails went.
+ */
+export const clearScratchThumbs = (now: number = Date.now()): number => {
+  const root = scratchRoot();
+  if (!existsSync(root)) return 0;
+  const old = readdirSync(root)
+    .map((name) => join(root, name))
+    .filter((dir) => now - statSync(dir).mtimeMs > SCRATCH_KEPT_MS);
+  for (const dir of old) rmSync(dir, { recursive: true, force: true });
+  return old.length;
+};
+
 /**
  * Where a folder's thumbnails are kept: in its cache, or in the system's scratch folder when the
  * folder can't be written (a read-only card, a locked folder), so its pictures still show.
@@ -130,11 +157,7 @@ const thumbsDir = (folder: string): string => {
     accessSync(own, constants.W_OK);
     return own;
   } catch {
-    const aside = join(
-      tmpdir(),
-      "manage-thumbs",
-      createHash("sha256").update(folder).digest("hex").slice(0, 16),
-    );
+    const aside = scratchOf(folder);
     mkdirSync(aside, { recursive: true });
     return aside;
   }
@@ -181,17 +204,21 @@ export const thumbOf = (tool: ExifTool, file: string, size: Size): Promise<strin
   return made;
 };
 
-/** Deletes a folder's thumbnails of files that changed or are gone. */
+/** Deletes a folder's thumbnails of files that changed or are gone, wherever they are kept. */
 export const pruneThumbs = (folder: string, files: readonly string[]): number => {
-  const dir = join(folder, CACHE_DIR, "thumbs");
-  if (!existsSync(dir)) return 0;
+  const dirs = [join(folder, CACHE_DIR, "thumbs"), scratchOf(folder)].filter((d) => existsSync(d));
+  if (!dirs.length) return 0;
   const keep = new Set(
     files.flatMap((f) => {
       const stamp = stampOf(f);
       return stamp ? Object.keys(SIZES).map((s) => thumbName(f, stamp, s as Size)) : [];
     }),
   );
-  const stale = readdirSync(dir).filter((n) => !keep.has(n));
-  for (const n of stale) rmSync(join(dir, n), { force: true });
+  const stale = dirs.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((n) => !keep.has(n))
+      .map((n) => join(dir, n)),
+  );
+  for (const file of stale) rmSync(file, { force: true });
   return stale.length;
 };

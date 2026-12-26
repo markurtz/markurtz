@@ -8,7 +8,13 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { pruneThumbs, SIZES, thumbOf } from "../../../src/app/thumbs.ts";
+import {
+  clearScratchThumbs,
+  pruneThumbs,
+  SCRATCH_KEPT_MS,
+  SIZES,
+  thumbOf,
+} from "../../../src/app/thumbs.ts";
 import { hasGainMap } from "../../../src/sync/make/image.ts";
 import {
   exif,
@@ -115,5 +121,23 @@ describe("thumbnails", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(pruneThumbs(d, [a])).toBe(2);
     expect(readdirSync(join(d, CACHE_DIR, "thumbs"))).toHaveLength(1);
     expect(existsSync(await thumbOf(tool, a, "thumb"))).toBe(true);
+  });
+
+  test("kept in the scratch folder are deleted as well, and a folder's own once long unused", async () => {
+    vi.stubEnv("TMPDIR", scratch());
+    expect(clearScratchThumbs()).toBe(0);
+    const d = scratch();
+    const a = await photo(d, "a.jpg");
+    const b = await photo(d, "b.jpg");
+    // The folder can't hold its cache: a file is in its place.
+    writeFileSync(join(d, CACHE_DIR), "");
+    const kept = await thumbOf(tool, a, "thumb");
+    const gone = await thumbOf(tool, b, "thumb");
+    expect(kept.startsWith(tmpdir())).toBe(true);
+    expect(pruneThumbs(d, [a])).toBe(1);
+    expect([existsSync(kept), existsSync(gone)]).toEqual([true, false]);
+    expect(clearScratchThumbs()).toBe(0);
+    expect(clearScratchThumbs(Date.now() + SCRATCH_KEPT_MS + 60_000)).toBe(1);
+    expect(existsSync(kept)).toBe(false);
   });
 });
