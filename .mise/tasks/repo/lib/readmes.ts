@@ -21,7 +21,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { eventSettings } from "./act.ts";
 
@@ -58,6 +58,34 @@ export const read = (file: string): string => {
   } catch {
     return "";
   }
+};
+
+/**
+ * Brings a generated file up to date: writes it when its text changed, or with `check` only says
+ * that it is stale.
+ *
+ * @param file The file, as the message names it.
+ * @param next The text it should hold.
+ * @param check Whether to report instead of write.
+ * @param stale What to say when a check finds it out of date.
+ * @param root The folder `file` is in.
+ * @returns 1 for a failed check, else 0.
+ */
+export const settle = (
+  file: string,
+  next: string,
+  check: boolean,
+  stale: string,
+  root = ".",
+): number => {
+  if (read(join(root, file)) === next) return 0;
+  if (check) {
+    console.error(stale);
+    return 1;
+  }
+  writeFileSync(join(root, file), next);
+  console.log(`Wrote ${file}`);
+  return 0;
 };
 
 /** Each mise file's text, kept for one run of main: every table row asks for every one again. */
@@ -364,14 +392,9 @@ export const main = (mode: string): number => {
         console.error(`${readme}: fill in the TODO: ${line}`);
         status = 1;
       }
-    } else if (next !== text) {
-      if (mode === "--check") {
-        console.error(`${readme}: its file tables are out of date: run \`mise run format\`.`);
-        status = 1;
-      } else {
-        writeFileSync(readme, next);
-        console.log(`Wrote ${readme}`);
-      }
+    } else {
+      const stale = `${readme}: its file tables are out of date: run \`mise run format\`.`;
+      status = Math.max(status, settle(readme, next, mode === "--check", stale));
     }
   }
   return status;

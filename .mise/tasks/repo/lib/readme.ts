@@ -11,7 +11,7 @@
  * @module
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import { readSiteFile } from "../../../../apps/web/src/lib/content/short.ts";
@@ -19,7 +19,7 @@ import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
 import { repoName } from "../../../../apps/web/src/lib/entries.ts";
 import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
-import { escaped, read } from "./readmes.ts";
+import { escaped, settle } from "./readmes.ts";
 
 /** The site's content, which the README's blocks and the content guide are written from. */
 const CONTENT = "apps/web/src/content";
@@ -78,20 +78,14 @@ export const fill = (readme: string, bodies: Record<string, string>): string =>
 export const main = (check: boolean, root = "."): number => {
   const content = readContent(join(root, CONTENT));
   const current = readFileSync(join(root, README), "utf8");
-  const outputs: [string, string, string][] = [
-    [README, current, fill(current, blocks(content))],
-    [GUIDE, read(join(root, GUIDE)), repoGuide(readSiteFile(join(root, CONTENT)), root)],
+  const outputs: [string, string][] = [
+    [README, fill(current, blocks(content))],
+    [GUIDE, repoGuide(readSiteFile(join(root, CONTENT)), root)],
   ];
   let status = 0;
-  for (const [file, before, next] of outputs) {
-    if (check) {
-      if (next === before) continue;
-      console.error(`${file} is out of date with ${CONTENT}/: run \`mise run format\`.`);
-      status = 1;
-    } else {
-      if (next !== before) writeFileSync(join(root, file), next);
-      console.log(next === before ? `${file} is current` : `Wrote ${file}`);
-    }
+  for (const [file, next] of outputs) {
+    const stale = `${file} is out of date with ${CONTENT}/: run \`mise run format\`.`;
+    status = Math.max(status, settle(file, next, check, stale, root));
   }
   return status;
 };

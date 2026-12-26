@@ -318,14 +318,14 @@ export const main = async (check: boolean, root = REPO): Promise<number> => {
   let status = 0;
   for (const [name, text] of outputs) {
     const file = join(root, name);
+    let current = "";
+    try {
+      current = readFileSync(file, "utf8");
+    } catch {
+      /* missing counts as out of date */
+    }
+    if (current === text) continue;
     if (check) {
-      let current = "";
-      try {
-        current = readFileSync(file, "utf8");
-      } catch {
-        /* missing counts as out of date */
-      }
-      if (current === text) continue;
       console.error(`${name} is out of date with ${SOURCE}: run \`mise run format\`.`);
       status = 1;
     } else {
