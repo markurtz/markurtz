@@ -2,51 +2,24 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // @vitest-environment node
-import {
-  cpSync,
-  type Dirent,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { type Dirent, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { contentCopy, errorOf } from "../../../helpers/content-copy";
 import { parse, stringify } from "yaml";
 import { content } from "../../../../src/lib/content";
 import { readContent, readPages } from "../../../../src/lib/content/files";
-import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
+import { COMING_SOON } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { modelOf, readSiteFile } from "../../../../src/lib/content/short";
 import { ALBUM, POST, PROJECT } from "@markurtz/content/kinds";
 
-const copies: string[] = [];
-afterEach(() => {
-  for (const dir of copies.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
 /** A copy of src/content/ with one file changed, read the way the site reads it. */
 const readWith = (file: string, change: (data: unknown) => unknown): (() => unknown) => {
-  const root = mkdtempSync(join(tmpdir(), "content-"));
-  copies.push(root);
-  cpSync("src/content", root, { recursive: true });
+  const root = contentCopy();
   const path = join(root, file);
   writeFileSync(path, stringify(change(parse(readFileSync(path, "utf8")))));
   return () => readContent(root);
-};
-
-/** The ContentError a read throws. */
-const errorOf = (read: () => unknown): ContentError => {
-  try {
-    read();
-  } catch (error) {
-    if (error instanceof ContentError) return error;
-    throw error;
-  }
-  throw new Error("expected a ContentError");
 };
 
 /** A page with some keys changed. */
@@ -195,17 +168,9 @@ describe("content", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A copy of src/content/ to change by hand. */
-const copyOf = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "content-"));
-  copies.push(root);
-  cpSync("src/content", root, { recursive: true });
-  return root;
-};
-
 describe("adding content needs no code", { tags: ["sanity"] }, () => {
   test("a new record file joins its collection in the site's order", () => {
-    const root = copyOf();
+    const root = contentCopy();
     const bench = readFileSync(join(root, "lab/projects/entryway-bench/page.yaml"), "utf8");
     mkdirSync(join(root, "lab/projects/test-stool"));
     writeFileSync(
@@ -217,7 +182,7 @@ describe("adding content needs no code", { tags: ["sanity"] }, () => {
   });
 
   test("a new post file joins the list by date", () => {
-    const root = copyOf();
+    const root = contentCopy();
     const post = parse(
       readFileSync(
         join(
@@ -242,7 +207,7 @@ describe("page files", { tags: ["sanity"] }, () => {
   });
 
   test("an unknown key names the file and the key", () => {
-    const root = copyOf();
+    const root = contentCopy();
     const file = join(root, "about/page.yaml");
     writeFileSync(
       file,
@@ -254,7 +219,7 @@ describe("page files", { tags: ["sanity"] }, () => {
   });
 
   test("a page without its page.yaml says so", () => {
-    const root = copyOf();
+    const root = contentCopy();
     rmSync(join(root, "about/page.yaml"));
     expect(errorOf(() => readPages(root)).message).toMatch(/the page has no page\.yaml/);
   });
@@ -273,7 +238,7 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
   });
 
   test("a new post folder joins the list by date, with its slug from the folder", () => {
-    const root = copyOf();
+    const root = contentCopy();
     mkdirSync(join(root, "blog/posts/2026-12-new-bench"), { recursive: true });
     writeFileSync(join(root, "blog/posts/2026-12-new-bench/page.yaml"), examplePost("2099-01-01"));
     const first = readContent(root).posts[0];
@@ -281,7 +246,7 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
   });
 
   test("a post's bad front matter names its file and key", () => {
-    const root = copyOf();
+    const root = contentCopy();
     mkdirSync(join(root, "blog/posts/2026-12-bad"), { recursive: true });
     writeFileSync(
       join(root, "blog/posts/2026-12-bad/page.yaml"),
@@ -304,7 +269,7 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
       /until: a post is dated one day/,
     ],
   ])("a post's date is one day, not %s", (_, edit, message) => {
-    const root = copyOf();
+    const root = contentCopy();
     mkdirSync(join(root, "blog/posts/2026-12-odd"), { recursive: true });
     writeFileSync(join(root, "blog/posts/2026-12-odd/page.yaml"), edit(examplePost("2026-12-01")));
     expect(errorOf(() => readContent(root)).message).toMatch(message);
@@ -321,7 +286,7 @@ describe("images and public/", { tags: ["sanity"] }, () => {
   });
 
   test("a media record that isn't YAML fails, naming it", () => {
-    const root = copyOf();
+    const root = contentCopy();
     writeFileSync(join(root, "media.yaml"), "files: [\n");
     expect(errorOf(() => readContent(root)).file).toMatch(/media\.yaml$/);
   });
@@ -360,7 +325,7 @@ describe("images and public/", { tags: ["sanity"] }, () => {
   });
 
   test("a Lab project needs a build, a design or code", () => {
-    const root = copyOf();
+    const root = contentCopy();
     const file = join(root, "lab/projects/pet-shelf/page.yaml");
     writeFileSync(file, readFileSync(file, "utf8").replace(/^  build:.*\n(?:   .*\n)*/m, ""));
     expect(() => readContent(root)).toThrow(
@@ -452,7 +417,7 @@ describe("labels and settings", { tags: ["sanity"] }, () => {
   });
 
   test("a site.yaml that isn't YAML fails, naming it", () => {
-    const root = copyOf();
+    const root = contentCopy();
     writeFileSync(join(root, "site.yaml"), "labels: [\n");
     expect(errorOf(() => readSiteFile(root)).file).toMatch(/site\.yaml$/);
   });

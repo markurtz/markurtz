@@ -4,7 +4,7 @@
 // Lab's experiments: read from their folders by the experiment kind, as list items, and what their
 // pages show beside their words.
 // @vitest-environment node
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -18,12 +18,12 @@ import { experimentChips, relatedCards } from "../../../src/lib/experiments";
 import { pageContext } from "../../../src/lib/html";
 import { experimentItems } from "../../../src/lib/items";
 import { tempDir } from "@markurtz/testing/fs";
+import { contentCopy } from "../../helpers/content-copy";
 import { buildRecord, buildRecordFile } from "../../helpers/builders";
 
 /** A copy of src/content/ with these experiments, by slug, each its page.yaml. */
 const withExperiments = (pages: Record<string, string>): string => {
-  const root = tempDir();
-  cpSync("src/content", root, { recursive: true });
+  const root = contentCopy();
   for (const [slug, text] of Object.entries(pages)) {
     mkdirSync(join(root, "lab", "experiments", slug));
     writeFileSync(join(root, "lab", "experiments", slug, "page.yaml"), text);
