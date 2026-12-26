@@ -5,13 +5,7 @@
 // links opened with rel="noopener".
 import { describe, expect, test, vi } from "vitest";
 import { markHeld } from "../../../src/lib/held";
-import {
-  externalLinks,
-  heldMarks,
-  MARKDOWN,
-  TABLE_BOX,
-  tableBoxes,
-} from "../../../src/lib/markdown";
+import { externalLinks, heldMarks, MARKDOWN, tableBoxes } from "../../../src/lib/markdown";
 import { md } from "../../../src/lib/md";
 
 /** A visitor context that records what the plugins asked for. */
@@ -69,7 +63,7 @@ describe("tables in prose", { tags: ["sanity"] }, () => {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const box = doc.querySelector("table")?.parentElement;
     expect(box?.tagName).toBe("DIV");
-    expect(box?.className).toBe(TABLE_BOX);
+    expect(box?.className).toBe("prose-table");
     expect(doc.querySelectorAll("table th")).toHaveLength(2);
     expect(doc.body.lastElementChild?.textContent).toBe("After.");
   });

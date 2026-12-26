@@ -16,7 +16,7 @@ import { levelsOf } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, tagLeaf, type Media, type TagGroup } from "./content/schema";
 
 /** How many photos must carry a tag before the filter offers it. */
-export const TAG_MIN = 3;
+const TAG_MIN = 3;
 
 /** One photo that carries a tag: its album and its number there. */
 interface TaggedPhoto {

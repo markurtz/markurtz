@@ -170,7 +170,7 @@ export const heldRead = <T>(
 };
 
 /** How long the dev server waits after a file changes before reading again, so one save is one read. */
-export const RELOAD_WAIT_MS = 40;
+const RELOAD_WAIT_MS = 40;
 
 /**
  * A reload that never runs twice at once: calls while it waits become one run, and a call while it

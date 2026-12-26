@@ -41,7 +41,7 @@ export const scriptHash = (script: string): string =>
 const originOf = (url: string): string[] => (/^https?:\/\//.test(url) ? [new URL(url).origin] : []);
 
 /** Where YouTube's thumbnails come from (src/lib/youtube.ts), for the image sources of a CSP. */
-export const YT_THUMBS = "https://i.ytimg.com";
+const YT_THUMBS = "https://i.ytimg.com";
 
 /**
  * Which rule a page gets: public pages run the site search, which needs WebAssembly; quiet pages

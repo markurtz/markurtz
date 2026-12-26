@@ -135,7 +135,7 @@ export const roleFilters = (ids: readonly string[]): Filter[] =>
   ]);
 
 /** The kind facet value of software that isn't open source. */
-export const NOT_PUBLIC = "not-public";
+const NOT_PUBLIC = "not-public";
 
 /** Software as list items, each under the year I started it, closed-source ones too. */
 export const softwareItems = (): ListItem[] => {

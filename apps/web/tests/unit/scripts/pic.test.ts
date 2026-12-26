@@ -4,7 +4,7 @@
 // Photos over their blurred previews: one still loading waits hidden over its
 // preview and shows once it loads or fails; one already loaded, and the preview, are left alone.
 import { describe, expect, test } from "vitest";
-import { WAITING, initPics } from "../../../src/scripts/pic";
+import { initPics } from "../../../src/scripts/pic";
 
 /** A photo over its preview; `done` marks the photo as already loaded. */
 const pic = (done: boolean): { photo: HTMLImageElement; blur: HTMLImageElement } => {
@@ -20,15 +20,15 @@ describe("initPics", { tags: ["sanity"] }, () => {
   test.each(["load", "error"])("a photo waits over its preview until it fires %s", (event) => {
     const { photo, blur } = pic(false);
     initPics();
-    expect(photo.classList.contains(WAITING)).toBe(true);
-    expect(blur.classList.contains(WAITING)).toBe(false);
+    expect(photo.classList.contains("pic-wait")).toBe(true);
+    expect(blur.classList.contains("pic-wait")).toBe(false);
     photo.dispatchEvent(new Event(event));
-    expect(photo.classList.contains(WAITING)).toBe(false);
+    expect(photo.classList.contains("pic-wait")).toBe(false);
   });
 
   test("a photo already loaded shows at once", () => {
     const { photo } = pic(true);
     initPics();
-    expect(photo.classList.contains(WAITING)).toBe(false);
+    expect(photo.classList.contains("pic-wait")).toBe(false);
   });
 });

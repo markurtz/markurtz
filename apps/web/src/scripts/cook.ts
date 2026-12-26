@@ -34,15 +34,15 @@ export type { CookIngredient, CookPart, CookRecipe, Swap } from "../lib/cook-dat
 /* ---------- what the dock keeps ---------- */
 
 /** The recipes in the dock: their slugs, in the order they were added. */
-export const SET_KEY = "cook.set";
+const SET_KEY = "cook.set";
 /** Each recipe in the dock, as its page carried it, by slug. */
-export const DATA_KEY = "cook.recipes";
+const DATA_KEY = "cook.recipes";
 /** Each recipe's current step in the dock, by slug. */
-export const AT_KEY = "cook.at";
+const AT_KEY = "cook.at";
 /** Every timer started, by id: what it times and when it ends. */
-export const TIMERS_KEY = "cook.timers";
+const TIMERS_KEY = "cook.timers";
 /** What each guide's checklists have ticked, by slug: `<step>:m<material>`. Tools are not ticked. */
-export const TICKS_KEY = "cook.ticks";
+const TICKS_KEY = "cook.ticks";
 
 /**
  * What this visit wrote, for when the browser won't store it (a private window, a full store): the
@@ -295,7 +295,7 @@ export const readTimers = (): Record<string, Timer> =>
   ) as Record<string, Timer>;
 
 /** How long the dock's live line stays empty before it says the same words again. */
-export const SAY_AGAIN_MS = 60;
+const SAY_AGAIN_MS = 60;
 
 /** Timers whose end this page has already announced, or that had ended before it opened. */
 const rang = new Set<string>();
