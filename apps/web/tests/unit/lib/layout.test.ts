@@ -88,7 +88,8 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
       for (const policy of [l.csp("public"), l.csp("private"), l.embedCsp()]) {
         expect(policy).not.toMatch(/ {2}| ;| $/);
         // The host as a source of its own, not as part of another.
-        expect(policy.split(/[ ;]+/).includes("https://m.example.test")).toBe(
+        const sources = policy.split(/[ ;]+/);
+        expect(sources.some((source) => source === "https://m.example.test")).toBe(
           base.startsWith("https"),
         );
       }
