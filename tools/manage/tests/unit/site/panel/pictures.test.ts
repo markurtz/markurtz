@@ -156,7 +156,6 @@ interface Tool {
   waiting: unknown[];
   /** The numbers of the page's pictures whose web copies wait for Publish. */
   staged: number[];
-  tree: unknown;
   local: Local;
   wrote: unknown;
   conflicts: unknown[];
@@ -194,7 +193,6 @@ beforeEach(() => {
     changes: [{ file: "/f/a.jpg", field: "alt", from: "Ice", to: "Pack ice" }],
     waiting: [],
     staged: [],
-    tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
     wrote: { written: 1, failed: [] },
     conflicts: [],
@@ -262,7 +260,6 @@ beforeEach(() => {
       });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
-    if (path === "/albums/tree") return Response.json(tool.tree);
     if (path === "/site/staged") return Response.json({ numbers: tool.staged });
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
