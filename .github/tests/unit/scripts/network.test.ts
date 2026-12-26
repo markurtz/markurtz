@@ -3,9 +3,10 @@
 
 // The Network check: which hosts a job reached outside its allowed list, from the egress
 // firewall's log, and the merged check that fails a PR when main's firewall would block one.
-import { join, resolve } from "node:path";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
 import { main, USAGE } from "../../../scripts/network.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { inDir, readIn, tempDir } from "@markurtz/testing/fs";
@@ -509,25 +510,9 @@ describe("the command line", { tags: ["sanity"] }, () => {
   });
 
   test("runs its command line when node runs it as a script", async () => {
-    const before = process.argv;
-    const exitCode = process.exitCode;
-    const dir = tempDir();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
-    process.argv = [
-      process.execPath,
-      resolve(".github/scripts/network.mjs"),
-      "check",
-      "--dir",
-      dir,
-    ];
-    onTestFinished(() => {
-      process.argv = before;
-      process.exitCode = exitCode;
-    });
-    const printed = captureConsole();
-    vi.resetModules();
-    await import("../../../scripts/network.mjs");
-    expect(printed.log[0]).toContain("No network reports");
-    expect(process.exitCode).toBe(0);
+    const { code, log } = await asCommand("network.mjs", ["check", "--dir", tempDir()]);
+    expect(log[0]).toContain("No network reports");
+    expect(code).toBe(0);
   });
 });

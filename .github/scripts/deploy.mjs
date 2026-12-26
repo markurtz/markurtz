@@ -22,7 +22,6 @@
 
 import { execFileSync } from "node:child_process";
 import {
-  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -36,7 +35,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CONTENT_PATHS } from "./content.mjs";
 import { heldIn } from "./release.mjs";
-import { addSummary } from "./summary.mjs";
+import { addOutput, addSummary } from "./summary.mjs";
 
 /** The site's build folder, in every checkout. */
 const WEB_DIST = "apps/web/dist";
@@ -810,21 +809,6 @@ export const notice = async ({ github, context }, { waiting, deployed }) => {
 };
 
 /**
- * Writes step outputs, one `<name>=<value>` line each, when the run has an output file.
- *
- * @param {Record<string, string>} outputs The outputs.
- */
-const output = (outputs) => {
-  if (!process.env.GITHUB_OUTPUT) return;
-  appendFileSync(
-    process.env.GITHUB_OUTPUT,
-    Object.entries(outputs)
-      .map(([key, value]) => `${key}=${value}\n`)
-      .join(""),
-  );
-};
-
-/**
  * The content live now, from the notes on production's deploys: the newest noted commit on main.
  * Before any deploy on main has noted its content, production served the newest release with its
  * own content, so that release's commit is what is live. Throws when production's deploys can't
@@ -897,7 +881,7 @@ export const main = async (argv, options = {}) => {
     const read = await readLive(options);
     if (!read) return 1;
     const root = buildRoot({ ...options, live: read.live, contentOnly, paused });
-    output({
+    addOutput({
       site: String(root.site),
       fresh: String(root.fresh),
       content: root.content ?? "",
@@ -924,14 +908,14 @@ export const main = async (argv, options = {}) => {
     addSummary([
       `- content deploy: ${change.deploy ? counted(change.files.length, "file") : "none"}`,
     ]);
-    output({ deploy: String(change.deploy) });
+    addOutput({ deploy: String(change.deploy) });
     return 0;
   }
   if (argv[0] === "try") {
     const result = tryContent(options);
     console.log(`The content ${result.why}.`);
     addSummary([`- content: ${result.why}`]);
-    output({ live: String(result.live), why: result.why });
+    addOutput({ live: String(result.live), why: result.why });
     return 0;
   }
   if (argv[0] === "check" && argv[1]?.startsWith("https://")) {

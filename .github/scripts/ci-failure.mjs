@@ -10,7 +10,7 @@
  * @module
  */
 
-import { appendFileSync } from "node:fs";
+import { addSummary } from "./summary.mjs";
 
 /** Conclusions that count as a failed job. */
 const FAILED = new Set(["failure", "cancelled", "timed_out"]);
@@ -30,14 +30,7 @@ const REPORTED = /^- \[(.+)\]\([^)]*\): (?:failure|cancelled|timed_out)$/gm;
  *
  * @param {string[]} lines
  */
-const summary = (lines) => {
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(
-      process.env.GITHUB_STEP_SUMMARY,
-      `${["### CI Failure Notice", "", ...lines].join("\n")}\n`,
-      "utf8",
-    );
-};
+const summary = (lines) => addSummary(["### CI Failure Notice", "", ...lines]);
 
 /**
  * The job names an issue's body and comments reported failing.

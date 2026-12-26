@@ -283,5 +283,8 @@ describe("main", { tags: ["regression"] }, () => {
     expect(readIn(dir, OUTPUT)).toBe(repoFile(OUTPUT));
     expect(readIn(dir, OUTPUT_TS)).toBe(repoFile(OUTPUT_TS));
     expect(await main(true, dir)).toBe(0);
+    // A second write finds both current and rewrites neither.
+    expect(await main(false, dir)).toBe(0);
+    expect(printed.log).toEqual([`Wrote ${OUTPUT}`, `Wrote ${OUTPUT_TS}`]);
   });
 });

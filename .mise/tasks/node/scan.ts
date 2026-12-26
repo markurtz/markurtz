@@ -16,8 +16,6 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** SPDX license ids (lowercase) a runtime dependency may use. */
 export const ALLOWED = new Set([
@@ -191,5 +189,4 @@ export const main = (
 };
 
 /* v8 ignore if -- runs only as a command; the integration tests run it that way */
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  process.exitCode = main();
+if (import.meta.main) process.exitCode = main();

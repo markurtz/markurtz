@@ -239,6 +239,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
 - `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
 - the branch bar of the repo's own scripts, the shared packages, the client Worker and infra is what their tests measure today, rounded down (96 to 100 by project, where every project had 95); their only coverage skip marks are the lines that run a file as a command
+- `pr.yml` and `pr-hygiene.yml` no longer start on a merge queue, which the repository does not use; turning a queue on means adding `merge_group` back to both
+- `mise run format` with paths or `--changed` starts a generator (tokens, README blocks, README tables, dev container) only when a file it reads or writes is among them, so the commit hook no longer loads the site's content for an unrelated file; a whole run still starts all four
+- `mise run format` no longer rewrites the two token files when nothing in them changed, and the README and dev container generators share one write-or-check (a file that is current is left alone and no longer printed)
 - the 0.5.0 section of this file was edited once: repeated lines are said once (Changes, Needs you, Settings, a cover that hasn't gone up yet), what breaks and how to move from 0.4.0 lead its Changed list, and three statements now match what shipped (the third picture stage is Check, and a picture never needs a town or a place to go up)
 
 ## [0.5.0] - 2026-12-25

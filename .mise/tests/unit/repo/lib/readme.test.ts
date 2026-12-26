@@ -112,6 +112,7 @@ describe("main", { tags: ["regression"] }, () => {
     expect(readIn(dir, README)).toBe(repoFile(README));
     expect(readIn(dir, GUIDE)).toBe(repoFile(GUIDE));
     expect(main(false, dir)).toBe(0);
-    expect(printed.log.slice(-2)).toEqual([`${README} is current`, `${GUIDE} is current`]);
+    // A second write finds both current and touches neither.
+    expect(printed.log).toEqual([`Wrote ${README}`, `Wrote ${GUIDE}`]);
   });
 });

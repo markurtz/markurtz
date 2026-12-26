@@ -10,9 +10,10 @@ import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { liveNote, main, notice } from "../../../scripts/deploy.mjs";
+import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
-import { inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
+import { commitAll, gitIn, inDir, readIn, tempDir, tempRepo, writeIn } from "@markurtz/testing/fs";
 
 /** Makes the script's renames fail with this error code, for one test. */
 const renames = vi.hoisted(() => ({ fail: "" }));
@@ -101,36 +102,13 @@ const contentChange = async ({ live, ...options }: Deploy) => {
   return { deploy: out["deploy"] === "true", files: printed.log.join("\n").split("\n").slice(1) };
 };
 
-/** Runs git in a folder, as a test author. */
-const git = (cwd: string, ...args: string[]): string =>
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=t@example.test",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { cwd, encoding: "utf8" },
-  ).trim();
-
-/** Commits whatever is in the repo, and gives the commit. */
-const commitAll = (cwd: string, message: string): string => {
-  git(cwd, "add", "-A");
-  git(cwd, "commit", "-q", "--allow-empty", "-m", message);
-  return git(cwd, "rev-parse", "HEAD");
-};
-
 /**
  * Leaves nothing known to be live: main becomes a commit that holds no release, so with no note
  * in the deploy history either, no commit on main is known to be on markurtz.com.
  */
 const unknownLive = (cwd: string): void => {
-  const empty = git(cwd, "hash-object", "-t", "tree", "/dev/null");
-  git(cwd, "update-ref", "refs/remotes/origin/main", git(cwd, "commit-tree", empty, "-m", "x"));
+  const empty = gitIn(cwd, "hash-object", "-t", "tree", "/dev/null");
+  gitIn(cwd, "update-ref", "refs/remotes/origin/main", gitIn(cwd, "commit-tree", empty, "-m", "x"));
 };
 
 const TALK = "apps/web/src/content/talks/genai.yaml";
@@ -150,11 +128,11 @@ const site = () => {
     [PHOTO]: "jpeg",
   });
   const release = commitAll(cwd, "feat: first");
-  git(cwd, "tag", "v1.0.0");
+  gitIn(cwd, "tag", "v1.0.0");
   writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 2;\n");
   writeIn(cwd, TALK, "title: Second\n");
   const head = commitAll(cwd, "content: the second title");
-  git(cwd, "update-ref", "refs/remotes/origin/main", head);
+  gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
   const built: string[] = [];
   const run: Run = (cmd, args, opts) => {
     if (cmd !== "mise") return sh(cmd, args, { ...opts, capture: opts.capture ?? false });
@@ -194,7 +172,7 @@ describe("the root build", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run: real, release, head } = site();
     withEnv({ GITHUB_STEP_SUMMARY: join(tmp, "summary.md") });
     // A pre-release is no release, and only a version is one: a tag such as vnext sorts first.
-    for (const tag of ["v1.1.0-rc.1", "vnext", "v10", "v1.2", "v1.2.0.1"]) git(cwd, "tag", tag);
+    for (const tag of ["v1.1.0-rc.1", "vnext", "v10", "v1.2", "v1.2.0.1"]) gitIn(cwd, "tag", tag);
     const { run, calls } = recording(real);
     expect((await buildRoot({ run, cwd, tmp, live: release })).site).toBe(true);
     expect(calls.filter((c) => /worktree|mise/.test(c))).toEqual([
@@ -214,7 +192,7 @@ describe("the root build", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run, built, head } = site();
     writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 3;\n");
     const code = commitAll(cwd, "feat: code only");
-    git(cwd, "update-ref", "refs/remotes/origin/main", code);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", code);
     expect((await buildRoot({ run, cwd, tmp, live: head, contentOnly: true })).site).toBe(false);
     expect(built).toEqual([]);
     expect(existsSync(join(tmp, "release"))).toBe(false);
@@ -246,14 +224,14 @@ describe("the root build", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run } = site();
     expect((await tryContent({ run, cwd, tmp })).live).toBe(true);
     expect(existsSync(join(tmp, "release"))).toBe(false);
-    expect(git(cwd, "worktree", "list").split("\n")).toHaveLength(1);
+    expect(gitIn(cwd, "worktree", "list").split("\n")).toHaveLength(1);
     const noSetup: Run = (cmd, args, opts) => {
       if (cmd === "mise" && args[1] === "setup") throw new Error("setup failed");
       return run(cmd, args, opts);
     };
     await expect(tryContent({ run: noSetup, cwd, tmp })).rejects.toThrow("setup failed");
     expect(existsSync(join(tmp, "release"))).toBe(false);
-    expect(git(cwd, "worktree", "list").split("\n")).toHaveLength(1);
+    expect(gitIn(cwd, "worktree", "list").split("\n")).toHaveLength(1);
   });
 
   test("the release's own Worker config replaces main's", async () => {
@@ -273,8 +251,8 @@ describe("the root build", { tags: ["sanity"] }, () => {
   test("a checkout with no release tag stops the deploy, saying how to fetch it", async () => {
     captureConsole();
     const { cwd, tmp, run, built, release } = site();
-    git(cwd, "tag", "-d", "v1.0.0");
-    for (const tag of ["v1.0.0-rc.1", "vnext", "validated"]) git(cwd, "tag", tag, release);
+    gitIn(cwd, "tag", "-d", "v1.0.0");
+    for (const tag of ["v1.0.0-rc.1", "vnext", "validated"]) gitIn(cwd, "tag", tag, release);
     await expect(buildRoot({ run, cwd, tmp, live: release })).rejects.toThrow(
       "The checkout has no release tag: fetch it with its tags (fetch-depth: 0)",
     );
@@ -329,13 +307,13 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built, release, head } = site();
-    git(cwd, "checkout", "-q", release);
+    gitIn(cwd, "checkout", "-q", release);
     expect(await buildRoot({ run, cwd, tmp, live: head, contentOnly: true })).toEqual({
       site: false,
       fresh: false,
       pages: [],
     });
-    git(cwd, "checkout", "-q", head);
+    gitIn(cwd, "checkout", "-q", head);
     expect((await buildRoot({ run, cwd, tmp, live: head, contentOnly: true })).site).toBe(false);
     expect((await buildRoot({ run, cwd, tmp, contentOnly: true, paused: true })).site).toBe(false);
     expect(built).toEqual([]);
@@ -345,7 +323,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built, release, head } = site();
-    git(cwd, "checkout", "-q", release);
+    gitIn(cwd, "checkout", "-q", release);
     expect((await buildRoot({ run, cwd, tmp, live: head })).content).toBe(head);
     expect(built).toEqual(["export const code = 1; Second"]);
   });
@@ -357,7 +335,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     expect(
       (await buildRoot({ run, cwd, tmp: tempDir(), live: release, paused: true })).content,
     ).toBe(release);
-    git(cwd, "checkout", "-q", "-b", "release/v1.0", release);
+    gitIn(cwd, "checkout", "-q", "-b", "release/v1.0", release);
     writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 3;\n");
     commitAll(cwd, "fix: on the branch");
     expect((await buildRoot({ run, cwd, tmp, live: head })).content).toBe(head);
@@ -369,7 +347,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run, built, release } = site();
     writeIn(cwd, TALK, "title: ⟦Second⟧\n");
     const head = commitAll(cwd, "content: a guess");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     const root = await buildRoot({ run, cwd, tmp, live: release, contentOnly: true });
     expect(root).toEqual({
       site: false,
@@ -394,7 +372,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run, built, release } = site();
     writeIn(cwd, TALK, "title: ⟦Second⟧\n");
     const head = commitAll(cwd, "content: a guess");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     const root = await buildRoot({ run, cwd, tmp, live: release });
     expect(root).toMatchObject({
       site: true,
@@ -411,14 +389,14 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built } = site();
     // The live content needs new code too, so the release's code can't build it.
-    git(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
+    gitIn(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
     writeIn(cwd, TALK, "title: Live\nneeds: new code\n");
     const live = commitAll(cwd, "content: live");
-    git(cwd, "checkout", "-q", "-");
-    git(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
+    gitIn(cwd, "checkout", "-q", "-");
+    gitIn(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
     writeIn(cwd, TALK, "title: [confirm it]\n");
     const head = commitAll(cwd, "content: held");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     let thrown: unknown;
     try {
       await buildRoot({ run, cwd, tmp, live });
@@ -444,14 +422,14 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
     const { cwd, tmp, run, built } = site();
-    git(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
+    gitIn(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
     writeIn(cwd, TALK, "title: ⟦Live⟧\n");
     const live = commitAll(cwd, "content: live, held");
-    git(cwd, "checkout", "-q", "-");
-    git(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
+    gitIn(cwd, "checkout", "-q", "-");
+    gitIn(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
     writeIn(cwd, TALK, "title: [confirm it]\n");
     const head = commitAll(cwd, "content: held");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     await expect(buildRoot({ run, cwd, tmp, live })).rejects.toThrow(
       `and the live ${live.slice(0, 7)}'s content has 1 held fact by v1.0.0's check`,
     );
@@ -464,7 +442,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run, built, release } = site();
     writeIn(cwd, TALK, "title: Second\nneeds: new code\n");
     const head = commitAll(cwd, "content: a new field");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     expect(await buildRoot({ run, cwd, tmp, live: release, contentOnly: true })).toMatchObject({
       site: false,
       content: head,
@@ -485,7 +463,7 @@ describe("the root build with main's content", { tags: ["sanity"] }, () => {
     const { cwd, tmp, run, release } = site();
     writeIn(cwd, TALK, "title: Second\nneeds: new code\n");
     const head = commitAll(cwd, "content: a new field");
-    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", head);
     const leftovers = [
       "apps/web/.astro/data-store.json",
       "apps/web/node_modules/.astro/x.json",
@@ -571,7 +549,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
     writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 9;\n");
     commitAll(cwd, "feat: code only");
     expect(await contentChange({ cwd, live: head })).toEqual({ deploy: false, files: [] });
-    git(cwd, "checkout", "-q", release);
+    gitIn(cwd, "checkout", "-q", release);
     expect(await contentChange({ cwd, live: head })).toEqual({ deploy: false, files: [] });
   });
 
@@ -584,7 +562,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
     expect(await contentChange({ cwd })).toEqual({ deploy: false, files: [] });
     // A first commit has nothing before it to differ from.
     const first = tempRepo({ [TALK]: "title: First\n" });
-    git(first, "update-ref", "refs/remotes/origin/main", commitAll(first, "content: first"));
+    gitIn(first, "update-ref", "refs/remotes/origin/main", commitAll(first, "content: first"));
     expect(await contentChange({ cwd: first })).toEqual({ deploy: false, files: [] });
   });
 
@@ -597,12 +575,12 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       [TALK]: "title: First\n",
     });
     const release = commitAll(cwd, "feat: first");
-    git(cwd, "tag", "v1.0.0");
+    gitIn(cwd, "tag", "v1.0.0");
     writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 2;\n");
     writeIn(cwd, TALK, "title: Second\n");
     writeIn(cwd, PHOTO, "jpeg");
-    git(cwd, "rm", "-q", "apps/web/src/content/old.yaml");
-    git(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: second"));
+    gitIn(cwd, "rm", "-q", "apps/web/src/content/old.yaml");
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: second"));
     /** What the release's worktree holds when the site is built. */
     const seen: Record<string, string | undefined>[] = [];
     const run: Run = (cmd, args, opts) => {
@@ -629,8 +607,8 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       },
     ]);
     // A commit with no content at all leaves the content folder out.
-    git(cwd, "rm", "-rq", "apps/web/src/content");
-    git(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: nothing"));
+    gitIn(cwd, "rm", "-rq", "apps/web/src/content");
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: nothing"));
     await buildRoot({ run, cwd, tmp: tempDir(), live: release });
     expect(seen[1]).toEqual({
       talk: undefined,
@@ -648,7 +626,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       [contentFile("labels.yaml")]: "a\n",
     });
     const release = commitAll(cwd, "feat: first");
-    git(cwd, "tag", "v1.0.0");
+    gitIn(cwd, "tag", "v1.0.0");
     for (const file of [
       "studio/albums/antarctica/media.yaml",
       "blog/posts/2024-05-a-post/body.md",
@@ -659,8 +637,8 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       "x.yaml",
     ])
       writeIn(cwd, contentFile(file), "new\n");
-    git(cwd, "rm", "-q", contentFile("gone.yaml"));
-    git(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: pages"));
+    gitIn(cwd, "rm", "-q", contentFile("gone.yaml"));
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: pages"));
     const run = building({
       "": "Home",
       "studio/antarctica/": "Antarctica | Mark",
@@ -725,7 +703,7 @@ const history = () => {
   const add = (name: string): string => {
     writeIn(cwd, `apps/web/src/content/${name}.yaml`, "x\n");
     const commit = commitAll(cwd, `content: ${name}`);
-    git(cwd, "update-ref", "refs/remotes/origin/main", commit);
+    gitIn(cwd, "update-ref", "refs/remotes/origin/main", commit);
     return commit;
   };
   const [third, fourth] = [add("a"), add("b")];
@@ -834,10 +812,10 @@ describe("what is live, from production's deploy history", { tags: ["sanity"] },
 
   test("reads past a note off main, to the newest one on main", async () => {
     const { cwd, release, head, third, fourth, live } = history();
-    git(cwd, "checkout", "-q", "-b", "release/v1.0", release);
+    gitIn(cwd, "checkout", "-q", "-b", "release/v1.0", release);
     writeIn(cwd, TALK, "title: On the branch\n");
     const off = commitAll(cwd, "content: on the branch");
-    git(cwd, "checkout", "-q", fourth);
+    gitIn(cwd, "checkout", "-q", fourth);
     const some = statuses([off, third, head]);
     expect(await live(some.get)).toMatchObject({ found: "third" });
     expect(some.asked).toHaveLength(3);
@@ -975,11 +953,11 @@ describe("what is live, deploy after deploy", { tags: ["sanity"] }, () => {
     const { cwd, run, built, release, head } = site();
     const notes = [release];
     const deploy = inARow(cwd, run, notes);
-    git(cwd, "checkout", "-q", "-b", "release/v1.0", release);
+    gitIn(cwd, "checkout", "-q", "-b", "release/v1.0", release);
     writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 3;\n");
     commitAll(cwd, "fix: on the branch");
     expect((await deploy()).content).toBe(release);
-    git(cwd, "checkout", "-q", head);
+    gitIn(cwd, "checkout", "-q", head);
     expect((await deploy()).content).toBe(head);
     expect(notes).toEqual([head, release, release]);
     expect(built).toEqual(["export const code = 1; First", "export const code = 1; Second"]);
@@ -1313,10 +1291,10 @@ describe("main", { tags: ["sanity"] }, () => {
     captureConsole();
     const { cwd, tmp, run, built, release, head } = site();
     withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), CONTENT_ONLY: "", CONTENT_DEPLOYS: "off" });
-    git(cwd, "checkout", "-q", "-b", "release/1.0", release);
+    gitIn(cwd, "checkout", "-q", "-b", "release/1.0", release);
     writeIn(cwd, TALK, "title: Patched\n");
     const patch = commitAll(cwd, "content: a release branch's");
-    git(cwd, "checkout", "-q", "-");
+    gitIn(cwd, "checkout", "-q", "-");
     const kept: string[][] = [];
     const deploys = async ({ keep }: { keep?: (sha: string) => boolean } = {}) => {
       kept.push([patch, release].filter((c) => keep?.(c)));
@@ -1372,7 +1350,7 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(asked).toEqual([false, true]);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\n");
     // With no note on main, the newest release's commit is what is live.
-    git(cwd, "tag", "vnext");
+    gitIn(cwd, "tag", "vnext");
     expect(await main(["changed"], { cwd, deploys: async () => ["0".repeat(40)] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\n");
   });
@@ -1381,14 +1359,14 @@ describe("main", { tags: ["sanity"] }, () => {
     captureConsole();
     const { cwd, tmp, release } = site();
     withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), GITHUB_STEP_SUMMARY: undefined });
-    git(cwd, "checkout", "-q", release);
+    gitIn(cwd, "checkout", "-q", release);
     expect(await main(["changed"], { cwd, deploys: async () => [] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\n");
-    git(cwd, "checkout", "-q", "-");
+    gitIn(cwd, "checkout", "-q", "-");
     expect(await main(["changed"], { cwd, deploys: async () => [] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\n");
     const untagged = tempRepo({ [TALK]: "title: A\n" });
-    git(untagged, "update-ref", "refs/remotes/origin/main", commitAll(untagged, "content: a"));
+    gitIn(untagged, "update-ref", "refs/remotes/origin/main", commitAll(untagged, "content: a"));
     expect(await main(["changed"], { cwd: untagged, deploys: async () => [] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\ndeploy=false\n");
   });
@@ -1397,7 +1375,7 @@ describe("main", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     const { cwd, tmp, run, built, release } = site();
     withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), GITHUB_STEP_SUMMARY: undefined });
-    git(cwd, "update-ref", "-d", "refs/remotes/origin/main");
+    gitIn(cwd, "update-ref", "-d", "refs/remotes/origin/main");
     expect(await main(["changed"], { cwd, deploys: async () => [release] })).toBe(1);
     expect(await main(["root"], { run, cwd, tmp, deploys: async () => [release] })).toBe(1);
     // A pull request's try reads no deploy history, and stops the same way.
@@ -1467,16 +1445,8 @@ describe("main", { tags: ["sanity"] }, () => {
   });
 
   test("runs its command line when node runs it as a script", async () => {
-    const before = process.argv;
-    process.argv = [process.execPath, resolve(".github/scripts/deploy.mjs")];
-    onTestFinished(() => {
-      process.argv = before;
-      process.exitCode = undefined;
-    });
-    const printed = captureConsole();
-    vi.resetModules();
-    await import("../../../scripts/deploy.mjs");
-    expect(process.exitCode).toBe(2);
-    expect(printed.error).toHaveLength(1);
+    const { code, error } = await asCommand("deploy.mjs");
+    expect(code).toBe(2);
+    expect(error).toHaveLength(1);
   });
 });

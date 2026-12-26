@@ -5,6 +5,8 @@
 // repo:format in a real git repo with its tools faked: the generators run first, each formatter
 // gets the files of its type and no other, --check turns into each tool's own report flag, a
 // type with no file runs no tool, and one tool's failure fails the task after the rest ran.
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { writeIn } from "@markurtz/testing/fs";
 import { taskRepo } from "../../helpers/task-repo";
@@ -78,6 +80,40 @@ describe("repo:format", { tags: ["sanity"] }, () => {
     expect(asked("tombi")).toEqual([]);
     expect(asked("shfmt")).toEqual([]);
     expect(asked("mise")).toEqual([]);
+    // The README is what the site blocks are written into, so only that generator runs.
+    expect(asked("node")).toEqual([".mise/tasks/repo/lib/readme.ts"]);
+  });
+
+  test("with paths or --changed a generator runs only when what it reads or writes is chosen", () => {
+    const files = {
+      ...FILES,
+      "CHANGELOG.md": "# Changelog\n",
+      "packages/tokens/tokens.json": "{}\n",
+      ".vscode/settings.json": "{}\n",
+      ".config/tool.toml": "a = 1\n",
+    };
+    const one = taskRepo(TASK, files, TOOLS);
+    expect(one.run({ usage_paths: "CHANGELOG.md" }).code).toBe(0);
+    expect(one.asked("node")).toEqual([]);
+    expect(one.asked("rumdl")).toEqual(["fmt --config .config/rumdl.toml CHANGELOG.md"]);
+    const each = taskRepo(TASK, files, TOOLS);
+    each.run({ usage_paths: "packages/tokens" });
+    each.run({ usage_paths: ".vscode", usage_check: "true" });
+    each.run({ usage_paths: ".config/tool.toml" });
+    expect(each.asked("node")).toEqual([
+      "packages/tokens/src/generate.ts",
+      ".mise/tasks/repo/lib/devcontainer.ts --check",
+      ".mise/tasks/repo/lib/readmes.ts",
+    ]);
+    // A deleted file changes a table of files, though no formatter has it to format.
+    const gone = taskRepo(TASK, files, TOOLS);
+    rmSync(join(gone.dir, ".config/tool.toml"));
+    expect(gone.run({ usage_changed: "true" }).code).toBe(0);
+    expect(gone.asked("node")).toEqual([".mise/tasks/repo/lib/readmes.ts"]);
+    // Nothing changed: nothing runs.
+    const same = taskRepo(TASK, files, TOOLS);
+    expect(same.run({ usage_changed: "true" }).code).toBe(0);
+    expect(same.asked("node")).toEqual([]);
   });
 
   test("a formatter that fails fails the task, after every other one ran", () => {

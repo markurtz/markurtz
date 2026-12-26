@@ -63,14 +63,29 @@ export const inDir = (dir: string): void => {
   onTestFinished(() => process.chdir(before));
 };
 
+/**
+ * Runs git in a folder and gives what it printed, trimmed. Commits are never signed, whatever the
+ * machine's own git config says; the author is the test identity every test file starts with.
+ */
+export const gitIn = (dir: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+
+/** Commits whatever is in a repo, changed or not, and gives the commit. */
+export const commitAll = (dir: string, message: string): string => {
+  gitIn(dir, "add", "-A");
+  gitIn(dir, "commit", "-q", "--allow-empty", "-m", message);
+  return gitIn(dir, "rev-parse", "HEAD");
+};
+
 /** A temp git repo holding the files given, every one tracked, with the test running inside it. */
 export const tempRepo = (files: Readonly<Record<string, string | Uint8Array>> = {}): string => {
   const dir = tempDir(files);
-  const git = (...args: string[]): void => {
-    execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  };
-  git("init", "-q");
-  git("add", "-A");
+  gitIn(dir, "init", "-q");
+  gitIn(dir, "add", "-A");
   inDir(dir);
   return dir;
 };

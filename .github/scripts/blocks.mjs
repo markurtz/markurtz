@@ -182,5 +182,4 @@ export const main = (argv) => {
   for (const line of stageLines(readBlocks(tasks), argv)) console.log(line);
 };
 
-/* v8 ignore if -- runs only as a command; ci.yml runs it that way */
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main(process.argv.slice(2));

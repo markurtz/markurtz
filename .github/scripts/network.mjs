@@ -26,18 +26,12 @@
  * @module
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { HOSTS_FILE, lineFor, lookup, matches, readHosts, RUNNER, UNNEEDED } from "./egress.mjs";
+import { addSummary } from "./summary.mjs";
 
 /** The command lines this script takes. */
 export const USAGE = [
@@ -283,10 +277,7 @@ const reportSummary = ({ job, mode, installFailed, hosts }, found) => {
  * @param {Record<string, string | undefined>} env
  * @param {string[]} lines
  */
-const summarize = (env, lines) => {
-  if (env.GITHUB_STEP_SUMMARY)
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`, "utf8");
-};
+const summarize = (env, lines) => addSummary([...lines, ""], env);
 
 /** The host list's entries, or none when it can't be read. */
 const readEntries = () => {
