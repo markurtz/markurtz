@@ -57,7 +57,7 @@ describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () =>
       const { id: link, url } = await linkGallery(path, { days: 1 }, DEV);
       expect(await open(url as string)).toBe(200);
 
-      revokeLink(link, DEV);
+      await revokeLink(link, DEV);
       const deadline = Date.now() + REVOKE_WAIT_MS;
       let status = await open(url as string);
       while (status === 200 && Date.now() < deadline) {

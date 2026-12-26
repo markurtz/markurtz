@@ -37,6 +37,7 @@ import { STAGED_ENV } from "../storage.ts";
 import { clientFromEnv } from "../shared/client.ts";
 import { drafter } from "../site/clients/draft.ts";
 import { previewOf, readingOf } from "../site/clients/preview.ts";
+import { programOf } from "../shared/program.ts";
 
 /** The port the app takes unless told another. */
 export const PORT = 5180;
@@ -85,7 +86,7 @@ const main = async (): Promise<void> => {
   const key = randomBytes(24).toString("base64url");
   const caches = new Caches();
   const header = headerReaders();
-  const tool = new CachedExifTool(caches, process.env["MANAGE_EXIFTOOL"] ?? "exiftool", readers());
+  const tool = new CachedExifTool(caches, programOf("exiftool"), readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };

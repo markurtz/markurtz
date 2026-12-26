@@ -17,9 +17,7 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { promisify } from "node:util";
 import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
 import type { HttpBindings } from "@hono/node-server";
@@ -56,6 +54,7 @@ import { siteApiOf } from "../site/routes.ts";
 import { hostFromEnv } from "../storage.ts";
 import { isWorkers, NotSent, type Preview } from "../site/clients/preview.ts";
 import { clientsApiOf } from "../site/clients/routes.ts";
+import { osascript } from "./osascript.ts";
 
 export { KEY_COOKIE } from "../shared/key.ts";
 
@@ -186,11 +185,6 @@ export const pickFolders = async (
     return [];
   }
 };
-
-/* v8 ignore start -- macOS only */
-const osascript = async (script: string): Promise<string> =>
-  (await promisify(execFile)("osascript", ["-e", script])).stdout;
-/* v8 ignore stop */
 
 /** Whether a request comes from the app's own page, by what the browser says of where it came from. */
 export const ownPage = (headers: Readonly<Record<string, string>>, port: number): boolean => {

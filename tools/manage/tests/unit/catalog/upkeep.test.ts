@@ -166,9 +166,9 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect(deployedOf([{ tag: "v1.0.0-rc.1", at: NOW }])).toBeUndefined();
   });
 
-  test("an open pull request's records keep its photos", () => {
+  test("an open pull request's records keep its photos", async () => {
     const pr = { [`${ANT}-pr`]: { files: [imageEntry(1, { widths: [480] })] } };
-    const use = inUse(
+    const use = await inUse(
       fakeGit({ v1: { at: NOW - DAY, files: MAIN } }, MAIN, { "feat/x": pr, "renovate/y": {} }),
       NOW,
       GH,
@@ -176,7 +176,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     expect("keys" in use && [...use.keys]).toContain(imageFile(`${ANT}-pr/01`, "0123abcd", 480));
   });
 
-  test("reads Home's record, a dated post's, and a release's from before page folders", () => {
+  test("reads Home's record, a dated post's, and a release's from before page folders", async () => {
     const POST = "blog/posts/2025-06-the-post";
     const git = fakeGit(
       {
@@ -191,7 +191,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
         [ANT]: { files: [imageEntry(4, { widths: [480] })] },
       },
     );
-    const use = inUse(git, NOW, GH);
+    const use = await inUse(git, NOW, GH);
     expect("keys" in use && [...use.keys].toSorted()).toEqual(
       [
         imageFile("blog/posts/the-post/03", "0123abcd", 480),
@@ -202,7 +202,7 @@ describe("what releases use", { tags: ["smoke"] }, () => {
     );
   });
 
-  test("read from the tags' records", () => {
+  test("read from the tags' records", async () => {
     const git = fakeGit({
       v1: {
         at: NOW - 50 * DAY,
@@ -210,45 +210,45 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       },
       v2: { at: NOW - 5 * DAY },
     });
-    expect(releasesOf(git)?.map((r) => r.tag)).toEqual(["v1", "v2"]);
-    expect([...(keysAt(git, "v1") as Set<string>)]).toEqual([
+    expect((await releasesOf(git))?.map((r) => r.tag)).toEqual(["v1", "v2"]);
+    expect([...((await keysAt(git, "v1")) as Set<string>)]).toEqual([
       imageFile(`${ANT}/01`, "0123abcd", 480),
     ]);
-    expect(keysAt(git, "v2")).toBeUndefined();
-    expect(inUse(git, NOW, GH)).toEqual({
+    expect(await keysAt(git, "v2")).toBeUndefined();
+    expect(await inUse(git, NOW, GH)).toEqual({
       unknown: expect.stringContaining("release v2 predates the media records"),
     });
-    expect(releasesOf(noGit)).toBeUndefined();
-    expect(siteGit(["status"])).toBeUndefined();
+    expect(await releasesOf(noGit)).toBeUndefined();
+    expect(await siteGit(["status"])).toBeUndefined();
   });
 
-  test("fails closed when git can't tell what is in use", () => {
+  test("fails closed when git can't tell what is in use", async () => {
     const v1 = { v1: { at: NOW - DAY, files: MAIN } };
-    expect(inUse(noGit, NOW, GH)).toEqual({
+    expect(await inUse(noGit, NOW, GH)).toEqual({
       unknown: expect.stringContaining("not a git repository"),
     });
-    expect(inUse(fakeGit(v1, null), NOW, GH)).toEqual({
+    expect(await inUse(fakeGit(v1, null), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone has no origin/main"),
     });
     // Local main alone isn't enough: origin/main must have records.
-    expect(inUse(fakeGit(v1, {}), NOW, GH)).toEqual({
+    expect(await inUse(fakeGit(v1, {}), NOW, GH)).toEqual({
       unknown: expect.stringContaining("origin/main has no media records"),
     });
-    expect(inUse(fakeGit({}), NOW, GH)).toEqual({
+    expect(await inUse(fakeGit({}), NOW, GH)).toEqual({
       unknown: expect.stringContaining("git fetch --tags"),
     });
     const noTags: Git = (args) =>
       args.includes("--sort=creatordate") ? undefined : fakeGit(v1)(args);
-    expect(inUse(noTags, NOW, GH)).toEqual({
+    expect(await inUse(noTags, NOW, GH)).toEqual({
       unknown: expect.stringContaining("git fetch --tags"),
     });
     const unreadable: Git = (args) => (args[0] === "show" ? undefined : fakeGit(v1)(args));
-    expect(() => inUse(unreadable, NOW, GH)).toThrow(
+    await expect(inUse(unreadable, NOW, GH)).rejects.toThrow(
       /git can't read .* at refs\/remotes\/origin\/main/,
     );
     // main is there but can't be listed: fail, never read it as "no records".
     const unlisted: Git = (args) => (args[0] === "ls-tree" ? undefined : fakeGit(v1)(args));
-    expect(() => inUse(unlisted, NOW, GH)).toThrow(
+    await expect(inUse(unlisted, NOW, GH)).rejects.toThrow(
       /git can't list the media records at refs\/remotes\/origin\/main/,
     );
     // main and the release tags must be origin's: a tag this clone lacks, one only it has, one
@@ -258,31 +258,31 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       (args) =>
         args[0] === "ls-remote" ? lines : fakeGit(v1)(args);
     const v1Main = "0123\trefs/heads/main\n0123\trefs/tags/v1";
-    expect(inUse(origin(`${v1Main}\n0123\trefs/tags/v0`), NOW, GH)).toEqual({
+    expect(await inUse(origin(`${v1Main}\n0123\trefs/tags/v0`), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's v0 differ from origin's"),
     });
-    expect(inUse(origin("0123\trefs/heads/main"), NOW, GH)).toEqual({
+    expect(await inUse(origin("0123\trefs/heads/main"), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's v1 differ"),
     });
-    expect(inUse(origin("0123\trefs/heads/main\n0999\trefs/tags/v1"), NOW, GH)).toEqual({
+    expect(await inUse(origin("0123\trefs/heads/main\n0999\trefs/tags/v1"), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's v1 differ"),
     });
-    expect(inUse(origin("0999\trefs/heads/main\n0123\trefs/tags/v1"), NOW, GH)).toEqual({
+    expect(await inUse(origin("0999\trefs/heads/main\n0123\trefs/tags/v1"), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's main differ"),
     });
     // A branch and a tag of one name are two refs: a branch origin has that this clone lacks is
     // seen, though a tag of its name matches.
-    expect(inUse(origin(`0999\trefs/heads/v1\n${v1Main}`), NOW, GH)).toEqual({
+    expect(await inUse(origin(`0999\trefs/heads/v1\n${v1Main}`), NOW, GH)).toEqual({
       unknown: expect.stringContaining("this clone's v1 differ"),
     });
     const offline: Git = (args) => (args[0] === "ls-remote" ? undefined : fakeGit(v1)(args));
-    expect(inUse(offline, NOW, GH)).toEqual({
+    expect(await inUse(offline, NOW, GH)).toEqual({
       unknown: expect.stringContaining("try again online"),
     });
-    expect("keys" in inUse(fakeGit(v1), NOW, GH)).toBe(true);
+    expect("keys" in (await inUse(fakeGit(v1), NOW, GH))).toBe(true);
   });
 
-  test("real git: main's records and a release's, with the site in a subfolder", () => {
+  test("real git: main's records and a release's, with the site in a subfolder", async () => {
     // As in the repository: git's top is above the site's folder.
     const root = scratch();
     const nested = join(root, "apps", "web");
@@ -313,12 +313,12 @@ describe("what releases use", { tags: ["smoke"] }, () => {
       files: [imageEntry(2, { widths: [480] })],
       runs: [],
     });
-    const use = inUse(siteGit, Date.now(), GH);
+    const use = await inUse(siteGit, Date.now(), GH);
     expect("keys" in use && [...use.keys].toSorted()).toEqual([
       imageFile(`${ANT}/01`, "0123abcd", 480),
       imageFile(`${ANT}/02`, "0123abcd", 480),
     ]);
-    expect(releasesOf(siteGit)?.map((r) => r.tag)).toEqual(["v9"]);
+    expect((await releasesOf(siteGit))?.map((r) => r.tag)).toEqual(["v9"]);
   });
 });
 
@@ -346,7 +346,7 @@ const deploysGh =
 const full = (c: string): string => c.repeat(40);
 
 describe("what production's deploys use", { tags: ["smoke"] }, () => {
-  test("every deploy in the last 30 days with its live content, and the live one before them", () => {
+  test("every deploy in the last 30 days with its live content, and the live one before them", async () => {
     const gh = deploysGh([
       { sha: "c", days: 1 },
       { sha: "b", days: 20, live: full("b") },
@@ -355,35 +355,40 @@ describe("what production's deploys use", { tags: ["smoke"] }, () => {
       { sha: "a", days: 45, live: full("a") },
       { sha: "old", days: 90, live: full("0") },
     ]);
-    expect(keptDeploys(gh, NOW)?.map((d) => d.sha)).toEqual(["c", "b", full("b"), full("a")]);
-    expect(keptDeploys(() => [], NOW)).toEqual([]);
-    expect(keptDeploys(() => undefined, NOW)).toBeUndefined();
+    expect((await keptDeploys(gh, NOW))?.map((d) => d.sha)).toEqual([
+      "c",
+      "b",
+      full("b"),
+      full("a"),
+    ]);
+    expect(await keptDeploys(() => [], NOW)).toEqual([]);
+    expect(await keptDeploys(() => undefined, NOW)).toBeUndefined();
     const noStates: Gh = (path) => (path.includes("/statuses") ? undefined : gh(path));
-    expect(keptDeploys(noStates, NOW)).toBeUndefined();
+    expect(await keptDeploys(noStates, NOW)).toBeUndefined();
   });
 
-  test("a long wait keeps the content that went live before it, however old", () => {
+  test("a long wait keeps the content that went live before it, however old", async () => {
     const waits = Array.from({ length: 150 }, (_, i) => ({ sha: `w${i}`, days: i / 3 }));
     const gh = deploysGh([
       ...waits,
       { sha: "l", days: 70, live: full("1") },
       { sha: "m", days: 80, live: full("2") },
     ]);
-    const kept = keptDeploys(gh, NOW)?.map((d) => d.sha);
+    const kept = (await keptDeploys(gh, NOW))?.map((d) => d.sha);
     expect(kept).toContain(full("1"));
     expect(kept).not.toContain(full("2"));
     expect(kept).not.toContain("w149");
   });
 
-  test("reads the next page while the window goes on", () => {
+  test("reads the next page while the window goes on", async () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ sha: `s${i}`, days: i / 10 }));
     const gh = deploysGh([...many, { sha: "live", days: 50, live: full("9") }]);
-    const kept = keptDeploys(gh, NOW)?.map((d) => d.sha);
+    const kept = (await keptDeploys(gh, NOW))?.map((d) => d.sha);
     expect(kept).toHaveLength(101);
     expect(kept?.at(-1)).toBe(full("9"));
   });
 
-  test("siteGh runs gh api in the site's folder, and gives undefined when gh fails", () => {
+  test("siteGh runs gh api in the site's folder, and gives undefined when gh fails", async () => {
     const bin = scratch();
     const gh = join(bin, "gh");
     writeFileSync(
@@ -392,27 +397,29 @@ describe("what production's deploys use", { tags: ["smoke"] }, () => {
     );
     chmodSync(gh, 0o755);
     vi.stubEnv("PATH", `${bin}:${process.env["PATH"] ?? ""}`);
-    expect(siteGh("repos/{owner}/{repo}/deployments")).toEqual({
+    expect(await siteGh("repos/{owner}/{repo}/deployments")).toEqual({
       path: "repos/{owner}/{repo}/deployments",
       in: realpathSync(site),
     });
-    expect(siteGh("fails")).toBeUndefined();
+    expect(await siteGh("fails")).toBeUndefined();
   });
 
-  test("keeps what each kept deploy's records use, and fails closed without them", () => {
+  test("keeps what each kept deploy's records use, and fails closed without them", async () => {
     const v1 = { v1: { at: NOW - 100 * DAY, files: MAIN } };
     const live = { [`${ANT}-live`]: { files: [imageEntry(1, { widths: [480] })] } };
     const git = fakeGit(v1, MAIN, { "deploy-commit": live });
-    const use = inUse(git, NOW, deploysGh([{ sha: "deploy-commit", days: 3 }]));
+    const use = await inUse(git, NOW, deploysGh([{ sha: "deploy-commit", days: 3 }]));
     expect("keys" in use && [...use.keys]).toContain(imageFile(`${ANT}-live/01`, "0123abcd", 480));
     // A deploy whose commit has no records (from before them) keeps nothing more.
-    expect("keys" in inUse(git, NOW, deploysGh([{ sha: "renovate/y", days: 3 }]))).toBe(true);
-    expect(inUse(git, NOW, () => undefined)).toEqual({
+    expect("keys" in (await inUse(git, NOW, deploysGh([{ sha: "renovate/y", days: 3 }])))).toBe(
+      true,
+    );
+    expect(await inUse(git, NOW, () => undefined)).toEqual({
       unknown: expect.stringContaining("gh can't read markurtz.com's deploys"),
     });
     const lacking: Git = (args) =>
       args[0] === "ls-tree" && args.includes("gone") ? undefined : git(args);
-    expect(inUse(lacking, NOW, deploysGh([{ sha: "gone", days: 3 }]))).toEqual({
+    expect(await inUse(lacking, NOW, deploysGh([{ sha: "gone", days: 3 }]))).toEqual({
       unknown: expect.stringContaining("this clone lacks gone"),
     });
   });

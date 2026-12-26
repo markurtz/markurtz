@@ -876,7 +876,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     process.on("uncaughtException", hear);
     try {
       await expect(sendZip(localStorage(scratch()), "g", names, "screen")).rejects.toThrow(
-        "Command failed",
+        "zip stopped with 3",
       );
       await new Promise((later) => setTimeout(later, 200));
     } finally {

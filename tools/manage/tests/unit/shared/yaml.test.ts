@@ -50,7 +50,7 @@ describe("formatYaml", { tags: ["smoke"] }, () => {
       "couldn't format page.yaml: no-such-yamlfmt isn't installed; run mise install",
     );
     expect(() => formatYaml("page.yaml", "a: 1\n", 10_000, "false")).toThrow(
-      "couldn't format page.yaml: it stopped with 1",
+      "couldn't format page.yaml: false stopped with 1",
     );
     const slow = join(scratch(), "slow");
     writeFileSync(slow, "#!/bin/sh\nsleep 5\n");
@@ -82,18 +82,20 @@ describe("formatYaml with a long file", { tags: ["sanity"] }, () => {
     chmodSync(killed, 0o755);
     for (const input of ["a: 1\n", unread])
       expect(() => formatYaml("page.yaml", input, 10_000, killed)).toThrow(
-        "couldn't format page.yaml: it was stopped by SIGKILL",
+        "couldn't format page.yaml: killed was stopped by SIGKILL",
       );
     // One that ends well but left its input unread is refused too.
     const deaf = join(scratch(), "deaf");
     writeFileSync(deaf, "#!/bin/sh\nprintf 'a: 1'\n");
     chmodSync(deaf, 0o755);
-    expect(() => formatYaml("page.yaml", unread, 10_000, deaf)).toThrow(/EPIPE/);
+    expect(() => formatYaml("page.yaml", unread, 10_000, deaf)).toThrow(
+      "couldn't format page.yaml: it stopped before the end of the file",
+    );
     const talker = join(scratch(), "talker");
     writeFileSync(talker, "#!/bin/sh\nexec yes\n");
     chmodSync(talker, 0o755);
     expect(() => formatYaml("media.yaml", "a: 1\n", 10_000, talker)).toThrow(
-      /couldn't format media.yaml: .*ENOBUFS/,
+      "couldn't format media.yaml: talker printed too much",
     );
   });
 });
@@ -149,7 +151,7 @@ describe("formatYamlAsync", { tags: ["smoke"] }, () => {
     );
     expect(Date.now() - began).toBeLessThan(5000);
     await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, "false")).rejects.toThrow(
-      "couldn't format page.yaml: it stopped with 1",
+      "couldn't format page.yaml: false stopped with 1",
     );
     const slow = join(scratch(), "slow");
     writeFileSync(slow, "#!/bin/sh\nsleep 5\n");
@@ -188,17 +190,19 @@ describe("formatYamlAsync with a formatter that misbehaves", { tags: ["sanity"] 
     writeFileSync(killed, "#!/bin/sh\nprintf partial\nkill -9 $$\n");
     chmodSync(killed, 0o755);
     await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, killed)).rejects.toThrow(
-      "couldn't format page.yaml: it was stopped by SIGKILL",
+      "couldn't format page.yaml: killed was stopped by SIGKILL",
     );
     const deaf = join(scratch(), "deaf");
     writeFileSync(deaf, "#!/bin/sh\nprintf 'a: 1'\n");
     chmodSync(deaf, 0o755);
-    await expect(formatYamlAsync("page.yaml", unread, 10_000, deaf)).rejects.toThrow(/EPIPE/);
+    await expect(formatYamlAsync("page.yaml", unread, 10_000, deaf)).rejects.toThrow(
+      "couldn't format page.yaml: it stopped before the end of the file",
+    );
     const talker = join(scratch(), "talker");
     writeFileSync(talker, "#!/bin/sh\nexec yes\n");
     chmodSync(talker, 0o755);
     await expect(formatYamlAsync("media.yaml", "a: 1\n", 10_000, talker)).rejects.toThrow(
-      /couldn't format media.yaml: .*ENOBUFS/,
+      "couldn't format media.yaml: talker printed too much",
     );
   });
 });

@@ -239,7 +239,7 @@ export const syncApiOf = (ctx: AppContext) => {
           async (job) => {
             const row = (await listLinks(path, job)).find((l) => l.id === link);
             if (!row) throw new InputError(`${path} has no link ${link}`);
-            revokeLink(link, job);
+            await revokeLink(link, job);
             return row;
           },
           async (job) => revokeLink(link, job),

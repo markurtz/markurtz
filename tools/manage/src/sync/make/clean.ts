@@ -19,10 +19,8 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { promisify } from "node:util";
 import sharp from "sharp";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import { ORIGINS } from "../../shared/client.ts";
@@ -30,8 +28,7 @@ import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
 import { hasGainMap, publishedArgs, SHARED_TAGS, sizeOf, writeCopies } from "./image.ts";
 import { filmArgs } from "./video.ts";
-
-const run = promisify(execFile);
+import { programOf, run } from "../../shared/program.ts";
 
 /** Whether a picture opens, read through to its last pixel, small so a big one isn't held whole. */
 const opens = async (file: string): Promise<boolean> => {
@@ -407,8 +404,7 @@ export const cleanFilm = async (
   out: string,
   signal?: AbortSignal,
 ): Promise<void> => {
-  await run(process.env["MANAGE_FFMPEG"] ?? "ffmpeg", remuxArgs(u.file, out), {
-    maxBuffer: 1 << 24,
+  await run(programOf("ffmpeg"), remuxArgs(u.file, out), {
     signal,
   });
   await writeCopies(tool, u.file, factArgs(u), [out]);

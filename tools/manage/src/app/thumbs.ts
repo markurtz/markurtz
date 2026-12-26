@@ -11,7 +11,6 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   accessSync,
@@ -25,7 +24,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { promisify } from "node:util";
 import sharp from "sharp";
 import { kindOf } from "../meta/files.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
@@ -34,8 +32,10 @@ import { InputError } from "../shared/job.ts";
 import { HDR_QUALITY, hasGainMap } from "../sync/make/image.ts";
 import { drawCover } from "../sync/make/pdf.ts";
 import { CACHE_DIR, stampOf, type Stamp } from "./cache.ts";
+import { programOf, run, runBytes } from "../shared/program.ts";
 
-const run = promisify(execFile);
+/** How long a program gets to draw one thumbnail, so a broken file never holds one for good. */
+const DRAW_MS = 60_000;
 
 /**
  * The sizes the page asks for: the grid's thumbnails, the full-window preview, and an HDR photo's
@@ -88,15 +88,8 @@ const sourceOf = async (
   const kind = kindOf(file);
   if (kind === "video") {
     const frame = join(dir, "frame.png");
-    await run(process.env["MANAGE_FFMPEG"] ?? "ffmpeg", [
-      "-v",
-      "error",
-      "-i",
-      file,
-      "-frames:v",
-      "1",
-      frame,
-    ]);
+    const args = ["-v", "error", "-i", file, "-frames:v", "1", frame];
+    await run(programOf("ffmpeg"), args, { timeout: DRAW_MS });
     return { input: frame };
   }
   if (kind === "pdf") return { input: await drawCover(file, dir) };
@@ -105,14 +98,9 @@ const sourceOf = async (
     const turn = TURN[Number(row["Orientation"])];
     for (const tag of EMBEDDED) {
       // oxlint-disable-next-line no-await-in-loop -- the largest picture the file has
-      const { stdout } = await run(
-        process.env["MANAGE_EXIFTOOL"] ?? "exiftool",
-        ["-b", `-${tag}`, file],
-        {
-          encoding: "buffer",
-          maxBuffer: 256 * 1024 ** 2,
-        },
-      );
+      const { stdout } = await runBytes(programOf("exiftool"), ["-b", `-${tag}`, file], {
+        timeout: DRAW_MS,
+      });
       if (stdout.length) return turn === undefined ? { input: stdout } : { input: stdout, turn };
     }
     throw new Error(`${basename(file)} has no picture in it to show`);

@@ -22,7 +22,6 @@
  * @module
  */
 
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -51,6 +50,7 @@ import { copiesOf } from "../sync/match.ts";
 import { licenseFor } from "../sync/record.ts";
 import { galleryOf } from "./links.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
+import { run } from "../shared/program.ts";
 
 /** How long an old copy stays after the last deploy that used it was replaced. */
 const GRACE_DAYS = 30;
@@ -65,17 +65,16 @@ export const keysOf = (
 ): Set<string> =>
   new Set(records.flatMap(({ path, record }) => record.files.flatMap((f) => copiesOf(path, f))));
 
+/** How long git or gh may take to hear from GitHub. */
+const ONLINE_MS = 120_000;
+
 /** Runs git in the site's repository; undefined when it fails (no repository, no such ref). */
-export type Git = (args: readonly string[]) => string | undefined;
+export type Git = (args: readonly string[]) => string | undefined | Promise<string | undefined>;
 
 /** git in the site's folder. */
-export const siteGit: Git = (args) => {
+export const siteGit: Git = async (args) => {
   try {
-    return execFileSync("git", ["-C", siteDir(), ...args], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    return (await run("git", ["-C", siteDir(), ...args], { timeout: ONLINE_MS })).stdout;
   } catch {
     return undefined;
   }
@@ -88,13 +87,15 @@ export interface Release {
 }
 
 /** Every release tag (`v…`), oldest first; undefined when git can't list them. */
-export const releasesOf = (git: Git): Release[] | undefined =>
-  git([
-    "for-each-ref",
-    "refs/tags/v*",
-    "--sort=creatordate",
-    "--format=%(refname:short) %(creatordate:unix)",
-  ])
+export const releasesOf = async (git: Git): Promise<Release[] | undefined> =>
+  (
+    await git([
+      "for-each-ref",
+      "refs/tags/v*",
+      "--sort=creatordate",
+      "--format=%(refname:short) %(creatordate:unix)",
+    ])
+  )
     ?.split("\n")
     .filter(Boolean)
     .map((line) => {
@@ -132,11 +133,11 @@ const OLD_RECORDS = "media/";
  * @returns The keys, or undefined when the ref has no records (it predates them), so what it uses
  *   can't be told.
  */
-export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
-  const prefix = (git(["rev-parse", "--show-prefix"]) ?? "").trim();
+export const keysAt = async (git: Git, ref: string): Promise<Set<string> | undefined> => {
+  const prefix = ((await git(["rev-parse", "--show-prefix"])) ?? "").trim();
   const dir = `${prefix}${CONTENT_DIR}`;
   // --full-tree: git runs in the site's folder, and the records' path is from the repository's top.
-  const listed = git(["ls-tree", "-r", "--full-tree", "--name-only", ref, "--", dir]);
+  const listed = await git(["ls-tree", "-r", "--full-tree", "--name-only", ref, "--", dir]);
   if (listed === undefined) throw new Error(`git can't list the media records at ${ref}`);
   // A record is `<page folder>/media.yaml`; a release older than page folders kept each one at
   // `media/<page path>.yaml`, and its files stay on the host while that release may be live.
@@ -149,16 +150,16 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
       : [];
   });
   if (!records.length) return undefined;
-  return keysOf(
-    records.map(({ f, path }) => {
-      const body = git(["show", `${ref}:${f}`]);
-      // A record git lists but can't read would hide the files it names: never guess.
-      if (body === undefined) throw new Error(`git can't read ${f} at ${ref}`);
-      // Read loosely: an older release's records may lack fields the schema wants today.
-      const record = parse(body) as Pick<MediaRecord, "files"> | null;
-      return { path, record: { files: record?.files ?? [] } };
-    }),
-  );
+  const read: { path: string; record: Pick<MediaRecord, "files"> }[] = [];
+  await pool(records, 8, async ({ f, path }) => {
+    const body = await git(["show", `${ref}:${f}`]);
+    // A record git lists but can't read would hide the files it names: never guess.
+    if (body === undefined) throw new Error(`git can't read ${f} at ${ref}`);
+    // Read loosely: an older release's records may lack fields the schema wants today.
+    const record = parse(body) as Pick<MediaRecord, "files"> | null;
+    read.push({ path, record: { files: record?.files ?? [] } });
+  });
+  return keysOf(read);
 };
 
 /**
@@ -191,9 +192,9 @@ const originBranches = (lines: string): string[] =>
  * Where this clone's copies of origin's branches and release tags differ from origin's, by name;
  * undefined when either side can't be listed.
  */
-const staleRefs = (git: Git): string[] | undefined => {
-  const there = git(["ls-remote", "--refs", "origin", "refs/heads/*", "refs/tags/v*"]);
-  const here = git([
+const staleRefs = async (git: Git): Promise<string[] | undefined> => {
+  const there = await git(["ls-remote", "--refs", "origin", "refs/heads/*", "refs/tags/v*"]);
+  const here = await git([
     "for-each-ref",
     "--format=%(objectname) %(refname)",
     "refs/remotes/origin/",
@@ -219,12 +220,12 @@ export type InUse = { readonly keys: Set<string> } | { readonly unknown: string 
  * records, or a deploy history gh can't read or whose commits this clone lacks, what is in use
  * can't be told, and nothing may be deleted.
  */
-export const inUse = (git: Git, now: number, gh: Gh = siteGh): InUse => {
-  if (git(["rev-parse", "--git-dir"]) === undefined)
+export const inUse = async (git: Git, now: number, gh: Gh = siteGh): Promise<InUse> => {
+  if ((await git(["rev-parse", "--git-dir"])) === undefined)
     return { unknown: "the site's folder is not a git repository git can read" };
   // A stale main misses what the dev site shows; a missing, extra or moved tag changes which
   // releases are kept. So this clone's main and release tags must be origin's, exactly.
-  const stale = staleRefs(git);
+  const stale = await staleRefs(git);
   if (stale === undefined)
     return {
       unknown:
@@ -236,30 +237,32 @@ export const inUse = (git: Git, now: number, gh: Gh = siteGh): InUse => {
     };
   const used = keysOf(allRecords());
   // origin/main is what the dev site shows: it must be here, with records. Local main only adds.
-  if (git(["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"]) === undefined)
+  if ((await git(["show-ref", "--verify", "--quiet", "refs/remotes/origin/main"])) === undefined)
     return { unknown: "this clone has no origin/main; fetch main" };
-  const main = keysAt(git, "refs/remotes/origin/main");
+  const main = await keysAt(git, "refs/remotes/origin/main");
   if (!main) return { unknown: "origin/main has no media records here; fetch main" };
   for (const k of main) used.add(k);
   const branches = originBranches(
-    git(["for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/"]) ?? "",
+    (await git(["for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/"])) ??
+      "",
   ).filter((ref) => ref !== "refs/remotes/origin/main");
-  if (git(["show-ref", "--verify", "--quiet", "refs/heads/main"]) !== undefined)
+  if ((await git(["show-ref", "--verify", "--quiet", "refs/heads/main"])) !== undefined)
     branches.push("refs/heads/main");
   // A branch git can't read stops the run (keysAt throws); one with no records uses nothing.
-  for (const ref of branches) for (const k of keysAt(git, ref) ?? []) used.add(k);
-  const releases = releasesOf(git);
+  /* oxlint-disable no-await-in-loop -- one ref at a time: each already reads its records together */
+  for (const ref of branches) for (const k of (await keysAt(git, ref)) ?? []) used.add(k);
+  const releases = await releasesOf(git);
   if (!releases?.length)
     return { unknown: "git lists no release tags here; fetch them with git fetch --tags" };
   for (const r of keptReleases(releases, now)) {
-    const at = keysAt(git, r.tag);
+    const at = await keysAt(git, r.tag);
     if (!at)
       return {
         unknown: `release ${r.tag} predates the media records, so what it uses can't be told; this works once a release with records is out`,
       };
     for (const k of at) used.add(k);
   }
-  const deploys = keptDeploys(gh, now);
+  const deploys = await keptDeploys(gh, now);
   if (!deploys)
     return {
       unknown:
@@ -268,7 +271,7 @@ export const inUse = (git: Git, now: number, gh: Gh = siteGh): InUse => {
   for (const d of deploys) {
     let at: Set<string> | undefined;
     try {
-      at = keysAt(git, d.sha);
+      at = await keysAt(git, d.sha);
     } catch {
       return {
         unknown: `this clone lacks ${d.sha.slice(0, 7)}, a recent deploy of markurtz.com; run git fetch origin`,
@@ -277,23 +280,18 @@ export const inUse = (git: Git, now: number, gh: Gh = siteGh): InUse => {
     // A deploy from before the records showed no recorded files.
     for (const k of at ?? []) used.add(k);
   }
+  /* oxlint-enable no-await-in-loop */
   return { keys: used };
 };
 
-/** Runs `gh api` on a path in the site's repository; undefined when it fails. */
+/** Runs `gh api` on a path in the site's repository, now or later; undefined when it fails. */
 export type Gh = (path: string) => unknown;
 
 /** `gh api` in the site's folder, whose GitHub repository fills in `{owner}/{repo}`. */
-export const siteGh: Gh = (path) => {
+export const siteGh: Gh = async (path) => {
   try {
-    return JSON.parse(
-      execFileSync("gh", ["api", path], {
-        cwd: siteDir(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    );
+    const { stdout } = await run("gh", ["api", path], { cwd: siteDir(), timeout: ONLINE_MS });
+    return JSON.parse(stdout) as unknown;
   } catch {
     return undefined;
   }
@@ -327,15 +325,16 @@ const notedContent = (statuses: unknown[]): string | undefined =>
  * noted content as live, whose content was live when the 30 days began, however long ago (a
  * deploy whose content waited notes none). Undefined when GitHub's history can't be read.
  */
-export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
+export const keptDeploys = async (gh: Gh, now: number): Promise<Deploy[] | undefined> => {
   const kept: Deploy[] = [];
   const api = "repos/{owner}/{repo}/deployments";
+  /* oxlint-disable no-await-in-loop -- page by page, stopping at the oldest it needs */
   for (let page = 1; ; page++) {
-    const list = gh(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
+    const list = await gh(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
     if (!Array.isArray(list)) return undefined;
     for (const d of list as { id: number; sha: string; created_at: string }[]) {
       const at = Date.parse(d.created_at);
-      const statuses = gh(`${api}/${d.id}/statuses?per_page=100`);
+      const statuses = await gh(`${api}/${d.id}/statuses?per_page=100`);
       if (!Array.isArray(statuses)) return undefined;
       const noted = notedContent(statuses);
       if (now - at < GRACE_DAYS * DAY_MS) {
@@ -348,6 +347,7 @@ export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
     }
     if (list.length < 100) return kept;
   }
+  /* oxlint-enable no-await-in-loop */
 };
 
 /** Every public file on the host, in the item folders only, with when it was last written. */
@@ -455,7 +455,7 @@ export const checkHosts = async (
       const gone = copiesOf(p, f).filter((k) => !hosted.has(k));
       if (gone.length) missing.push({ path: p, n: f.n, name: f.name, keys: gone });
     }
-  const use = inUse(git, now, gh);
+  const use = await inUse(git, now, gh);
   const current = keysOf(records);
   // A file written lately is no stray yet: another clone's unpublished work may name it.
   const strays = [...hosted].filter(
@@ -504,7 +504,7 @@ export const cleanHosts = async (
 ): Promise<Cleaned> => {
   noDevHost(job, "cleaning up the public host");
   const storage = storageFromEnv();
-  const use = inUse(git, now, gh);
+  const use = await inUse(git, now, gh);
   if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
   // Written lately, a file stays: another clone's unpublished work may name it.
   const old = (await publicFiles(storage))

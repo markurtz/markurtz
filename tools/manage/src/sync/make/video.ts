@@ -13,15 +13,12 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { FILM_COPIES } from "@markurtz/media-contract/files";
 import type { FileInfo, Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import { makePreview, sharedArgs, type Published } from "./image.ts";
-
-const run = promisify(execFile);
+import { programOf, run } from "../../shared/program.ts";
 
 /** The H.264 quality each copy is made at (lower is better): 4K can take a little less. */
 const CRF: Readonly<Record<(typeof FILM_COPIES)[number], number>> = { 1080: 20, 2160: 22 };
@@ -81,7 +78,7 @@ export const probeOf = (json: string): Probe => {
 
 /** Asks ffprobe about a film. */
 export const probe = async (file: string): Promise<Probe> => {
-  const { stdout } = await run(process.env["MANAGE_FFPROBE"] ?? "ffprobe", [
+  const { stdout } = await run(programOf("ffprobe"), [
     "-v",
     "error",
     "-select_streams",
@@ -248,12 +245,12 @@ export const makeFilm = async (
   dir: string,
   signal?: AbortSignal,
 ): Promise<FilmCopies> => {
-  const ffmpeg = process.env["MANAGE_FFMPEG"] ?? "ffmpeg";
+  const ffmpeg = programOf("ffmpeg");
   const copies = [];
   for (const copy of copiesFor(p)) {
     const out = join(dir, `${copy}p.mp4`);
     // oxlint-disable-next-line no-await-in-loop -- one encode at a time keeps the Mac usable
-    await run(ffmpeg, copyArgs(file, out, sizeFor(p, copy), copy), { maxBuffer: 1 << 24, signal });
+    await run(ffmpeg, copyArgs(file, out, sizeFor(p, copy), copy), { signal });
     copies.push({ copy, file: out });
   }
   const size = sizeFor(p, FILM_COPIES[0]);

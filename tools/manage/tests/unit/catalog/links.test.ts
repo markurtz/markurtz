@@ -78,14 +78,14 @@ describe("where galleries live", { tags: ["smoke"] }, () => {
     expect(() => kv(["delete", "a"])).toThrow(/no "delete"/);
   });
 
-  test("a revoked list that can't be read is said as not read, never as nothing revoked", () => {
+  test("a revoked list that can't be read is said as not read, never as nothing revoked", async () => {
     const c = {
       ...clientFromEnv(false),
       kv: () => {
         throw new Error("offline");
       },
     } as Client;
-    expect(revokedIds(c)).toBeUndefined();
+    expect(await revokedIds(c)).toBeUndefined();
   });
 });
 
@@ -185,11 +185,14 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(listed[2]?.ends).toBe("2020-01-02");
     expect(listed.filter((l) => l.ends === undefined).length).toBeGreaterThan(0);
 
-    expect(() => revokeLink("x!")).toThrow(InputError);
-    expect(() => revokeLink("x!")).toThrow("is not a link id");
-    expect(revokeLink(link.id, { dryRun: true })).toEqual({ revoked: link.id, written: false });
-    expect(revokedIds(c)?.has(link.id)).toBe(false);
-    expect(revokeLink(link.id)).toEqual({ revoked: link.id, written: true });
+    await expect(revokeLink("x!")).rejects.toThrow(InputError);
+    await expect(revokeLink("x!")).rejects.toThrow("is not a link id");
+    expect(await revokeLink(link.id, { dryRun: true })).toEqual({
+      revoked: link.id,
+      written: false,
+    });
+    expect((await revokedIds(c))?.has(link.id)).toBe(false);
+    expect(await revokeLink(link.id)).toEqual({ revoked: link.id, written: true });
     const rows = await linksOf(c, "lee-party");
     expect(rows.find((r) => r.id === link.id)).toMatchObject({ state: "revoked", shares: [] });
     // Cloudflare not reached: no link is called live, and none gives its address, the revoked
@@ -275,7 +278,7 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(true);
     expect(await removeItem(G, { confirm: [G] })).toMatchObject({ links: [id], removed: true });
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(false);
-    expect(revokedIds(clientFromEnv(false))?.has(id)).toBe(true);
+    expect((await revokedIds(clientFromEnv(false)))?.has(id)).toBe(true);
   });
 
   test("a gallery with no links revokes none", async () => {

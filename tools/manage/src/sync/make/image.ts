@@ -19,11 +19,9 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, openSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
-import { promisify } from "node:util";
 import sharp from "sharp";
 import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
 import { isPet, tagLeaf, TAG_GROUPS, type Tags } from "@markurtz/media-contract/tags";
@@ -31,8 +29,7 @@ import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { siteColor, type Space } from "./color.ts";
-
-const run = promisify(execFile);
+import { run } from "../../shared/program.ts";
 
 // sharp 0.35 has gain-map JPEG output, still marked experimental, but its types don't name it
 // yet: these are the two methods as its docs give them.

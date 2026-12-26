@@ -15,11 +15,11 @@
  * @module
  */
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { localStorage, r2Storage, type Storage } from "../storage.ts";
 import { writeWhole } from "./yaml.ts";
+import { run } from "./program.ts";
 
 /** Where each environment's links open. */
 export const ORIGINS = {
@@ -40,7 +40,7 @@ export interface Client {
   readonly secret: string;
   readonly origin: string;
   /** Runs a `wrangler kv key` command on the client Worker's namespace, giving its output. */
-  readonly kv: (args: readonly string[]) => string;
+  readonly kv: (args: readonly string[]) => string | Promise<string>;
 }
 
 /** A client link as its gallery's ledger records it. */
@@ -70,6 +70,9 @@ export const runsKey = (gallery: string): string => `galleries/${gallery}/runs.j
 export const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([name]) => name !== "CLOUDFLARE_API_TOKEN"));
 
+/** How long one KV command may take: wrangler starts slowly, and a dead network never answers. */
+const KV_MS = 60_000;
+
 /* v8 ignore start -- the real wrangler, which the integration tests run on a local namespace */
 /**
  * Runs `wrangler kv key` on the client Worker's LINKS namespace.
@@ -80,8 +83,8 @@ export const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
  */
 export const wranglerKv =
   (dev: boolean, where: readonly string[] = ["--remote"]) =>
-  (args: readonly string[]): string =>
-    execFileSync(
+  async (args: readonly string[]): Promise<string> => {
+    const { stdout } = await run(
       "pnpm",
       [
         "--dir",
@@ -97,8 +100,10 @@ export const wranglerKv =
         "--env",
         dev ? "dev" : "",
       ],
-      { encoding: "utf8", env: wranglerEnv(process.env) },
+      { env: wranglerEnv(process.env), timeout: KV_MS },
     );
+    return stdout;
+  };
 /* v8 ignore stop */
 
 /** A KV entry in the local file: a value, and the metadata wrangler lists. */

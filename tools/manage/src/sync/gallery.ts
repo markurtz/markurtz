@@ -25,7 +25,6 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -99,6 +98,7 @@ import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
 import { notePrints, printsOf, type TickedEntry, tickedTest } from "./ticked.ts";
+import { run as runProgram } from "../shared/program.ts";
 
 /** The file a gallery's folder describes itself in. */
 export const GALLERY_YAML = "gallery.yaml";
@@ -1013,16 +1013,16 @@ export const zipBytes = (files: readonly string[]): number =>
  * Zips files, uncompressed (photos don't compress), flat. zip runs beside the server, never in it,
  * and reads the names from its input, so a gallery of any size fits and Stop cuts it off.
  */
-const zipUp = (file: string, files: readonly string[], signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const child = execFile("zip", ["-0", "-j", "-q", file, "-@"], { signal }, (error) =>
-      error ? reject(error) : resolve(),
-    );
-    // A zip that is gone, or stopped, before it has read every name closes its input: the run's
-    // answer above says why, and the unread names are nobody's error.
-    child.stdin?.on("error", () => undefined);
-    child.stdin?.end(`${files.join("\n")}\n`);
+const zipUp = async (
+  file: string,
+  files: readonly string[],
+  signal?: AbortSignal,
+): Promise<void> => {
+  await runProgram("zip", ["-0", "-j", "-q", file, "-@"], {
+    signal,
+    input: `${files.join("\n")}\n`,
   });
+};
 
 /**
  * Zips the files, uncompressed (photos don't compress), and puts it up as one of "Download all"'s

@@ -11,11 +11,10 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { type Copies, QUALITY, webCopies, WIDTHS } from "./image.ts";
+import { run } from "../../shared/program.ts";
 
 /**
  * How a PDF's cover is made. A new way gives every PDF a new version, so a rerun remakes its
@@ -23,10 +22,8 @@ import { type Copies, QUALITY, webCopies, WIDTHS } from "./image.ts";
  */
 export const MADE_PDF = `cover-webp-q${QUALITY}`;
 
-const run = promisify(execFile);
-
-/** How long Quick Look gets to draw a page, in milliseconds. */
-const QUICK_LOOK_MS = 60_000;
+/** How long a page gets to be drawn, in milliseconds. */
+const DRAW_MS = 60_000;
 
 /** The long side the first page is drawn at, in pixels: the widest copy the site asks for. */
 const COVER_SIZE = Math.max(...WIDTHS);
@@ -50,7 +47,7 @@ export const drawCover = async (
     const out = join(dir, "cover");
     const args = ["-png", "-f", "1", "-l", "1", "-singlefile", "-scale-to", String(COVER_SIZE)];
     try {
-      await run(pdftoppm ?? "pdftoppm", [...args, pdf, out], { signal });
+      await run(pdftoppm ?? "pdftoppm", [...args, pdf, out], { signal, timeout: DRAW_MS });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new Error(
@@ -64,7 +61,7 @@ export const drawCover = async (
   // Quick Look can hang on a broken PDF: it is given a minute, then cut off.
   await run("qlmanage", ["-t", "-s", String(COVER_SIZE), "-o", dir, pdf], {
     signal,
-    timeout: QUICK_LOOK_MS,
+    timeout: DRAW_MS,
   });
   const png = readdirSync(dir).find((f) => f.endsWith(".png"));
   if (!png) throw new Error(`Quick Look drew no picture of ${pdf}'s first page`);
