@@ -51,6 +51,10 @@ export interface LinkRights {
   readonly shareSets: boolean;
 }
 
+/** When a link made now stops working, in seconds since 1970, given the days it lasts. */
+const expiresIn = (days: number, now = Date.now()): number =>
+  Math.floor(now / 1000) + days * SECONDS_PER_DAY;
+
 /**
  * Makes a client link and records it in the gallery's ledger.
  *
@@ -71,9 +75,7 @@ export const makeLink = async (
       shareOne: opts.shareOne,
       shareSets: opts.shareSets,
     },
-    opts.days === undefined
-      ? {}
-      : { expires: Math.floor(now / 1000) + opts.days * SECONDS_PER_DAY },
+    opts.days === undefined ? {} : { expires: expiresIn(opts.days, now) },
   );
   const token = await signToken(claims, await importSecret(client.secret));
   const entry: LedgerEntry = Object.assign(
@@ -250,7 +252,16 @@ export const linkGallery = async (
   // Sharing is asked of every new link; left out, a link shares as links always have.
   const shareOne = opts.shareOne !== false;
   const shareSets = opts.shareSets !== false;
-  if (job.dryRun === true) return { path: at, id: "", download, shareOne, shareSets };
+  if (job.dryRun === true)
+    return {
+      path: at,
+      id: "",
+      download,
+      shareOne,
+      shareSets,
+      // When it would stop working, as the link made now would say.
+      ...(days === undefined ? {} : { expires: expiresIn(days) }),
+    };
   const entry = await makeLink(
     client,
     id,

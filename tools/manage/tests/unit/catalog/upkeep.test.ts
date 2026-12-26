@@ -602,10 +602,17 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
     await sharp({ create: { width: 48, height: 32, channels: 3, background: "#123456" } })
       .webp()
       .toFile(copy);
+    // A look draws no preview: it only asks whether the copy is there.
+    const drawn = vi.spyOn(sharp.prototype, "toBuffer");
     expect(await fillRecords(undefined, { dryRun: true })).toEqual({
       items: [{ path: ANT, added: ["01 IMG_0001.jpg: preview, pin, license"] }],
       written: false,
     });
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
+    // Given the app's own places, their pin is the one written.
+    const own = await fillRecords(ANT, { dryRun: true }, { pinOf: async () => undefined });
+    expect(own.items[0]?.added).toEqual(["01 IMG_0001.jpg: preview, license"]);
     await expect(fillRecords(ANT, { confirm: [] })).rejects.toThrow("changed since the preview");
     expect(
       (await fillRecords(ANT, { confirm: [`${ANT} 01 IMG_0001.jpg: preview, pin, license`] }))

@@ -535,11 +535,14 @@ export const fillFile = async (
   f: RecordFile,
   storage: Storage,
   places: Pick<Gazetteer, "pinOf">,
+  dry = false,
 ): Promise<{ file: RecordFile; added: string[] }> => {
   const added: string[] = [];
   let file = f;
   const source = f.preview === undefined ? previewSource(path, f) : undefined;
-  const bytes = source === undefined ? undefined : await storage.bytes(source);
+  // A look only asks whether the copy is there: it is fetched and drawn once, when it is written.
+  if (dry && source !== undefined && (await storage.has(source))) added.push("preview");
+  const bytes = source === undefined || dry ? undefined : await storage.bytes(source);
   if (bytes) {
     const dir = mkdtempSync(join(tmpdir(), "media-fill-"));
     try {
@@ -584,23 +587,34 @@ export interface Filled {
  * the host's smallest copy), map pins (from the town) and licenses (from the item's kind).
  *
  * @param path One item; every item otherwise.
+ * @param known The app's own places, with its saved and online names; a bare reader otherwise.
  */
-export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled> => {
+export const fillRecords = async (
+  path?: string,
+  job: Job = {},
+  known?: Pick<Gazetteer, "pinOf">,
+): Promise<Filled> => {
   const only = path === undefined ? undefined : itemOf(path).path;
   const records = allRecords().filter((r) => only === undefined || r.path === only);
   if (only !== undefined && !records.length) throw new InputError(`${only} has no record`);
   noDevHost(job, "filling in the records");
   const storage = storageFromEnv();
   const step = stepper(job, records.length);
-  const changed = await withExifTool(async (tool) => {
-    const places = new Gazetteer(tool);
+  const fill = async (places: Pick<Gazetteer, "pinOf">) => {
     const out: { path: string; record: MediaRecord; notes: string[] }[] = [];
     for (const { path: p, record } of records) {
       const notes: string[] = [];
       const files: RecordFile[] = [];
       for (const f of record.files) {
         // oxlint-disable-next-line no-await-in-loop -- one file at a time, one exiftool
-        const { file, added } = await fillFile(p, record.kind, f, storage, places);
+        const { file, added } = await fillFile(
+          p,
+          record.kind,
+          f,
+          storage,
+          places,
+          job.dryRun === true,
+        );
         if (added.length) notes.push(`${fileNumber(f.n)} ${f.name}: ${added.join(", ")}`);
         files.push(file);
       }
@@ -608,7 +622,10 @@ export const fillRecords = async (path?: string, job: Job = {}): Promise<Filled>
       step(p);
     }
     return out;
-  });
+  };
+  const changed = known
+    ? await fill(known)
+    : await withExifTool((tool) => fill(new Gazetteer(tool)));
   const items = changed.map((c) => ({ path: c.path, added: c.notes }));
   confirmed(
     job,

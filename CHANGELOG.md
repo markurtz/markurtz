@@ -219,6 +219,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
 - a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
 - a second launch knows a running Site manager by a header on its answers, not by their wording; a history entry's id names its process, so two launches writing in the same millisecond never share one; a location history file with no timed point says so
+- Repair site data uses the app's own places (saved and online names included) for a pin, and draws a missing preview once, when it is written, not at the look as well; a look at a client link that lasts some days says when it would end
 
 ## [0.5.0] - 2026-12-25
 
