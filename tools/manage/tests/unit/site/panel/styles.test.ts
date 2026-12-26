@@ -185,6 +185,18 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
       expect(readFileSync(join(PANEL, sheet), "utf8")).not.toContain("var(--color-surface-hover)");
   });
 
+  test("no text is under 11 px, and a blocked strip's picture shares the strip's own rule", () => {
+    const sizes = ALL.flatMap((sheet) =>
+      [...readFileSync(join(PANEL, sheet), "utf8").matchAll(/font-size:\s*([\d.]+)(rem|px)/g)].map(
+        (m) => ({ sheet, px: Number(m[1]) * (m[2] === "rem" ? 16 : 1) }),
+      ),
+    );
+    expect(sizes.length).toBeGreaterThan(50);
+    expect(sizes.filter((size) => size.px < 11)).toEqual([]);
+    expect(EVERY.filter((r) => r.selectors.includes(".k-strip-blocked > img"))).toHaveLength(2);
+    expect(EVERY.filter((r) => r.selectors.includes(".k-strip > img"))).toHaveLength(2);
+  });
+
   test("a failing count is written in the warning fill's own text color", () => {
     expect(valueOf(".count[data-failed]", "color")).toBe("var(--color-on-warning)");
     expect(valueOf(".count[data-failed]", "background")).toBe("var(--color-warning)");

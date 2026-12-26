@@ -63,6 +63,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Site manager: a rule value's count is no longer drawn under 11 px, a switch takes the same accent as every other tick, and a blocked strip's picture shares the strip's own rule.
 - Site manager: in Settings, grams typed with a thousands comma ("1,200") are asked again instead of saved as 1.2, and the page is read once, not twice, after a weight is saved.
 - Site manager: a closed menu's button no longer names a list that is not in the page.
 - Site manager: a question about a client gallery or link always opens with the focus on Keep it, also when the step that looked is still ending.

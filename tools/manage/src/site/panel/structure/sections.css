@@ -27,6 +27,7 @@
 }
 
 .k-strip > img,
+.k-strip-blocked > img,
 .k-strip-none,
 .k-strip-more {
   flex: none;
@@ -35,7 +36,8 @@
   border-radius: 5px;
 }
 
-.k-strip > img {
+.k-strip > img,
+.k-strip-blocked > img {
   object-fit: cover;
   background: var(--k-sunken);
 }
@@ -153,7 +155,7 @@
   min-width: 18px;
   padding: 0 5px;
   color: var(--k-muted);
-  font-size: 0.68rem;
+  font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
   background: var(--k-sunken);
@@ -304,7 +306,7 @@
   border: 1px solid var(--k-line);
   border-radius: 8px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--k-muted);
 }
 .k-lay input {
@@ -372,7 +374,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--k-muted);
 }
 .k-choose {
@@ -452,7 +454,7 @@
    opened can always be read. */
 .k-link-line {
   color: var(--k-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
   display: inline-flex;
   flex-wrap: wrap;
@@ -500,14 +502,6 @@
   border: 2px solid var(--color-surface-raised);
   border-radius: 50%;
   background: var(--k-red);
-}
-.k-strip-blocked > img {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 5px;
-  object-fit: cover;
-  background: var(--k-sunken);
 }
 .k-count-blocked {
   color: var(--k-red);

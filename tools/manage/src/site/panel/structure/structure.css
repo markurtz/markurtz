@@ -111,7 +111,7 @@ label.switch {
 }
 
 label.switch input {
-  accent-color: var(--color-mark);
+  accent-color: var(--k-accent);
 }
 
 .md-tools {
