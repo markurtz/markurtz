@@ -105,6 +105,15 @@ describe("repo:format", { tags: ["sanity"] }, () => {
       ".mise/tasks/repo/lib/devcontainer.ts --check",
       ".mise/tasks/repo/lib/readmes.ts",
     ]);
+    // The formatter's config is read by the two generators that format what they write (and is
+    // itself listed in a table).
+    const config = taskRepo(TASK, { ...files, ".config/oxfmtrc.json": "{}\n" }, TOOLS);
+    config.run({ usage_paths: ".config/oxfmtrc.json" });
+    expect(config.asked("node")).toEqual([
+      "packages/tokens/src/generate.ts",
+      ".mise/tasks/repo/lib/readmes.ts",
+      ".mise/tasks/repo/lib/devcontainer.ts",
+    ]);
     // A deleted file changes a table of files, though no formatter has it to format.
     const gone = taskRepo(TASK, files, TOOLS);
     rmSync(join(gone.dir, ".config/tool.toml"));
