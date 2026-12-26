@@ -290,17 +290,24 @@ export const albumApiOf = (ctx: AppContext) => {
           "json",
           z.strictObject({
             album: albumPath,
-            // Each edit as a sync will read it: one it couldn't read is refused here, not kept.
-            held: z.array(z.looseObject({ edit: heldEditSchema })).max(5000),
+            // Each edit as a sync will read it: one it couldn't read is passed over here, as the
+            // read passes over it, so a list kept by an older version can still be saved again.
+            held: z.array(z.unknown()).max(5000),
             carried: z.array(z.record(z.string(), z.unknown())).max(5000),
             // The version the edits were made over: another tab's write since is a 409.
             over: z.string(),
           }),
         ),
         (c) => {
-          const { album, held, carried, over } = c.req.valid("json");
+          const { album, carried, over, held: sent } = c.req.valid("json");
+          const held = sent.filter(
+            (h) => z.looseObject({ edit: heldEditSchema }).safeParse(h).success,
+          );
           const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
-          return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
+          if (!wrote.kept) return c.json(wrote.now, 409);
+          // How many were passed over, so the page can say an edit wasn't kept.
+          const passed = sent.length - held.length;
+          return c.json(passed ? { ...wrote, passed } : wrote);
         },
       )
       .get("/local", (c) => {

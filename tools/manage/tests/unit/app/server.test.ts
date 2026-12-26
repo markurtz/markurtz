@@ -382,6 +382,7 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
   /** A preview that links to one gallery and answers each request with its path. */
   const stand: Preview = {
     answer: async (req) => new Response(`worker ${new URL(req.url).pathname}`),
+    forget: () => undefined,
     link: async (gallery) => {
       if (gallery !== "alex-sam") throw new NotSent(`${gallery} has no photos sent yet`);
       return "/studio/clients/#a.b";

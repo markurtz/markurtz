@@ -127,6 +127,8 @@ const main = async (): Promise<void> => {
     forgetGalleries: () => {
       galleries.dev.forget();
       galleries.production.forget();
+      // The gallery preview too: a link already open shows what was just sent.
+      ctx.preview?.forget();
     },
     ...(own === undefined ? { envFile: ENV_FILE } : {}),
     onLocal: (local) => {
