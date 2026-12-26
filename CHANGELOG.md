@@ -401,6 +401,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - History has a line for a page renamed, a row copied, a recipe or guide edited, and a change to the site settings or its labels, which left none before
 - a client gallery's Sync and its draft read and check only the gallery's own storage, so they no longer need the public host's keys; a folder named beside a gallery's folder is no longer taken for one above it
 - a download saved to disk makes the folder it goes to, and one cut off part way leaves no part of a file behind; a header named twice in different case is signed once
+- undoing one line of a page's pictures refuses a folder that is a link to one outside the content folder, as undoing a field does, and a path with a backslash
+- a mark left to confirm in a recipe's or guide's Cooklang file, such as the steps New leaves to confirm, is listed among the page's held marks
 
 ## [0.5.0] - 2026-12-25
 

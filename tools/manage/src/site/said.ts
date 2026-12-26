@@ -14,8 +14,8 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { SITE_NAME } from "@markurtz/content/site";
@@ -339,9 +339,26 @@ export const readYaml = (text: string | undefined): unknown => {
   }
 };
 
-/** Whether a path in the content folder stays inside it: no climbing out, no hidden part. */
+/**
+ * Whether a path in the content folder stays inside it: no climbing out, no hidden part, and no
+ * backslash, which is a folder's edge on some machines.
+ */
 export const inside = (file: string): boolean =>
-  file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
+  file !== "" &&
+  !file.includes("\\") &&
+  file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
+
+/**
+ * Whether a path from the content folder stays in it on disk too: its nearest folder that is
+ * there, links followed, is the content folder or under it. A link to a folder elsewhere fails.
+ */
+export const insideOnDisk = (content: string, file: string): boolean => {
+  const root = realpathSync(content);
+  let at = join(content, posix.dirname(file));
+  while (!existsSync(at)) at = dirname(at);
+  const real = realpathSync(at);
+  return real === root || real.startsWith(root + sep);
+};
 
 /** The value at a key's path, or undefined. */
 const at = (v: unknown, path: readonly string[]): unknown =>
@@ -360,7 +377,8 @@ export const undoSaid = (
   live: string | undefined,
   key: SaidKey,
 ): void => {
-  if (!inside(file)) throw new InputError(`${file} isn't in the content folder`);
+  if (!inside(file) || !insideOnDisk(content, file))
+    throw new InputError(`${file} isn't in the content folder`);
   if (key.kind === "setting") {
     if (file !== SITE_NAME) throw new InputError(`${file} isn't the site's settings`);
     writeSettings(content, stamp, [{ path: key.path, value: at(readYaml(live), key.path) ?? "" }]);

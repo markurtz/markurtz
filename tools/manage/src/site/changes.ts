@@ -26,11 +26,10 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmdirSync,
   rmSync,
 } from "node:fs";
-import { dirname, join, posix, sep } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
@@ -43,6 +42,7 @@ import {
   gearSaid,
   type GearSaid,
   inside,
+  insideOnDisk,
   readYaml,
   recordSaid,
   type Said,
@@ -384,18 +384,6 @@ const checkStamp = (ctx: ChangesContext, file: string, stamp: string | undefined
   const text = readIf(join(ctx.content, file));
   const now = text === undefined ? undefined : stampOf(text);
   if (now !== stamp) throw new StaleError(`${file} changed since Changes was read`);
-};
-
-/**
- * Whether a path from the content folder stays in it on disk too: its nearest folder that is
- * there, links followed, is the content folder or under it. A link to a folder elsewhere fails.
- */
-const insideOnDisk = (content: string, file: string): boolean => {
-  const root = realpathSync(content);
-  let at = join(content, posix.dirname(file));
-  while (!existsSync(at)) at = dirname(at);
-  const real = realpathSync(at);
-  return real === root || real.startsWith(root + sep);
 };
 
 /** Refuses a path that isn't in the content folder, by its words or on disk. */
