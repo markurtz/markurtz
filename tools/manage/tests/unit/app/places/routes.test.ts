@@ -111,6 +111,27 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
     const found = (await ask("/places/search?q=neko")).json["places"] as { name: string }[];
     expect(found[0]).toMatchObject({ kind: "yours", name: "Neko Harbor", country: "Antarctica" });
     expect((await ask("/places/yours")).json["places"]).toMatchObject([{ name: "Neko Harbor" }]);
+    // A place set with its town, state and country code comes back whole when picked again.
+    expect(
+      (
+        await ask("/places/remember", {
+          name: "The pier",
+          lat: -54.8,
+          lon: -68.3,
+          town: "Ushuaia",
+          state: "Tierra del Fuego",
+          country: "Argentina",
+          countryCode: "AR",
+        })
+      ).json,
+    ).toEqual({ ok: true });
+    expect((await ask("/places/yours")).json["places"]).toMatchObject([
+      { name: "The pier", town: "Ushuaia", state: "Tierra del Fuego", countryCode: "AR" },
+      { name: "Neko Harbor" },
+    ]);
+    expect(
+      (await ask("/places/remember", { name: "x", lat: 0, lon: 0, countryCode: "ARG" })).status,
+    ).toBe(400);
     // The site's pins find a named place the same way.
     expect(await ctx.scanner.places.located("Neko Harbor")).toEqual({
       at: { lat: -64.84, lon: -62.53 },

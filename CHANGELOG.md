@@ -224,6 +224,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - ExifTool answers end on a mark no file's own text can guess, a value that starts with `#` or has a space at an end arrives as given, and `-@file` and `-common_args` are refused; a blank tag name is no tag; the local stand-in for the links store lists every key when no prefix is given
 - turning place lookups on or off answers with the new state at once; a folder named like a film is refused instead of failing mid-play; a fault of the Site manager's own (a 500) is printed in the terminal with its request; a missing repository folder is said as that, not as git or gh not being installed
 - the gallery preview's page rewriter takes an element out once (a second removal no longer takes its neighbor), ends the answer with a handler's error instead of hanging, and passes on no stale length; an album whose page is written already gets its record without a folder; a record's first write needs no journal folder; an item with no page of its own is refused a rename in words; a client link lasts at most 36,500 days
+- a place remembered by hand keeps its town, state and country code (the route takes them), so it comes back whole when picked again
 
 ## [0.5.0] - 2026-12-25
 

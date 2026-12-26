@@ -162,7 +162,14 @@ export const placesApiOf = (ctx: AppContext) => {
           name: z.string().trim().min(1).max(200),
           lat: z.number().min(-90).max(90),
           lon: z.number().min(-180).max(180),
+          // The rest of where it is, so the place comes back whole when it is picked again.
+          town: z.string().max(200).optional(),
+          state: z.string().max(200).optional(),
           country: z.string().max(200).optional(),
+          countryCode: z
+            .string()
+            .regex(/^[A-Z]{2}$/, "a country code is two letters, such as AR")
+            .optional(),
         }),
       ),
       (c) => {
