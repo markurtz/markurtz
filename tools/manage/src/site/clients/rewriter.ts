@@ -103,39 +103,52 @@ export class NodeRewriter {
 
   transform(page: Response): Response {
     const handlers = this.#handlers;
+    const rewritten = async () => {
+      const doc = parse(await page.text());
+      const gone = new Set<Element>();
+      for (const el of elementsOf(doc))
+        for (const [selector, handler] of handlers) {
+          if (gone.has(el) || !matches(el, selector)) continue;
+          handler.element({
+            attributes: el.attrs.map((a): [string, string] => [a.name, a.value]),
+            setAttribute: (name, value) => {
+              const found = el.attrs.find((a) => a.name === name);
+              if (found) found.value = value;
+              else el.attrs.push({ name, value });
+            },
+            remove: () => {
+              // Taken out once: asked again, it is no longer there to take.
+              const parent = el.parentNode as ParentNode;
+              const at = parent.childNodes.indexOf(el);
+              if (at !== -1) parent.childNodes.splice(at, 1);
+              gone.add(el);
+              for (const inner of elementsOf(el)) gone.add(inner);
+            },
+            append: (content, options) => {
+              el.childNodes.push(...nodesOf(el, content, !!options?.html));
+            },
+            prepend: (content, options) => {
+              el.childNodes.unshift(...nodesOf(el, content, !!options?.html));
+            },
+          });
+        }
+      return doc;
+    };
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
-        const doc = parse(await page.text());
-        const gone = new Set<Element>();
-        for (const el of elementsOf(doc))
-          for (const [selector, handler] of handlers) {
-            if (gone.has(el) || !matches(el, selector)) continue;
-            handler.element({
-              attributes: el.attrs.map((a): [string, string] => [a.name, a.value]),
-              setAttribute: (name, value) => {
-                const found = el.attrs.find((a) => a.name === name);
-                if (found) found.value = value;
-                else el.attrs.push({ name, value });
-              },
-              remove: () => {
-                const parent = el.parentNode as ParentNode;
-                parent.childNodes.splice(parent.childNodes.indexOf(el), 1);
-                gone.add(el);
-                for (const inner of elementsOf(el)) gone.add(inner);
-              },
-              append: (content, options) => {
-                el.childNodes.push(...nodesOf(el, content, !!options?.html));
-              },
-              prepend: (content, options) => {
-                el.childNodes.unshift(...nodesOf(el, content, !!options?.html));
-              },
-            });
-          }
-        controller.enqueue(new TextEncoder().encode(serialize(doc)));
-        controller.close();
+        try {
+          controller.enqueue(new TextEncoder().encode(serialize(await rewritten())));
+          controller.close();
+        } catch (error) {
+          // A handler that fails ends the answer with its error, never leaves it hanging.
+          controller.error(error);
+        }
       },
     });
-    return new Response(body, { status: page.status, headers: page.headers });
+    // The body's length changes with it: the old one is not passed on.
+    const headers = new Headers(page.headers);
+    headers.delete("content-length");
+    return new Response(body, { status: page.status, headers });
   }
 }
 

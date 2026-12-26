@@ -404,11 +404,12 @@ export const writeRecordAsync = async (
   const { file, text } = toWrite(path, r);
   const out = await writeYamlAsync(file, text);
   if (aside === undefined) return written(path);
-  // The journal goes on over the record just written.
-  writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
   if (aside !== null) rmSync(aside, { force: true });
   // Nothing journalled while it was written: the journal is done with.
-  if (!journalParts(path).length) rmSync(journalBase(path), { force: true });
+  if (!journalParts(path).length) return rmSync(journalBase(path), { force: true });
+  // The journal goes on over the record just written.
+  mkdirSync(dirname(journalBase(path)), { recursive: true });
+  writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
 };
 
 /**

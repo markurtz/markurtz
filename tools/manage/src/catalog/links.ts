@@ -51,6 +51,9 @@ export interface LinkRights {
   readonly shareSets: boolean;
 }
 
+/** The longest a link can be told to last: a hundred years, which a date can still say. */
+export const MOST_DAYS = 36_500;
+
 /** When a link made now stops working, in seconds since 1970, given the days it lasts. */
 const expiresIn = (days: number, now = Date.now()): number =>
   Math.floor(now / 1000) + days * SECONDS_PER_DAY;
@@ -243,8 +246,8 @@ export const linkGallery = async (
 ): Promise<NewLink> => {
   const { path: at, id } = galleryOf(path);
   const { days, note } = opts;
-  if (days !== undefined && !(Number.isInteger(days) && days > 0))
-    throw new InputError("a link lasts a whole number of days");
+  if (days !== undefined && !(Number.isInteger(days) && days > 0 && days <= MOST_DAYS))
+    throw new InputError(`a link lasts a whole number of days, at most ${MOST_DAYS}`);
   const client = clientFromEnv(job.dev === true);
   if (!(await client.storage.has(keys.gallery(id))))
     throw new InputError(`${at} has no gallery in ${client.name}: send its photos first`);

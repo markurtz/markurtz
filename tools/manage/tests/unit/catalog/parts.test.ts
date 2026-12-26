@@ -366,6 +366,10 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(() =>
       renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
     ).toThrow("is there already");
+    // An item with no page of its own has none to rename.
+    expect(() =>
+      renameItemFile({ kind: "gallery", slug: "lee", path: "studio/clients/lee" } as never, "kim"),
+    ).toThrow("studio/clients/lee has no page of its own to rename");
     expect(() => writeItemFile(join(c, "nowhere/x/y/page.yaml"), { title: "X" })).toThrow(
       "in no kind's folder",
     );

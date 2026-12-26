@@ -211,6 +211,17 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("an album whose page is written already gets its record with no folder", async () => {
+    mkdirSync(join(site, "src/content/studio/albums/by-hand"), { recursive: true });
+    writeFileSync(
+      join(site, "src/content/studio/albums/by-hand/page.yaml"),
+      "title: By hand\nsummary: s\ndate: 2025-01-01\ntags: [photo]\nregion: Polar\nplace: p\ncamera: c\n",
+    );
+    const made = await newItem({ kind: "album", name: "by-hand" });
+    expect(made).toMatchObject({ path: "studio/albums/by-hand", made: true });
+    expect(record("studio/albums/by-hand")).toMatchObject({ kind: "album", files: [] });
+  });
+
   test(
     "an album whose pictures name no country asks for its region",
     { timeout: 30_000 },

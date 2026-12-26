@@ -96,6 +96,10 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(linkGallery("studio/albums/antarctica", {})).rejects.toThrow(
       "is not a client gallery",
     );
+    // More days than a date can say would break every later list of the links.
+    await expect(linkGallery(G, { days: 10 ** 15 })).rejects.toThrow(
+      "a link lasts a whole number of days, at most 36500",
+    );
     const zero = linkGallery(G, { days: 0 });
     await expect(zero).rejects.toBeInstanceOf(InputError);
     await expect(zero).rejects.toThrow("whole number of days");

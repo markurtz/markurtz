@@ -322,7 +322,8 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     throw new InputError(
       `${path} has no ${kind} yet: write ${file ?? `its folder in blog/posts/ (<yyyy-mm>-${slug}/page.yaml)`} first`,
     );
-  if (kind === "album" && !facts)
+  // Only an album whose page is made here needs the folder: one written already has its facts.
+  if (makes && kind === "album" && !facts)
     throw new InputError("a new album needs the folder its files are in, to fill its facts");
   if (makes && kind === "album" && !facts?.first)
     throw new InputError(
