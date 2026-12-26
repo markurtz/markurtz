@@ -99,6 +99,8 @@ import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
 import { notePrints, printsOf, type TickedEntry, tickedTest } from "./ticked.ts";
 import { run as runProgram } from "../shared/program.ts";
+import { isRecord } from "@markurtz/content/guards";
+import { readLines } from "../shared/lines.ts";
 
 /** The file a gallery's folder describes itself in. */
 export const GALLERY_YAML = "gallery.yaml";
@@ -1070,27 +1072,19 @@ export const sentFile = (host: string, gallery: string): string =>
     `gallery-${createHash("sha256").update(`${host}\n${gallery}`).digest("hex").slice(0, 24)}.jsonl`,
   );
 
-/** The photos a journal holds, by id and fingerprint; a line cut short is passed by. */
-const readSent = (file: string): Map<string, Sent> => {
-  const out = new Map<string, Sent>();
-  if (!existsSync(file)) return out;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const { photo, fp, sent } = JSON.parse(line) as SentLine;
+/** The photos a journal holds, by id and fingerprint; one whose line was cut short is sent again. */
+const readSent = (file: string): Map<string, Sent> =>
+  new Map(
+    readLines(file, (line): [string, Sent] | undefined => {
+      if (!isRecord(line)) return undefined;
+      const { photo, fp, sent } = line as unknown as SentLine;
       // What a photo no longer has is always said, as a send says it.
-      out.set(`${photo}\n${fp}`, {
-        hdr: undefined,
-        shareHdr: undefined,
-        print: undefined,
-        ...sent,
-      });
-    } catch {
-      // A line the last run was cut off in: its photo is sent again.
-    }
-  }
-  return out;
-};
+      return [
+        `${photo}\n${fp}`,
+        { hdr: undefined, shareHdr: undefined, print: undefined, ...sent },
+      ];
+    }),
+  );
 
 /** A run as runs.json keeps it. */
 export interface GalleryRun {

@@ -10,7 +10,7 @@
  * @module
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
 import { SITE_NAME } from "@markurtz/content/site";
@@ -20,6 +20,8 @@ import { must, type Runner } from "./git.ts";
 import { writeWhole } from "../shared/yaml.ts";
 import { fieldName } from "./names.ts";
 import { recordIn } from "./files.ts";
+import { isRecord } from "@markurtz/content/guards";
+import { readLines } from "../shared/lines.ts";
 
 /** One line of a page's History. */
 export interface Happened {
@@ -102,18 +104,9 @@ type Logged =
 
 /** The log's lines, oldest first; a line it can't read is left out. */
 const linesOf = (file: string): Logged[] =>
-  existsSync(file)
-    ? readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((line): Logged[] => {
-          try {
-            const l = JSON.parse(line) as Logged;
-            return typeof l.at === "string" ? [l] : [];
-          } catch {
-            return [];
-          }
-        })
-    : [];
+  readLines(file, (l) =>
+    isRecord(l) && typeof l["at"] === "string" ? (l as unknown as Logged) : undefined,
+  );
 
 /**
  * A saved field in the forms' words. Saves are logged by those words; a line logged by its key

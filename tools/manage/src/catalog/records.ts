@@ -55,6 +55,7 @@ import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { writeYaml, writeYamlAsync } from "../shared/yaml.ts";
 import { holdUnlisted } from "./labels.ts";
+import { readLines } from "../shared/lines.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -189,20 +190,9 @@ const journalParts = (path: string): string[] => {
   return [...aside, journalFile(path)].filter((f) => existsSync(f));
 };
 
-/** A journal part's files, in the order sent; a line cut short is passed by. */
+/** A journal part's files, in the order sent. */
 const partFiles = (file: string): RecordFile[] =>
-  readFileSync(file, "utf8")
-    .split("\n")
-    .flatMap((line) => {
-      if (!line.trim()) return [];
-      try {
-        const got = recordFileSchema.safeParse(JSON.parse(line));
-        return got.success ? [got.data] : [];
-      } catch {
-        // The last line of a sync that stopped as it wrote.
-        return [];
-      }
-    });
+  readLines(file, (line) => recordFileSchema.safeParse(line).data);
 
 /**
  * The files a sync's journal holds that a read folds in. Over the record the journal began with,
