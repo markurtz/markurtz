@@ -67,6 +67,8 @@ export interface Spot {
   readonly zone?: string;
   readonly location?: string;
   readonly town?: string;
+  /** Its region, which is all some places far from a town have. */
+  readonly state?: string;
   readonly country?: string;
 }
 
@@ -104,13 +106,16 @@ export const spotOf = (picture: Picture): Spot => {
     ...(zone ? { zone } : {}),
     ...(f.location ? { location: f.location } : {}),
     ...(f.town ? { town: f.town } : {}),
+    ...(f.state ? { state: f.state } : {}),
     ...(f.country ? { country: f.country } : {}),
   };
 };
 
 /** A picture's place in words: its town and country, its point, or none. */
 export const placeText = (s: Spot): string => {
-  const named = [s.location ?? s.town, s.country].filter(Boolean).join(", ");
+  const named = [s.location ?? s.town ?? s.state, s.country]
+    .filter((v, i, all) => v && all.indexOf(v) === i)
+    .join(", ");
   if (named) return named;
   return s.lat !== undefined && s.lon !== undefined
     ? degrees({ lat: s.lat, lon: s.lon })
@@ -159,7 +164,10 @@ export const townSet = (town: Town): { set: Record<string, string>; clear: strin
 
 /** A place in words: its name, town and country, or its point. */
 export const townText = (town: Town): string =>
-  [town.location, town.town, town.state, town.country].filter(Boolean).join(", ") ||
+  // Each name once: a region named as its country ("Antarctica, Antarctica") says it once.
+  [town.location, town.town, town.state, town.country]
+    .filter((v, i, all) => v && all.indexOf(v) === i)
+    .join(", ") ||
   (town.lat !== undefined && town.lon !== undefined
     ? degrees({ lat: town.lat, lon: town.lon })
     : W.noPlace);
@@ -368,7 +376,7 @@ export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
  * those the site alone has. A picture's own GPS point stays: it is where it was taken.
  */
 export const placeClearEdits = (spots: readonly Spot[], title: string): Held[] => {
-  const named = reachable(spots).filter((s) => s.location || s.town || s.country);
+  const named = reachable(spots).filter((s) => s.location || s.town || s.state || s.country);
   const names = [...SITE_PLACE];
   const local = named.filter((s) => s.files.length);
   const site = named.flatMap((s) => (!s.files.length && s.cloud ? [s.cloud] : []));

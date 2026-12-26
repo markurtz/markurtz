@@ -28,6 +28,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a camera whose clock the location history proves wrong is no longer what the other cameras' clocks are read against, and a camera agrees when it shares its moments with any trusted camera
+- on the place picker's small map a dragged pin says its point once, a press on the pin with no move leaves it where it is, and the map holds still for a point chosen on it; a place that is a region alone counts as a place and can be cleared, and a region named as its country is said once
 - a map open while the theme is switched is drawn again in the new theme's colors
 - a guessed place's name is drawn as a name, not as a point, and a place name with " · " in it stays whole; a map group gives every picture it counts, and pins stacked on one spot say the same count whether some are selected or not
 - a Toolkit group named with a number alone is refused with the reason, since its place in the order couldn't be kept; a change to one group writes that group only

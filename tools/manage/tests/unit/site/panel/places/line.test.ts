@@ -41,6 +41,10 @@ describe("a place's line", { tags: ["smoke"] }, () => {
       short: "Ushuaia, AR",
       whole: "Ushuaia, Tierra del Fuego, Argentina",
     });
+    expect(namesOf({ state: "Antarctica", country: "Antarctica" }).whole).toBe("Antarctica");
+    // A region alone is a place: its line says it, with no guess in its stead.
+    const guess = { how: "guess", text: "Ushuaia", name: "Ushuaia", reasons: [] } as never;
+    expect(placeLine(pic({ state: "Tierra del Fuego" }), { guess }).short).toBe("Tierra del Fuego");
     // With no town, the region alone, once.
     expect(namesOf({ state: "Antarctica", country: "Antarctica" }).short).toBe("Antarctica");
     expect(lineOf(NEKO, "file")).toEqual({

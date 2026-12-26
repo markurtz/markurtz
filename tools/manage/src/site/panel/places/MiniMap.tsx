@@ -65,6 +65,8 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
   const [broken, setBroken] = useState(false);
   const help = useId();
   const c = useMapColors();
+  // The last point this map's own click or drag said, as "lat,lon".
+  const mine = useRef<string>(undefined);
   const editable = onPoint !== undefined;
 
   useEffect(() => {
@@ -94,9 +96,21 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
         (m.getSource("countries") as GeoJSONSource | undefined)?.setData(outlines as never);
       setLoaded(true);
     });
+    /** Says a point chosen on this map, and keeps it: the map need not move to its own point. */
+    const tell = (lat: number, lon: number): void => {
+      const p = { lat: round6(lat), lon: round6(lon) };
+      mine.current = `${p.lat},${p.lon}`;
+      move.current?.(p);
+    };
+    // The click a browser sends after a drag is let go on the map: the drag has said the point.
+    let dropped = false;
     // A click puts the pin there.
     m.on("click", (e: MapMouseEvent) => {
-      move.current?.({ lat: round6(e.lngLat.lat), lon: round6(e.lngLat.lng) });
+      if (dropped) {
+        dropped = false;
+        return;
+      }
+      tell(e.lngLat.lat, e.lngLat.lng);
     });
     // The pin drags: the map holds still while it does.
     let dragging = false;
@@ -107,7 +121,7 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
       window.removeEventListener("mouseup", drop);
       dragging = false;
       m.dragPan.enable();
-      if (last) move.current?.({ lat: round6(last.lat), lon: round6(last.lon) });
+      if (last) tell(last.lat, last.lon);
       last = undefined;
     };
     m.on("mousedown", "chosen", (e: MapLayerMouseEvent) => {
@@ -127,9 +141,11 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
         ) as never,
       );
     });
-    m.on("mouseup", (e: MapMouseEvent) => {
+    m.on("mouseup", () => {
       if (!dragging) return;
-      last = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+      // Let go on the map, a click follows: it is the drag's end, not a new point. A press on
+      // the pin with no move between leaves the pin where it is.
+      dropped = true;
       drop();
     });
     const sized = new ResizeObserver(() => m.resize());
@@ -154,7 +170,7 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps -- the map is made once a theme; the point moves it below
   }, [c]);
 
-  // The pin, and the map on it when it moves far.
+  // The pin, and the map on it when it comes from elsewhere.
   const lat = point?.lat;
   const lon = point?.lon;
   useEffect(() => {
@@ -166,7 +182,8 @@ export const MiniMap = ({ point, pins = NO_PINS, onPoint }: MiniMapProps) => {
         new Set(["here"]),
       ) as never,
     );
-    if (lat !== undefined && lon !== undefined)
+    // A point chosen on this map is already in view: only one from elsewhere moves the map.
+    if (lat !== undefined && lon !== undefined && mine.current !== `${lat},${lon}`)
       m.easeTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 4), duration: 0 });
   }, [loaded, lat, lon]);
 

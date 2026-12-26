@@ -50,6 +50,13 @@ describe("the mini map", { tags: ["smoke"] }, () => {
     expect(JSON.stringify(map?.sources["chosen"]?.data)).toContain("-68.3");
     act(() => map?.fire("click", at(-54.1234567, -68.7654321)));
     expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.123457, lon: -68.765432 });
+    // The point it chose itself comes back as its point: the pin moves, the map holds still.
+    const eased = map?.easeTo.mock.calls.length;
+    drawn.rerender(
+      createElement(MiniMap, { point: { lat: -54.123457, lon: -68.765432 }, onPoint }),
+    );
+    expect(JSON.stringify(map?.sources["chosen"]?.data)).toContain("-68.765432");
+    expect(map?.easeTo.mock.calls.length).toBe(eased);
     // A drag: the map holds still, the pin follows, and where it is let go is the point.
     act(() => map?.fire("mouseup", at(1, 1)));
     expect(onPoint).toHaveBeenCalledTimes(1);
@@ -60,6 +67,17 @@ describe("the mini map", { tags: ["smoke"] }, () => {
     act(() => map?.fire("mouseup", at(-54.9, -68.4)));
     expect(map?.dragPan.enable).toHaveBeenCalled();
     expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.9, lon: -68.4 });
+    // The click that follows the let go is the drag's end: the point is said once.
+    act(() => map?.fire("click", at(-54.9001, -68.4001)));
+    expect(onPoint).toHaveBeenCalledTimes(2);
+    // A press on the pin and a let go with no move leaves it where it is, click and all.
+    act(() => map?.fire("mousedown chosen", at(-54.9, -68.4)));
+    act(() => map?.fire("mouseup", at(-54.9, -68.4)));
+    act(() => map?.fire("click", at(-54.9, -68.4)));
+    expect(onPoint).toHaveBeenCalledTimes(2);
+    // The next click is a click again.
+    act(() => map?.fire("click", at(-54.5, -68.5)));
+    expect(onPoint).toHaveBeenLastCalledWith({ lat: -54.5, lon: -68.5 });
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(map?.easeTo).toHaveBeenCalledWith({ zoom: 4 });

@@ -12,6 +12,7 @@ import {
   opText,
   parsePoint,
   placeEdits,
+  placeClearEdits,
   placeText,
   spanOf,
   spotOf,
@@ -62,6 +63,22 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     );
     expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.23°N 2.00°E");
     expect(placeText(spotOf(pic("a")))).toBe("No place");
+    // A region alone is a place, said once when its country has the same name.
+    const ice = spotOf(pic("a", { state: "Antarctica", country: "Antarctica" }));
+    expect(placeText(ice)).toBe("Antarctica");
+    const region = spotOf(pic("b", { state: "Tierra del Fuego" }));
+    expect(placeText(region)).toBe("Tierra del Fuego");
+    // And one that can be cleared.
+    expect(placeClearEdits([region], "Clear place")).toEqual([
+      {
+        title: "Clear place",
+        edit: {
+          files: region.files,
+          set: {},
+          clear: ["location", "town", "state", "country", "countryCode"],
+        },
+      },
+    ]);
     expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
       "2024-12-24 10:00:00 -03:00",
     );
@@ -99,6 +116,8 @@ describe("a place", { tags: ["smoke"] }, () => {
       "Neko Harbor, Antarctica",
     );
     expect(townText({})).toBe("No place");
+    // A region named as its country is said once.
+    expect(townText({ state: "Antarctica", country: "Antarctica" })).toBe("Antarctica");
   });
 
   test("as one edit for all the pictures with files here", () => {

@@ -403,10 +403,10 @@ export const PlacePicker = ({
         guess: guesses?.get(one.picture.id)?.place,
       })
     : undefined;
-  const named = reach.filter((s) => s.location || s.town || s.country);
+  const named = reach.filter((s) => s.location || s.town || s.state || s.country);
   const clearing = placeClearEdits(named, W.clear);
   const placedCount = reach.filter(
-    (s) => s.lat !== undefined || s.location || s.town || s.country,
+    (s) => s.lat !== undefined || s.location || s.town || s.state || s.country,
   ).length;
   const context: Pin[] = around
     .filter((s) => s.lat !== undefined && s.lon !== undefined && !reach.includes(s))

@@ -373,25 +373,35 @@ export const streamsOf = (
   // Each stream with how its clock stands set on it.
   const told = (s: Stream, clock: ClockState, fix?: ClockFix): Stream =>
     Object.assign({}, s, fix ? { fix, clock } : { clock });
+  // Each camera against the track first: one the track proves off is no proof against another.
+  const tracked = new Map(bare.map((s) => [s, trackClock(s, s.zone ?? ref?.zone, track)] as const));
+  const sound = (s: Stream): boolean => {
+    const read = tracked.get(s);
+    return read === undefined || read === "agrees";
+  };
+  // The cameras another is read against: the one with the most pictures, then any other that
+  // keeps a zone, those the track agrees with ahead of those it says nothing about.
+  const trusted = [
+    ...(ref ? [ref] : []),
+    ...bare.filter((o) => o !== ref && o.zone && o.key !== NO_CAMERA),
+  ]
+    .filter(sound)
+    .toSorted((a, b) => Number(tracked.get(b) === "agrees") - Number(tracked.get(a) === "agrees"));
   return bare.map((s): Stream => {
     if (s.key === NO_CAMERA) return s;
-    // A camera that kept no zone is read in the one the others keep.
-    const zone = s.zone ?? ref?.zone;
-    const byTrack = trackClock(s, zone, track);
+    const byTrack = tracked.get(s);
     if (s === ref) {
       // The one read against: put right only by its own GPS against the track.
       if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
       return told(s, byTrack === "agrees" ? "agrees" : "ref");
     }
-    // Read against the camera with the most pictures first, then any other that keeps a zone: one
-    // that shares no proof with the first may share it with another.
-    const fix = firstFix(s, [
-      ...(ref ? [ref] : []),
-      ...bare.filter((o) => o !== ref && o !== s && o.zone && o.key !== NO_CAMERA),
-    ]);
+    // Read against each in turn: one that shares no proof with the first may share it with
+    // another.
+    const others = trusted.filter((o) => o !== s);
+    const fix = firstFix(s, others);
     if (fix) return told(s, "off", { ...fix, by: "moments" });
     if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
-    const agrees = byTrack === "agrees" || (ref !== undefined && sharesAsIs(s, ref));
+    const agrees = byTrack === "agrees" || others.some((o) => sharesAsIs(s, o));
     return told(s, agrees ? "agrees" : "unknown");
   });
 };

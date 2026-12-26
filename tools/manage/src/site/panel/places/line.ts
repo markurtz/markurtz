@@ -67,7 +67,9 @@ export const namesOf = (f: PlaceFacts): { short: string; whole: string } => {
     : [f.state, f.country].filter((v, i, all) => v && all.indexOf(v) === i);
   return {
     short: short.filter(Boolean).join(", "),
-    whole: [f.location, f.town, f.state, f.country].filter(Boolean).join(", "),
+    whole: [f.location, f.town, f.state, f.country]
+      .filter((v, i, all) => v && all.indexOf(v) === i)
+      .join(", "),
   };
 };
 
@@ -110,7 +112,8 @@ export const placeLine = (
   { guess, yours }: { readonly guess?: Guessed | undefined; readonly yours?: boolean } = {},
 ): PlaceLine => {
   const f = picture.facts as PlaceFacts;
-  const has = numberOf(f.lat) !== undefined || Boolean(f.location ?? f.town ?? f.country);
+  const has =
+    numberOf(f.lat) !== undefined || Boolean(f.location ?? f.town ?? f.state ?? f.country);
   if (!has && guess) {
     const line = lineOf(
       { ...guess.at },
