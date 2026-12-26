@@ -29,6 +29,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid
+- Tags keeps what was ticked and typed when a look is refused or left as it is; Faces' write button no longer names the site records; adding or removing a label says "Saved", and Escape from a label's rename gives the focus back to its Rename button; "Copied." is read out each time
 - a page that needs a draft still to fill in stays out of Publish with it and says which draft, where Publish listed it as going and was then refused
 - Storage says when it can't read where writes go, which is why its buttons wait; what a look found can't be put away while its run is on its way
 - a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits

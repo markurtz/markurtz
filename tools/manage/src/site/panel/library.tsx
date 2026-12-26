@@ -175,7 +175,11 @@ const Confirm = ({
           aria-disabled={busy || undefined}
           onClick={busy ? undefined : write}
         >
-          {busy ? PICTURE_WORDS.saving : files ? PICTURE_WORDS.writeN(files) : W.writeRecords}
+          {busy
+            ? PICTURE_WORDS.saving
+            : files || !look.records
+              ? PICTURE_WORDS.writeN(files)
+              : W.writeRecords}
         </button>
         <button
           type="button"
@@ -341,9 +345,15 @@ export const Tags = () => {
       tags: [...picked],
       ...(verb === "retire" ? {} : { into: into.trim() }),
     });
+  };
+  // What was ticked and typed goes once the change is written: a look refused, or left as it is,
+  // keeps them to try again.
+  const [doneAt, setDoneAt] = useState(again);
+  if (doneAt !== again) {
+    setDoneAt(again);
     setPicked([]);
     setInto("");
-  };
+  }
   const data = tags.data;
   return (
     <div className="lib">

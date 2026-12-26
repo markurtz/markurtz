@@ -208,9 +208,7 @@ describe("Faces", { tags: ["smoke"] }, () => {
     const found = await screen.findByRole("group", { name: /for 2 pictures of Ana/ });
     for (const name of ["IMG_1.jpg", "IMG_2.jpg"])
       fireEvent.click(within(found).getByRole("checkbox", { name }));
-    expect(
-      disabled(within(found).getByRole("button", { name: "Write into the site records" })),
-    ).toBe(true);
+    expect(disabled(within(found).getByRole("button", { name: "Write into 0 files" }))).toBe(true);
     fireEvent.click(within(found).getByRole("checkbox", { name: "IMG_1.jpg" }));
     fireEvent.click(within(found).getByRole("button", { name: "Leave as is" }));
     expect(screen.queryByRole("group")).toBeNull();
@@ -292,6 +290,8 @@ describe("Tags", { tags: ["smoke"] }, () => {
     );
     expect(tool.bodies["POST /previews/p2/write"]).toEqual([{}]);
     await waitFor(() => expect(tool.bodies["GET /tags"]).toHaveLength(2));
+    // Written, what was ticked and typed is put away.
+    expect(screen.queryByRole("group", { name: /^Change/ })).toBeNull();
   });
 
   test("merges several, retires them, and writes records alone", async () => {
@@ -312,8 +312,11 @@ describe("Tags", { tags: ["smoke"] }, () => {
       into: "Kin",
     });
     fireEvent.click(screen.getByRole("button", { name: "Leave as is" }));
+    // Left as it is, what was ticked and typed is still there to change and try again.
+    form = screen.getByRole("group", { name: "Change 2 tags" });
+    expect(value(within(form).getByRole("textbox", { name: "Merge into" }))).toBe("Kin");
     // Picked twice is picked no more.
-    fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
+    fireEvent.click(within(who).getByRole("checkbox", { name: "Family 3 pictures" }));
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
     expect(screen.queryByRole("group", { name: /^Change/ })).toBeNull();
     fireEvent.click(within(who).getByRole("checkbox", { name: "Ana 2 pictures" }));
@@ -344,9 +347,7 @@ describe("Tags", { tags: ["smoke"] }, () => {
     fireEvent.click(within(what).getByRole("checkbox", { name: "Seal 4 pictures" }));
     fireEvent.click(screen.getByRole("button", { name: "Retire" }));
     const found = await screen.findByRole("group", { name: "Retire Seal" });
-    expect(
-      disabled(within(found).getByRole("button", { name: "Write into the site records" })),
-    ).toBe(true);
+    expect(disabled(within(found).getByRole("button", { name: "Write into 0 files" }))).toBe(true);
     expect(found.textContent).not.toContain("site records.");
     tool.wrote = { written: 1, failed: [] };
   });

@@ -620,7 +620,11 @@ describe("its links", { tags: ["smoke"] }, () => {
     expect(within(revoked as HTMLElement).queryByRole("button")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINKS[0]?.url));
-    expect(await screen.findByText("Copied.")).toBeTruthy();
+    const first = await screen.findByText("Copied.");
+    // Copied again, the same words are said anew, so they are read out again.
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Copied.")).not.toBe(first));
     writeText.mockRejectedValueOnce(new Error("no"));
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();

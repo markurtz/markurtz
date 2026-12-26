@@ -115,7 +115,10 @@ const keyedRun = (run: Run, before: Run | undefined): Run => ({
 });
 
 /** Whether a thing is still to be filled in. */
-const blank = (t: Thing): boolean => !t.name.trim() && !t.why.trim();
+const blank = (t: Thing): boolean => !t.name.trim() && !t.why.trim() && !t.exif?.length;
+
+/** Whether a thing holds something (a why, the names a camera writes) but no name to hold it by. */
+const nameless = (t: Thing): boolean => !t.name.trim() && !blank(t);
 
 /** The row as it is written: words trimmed, blanks left out. */
 const writtenOf = (run: Run) => ({
@@ -174,11 +177,11 @@ const problemsOf = (run: Run): Map<string, string> => {
     seen.add(name);
     if (!run.hidden && g.things.every(blank)) found.set(`group.${n}.things`, GEAR_WORDS.groupEmpty);
     g.things.forEach((t, i) => {
-      if (!t.name.trim() && t.why.trim()) found.set(`group.${n}.${i}`, GEAR_WORDS.needed);
+      if (nameless(t)) found.set(`group.${n}.${i}`, GEAR_WORDS.needed);
     });
   });
   run.past.forEach((t, i) => {
-    if (!t.name.trim() && t.why.trim()) found.set(`past.${i}`, GEAR_WORDS.needed);
+    if (nameless(t)) found.set(`past.${i}`, GEAR_WORDS.needed);
   });
   return found;
 };
@@ -343,8 +346,16 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
   const [held, setHeld] = useState<Run>();
   // The file's row as last read, keyed place by place as the row drawn before it.
   const [read, setRead] = useState(() => ({ from: fromFile, run: keyedRun(fromFile, undefined) }));
-  if (read.from !== fromFile)
+  // The rows the panel has sent to be written and not yet seen in the file.
+  const [sent, setSent] = useState<readonly string[]>([]);
+  if (read.from !== fromFile) {
     setRead({ from: fromFile, run: keyedRun(fromFile, held ?? read.run) });
+    // A row in the file that is neither what the panel holds nor one it sent came from outside
+    // (an Undo, another window, an editor): it shows, in place of edits made over the old one.
+    const now = JSON.stringify(writtenOf(fromFile));
+    if (held && !same(held, fromFile) && !sent.includes(now)) setHeld(undefined);
+    if (sent.length) setSent([]);
+  }
   const run = held ?? read.run;
   const problems = useMemo(() => problemsOf(run), [run]);
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
@@ -376,7 +387,9 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
         ? [{ path: [...at, "past"], value: now.past.length ? now.past : undefined }]
         : []),
     ];
-    if (edits.length) save(edits);
+    if (!edits.length) return;
+    setSent((before) => [...before, JSON.stringify(now)]);
+    save(edits);
   };
 
   const groups = (next: readonly Group[]): void => change({ ...run, groups: next });

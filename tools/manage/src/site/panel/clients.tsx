@@ -205,6 +205,22 @@ const Said = ({ text }: { readonly text: string }) => {
   );
 };
 
+/**
+ * What a step said, and a count of the times something was said: the same words said again are
+ * drawn anew, so they take the focus and are read out again.
+ */
+const useSaid = (): [string | undefined, (text: string | undefined) => void, number] => {
+  const [said, setSaid] = useState<{ text: string | undefined; at: number }>({
+    text: undefined,
+    at: 0,
+  });
+  const say = useCallback(
+    (text: string | undefined) => setSaid((was) => ({ text, at: was.at + 1 })),
+    [],
+  );
+  return [said.text, say, said.at];
+};
+
 /** A step looked at first: what it does, then the button that does it, or Keep. */
 const Ask = ({
   says,
@@ -308,7 +324,7 @@ const Links = ({ id }: { readonly id: string }) => {
   >();
   const [made, setMade] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     try {
@@ -489,7 +505,7 @@ const Links = ({ id }: { readonly id: string }) => {
             </button>
           </p>
         ) : null}
-        {said ? <Said key={said} text={said} /> : null}
+        {said ? <Said key={saidAt} text={said} /> : null}
         {ask || !adding ? null : (
           <form className="cl-form" aria-label={W.newLink} onSubmit={make} ref={newLinkForm}>
             <label className="cl-check">
@@ -594,7 +610,7 @@ const One = ({
     path,
   );
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
   const deleting = useRef<HTMLButtonElement>(null);
   const doing = async (what: () => Promise<void>): Promise<void> => {
@@ -733,7 +749,7 @@ const One = ({
   );
   const after = (
     <>
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
       <section className="cl-delete" aria-label={W.delete}>
         {gone ? (
           <Ask
@@ -1000,7 +1016,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
   });
   const galleries = (list.value?.albums ?? []).filter((a) => a.kind === "gallery");
   // What the last step said, on the list: that a gallery was deleted.
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid, saidAt] = useSaid();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
   const toList = useCallback((): void => {
     sessionStorage.removeItem(SHOWN_KEY);
@@ -1131,7 +1147,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       ) : (
         <p className="quiet">{W.none}</p>
       )}
-      {said ? <Said key={said} text={said} /> : null}
+      {said ? <Said key={saidAt} text={said} /> : null}
     </section>
   );
 };
