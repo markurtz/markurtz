@@ -9,11 +9,7 @@
  * @module
  */
 
-import { $, $$, closest, moveFor } from "./dom";
-import { uiText } from "./strings";
-
-/** How long the button says what it copied, in ms. */
-const SAID_MS = 1800;
+import { $, $$, closest, copyText, moveFor } from "./dom";
 
 /** The button and menu of one Share. */
 const partsOf = (share: HTMLElement): { button: HTMLButtonElement; menu: HTMLElement } => ({
@@ -28,40 +24,6 @@ const setOpen = (share: HTMLElement, open: boolean, focus = false): void => {
   button.setAttribute("aria-expanded", String(open));
   menu.hidden = !open;
   if (open && focus) $("[role=menuitem]", menu)?.focus();
-};
-
-/** Each button's timer that puts its label back. */
-const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
-
-/** Copies one pick's text, and has the button say so for a moment. */
-const copyPick = async (share: HTMLElement, pick: HTMLElement): Promise<void> => {
-  const { button } = partsOf(share);
-  let ok = true;
-  try {
-    // ShareButton.astro writes both on every pick.
-    await navigator.clipboard.writeText(pick.dataset["shareCopy"] as string);
-  } catch {
-    ok = false;
-  }
-  const say = $("[data-share-say]", button) as HTMLElement;
-  const before = button.dataset["label"] ?? say.textContent ?? "";
-  button.dataset["label"] = before;
-  say.textContent = ok ? (pick.dataset["done"] as string) : uiText("copy.failed");
-  // The button's own name stays "Share …", so screen readers hear what happened here.
-  // ShareButton.astro writes it beside the menu.
-  const live = $("[data-share-live]", share) as HTMLElement;
-  live.textContent = say.textContent;
-  button.classList.add("is-said");
-  clearTimeout(timers.get(button));
-  timers.set(
-    button,
-    setTimeout(() => {
-      say.textContent = before;
-      button.classList.remove("is-said");
-      // Emptied, so the same copy again is new text, and is heard again.
-      live.textContent = "";
-    }, SAID_MS),
-  );
 };
 
 /** Ends the last page's listener on the document, so a page brought in doesn't add a second. */
@@ -108,7 +70,13 @@ export const initShare = (root: ParentNode = document): void => {
       if (!pick) return;
       setOpen(share, false);
       button.focus();
-      void copyPick(share, pick);
+      // ShareButton.astro writes both on every pick. The button's own name stays "Share …", so
+      // what was copied is read out as well as shown.
+      void copyText(
+        partsOf(share).button,
+        pick.dataset["shareCopy"] as string,
+        pick.dataset["done"],
+      );
     });
   }
   document.addEventListener(
