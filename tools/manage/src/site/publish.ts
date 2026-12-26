@@ -43,6 +43,7 @@ import {
   liveText,
   type PageChanges,
 } from "./changes.ts";
+import { LIVE_NOTE } from "../catalog/upkeep.ts";
 import { type Failed, HELD } from "./checks.ts";
 import { pageFileOf, pagesIn, shownAt, stampOf } from "./document.ts";
 import { must, RunError } from "./git.ts";
@@ -1044,9 +1045,6 @@ export type Standing =
 /** Production's GitHub environment, whose deploys note the content they put live. */
 const PRODUCTION = "cloudflare-production";
 
-/** The commit a deploy's note says it put live: `Live content <sha>`. */
-const NOTED = /^Live content ([0-9a-f]{7,40})$/;
-
 /**
  * Whether a production deploy put this commit's content live: one noting it, or a later commit
  * that holds it (two merges close together deploy once, with the later).
@@ -1064,7 +1062,7 @@ const liveOf = async (ctx: PublishContext, sha: string): Promise<boolean> => {
       `${api}/deployments/${d.id}/statuses?per_page=20`,
     ]);
     const noted = (JSON.parse(said) as { description?: string }[]).flatMap(
-      (st) => NOTED.exec(st.description ?? "")?.[1] ?? [],
+      (st) => LIVE_NOTE.exec(st.description ?? "")?.[1] ?? [],
     );
     if (noted.includes(sha)) return true;
     for (const n of noted) {

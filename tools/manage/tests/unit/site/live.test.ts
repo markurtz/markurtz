@@ -26,6 +26,9 @@ import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { git, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
 
+/** Two commits, by their whole ids, as a deploy's note names them. */
+const ABC = `abc1234${"0".repeat(33)}`;
+
 const START = {
   "page.yaml": "title: Mark Kurtz\nsummary: Hi.\n",
   "site.yaml": "labels:\n  orgs: [mit]\n  talks:\n    kind: [talk]\n",
@@ -330,9 +333,9 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     const answering = (live: boolean) =>
       repo.answer((args) => {
         if (args[1] === "view")
-          return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
+          return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: ABC } }) };
         if (String(args[1]).includes("/statuses"))
-          return { out: JSON.stringify(live ? [{ description: "Live content abc1234" }] : []) };
+          return { out: JSON.stringify(live ? [{ description: `Live content ${ABC}` }] : []) };
         if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
         return undefined;
       });

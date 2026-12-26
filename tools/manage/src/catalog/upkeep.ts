@@ -313,9 +313,10 @@ export interface Deploy {
 
 /**
  * The note a deploy that put content live leaves on its GitHub deployment, as a status's
- * description, naming the content's commit (.github/scripts/deploy.mjs writes it, liveNote).
+ * description, naming the content's whole commit id (.github/scripts/deploy-live.mjs writes it,
+ * liveNote). Publish reads the same note, by this one pattern.
  */
-const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
+export const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
 
 /** The content commit a deployment's statuses note as live, or undefined. */
 const notedContent = (statuses: unknown[]): string | undefined =>

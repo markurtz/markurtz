@@ -28,6 +28,10 @@ import { InputError } from "../../../src/shared/job.ts";
 import { localStorage, type Storage } from "../../../src/storage.ts";
 import { git, PREFIX, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
 
+/** Two commits, by their whole ids, as a deploy's note names them. */
+const ABC = `abc1234${"0".repeat(33)}`;
+const DEF = `def5678${"0".repeat(33)}`;
+
 const START = {
   "page.yaml": "title: Mark Kurtz\nsummary: Hi.\n",
   "site.yaml": "labels: {}\n",
@@ -533,11 +537,11 @@ const gone = (title: string, how: "added" | "removed") => ({
 const later = (status: string) =>
   repo.answer((args) => {
     if (args[1] === "view")
-      return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
-    if (String(args[1]).includes("/compare/abc1234...def5678"))
+      return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: ABC } }) };
+    if (String(args[1]).includes(`/compare/${ABC}...${DEF}`))
       return { out: JSON.stringify({ status }) };
     if (String(args[1]).includes("/statuses"))
-      return { out: JSON.stringify([{ description: "Live content def5678" }]) };
+      return { out: JSON.stringify([{ description: `Live content ${DEF}` }]) };
     if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
     return undefined;
   });
@@ -881,16 +885,27 @@ describe("where a published pull request stands", { tags: ["smoke"] }, () => {
     answer({ state: "OPEN" });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "checking", passed: 0, running: 0 });
     answer(
-      { state: "MERGED", mergeCommit: { oid: "abc1234" } },
+      { state: "MERGED", mergeCommit: { oid: ABC } },
       [{ id: 1 }],
-      [{ description: "Live content abc1234" }],
+      [{ description: `Live content ${ABC}` }],
     );
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: true });
     answer(
-      { state: "MERGED", mergeCommit: { oid: "abc1234" } },
+      { state: "MERGED", mergeCommit: { oid: ABC } },
       [{ id: 1 }],
       [{ description: "Deploying" }],
     );
+    expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
+    // The note names a whole commit id, as the deploy writes it: a cut one is no note.
+    repo.answer((args) => {
+      if (args[1] === "view")
+        return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: ABC } }) };
+      if (String(args[1]).includes("/compare/"))
+        return { out: JSON.stringify({ status: "ahead" }) };
+      if (String(args[1]).includes("/statuses"))
+        return { out: JSON.stringify([{ description: `Live content ${DEF.slice(0, 7)}` }]) };
+      return { out: JSON.stringify([{ id: 1 }]) };
+    });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
     // Deployed with a later merge that holds it: live too; one that doesn't hold it isn't.
     later("ahead");
