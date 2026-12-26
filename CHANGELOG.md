@@ -28,6 +28,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a picture field stops saying what a staged picture lacked once that picture is taken off, takes the same file again after a failed drop, and ignores a drop that lands after a newer one; a note in the browser's storage that can't be read or kept no longer stops a field from drawing or the Site manager from starting
+- a number box takes only a plainly written number: `0x10` and `1e3` are refused by the fact's rule where they saved 16 and 1000, and New sends an empty number box as nothing where it sent 0
 - with the Site manager stopped, New, Duplicate, Rename, Delete and Copy row say why and can be tried again, where they stayed busy; a rename or delete that never ran no longer sends the next page load to the new address
 - the tag finder closes after a tag is added and gives the focus back to its add button, as it does after Escape or a tag taken off; Enter takes the first match in the page finder too, and never while composing text; a tag written twice by hand is two chips; a choice written by hand that its list lacks shows as a chip to take off; the calendar opens on the day just typed, and where no calendar can show the visible date box takes the focus
 - in Time and place each day's rows are a group under its heading, a place is said again where a new day starts, the day headings stay under tall camera headers, more cameras than fit scroll sideways, and the small text and buttons meet the minimum sizes; with no picture that has a time a line says so; Apply's hover counts the pictures it shifts; a guess not yet accepted still counts as a picture without a place

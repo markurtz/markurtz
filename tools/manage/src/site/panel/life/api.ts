@@ -119,11 +119,32 @@ export const GOING_MS = 60_000;
  * Notes where a step will take the site, before it changes any file: the dev site reloads as the
  * files change, and the reload can come before the step's answer, which goes nowhere then.
  */
-export const goingTo = (address: string, now: number = Date.now()): void =>
-  sessionStorage.setItem(GOING_KEY, JSON.stringify({ address, at: now }));
+export const goingTo = (address: string, now: number = Date.now()): void => {
+  try {
+    sessionStorage.setItem(GOING_KEY, JSON.stringify({ address, at: now }));
+  } catch {
+    // Storage full or switched off: the step runs, and its answer takes the site there.
+  }
+};
 
 /** Forgets where a step was going: it failed, or it got there. */
-export const notGoing = (): void => sessionStorage.removeItem(GOING_KEY);
+export const notGoing = (): void => {
+  try {
+    sessionStorage.removeItem(GOING_KEY);
+  } catch {
+    // Nothing to forget where nothing can be kept.
+  }
+};
+
+/** The note a step left, or nothing where it can't be read. */
+const going = (): { address?: unknown; at?: unknown } | undefined => {
+  try {
+    const kept = sessionStorage.getItem(GOING_KEY);
+    return kept === null ? undefined : ((JSON.parse(kept) ?? {}) as { address?: unknown });
+  } catch {
+    return {};
+  }
+};
 
 /**
  * Takes the site to an address; the panel opens there again on its own. The note stays until that
@@ -141,9 +162,9 @@ export const goTo = (address: string, now: number = Date.now()): void => {
  * @returns Whether it goes on.
  */
 export const goOn = (now: number = Date.now()): boolean => {
-  const kept = sessionStorage.getItem(GOING_KEY);
-  if (kept === null) return false;
-  const { address, at } = JSON.parse(kept) as { address?: unknown; at?: unknown };
+  const kept = going();
+  if (!kept) return false;
+  const { address, at } = kept;
   const fresh = typeof address === "string" && typeof at === "number" && now - at <= GOING_MS;
   if (!fresh || address === globalThis.location.pathname) {
     notGoing();

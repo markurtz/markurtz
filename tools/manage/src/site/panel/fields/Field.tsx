@@ -61,11 +61,49 @@ const droppedKey = (address: string, field: string): string => `manage.dropped:$
 /** What the picture a field names lacked when it was dropped, if this tab dropped it. */
 const lackedOf = (key: string | undefined, n: unknown): readonly string[] => {
   if (key === undefined || typeof n !== "number") return [];
-  const kept = JSON.parse(sessionStorage.getItem(key) ?? "{}") as {
-    n?: number;
-    gaps?: string[];
-  };
-  return kept.n === n && Array.isArray(kept.gaps) ? kept.gaps : [];
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(key) ?? "{}") as {
+      n?: number;
+      gaps?: string[];
+    } | null;
+    return kept?.n === n && Array.isArray(kept.gaps) ? kept.gaps : [];
+  } catch {
+    // A note that can't be read says nothing: the field still draws.
+    return [];
+  }
+};
+
+/** Keeps a note for the page's next load. A browser that refuses the write only loses the note. */
+const keepNote = (key: string, words: string): void => {
+  try {
+    sessionStorage.setItem(key, words);
+  } catch {
+    // Storage full or switched off: the field goes on without the note.
+  }
+};
+
+/** Takes a kept note, read once. One that can't be read is as good as none. */
+const takeNote = (key: string): string | null => {
+  try {
+    const kept = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    return kept;
+  } catch {
+    return null;
+  }
+};
+
+/** A number as it is written on a page: digits, with a sign or a decimal point at most. */
+const PLAIN_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/;
+
+/**
+ * What a number box hands on: the number typed, nothing for an empty box, and any other words as
+ * they are, for the fact's rule to refuse by name. `0x10` and `1e3` are words here, never 16 or 1000.
+ */
+export const typedNumber = (words: string): unknown => {
+  const typed = words.trim();
+  if (typed === "") return undefined;
+  return PLAIN_NUMBER.test(typed) ? Number(typed) : words;
 };
 
 export interface FieldProps {
@@ -277,7 +315,7 @@ export const AddButton = ({
 /** How a picture's drop went. */
 type Dropped =
   | { readonly state: "staging" }
-  | { readonly state: "staged"; readonly gaps: readonly string[] }
+  | { readonly state: "staged"; readonly n: number; readonly gaps: readonly string[] }
   | { readonly state: "failed"; readonly message: string };
 
 /**
@@ -292,20 +330,34 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
   const key = stager && droppedKey(stager.address, spec.id);
   const [dropped, setDropped] = useState<Dropped>();
   const [over, setOver] = useState(false);
+  // The drop in hand: one that lands after a later drop, or after the field is gone, says nothing.
+  const turn = useRef(0);
+  useEffect(
+    () => () => {
+      turn.current = -1;
+    },
+    [],
+  );
   const take = async (file: File | undefined): Promise<void> => {
     if (!file || !stager || key === undefined) return;
+    turn.current += 1;
+    const mine = turn.current;
     setDropped({ state: "staging" });
     try {
       const { n, gaps } = await stager.stage(file);
       // Staging changes the page's media, and the site may draw the page again: kept for then.
-      sessionStorage.setItem(key, JSON.stringify({ n, gaps }));
-      setDropped({ state: "staged", gaps });
+      keepNote(key, JSON.stringify({ n, gaps }));
+      if (turn.current !== mine) return;
+      setDropped({ state: "staged", n, gaps });
       onChange(n);
     } catch (e) {
+      if (turn.current !== mine) return;
       setDropped({ state: "failed", message: e instanceof Error ? e.message : String(e) });
     }
   };
-  const gaps = dropped?.state === "staged" ? dropped.gaps : lackedOf(key, value);
+  // What a staged picture lacks is said only while the field still names that picture.
+  const gaps =
+    dropped?.state === "staged" && dropped.n === value ? dropped.gaps : lackedOf(key, value);
   const others = gaps.filter((g) => g !== "alt text");
   return (
     <>
@@ -352,7 +404,12 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
             onDragEnter={() => setOver(true)}
             onDragLeave={() => setOver(false)}
             onDrop={() => setOver(false)}
-            onChange={(e) => void take(e.currentTarget.files?.[0])}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              // Emptied, so the same file chosen again after a failure is a change once more.
+              e.currentTarget.value = "";
+              void take(file);
+            }}
           />
         </label>
       ) : null}
@@ -454,7 +511,7 @@ const Picker = ({
   const mark = `manage.refocus:${location.pathname}:${field}`;
   const backHere = (): void => {
     back.current = true;
-    sessionStorage.setItem(mark, String(Date.now()));
+    keepNote(mark, String(Date.now()));
   };
   // Each draw after one of those: the finder is shut, and the add button is there again.
   useEffect(() => {
@@ -465,8 +522,7 @@ const Picker = ({
   });
   // Drawn again as the page loaded again soon after: the focus goes back to the add button once.
   useEffect(() => {
-    const kept = Number(sessionStorage.getItem(mark));
-    sessionStorage.removeItem(mark);
+    const kept = Number(takeNote(mark));
     if (Date.now() - kept < REFOCUS_MS) addButton.current?.focus();
   }, [mark]);
   const matches = useMemo(() => {
@@ -1096,10 +1152,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
             field={spec.id}
             inputMode={spec.whole ? "numeric" : "decimal"}
             value={asText(value)}
-            commit={(words) => {
-              const n = Number(words.trim());
-              onChange(words.trim() === "" ? undefined : Number.isFinite(n) ? n : words);
-            }}
+            commit={(words) => onChange(typedNumber(words))}
           />
         </Frame>
       );

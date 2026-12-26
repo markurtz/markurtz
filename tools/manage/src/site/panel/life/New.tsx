@@ -16,6 +16,7 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { localDay } from "../../../shared/words.ts";
 import { LONG_TITLE, LongTitle } from "../Details.tsx";
+import { typedNumber } from "../fields/Field.tsx";
 import { albumOf, changeLocal, media } from "../pictures/model.ts";
 import type { ToolProps } from "../registry.ts";
 import {
@@ -169,7 +170,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
         lists.has(k) && typeof v === "string"
           ? [v]
           : numbers.has(k) && typeof v === "string"
-            ? Number(v)
+            ? typedNumber(v)
             : v,
       ]),
     );

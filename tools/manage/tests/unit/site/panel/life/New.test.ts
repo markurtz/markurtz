@@ -72,6 +72,22 @@ const open = async () => {
 };
 
 describe("newScreenFor", { tags: ["sanity"] }, () => {
+  test("sends a number fact as the number typed, and other words as they are to be refused", async () => {
+    form = { body: { ...FORM, asks: ["question", "course"], numbers: ["question", "course"] } };
+    made = { body: { ok: false, problems: {} } };
+    const title = await open();
+    fireEvent.change(title, { target: { value: "Buns" } });
+    fireEvent.change(screen.getByLabelText(keyWords("question")), { target: { value: " 12 " } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ facts: { question: 12 } });
+    fireEvent.change(screen.getByLabelText(keyWords("question")), { target: { value: "1e3" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ facts: { question: "1e3" } });
+    made = { body: {} };
+  });
+
   test("names its screen by its kind, and says so while its form is read", async () => {
     expect(newScreenFor("recipe").displayName).toBe("Newrecipe");
     const Screen = newScreenFor("recipe");

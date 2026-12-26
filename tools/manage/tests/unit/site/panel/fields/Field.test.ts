@@ -112,6 +112,15 @@ describe("a typed field", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(13);
     type(box, "lots");
     expect(onChange).toHaveBeenLastCalledWith("lots");
+    // Only a number as a page writes it is one: other spellings go on as words to be refused.
+    type(box, "0x10");
+    expect(onChange).toHaveBeenLastCalledWith("0x10");
+    type(box, "1e3");
+    expect(onChange).toHaveBeenLastCalledWith("1e3");
+    type(box, " -1.5 ");
+    expect(onChange).toHaveBeenLastCalledWith(-1.5);
+    type(box, ".5");
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
     type(box, " ");
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     cleanup();
@@ -501,6 +510,17 @@ describe("pages of some kinds, and names from Toolkit", { tags: ["smoke"] }, () 
     // Once only: it was taken.
     expect(sessionStorage.getItem(mark)).toBeNull();
     first.unmount();
+    // A browser that hands back no notes draws the field all the same.
+    const refused = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("no storage");
+    });
+    const blind = render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
+    expect(screen.getByRole("button", { name: "Add from Toolkit" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    refused.mockRestore();
+    blind.unmount();
     sessionStorage.setItem(mark, String(Date.now() - 60_000));
     render(
       createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
@@ -763,6 +783,16 @@ describe("a picture", { tags: ["smoke"] }, () => {
     return onChange;
   };
 
+  /** The field over a value it holds itself, as the facts form holds it. */
+  const HeldPicture = ({ stage }: { readonly stage: (file: File) => Promise<StagedFile> }) => {
+    const [value, setValue] = useState<unknown>();
+    return createElement(
+      StageContext.Provider,
+      { value: { address: "/talks/a/", stage } },
+      createElement(Field, { spec: SPEC, value, onChange: setValue }),
+    );
+  };
+
   test("of the page's own shows its number, taken off by Remove", () => {
     const onChange = drawn(2);
     expect(screen.getByText("Picture 2 of this page's own")).toBeTruthy();
@@ -798,7 +828,6 @@ describe("a picture", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(3);
     const lacks =
       "It has no words yet, so it waits off the page: add them under Pictures. It has no place yet.";
-    expect(screen.getByRole("status").textContent).toBe(lacks);
     // Drawn again, as after the page reloads, it still says so while the field names it.
     cleanup();
     drawn(3, stage);
@@ -807,10 +836,83 @@ describe("a picture", { tags: ["smoke"] }, () => {
     drawn(4, stage);
     expect(screen.getByRole("status").textContent).toBe("");
     cleanup();
-    sessionStorage.setItem("manage.dropped:/talks/a/:facts.img", "{}");
-    drawn(3, stage);
+    // A note that says nothing, or can't be read at all, leaves the field drawn and quiet.
+    for (const kept of ["{}", "null", "not a note"]) {
+      sessionStorage.setItem("manage.dropped:/talks/a/:facts.img", kept);
+      drawn(3, stage);
+      expect(screen.getByRole("status").textContent).toBe("");
+      cleanup();
+    }
+    sessionStorage.clear();
+  });
+
+  test("taken off, it stops saying what the staged picture lacked", async () => {
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>(async () => ({
+      n: 3,
+      gaps: ["alt text"],
+    }));
+    render(createElement(HeldPicture, { stage }));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Drop a picture here/), {
+        target: { files: [new File(["x"], "hall.jpg")] },
+      });
+    });
+    expect(screen.getByRole("status").textContent).toContain("It has no words yet");
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Picture 3 of this page's own" }));
     expect(screen.getByRole("status").textContent).toBe("");
     sessionStorage.clear();
+  });
+
+  test("a drop that lands late, after a newer one or after the field is gone, changes nothing", async () => {
+    const first = Promise.withResolvers<StagedFile>();
+    const second = Promise.withResolvers<StagedFile>();
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>();
+    stage.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const onChange = drawn(undefined, stage);
+    const box = screen.getByLabelText(/Drop a picture here/);
+    fireEvent.change(box, { target: { files: [new File(["x"], "a.jpg")] } });
+    fireEvent.change(box, { target: { files: [new File(["x"], "b.jpg")] } });
+    await act(async () => second.resolve({ n: 5, gaps: [] }));
+    expect(onChange).toHaveBeenLastCalledWith(5);
+    await act(async () => first.reject(new Error("too late")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onChange).toHaveBeenCalledOnce();
+    // Gone before its drop lands: nothing is handed on.
+    cleanup();
+    const last = Promise.withResolvers<StagedFile>();
+    stage.mockReturnValueOnce(last.promise);
+    const gone = drawn(undefined, stage);
+    fireEvent.change(screen.getByLabelText(/Drop a picture here/), {
+      target: { files: [new File(["x"], "c.jpg")] },
+    });
+    cleanup();
+    await act(async () => last.resolve({ n: 6, gaps: [] }));
+    expect(gone).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  test("a browser that keeps no notes still stages, and the file box is emptied for the next", async () => {
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>(async () => ({ n: 3, gaps: [] }));
+    const refused = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    const onChange = drawn(undefined, stage);
+    const box = screen.getByLabelText(/Drop a picture here/);
+    let emptied = 0;
+    Object.defineProperty(box, "value", {
+      configurable: true,
+      get: () => "",
+      set: () => {
+        emptied += 1;
+      },
+    });
+    await act(async () => {
+      fireEvent.change(box, { target: { files: [new File(["x"], "hall.jpg")] } });
+    });
+    expect(onChange).toHaveBeenLastCalledWith(3);
+    // The same file chosen again after a failure is a change once more.
+    expect(emptied).toBe(1);
+    refused.mockRestore();
   });
 
   test("chosen is staged too; one refused says why, and nothing dropped does nothing", async () => {

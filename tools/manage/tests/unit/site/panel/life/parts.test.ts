@@ -674,6 +674,11 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A browser's storage that is switched off. */
+const refuse = (): never => {
+  throw new Error("no storage");
+};
+
 describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => {
   test("goes on to where it was taking the site, once, while it is fresh", () => {
     expect(goOn()).toBe(false);
@@ -695,6 +700,21 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     expect(goOn(0)).toBe(false);
     expect(went).toEqual([]);
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+
+  test("a note that can't be read or kept stops nothing: the panel still starts", () => {
+    for (const kept of ["not a note", "null"]) {
+      sessionStorage.setItem("manage:going", kept);
+      expect(goOn(0)).toBe(false);
+      expect(sessionStorage.getItem("manage:going")).toBeNull();
+    }
+    const spies = (["getItem", "setItem", "removeItem"] as const).map((name) =>
+      vi.spyOn(Storage.prototype, name).mockImplementation(refuse),
+    );
+    goingTo("/lab/recipes/buns/", 0);
+    expect(goOn(0)).toBe(false);
+    for (const spy of spies) spy.mockRestore();
+    expect(went).toEqual([]);
   });
 
   test("going to a page keeps the note until that page loads", () => {
