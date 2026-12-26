@@ -14,6 +14,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
+- the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
 - the Share button copies through the same helper as every other copy button (its result shows for 1.5 seconds, as theirs does)
 - the site's six ways of filling a {name} slot are one helper
 - the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once

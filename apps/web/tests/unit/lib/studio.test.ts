@@ -5,13 +5,14 @@
 import { describe, expect, test } from "vitest";
 import type { Media } from "../../../src/lib/content";
 import { absolute } from "../../../src/lib/config";
-import { COMING_SOON } from "../../../src/lib/content";
+import { COMING_SOON, content } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
   comingSoon,
   itemAlt,
   itemDescription,
   itemLinks,
+  itemMedia,
   itemName,
   itemPath,
   itemRecord,
@@ -20,6 +21,7 @@ import {
   photoAlt,
   photoCount,
   photosFirst,
+  studioItemPaths,
   studioItemsOf,
   workDescription,
   workPath,
@@ -64,6 +66,26 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
       embed: absolute(`embed/${album}film/`),
       local: pageContext(album).href(`${album}film/`),
     });
+  });
+
+  test("an item's film and photo key: one of the two, by which it is", () => {
+    expect(itemMedia(film, "film")).toEqual({ film: film.film, key: undefined });
+    expect(itemMedia(film, 1)).toEqual({ film: undefined, key: "a" });
+    expect(itemMedia(three, 3)).toEqual({ film: undefined, key: "c" });
+  });
+
+  test("every item of every work has a path, addressed by its album and its own part", () => {
+    const paths = studioItemPaths();
+    const expected = content.studio.flatMap((s) =>
+      studioItemsOf(s).map((which) => `${s.slug}/${itemSlug(s, which)}`),
+    );
+    expect(expected.length).toBeGreaterThan(0);
+    expect(paths.map((p) => `${p.params.slug}/${p.params.which}`)).toEqual(expected);
+    expect(new Set(expected).size).toBe(expected.length);
+    for (const { params, props } of paths) {
+      expect(props.s.slug).toBe(params.slug);
+      expect(itemSlug(props.s, props.which)).toBe(params.which);
+    }
   });
 
   test("a photo's address keeps its permanent number, whatever its place in the album", () => {

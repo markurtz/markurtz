@@ -95,8 +95,6 @@ export const ui = {
     "footer.writing": "Writing and brand © Mark Kurtz",
     "footer.client": "Gallery photos for personal use",
     "feed.rss": "Blog",
-    "feed.atom": "Blog (Atom)",
-    "feed.json": "Blog (JSON)",
     "og.bannerAlt": "{site}: {page}",
     "pager.name": "More",
     "card.citations": "{n} citations",
