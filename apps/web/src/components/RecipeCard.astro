@@ -8,6 +8,7 @@
 import PhotoCard from "./PhotoCard.astro";
 import { recipeFactsLine } from "../lib/cards";
 import type { Recipe } from "../lib/content";
+import { entryPath } from "../lib/entries";
 
 interface Props {
   recipe: Recipe;
@@ -22,7 +23,7 @@ const { ctx } = Astro.locals;
 
 <PhotoCard
   id={withId ? r.slug : ""}
-  href={ctx.href(`lab/recipes/${r.slug}/`)}
+  href={ctx.href(entryPath.recipe(r.slug))}
   eye={String(r.year)}
   title={r.title}
   desc={recipeFactsLine(r)}

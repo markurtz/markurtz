@@ -45,7 +45,7 @@ import {
   type Project,
 } from "../../../lib/content";
 import { hasGuide } from "../../../lib/content/guides";
-import { pageCredit, projectChips } from "../../../lib/details";
+import { pageShare, projectChips } from "../../../lib/details";
 import { gearNamed } from "../../../lib/gear";
 import { imgAttrs, pageContext, unmark, jsonScript } from "../../../lib/html";
 import { ownPicture } from "../../../lib/card-art";
@@ -55,6 +55,7 @@ import { hasMore, slidesOf, topMode } from "../../../lib/page-top";
 import { toolbarFacets, toolbarWords } from "../../../lib/page-toolbar";
 import { searchWords } from "../../../lib/search";
 import { toolkitHref } from "../../../lib/toolkit";
+import { entryPath } from "../../../lib/entries";
 
 /** How many photos and films a project's story has before it gets the toolbar. */
 const MANY_PHOTOS = 24;
@@ -63,7 +64,7 @@ export const getStaticPaths = (() =>
   labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
 
 const { w } = Astro.props as { w: Project };
-const path = `lab/projects/${w.slug}/`;
+const path = entryPath.project(w.slug);
 const ctx = pageContext(path);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
@@ -162,7 +163,7 @@ const related = relatedTo(w, labProjects(), [(o) => o.tags, (o) => [o.type]]);
       slides={slidesOf(record, layout.top?.covers, first)}
       chips={chips}
       chipsLabel={t("lab.facts")}
-      share={{ page, credit: pageCredit(w.title, page), label: w.title }}
+      share={pageShare(w.title, page)}
     >
       {files.length + away.length > 0 && (
         <DownloadButton slot="actions" files={files} links={away} label={w.title} />

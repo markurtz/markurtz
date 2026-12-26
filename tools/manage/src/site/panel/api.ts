@@ -76,17 +76,13 @@ export const writePage = async (
   stamp: string,
   edits: readonly Edit[],
 ): Promise<Wrote> => {
-  const res = await fetch(`${SITE_API}/page`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address, stamp, edits }),
-    // A write sent as the browser leaves the page still lands.
-    keepalive: true,
-  });
+  const res = await fetch(`${SITE_API}/page`, sent({ address, stamp, edits }));
   if (res.ok) return { ok: true, page: (await res.json()) as PageView };
   if (res.status === 409) {
-    const body = (await res.json()) as { page: PageView | NoPage };
-    return { ok: false, clash: true, page: body.page };
+    const body = await clashOf(res);
+    // A clash that doesn't bring the page as it is now is a refusal like any other.
+    if (body["page"] === undefined) return { ok: false, clash: false, message: res.statusText };
+    return { ok: false, clash: true, page: body["page"] as PageView | NoPage };
   }
   return { ok: false, clash: false, message: await reasonOf(res) };
 };
@@ -142,6 +138,33 @@ export const stagePicture = async (address: string, file: File): Promise<StagedF
   return (await res.json()) as StagedFile;
 };
 
+/**
+ * The most a write may weigh and still be sent to outlive the page, in bytes: browsers refuse a
+ * `keepalive` request once those in flight pass 64 KiB together.
+ */
+export const KEEPALIVE_MOST = 60_000;
+
+/** A write as it is sent: one small enough still lands as the browser leaves the page. */
+const sent = (body: unknown): RequestInit => {
+  const text = JSON.stringify(body);
+  return {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: text,
+    ...(new TextEncoder().encode(text).length <= KEEPALIVE_MOST ? { keepalive: true } : {}),
+  };
+};
+
+/** What a clash says, or nothing where its answer can't be read. */
+const clashOf = async (res: Response): Promise<Record<string, unknown>> => {
+  try {
+    const got: unknown = await res.json();
+    return got && typeof got === "object" ? (got as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
 /** What a write of a file other than page.yaml gave back: the file now, or a clash. */
 export type WroteFile<T> =
   | { readonly ok: true; readonly file: T }
@@ -149,16 +172,16 @@ export type WroteFile<T> =
 
 /** Sends a write, and reads what came back. */
 const put = async <T>(path: string, body: unknown, clashKey: string): Promise<WroteFile<T>> => {
-  const res = await fetch(`${SITE_API}/${path}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    keepalive: true,
-  });
+  const res = await fetch(`${SITE_API}/${path}`, sent(body));
   if (res.ok) return { ok: true, file: (await res.json()) as T };
   if (res.status === 409) {
-    const got = (await res.json()) as Record<string, unknown>;
-    return { ok: false, clash: true, message: String(got["error"]), file: got[clashKey] as T };
+    const got = await clashOf(res);
+    return {
+      ok: false,
+      clash: true,
+      message: typeof got["error"] === "string" ? got["error"] : res.statusText,
+      file: got[clashKey] as T,
+    };
   }
   return { ok: false, clash: false, message: await reasonOf(res) };
 };
@@ -254,7 +277,14 @@ export const readJson = async <T>(
 ): Promise<T> => {
   const res = await fetch(`${base}${path}`, {
     ...init,
-    ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
+    ...(init?.body === undefined
+      ? {}
+      : {
+          headers: {
+            ...(init.headers as Record<string, string>),
+            "Content-Type": "application/json",
+          },
+        }),
   });
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as T;

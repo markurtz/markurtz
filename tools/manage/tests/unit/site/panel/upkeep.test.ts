@@ -118,7 +118,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const verify = part("Verify uploads");
     const look = within(verify).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(look.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
     expect(found.textContent).toContain(
@@ -156,7 +156,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const verify = part("Verify uploads");
     const look = within(verify).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(look.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(look);
     const found = await within(verify).findByRole("group", { name: "Verify uploads" });
     expect(found.textContent).toContain("Checked 1 item on r2 (media): 0 files missing");
@@ -171,7 +171,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const clean = part("Delete old copies");
     const look = within(clean).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(look.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(look);
     expect(
       await within(clean).findByText("2 old copies unused for 30 days. Deleting can't be undone."),
@@ -193,7 +193,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const fill = part("Repair site data");
     const look = within(fill).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(look.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(look);
     const list = await within(fill).findByRole("list", { name: "To add" });
     expect(list.textContent).toContain("studio/albums/antarctica: blur 1");
@@ -213,7 +213,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     render(createElement(Storage));
     const fill = part("Repair site data");
     const look = within(fill).getByRole("button", { name: "Look" });
-    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(look.getAttribute("aria-disabled")).toBeNull());
     fireEvent.click(look);
     expect((await within(fill).findByRole("alert")).textContent).toContain(
       "POST /hosts/fill refused",

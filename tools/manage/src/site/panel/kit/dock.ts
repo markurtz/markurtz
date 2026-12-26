@@ -47,10 +47,11 @@ export const DOCK_VAR = "--manage-dock";
 
 /**
  * Where Astro's toolbar sits while the panel is docked: in the middle of the site's room, clear of
- * the panel's foot, and gone at Full, where the panel's own Close and ⌥E close it.
+ * the panel's foot, and gone at Full or wherever the panel covers the whole window, where the
+ * panel's own Close and ⌥E close it.
  */
-export const toolbarCss = (dock: Dock): string =>
-  dock === "full"
+export const toolbarCss = (dock: Dock, covered = false): string =>
+  dock === "full" || covered
     ? "#dev-toolbar-root { display: none !important; }"
     : `#dev-toolbar-root {
   right: auto !important;
@@ -78,7 +79,8 @@ const dockSite = (doc: Document, dock: Dock, width: number): void => {
     style.id = TOOLBAR_STYLE;
     bar.append(style);
   }
-  style.textContent = toolbarCss(dock);
+  // In a window too narrow for both, the panel takes it all: the bar would sit half off its edge.
+  style.textContent = toolbarCss(dock, width >= (doc.defaultView?.innerWidth ?? Infinity));
 };
 
 /** Gives the site its whole window back. */

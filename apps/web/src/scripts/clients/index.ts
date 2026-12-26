@@ -17,6 +17,7 @@
  * @module
  */
 
+import { ROUTES } from "@markurtz/media-contract/token";
 import { $, $$, closest } from "../dom";
 import { initToolbar, type Toolbar } from "../toolbar";
 import { sizeBlocks } from "../page-grid";
@@ -30,7 +31,6 @@ import { downloadSelected, downloadShown, makeSheet, type Sheet } from "./share"
 import { forget, loadSaved, save, type Saved } from "./store";
 
 /** The page every refused link lands on. */
-const EXPIRED = "/link-expired/";
 
 /** Remembers an opened client link on this browser. Gives whether its gallery is new here. */
 const remember = (token: string, s: Session): boolean => {
@@ -84,7 +84,7 @@ const open = async (
   if (mine !== opening) return;
   if (!s) {
     if (!p.isShare) forget(loadSaved().find((x) => x.token === token)?.gallery ?? "");
-    location.replace(EXPIRED);
+    location.replace(ROUTES.expired);
     return;
   }
   // The token leaves the address bar once its gallery is open, so it isn't left on screen or in
@@ -296,6 +296,12 @@ export const initClients = (): void => {
     if (!isShare && isToken(location.hash.slice(1))) void route(p, shownGrid, bar);
   });
 
-  if (isShare) void open(p, shownGrid, bar, location.pathname.split("/")[2] ?? "");
+  if (isShare)
+    void open(
+      p,
+      shownGrid,
+      bar,
+      location.pathname.slice(ROUTES.share.length + 1).split("/")[0] ?? "",
+    );
   else void route(p, shownGrid, bar);
 };

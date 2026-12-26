@@ -174,7 +174,9 @@ export const typed = (was: Typed, keys: readonly HeldKey[], lines: boolean): Typ
   for (const key of keys) {
     if (key === "Backspace") {
       if (start !== end) put("", start, end);
-      else if (start > 0) put("", start - 1, start);
+      // A whole character goes, though it takes two units (an emoji, say): half of one is none.
+      else if (start > 0)
+        put("", start - (Array.from(value.slice(0, start)).at(-1)?.length ?? 1), start);
     } else if (key === "Enter") {
       if (lines) put("\n", start, end);
     } else put(key, start, end);
@@ -187,6 +189,18 @@ const setValue = (field: Field, value: string): void => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")?.set?.call(field, value);
 };
 
+/**
+ * Puts the caret in a field. Some kinds of input (an email's) take typing but refuse a caret set
+ * from a script: theirs stays where the browser leaves it, and the words still go in.
+ */
+const caretTo = (field: Field, start: number, end: number): void => {
+  try {
+    field.setSelectionRange(start, end);
+  } catch {
+    // No caret to set.
+  }
+};
+
 /** Types the held keys at the caret, as typed() does. */
 export const typeInto = (field: Field, keys: readonly HeldKey[]): void => {
   if (keys.length === 0) return;
@@ -197,7 +211,7 @@ export const typeInto = (field: Field, keys: readonly HeldKey[]): void => {
     field.localName === "textarea",
   );
   setValue(field, now.value);
-  field.setSelectionRange(now.start, now.end);
+  caretTo(field, now.start, now.end);
 };
 
 /**
@@ -216,7 +230,8 @@ export const putBack = (root: ShadowRoot, place: FieldPlace, held: readonly Held
   const was = field.value;
   if (field.value !== place.value) setValue(field, place.value);
   field.focus({ preventScroll: true });
-  field.setSelectionRange(
+  caretTo(
+    field,
     Math.min(place.start, field.value.length),
     Math.min(place.end, field.value.length),
   );

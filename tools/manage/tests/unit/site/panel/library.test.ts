@@ -18,6 +18,8 @@ interface Tool {
   tags: LibraryTags;
   look: unknown;
   wrote: unknown;
+  /** Held, a write waits for it. */
+  hold?: Promise<void>;
   fail: Set<string>;
   bodies: Record<string, unknown[]>;
 }
@@ -89,6 +91,7 @@ beforeEach(() => {
         );
       case "POST /previews/p1/write":
       case "POST /previews/p2/write":
+        await tool.hold;
         return Response.json(tool.wrote);
       default:
         return Response.json({ error: `no ${at}` }, { status: 404 });
@@ -152,6 +155,50 @@ describe("Faces", { tags: ["smoke"] }, () => {
     expect(tool.bodies["POST /previews/p1/write"]).toEqual([{ accept: [`${A}\u0000who`] }]);
     // The faces are read again.
     await waitFor(() => expect(tool.bodies["GET /faces"]).toHaveLength(2));
+  });
+
+  test("a face's count follows a write, and a busy button keeps the focus", async () => {
+    const held = Promise.withResolvers<void>();
+    tool.hold = held.promise;
+    render(createElement(Faces));
+    fireEvent.click(await screen.findByRole("button", { name: "Ana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Look at 2 pictures" }));
+    const found = await screen.findByRole("group", { name: /for 2 pictures of Ana/ });
+    fireEvent.click(within(found).getByRole("checkbox", { name: "IMG_2.jpg" }));
+    const write = within(found).getByRole("button", { name: "Write into 1 file" });
+    write.focus();
+    fireEvent.click(write);
+    // While it writes the buttons say so and stay where the focus is; a second press does nothing.
+    const busy = await within(found).findByRole("button", { name: "Writing…" });
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(disabled(busy)).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    fireEvent.click(within(found).getByRole("button", { name: "Leave as is" }));
+    expect(screen.getByRole("group", { name: /for 2 pictures of Ana/ })).toBeTruthy();
+    tool.faces = [{ name: "Ana", untagged: [B], tagged: 2, paths: ["Family|Ana"] }];
+    tool.wrote = { written: 1, failed: [] };
+    held.resolve();
+    await screen.findByRole("status");
+    expect(tool.bodies["POST /previews/p1/write"]).toHaveLength(1);
+    // The face is the one just read, not the one picked before the write.
+    const form = await screen.findByRole("form", { name: "Tag Ana" });
+    expect(await within(form).findByRole("button", { name: "Look at 1 picture" })).toBeTruthy();
+  });
+
+  test("a change whose key names no field is kept whole", async () => {
+    tool.look = {
+      id: "p1",
+      title: "One picture of Ana",
+      changes: [{ file: A, field: "who", from: [], to: ["Family|Ana"], key: A }],
+    };
+    render(createElement(Faces));
+    fireEvent.click(await screen.findByRole("button", { name: "Ana" }));
+    fireEvent.click(screen.getByRole("button", { name: "Look at 2 pictures" }));
+    const found = await screen.findByRole("group", { name: "One picture of Ana" });
+    fireEvent.click(within(found).getByRole("button", { name: "Write into 1 file" }));
+    await screen.findByRole("status");
+    expect(tool.bodies["POST /previews/p1/write"]).toEqual([{ accept: [A] }]);
   });
 
   test("with none picked, writes nothing; Leave as is closes the look", async () => {

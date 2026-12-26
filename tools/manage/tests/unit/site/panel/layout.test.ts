@@ -193,6 +193,40 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- note: Yum."));
   });
 
+  test("two moves in a row are each made from the page the one before left", async () => {
+    writeFileSync(file, "flow: written\nbody:\n  - text: One\n  - text: Two\n  - text: Three\n");
+    await draw();
+    fireEvent.click(document.querySelectorAll(".k-row")[1] as HTMLElement);
+    const down = await screen.findByRole("button", { name: "Move down" });
+    // The second is pressed before the first is written, while the row is still shown first: it
+    // asks for the place the row has by then, so it isn't moved back.
+    fireEvent.click(down);
+    fireEvent.click(down);
+    expect(await screen.findByText("Written to gallery.yaml.")).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toMatch(/text: Two\n\s+- text: One\n\s+- text: Three/);
+  });
+
+  test("the way back from a row isn't kept once the page is off the screen", async () => {
+    writeFileSync(file, "title: Lee wedding\nbody:\n  - text: Welcome!\n");
+    const first = await readLayout(LEE);
+    const onRow = vi.fn<(back: (() => void) | undefined) => void>();
+    const drawn = render(
+      createElement(GalleryPage, {
+        path: LEE,
+        title: "Lee wedding",
+        first,
+        onBack: () => {},
+        around: { head: null, onRow },
+      }),
+    );
+    await settled();
+    fireEvent.click(screen.getByRole("button", { name: /^Text/ }));
+    await screen.findByRole("textbox");
+    expect(onRow).toHaveBeenLastCalledWith(expect.any(Function));
+    drawn.unmount();
+    expect(onRow).toHaveBeenLastCalledWith(undefined);
+  });
+
   test("a detail written by the screen around it doesn't make the page's next write a clash", async () => {
     writeFileSync(file, "title: Lee wedding\nbody:\n  - text: Welcome!\n");
     const first = await readLayout(LEE);

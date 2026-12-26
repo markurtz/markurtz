@@ -141,6 +141,14 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   Element.prototype.setPointerCapture = vi.fn<Element["setPointerCapture"]>();
   vi.stubGlobal("innerWidth", 1440);
+  // The outline on the site watches sizes, which jsdom never changes.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
 });
 
 afterEach(() => {
@@ -152,6 +160,20 @@ afterEach(() => {
 });
 
 describe("the page's list", { tags: ["smoke"] }, () => {
+  test("a page named like the screen open on it has both in where the panel is", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    serve({ ...PAGE, title: "Go to a page" });
+    open();
+    await screen.findByRole("heading", { name: "Go to a page" });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(region().querySelector(".crumbs")?.textContent).toBe("A/Go to a page/Go to a page"),
+    );
+    // Two that read the same are still two: React is given a key for each.
+    expect(said.mock.calls.flat().join(" ")).not.toContain("same key");
+    said.mockRestore();
+  });
+
   test("names the page and lists what can change, with the heading focused", async () => {
     serve(PAGE);
     open();
@@ -345,6 +367,9 @@ describe("Search", { tags: ["smoke"] }, () => {
     const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
     links[0]?.addEventListener("click", opened);
     fireEvent.keyDown(box, { key: "x" });
+    // Enter that picks a character being composed opens nothing.
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(opened).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
     expect(opened).toHaveBeenCalledTimes(1);
     // With nothing found, the keys do nothing.
@@ -996,6 +1021,30 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     expect(within(outline).getByText("list part")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+
+  test("at Full, an entry a list page lists is drawn in two as well, each side scrolling", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve({ ...PAGE, kind: "post" });
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(true);
+    // The entry's own facts can't be read here: its heading stands in once that is known.
+    await screen.findByRole("heading", { name: "Antarctica" });
+    // A screen in one column is not.
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findAllByRole("link");
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(false);
+  });
+
+  test("at Full, nothing is outlined on the site the panel covers", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    document.body.insertAdjacentHTML("afterbegin", `<main><h1>On the site</h1></main>`);
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(document.querySelector(".outline")).toBeNull();
   });
 
   test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {

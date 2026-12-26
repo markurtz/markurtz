@@ -19,6 +19,8 @@ let mounted: Mounted | undefined;
 
 export default defineToolbarApp({
   init(canvas, app, server) {
+    // Started again on the same page, the panel before it goes with what it listened for.
+    mounted?.dispose();
     mounted = mount(canvas, {
       toggle: (state) => app.toggleState({ state }),
       listen: (heard) => server.on<{ file: string }>(CHANGED_EVENT, (data) => heard(data.file)),
