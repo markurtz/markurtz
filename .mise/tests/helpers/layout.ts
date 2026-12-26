@@ -78,6 +78,8 @@ const withEnds = (base: string, exts: string[]): string[] => exts.map((ext) => `
  *   `tests/unit/mise/colors.test.ts` → its `.mise/lib/colors.ts` or its task `.mise/tasks/colors`
  *   (infra's TypeScript tests sit in `tests/unit/ts/`, as OpenTofu's own tests copy the rest of
  *   that folder);
+ * - the site's `tests/unit/components/Icon.test.ts` → its own component, or the icon package's
+ *   `src/astro/Icon.astro`, which only the site can draw;
  * - `.github/tests/unit/scripts/x.test.ts` → `.github/scripts/x.mjs`;
  * - `.mise/tests/unit/lib/x.test.ts` → `.mise/lib/x.ts` (or `x.sh`), and
  *   `.mise/tests/unit/repo/y.test.ts` → the task `.mise/tasks/repo/y`.
@@ -108,7 +110,12 @@ export const mirrorsOf = (file: string): string[] | undefined => {
     return ["lib", "tasks"].flatMap((folder) =>
       withEnds(`${owner}.mise/${folder}/${path.slice("mise/".length)}`, SCRIPT),
     );
-  return withEnds(`${owner}src/${path}`, CODE);
+  // The site draws the icon package's components with its own renderer, so it tests them.
+  const shared =
+    owner === "apps/web/" && path.startsWith("components/")
+      ? [`packages/icons/src/astro/${path.slice("components/".length)}.astro`]
+      : [];
+  return [...withEnds(`${owner}src/${path}`, CODE), ...shared];
 };
 
 // REUSE-IgnoreStart

@@ -7,6 +7,7 @@
  * @module
  */
 
+import { HOUR_S, MINUTE_S } from "@markurtz/media-contract/limits";
 import { $, $$ } from "../dom";
 import { shortDay } from "../../lib/dates";
 import { image, LONG_TOAST_MS, type Portal } from "./page";
@@ -16,10 +17,6 @@ import { ask, photoUrl, type Session } from "./session";
 const LINK_THUMBS = 3;
 /** The Worker's answer once a client link has asked too much: its Retry-After says for how long. */
 const TOO_MANY = 429;
-/** Retry-After at or under this, in seconds, is a burst held back for a minute. */
-const MINUTE_S = 60;
-/** Retry-After over this, in seconds, is the day's count. */
-const HOUR_S = 60 * 60;
 /** The answer once the link no longer works, or its cookie is gone. */
 const REFUSED = 403;
 
@@ -34,7 +31,11 @@ export interface MadeLink {
   readonly photos: readonly string[];
 }
 
-/** What to say when something the link asked for didn't work, or got no answer. */
+/**
+ * What to say when something the link asked for didn't work, or got no answer. Asked too much,
+ * the Worker's Retry-After says which wait it is: a minute for a burst, an hour, or longer for
+ * the day's count.
+ */
 export const failure = (p: Portal, res: Response | undefined): string => {
   if (res?.status === TOO_MANY) {
     const after = Number(res.headers.get("retry-after") ?? HOUR_S);

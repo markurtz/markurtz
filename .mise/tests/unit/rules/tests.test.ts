@@ -86,6 +86,7 @@ describe("mirrorsOf", { tags: ["sanity"] }, () => {
   test.each([
     ["apps/web/tests/unit/lib/html.test.ts", "apps/web/src/lib/html.ts"],
     ["apps/web/tests/unit/components/Btn.test.ts", "apps/web/src/components/Btn.astro"],
+    ["apps/web/tests/unit/components/Icon.test.ts", "packages/icons/src/astro/Icon.astro"],
     [
       "apps/web/tests/unit/scripts/art/art-page.browser.test.ts",
       "apps/web/src/scripts/art/art-page.js",
@@ -166,13 +167,6 @@ describe("textProblem", { tags: ["sanity"] }, () => {
  * added to it.
  */
 const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
-  "apps/web/tests/unit/components/Icon.test.ts",
-  "apps/web/tests/unit/components/hdr.test.ts",
-  "apps/web/tests/unit/lib/blog-lists.test.ts",
-  "apps/web/tests/unit/lib/content/private.test.ts",
-  "apps/web/tests/unit/lib/content/projects.test.ts",
-  "apps/web/tests/unit/scripts/clients/layout.test.ts",
-  "apps/web/tests/unit/scripts/refit.test.ts",
   "tools/manage/tests/unit/app/albums/held-routes.test.ts",
   "tools/manage/tests/unit/app/places/reader.test.ts",
   "tools/manage/tests/unit/app/sync/page.test.ts",
@@ -199,14 +193,6 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "tools/manage/tests/unit/sync/print.test.ts",
 ]);
 
-/** Tests that still build a content record by hand; each leaves this list when it uses a builder. */
-const HAND_BUILT_YET: ReadonlySet<string> = new Set([
-  "apps/web/tests/e2e/behaviors.spec.ts",
-  "apps/web/tests/unit/pages/lab/experiments/[slug].test.ts",
-  "apps/web/tests/unit/pages/lab/experiments/index.test.ts",
-  "apps/web/tests/unit/scripts/cook.test.ts",
-]);
-
 /** The source files a unit test could mirror when none of them exists, or nothing. */
 const unmatched = (file: string): string[] => {
   const sources = mirrorsOf(file) ?? [];
@@ -231,25 +217,15 @@ describe("every test file", { tags: ["smoke"] }, () => {
   test.each(TEST_FILES)("%s sits in the layout and follows the file rules", (file) => {
     expect(layoutProblem(file)).toBeUndefined();
     const text = file.endsWith(".ts") ? readFileSync(file, "utf8") : undefined;
-    expect(
-      text === undefined || HAND_BUILT_YET.has(file) ? undefined : textProblem(file, text),
-    ).toBeUndefined();
+    expect(text === undefined ? undefined : textProblem(file, text)).toBeUndefined();
     // A unit test with no source file to mirror shows the files it could mirror.
     expect(MIRRORS_NOTHING_YET.has(file) ? [] : unmatched(file)).toEqual([]);
   });
 
   test("a file on a not-yet list still breaks its rule", () => {
     expect([...MIRRORS_NOTHING_YET].filter((f) => unmatched(f).length === 0)).toEqual([]);
-    expect(
-      [...HAND_BUILT_YET].filter(
-        (f) => !existsSync(f) || textProblem(f, readFileSync(f, "utf8")) === undefined,
-      ),
-    ).toEqual([]);
   });
 });
-
-/** The site's client scripts with no unit test yet; each leaves this list when it gets one. */
-const UNTESTED_YET: ReadonlySet<string> = new Set(["apps/web/src/scripts/art/art-subjects.ts"]);
 
 /** Whether a client script has a unit test file, run in Node or in the browser. */
 const tested = (script: string): boolean => {
@@ -261,10 +237,6 @@ describe("the client scripts' own tests", { tags: ["sanity"] }, () => {
   const scripts = trackedFiles("apps/web/src/scripts/*").filter((f) => f.endsWith(".ts"));
   test("every script in apps/web/src/scripts/ has a unit test file", () => {
     expect(scripts.length).toBeGreaterThan(30);
-    expect(scripts.filter((f) => !tested(f) && !UNTESTED_YET.has(f))).toEqual([]);
-  });
-
-  test("a script on the not-yet list still has none", () => {
-    expect([...UNTESTED_YET].filter((f) => tested(f) || !scripts.includes(f))).toEqual([]);
+    expect(scripts.filter((f) => !tested(f))).toEqual([]);
   });
 });

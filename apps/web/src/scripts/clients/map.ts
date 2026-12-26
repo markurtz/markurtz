@@ -167,6 +167,8 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
       href: "#timeline",
       "data-x": x.toFixed(2),
       "data-y": y.toFixed(2),
+      // The shared map script (scripts/map.ts) counts a merged pin by this list, each id once:
+      // album slugs on the site's maps, the town's photo ids here.
       "data-albums": t.photos.join(" "),
       "data-town": t.name,
       "aria-label":

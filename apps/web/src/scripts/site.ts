@@ -4,8 +4,10 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu, the Share menu, the Download list, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
- * their previews, a top's cover slideshow; on a tabbed section's page, the tab band's switch in place.
+ * photo viewer, copy buttons, the More menu, the Share menu, the Download list, the parts of one
+ * thing as tabs, the header's page lists, Toolkit's "From my toolkit" view, photos fading in over
+ * their previews, a top's cover slideshow, a page's photo grids and its info panels; on a tabbed
+ * section's page, the tab band's switch in place.
  *
  * @module
  */
@@ -31,8 +33,9 @@ let stops: (() => void)[] = [];
 
 /**
  * The enhancements inside the page, which a page brought in by a tab band needs again: its list,
- * its jump row, its photos and film previews, its pictures that open in the viewer, its Share menu
- * and Download list, its parts as tabs and Toolkit's cards. Each wires only what the page holds, and
+ * its jump row, its photos and film previews, its cover slideshow and photo grids, its info
+ * panels, its pictures that open in the viewer, its Share menu and Download list, its parts as
+ * tabs and Toolkit's marked gear. Each wires only what the page holds, and
  * a page comes in with new parts, so none is wired twice. The header, footer and the listeners on
  * the document stay, and are set up once by initSite.
  */

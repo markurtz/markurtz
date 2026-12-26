@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Locator, Page } from "@playwright/test";
+import { buildCookRecipe } from "../helpers/cook";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 import { siteConfig } from "../../src/site.config";
 
@@ -570,7 +571,7 @@ test.describe("cooking", { tag: "@sanity" }, () => {
  * host and a tool linked to Toolkit. No real project has a guide yet, so the test puts this one in
  * the browser's dock before the page loads, as Build would have.
  */
-const GUIDE = {
+const GUIDE = buildCookRecipe({
   slug: "lab/projects/bench",
   title: "Bench",
   kind: "guide",
@@ -609,7 +610,7 @@ const GUIDE = {
       uses: [1],
     },
   ],
-};
+});
 
 test.describe("building", { tag: "@sanity" }, () => {
   test("Build mode shows one step at a time with its photo, tools and a checklist it keeps", async ({
