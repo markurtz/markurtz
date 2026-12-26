@@ -250,8 +250,9 @@ export const PAGE_KEYS = new Set([
 ]);
 
 /**
- * A value as the document writes it: a list keeps the style its old list had, and a new list of
- * words or numbers is written on one line, as the format's examples are (`tags: [photo, travel]`).
+ * A value as the document writes it: a list of words or numbers keeps the style its old list had,
+ * and a new one is written on one line, as the format's examples are (`tags: [photo, travel]`); a
+ * list that holds a record is written a line an item, whatever the old list was.
  */
 export const nodeFor = (
   doc: Document,
@@ -261,8 +262,10 @@ export const nodeFor = (
   if (!Array.isArray(value)) return value;
   const node = doc.createNode(value);
   const old = doc.getIn(at, true);
+  // On one line only while every item is plain: a record among them is written on its own lines.
   if (isSeq(node))
-    node.flow = isSeq(old) ? Boolean(old.flow) : value.every((v) => typeof v !== "object");
+    node.flow =
+      value.every((v) => typeof v !== "object") && (isSeq(old) ? Boolean(old.flow) : true);
   return node;
 };
 

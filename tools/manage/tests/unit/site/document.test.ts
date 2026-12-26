@@ -254,6 +254,26 @@ body:
     expect(formatYaml("page.yaml", text)).toBe(text);
   });
 
+  test("a one-line list given a record is written a line an item; plain again, it keeps its lines", () => {
+    const was =
+      "title: Toolkit\nsummary: What I use.\nbody:\n  - gear: Cameras\n    groups:\n      Canon bodies: [EOS R5 Mark II, EOS R8 Mark II]\n      Lenses: [RF 24-70mm]\n";
+    const dir = content({ "toolkit/page.yaml": was });
+    const group = ["body", 0, "groups", "Canon bodies"];
+    writePage(dir, "/toolkit/", stampOf(was), [
+      { path: group, value: [{ "EOS R5 Mark II": "My main body." }, "EOS R8 Mark II"] },
+    ]);
+    const text = readFileSync(join(dir, "toolkit/page.yaml"), "utf8");
+    expect(text).toContain(
+      "      Canon bodies:\n        - EOS R5 Mark II: My main body.\n        - EOS R8 Mark II\n",
+    );
+    // The group beside it stays as typed.
+    expect(text).toContain("      Lenses: [RF 24-70mm]\n");
+    writePage(dir, "/toolkit/", stampOf(text), [{ path: group, value: ["EOS R8 Mark II"] }]);
+    expect(readFileSync(join(dir, "toolkit/page.yaml"), "utf8")).toContain(
+      "      Canon bodies:\n        - EOS R8 Mark II\n",
+    );
+  });
+
   test("refuses a write of facts that breaks one of the kind's rules, and lets a broken page be put right", () => {
     const site =
       "labels:\n  orgs: [personal]\n  software:\n    kind: [tool]\n    role: [Creator]\n    status: [Active]\n";
