@@ -74,6 +74,7 @@ describe("a page's Cooklang file", { tags: ["smoke"] }, () => {
     const at = content();
     const was = readCook(at, "/lab/recipes/biscuits/");
     for (const text of [
+      "",
       "Mix @flour{2%cups}.",
       "---\n- a list\n---\nMix.",
       "---\nservings: [8\n---\nMix.",

@@ -43,7 +43,12 @@ describe("location history", { tags: ["smoke"] }, () => {
     const bad = join(scratch(), "notes.json");
     writeFileSync(bad, "not json");
     const gpx = join(FIXTURES, "track.gpx");
-    const { ctx, ask } = appWith([gpx, bad, "/gone/Timeline.json"], { platform: "linux" });
+    const empty = join(scratch(), "empty.gpx");
+    writeFileSync(
+      empty,
+      '<?xml version="1.0"?><gpx version="1.1"><trk><trkseg></trkseg></trk></gpx>',
+    );
+    const { ctx, ask } = appWith([gpx, bad, "/gone/Timeline.json", empty], { platform: "linux" });
     const got = await ask("/api/timeline");
     expect(got["picker"]).toBe(false);
     const [first, second, third] = got["files"] as Record<string, unknown>[];
@@ -61,11 +66,15 @@ describe("location history", { tags: ["smoke"] }, () => {
     });
     expect(third).toMatchObject({ name: "Timeline.json" });
     expect(third?.["problem"]).toBe("can't read the file: is its drive connected?");
+    // A file with no timed point says so, with no first or last time made up.
+    const fourth = (got["files"] as Record<string, unknown>[])[3];
+    expect(fourth?.["problem"]).toEqual(expect.any(String));
+    expect(fourth).not.toHaveProperty("from");
     const reads = ctx.jobs.list().filter((j) => j.title === "Loading location history");
-    expect(reads).toHaveLength(3);
+    expect(reads).toHaveLength(4);
     // Asked again, the file read is answered from the cache; only the two that failed are tried.
     await ask("/api/timeline");
-    expect(ctx.jobs.list().filter((j) => j.title === "Loading location history")).toHaveLength(5);
+    expect(ctx.jobs.list().filter((j) => j.title === "Loading location history")).toHaveLength(7);
   });
 
   test("reads a file asked for twice at once as one job", async () => {

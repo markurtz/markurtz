@@ -53,12 +53,8 @@ export const cloudApiOf = (ctx: AppContext) => {
         const { found, ...head } = await preview(
           c.req.raw.signal,
           `Repair site data, ${path ?? "all albums"}`,
-          (job) => fillRecords(path, job),
-          (job, f) =>
-            fillRecords(path, {
-              ...job,
-              confirm: filledOf(f),
-            }),
+          (job) => fillRecords(path, job, ctx.scanner.places),
+          (job, f) => fillRecords(path, { ...job, confirm: filledOf(f) }, ctx.scanner.places),
         );
         return c.json({ ...head, filled: found });
       },

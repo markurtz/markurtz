@@ -36,7 +36,16 @@ import {
   summaryField,
 } from "./items.ts";
 import { learnTags } from "./labels.ts";
-import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
+import {
+  forgetRecord,
+  moveRecord,
+  moveRunLog,
+  readRecord,
+  recordOf,
+  withRun,
+  writeRecord,
+  type Item,
+} from "./records.ts";
 import { moveTicked } from "../sync/ticked.ts";
 
 /** How new tags join a file's own. */
@@ -242,6 +251,8 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     moveRecord(item.path, to, changed);
     // The pictures ticked for it go with it, so none is taken off for the new address.
     moveTicked(item.path, to);
+    moveRunLog(item.path, to);
+    forgetRecord(item.path);
   }
   return { path: to, notes, written: true };
 };

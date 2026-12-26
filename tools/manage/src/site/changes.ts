@@ -565,7 +565,13 @@ export const heldPages = (
   return pageFolders(content).flatMap((folder) => {
     const held = counts[pathOfFolder(folder)] ?? 0;
     if (held === 0) return [];
-    const data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8")) as unknown;
+    // A page whose file can't be read just now is still listed, by its folder.
+    let data: unknown;
+    try {
+      data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8"));
+    } catch {
+      data = undefined;
+    }
     const title =
       typeof data === "object" &&
       data !== null &&

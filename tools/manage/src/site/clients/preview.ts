@@ -23,6 +23,10 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { createReadStream, mkdtempSync, rmSync } from "node:fs";
+import { open, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
 import type {
@@ -35,18 +39,20 @@ import type {
 } from "@markurtz/api";
 import type { Job } from "../../shared/job.ts";
 import type { Storage } from "../../storage.ts";
+import { typeOf } from "../media.ts";
 import { installRewriter } from "./rewriter.ts";
 
 /** How long a preview link lasts, in seconds: a day, and never past the tool's own run. */
 const PREVIEW_SECONDS = 86_400;
 
 /** The reading half of the client storage: the only part the preview's Worker is handed. */
-export type Reading = Pick<Storage, "name" | "bytes">;
+export type Reading = Pick<Storage, "name" | "bytes" | "save">;
 
 /** Takes the reading half of a storage, so nothing given the preview can write. */
 export const readingOf = (storage: Storage): Reading => ({
   name: storage.name,
   bytes: (key) => storage.bytes(key),
+  save: (key, path) => storage.save(key, path),
 });
 
 /** A file as the Worker reads one from R2. */
@@ -58,58 +64,148 @@ export type GetOptions = WorkerGetOptions;
 /** The Worker's PHOTOS binding, as the preview gives it: reads only. */
 export type ReadOnlyBucket = WorkerBucket;
 
-const bodyOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
-  new ReadableStream({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
+/** How long a file read for the Worker is kept on disk, in ms: a page asks for the same one often. */
+export const KEPT_MS = 30_000;
 
-/** The part of a file a range asks for. */
-const partOf = (bytes: Uint8Array, range: GetOptions["range"]): Uint8Array => {
-  if (!range) return bytes;
-  if (range.suffix !== undefined) return bytes.subarray(Math.max(0, bytes.length - range.suffix));
-  const start = range.offset ?? 0;
-  return bytes.subarray(start, range.length === undefined ? undefined : start + range.length);
+/** Where the preview keeps the files it reads, for this run only. */
+let kept: string | undefined;
+const keptDir = (): string => {
+  if (kept !== undefined) return kept;
+  const made = mkdtempSync(join(tmpdir(), "manage-preview-files-"));
+  /* v8 ignore next -- runs as the tool stops */
+  process.once("exit", () => rmSync(made, { recursive: true, force: true }));
+  kept = made;
+  return made;
 };
 
+/** A file kept on disk: where, how long it is, and its bytes' MD5. */
+interface KeptFile {
+  readonly path: string;
+  readonly size: number;
+  readonly etag: string;
+}
+
+/** The first and one-past-last byte a range asks for, of a file this long. */
+const spanOf = (size: number, range: GetOptions["range"]): { start: number; end: number } => {
+  if (!range) return { start: 0, end: size };
+  if (range.suffix !== undefined) return { start: Math.max(0, size - range.suffix), end: size };
+  const start = Math.min(range.offset ?? 0, size);
+  return { start, end: range.length === undefined ? size : Math.min(size, start + range.length) };
+};
+
+/** A part of a file on disk, read into memory: only for what is asked for as text or bytes. */
+const partOf = async (path: string, start: number, end: number): Promise<Uint8Array> => {
+  const part = new Uint8Array(end - start);
+  const file = await open(path, "r");
+  try {
+    await file.read(part, 0, part.length, start);
+  } finally {
+    await file.close();
+  }
+  return part;
+};
+
+/** A part of a file on disk as a stream, opened when it is first read and never held whole. */
+const bodyOf = (path: string, start: number, end: number): ReadableStream<Uint8Array> => {
+  let chunks: AsyncIterator<Buffer> | undefined;
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (end <= start) return controller.close();
+        chunks ??= createReadStream(path, { start, end: end - 1 })[Symbol.asyncIterator]();
+        const next = await chunks.next();
+        if (next.done) controller.close();
+        else controller.enqueue(new Uint8Array(next.value));
+      },
+      async cancel() {
+        await chunks?.return?.();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+};
+
+/** The Worker's bucket over the client storage, with a way to drop what it keeps on disk. */
+export interface PreviewBucket extends ReadOnlyBucket {
+  /** Forgets every file kept, so the next read asks the storage again. */
+  readonly forget: () => void;
+}
+
 /**
- * The client storage as the Worker's bucket, for reading only: each file's etag is its bytes'
- * MD5, as R2's is for a file sent in one piece.
+ * The client storage as the Worker's bucket, for reading only. A file asked for is saved to disk
+ * once and kept a short while: its size, a part of it and its etag are read from there, so a long
+ * film is never held in memory. Each file's etag is its bytes' MD5, as R2's is for a file sent in
+ * one piece, and its type is told from its name.
  */
-export const bucketOf = (storage: Reading, now: () => Date = () => new Date()): ReadOnlyBucket => {
-  const read = async (key: string): Promise<{ bytes: Uint8Array; etag: string } | undefined> => {
-    const bytes = await storage.bytes(key);
-    if (!bytes) return undefined;
-    return { bytes, etag: createHash("md5").update(bytes).digest("hex") };
+export const bucketOf = (
+  storage: Pick<Reading, "save">,
+  now: () => Date = () => new Date(),
+): PreviewBucket => {
+  const files = new Map<string, { at: number; file: Promise<KeptFile | undefined> }>();
+  let made = 0;
+  const drop = (file: Promise<KeptFile | undefined>): void => {
+    void file.then(
+      (f) => f && rm(f.path, { force: true }),
+      () => undefined,
+    );
   };
-  const about = (key: string, bytes: Uint8Array, etag: string): BucketObject => ({
+  const save = async (key: string): Promise<KeptFile | undefined> => {
+    const path = join(keptDir(), `${process.pid}-${randomBytes(6).toString("hex")}-${(made += 1)}`);
+    if (!(await storage.save(key, path))) return undefined;
+    const hash = createHash("md5");
+    for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+    return { path, size: (await stat(path)).size, etag: hash.digest("hex") };
+  };
+  const fileOf = (key: string): Promise<KeptFile | undefined> => {
+    const at = now().getTime();
+    for (const [k, was] of files) {
+      if (at - was.at < KEPT_MS) continue;
+      files.delete(k);
+      drop(was.file);
+    }
+    const hit = files.get(key);
+    if (hit) return hit.file;
+    const entry = { at, file: save(key) };
+    files.set(key, entry);
+    // A file that isn't there, or a read that failed, is asked for again the next time.
+    const none = (): void => {
+      if (files.get(key) === entry) files.delete(key);
+    };
+    entry.file.then((f) => (f ? undefined : none()), none);
+    return entry.file;
+  };
+  const about = (key: string, file: KeptFile): BucketObject => ({
     key,
-    size: bytes.length,
-    etag,
-    httpEtag: `"${etag}"`,
+    size: file.size,
+    etag: file.etag,
+    httpEtag: `"${file.etag}"`,
     uploaded: now(),
+    httpMetadata: { contentType: typeOf(key) },
   });
   return {
     async head(key) {
-      const file = await read(key);
-      return file ? about(key, file.bytes, file.etag) : null;
+      const file = await fileOf(key);
+      return file ? about(key, file) : null;
     },
     async get(key, options = {}) {
-      const file = await read(key);
+      const file = await fileOf(key);
       if (!file) return null;
-      const head = about(key, file.bytes, file.etag);
+      const head = about(key, file);
       if (options.onlyIf?.etagDoesNotMatch === file.etag) return head;
-      const part = partOf(file.bytes, options.range);
-      const text = (): Promise<string> => Promise.resolve(new TextDecoder().decode(part));
+      const { start, end } = spanOf(file.size, options.range);
+      const bytes = (): Promise<Uint8Array> => partOf(file.path, start, end);
+      const text = async (): Promise<string> => new TextDecoder().decode(await bytes());
       return {
         ...head,
-        body: bodyOf(part),
+        body: bodyOf(file.path, start, end),
         text,
         json: async () => JSON.parse(await text()) as unknown,
-        arrayBuffer: () => Promise.resolve(part.slice().buffer),
+        arrayBuffer: async () => (await bytes()).buffer as ArrayBuffer,
       };
+    },
+    forget() {
+      for (const was of files.values()) drop(was.file);
+      files.clear();
     },
   };
 };
@@ -232,9 +328,11 @@ export class NotSent extends Error {}
 const galleryOfKey = (key: string): string | undefined => /^galleries\/([^/]+)\//.exec(key)?.[1];
 
 /** The client storage, with each drafted gallery's files read from its draft instead. */
-const withDrafts = (storage: Reading, drafts: ReadonlyMap<string, Reading>): Reading => ({
-  name: storage.name,
-  bytes: (key) => (drafts.get(galleryOfKey(key) ?? "") ?? storage).bytes(key),
+const withDrafts = (
+  storage: () => Reading,
+  drafts: ReadonlyMap<string, Reading>,
+): Pick<Reading, "save"> => ({
+  save: (key, path) => (drafts.get(galleryOfKey(key) ?? "") ?? storage()).save(key, path),
 });
 
 /** Makes one launch's preview. */
@@ -244,8 +342,11 @@ export const previewOf = (options: PreviewOptions): Preview => {
   const kv = memoryKv();
   const drafts = new Map<string, Reading>();
   let worker: Promise<Worker> | undefined;
+  // One bucket for each link made, over whichever storage is in use at each read: the Worker
+  // keeps what it read of a gallery by its bucket, so a page's many requests share one read.
+  let photos = bucketOf(withDrafts(options.storage, drafts));
   const env = (): WorkerEnv => ({
-    PHOTOS: bucketOf(withDrafts(options.storage(), drafts)),
+    PHOTOS: photos,
     LINKS: kv,
     SIGNING_SECRET: secret,
     SITE: { fetch: (url) => options.site(new URL(url).pathname) },
@@ -260,6 +361,9 @@ export const previewOf = (options: PreviewOptions): Preview => {
     link: async (gallery, as = ALL, job = {}) => {
       // Sent, the gallery shows as its clients see it; not yet, as its first Send would send it.
       drafts.delete(gallery);
+      // A link asked for again shows the gallery as it is now, not as it was read a moment ago.
+      photos.forget();
+      photos = bucketOf(withDrafts(options.storage, drafts));
       if (!(await options.storage().bytes(keys.gallery(gallery)))) {
         const draft = await options.draft?.(gallery, job);
         if (!(await draft?.bytes(keys.gallery(gallery))))

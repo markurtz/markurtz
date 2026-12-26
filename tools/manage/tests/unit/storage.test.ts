@@ -435,18 +435,38 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
           },
         });
       const out = join(mkdtempSync(join(tmpdir(), "media-save-")), "film.mp4");
-      // A film of 3 GB: still within its time after the ten minutes a small request gets.
-      expect(await sized(String(3 * 1024 ** 3)).save("g/film.mp4", out)).toBe(true);
+      // A film of 3 GB whose body is still arriving: within its time after the ten minutes a
+      // small request gets, and cut off only once the time its size needs is up.
+      const slow = r2Storage({
+        accountId: "acct",
+        bucket: "b",
+        accessKeyId: "k",
+        secretAccessKey: "s",
+        publicUrl: "https://m.test",
+        fetch: async (_url, init) => {
+          signals.push(init?.signal as AbortSignal);
+          const body = new ReadableStream<Uint8Array>({
+            start(c) {
+              init?.signal?.addEventListener("abort", () => c.error(init.signal?.reason));
+            },
+          });
+          return new Response(body, { headers: { "content-length": String(3 * 1024 ** 3) } });
+        },
+      });
+      const cut = slow.save("g/film.mp4", out).then(
+        () => undefined,
+        (error: Error) => error,
+      );
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
       expect(signals[0]?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(timeoutFor(3 * 1024 ** 3));
       expect(signals[0]?.aborted).toBe(true);
-      // A host that states no size gives the body the ten minutes, counted from its answer.
+      expect((await cut)?.message).toContain("timed out");
+      // One that has arrived is done with its timer: nothing is cut off, or left waiting, later.
       expect(await sized("").save("g/film.mp4", out)).toBe(true);
-      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1000);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
       expect(signals[1]?.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(signals[1]?.aborted).toBe(true);
     } finally {
       vi.useRealTimers();
     }

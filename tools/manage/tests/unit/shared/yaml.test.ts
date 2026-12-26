@@ -140,6 +140,14 @@ describe("formatYamlAsync", { tags: ["smoke"] }, () => {
     await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, "no-such-yamlfmt")).rejects.toThrow(
       "couldn't format page.yaml: no-such-yamlfmt isn't installed; run mise install",
     );
+    // A formatter that can't be started for another reason fails at once, not after the wait.
+    const locked = join(scratch(), "locked");
+    writeFileSync(locked, "#!/bin/sh\n", { mode: 0o644 });
+    const began = Date.now();
+    await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, locked)).rejects.toThrow(
+      "couldn't format page.yaml",
+    );
+    expect(Date.now() - began).toBeLessThan(5000);
     await expect(formatYamlAsync("page.yaml", "a: 1\n", 10_000, "false")).rejects.toThrow(
       "couldn't format page.yaml: it stopped with 1",
     );

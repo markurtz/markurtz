@@ -4,7 +4,7 @@
 /**
  * Pictures in two steps. Stage makes a file's web copies on this machine and writes its record,
  * so the dev site shows it at once: while the Site manager runs, the host is staged
- * ({@link STAGED_ENV}), so every Sync stages. Upload, at Publish, sends each staged copy that a
+ * (`STAGED_ENV`), so every Sync stages. Upload, at Publish, sends each staged copy that a
  * record still names to the host and takes it out of the staging folder; a copy no record names
  * (its picture taken off, its page deleted) is dropped, never sent. An upload that stops leaves
  * what is left staged, so Publish can be run again.
@@ -90,6 +90,12 @@ export const uploadStaged = async (
   return { sent: send, dropped, lost };
 };
 
+/** A file staged on its place: its number in the page's record and what it lacks. */
+export interface StagedFile {
+  readonly n: number;
+  readonly gaps: readonly string[];
+}
+
 /**
  * Stages one file into a page's media record, for a picture dropped on one place of a page (a
  * talk's picture, a post's): its web copies are made here and its record entry written, like a
@@ -102,12 +108,6 @@ export const uploadStaged = async (
  * @throws InputError when it can't go: the page takes no file of its kind, or it lacks what a
  *   picture needs.
  */
-/** A file staged on its place: its number in the page's record and what it lacks. */
-export interface StagedFile {
-  readonly n: number;
-  readonly gaps: readonly string[];
-}
-
 export const stageFile = async (
   folder: string,
   file: string,

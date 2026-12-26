@@ -404,11 +404,12 @@ export const writeRecordAsync = async (
   const { file, text } = toWrite(path, r);
   const out = await writeYamlAsync(file, text);
   if (aside === undefined) return written(path);
-  // The journal goes on over the record just written.
-  writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
   if (aside !== null) rmSync(aside, { force: true });
   // Nothing journalled while it was written: the journal is done with.
-  if (!journalParts(path).length) rmSync(journalBase(path), { force: true });
+  if (!journalParts(path).length) return rmSync(journalBase(path), { force: true });
+  // The journal goes on over the record just written.
+  mkdirSync(dirname(journalBase(path)), { recursive: true });
+  writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
 };
 
 /**
@@ -459,6 +460,19 @@ export const readableRecords = (): {
   return { records, broken };
 };
 
+/**
+ * Every record that can be read, for work on one item: a broken record of another item is left
+ * out, so it stops only its own item's work, and the item's own record is read as it is.
+ *
+ * @throws When the item's own record can't be read, with why.
+ */
+export const recordsBeside = (own?: string): { path: string; record: MediaRecord }[] => {
+  const { records, broken } = readableRecords();
+  const mine = broken.find((b) => b.path === own);
+  if (mine) throw new InputError(`${mine.path}'s media.yaml can't be read: ${mine.reason}`);
+  return records;
+};
+
 /** A new record for an item with no files yet. */
 export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
   kind,
@@ -497,6 +511,20 @@ export const withRun = (
   };
   const older = r.runs.slice(0, RUNS_KEPT - 1).map(({ files: _files, ...kept }) => kept);
   return { ...r, runs: [run, ...older] };
+};
+
+/**
+ * Forgets what this machine keeps of an item's record once the item is gone: the journal of a
+ * sync that stopped, and its run log. A new item at the same address then starts with neither.
+ */
+export const forgetRecord = (path: string): void => {
+  written(path);
+  rmSync(runLogFile(path), { force: true });
+};
+
+/** An item's run log moved to its new address, when the item is renamed. */
+export const moveRunLog = (from: string, to: string): void => {
+  if (existsSync(runLogFile(from))) renameSync(runLogFile(from), runLogFile(to));
 };
 
 /** An item's run log: every run of sync that changed its record, in full, on this machine. */

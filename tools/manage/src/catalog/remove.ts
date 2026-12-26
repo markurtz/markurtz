@@ -24,7 +24,8 @@ import { pool } from "../shared/pool.ts";
 import { siteDir } from "../shared/site.ts";
 import { itemFileOf } from "./items.ts";
 import { galleryOf } from "./links.ts";
-import { itemOf, readRecord, recordPath } from "./records.ts";
+import { dropTicked } from "../sync/ticked.ts";
+import { forgetRecord, itemOf, readRecord, recordPath } from "./records.ts";
 
 /** What taking an item away did, or with `dryRun` would do. */
 export interface Removed {
@@ -114,5 +115,8 @@ export const removeItem = async (path: string, job: Job = {}): Promise<Removed> 
   // A record's own folder (a talk's or paper's page path) goes once it is empty.
   if (record && existsSync(dirname(kept)) && !readdirSync(dirname(kept)).length)
     rmdirSync(dirname(kept));
+  // Nothing of it stays on this machine for a new item of the same address to take up.
+  forgetRecord(item.path);
+  dropTicked(item.path);
   return result(true);
 };

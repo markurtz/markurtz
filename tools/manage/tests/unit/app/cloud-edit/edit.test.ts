@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { filmFile, hdrFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import { SHARED_TAGS, sharedArgs } from "../../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import {
@@ -598,6 +599,41 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(
       restampArgs({ ...film, kind: "image", taken: undefined } as unknown as RecordFile),
     ).toContain("-ExifIFD:DateTimeOriginal=");
+    // A named place, and the usage terms, taken away since leave the copy: each tag the writer
+    // may set is cleared before the facts are written again.
+    const cleared = restampArgs(film).filter((a) => a.endsWith("="));
+    expect(cleared).toEqual(expect.arrayContaining(SHARED_TAGS.map((t) => `-${t}=`)));
+    expect(cleared).toContain("-XMP-iptcCore:Location=");
+    const full = sharedArgs(
+      {
+        location: "The pier",
+        town: "T",
+        state: "S",
+        country: "C",
+        countryCode: "CC",
+        title: "t",
+        headline: "h",
+        caption: "c",
+        alt: "a",
+        creator: "m",
+        credit: "cr",
+        copyright: "r",
+        who: [],
+        what: [],
+        scene: [],
+        keywords: [],
+      },
+      {
+        license: "l",
+        usage: "u",
+        software: "s",
+        tags: { who: ["Mark"], what: ["x"], scene: ["y"] },
+      },
+    );
+    // The list is the writer's own: no tag is written that it doesn't name.
+    expect([...new Set(full.map((a) => a.slice(1, a.indexOf("="))))].toSorted()).toEqual(
+      [...SHARED_TAGS].toSorted(),
+    );
     expect(copiesOf(ANT, { ...film, kind: "file" } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, copies: undefined } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, kind: "image" } as unknown as RecordFile)).toEqual([]);

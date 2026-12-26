@@ -129,14 +129,14 @@ export const pageUrl = (address: string, origin: string): URL | undefined => {
   return url.origin === new URL(origin).origin ? url : undefined;
 };
 
+/** Where a failing page shows its problem, when it does. */
+const PROBLEM_SHOWN = /<pre[^>]*>([\s\S]*?)<\/pre>/u;
+
 /**
  * The page check: draws the page in the dev server, as a browser would ask for it. A page the site
  * can't draw answers 500, and its error comes on the channel just after; it's caught, so no overlay
  * opens, and its words are the problem. One check at a time.
  */
-/** Where a failing page shows its problem, when it does. */
-const PROBLEM_SHOWN = /<pre[^>]*>([\s\S]*?)<\/pre>/u;
-
 export const checkerOf = (
   catcher: Catcher,
   origin: () => string,

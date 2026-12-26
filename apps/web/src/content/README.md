@@ -284,7 +284,7 @@ A key that takes a label must use one from `labels`. Add a label there first; an
 | `projects.type` | woodworking, 3d-printing, electronics |
 | `projects.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
 | `projects.badge` | In progress, Coming soon, Done (for now) |
-| `studio.region` | Polar, Europe, Americas, Africa and Middle East |
+| `studio.region` | Polar, Europe, Americas, Africa and Middle East, Asia and Oceania |
 | `studio.kind` | photo, travel, video |
 | `recipes.course` | main, side, salad, bread, starter, sauce, breakfast, dessert, drink |
 | `recipes.group` | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables) |
@@ -328,7 +328,7 @@ A filter value is often a label, but its words are written only here, never in `
 | `recipe` | `tag` | Cooking | weeknight (Weeknight), make-ahead (Make ahead), one-pan (One pan), grill (Grill), smoker (Smoker), thanksgiving (Thanksgiving) |
 | `recipe` | `diet` | Diet | vegetarian (Vegetarian), vegan (Vegan), gluten-free (Gluten-free), dairy-free (Dairy-free), nut-free (Nut-free) |
 | `experiment` | `status` | Status | Running, Done, Dropped |
-| `album` | `region` | Region | Polar, Europe, Americas, Africa and Middle East |
+| `album` | `region` | Region | Polar, Europe, Americas, Africa and Middle East, Asia and Oceania |
 | `post` | `role` | Written at | from the entries |
 | `post` | `section` | Section | professional (Professional), lab (Lab), studio (Studio) |
 | `post` | `sub` | Topic | software (Software), research (Research), projects (Projects), recipes (Recipes), experiments (Experiments), travel (Travel) |

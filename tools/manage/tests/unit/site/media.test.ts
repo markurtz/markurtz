@@ -28,14 +28,24 @@ const routes = () => {
   writeFileSync(join(staged, "studio/albums/x/01/480-abcd1234.webp"), "webp");
   writeFileSync(join(staged, "studio/albums/x/01/Plans.PDF"), "pdf");
   writeFileSync(join(staged, "studio/albums/x/01/notes"), "?");
+  writeFileSync(join(staged, "studio/albums/x/01/film.mp4"), "0123456789");
+  writeFileSync(join(staged, "studio/albums/x/01/empty.mp4"), "");
   return new Hono().route(
     "/_manage/media",
     mediaApiOf({ port: PORT, staged, host: "https://media.example/", key: KEY }),
   );
 };
 
-const get = (path: string, host = `127.0.0.1:${PORT}`, key = KEY) =>
-  routes().request(path, { headers: { host, cookie: `${KEY_COOKIE}=${key}` } });
+const get = (
+  path: string,
+  host = `127.0.0.1:${PORT}`,
+  key = KEY,
+  more: Record<string, string> = {},
+) => routes().request(path, { headers: { host, cookie: `${KEY_COOKIE}=${key}`, ...more } });
+
+/** A staged file asked for with more headers. */
+const withHeaders = (file: string, more: Record<string, string>) =>
+  get(`/_manage/media/studio/albums/x/01/${file}`, undefined, undefined, more);
 
 describe("the dev site's media base", { tags: ["smoke"] }, () => {
   test("points at the tool through process.env too (a page's downloads read it there), keeping the real one aside", () => {
@@ -69,6 +79,47 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect((await get("/_manage/media/studio/albums/x/01/notes")).headers.get("content-type")).toBe(
       "application/octet-stream",
     );
+  });
+
+  test("a film answers the part asked for, so it plays and seeks", async () => {
+    const part = await withHeaders("film.mp4", { range: "bytes=2-5" });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("2345");
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(part.headers.get("accept-ranges")).toBe("bytes");
+    expect(part.headers.get("content-type")).toBe("video/mp4");
+    const past = await withHeaders("film.mp4", { range: "bytes=10-" });
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe("bytes */10");
+    // An empty file is an empty answer, with no part to name.
+    const none = await get("/_manage/media/studio/albums/x/01/empty.mp4");
+    expect([none.status, none.headers.get("content-length")]).toEqual([200, "0"]);
+  });
+
+  test("a page of another site on this machine sees nothing, and is not sent on", async () => {
+    expect((await withHeaders("480-abcd1234.webp", { "sec-fetch-site": "same-site" })).status).toBe(
+      403,
+    );
+    expect(
+      (await withHeaders("480-abcd1234.webp", { origin: "http://localhost:3000" })).status,
+    ).toBe(403);
+    expect(
+      (await withHeaders("480-abcd1234.webp", { "sec-fetch-site": "same-origin" })).status,
+    ).toBe(200);
+    // An answer that sends the browser on carries the same headers as one that serves.
+    const on = await get("/_manage/media/studio/albums/x/02/480-abcd1234.webp");
+    expect(on.status).toBe(302);
+    expect(on.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+    expect(on.headers.get("x-content-type-options")).toBe("nosniff");
+    // Mounted under another name, an address with no media part is not found.
+    const other = new Hono().route(
+      "/staged",
+      mediaApiOf({ port: PORT, staged: scratch(), host: "https://media.example/", key: KEY }),
+    );
+    const res = await other.request("/staged/a.webp", {
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+    });
+    expect(res.status).toBe(404);
   });
 
   test("sends everything else on to the real host, folders too", async () => {

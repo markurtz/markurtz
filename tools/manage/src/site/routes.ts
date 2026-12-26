@@ -107,6 +107,10 @@ export interface SiteContext {
   readonly check?: Check;
   /** How many picture edits each album holds for Publish; none held when left out. */
   readonly held?: () => Readonly<Record<string, number>>;
+  /** Told a page's new address once it is renamed, so what the app keeps for it goes with it. */
+  readonly moved?: (from: string, to: string) => void;
+  /** Told a page is deleted, so the app lets go of what it keeps for it. */
+  readonly gone?: (path: string) => void;
 }
 
 /** An address on the site. */
@@ -150,7 +154,6 @@ const answered = async <T>(c: Context, work: () => Promise<T>) => {
   }
 };
 
-/** Whether a write was refused because the file changed since it was read. */
 /** Why a dropped picture can't go on its page, in the person's words. */
 const dropRefusal = (name: string, why: string): string =>
   /exiftool|fingerprint|pixels/iu.test(why)
@@ -293,6 +296,7 @@ export const siteApiOf = (ctx: SiteContext) => {
             renameEntry(ctx.content, at, slug, stamp, (from, to) => {
               moveTicked(pathOfFolder(from), pathOfFolder(to));
               moveHeld(localFile(), pathOfFolder(from), pathOfFolder(to));
+              ctx.moved?.(pathOfFolder(from), pathOfFolder(to));
             }),
           );
         },
@@ -312,6 +316,7 @@ export const siteApiOf = (ctx: SiteContext) => {
             deleteEntry(ctx.content, at, stamp, join(trash, name), (folder, title) => {
               saves.deleted(folder, title, name);
               forget(folder);
+              ctx.gone?.(pathOfFolder(folder));
             }),
           );
         },
@@ -594,6 +599,7 @@ export const siteApiOf = (ctx: SiteContext) => {
           await deletePage(site, folder, join(trash, name));
           saves.deleted(folder, page.title, name);
           forget(folder);
+          ctx.gone?.(pathOfFolder(folder));
           return c.json(await changesOf(site));
         },
       )
