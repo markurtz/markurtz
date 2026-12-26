@@ -4,7 +4,8 @@
 /**
  * The words for site.yaml's `orgs`: each role's or school's name, as its Experience entry gives it
  * (`red-hat` reads "Red Hat"), so "Written at" and a table's column offer names, not ids. Read
- * with the settings, so a form draws them from the first; read again after a failed read.
+ * with the settings, so a form draws them from the first, and read afresh for each form: a role
+ * added, renamed or deleted since the last one is as it is now.
  *
  * @module
  */
@@ -16,27 +17,34 @@ import { readEntries } from "../structure/api.ts";
 const ORGS = "orgs";
 const OWN = "personal";
 
+/** The read on its way, shared by the forms that ask while it is. */
 let asked: Promise<ReadonlyMap<string, string>> | undefined;
 
-/** Each org's name, by its id; none when the roles can't be read. */
-export const orgWords = (): Promise<ReadonlyMap<string, string>> =>
-  (asked ??= readEntries(["experience"], {})
+/**
+ * Each org's name, by its id; none when the roles can't be read. A role with no title yet has no
+ * name to give, so its id stands.
+ */
+export const orgWords = (): Promise<ReadonlyMap<string, string>> => {
+  if (asked) return asked;
+  const mine = readEntries(["experience"], {})
     .then(
       (got): ReadonlyMap<string, string> =>
         new Map([
           [OWN, "Personal"],
-          ...got.entries.map((e): [string, string] => [
-            e.folder.split("/").at(-1) ?? e.folder,
-            e.title,
-          ]),
+          ...got.entries
+            .filter((e) => e.title.trim() !== "")
+            .map((e): [string, string] => [e.folder.split("/").at(-1) ?? e.folder, e.title]),
         ]),
     )
-    .catch(() => {
-      asked = undefined;
-      return new Map<string, string>();
-    }));
+    .catch(() => new Map<string, string>())
+    .finally(() => {
+      if (asked === mine) asked = undefined;
+    });
+  asked = mine;
+  return mine;
+};
 
-/** Forgets the names read, for a test. */
+/** Forgets a read on its way, for a test. */
 export const forgetOrgWords = (): void => {
   asked = undefined;
 };

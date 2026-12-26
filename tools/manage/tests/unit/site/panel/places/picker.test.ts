@@ -65,6 +65,8 @@ let here: unknown[];
 let online: unknown[];
 let offline: string | undefined;
 let near: unknown;
+/** The places set by hand before, as the tool remembers them. */
+let yours: unknown[];
 
 beforeEach(() => {
   forgetMaps();
@@ -79,6 +81,7 @@ beforeEach(() => {
   here = [USHUAIA];
   online = [USHUAIA, NEKO];
   offline = undefined;
+  yours = [{ name: "Port Lockroy", lat: -64.82, lon: -63.49 }];
   near = { location: "Neko Harbor", country: "Antarctica", countryCode: "AQ", source: "online" };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const [path = "", query = ""] = url.replace("/_manage/api", "").split("?");
@@ -92,8 +95,7 @@ beforeEach(() => {
           : { places: here },
       );
     if (at === "GET /places/near") return Response.json({ name: near, town: null, region: null });
-    if (at === "GET /places/yours")
-      return Response.json({ places: [{ name: "Port Lockroy", lat: -64.82, lon: -63.49 }] });
+    if (at === "GET /places/yours") return Response.json({ places: yours });
     if (at === "GET /places/online") return Response.json({ resumes: Date.UTC(2026, 11, 24, 20) });
     if (at === "GET /places/countries")
       return Response.json({ type: "FeatureCollection", features: [] });
@@ -234,9 +236,51 @@ describe("the place picker", { tags: ["smoke"] }, () => {
         lat: -64.84,
         lon: -62.53,
         country: "Antarctica",
+        countryCode: "AQ",
       }),
     );
     expect(onDone).toHaveBeenCalled();
+  });
+
+  test("a place used before comes back whole, and is remembered whole again", async () => {
+    // As the tool hands back what was remembered: its town, state and country code with it.
+    yours = [
+      {
+        name: "Brown Station",
+        lat: -64.9,
+        lon: -62.87,
+        town: "Paradise Harbor",
+        state: "Graham Land",
+        country: "Antarctica",
+        countryCode: "AQ",
+      },
+    ];
+    near = { country: "Antarctica", countryCode: "AQ", source: "offline" };
+    const { onHold } = await draw([pic("a.jpg")]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Brown Station/ }));
+    const go = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(go).toHaveProperty("disabled", false));
+    fireEvent.click(go);
+    const whole = {
+      town: "Paradise Harbor",
+      state: "Graham Land",
+      country: "Antarctica",
+      countryCode: "AQ",
+    };
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({
+      lat: "-64.9",
+      lon: "-62.87",
+      location: "Brown Station",
+      ...whole,
+    });
+    await waitFor(() =>
+      expect(calls.find((c) => c.at === "POST /places/remember")?.body).toEqual({
+        name: "Brown Station",
+        lat: -64.9,
+        lon: -62.87,
+        ...whole,
+      }),
+    );
   });
 
   test("arrows go round, and a name of its own is offered at the pin", async () => {

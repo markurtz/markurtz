@@ -399,7 +399,11 @@ export const PlacePicker = ({
         name: town.location ?? town.town,
         lat: town.lat,
         lon: town.lon,
+        // The rest of where it is, so it comes back whole when it is picked again.
+        ...(town.location && town.town ? { town: town.town } : {}),
+        ...(town.state ? { state: town.state } : {}),
         ...(town.country ? { country: town.country } : {}),
+        ...(town.countryCode ? { countryCode: town.countryCode } : {}),
       }).catch(() => undefined);
     close(true);
   };
