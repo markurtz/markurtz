@@ -264,6 +264,6 @@ describe("a github-script step that calls a script", { tags: ["sanity"] }, () =>
       "reportStartupFailures",
     );
     expect(writers(repoScript(".github/scripts/periodic.mjs") ?? "")).not.toContain("plan");
-    expect(writers(repoScript(".github/scripts/deploy.mjs") ?? "")).toContain("notice");
+    expect(writers(repoScript(".github/scripts/deploy-notice.mjs") ?? "")).toContain("notice");
   });
 });

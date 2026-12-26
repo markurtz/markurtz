@@ -163,7 +163,7 @@ jobs:
   # Production's waiting notice: content that waits opens or rewrites the one "Content waiting on
   # a release" issue, and a deploy that put the site live with the run's own content closes it
   # (a paused, older or release-branch deploy keeps the live content, so what waits still waits). The work is in
-  # .github/scripts/deploy.mjs (notice), with its tests.
+  # .github/scripts/deploy-notice.mjs, with its tests.
   notice:
     name: Notice
     needs: [deploy]
@@ -187,6 +187,6 @@ jobs:
           DEPLOYED: ${{ needs.deploy.outputs.fresh == 'true' && contains(vars.SITE_WORKERS, 'production') }}
         with:
           script: |-
-            const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.mjs`);
+            const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy-notice.mjs`);
             const waiting = process.env.WAITING ? JSON.parse(process.env.WAITING) : undefined;
             await notice({ github, context }, { waiting, deployed: process.env.DEPLOYED === "true" });
