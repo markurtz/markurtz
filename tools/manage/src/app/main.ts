@@ -25,7 +25,6 @@ import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
 import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
-import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
@@ -76,24 +75,10 @@ export const launchOf = (args: readonly string[]): Launch => {
 const main = async (): Promise<void> => {
   const launch = launchOf(process.argv.slice(2));
   // A taken port is said plainly before anything starts, and an earlier launch can be stopped.
-  // The end-to-end test points the app at local settings of its own; only the real file is ever
-  // moved from .env.
-  const own = process.env["MEDIA_LOCAL"];
-  const localFile = own ?? LOCAL_FILE;
+  // The end-to-end test points the app at local settings of its own.
+  const localFile = process.env["MEDIA_LOCAL"] ?? LOCAL_FILE;
   if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
   const key = randomBytes(24).toString("base64url");
-  const moved = own === undefined ? moveOldSettings(ENV_FILE) : undefined;
-  if (moved?.moved === false)
-    console.log(
-      `The folder settings in .env wait to move until every library folder is here. Plug in each one, or move without them from the app:\n    ${moved.missing.join("\n    ")}`,
-    );
-  else if (moved) {
-    console.log(`Moved the folders in .env and their ${OLD_FILE} files into ${localFile}.`);
-    for (const d of moved.dropped) console.log(`  Not kept whole: ${d}`);
-    console.log(
-      `  The full report is in ${moved.report}. Nothing reads the old files now; delete them when you like.`,
-    );
-  }
   const caches = new Caches();
   const header = headerReaders();
   const tool = new CachedExifTool(caches, process.env["MEDIA_EXIFTOOL"] ?? "exiftool", readers());
@@ -131,7 +116,6 @@ const main = async (): Promise<void> => {
       // The gallery preview too: a link already open shows what was just sent.
       ctx.preview?.forget();
     },
-    ...(own === undefined ? { envFile: ENV_FILE } : {}),
     onLocal: (local) => {
       unwatch();
       unwatch = watching(foldersOf(local));

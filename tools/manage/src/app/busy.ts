@@ -148,14 +148,16 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
     return false;
   }
   if (writing()) return false;
-  for (const pid of await machine.listeners(port)) {
+  const pids = await machine.listeners(port);
+  for (const pid of pids) {
     try {
       machine.kill(pid);
     } catch {
       // Gone already, or not ours to stop: the wait below says which.
     }
   }
-  if (await freed(port, machine, STOP_STEPS)) {
+  // With nothing found to stop there is nothing to wait for: the port is asked once.
+  if (await freed(port, machine, pids.length ? STOP_STEPS : 1)) {
     machine.say("Stopped the earlier one.");
     return true;
   }

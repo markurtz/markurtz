@@ -37,6 +37,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client Worker reads the minute, hour and day it tells a client to wait from the shared package, the same numbers the portal reads
 - an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
 
+### Removed
+
+- the Site manager's one-time move of folder settings out of `.env` and `.media.yaml`: the
+  mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a
+  settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`,
+  `subfolders`, `skipFolders`) is now refused, naming the key
+
 ### Fixed
 
 - Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into
@@ -369,6 +376,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
 - a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
+- start-up no longer waits five seconds on a taken port when it found nothing to stop
 
 ## [0.5.0] - 2026-12-25
 
