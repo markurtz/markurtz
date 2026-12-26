@@ -99,6 +99,7 @@ import {
   madeOf,
   type Made,
   type Upload,
+  WORD_FIELDS,
 } from "./record.ts";
 import { NO_ROUTES, type Routes } from "./settings.ts";
 import { pinNumbers } from "./picks.ts";
@@ -169,10 +170,7 @@ const putWidths = async (storage: Storage, key: string, version: string, c: Copi
 /** The fields of a file's record entry its web copies carry, beside its camera's own tags. */
 const PUBLISHED = [
   "taken",
-  "title",
-  "headline",
-  "caption",
-  "alt",
+  ...WORD_FIELDS,
   "tags",
   "creator",
   "credit",
@@ -211,7 +209,7 @@ export const versionOf = (
   versionFor(u.fingerprint, isShot(u.kind) ? `${madeFor(u)}\n${publishedOf(entry)}` : madeFor(u));
 
 /** The words and rights fields a record entry gives the copies' facts. */
-const RECORDED = ["title", "headline", "caption", "alt", "creator", "credit", "copyright"] as const;
+const RECORDED = [...WORD_FIELDS, "creator", "credit", "copyright"] as const;
 
 /** A file's facts with its words and rights as its record entry has them. */
 const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
@@ -380,9 +378,6 @@ export interface StepView {
   /** The site's words this step replaces with the file's, so a preview names each. */
   readonly replaces?: readonly WordsReplaced[];
 }
-
-/** The words of a picture on the site, which a sync never replaces without saying so. */
-const WORD_FIELDS = ["title", "headline", "caption", "alt"] as const;
 
 /** The site's words that an entry as a run would write it replaces. */
 export const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
