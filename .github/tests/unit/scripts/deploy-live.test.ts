@@ -175,14 +175,14 @@ describe("what is live, from production's deploy history", { tags: ["sanity"] },
     expect(none.asked).toHaveLength(3);
   });
 
-  test("the Site manager reads the note in the form it is written", () => {
-    const read = ["tools/manage/src/catalog/upkeep.ts", "tools/manage/src/site/publish.ts"].map(
-      (file) => {
-        const form = /\/(\^Live content [^/]+\$)\//.exec(readFileSync(resolve(file), "utf8"))?.[1];
-        return form ? new RegExp(form).exec(liveNote(sha("a")))?.[1] : `${file} reads no note`;
-      },
-    );
-    expect(read).toEqual([sha("a"), sha("a")]);
+  test("the Site manager reads the note in the form it is written, from one pattern", () => {
+    const upkeep = readFileSync(resolve("tools/manage/src/catalog/upkeep.ts"), "utf8");
+    const form = /LIVE_NOTE = \/(\^Live content [^/]+\$)\//.exec(upkeep)?.[1] ?? "no pattern";
+    expect(new RegExp(form).exec(liveNote(sha("a")))?.[1]).toBe(sha("a"));
+    // Publish reads the note with that pattern, and holds no copy of its own.
+    const publish = readFileSync(resolve("tools/manage/src/site/publish.ts"), "utf8");
+    expect(publish).toMatch(/import \{[^}]*\bLIVE_NOTE\b[^}]*\} from "\.\.\/catalog\/upkeep\.ts";/);
+    expect(publish).not.toContain("Live content ");
   });
 });
 
