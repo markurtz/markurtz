@@ -242,6 +242,48 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  test("a plain town used before comes back as a town, and is remembered as one again", async () => {
+    // As the tool hands back a town set by hand: its name is its town.
+    yours = [
+      {
+        name: "Ushuaia",
+        lat: -54.8,
+        lon: -68.3,
+        town: "Ushuaia",
+        state: "Tierra del Fuego",
+        country: "Argentina",
+        countryCode: "AR",
+      },
+    ];
+    near = { country: "Argentina", countryCode: "AR", source: "offline" };
+    here = [];
+    const { onHold } = await draw([pic("a.jpg")]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Ushuaia/ }));
+    const go = screen.getByRole("button", { name: "Set place" });
+    await waitFor(() => expect(go).toHaveProperty("disabled", false));
+    fireEvent.click(go);
+    const whole = {
+      town: "Ushuaia",
+      state: "Tierra del Fuego",
+      country: "Argentina",
+      countryCode: "AR",
+    };
+    // A town, with no location of the same name beside it.
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({
+      lat: "-54.8",
+      lon: "-68.3",
+      ...whole,
+    });
+    await waitFor(() =>
+      expect(calls.find((c) => c.at === "POST /places/remember")?.body).toEqual({
+        name: "Ushuaia",
+        lat: -54.8,
+        lon: -68.3,
+        ...whole,
+      }),
+    );
+  });
+
   test("a place used before comes back whole, and is remembered whole again", async () => {
     // As the tool hands back what was remembered: its town, state and country code with it.
     yours = [
