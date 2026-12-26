@@ -242,7 +242,7 @@ export const Mark = ({
 
 /**
  * The marks a picture's state reads at a glance: what blocks it (red, with its short words), its
- * file gone or too small or unreadable, and a release to check for each person named. In Choose,
+ * file gone or too small, and a release to check for each person named. In Choose,
  * only what bears on a tick: what the site needs is Fill in's.
  */
 export const Marks = ({
@@ -258,7 +258,6 @@ export const Marks = ({
       <Mark kind="blocked" words={state.syncWord ?? state.syncWhy} why={state.syncWhy} />
     ) : null}
     {state.missing ? <Mark kind="blocked" words={W.missing} why={W.missingHow} /> : null}
-    {state.unreadable ? <Mark kind="warn" words={W.unreadable} why={W.unreadableHow} /> : null}
     {state.tooSmall ? <Mark kind="warn" words={W.tooSmall} why={W.tooSmallHow} /> : null}
     {!choose && state.people?.length ? (
       <Hint text={W.releaseFor(state.people)} className="pw-release">
@@ -281,12 +280,7 @@ export const Name = ({
 }) => {
   const s = item.state;
   const marked =
-    marks &&
-    ((s.sync === "blocked" && s.syncWhy) ||
-      s.missing ||
-      s.unreadable ||
-      s.tooSmall ||
-      s.people?.length);
+    marks && ((s.sync === "blocked" && s.syncWhy) || s.missing || s.tooSmall || s.people?.length);
   return (
     <span className="pw-name">
       <b>{nameOf(item.picture)}</b>

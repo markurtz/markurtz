@@ -45,7 +45,22 @@ type Box = HTMLInputElement & HTMLTextAreaElement;
  * @param value Its words as the file holds them.
  * @param commit Hands the words on, once typing pauses.
  */
-export const useTyped = (field: string, value: string, commit: (words: string) => void) => {
+export const useTyped = (field: string, value: string, commit: (words: string) => void) =>
+  useTypedField(field, value, commit).props;
+
+/**
+ * A typed field's props, with its words as typed and whether they are unsaved: words the file
+ * doesn't hold, with no write of them waiting (the write failed, or was refused).
+ *
+ * @param refocus Whether the field takes the focus back itself after a reload; false where the
+ *   panel puts it back (reload.ts).
+ */
+export const useTypedField = (
+  field: string,
+  value: string,
+  commit: (words: string) => void,
+  { refocus = true }: { readonly refocus?: boolean } = {},
+) => {
   const { typing, onTyping } = useContext(TypingContext);
   const mine = typing?.field === field ? typing : undefined;
   const [text, setText] = useState(mine?.unsaved ?? value);
@@ -53,10 +68,13 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
   const ref = useRef<Box>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Words typed and not handed on yet: typed back to what the file held, they still wait.
+  const [waiting, setWaiting] = useState(false);
+
   // The file changed under the field: its words follow, unless it holds words of its own.
   if (value !== written) {
     setWritten(value);
-    if (text === written) setText(value);
+    if (text === written && !waiting) setText(value);
   }
 
   const latest = useRef(commit);
@@ -70,10 +88,12 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     const was = back.current;
     back.current = undefined;
     if (!was || !ref.current) return;
-    ref.current.focus();
-    ref.current.setSelectionRange(was.start, was.end);
+    if (refocus) {
+      ref.current.focus();
+      ref.current.setSelectionRange(was.start, was.end);
+    }
     if (was.unsaved !== undefined && was.unsaved !== was.file) latest.current(was.unsaved);
-  }, []);
+  }, [refocus]);
 
   const pending = useRef<{ words: string; at: Typing }>(undefined);
   const flush = useCallback((): void => {
@@ -82,6 +102,7 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     const now = pending.current;
     if (!now) return;
     pending.current = undefined;
+    setWaiting(false);
     latest.current(now.words);
     onTyping(now.at);
   }, [onTyping]);
@@ -103,6 +124,7 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     setText(now);
     const at = { field, start: e.target.selectionStart ?? 0, end: e.target.selectionEnd ?? 0 };
     pending.current = { words: now, at };
+    setWaiting(true);
     onTyping({ ...at, unsaved: now, kept: Date.now() });
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, PAUSE_MS);
@@ -114,7 +136,11 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     flush();
     onTyping(undefined);
   };
-  return { ref, value: text, onChange, onBlur: leave };
+  return {
+    props: { ref, value: text, onChange, onBlur: leave },
+    text,
+    unsaved: !waiting && text !== written,
+  };
 };
 
 /** One typed line, or several with `rows`. */

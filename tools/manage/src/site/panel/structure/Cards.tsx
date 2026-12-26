@@ -15,7 +15,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
-import { Icon } from "../icon.tsx";
+import { Icon } from "../kit/icons.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
 import { CARDS, keepsPicks, ruleWould } from "./entry-words.ts";
 import { type PageLink, type PageView, readPages } from "../api.ts";

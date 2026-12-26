@@ -34,7 +34,7 @@ import {
   readPages,
   writePage,
 } from "./api.ts";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./kit/icons.tsx";
 import {
   type Dock,
   DockContext,
@@ -363,7 +363,7 @@ const HeadMenu = ({
         title={WORDS.menu}
         aria-haspopup="menu"
         aria-expanded={open !== undefined}
-        aria-controls="manage-menu"
+        aria-controls={open ? "manage-menu" : undefined}
         onClick={() => (open ? close(false) : setOpen("first"))}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {

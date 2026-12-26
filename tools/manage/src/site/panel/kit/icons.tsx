@@ -79,41 +79,17 @@ const PATHS = {
 /** An icon's name. */
 export type IconName = keyof typeof PATHS;
 
-/** The names the panel's parts used before this set, mapped to its own. */
-const OLD: Readonly<Record<string, IconName>> = {
-  x: "close",
-  "chevron-down": "down",
-  "arrow-right": "right",
-  "arrow-left": "left",
-  "arrow-up-right": "external",
-  title: "heading",
-  summary: "text",
-  monitor: "dock",
-  pen: "edit",
-  "content-problem": "alert",
-};
-
-/** The set's own name for a name, old or new; `info` for one it doesn't have. */
-export const iconName = (name: string): IconName =>
-  name in PATHS ? (name as IconName) : (OLD[name] ?? "info");
-
 /**
  * One icon, decorative: the control or line it sits in carries the name. `flip` turns it upside
  * down, such as a chevron for Move up.
  */
-export const Icon = ({
-  name,
-  flip,
-}: {
-  readonly name: IconName | string;
-  readonly flip?: boolean;
-}) => (
+export const Icon = ({ name, flip }: { readonly name: IconName; readonly flip?: boolean }) => (
   <svg
     className={flip ? "ic flip" : "ic"}
     viewBox="0 0 24 24"
     aria-hidden="true"
     focusable="false"
     // The set's own strokes, from the table above: no outside text.
-    dangerouslySetInnerHTML={{ __html: PATHS[iconName(name)] }}
+    dangerouslySetInnerHTML={{ __html: PATHS[name] }}
   />
 );

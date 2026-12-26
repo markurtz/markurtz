@@ -33,7 +33,7 @@ import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
-import { Add, Group, useEscape } from "./kit/parts.tsx";
+import { Add, Group, useBusy, useEscape } from "./kit/parts.tsx";
 import { GalleryPage, readLayout, type YamlTurn, yamlTurn } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
@@ -279,7 +279,14 @@ const Ask = ({
         >
           {label}
         </button>
-        <button type="button" className="action" disabled={busy} onClick={onNo} ref={keep}>
+        {/* Never disabled: asked while the step that looked is still ending, it takes the focus. */}
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          onClick={() => busy || onNo()}
+          ref={keep}
+        >
           {W.keep}
         </button>
       </div>
@@ -325,18 +332,9 @@ const Links = ({ id }: { readonly id: string }) => {
     | { kind: "revoke"; look: Looked; link: LinkRow }
   >();
   const [made, setMade] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const [said, setSaid, saidAt] = useSaid();
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    try {
-      await what();
-    } catch (e) {
-      setSaid((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // What the last step said stays up while the next one runs.
+  const [busy, doing] = useBusy((failure) => failure !== undefined && setSaid(failure));
   const make = (e: FormEvent): void => {
     e.preventDefault();
     void doing(async () => {
@@ -611,21 +609,10 @@ const One = ({
       row ? readLayout(path) : new Promise<Awaited<ReturnType<typeof readLayout>>>(() => undefined),
     path,
   );
-  const [busy, setBusy] = useState(false);
   const [said, setSaid, saidAt] = useSaid();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
   const deleting = useRef<HTMLButtonElement>(null);
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    setSaid(undefined);
-    try {
-      await what();
-    } catch (e) {
-      setSaid((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [busy, doing] = useBusy(setSaid);
   // Details are written one after another, each over the version the last write left, so a write
   // made while another is on its way isn't lost; what they say doesn't take the focus from the
   // next field. The page's layout is in the same gallery.yaml, so the two share one turn: a
@@ -852,8 +839,8 @@ const New = ({
   const [title, setTitle] = useState("");
   const [name, setName] = useState("");
   const [folder, setFolder] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, doing] = useBusy(setError);
   const [look, setLook] = useState<Looked & { made: MadeAlbum }>();
   const head = useRef<HTMLHeadingElement>(null);
   // A refusal takes the focus, so it is heard and never missed.
@@ -861,17 +848,6 @@ const New = ({
   useEffect(() => {
     if (error) refused.current?.focus();
   }, [error]);
-  const doing = async (what: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await what();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   const submit = (e: FormEvent): void => {
     e.preventDefault();
     // The button waits for a title and a folder; with no folder there is nothing to send.

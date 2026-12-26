@@ -44,6 +44,22 @@ describe("a typed field", { tags: ["smoke"] }, () => {
     expect(box.value).toBe("Mine");
   });
 
+  test("keeps words typed back to the file's own while they wait, whatever the file does", () => {
+    const { commit, redraw } = draw("Ames");
+    const box = screen.getByLabelText<HTMLInputElement>("Venue");
+    fireEvent.change(box, { target: { value: "Boone" } });
+    fireEvent.change(box, { target: { value: "Ames" } });
+    // An earlier write lands: the file says something else, the field keeps what was typed.
+    redraw("Boone");
+    expect(box.value).toBe("Ames");
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(commit).toHaveBeenLastCalledWith("Ames");
+    // Handed on, the field follows the file again.
+    redraw("Ames");
+    redraw("Cedar");
+    expect(box.value).toBe("Cedar");
+  });
+
   test("comes back focused where the reload left it, writing words not written yet", () => {
     const { commit } = draw("Ames", { field: "venue", start: 1, end: 3, unsaved: "Ames!" });
     const box = screen.getByLabelText<HTMLInputElement>("Venue");

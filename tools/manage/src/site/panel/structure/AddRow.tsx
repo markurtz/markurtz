@@ -18,8 +18,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Kind } from "@markurtz/content/kinds";
 import type { Picture } from "../../../app/albums/types.ts";
 import { addAt, formOf, PICKED } from "@markurtz/content/rows";
-import { Icon } from "../icon.tsx";
-import { Seg } from "../kit/parts.tsx";
+import { Icon } from "../kit/icons.tsx";
+import { Seg, useEscape } from "../kit/parts.tsx";
 import type { Edit, PageView } from "../api.ts";
 import type { MakeEdits } from "../registry.ts";
 import type { Screen } from "../state.ts";
@@ -271,23 +271,19 @@ export const AddRow = ({
     );
     box?.focus({ preventScroll: true });
   }, [open, asks]);
+  /** The form shut and emptied. */
+  const reset = (): void => {
+    setOpen(false);
+    setTitle("");
+    setWords("");
+    setRule(undefined);
+  };
+  const close = (): void => {
+    reset();
+    button.current?.focus({ preventScroll: true });
+  };
   // Escape closes the form only, not the screen.
-  useEffect(() => {
-    const el = form.current;
-    if (!open || !el) return undefined;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      setTitle("");
-      setWords("");
-      setRule(undefined);
-      button.current?.focus({ preventScroll: true });
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  }, [open]);
+  useEscape(form, close);
   if (!choice) return null;
   // What the button adds, said as it is: a section where that is all the page takes, else a part
   // of the page (words, a note, cards, a map).
@@ -296,13 +292,6 @@ export const AddRow = ({
   )
     ? STRUCTURE.add
     : STRUCTURE.addPart;
-  const close = (): void => {
-    setOpen(false);
-    setTitle("");
-    setWords("");
-    setRule(undefined);
-    button.current?.focus({ preventScroll: true });
-  };
   const add = (pick?: string): void => {
     // Where the rows go, in a body: after its last row; a map of the whole page before its first
     // section, a row of its own (a row after a section's heading is that section's), unless the
@@ -329,10 +318,7 @@ export const AddRow = ({
       go({ name: "row", row: `body.${at}` });
       return [{ path: ["body", at], insert: rows }];
     });
-    setOpen(false);
-    setTitle("");
-    setWords("");
-    setRule(undefined);
+    reset();
   };
   return (
     <div className="add-row">
