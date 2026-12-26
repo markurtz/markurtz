@@ -177,6 +177,11 @@ describe("the held keys", { tags: ["smoke"] }, () => {
     line.setSelectionRange(6, 6);
     typeInto(line, ["Enter", "s"]);
     expect(line.value).toBe("Coffees table");
+    // Backspace takes a whole character, though it is two units long.
+    line.value = "Ice 🧊";
+    line.setSelectionRange(6, 6);
+    typeInto(line, ["Backspace"]);
+    expect(line.value).toBe("Ice ");
   });
 });
 
@@ -193,6 +198,21 @@ describe("putting the typing back", { tags: ["smoke"] }, () => {
     expect(root.activeElement).toBe(box);
     expect(box.selectionStart).toBe(10);
     expect(screen.scrollTop).toBe(12);
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  test("a field that refuses a caret set for it still gets its words, and React is told", () => {
+    const { root } = drawn();
+    const box = field(root, "textarea");
+    // An email input, in a browser: typing goes in, a caret set from a script throws.
+    box.setSelectionRange = () => {
+      throw new DOMException("no selection", "InvalidStateError");
+    };
+    const heard = vi.fn<() => void>();
+    box.addEventListener("input", heard);
+    expect(putBack(root, { ...PLACE, value: "a@b.co", start: 6, end: 6 }, ["m"])).toBe(true);
+    expect(box.value).toContain("a@b.co");
+    expect(box.value).toContain("m");
     expect(heard).toHaveBeenCalledOnce();
   });
 

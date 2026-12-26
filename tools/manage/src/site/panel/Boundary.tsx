@@ -9,6 +9,7 @@
  */
 
 import { Component, Fragment, type ReactNode } from "react";
+import { dockWidth } from "./kit/dock.ts";
 import { WORDS } from "./words.ts";
 
 interface Props {
@@ -33,7 +34,13 @@ export class Boundary extends Component<Props, State> {
     const { error, run } = this.state;
     if (!error) return <Fragment key={run}>{this.props.children}</Fragment>;
     return (
-      <section className="panel" aria-label={WORDS.name}>
+      // At the narrowest width, as the panel opens: with no width it would be as wide as its words.
+      <section
+        className="panel"
+        data-dock="panel"
+        style={{ width: dockWidth("panel", window.innerWidth) }}
+        aria-label={WORDS.name}
+      >
         <div className="screen">
           <p role="alert">{WORDS.broke(error.message)}</p>
           <button

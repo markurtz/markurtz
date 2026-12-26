@@ -110,9 +110,6 @@ export interface PanelKeys {
 /** No checks failing. */
 const NO_FAILS: NonNullable<PageView["failed"]> = [];
 
-/** The width button's words for each width. */
-const DOCK_WORDS: Readonly<Record<Dock, string>> = { panel: "Panel", wide: "Wide", full: "Full" };
-
 /** The section a page sits in, by its address: "Studio" for /studio/albums/antarctica/. */
 const sectionOf = (address: string): string | undefined => {
   const first = address.split("/").find(Boolean);
@@ -242,7 +239,8 @@ const Search = ({
   // By keyboard: Enter in the box opens the first result, ↓ steps into them.
   const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
     const [first] = links();
-    if (!first) return;
+    // Enter that picks a character from the input method's list isn't Enter on the box.
+    if (!first || e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       first.click();
@@ -904,8 +902,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <button
                   type="button"
                   className="tool"
-                  aria-label={WORDS.width(DOCK_WORDS[dock])}
-                  title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                  aria-label={WORDS.width(WORDS.dock[dock])}
+                  title={WORDS.widthTip(WORDS.dock[dock], WORDS.dock[nextDock(dock)])}
                   onClick={widen}
                 >
                   <Icon

@@ -111,6 +111,47 @@ describe("the page redrawn in place", { tags: ["smoke"] }, () => {
     expect(document.querySelector("p")?.textContent).toBe("Ash top.");
   });
 
+  test("a page asked for twice at once is kept once, and a redraw waits for it", async () => {
+    shown();
+    const pages = [served("Desk", "Oak top."), served("Desk", "Walnut top.")];
+    const ask = vi.fn<typeof fetch>(async () => new Response(pages.shift()));
+    const redraws = redrawsOf(document, ask);
+    const kept = Promise.all([redraws.keep("/a/"), redraws.keep("/a/")]);
+    // Asked for before the page is kept, it still has the page to compare with.
+    expect(await redraws.redraw("/a/")).toBe(true);
+    await kept;
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("p")?.textContent).toBe("Walnut top.");
+  });
+
+  test("an older redraw that answers after a newer one is let be", async () => {
+    shown();
+    const answers: ((page: Response) => void)[] = [];
+    const ask = vi.fn<typeof fetch>(
+      () => new Promise<Response>((resolve) => void answers.push(resolve)),
+    );
+    const redraws = redrawsOf(document, ask);
+    const kept = redraws.keep("/a/");
+    answers[0]?.(new Response(served("Desk", "Oak top.")));
+    await kept;
+    const older = redraws.redraw("/a/");
+    const newer = redraws.redraw("/a/");
+    await vi.waitFor(() => expect(answers).toHaveLength(3));
+    answers[2]?.(new Response(served("Desk", "Ash top.")));
+    expect(await newer).toBe(true);
+    answers[1]?.(new Response(served("Desk", "Walnut top.")));
+    expect(await older).toBe(false);
+    expect(document.querySelector("p")?.textContent).toBe("Ash top.");
+  });
+
+  test("a note the tool put on the page is passed over, not written over", () => {
+    document.body.innerHTML = `<main><p data-manage-note="clients">Open</p><p>Oak.</p></main>`;
+    const before = parse(`<main><p data-astro-source-loc="1:1">Oak.</p></main>`);
+    const after = parse(`<main><p data-astro-source-loc="1:1">Ash.</p></main>`);
+    expect(patch(document, before, after)).toBe(true);
+    expect([...document.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Open", "Ash."]);
+  });
+
   test("redraws nothing without a page kept, or when the dev server can't draw it", async () => {
     shown();
     const never = redrawsOf(document, async () => new Response(served("Desk", "Walnut top.")));

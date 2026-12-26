@@ -73,7 +73,7 @@ let reads = 0;
 /** How many times the page itself was served, to be redrawn in place. */
 let saves: string[] = [];
 /** The site's page as it is served next, when a test serves one of its own. */
-let servedAs: (() => Response) | undefined;
+let servedAs: (() => Response | Promise<Response>) | undefined;
 let served = 0;
 /** What the page check answers. */
 let drawn: PageCheck = { ok: true };
@@ -119,7 +119,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const m of all.splice(0)) draw(() => m.toggled(false));
+  // Each panel goes with its listeners, so a key in one test reaches no panel of another.
+  for (const m of all.splice(0)) draw(() => m.dispose());
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   cleanup();
   vi.unstubAllGlobals();
@@ -138,6 +139,8 @@ describe("the keys", { tags: ["smoke"] }, () => {
     expect(isSearchKey(key({ ctrlKey: true, key: "K" }))).toBe(true);
     expect(isSearchKey(key({ metaKey: true, altKey: true, key: "k" }))).toBe(false);
     expect(isSearchKey(key({ key: "k" }))).toBe(false);
+    // With Shift it is the browser's own (its console), not Search.
+    expect(isSearchKey(key({ metaKey: true, shiftKey: true, key: "K" }))).toBe(false);
   });
 
   test("the panel's tokens are set on its own root, and the channel's event is the integration's", () => {
@@ -353,6 +356,37 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(mounted.closing()).toBe(true);
   });
 
+  test("a key that is part of a word being composed is left to the input method", async () => {
+    const { host: h, shadow } = host();
+    h.toggle(true);
+    await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+    press({ metaKey: true, key: "k" });
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
+    // Escape closes the input method's list of characters: the panel neither steps back nor closes.
+    press({ key: "Escape", isComposing: true });
+    press({ altKey: true, code: "KeyE", isComposing: true });
+    expect(shadow.querySelector("button.k-back")).toBeTruthy();
+    expect(h.toggle).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  test("taken off the page, it hears no more keys and leaves nothing of its own there", async () => {
+    const page = globalThis as unknown as Record<string, unknown>;
+    const { host: h, mounted, shadow } = host();
+    h.toggle(true);
+    await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+    expect(page["__manageHold"]).toBeTypeOf("function");
+    draw(() => mounted.dispose());
+    expect(shadow.childElementCount).toBe(0);
+    expect(page["__manageHold"]).toBeUndefined();
+    press({ altKey: true, code: "KeyE" });
+    press({ key: "Escape" });
+    expect(h.toggle).toHaveBeenCalledExactlyOnceWith(true);
+    // Its theme no longer follows the site's either.
+    document.documentElement.dataset["theme"] = "dark";
+    globalThis.dispatchEvent(new Event("pagehide"));
+    expect(sessionStorage.getItem(FIELD_KEY)).toBeNull();
+  });
+
   test("keys pressed before the panel has drawn do no harm", () => {
     // A page of its own, so no other panel's keys draw this one.
     const doc = document.implementation.createHTMLDocument();
@@ -563,6 +597,46 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     },
   );
 
+  test("a write while the page is being redrawn waits for it, then redraws once more", async () => {
+    const { mounted, host: h, shadow } = await opened();
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
+    const fields = await waitFor(() => {
+      const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
+      if (found.length < 2) throw new Error("not drawn");
+      return found;
+    });
+    const main = document.createElement("main");
+    main.textContent = "as served";
+    document.body.prepend(main);
+    fields[1]?.focus();
+    await waitFor(() => expect(served).toBe(1));
+    // The next serving takes its time.
+    const slow = Promise.withResolvers<Response>();
+    servedAs = () => slow.promise;
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      expect(mounted.holdReload()).toBe(true);
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      expect(served).toBe(2);
+      // A write lands while that serving is still out: no second redraw starts over the first.
+      expect(mounted.holdReload()).toBe(true);
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      expect(served).toBe(2);
+      servedAs = undefined;
+      slow.resolve(
+        new Response(`<title>Slow</title><main data-astro-source-loc="1:1">slow</main>`, {
+          headers: { "Content-Type": "text/html" },
+        }),
+      );
+      // Once it is in, the write's own redraw follows.
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      await vi.waitFor(() => expect(main.textContent).toBe("drawn 3"));
+      expect(h.reload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
     const { mounted, host: h, shadow } = await opened();
     draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
@@ -744,6 +818,47 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     expect(stop).toHaveBeenCalledTimes(2);
     // Opened again while open (Astro's toggle and ⌥E at once), it keeps where the focus came from.
     h.toggle(true);
+  });
+
+  test("a field already drawn gets its keys back at once, not when the hold runs out", async () => {
+    const { mounted, shadow } = await opened();
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
+    await waitFor(() =>
+      expect(shadow.querySelectorAll("input, textarea").length).toBeGreaterThan(1),
+    );
+    sessionStorage.setItem(
+      FIELD_KEY,
+      JSON.stringify({
+        address: location.pathname,
+        name: "Summary",
+        nth: 0,
+        index: 1,
+        value: "Hi",
+        start: 2,
+        end: 2,
+        lines: true,
+        scroll: 0,
+        at: Date.now(),
+      }),
+    );
+    const page = globalThis as unknown as Record<string, unknown>;
+    const stop = vi.fn<() => void>();
+    page[STOP_HOLDING] = stop;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      mounted.start();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(shadow.activeElement?.localName).toBe("textarea");
+      // The words put back are saved, as typing them would be.
+      await vi.advanceTimersByTimeAsync(5000);
+      await vi.waitFor(() =>
+        expect(saves.some((body) => body.includes('"value":"Hi"'))).toBe(true),
+      );
+    } finally {
+      vi.useRealTimers();
+      delete page[STOP_HOLDING];
+    }
   });
 
   test("gives up on a field that never comes back", async () => {

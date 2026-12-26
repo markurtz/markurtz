@@ -18,6 +18,8 @@ export const WORDS = {
   searchUnread: (why: string): string => `Couldn't read the pages: ${why}`,
   searchSome: (shown: number, all: number): string => `Showing ${shown} of ${all}`,
   menu: "Menu",
+  /** The panel's three widths, by name. */
+  dock: { panel: "Panel", wide: "Wide", full: "Full" },
   width: (now: string): string => `Width: ${now}`,
   outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,

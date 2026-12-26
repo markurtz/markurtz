@@ -29,6 +29,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a save over about 60 KB (a long recipe, say) is sent plainly, where the browser refused it outright; a clash whose answer can't be read is said as a refusal, not a crash
+- keys that are part of a word being composed (an accent, a character picked from a list) are left to the input method: Escape and Enter there no longer step back, close the panel or open a search result; ⌘⇧K is the browser's again
+- the page redrawn in place under a field waits for a redraw already out, drops an answer older than the newest, and leaves the client page's note be; a field already drawn gets its held keys at once, where they waited ten seconds
+- typing put back into an email field no longer stops at the caret, and Backspace held over an emoji takes the whole character
+- the panel started again on a page takes its old listeners off first
 - in high contrast a pressed tool, a row or a live item a check fails on, and an open row each keep a mark; in Changes the page title and Undo take the panel's full press size, and why a page is held back is on a button a key reaches
 - a client link's Revoked or Expired label is its words' size again, with no pointer
 - buttons that start a look or a write keep the focus while it runs, in Storage, Faces, Tags and a layout's convert, where they dropped it to the page

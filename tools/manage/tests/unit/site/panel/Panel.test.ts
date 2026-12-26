@@ -367,6 +367,9 @@ describe("Search", { tags: ["smoke"] }, () => {
     const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
     links[0]?.addEventListener("click", opened);
     fireEvent.keyDown(box, { key: "x" });
+    // Enter that picks a character being composed opens nothing.
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(opened).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
     expect(opened).toHaveBeenCalledTimes(1);
     // With nothing found, the keys do nothing.
