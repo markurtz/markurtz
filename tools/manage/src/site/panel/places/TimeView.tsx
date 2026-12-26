@@ -503,7 +503,6 @@ const Columns = ({
   useEffect(() => {
     const el = table.current;
     const head = el?.tHead;
-    /* v8 ignore next -- a guard: drawn before this runs */
     if (!el || !head) return undefined;
     const sized = new ResizeObserver(() =>
       el.style.setProperty("--tp-head-h", `${head.offsetHeight}px`),

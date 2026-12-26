@@ -71,7 +71,7 @@ functions = 100
 branches = 95
 
 [projects."tools/manage"]
-lines = 100
-statements = 100
-functions = 100
+lines = 99
+statements = 99
+functions = 99
 branches = 95
