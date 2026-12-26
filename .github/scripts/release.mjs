@@ -575,6 +575,20 @@ const mayRelease = (
 const forcedVersion = (/** @type {string | null | undefined} */ body) =>
   FORCED_MARK.exec(body ?? "")?.[1] ?? "";
 
+/** The most a release PR's notes may run to: GitHub refuses a description over 65,536 characters. */
+const NOTES_ROOM = 60_000;
+
+/**
+ * A version's notes as a release PR's description can hold them: whole, or cut after the last
+ * whole line that fits, with a line saying where the rest is. The CHANGELOG and the GitHub
+ * release keep them whole.
+ */
+const fitted = (/** @type {string} */ text) => {
+  if (text.length <= NOTES_ROOM) return text;
+  const cut = text.slice(0, text.lastIndexOf("\n", NOTES_ROOM));
+  return `${cut}\n\nThese notes are cut here, as they run longer than a pull request's description can hold: CHANGELOG.md in this pull request's files has them whole, and so will the GitHub release.`;
+};
+
 /**
  * Keeps one `release: vX.Y.Z` pull request current from release-pr/<base>: works out the next
  * version, writes the CHANGELOG, pushes, opens or edits the PR and starts its checks. Closes the
@@ -607,7 +621,7 @@ const openRelease = (/** @type {string} */ base, forced = "") => {
   const title = `release: v${version}`;
   const body = [
     `Merging this releases v${version}: release.yml tags the merge, creates the GitHub release and deploys the site.`,
-    notes(version),
+    fitted(notes(version)),
     ...(keep ? [`<!-- release-version: ${keep} -->`] : []),
   ].join("\n\n");
   if (dryRun()) console.log(`dry run, the release PR:\n${title}\n\n${body}`);

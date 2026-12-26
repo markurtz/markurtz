@@ -207,6 +207,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a forced release version must come after the last release and not be tagged already
 - a patch release's changelog section is carried back to `main` once, in version order, and the changelog check allows a patch on an older line to be dated after a newer release
 - a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and checks started by hand on the release pull request's branch replace their older run there
+- the release pull request opens when a release's notes run longer than a pull request's description can hold: the description is cut at a whole line and says the CHANGELOG has the rest, where GitHub refused it and no release PR opened
 - the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
 - a second Publish on the same day keeps the pages the day's open pull request already holds, and names them all in its title and list; a page put back here leaves it. A file main changed since it went into the pull request is refused, with what to do, and nothing is sent when what the pull request holds can't be told
 - Publish sends each file exactly as its checks read it: one that changes while Publish runs stops it before anything is uploaded
