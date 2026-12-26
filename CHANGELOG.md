@@ -18,6 +18,16 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A page's data for scripts and search engines is written one way, so text with `</script>` in it can't end the block early; a page's address in link previews is the address search engines are given; the missing page's search box shows only when the search can run; and the site's name in its install card comes from the site settings.
+- Counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list, 1 file in a download and 1 photo with a film; a removed filter's button says Remove filter and its name.
+- A filter menu's groups are named groups instead of headings out of order, an outside link on a Home card, a compact card and a post's first-ran line says it leaves the site inside the link, the phone menu is a navigation landmark, and profile and video buttons that leave the site carry `noopener`.
+- The Posts list has its own words when empty, keeps its feed links and Subscribe there, and no longer links to itself; a recipe's intro is rendered before the page is drawn.
+- A very small scaled amount in a recipe reads ⅛ instead of 0, and a time just under an hour reads 1 hr instead of 60 min.
+- Cooking timers that end together are announced together, a timer said twice in a row is said again, checks and timers changed in another tab show at once, and a dismissed dock leaves no gap at the foot of the page.
+- The dock's Remove button is a full-size target and a long status line is cut with an ellipsis; the footer is one column at every width; styles that repeated a browser default or another rule are gone.
+- The dev server reads a burst of saves once and one read at a time, keeps the problems it had when a whole read fails, ignores a file that went away mid-read, and no longer takes a folder beside the content folder for part of it.
+- A paper's citations are matched by its whole title words with any HTML code in the title read as a break, the closest title winning; a repository whose stars could not be fetched counts by its stored number; a related card keeps the part of the page its address names; and photos on a page's map are ordered by the clock where each was taken.
+- The search, the image library, the recipe parser and the Markdown plugin are runtime dependencies of the site, so the license scan reads them; two unused test libraries are gone; and the stored star and citation counts carry the day they were fetched.
 - Home's, the lists' and the section pages' own rows follow the drafts setting, so a preview that shows drafts shows them in those rows too.
 - A post's "first ran" address must be a web address, a recipe's video must be a YouTube id and a recipe's source link must be a web address; each now fails the build with the page named.
 - HDR photos in a page top's slides, and the cover behind them, show in HDR on a screen that can.

@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 .detail-video .video,
 .detail-video .player {
   border-radius: 12px;
@@ -50,13 +48,6 @@
 .rc-adjust .seg button {
   min-height: 34px;
   padding: 0 11px;
-}
-.seg button[aria-pressed="true"] {
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow:
-    0 1px 3px color-mix(in srgb, var(--palette-navy-950) 16%, transparent),
-    0 0 0 1px var(--color-line);
 }
 /* A typed scale or number of servings, beside the quick scales: a small box in the same pill. */
 .rc-num {

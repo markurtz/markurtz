@@ -108,8 +108,15 @@
   background: var(--color-surface-raised);
   box-shadow: 0 16px 40px color-mix(in srgb, var(--palette-navy-950) 30%, transparent);
 }
-.cg-pop h3 {
+.cg-pop fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cg-pop legend {
   margin: 0 0 8px;
+  padding: 0;
   color: var(--color-ink-muted);
   font: 600 0.74rem/1 var(--font-mono);
   letter-spacing: 0.06em;
@@ -263,9 +270,6 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-.cg-play[hidden] {
-  display: none;
-}
 .cg-time {
   right: 12px;
 }
@@ -322,16 +326,10 @@
 .cg-dl a:focus-visible {
   background: var(--color-surface-sunken);
 }
-.cg-dl a[hidden] {
-  display: none;
-}
 .cg-dl small {
   color: var(--color-ink-muted);
   font-size: 0.82rem;
   line-height: 1.35;
-}
-.cg-dl small[hidden] {
-  display: none;
 }
 /* A selection's line on how many of its photos have a print file, under its choices. */
 .cg-dl-note {
@@ -341,9 +339,6 @@
   color: var(--color-ink-muted);
   font-size: 0.82rem;
   line-height: 1.35;
-}
-.cg-dl-note[hidden] {
-  display: none;
 }
 .cg-sheet {
   width: min(440px, calc(100vw - 32px));

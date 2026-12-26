@@ -10,6 +10,7 @@ import {
   coverKey,
   eventLabel,
   fill,
+  plural,
   postCover,
   researchLink,
   sizeText,
@@ -56,6 +57,12 @@ const PHOTO = data.media.images[0]?.key as string;
 describe("fill", { tags: ["sanity"] }, () => {
   test("fills each {name}, and leaves one with no value as it is", () => {
     expect(fill("studio.photoOf", { title: "Ice", n: 2 })).toBe("Ice, photo 2 of {total}");
+  });
+});
+
+describe("plural", { tags: ["sanity"] }, () => {
+  test("one thing takes no ending, and none or several take an s", () => {
+    expect([0, 1, 2].map(plural)).toEqual(["s", "", "s"]);
   });
 });
 

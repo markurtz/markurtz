@@ -215,7 +215,7 @@ describe("experimentChips and relatedCards", { tags: ["sanity"] }, () => {
       experiment({
         related: [
           "/professional/software/guidellm",
-          "/lab/projects/coffee-table",
+          "/lab/projects/coffee-table#plans",
           "/blog/2022-state-of-competitive-ml-the-downfall-of-tensorflow#intro",
           "/about",
           "/",
@@ -224,6 +224,8 @@ describe("experimentChips and relatedCards", { tags: ["sanity"] }, () => {
     );
     expect(cards.map((c) => c.eye)).toEqual(["Software", "Lab project", "Blog", "Home", "Home"]);
     expect(cards[0]?.href).toBe("../../../professional/software/#guidellm");
+    // A part of a page with its own address stays named.
+    expect(cards[1]?.href).toBe("../../../lab/projects/coffee-table/#plans");
     expect(cards[2]?.href).toBe(
       "../../../blog/2022-state-of-competitive-ml-the-downfall-of-tensorflow/#intro",
     );

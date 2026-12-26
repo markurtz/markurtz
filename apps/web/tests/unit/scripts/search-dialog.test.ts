@@ -104,6 +104,17 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  test("a page's own search box shows with the button, and stays hidden where search can't run", () => {
+    const box = '<form data-search-from hidden><input name="q" /></form>';
+    document.body.innerHTML = `${HEADER}${box}`;
+    start();
+    expect(button().hidden).toBe(false);
+    expect((document.querySelector("form[data-search-from]") as HTMLElement).hidden).toBe(false);
+    document.body.innerHTML = box;
+    start();
+    expect((document.querySelector("form[data-search-from]") as HTMLElement).hidden).toBe(true);
+  });
+
   test("a dialog missing parts never opens", async () => {
     document.body.innerHTML = `<button data-search-open hidden></button><dialog data-search-dialog></dialog>`;
     start();

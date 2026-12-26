@@ -85,6 +85,11 @@ describe("a work's lines", { tags: ["sanity"] }, () => {
       buildWork({ photos: ["a", "b"], film: { key: "k", dur: "1:00" } }),
       "A place · Jan 1–7, 2024 · Film and 2 photos",
     ],
+    [
+      "a film and one photo",
+      buildWork({ photos: ["a"], film: { key: "k", dur: "1:00" } }),
+      "A place · Jan 1–7, 2024 · Film and 1 photo",
+    ],
     ["a YouTube work", buildWork({ yt: "abc" }), "A place · Jan 1–7, 2024 · Film"],
     [
       "coming soon",

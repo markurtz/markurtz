@@ -38,6 +38,8 @@ export interface Metrics {
   readonly stars: number;
   /** Google Scholar citations. */
   readonly citations: number;
+  /** The day both were last fetched and stored here (YYYY-MM-DD). */
+  readonly asOf: string;
 }
 
 /** The site's identity. */
@@ -157,5 +159,5 @@ export const siteConfig: SiteConfig = {
       icon: "file",
     },
   ],
-  metrics: { stars: 12495, citations: 849 },
+  metrics: { stars: 12495, citations: 849, asOf: "2026-12-16" },
 };

@@ -64,8 +64,6 @@ html.dock-shown {
 }
 .dock-bar .btn {
   flex: none;
-}
-.dock-bar .btn {
   margin-left: auto;
   border-color: light-dark(transparent, var(--color-line));
   background: light-dark(var(--palette-white), var(--color-surface));

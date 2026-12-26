@@ -39,6 +39,8 @@ describe("number", { tags: ["sanity"] }, () => {
     [2.75, "2 ¾"],
     [0.9, "⅞"],
     [1.99, "2"],
+    [0.0125, "⅛"],
+    [0, "0"],
   ])("writes %d as a cook does: %j", (n, text) => {
     expect(number(n)).toBe(text);
   });
@@ -188,6 +190,9 @@ describe("duration", { tags: ["sanity"] }, () => {
     [60, "1 hr"],
     [75, "1 hr 15 min"],
     [0, "0 min"],
+    [59.6, "1 hr"],
+    [119.6, "2 hr"],
+    [74.4, "1 hr 14 min"],
   ])("reads %d minutes as %j", (minutes, text) => {
     expect(duration(minutes)).toBe(text);
   });
@@ -199,6 +204,8 @@ describe("isoDuration", { tags: ["sanity"] }, () => {
     [60, "PT1H"],
     [75, "PT1H15M"],
     [0, "PT0M"],
+    [59.6, "PT1H"],
+    [119.6, "PT2H"],
   ])("writes %d minutes as %j", (minutes, text) => {
     expect(isoDuration(minutes)).toBe(text);
   });

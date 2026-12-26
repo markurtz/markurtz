@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* Ported from the mock's site.css; sections keep its order. */
-
 /* ---------- cards ---------- */
 .card {
   position: relative;
@@ -244,9 +242,6 @@
 .ltile-ink,
 .ltile .logo {
   grid-area: 1 / 1;
-}
-.ltile-ink,
-.ltile .logo {
   width: 32px;
   height: 32px;
 }
