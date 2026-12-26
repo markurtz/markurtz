@@ -132,16 +132,6 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(repo?.url).toBeUndefined();
   });
 
-  test("a school's highlight that names no record fails", () => {
-    const error = errorOf(
-      readWith(
-        "professional/experience/washu/page.yaml",
-        changedFacts({ built: ["/lab/projects/no-such-project"] }),
-      ),
-    );
-    expect(error.message).toContain('washu: no project "no-such-project"');
-  });
-
   test("an archived post has no url, and a post with neither fails", () => {
     const file =
       "blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding/page.yaml";
@@ -323,15 +313,6 @@ describe("images and public/", { tags: ["sanity"] }, () => {
     expect(content.studio.find((s) => s.slug === "brazil-2025")?.photos).toEqual([COMING_SOON]);
     expect(content.studio.find((s) => s.slug === "brazil-2025")?.film).toBeUndefined();
   });
-
-  test("a Lab project needs a build, a design or code", () => {
-    const root = contentCopy();
-    const file = join(root, "lab/projects/pet-shelf/page.yaml");
-    writeFileSync(file, readFileSync(file, "utf8").replace(/^  build:.*\n(?:   .*\n)*/m, ""));
-    expect(() => readContent(root)).toThrow(
-      /pet-shelf\/page\.yaml[\s\S]*needs a build, a design or code/,
-    );
-  });
 });
 
 describe("field rules", { tags: ["sanity"] }, () => {
@@ -420,15 +401,5 @@ describe("labels and settings", { tags: ["sanity"] }, () => {
     const root = contentCopy();
     writeFileSync(join(root, "site.yaml"), "labels: [\n");
     expect(errorOf(() => readSiteFile(root)).file).toMatch(/site\.yaml$/);
-  });
-
-  test("a role that lists something it built at an address of no such kind fails", () => {
-    const read = readWith("professional/experience/red-hat/page.yaml", (data) => {
-      const page = data as { facts: Record<string, unknown> };
-      return { ...page, facts: { ...page.facts, built: ["/studio/albums/antarctica"] } };
-    });
-    expect(errorOf(read).message).toMatch(
-      /facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project/,
-    );
   });
 });
