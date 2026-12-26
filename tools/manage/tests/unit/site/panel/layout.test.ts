@@ -358,7 +358,14 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
     fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
     const ask = within(part).getByRole("group", { name: "Discard the waiting edits" });
     expect(ask.textContent).toContain("Discard these 2 edits?");
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    // The question opens on its safe answer; Escape gives it, the focus back on the ask.
+    const safe = within(ask).getByRole("button", { name: "Keep it" });
+    expect(document.activeElement).toBe(safe);
+    fireEvent.keyDown(safe, { key: "Escape" });
+    expect(within(part).queryByRole("group")).toBeNull();
+    expect(document.activeElement).toBe(
+      within(part).getByRole("button", { name: "Discard the waiting edits" }),
+    );
     expect(existsSync(draftsFile(local))).toBe(true);
     fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
     fireEvent.click(

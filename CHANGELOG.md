@@ -40,6 +40,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
 - The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
 - Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
 - Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep

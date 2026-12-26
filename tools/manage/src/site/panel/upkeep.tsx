@@ -10,6 +10,7 @@
  */
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
@@ -127,6 +128,9 @@ const Action = ({
       .catch((e: unknown) => here.current && setError((e as Error).message))
       .finally(() => here.current && setBusy(false));
   };
+  // Escape closes what was found, as its Keep or Close does, unless it is being run.
+  const sheet = useRef<HTMLFieldSetElement>(null);
+  useEscape(sheet, () => busy || setFound(undefined));
   return (
     <section className="up-action" aria-labelledby={hid} aria-busy={busy}>
       <h3 id={hid} className="live-head">
@@ -149,7 +153,7 @@ const Action = ({
         {W.look}
       </button>
       {found ? (
-        <fieldset className="cl-ask" aria-label={label}>
+        <fieldset className="cl-ask" aria-label={label} ref={sheet}>
           {found.body}
           <div className="pic-actions">
             {found.run ? (

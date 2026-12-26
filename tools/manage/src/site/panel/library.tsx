@@ -9,7 +9,8 @@
  * @module
  */
 
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { LIBRARY_WORDS as W, PICTURE_WORDS } from "./words.ts";
 
@@ -120,6 +121,9 @@ const Confirm = ({
   const [error, setError] = useState<string>();
   const chosen = pick ? look.changes.filter((c) => picked.includes(leadOf(c.key))) : look.changes;
   const files = new Set(chosen.map((c) => c.file)).size;
+  // Escape leaves it as it is, as its button does, unless a write is on its way.
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEscape(box, () => busy || onClose());
   const write = (): void => {
     setBusy(true);
     setError(undefined);
@@ -137,7 +141,7 @@ const Confirm = ({
       });
   };
   return (
-    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy}>
+    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy} ref={box}>
       <p>{look.title}</p>
       {pick ? (
         <fieldset className="lib-pick">

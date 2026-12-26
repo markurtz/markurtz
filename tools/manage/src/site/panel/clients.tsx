@@ -33,7 +33,7 @@ import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps, ToolProps } from "./registry.ts";
 import { keepPlace } from "./state.ts";
 import { Icon } from "./kit/icons.tsx";
-import { Add, Group } from "./kit/parts.tsx";
+import { Add, Group, useEscape } from "./kit/parts.tsx";
 import { GalleryPage, readLayout, type YamlTurn, yamlTurn } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
@@ -251,6 +251,8 @@ const Ask = ({
     box.current?.scrollIntoView?.({ block: "nearest" });
     (field.current ?? keep.current)?.focus({ preventScroll: true });
   }, []);
+  // Escape is its safe answer, unless the other is already on its way.
+  useEscape(box, () => busy || onNo());
   return (
     <fieldset className="cl-ask" aria-labelledby={`${id}-says`} ref={box}>
       <p id={`${id}-says`}>{says}</p>
