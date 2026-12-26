@@ -18,7 +18,6 @@ import {
   albumsOf,
   historyDir,
   historyFile,
-  logEvent,
   logTo,
   logWrite,
   markUndone,
@@ -99,9 +98,7 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       { title: "Two", files: 1, undo: [{ files: [join(inner, "b.jpg")] }], wrote: [] },
       at,
     );
-    const sent = logEvent(file, ANT, { title: "Sync", files: 3 });
-    expect(sent?.kind).toBe("sync");
-    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["Sync", "One"]);
+    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["One"]);
     expect(readHistory(file, LEE).map((e) => e.title)).toEqual(["One"]);
     expect(readHistory(file, BENCH).map((e) => e.title)).toEqual(["Two"]);
     expect(readHistory(file, "studio/albums/none")).toEqual([]);
@@ -113,14 +110,11 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       join(d, "history", "saves.jsonl"),
       '{"at":"2026-12-23T00:00:00Z","folder":"x","fields":[]}\nnull\n',
     );
-    expect(readAll(file).map((e) => e.title)).toEqual(["Sync", "Two", "One"]);
+    expect(readAll(file).map((e) => e.title)).toEqual(["Two", "One"]);
 
     markUndone(file, one?.id as string, two?.id as string);
     expect(readHistory(file, LEE)[0]?.undoneBy).toBe(two?.id);
     expect(() => undoable(file, one?.id as string)).toThrow("One was undone already");
-    expect(() => undoable(file, sent?.id as string)).toThrow(
-      "Sync was a sync: sync again to change it",
-    );
     expect(() => undoable(file, "nope")).toThrow(InputError);
     expect(undoable(file, two?.id as string).title).toBe("Two");
     const records = logTo(file, [ANT], {
