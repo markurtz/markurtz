@@ -18,7 +18,7 @@
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { getViteConfig } from "astro/config";
-import { readPolicy } from "../../.mise/lib/coverage.ts";
+import { readPolicy } from "@markurtz/testing/coverage";
 import { TAGS } from "@markurtz/testing/tags";
 
 const policy = readPolicy(

@@ -5,7 +5,7 @@
 // The folder READMEs' file tables: rows follow the files, generated cells are
 // rewritten every time, hand-written cells are kept, and a new row is seeded from the file.
 import { describe, expect, test } from "vitest";
-import { cells, main, triggers } from "../../../../tasks/repo/lib/readmes";
+import { cells, fill, main, triggers } from "../../../../tasks/repo/lib/readmes";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, tempRepo, writeIn } from "@markurtz/testing/fs";
 
@@ -220,5 +220,33 @@ describe("main", { tags: ["regression"] }, () => {
       "readmes.ts: unknown argument --write; use --check, --todo or none to write",
     );
     expect(readIn(".", ".config/README.md")).toBe("stale");
+  });
+});
+
+describe("fill", { tags: ["sanity"] }, () => {
+  test("replaces a block on lines of its own and keeps everything around it", () => {
+    const readme = "top\n<!-- >>> site:a -->\nold\n<!-- <<< site:a -->\nbottom\n";
+    expect(fill(readme, { a: "new" }, "site", "README.md")).toBe(
+      "top\n<!-- >>> site:a -->\nnew\n<!-- <<< site:a -->\nbottom\n",
+    );
+  });
+
+  test("an empty block on lines of its own gets its body on a line of its own", () => {
+    expect(
+      fill("<!-- >>> site:a -->\n<!-- <<< site:a -->", { a: "new" }, "site", "README.md"),
+    ).toBe("<!-- >>> site:a -->\nnew\n<!-- <<< site:a -->");
+  });
+
+  test("replaces a block inside a sentence and keeps it inline", () => {
+    const readme = "I made <!-- >>> site:a -->old<!-- <<< site:a -->, then more.";
+    expect(fill(readme, { a: "x and y" }, "site", "README.md")).toBe(
+      "I made <!-- >>> site:a -->x and y<!-- <<< site:a -->, then more.",
+    );
+  });
+
+  test("a block with no markers stops, naming it", () => {
+    expect(() => fill("nothing", { featured: "x" }, "guide", "docs/GUIDE.md")).toThrow(
+      "docs/GUIDE.md has no guide:featured block",
+    );
   });
 });

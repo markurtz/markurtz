@@ -19,7 +19,7 @@ import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
 import { repoName } from "../../../../apps/web/src/lib/entries.ts";
 import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
-import { escaped, settle } from "./readmes.ts";
+import { escaped, fill, settle } from "./readmes.ts";
 
 /** The site's content, which the README's blocks and the content guide are written from. */
 const CONTENT = "apps/web/src/content";
@@ -55,23 +55,6 @@ export const blocks = (content: Content): Record<string, string> => {
 };
 
 /**
- * Replaces each block's body in a README's text, keeping whether it sits on lines of its own.
- *
- * @throws When a block's markers are missing.
- */
-export const fill = (readme: string, bodies: Record<string, string>): string =>
-  Object.entries(bodies).reduce((text, [name, body]) => {
-    const re = new RegExp(
-      `(<!-- >>> site:${name} -->)(\\n?)[\\s\\S]*?(\\n?)(<!-- <<< site:${name} -->)`,
-    );
-    if (!re.test(text)) throw new Error(`README.md has no site:${name} block`);
-    return text.replace(re, (_m, open: string, a: string, b: string, close: string) => {
-      const nl = a || b ? "\n" : "";
-      return `${open}${nl}${body}${nl}${close}`;
-    });
-  }, readme);
-
-/**
  * Writes or checks the README's blocks and the content guide (`apps/web/src/content/README.md`). Returns the
  * exit code.
  */
@@ -79,7 +62,7 @@ export const main = (check: boolean, root = "."): number => {
   const content = readContent(join(root, CONTENT));
   const current = readFileSync(join(root, README), "utf8");
   const outputs: [string, string][] = [
-    [README, fill(current, blocks(content))],
+    [README, fill(current, blocks(content), "site", README)],
     [GUIDE, repoGuide(readSiteFile(join(root, CONTENT)), root)],
   ];
   let status = 0;

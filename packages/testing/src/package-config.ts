@@ -13,7 +13,7 @@
 import { relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type ViteUserConfig } from "vitest/config";
-import { readPolicy } from "../../../.mise/lib/coverage.ts";
+import { readPolicy } from "./coverage.ts";
 import { TAGS } from "./tags.ts";
 
 /** How long an integration test and its setup may take, in ms. */

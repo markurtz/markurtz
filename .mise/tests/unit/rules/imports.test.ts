@@ -92,7 +92,7 @@ describe("imports between folders", { tags: ["sanity"] }, () => {
 
   test("a file of the repo's own, outside every project, may be imported", () => {
     expect(
-      badImports("packages/testing/src/a.ts", 'import x from "../../../.mise/lib/coverage.ts";'),
+      badImports("packages/testing/src/a.ts", 'import x from "../../../.mise/lib/helper.ts";'),
     ).toEqual([]);
   });
 
