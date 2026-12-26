@@ -14,10 +14,13 @@ import type { PictureUse, Use } from "./api.ts";
 const counted = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /** A day as this machine says it, from `YYYY-MM-DD…`. */
-const dayOf = (at: string): string =>
-  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(
-    new Date(`${at.slice(0, 10)}T00:00:00Z`),
-  );
+const dayOf = (at: string): string => {
+  const day = new Date(`${at.slice(0, 10)}T00:00:00Z`);
+  // A date that is none is shown as written: a formatter throws on it.
+  return Number.isNaN(day.getTime())
+    ? at
+    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(day);
+};
 
 /** The days a folder's pictures were taken over: one day, or its first to its last. */
 const dayRange = (first: string, last: string | undefined): string =>

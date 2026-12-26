@@ -139,6 +139,8 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(box, { key: "a" });
     fireEvent.keyDown(box, { key: "Escape" });
     expect(screen.queryByRole("textbox", { name: "Rename: tool" })).toBeNull();
+    // The focus goes back to the button the box came from, not to the page.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename: tool" }));
     expect(api.changeLabel).not.toHaveBeenCalled();
   });
 
@@ -150,6 +152,8 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0] as HTMLElement);
     await waitFor(() => expect(add).toHaveProperty("value", ""));
     expect(api.changeLabel).toHaveBeenLastCalledWith("s1", "software.kind", { add: "models" });
+    // What it says is that it is done, not the name of a button.
+    expect(screen.getByText("Saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove: app" }));
     await waitFor(() =>
       expect(api.changeLabel).toHaveBeenLastCalledWith("s1", "software.kind", { drop: "app" }),

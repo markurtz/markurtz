@@ -39,6 +39,16 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into
+- "Open client galleries", pressed with the panel open, steps the panel to the list and keeps what it holds unsaved, where it drew the panel anew
+- In the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
+- A client gallery that has gone is forgotten and has a way back to the list; a recipe card says when a later read fails; a time or a day that is none is shown as written, where it stopped the screen; Keep it live waits while a Take back runs
+- The map draws no line for a single point between two gaps, and holds a group of pins together across the date line
+- Details keeps words typed back to what the file held when the file changes first, and a field that was left keeps no caret to put back; an Undo's look closes on Escape, lists two like changes apart, and goes when the page has no album; a chip drawn with more than words is taken off by a button with a plain name
+- Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid
+- Tags keeps what was ticked and typed when a look is refused or left as it is; Faces' write button no longer names the site records; adding or removing a label says "Saved", and Escape from a label's rename gives the focus back to its Rename button; "Copied." is read out each time
+- a page that needs a draft still to fill in stays out of Publish with it and says which draft, where Publish listed it as going and was then refused
+- Storage says when it can't read where writes go, which is why its buttons wait; what a look found can't be put away while its run is on its way
 - a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
 - a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
 - at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after

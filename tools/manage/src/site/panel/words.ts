@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Every word the panel's frame shows, in one place.
+ * The words the panel's frame and its own screens show. The kit and the screens with a folder of
+ * their own (fields, pictures, places, structure, life, cook) keep theirs beside them.
  *
  * @module
  */
@@ -146,6 +147,7 @@ export const LIVE_WORDS = {
   goesWith: (title: string): string => `Goes with ${title}`,
   fillFirst: "Fill in first: a draft with facts to confirm isn't published",
   fillIn: "Fill in first",
+  waitsOn: (draft: string): string => `Needs ${draft}, a draft to fill in first`,
   staying: "These stay here for a later Publish:",
   chooseAgain: "Choose in Changes",
   undoAllAsk:

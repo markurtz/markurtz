@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The map's look for each theme: a base that needs no network, street detail laid on it.
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   colorsNow,
@@ -18,6 +19,18 @@ afterEach(() => {
 });
 
 describe("the map's look", { tags: ["smoke"] }, () => {
+  test("uses only colors the site's palette holds", () => {
+    const tokens = readFileSync(
+      new URL("../../../../../../../packages/tokens/src/tokens.css", import.meta.url),
+      "utf8",
+    );
+    const palette = new Set(
+      [...tokens.matchAll(/--palette-[\w-]+:\s*(#[0-9a-f]{6})/g)].map((m) => m[1]),
+    );
+    const used = [...Object.values(LIGHT), ...Object.values(DARK)];
+    expect(used.filter((color) => !palette.has(color))).toEqual([]);
+  });
+
   test("follows the site's theme switch, else the system's", () => {
     vi.stubGlobal("document", undefined);
     vi.stubGlobal("matchMedia", undefined);

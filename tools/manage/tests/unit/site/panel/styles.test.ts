@@ -156,6 +156,17 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
   });
 
+  test("what is hovered shows on the raised surface in both themes", () => {
+    // The site's hover color is the raised surface's own in the dark theme: the panel mixes its
+    // own step, and no sheet reaches past it.
+    const kit = readFileSync(join(PANEL, "kit/kit.css"), "utf8");
+    expect(kit).toMatch(
+      /--k-hover: color-mix\(in srgb, var\(--color-ink\) \d+%, var\(--color-surface-raised\)\)/,
+    );
+    for (const sheet of ALL)
+      expect(readFileSync(join(PANEL, sheet), "utf8")).not.toContain("var(--color-surface-hover)");
+  });
+
   test("a failing count is written in the warning fill's own text color", () => {
     expect(valueOf(".count[data-failed]", "color")).toBe("var(--color-on-warning)");
     expect(valueOf(".count[data-failed]", "background")).toBe("var(--color-warning)");

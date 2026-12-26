@@ -409,6 +409,10 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     sessionStorage.setItem(SHOWN_KEY, "gone");
     draw();
     expect(await screen.findByText("That gallery isn't here any more.")).toBeTruthy();
+    // It isn't opened again on the next visit, and there is a way back to the list.
+    expect(sessionStorage.getItem(SHOWN_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
+    expect(await screen.findByRole("button", { name: "New gallery" })).toBeTruthy();
   });
 
   test("one with nothing sent can't be shown or linked yet", async () => {
@@ -620,7 +624,11 @@ describe("its links", { tags: ["smoke"] }, () => {
     expect(within(revoked as HTMLElement).queryByRole("button")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINKS[0]?.url));
-    expect(await screen.findByText("Copied.")).toBeTruthy();
+    const first = await screen.findByText("Copied.");
+    // Copied again, the same words are said anew, so they are read out again.
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Copied.")).not.toBe(first));
     writeText.mockRejectedValueOnce(new Error("no"));
     fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();

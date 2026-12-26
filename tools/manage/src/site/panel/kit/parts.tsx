@@ -6,7 +6,7 @@
  *
  * - {@link Group}: a small label over a run of rows or cards, with an action on its right.
  * - {@link Row}: an icon, a label, a one-line preview (words or thumbnails) and a chevron.
- * - {@link Card}: a body section: its title, a count, a menu (or a lock with why), its rows.
+ * - {@link Card}: a body section: its title, a count, a menu (or a tack with why), its rows.
  * - {@link Fill}: a value, and how it was filled: from the file or typed, filled for you, a best
  *   guess to accept, or needed with nothing to guess from.
  * - {@link Tick}, {@link Where}, {@link Sync}: a picture's state, one icon each, words on hover.
@@ -407,7 +407,7 @@ export const Pinned = ({ why }: { readonly why: string }) => (
 
 /**
  * A section of the body: its title, what it holds (a count), and its menu (rename, move up or down,
- * remove), or a lock with why for a part the page type always has. A closing card (Everything
+ * remove), or a tack with why for a part the page type always has. A closing card (Everything
  * else) is drawn quieter.
  */
 export const Card = ({
@@ -497,8 +497,9 @@ export type How = "file" | "typed" | "auto" | "guess" | "need";
 
 /**
  * A value with how it was filled: plain from the file or typed; a small teal spark when it was
- * filled for you (hover says where from); a soft amber chip with "?" for a best guess (hover gives
- * the reasons, ✓ accepts it), marked with the word Guess; a dashed red box when it's needed and nothing can guess it.
+ * filled for you (hover says where from); a soft amber chip with the word Guess for a best guess
+ * (hover gives the reasons, ✓ accepts it); a dashed red box when it's needed and nothing can guess
+ * it.
  */
 export const Fill = ({
   value,
@@ -704,7 +705,16 @@ export const Chip = ({
     {icon ? <Icon name={icon} /> : null}
     <span>{children}</span>
     {onRemove ? (
-      <button type="button" aria-label={`Take off ${String(children)}`} onClick={onRemove}>
+      <button
+        type="button"
+        // Its words name what goes; a chip drawn with more than words is named by the button alone.
+        aria-label={
+          typeof children === "string" || typeof children === "number"
+            ? `Take off ${children}`
+            : "Take off"
+        }
+        onClick={onRemove}
+      >
         <Icon name="close" />
       </button>
     ) : null}

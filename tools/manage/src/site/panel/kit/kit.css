@@ -25,7 +25,9 @@
   /* The least size of whatever can be pressed. */
   --k-target: 24px;
   --k-line: var(--color-line);
-  --k-hover: var(--color-surface-hover);
+  /* A step off the raised surface the panel sits on: in the dark theme the site's own hover
+     color is that surface's, and showed nothing. */
+  --k-hover: color-mix(in srgb, var(--color-ink) 8%, var(--color-surface-raised));
   --k-sunken: var(--color-surface-sunken);
   --k-accent: var(--color-link);
   --k-accent-soft: color-mix(in srgb, var(--color-link) 12%, var(--color-surface-raised));

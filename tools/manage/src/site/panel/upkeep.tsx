@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
@@ -34,12 +34,18 @@ const useSwitch = <K extends string>(
       live = false;
     };
   }, [read, key]);
+  // One write at a time: a second choice made while one is on its way could answer first.
+  const writing = useRef(false);
   const set = async (next: boolean): Promise<void> => {
+    if (writing.current) return;
+    writing.current = true;
     setError(undefined);
     try {
       setOn((await media<Record<K, boolean>>(write, { [key]: next }, "PUT"))[key]);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      writing.current = false;
     }
   };
   return { on, set, error };
@@ -105,13 +111,21 @@ const Action = ({
   const [said, setSaid] = useState<string>();
   const [error, setError] = useState<string>();
   const hid = useId();
+  // Gone from the screen, an answer still on its way sets nothing.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const doing = (what: () => Promise<void>): void => {
     setBusy(true);
     setError(undefined);
     setSaid(undefined);
     what()
-      .catch((e: unknown) => setError((e as Error).message))
-      .finally(() => setBusy(false));
+      .catch((e: unknown) => here.current && setError((e as Error).message))
+      .finally(() => here.current && setBusy(false));
   };
   return (
     <section className="up-action" aria-labelledby={hid} aria-busy={busy}>
@@ -156,7 +170,12 @@ const Action = ({
                 {found.run.label}
               </button>
             ) : null}
-            <button type="button" className="action" onClick={() => setFound(undefined)}>
+            <button
+              type="button"
+              className="action"
+              aria-disabled={busy || undefined}
+              onClick={() => busy || setFound(undefined)}
+            >
               {found.run ? W.keep : W.close}
             </button>
           </div>
@@ -247,13 +266,14 @@ export const lookFill = async (): Promise<Found> => {
 
 /** Settings' Storage. */
 export const Storage = () => {
-  const { on: dev } = useSwitch("/mode", "/dev", "dev");
+  const { on: dev, error } = useSwitch("/mode", "/dev", "dev");
   // The public storage and the site's records have no dev copies: with Dev on, these wait.
   const off = dev !== false;
   return (
     <div className="up">
       <p className="quiet">{W.storageSays}</p>
       {dev ? <p className="quiet">{W.productionOnly}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
       <Action label={W.check} help={W.checkHelp} disabled={off} look={lookCheck} />
       <Action label={W.clean} help={W.cleanHelp} disabled={off} look={lookClean} />
       <Action label={W.fill} help={W.fillHelp} disabled={off} look={lookFill} />
