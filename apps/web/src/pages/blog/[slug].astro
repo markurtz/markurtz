@@ -15,7 +15,7 @@ import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { absolute } from "../../lib/config";
 import { fill } from "../../lib/cards";
-import { pageCredit, postChips, postLine } from "../../lib/details";
+import { pageShare, postChips, postLine } from "../../lib/details";
 import { itemPath } from "@markurtz/media-contract/records";
 import { content } from "../../lib/content";
 import { hostedSlug } from "../../lib/content/load";
@@ -62,7 +62,7 @@ const cover =
       slides={slidesOf(record, top?.covers, cover)}
       chips={postChips(post)}
       chipsLabel={t("post.factsLabel")}
-      share={{ page, credit: pageCredit(post.title, page), label: post.title }}
+      share={pageShare(post.title, page)}
     >
       <Fragment slot="line">
         {postLine(post)}

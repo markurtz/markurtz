@@ -8,16 +8,7 @@
  * @module
  */
 
-import { $$, hashTarget, ownClick } from "./dom";
-
-/** Where focus goes from the tab at `at` of `n` for a key, or undefined for another key. */
-export const tabFor = (key: string, at: number, n: number): number | undefined =>
-  ({
-    ArrowRight: (at + 1) % n,
-    ArrowLeft: (at - 1 + n) % n,
-    Home: 0,
-    End: n - 1,
-  })[key];
+import { $$, hashTarget, moveFor, ownClick } from "./dom";
 
 /** The panel a tab shows. */
 const panelOf = (tab: HTMLElement): HTMLElement | null =>
@@ -55,10 +46,10 @@ const initSet = (set: HTMLElement): void => {
       choose(tab);
     });
     tab.addEventListener("keydown", (e) => {
-      const to = tabFor(e.key, tabs.indexOf(tab), tabs.length);
+      const to = moveFor(e.key, tabs.indexOf(tab), tabs.length, true);
       if (to === undefined) return;
       e.preventDefault();
-      // tabFor stays inside the list.
+      // moveFor stays inside the list.
       choose(tabs[to] as HTMLElement, true);
     });
   }

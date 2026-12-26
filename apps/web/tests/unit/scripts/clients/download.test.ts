@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A photo's download menu: its small and full-size JPEGs, and its print file when it has one; a
-// film downloads as it is; and where the menu goes beside its button.
+// film downloads as it is.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { menuAt } from "../../../../src/scripts/clients/download";
 import { VIEWER_STEP } from "../../../../src/scripts/dom";
 import { BASE, fakeWorker, GALLERY, openPortal, q } from "../../../helpers/portal";
 
@@ -291,20 +290,5 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     expect(on()).toBe("print");
     // Other keys are the browser's.
     expect(press("a")).toBe(true);
-  });
-
-  test("goes under its button, else over it, and stays inside the window", () => {
-    const view = { width: 1000, height: 800 };
-    const menu = { width: 300, height: 200 };
-    expect(menuAt({ left: 600, right: 640, top: 100, bottom: 140 }, menu, view)).toEqual({
-      left: 340,
-      top: 148,
-    });
-    expect(menuAt({ left: 600, right: 640, top: 700, bottom: 740 }, menu, view)).toEqual({
-      left: 340,
-      top: 492,
-    });
-    expect(menuAt({ left: 0, right: 40, top: 10, bottom: 50 }, menu, view).left).toBe(8);
-    expect(menuAt({ left: 980, right: 1100, top: 10, bottom: 50 }, menu, view).left).toBe(692);
   });
 });

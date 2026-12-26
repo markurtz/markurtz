@@ -170,7 +170,7 @@ export const roughly = (n: number): string => {
 };
 
 /** How many papers and patents are stored. */
-export const PAPERS: number = content.research.filter((p) => p.kind === "Paper").length;
+export const PAPERS: number = content.research.filter((p) => p.kind !== "Patent").length;
 export const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
 
 /** A profile's handle with `{papers}` and `{citations}` filled in. */

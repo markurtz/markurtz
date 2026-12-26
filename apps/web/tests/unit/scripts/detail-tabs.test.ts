@@ -4,7 +4,7 @@
 // The parts of one thing as tabs: one part shows at a time, the address names it so a link opens
 // it, and the arrow keys, Home and End move between the tabs.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { initDetailTabs, tabFor } from "../../../src/scripts/detail-tabs";
+import { initDetailTabs } from "../../../src/scripts/detail-tabs";
 
 const PAGE = `<div data-detail-tabs><ul>${["overview", "guide", "downloads"]
   .map(
@@ -23,16 +23,6 @@ const shown = (): string[] =>
 beforeEach(() => {
   history.replaceState(null, "", "/lab/projects/x/");
   document.body.innerHTML = PAGE;
-});
-
-describe("tabFor", { tags: ["sanity"] }, () => {
-  test("left and right wrap, Home and End go to the ends, other keys do nothing", () => {
-    expect(tabFor("ArrowRight", 2, 3)).toBe(0);
-    expect(tabFor("ArrowLeft", 0, 3)).toBe(2);
-    expect(tabFor("Home", 2, 3)).toBe(0);
-    expect(tabFor("End", 0, 3)).toBe(2);
-    expect(tabFor("x", 0, 3)).toBeUndefined();
-  });
 });
 
 describe("initDetailTabs", { tags: ["sanity"] }, () => {

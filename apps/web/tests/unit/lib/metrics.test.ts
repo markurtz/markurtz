@@ -34,7 +34,11 @@ describe("metrics", { tags: ["smoke"] }, () => {
   });
 
   test("papers, patents and talks are counted from the stored items", () => {
-    expect(PAPERS).toBe(content.research.filter((p) => p.kind === "Paper").length);
+    // A report counts as a paper, as it does on a role's card.
+    expect(PAPERS).toBe(
+      content.research.filter((p) => p.kind === "Paper" || p.kind === "Report").length,
+    );
+    expect(PAPERS + PATENTS).toBe(content.research.length);
     expect(PATENTS).toBe(content.research.filter((p) => p.kind === "Patent").length);
     expect(homeStats().map((s) => s.value)).toEqual([
       roughly(STARS),

@@ -6,6 +6,7 @@
 // because the runtime measures SVG.
 import { describe, expect, test } from "vitest";
 import { initArt } from "../../../../src/scripts/art";
+import { SUBJECTS } from "../../../helpers/art-host";
 
 describe("initArt", { tags: ["sanity"] }, () => {
   test("loads the runtime in order on a page with art, and the runtime draws it", async () => {
@@ -24,15 +25,12 @@ describe("initArt", { tags: ["sanity"] }, () => {
   });
 
   test("loads every subject's own script for a page that shows them all", async () => {
-    const names = Object.keys(import.meta.glob("../../../../src/scripts/art/subj/*.js")).map((f) =>
-      (f.split("/art-").at(-1) as string).replace(/\.js$/, ""),
-    );
-    document.body.innerHTML = names.map((k) => `<div data-page-art="${k}"></div>`).join("");
+    document.body.innerHTML = SUBJECTS.map((k) => `<div data-page-art="${k}"></div>`).join("");
     // As on a first load: the runtime the test before loaded would otherwise take this page as
     // one a tab band brought in, and load nothing.
     delete (window as { PageArt?: unknown }).PageArt;
     await initArt();
     const w = window as unknown as { SUBJ?: Record<string, unknown> };
-    expect(Object.keys(w.SUBJ ?? {}).toSorted()).toEqual([...names].toSorted());
+    expect(Object.keys(w.SUBJ ?? {}).toSorted()).toEqual(SUBJECTS);
   });
 });

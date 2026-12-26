@@ -16,14 +16,12 @@ import {
   type Photo,
   type Zip,
 } from "@markurtz/media-contract/gallery";
-import { openSetDownloads, startDownload } from "./download";
+import { downloadInTurn, startDownload } from "../dom";
+import { openSetDownloads } from "./download";
 import { anyOn, shown } from "./filter";
 import { failure, noteMade, recountLinks, type MadeLink } from "./links";
 import { LONG_TOAST_MS, type Portal } from "./page";
 import { ask, photoUrl, type Session } from "./session";
-
-/** The gap between downloads started one per photo, in ms, so the browser keeps up. */
-const DOWNLOAD_GAP_MS = 400;
 
 /** The share sheet. */
 export interface Sheet {
@@ -121,8 +119,8 @@ export const downloadEach = (
   d: Download = "screen",
 ): void => {
   p.toast(ids.length === 1 ? p.t("startDownload") : p.t("startDownloads", { n: ids.length }));
-  for (const [i, id] of ids.entries())
-    setTimeout(() => {
+  void downloadInTurn(
+    ids.map((id) => () => {
       const photo = s.gallery.photos.find((x) => x.id === id);
       if (!photo) return;
       if (photo.film) {
@@ -131,7 +129,8 @@ export const downloadEach = (
       }
       const as = downloadsOf(photo).includes(d) ? d : "screen";
       startDownload(photoUrl(s, id, as), downloadName(photo, as));
-    }, i * DOWNLOAD_GAP_MS);
+    }),
+  );
 };
 
 /** The photos of some ids, in their order. */

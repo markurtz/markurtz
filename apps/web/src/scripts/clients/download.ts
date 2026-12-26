@@ -21,12 +21,9 @@ import {
   type Download,
   type Photo,
 } from "@markurtz/media-contract/gallery";
-import { $, $$, ownClick, VIEWER_STEP } from "../dom";
+import { $, $$, menuAt, moveFor, ownClick, startDownload, VIEWER_STEP } from "../dom";
 import type { Portal } from "./page";
 import { photoUrl, type Session } from "./session";
-
-/** The room kept between the menu and its button, and the window's sides, in pixels. */
-const GAP = 8;
 
 /** What a pick does while the menu is open for a set; nothing while it is open for one photo. */
 let picked: ((d: Download) => void) | undefined;
@@ -58,31 +55,6 @@ const printsOf = (photos: readonly Photo[]): { n: number; total: number } | unde
   const stills = photos.filter((x) => !x.film);
   const n = stills.filter((x) => x.print !== undefined).length;
   return n > 0 && n < stills.length ? { n, total: stills.length } : undefined;
-};
-
-/** Starts one file's download. */
-export const startDownload = (href: string, name: string): void => {
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-};
-
-/** Where the menu goes: under its button, else over it, inside the window. */
-export const menuAt = (
-  button: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
-  menu: Pick<DOMRect, "width" | "height">,
-  view: { readonly width: number; readonly height: number },
-): { readonly left: number; readonly top: number } => {
-  const left = Math.max(GAP, Math.min(button.right - menu.width, view.width - menu.width - GAP));
-  const below = button.bottom + GAP;
-  const top =
-    below + menu.height <= view.height - GAP
-      ? below
-      : Math.max(GAP, button.top - GAP - menu.height);
-  return { left, top };
 };
 
 /**
@@ -202,14 +174,6 @@ const note = (menu: HTMLElement, text: string): void => {
   line.hidden = text === "";
 };
 
-/** Where the arrow keys move in the menu, from the choice the keyboard is on. */
-const STEPS: Readonly<Record<string, (at: number, n: number) => number>> = {
-  ArrowDown: (at, n) => (at + 1) % n,
-  ArrowUp: (at, n) => (at - 1 + n) % n,
-  Home: () => 0,
-  End: (_, n) => n - 1,
-};
-
 /** Wires the menu: a choice starts its download and closes it; the arrow keys move between them. */
 export const initDownloads = (): void => {
   const menu = $<HTMLElement>("[data-dl-menu]");
@@ -257,11 +221,11 @@ export const initDownloads = (): void => {
     opener = undefined;
   });
   menu?.addEventListener("keydown", (e) => {
-    const step = STEPS[e.key];
-    if (!step) return;
-    e.preventDefault();
     const choices = $$<HTMLAnchorElement>("a[data-dl]:not([hidden])", menu);
     const at = choices.indexOf(document.activeElement as HTMLAnchorElement);
-    choices[step(Math.max(at, 0), choices.length)]?.focus();
+    const to = moveFor(e.key, Math.max(at, 0), choices.length);
+    if (to === undefined) return;
+    e.preventDefault();
+    choices[to]?.focus();
   });
 };
