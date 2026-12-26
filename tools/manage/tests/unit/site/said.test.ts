@@ -3,7 +3,7 @@
 
 // What a change to a page's pictures or the settings is, in the panel's terms, and the Undo of
 // one such line: only the pictures, or the part of them, or the setting it names.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { tempDir } from "@markurtz/testing/fs";
@@ -210,6 +210,18 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     expect(() => undoSaid(content, "../x/media.yaml", "x", live, key)).toThrow(
       /isn't in the content folder/,
     );
+    expect(() => undoSaid(content, "studio\\albums/a/media.yaml", "x", live, key)).toThrow(
+      /isn't in the content folder/,
+    );
+    // A folder that is a link to one elsewhere is not in the content folder: nothing is written.
+    const away = tempDir();
+    mkdirSync(join(away, "a"));
+    writeFileSync(join(away, "a/media.yaml"), here);
+    symlinkSync(away, join(content, "lab"));
+    expect(() => undoSaid(content, "lab/a/media.yaml", stampOf(here), live, key)).toThrow(
+      "lab/a/media.yaml isn't in the content folder",
+    );
+    expect(readFileSync(join(away, "a/media.yaml"), "utf8")).toBe(here);
     expect(() =>
       undoSaid(content, FILE, stampOf(here), live, { kind: "setting", path: ["labels", "a"] }),
     ).toThrow(/isn't the site's settings/);

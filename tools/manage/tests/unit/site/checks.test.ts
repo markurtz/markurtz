@@ -247,6 +247,16 @@ describe("checks", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a mark held in a page's Cooklang file warns too, by its file and line", () => {
+    put({
+      "lab/recipes/rolls/page.yaml": "title: Rolls\n",
+      "lab/recipes/rolls/recipe.cook": "---\nservings: 4\n---\n\n[confirm the steps]\n",
+    });
+    expect(checksOf(content, "lab/recipes/rolls", FOLDERS).filter((c) => c.warn)).toEqual([
+      { row: "details", message: "recipe.cook line 5: [confirm the steps] is held", warn: true },
+    ]);
+  });
+
   test("a fact New left to confirm says so in words, once: to fill in, or a guess", () => {
     put({
       "about/page.yaml":
