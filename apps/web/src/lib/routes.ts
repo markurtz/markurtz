@@ -39,6 +39,9 @@ import { DEV_SERVER } from "./env";
 import { unlisted } from "./private-paths";
 import { siteConfig } from "../site.config";
 import { entryPath } from "./entries";
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
 
 /** What a page's head shows. */
 export interface PageMeta {
@@ -137,7 +140,11 @@ export const routes: readonly PageMeta[] = [
     image: e.image ?? "",
   })),
   fromCopy("studio/", pageCopy("studio")),
-  fromCopy("studio/map/", pageCopy("studio")),
+  // The map is Studio's second tab, with its own name where a search lists the two.
+  fromCopy("studio/map/", pageCopy("studio"), {
+    title: t("map.pageTitle"),
+    description: t("map.pageDescription"),
+  }),
   ...placeRoutes(),
   ...content.studio.map((s): PageMeta => ({
     path: workPath(s),

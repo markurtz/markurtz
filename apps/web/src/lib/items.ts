@@ -225,7 +225,7 @@ export const projectItems = (
           Boolean(p.files) ||
           (p.downloads?.length ?? 0) > 0),
     );
-    const badge = w.badge ?? "Finished";
+    const badge = w.badge ?? t("lab.finished");
     return {
       card: { kind: "project", project: w },
       year: w.year,
