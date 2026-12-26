@@ -34,7 +34,7 @@ const actionsHtml = Astro.slots.has("actions") ? (await Astro.slots.render("acti
 ---
 
 <header class={`ph ${cls}`}>
-  <div class="ph-art page-art" data-page-art={key} data-page-art-once>
+  <div class="ph-art page-art" data-page-art={key}>
     <img src={still.src} width={1920} height={660} alt="" />
   </div>
   <div class="frame">
