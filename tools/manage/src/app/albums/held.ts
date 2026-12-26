@@ -12,20 +12,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { FileEdit } from "../../meta/edit.ts";
 import { type Fact, FACT_NAMES } from "../../meta/facts.ts";
 import type { AlbumId } from "./types.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 
 /** What a page's workspace holds: its edits waiting, and those its web copies carry. */
 export interface HeldEdits {
@@ -95,14 +88,9 @@ export const writeHeld = (
     rmSync(file, { force: true });
     return { kept: true, version: "" };
   }
-  mkdirSync(heldDir(localFile), { recursive: true });
   const version = randomUUID();
-  const aside = `${file}.${process.pid}.tmp`;
-  writeFileSync(
-    aside,
-    `${JSON.stringify({ held: edits.held, carried: edits.carried, version })}\n`,
-  );
-  renameSync(aside, file);
+  // Flushed to the disk before it takes the list's place: a power cut leaves the list as it was.
+  writeWhole(file, `${JSON.stringify({ held: edits.held, carried: edits.carried, version })}\n`);
   return { kept: true, version };
 };
 

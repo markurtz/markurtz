@@ -39,6 +39,7 @@ import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { InputError } from "../shared/job.ts";
 import { contentDir } from "../shared/site.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
 const PLACES: Partial<Record<ItemKind, string>> = Object.fromEntries(
@@ -220,9 +221,6 @@ const modelOf = (raw: unknown, file: string) => {
  */
 export const readFacts = (file: string): Record<string, unknown> =>
   modelOf(openFacts(file).toJS(), file).page;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * Gives a list's new entries the comments their equals had in the old list (`- 3 # the iceberg`),

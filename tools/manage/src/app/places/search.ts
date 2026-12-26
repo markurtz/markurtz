@@ -13,9 +13,9 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import type { GeoNamesService, Named, NotNow } from "../../meta/online.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 
 /** What kind of place a result is. */
 export type PlaceKind = "town" | "region" | "named" | "yours";
@@ -161,11 +161,7 @@ export class PlaceSearch {
       ...kept,
     ].slice(0, REMEMBER_MAX);
     this.remembered = next;
-    const file = this.sources.rememberFile;
-    mkdirSync(dirname(file), { recursive: true });
-    const part = `${file}.part`;
-    writeFileSync(part, `${JSON.stringify(next, null, 1)}\n`);
-    renameSync(part, file);
+    writeWhole(this.sources.rememberFile, `${JSON.stringify(next, null, 1)}\n`);
   }
 
   /** A place's center by its whole name, as the best result names it; none for another name. */

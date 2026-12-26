@@ -18,9 +18,9 @@
  * @module
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import { meters } from "./geo.ts";
+import { writeWhole } from "../shared/yaml.ts";
 
 /** The service's address. */
 export const GEONAMES = "https://secure.geonames.org";
@@ -460,10 +460,9 @@ export class GeoNamesService {
   save(): void {
     clearTimeout(this.saving);
     this.saving = undefined;
-    const file = this.setup.file;
-    mkdirSync(dirname(file), { recursive: true });
-    const part = `${file}.part`;
-    writeFileSync(part, JSON.stringify({ use: this.use, spots: [...this.spots] } satisfies Kept));
-    renameSync(part, file);
+    writeWhole(
+      this.setup.file,
+      JSON.stringify({ use: this.use, spots: [...this.spots] } satisfies Kept),
+    );
   }
 }

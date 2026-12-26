@@ -30,6 +30,7 @@ import {
   writePage,
 } from "./document.ts";
 import { writeSiteDoc } from "./settings.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** One value of a list, with the pages that use it. */
 export interface LabelValue {
@@ -97,9 +98,6 @@ interface PageDoc {
 
 /** The list of organizations, which experience folders are named from. */
 const ORGS = "orgs";
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Every page document of the content folder. */
 const pagesOf = (content: string): PageDoc[] =>

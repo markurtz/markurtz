@@ -171,10 +171,6 @@ export const placesApiOf = (ctx: AppContext) => {
         return c.json({ ok: true });
       },
     )
-    .get("/places/town", checked("query", z.object({ q: z.string().min(1) })), async (c) => {
-      const town = await places.named(c.req.valid("query").q);
-      return c.json(town?.at ? { town } : { town: null });
-    })
     .get(
       "/places/near",
       checked(

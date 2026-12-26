@@ -29,10 +29,10 @@ import {
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { albumPath, albumWord, type AppContext, checked } from "../server.ts";
-import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
+import { albumTitleOf, type Cloud, listAlbums } from "./list.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { attentionOf } from "./attention.ts";
-import { heldCounts, heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
+import { heldEditSchema, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { albumMedia } from "./media.ts";
 import { sharedReads } from "./reads.ts";
@@ -255,14 +255,6 @@ export const albumApiOf = (ctx: AppContext) => {
           return c.json(added);
         },
       )
-      .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
-        const local = readLocal(ctx.localFile);
-        const { path } = c.req.valid("query");
-        // Only a folder attached to an album is listed: the page can't walk the disk.
-        if (!Object.values(local.albums).some((own) => own.some((f) => f.path === path)))
-          throw new InputError(`${path} is attached to no album`);
-        return c.json(treeOf(local, path));
-      })
       // One read of an album at a time, however many parts of the page ask for it.
       .get("/albums/media", checked("query", id), async (c) => {
         const album = c.req.valid("query").id;
@@ -302,7 +294,6 @@ export const albumApiOf = (ctx: AppContext) => {
         },
       )
       // How many edits each album holds, as the site's Changes counts them.
-      .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
       .get("/held", checked("query", z.strictObject({ album: albumPath })), (c) => {
         return c.json(readHeld(ctx.localFile, c.req.valid("query").album));
       })

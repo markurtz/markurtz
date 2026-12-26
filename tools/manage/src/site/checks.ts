@@ -24,6 +24,7 @@ import { type MediaRecord, RECORD_NAME } from "@markurtz/media-contract/records"
 import { gearKey } from "@markurtz/media-contract/gear";
 import { labelChecks } from "../catalog/labels.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
+import { isRecord } from "@markurtz/content/guards";
 
 /** A check that fails on a page, or a held mark that warns: the panel's row it marks and why. */
 export interface Failed {
@@ -58,9 +59,6 @@ export const privateKeyIn = (value: unknown): string | undefined => {
 
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
 export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The panel's row a place in page.yaml is about. */
 export const rowAt = (path: readonly (string | number)[]): string => {
