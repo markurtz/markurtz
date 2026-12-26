@@ -579,6 +579,23 @@ describe("notes and backport", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a CHANGELOG with no links at all takes the section, and a rerun writes it once", () => {
+    const bare = "# Changelog\n\n## [Unreleased]\n\n";
+    const dir = repo({ "CHANGELOG.md": bare });
+    git("checkout", "-qb", "release/v0.1");
+    writeIn(dir, "CHANGELOG.md", `${bare}## [0.1.1] - 2026-01-02\n\n- Fixed.\n`);
+    commit("release: v0.1.1");
+    git("checkout", "-q", "-");
+    backport("0.1.1", "release/v0.1");
+    const once = readIn(dir, "CHANGELOG.md");
+    expect(once.match(/^## \[0\.1\.1\]/gm)).toHaveLength(1);
+    expect(once).toContain("- Fixed.");
+    // The section is the file's last, with no links after it to end it.
+    writeIn(dir, "CHANGELOG.md", once.replace("- Fixed.", "- An older wording."));
+    backport("0.1.1", "release/v0.1");
+    expect(readIn(dir, "CHANGELOG.md")).toBe(once);
+  });
+
   test("backport without a link line copies just the section", () => {
     const dir = repo();
     git("checkout", "-qb", "release/v0.1");
