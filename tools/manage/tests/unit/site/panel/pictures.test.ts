@@ -1645,23 +1645,6 @@ describe("choosing", { tags: ["smoke"] }, () => {
       }),
     ).toBeTruthy();
   });
-
-  test("a picture that can't be read stays unticked, and says why", async () => {
-    tool.media = {
-      ...MEDIA,
-      pictures: [
-        {
-          ...(PICTURES[1] as Picture),
-          standing: { state: "off", ticked: false, unreadable: true },
-        } as unknown as Picture,
-      ],
-    };
-    draw();
-    await grid();
-    expect(tick("b.jpg").checked).toBe(false);
-    expect(tick("b.jpg").disabled).toBe(true);
-    expect(screen.getByText("Can't be read")).toBeTruthy();
-  });
 });
 
 describe("several selected", { tags: ["smoke"] }, () => {

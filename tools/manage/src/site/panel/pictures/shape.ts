@@ -90,8 +90,6 @@ export interface Standing {
   readonly missing?: true;
   /** Smaller than the smallest web copy. */
   readonly tooSmall?: true;
-  /** Its file can't be read: it can't be ticked. */
-  readonly unreadable?: true;
 }
 
 /** A picture's standing, when the album API gave one. */
@@ -104,7 +102,7 @@ export interface PictureState {
   readonly on: boolean;
   /** Why it is off the site, when it is. */
   readonly offWhy?: string;
-  /** Whether the tick can change here: a picture with no files here, or that can't be read, can't. */
+  /** Whether the tick can change here: a picture with no files here can't. */
   readonly canTick: boolean;
   /** Ticked off since the last Sync: it leaves the site at Publish. */
   readonly leaving?: true;
@@ -112,8 +110,6 @@ export interface PictureState {
   readonly missing?: true;
   /** Too small for the site's smallest web copy. */
   readonly tooSmall?: true;
-  /** Its file can't be read. */
-  readonly unreadable?: true;
   /** The people its Who tags name, each of whom needs a release before a public page shows them. */
   readonly people?: readonly string[];
   readonly lives: Lives;
@@ -208,7 +204,6 @@ export const blockedShort = (needs: readonly Need[], others: readonly string[]):
 export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge): PictureState => {
   const given = standingOf(p);
   const old = p.stack?.standings.find((s) => s.to === album);
-  const unreadable = given?.unreadable === true;
   const leaving = given ? given.off === "leaving" : p.mark === "leaving";
   const on = given
     ? given.ticked && !leaving
@@ -251,17 +246,7 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
         : undefined;
   const offWhy = on
     ? undefined
-    : W.offWhy[
-        unreadable
-          ? "unread"
-          : leaving
-            ? "leaving"
-            : p.outOf === "kind"
-              ? "kind"
-              : p.stack
-                ? "unticked"
-                : "site"
-      ];
+    : W.offWhy[leaving ? "leaving" : p.outOf === "kind" ? "kind" : p.stack ? "unticked" : "site"];
   const why = [
     ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
     ...others.map(reasonWords),
@@ -271,12 +256,10 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
     on,
     ...(offWhy ? { offWhy } : {}),
     // A ticked picture whose file is gone has no file to tick, but can be unticked.
-    canTick:
-      (p.stack !== undefined || given?.missing === true) && !unreadable && p.outOf !== "kind",
+    canTick: (p.stack !== undefined || given?.missing === true) && p.outOf !== "kind",
     ...(leaving ? { leaving } : {}),
     ...(given?.missing ? { missing: true as const } : {}),
     ...(given?.tooSmall ? { tooSmall: true as const } : {}),
-    ...(unreadable ? { unreadable } : {}),
     ...(people.length ? { people } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
