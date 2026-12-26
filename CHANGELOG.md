@@ -317,6 +317,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
+- a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 
 ## [0.5.0] - 2026-12-25
 

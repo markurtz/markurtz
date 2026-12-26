@@ -527,4 +527,25 @@ describe("held edits' routes", { tags: ["sanity"] }, () => {
     expect(again).toMatchObject({ status: 200, json: { kept: true, passed: 1 } });
     expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["held"]).toEqual([EDIT]);
   });
+
+  test("a list that isn't one is refused, and an empty one over its version clears the album", async () => {
+    const whole = { album: ANT, held: [EDIT], carried: [], over: "" };
+    const bad = [
+      { ...whole, album: "" },
+      { ...whole, held: "all" },
+      { ...whole, carried: undefined },
+      { ...whole, over: 3 },
+      { album: ANT },
+    ];
+    const refused = await Promise.all(bad.map((body) => heldAsk("/held", "PUT", body)));
+    expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    expect((await heldAsk("/held?album=")).status).toBe(400);
+    expect((await heldAsk("/held/all")).json).toEqual({});
+    expect((await heldAsk("/held", "PUT", whole)).status).toBe(200);
+    const over = String((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["version"]);
+    const cleared = await heldAsk("/held", "PUT", { album: ANT, held: [], carried: [], over });
+    expect(cleared).toMatchObject({ status: 200, json: { kept: true } });
+    expect((await heldAsk(`/held?album=${encodeURIComponent(ANT)}`)).json["held"]).toEqual([]);
+    expect((await heldAsk("/held/all")).json).toEqual({});
+  });
 });

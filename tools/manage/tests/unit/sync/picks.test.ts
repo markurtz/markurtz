@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { parseDocument } from "yaml";
+import { parse, parseDocument } from "yaml";
 import { pinNumbers } from "../../../src/sync/picks.ts";
 import type { ItemPlan } from "../../../src/sync/send.ts";
 import { planSync, sendSync } from "../../../src/sync/send.ts";
@@ -73,6 +73,39 @@ describe("picks by fingerprint", { tags: ["smoke"] }, () => {
     writeFileSync(page, `title: Antarctica # mine\nsummary: ${A}x\n`);
     expect(await pinNumbers(ANT, new Map([[A, 7]]))).toBe(0);
     expect(readFileSync(page, "utf8")).toBe(`title: Antarctica # mine\nsummary: ${A}x\n`);
+  });
+
+  test("in the short page form: covers at the top, a section's items, and where a note sits", async () => {
+    writeFileSync(
+      page,
+      [
+        "title: Antarctica",
+        `covers: ["${A}", 2]`,
+        "body:",
+        "  - section: At sea",
+        `    items: [${B}, 3]`,
+        "  - note: Ice.",
+        `    after: ${A}`,
+        "",
+      ].join("\n"),
+    );
+    expect(
+      await pinNumbers(
+        ANT,
+        new Map([
+          [A, 7],
+          [B, 8],
+        ]),
+      ),
+    ).toBe(3);
+    expect(parse(readFileSync(page, "utf8"))).toEqual({
+      title: "Antarctica",
+      covers: [7, 2],
+      body: [
+        { section: "At sea", items: [8, 3] },
+        { note: "Ice.", after: 7 },
+      ],
+    });
   });
 
   test("a client gallery, a page with no document, or nothing sent: nothing to do", async () => {
