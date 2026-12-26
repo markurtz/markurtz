@@ -12,409 +12,72 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+This release follows a full review of 0.5.0. It is mostly fixes, about four hundred of them and most in the Site manager, with safer handling of photos and edits, client galleries on Studio, and a round of cuts that leave the code smaller. One change is breaking and needs a step before the Site manager starts again. Every fix is listed in full in [this file as it stood before the release](https://github.com/markurtz/markurtz/blob/e09c2ce/CHANGELOG.md).
+
 ### Added
 
-- Studio's block of client galleries saved on a device is headed Your client galleries, marks each card Client gallery beside its lock, has one Forget for them all under the heading, drops a gallery whose link has expired or was revoked the next time the page loads (asked without opening the gallery, so it is not counted as a visit), and hands the keyboard on after a Forget
-- the client Worker says whether a link still works without opening it (no gallery sent, no cookie, "last opened" untouched), for pages that only list the galleries a browser keeps
-- `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
+- Studio shows the client galleries saved on a device first, marked as client galleries, with one Forget for them all; a gallery whose link has expired or was revoked drops off without counting as a visit
+- a picture's time can be typed in the Site manager, to the hundredth of a second, so a picture with no time can be given one
+- an experiment takes pictures in the Site manager, and a new album is filed under Asia and Oceania when it was taken there
+- `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing
+- the icon gallery at `/dev/icons/` filters by name or tag, copies an icon's tag and switches themes
 
 ### Changed
 
-- Site manager: every icon is named by the panel's one set; the table of older names and its second import path are gone, so a wrong icon name fails the type check
-- Site manager: the form that adds a row has one reset and closes on Escape through the panel's shared helper
-- Site manager: the words of the panel's shared parts sit in one words file, like every screen's
-- the panel drops a picture state the tool never sends (a file that can't be read), with its mark and words
-- the page's title and summary are typed through the same field as every other typed fact, where they had a copy of it
-- the client gallery screens, Storage and Location history run their steps through one helper: busy while a step runs, a second press let go, a failure said, and nothing set once the screen has gone
-- the panel's style sheets drop the rules of 41 class names nothing draws any more (the old picture grid, the row grips and their drop line, the include picker), and write three doubled rules once; a test now fails when a sheet draws a class the code doesn't name
-- the panel's own screens are added from one table and every list of parts is sorted by one rule
-- the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
-- the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
-- the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
-- a photo's About panel opens and closes by the browser's own command buttons where it has them, as search does, and a panel the viewer brings in goes by an id of its own
-- the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
-- a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
-- the page art's script no longer carries the loop and undraw it never ran: a picture plays once on screen, or once each time its card is pointed at, exactly as before
-- the 87 page drawings take their shared code from one helper file and four kits instead of each carrying a copy, and each names its own section; every picture looks and moves exactly as before; the drawings together are 67 kB as sent, and their size limit drops from 160 kB to 80 kB
-- Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
-- the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
-- Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
-- the Share button copies through the same helper as every other copy button (its result shows for 1.5 seconds, as theirs does)
-- the site's six ways of filling a {name} slot are one helper
-- the site's style sheets write each breakpoint one way (range syntax; the cards' phone layout now starts at 600px like the rest), take the header's height and what sticks under it from two variables, use the radius tokens, and write the page-top drawing's fade once
-- the justified-rows gallery component no page used is gone, with its styles, and so are style rules that matched nothing: a portrait caption, a second trail step, two reduced-motion blocks the tokens already cover, a view-transition block that could not apply, and repeated link-row and hidden rules
-- 82 still drawings and the recipe placeholder hold each marker line once and place its copies, where each copy was written out, and the five placeholders draw their dots from one pattern: about 800 kB less in the repo, with the same pictures
-- the page drawings' field keeps only the four row motifs and the one strength the pages use; seven unused motifs, two strengths and three values the drawing never read are gone
-- the shared packages drop what nothing used: the icons' plain monogram file and the monogram's unused gradient, the content package's `slugOf`, and the testing package's `useLiveSetup`, `INTENTS` and `CADENCES`; a plain-record check, `isRecord`, is held once in `@markurtz/content/guards`
-- infra holds each environment once (its host, both Workers and the client bucket) where two maps repeated it, and takes the two client buckets over in one looped import; no resource or address changes
-- the kinds table says how each page's body is laid out, what a list page lists and which kinds Home shows, so the row rules no longer keep their own lists of kind names and folders; a path's slashes, a slug, a page address and a dated post folder are each one rule shared by the content package and the media records
-- the page document's schemas are in two files, a client gallery's half and the site's, so the client Worker and the short form's reader no longer load the site's own blocks; `@markurtz/content/schema` exports what it did
-- three design tokens nothing used are gone: the `h4` text size, the largest space (`--space-9`) and the in-out easing
-- the nightly check of the live domains runs in Vitest with plain requests; infra no longer needs Playwright
-- infra has no scan task: Trivy has no checks for Cloudflare, and what the account must hold is asserted by infra's own tests; `mise run scan` runs every other project's scan as before, and the Trivy pin is gone
-- the client Worker's photo route is a file of its own (`src/files.ts`), one small function per kind of file it sends, with its tests beside it; the routes file only checks the link and refuses
-- the client Worker and the client portal read the waits behind "try again in a minute, an hour or tomorrow" from the shared package, where each kept its own copy of the numbers
-- an empty list's icon is the large drawing and a logo tile's stand-in icon the medium one, the forms made for those sizes; until now every icon on the site was the small, bold form scaled up. An inline icon also carries its level's own size (20, 28 or 48 px) before any CSS
-- the client Worker takes its addresses and a token's shape from the shared package, the same ones the client page uses
-- **Breaking:** the Site manager drops its first name everywhere. Its settings in `.env` begin with `MANAGE_` where they began with `MEDIA_`: `MANAGE_DRIVER`, `MANAGE_CLIENT_DIR`, `MANAGE_LOCAL`, `MANAGE_SITE`, `MANAGE_STAGED`, `MANAGE_GEONAMES`, `MANAGE_PDFTOPPM`, `MANAGE_FFMPEG`, `MANAGE_FFPROBE`, `MANAGE_EXIFTOOL` and `MANAGE_E2E`. The old names are not read: `manage` refuses to start while one is set, and says the new name. Its cache in each picture folder is `.manage-cache` where it was `.media-cache`, its cookie is `manage_key`, and a record's new runs say `Site manager: sync` (old runs keep their words). `PUBLIC_MEDIA_BASE`, `MEDIA_BASE` and `MEDIA_CHECK` are about the photos' own address and stay
+- **Breaking:** the Site manager's settings in `.env` begin with `MANAGE_` where they began with `MEDIA_` (`MANAGE_DRIVER`, `MANAGE_CLIENT_DIR`, `MANAGE_LOCAL` and the rest), and its cache in each picture folder is `.manage-cache`. The old names are not read: `manage` refuses to start while one is set, and says the new name. `PUBLIC_MEDIA_BASE`, `MEDIA_BASE` and `MEDIA_CHECK` stay
+- the Site manager never writes a RAW file: its edits go into the XMP sidecar beside it, and the "RAW files" setting is gone
+- a RAW is joined to an export of its name only when the export is in its folder or below and the two share a capture time and camera
+- Publish first writes the picture edits waiting on its pages, after listing the photos; a second Publish on one day adds to the day's open pull request
+- a hosted post is laid out by the same composer as an album, so its place blocks, a section's picks and its map show
+- a HEIC photo goes to a client gallery as it goes to an album, converted on the Mac
+- the nightly check of dev's client portal runs in two jobs with a secret of its own: **set `DEV_LINK_KEY`** in the `cloudflare-dev` and `dev-check` environments
+- infra: each zone says it takes no mail, a project download that isn't there is no longer answered as a file, and infra has no Trivy scan
+- each project has its own measured coverage bar in `.config/coverage.toml`
+- inside, with nothing changed on screen: the page drawings share one helper file and four kits (about 800 kB less in the repo), the panel, the site's styles, the client Worker and the packages each hold their repeated code once, tests reach code through what a module really exports, and the workflows share one firewall action and one failure notice
 
 ### Removed
 
-- the Site manager's one-time move of folder settings out of `.env` and `.media.yaml`: the mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`, `subfolders`, `skipFolders`) is now refused, naming the key
-- four Site manager routes the panel never called: the folder tree, the held-edit counts for every album, a town by name, and an album's details by route (the panel edits a page's details in its page file)
-- the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
+- the blog's Atom and JSON feeds: RSS is its one feed
+- the Site manager's one-time move of old folder settings out of `.env` and `.media.yaml`, and four routes the panel never called
+- parts nothing used: a gallery component, three design tokens, a few package exports, `.github/labeler.yml`, the merge queue trigger, and the deploy script's support for the site's first layout
 
 ### Fixed
 
-- Site manager: a rule value's count is no longer drawn under 11 px, a switch takes the same accent as every other tick, and a blocked strip's picture shares the strip's own rule
-- Site manager: in Settings, grams typed with a thousands comma ("1,200") are asked again instead of saved as 1.2, and the page is read once, not twice, after a weight is saved
-- Site manager: a closed menu's button no longer names a list that is not in the page
-- Site manager: a question about a client gallery or link always opens with the focus on Keep it, also when the step that looked is still ending
-- a typed field anywhere in the panel keeps words typed back to what the file held when the file changes first, as the title and summary do
-- Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
-- the Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
-- Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
-- Escape from a box in the one-picture view steps out to the picture's name, where it closed the whole Pictures screen; Escape on the words tool's Apply closes the tool and keeps the selection, and what was typed stays as the selection changes; the Discard question opens on Keep
-- Tags ticks tags of one group at a time, since a change takes one group, and offers the group's other tags to merge into
-- "Open client galleries", pressed with the panel open, steps the panel to the list and keeps what it holds unsaved, where it drew the panel anew
-- in the dark theme, what the pointer is over in the panel shows: its hover color is a step off the surface the panel sits on
-- a client gallery that has gone is forgotten and has a way back to the list; a recipe card says when a later read fails; a time or a day that is none is shown as written, where it stopped the screen; Keep it live waits while a Take back runs
-- the map draws no line for a single point between two gaps, and holds a group of pins together across the date line
-- Details keeps words typed back to what the file held when the file changes first, and a field that was left keeps no caret to put back; an Undo's look closes on Escape, lists two like changes apart, and goes when the page has no album; a chip drawn with more than words is taken off by a button with a plain name
-- Toolkit gear: a row changed outside the panel (an Undo, another window) shows, where edits held over the old one hid it; a thing that has the names a camera writes can't lose its name unsaid
-- Tags keeps what was ticked and typed when a look is refused or left as it is; Faces' write button no longer names the site records; adding or removing a label says "Saved", and Escape from a label's rename gives the focus back to its Rename button; "Copied." is read out each time
-- a page that needs a draft still to fill in stays out of Publish with it and says which draft, where Publish listed it as going and was then refused
-- Storage says when it can't read where writes go, which is why its buttons wait; what a look found can't be put away while its run is on its way
-- a hint's words can be reached with the pointer and stay while it rests on them, Escape hides them however they came to show, and a second tap hides them; in Changes, how photo edits are written is on a hint a key reaches, and a box that can't be unticked says why it waits
-- a card's menu opens on its last item with the up arrow, is named by its button, and closes on Escape when nothing in it can be picked
-- at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after
-- on a gallery's page two moves pressed in a row are each made from the page the one before left, and the way back from a row isn't kept once the page is off the screen
-- in a window the panel fills, Astro's toolbar is hidden, where it sat half off the edge
-- Needs you keeps its list shown while it is read again, where it emptied and filled with every change
-- Start the panel again opens on the page's own screen, where it opened the screen that broke; the panel that says so is the panel's width
-- a save over about 60 KB (a long recipe, say) is sent plainly, where the browser refused it outright; a clash whose answer can't be read is said as a refusal, not a crash
-- keys that are part of a word being composed (an accent, a character picked from a list) are left to the input method: Escape and Enter there no longer step back, close the panel or open a search result; ⌘⇧K is the browser's again
-- the page redrawn in place under a field waits for a redraw already out, drops an answer older than the newest, and leaves the client page's note be; a field already drawn gets its held keys at once, where they waited ten seconds
-- typing put back into an email field no longer stops at the caret, and Backspace held over an emoji takes the whole character
-- the panel started again on a page takes its old listeners off first
-- in high contrast a pressed tool, a row or a live item a check fails on, and an open row each keep a mark; in Changes the page title and Undo take the panel's full press size, and why a page is held back is on a button a key reaches
-- a client link's Revoked or Expired label is its words' size again, with no pointer
-- buttons that start a look or a write keep the focus while it runs, in Storage, Faces, Tags and a layout's convert, where they dropped it to the page
-- Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
-- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
-- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
-- the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
-- the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
-- New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
-- a refused New puts the focus on the first choice when a group of choices is the problem, and on the folder button when the folder is, which now names its problem; the parts of one screen that read a page's steps together share one read
-- a place set by hand is remembered with its town, state and country code, so "Used before" hands it back whole
-- an entry's facts start again when its screen is shown for another entry, where the last entry's form and Saved line showed until the next was read; a role added, renamed or deleted shows in Written at and the Organization lists the next time a form opens, and a role with no title yet no longer blanks its name
-- words typed in a list's row (lines, links, titles, table rows) and not yet saved stay with that row when another row is moved or removed, where they were written into the row that took its place or brought the removed row back
-- a post has no Until field, which its rule forbids; a problem inside a group of facts is said at the field that holds it, once; a link that names a file number the page doesn't show says so and isn't saved
-- a picture field stops saying what a staged picture lacked once that picture is taken off, takes the same file again after a failed drop, and ignores a drop that lands after a newer one; a note in the browser's storage that can't be read or kept no longer stops a field from drawing or the Site manager from starting
-- a number box takes only a plainly written number: `0x10` and `1e3` are refused by the fact's rule where they saved 16 and 1000, and New sends an empty number box as nothing where it sent 0
-- with the Site manager stopped, New, Duplicate, Rename, Delete and Copy row say why and can be tried again, where they stayed busy; a rename or delete that never ran no longer sends the next page load to the new address
-- the tag finder closes after a tag is added and gives the focus back to its add button, as it does after Escape or a tag taken off; Enter takes the first match in the page finder too, and never while composing text; a tag written twice by hand is two chips; a choice written by hand that its list lacks shows as a chip to take off; the calendar opens on the day just typed, and where no calendar can show the visible date box takes the focus
-- in Time and place each day's rows are a group under its heading, a place is said again where a new day starts, the day headings stay under tall camera headers, more cameras than fit scroll sideways, and the small text and buttons meet the minimum sizes; with no picture that has a time a line says so; Apply's hover counts the pictures it shifts; a guess not yet accepted still counts as a picture without a place
-- every place picker offers the album's places and its guesses to accept, says a place set in an edit waiting as "Set by you", shows streets on its small map, and sets the picked result on a second Enter; Shift time's button reads "Set zone" when it sets one
-- a named place with no town is no longer asked about again by Fill in, a place renamed is, and a point held as text counts as the file's own; a guessed time's edit is named "Time for …" with its own reasons; a place name given while the place service is out is asked for again later; the online lookups setting says when the service can't be reached
-- the place picker waits for the country a place's pin is in before it can be set, and says that country in the line above Set place; its note that online lookups are out shows only for a search by words; Enter while composing text picks nothing; the online lookups setting keeps a name typed on Enter and when the screen closes; Location history says a folder for two files of one name even when a path has none
-- a camera whose clock the location history proves wrong is no longer what the other cameras' clocks are read against, and a camera agrees when it shares its moments with any trusted camera
-- on the place picker's small map a dragged pin says its point once, a press on the pin with no move leaves it where it is, and the map holds still for a point chosen on it; a place that is a region alone counts as a place and can be cleared, and a region named as its country is said once
-- a map open while the theme is switched is drawn again in the new theme's colors
-- a guessed place's name is drawn as a name, not as a point, and a place name with " · " in it stays whole; a map group gives every picture it counts, and pins stacked on one spot say the same count whether some are selected or not
-- a Toolkit group named with a number alone is refused with the reason, since its place in the order couldn't be kept; a change to one group writes that group only
-- Location history stays busy until its list is read again; the online lookups setting can be tried again when its first read fails, its account name can be changed while lookups are off, and two quick changes are saved in the order made
-- the place picker's results are a list a screen reader follows as the arrow keys move through it; a failed online search keeps the places found on this Mac; "Replace GPS" is offered once the place chosen differs from a picture's own GPS; and Escape in a day's Shift time or Set place form closes it, the focus back on the day's menu
-- on Home, a run of cards by rule with no limit is said and picked as the three the site shows ("Up to 3 of the …", "Left empty, Home shows the newest 3."), a single page card reads "1 page", and a new section says it needs pictures when none on the site has a place or tag
-- Choose's grid no longer fails to draw for a picture the site holds with no keywords; a film with the focus keeps the arrow keys to seek; the picture list keeps its arrow keys, Home, End and Escape after it changes between a table and rows, and a narrow panel no longer shows the table for a moment; ⇧-click selects the whole run
-- web copies made in the background always say which edits wait, so edits discarded a moment ago can't come back from the list on disk; a newer change still gets its run after one fails, an album switched mid-run keeps its own edits, and opening an album whose copies are current makes none again
-- a time or place cell shows what a fill filled beside the file's own part (the zone it found, the town it named), and a place or time you cleared stays cleared instead of showing a guess
-- Folders: a Detach that was refused no longer says the folder is gone, a refused "Attach again" keeps its offer, picking only folders already attached writes nothing, another album's question and undo don't carry over, and no folder is asked for while old settings wait to move
-- a picture on the site whose waiting edit cleared what the site needs is blocked in Check; a ticked picture whose file is gone can be unticked; a picture only the site has says its camera; a time written with a T keeps its clock; an empty place name no longer hides the town
-- the focus goes back to the control that opened the place picker once, instead of being pulled back there for ten seconds, and a picker put away with nothing changed keeps nothing
-- in the Site manager, quick changes to a page one after another are each made from the page as the change before left it: two covers ticked, two pictures ticked into a section, a rule added then one taken off, words added inside a section, a split of Everything else and a new part of the page no longer drop or misplace the one before
-- a section's From and To are checked as typed (a real day, month, year or time, the end not before the start) and said beside the boxes, instead of written and refused later; a count of cards that is no whole number above zero is said and left unwritten, as are a "more" link's words or address the link can't hold
-- a section renamed in the Site manager takes the rows placed by its id along, in the same write
-- a new section on a page laid out by time picks its pictures by a day, place or tag they have (a client gallery's too), instead of a Scene guessed from its title that no photo had, which stopped the next Send; places and tags to pick come only from pictures on the site
-- a section's rule by place counts a picture's own place name and its camera, and reads held edits everywhere a rule, a sort or a suggestion reads a picture
-- a page's pictures that can't be read say so with Try again, on Layout and cover, a section's screen and a new section, instead of "Reading the pictures…" forever; they are read once for the page, and again when pictures change
-- on a page laid out by time a section's card no longer offers Move, as its screen already didn't: its pictures' time is its place
-- a list of entries in the Site manager is read again when its filter changes or content changes, drops an answer that came late, keeps its search, filter, sort and open entry across the site's reload, and is named for a screen reader by its kind's label (Projects, Posts); "Not found" no longer flashes before the pages are read
-- a run of cards by rule can't be switched to a rule with no kind, shows "Up to N" when it has a limit, and its door's words are written to the door they were typed for
-- a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
-- the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
-- a client gallery's route of places runs in the order its photos were taken, as the site's does, not in the gallery's own order
-- a hosted post's place blocks, a section's own picks and map, and pictures nothing names now show, since its body is laid out by the same composer as an album; a section title with Markdown characters in it is a plain heading
-- a photo in a hosted post or experiment has its words for screen readers (its record's alt text, else its name); before, every such photo had none
-- Escape on an open Share menu, toolbar Filter menu or list filter panel closes only that, not the cook dock under it as well
-- a recipe's and the cook dock's Copy list buttons say "Copy failed" when the browser refuses the copy, and "Copied" on the button when it works; before, a refused copy said nothing
-- a page's data for scripts and search engines is written one way, so text with `</script>` in it can't end the block early; a page's address in link previews is the address search engines are given; the missing page's search box shows only when the search can run; and the site's name in its install card comes from the site settings
-- counts of one read as one: 1 album, 1 country or region, 1 item on a shopping or materials list and 1 file in a download; a removed filter's button says Remove filter and its name
-- a filter menu's groups are named groups instead of headings out of order, an outside link on a Home card, a compact card and a post's first-ran line says it leaves the site inside the link, the phone menu is a navigation landmark, and profile and video buttons that leave the site carry `noopener`
-- the Posts list has its own words when empty, keeps its feed links and Subscribe there, and no longer links to itself; a recipe's intro is rendered before the page is drawn
-- a very small scaled amount in a recipe reads ⅛ instead of 0, and a time just under an hour reads 1 hr instead of 60 min
-- cooking timers that end together are announced together, a timer said twice in a row is said again, checks and timers changed in another tab show at once, and a dismissed dock leaves no gap at the foot of the page
-- the dock's Remove button is a full-size target and a long status line is cut with an ellipsis; the footer is one column at every width; styles that repeated a browser default or another rule are gone
-- the dev server reads a burst of saves once and one read at a time, keeps the problems it had when a whole read fails, ignores a file that went away mid-read, and no longer takes a folder beside the content folder for part of it
-- a paper's citations are matched by its whole title words with any HTML code in the title read as a break, the closest title winning; a repository whose stars could not be fetched counts by its stored number; a related card keeps the part of the page its address names; and photos on a page's map are ordered by the clock where each was taken
-- the search, the image library, the recipe parser and the Markdown plugin are runtime dependencies of the site, so the license scan reads them; two unused test libraries are gone; and the stored star and citation counts carry the day they were fetched
-- Home's, the lists' and the section pages' own rows follow the drafts setting, so a preview that shows drafts shows them in those rows too
-- a post's "first ran" address must be a web address, a recipe's video must be a YouTube id and a recipe's source link must be a web address; each now fails the build with the page named
-- HDR photos in a page top's slides, and the cover behind them, show in HDR on a screen that can
-- a page drawing always settles before it is undrawn, a drawing whose page was swapped out by a tab is let go, and a drawing beside a page's title replays when pointed at
-- Home's monogram rests in ink and unmoved once signed, and the five moving page-top drawings use the light theme's marker color in light mode
-- only a post hosted here is an article in link previews (the Explainers and Notes lists said so too), and a film's preview states the size of the copy it plays
-- a page's prose is rendered again only when the page changed, and the script every page loads has a size limit of its own
-- a list page with a row before its first section, and a section with two links after its cards, now fail the build with the page named
-- the dev server's problem page is filed under Home, a paper's, talk's, role's or software entry's list, and a recipe, experiment, guide or cup weight problem costs only its own pages
-- a `[confirm …]` mark keeps the space it had and gains none, marks in a script or a style are left alone, and a recipe's data for search engines carries no held marks and names its video's thumbnail
-- a map with no pins shows the world, a media host that is not a web address is said so, and a preview whose file could not be read is read again
-- a long year on a timeline no longer takes 12 MB to lay out, and region outlines off the map or too small to see are not drawn
-- Home tints every second section it draws, also when a row is skipped, and held marks show properly in Home's section titles, chip tooltips, a photo's caption and a talk's speaker
-- a table in a post stays a table for screen readers and scrolls in a box of its own, and the privacy page's table style no longer reaches post tables
-- the previous and next arrows under a photo sit on the title's line, and the two links stack on a narrow phone
-- the page behind a dialog or the cooking sheet stays put while it is scrolled, with no sideways shift
-- a client page's timeline is measured again when it shows after a town was picked on the map, a hidden timeline is not read on each scroll, and a section that runs into an unnamed part is named by the part that has a name
-- one broken saved gallery in the browser's storage no longer stops Your client galleries from showing, and a saved gallery's card is no longer taken for a set of photos by the photo viewer
-- back while a search waits shows the list the address names, a filter value with an equals sign can be removed, a tab opened with Ctrl or a middle click opens in a new tab, a link into a hidden part shows it, a pin with no album no longer adds to a count, and `_word?_` is emphasized in a gallery's words
-- a finished page drawing is no longer measured on every frame it holds still
-- an album named for a place that has a page links there from its first chip, and the Plans filter counts only projects whose plans can be opened
-- the dock on a project guide adds another from Projects and lists materials, and the Projects list keeps the dock
-- one photo left by a client page's filters reads "Share this photo", copy buttons say the result to screen readers, picking out a recipe step's words no longer crosses it off, Toolkit's Clear keeps the keyboard, and a film preview that can't play shows its still again
-- a recipe's tools link to Toolkit where Toolkit shows them, and a film card with no length no longer reads a comma to screen readers
-- a page from the dev server no longer states its length from before its footer line was filled, and a content problem page is sent as it was drawn
-- a blog list with no posts keeps the line and the buttons its page gives the header
-- Tests: the dev server test keeps its copy of the page it breaks under this checkout's own name and puts it back when the file ends; the page-top drawing test fails if its hold stops matching the scripts; the tag filter is tested through the page's own script on markup the page tests pin; no interface string family is exempt from the unused check; the sitemap is read as addresses; the style checks read every stylesheet and the reduced-motion tokens
-- a new draft experiment that has a media record no longer stops the site's build: a build leaves the draft out and no longer calls its record a stray
-- a page a tab band brings in loads the drawings no earlier page showed, so Studio's album cards draw after a switch from Map; a section's first page no longer loads every drawing its other pages might need
-- a visitor who asks for less motion sees the still drawings in both themes: a page top's and an edge picture's black ink turns white on the dark theme, and a card's near-white ink turns dark on the light theme's white card
-- a recipe finds an ingredient's cup weight whatever the case of its name, so "Flour" in a step uses a weight saved as "flour"
-- `/lab`, `/studio/albums` and `/studio/places` without their last slash go on to their pages like the forms with it, where they gave a 404: `_redirects` lists each address both ways, a renamed item's old address too
-- the recipe reader reports a YAML mistake as a content problem that names its file, skips hidden and stray folders, stops on a recipe folder that has only one of `page.yaml` and `recipe.cook`, and refuses a time with other words in it or of no length; a number in a step's words keeps the space before a unit that is a word ("30 minutes", where pages showed "30minutes")
-- the client page's map no longer leaves its old drawings listening after each filter change, and a drawing that was waiting on the country outlines can't come back over a newer one that found no towns
-- an album or project page's toolbar works on a written page (it stopped the page's script before), gives each tile the width its new order calls for, keeps the Jump to line's mark on the part in view, and hands the keyboard to the next active filter, or the Filter button, when a filter or Clear goes away with its own press; the page's map groups and steps through only the places still showing
-- Download all tells a screen reader how many files are coming each time it is pressed, and leaves the keyboard on the Download button
-- the photo viewer closes a More or download menu left open as it moves to the next photo, and closes a photo's About panel with itself when Back closes it; a click outside the More menu no longer pulls the keyboard back to its button; a client's download menu closes from its own button instead of opening again, and a new-tab or middle press on a choice for a set of photos does nothing
-- a film that has no file yet is told from its record, not its key, so a film in an album gets the film placeholder; its tile opens no viewer, links to its page when it has one, and its poster's description carries no held marks
-- Site search no longer finds a page by its controls: the Share menu, the cook dock, filter panels, the Toolkit's hidden banners, Studio's saved galleries, the blog strip and the "Studio /" parent link are kept out of the index
-- a printed list page keeps its year and group headings; only the Professional page's year rail is left out of print
-- a click beside a photo in the viewer closes it: the photo is as large as it shows, not the whole frame
-- `mise run <verb>` fails when mise can't list the tasks or no project has that verb, instead of passing having run nothing, and a flag's value (`--target`, `--sarif-dir`) reaches every project; the Site manager's end-to-end tests fail when they can't be listed
-- a test's copy of the repo has its own `node_modules`, so an install inside it no longer breaks the checkout's
-- `mise run setup --settings` fails when GitHub refused a write or the token may not change a setting, and says how many were not applied; `mise run scan --settings` reports labels, rulesets and environments that only GitHub has, checks `settings.toml` more closely, and counts only Renovate's own dashboard issue
-- a release whose code can't go live with either its own or the live content fails, instead of deploying nothing and passing
-- a forced release version must come after the last release and not be tagged already
-- a patch release's changelog section is carried back to `main` once, in version order, and the changelog check allows a patch on an older line to be dated after a newer release
-- a waiting release, deploy, scan or failure notice is no longer dropped when a newer run queues behind it; production deploys from a release and from content share one queue, the nightly deploy to dev waits for CI, and checks started by hand on the release pull request's branch replace their older run there
-- the release pull request opens when a release's notes run longer than a pull request's description can hold: the description is cut at a whole line and says the CHANGELOG has the rest, where GitHub refused it and no release PR opened
-- the yearly policy review looks for this year's issue only, and a passing run with no open failure issue no longer lists its jobs
-- a second Publish on the same day keeps the pages the day's open pull request already holds, and names them all in its title and list; a page put back here leaves it. A file main changed since it went into the pull request is refused, with what to do, and nothing is sent when what the pull request holds can't be told
-- Publish sends each file exactly as its checks read it: one that changes while Publish runs stops it before anything is uploaded
-- Publish first writes the picture edits waiting on the pages going, after listing the photos, and stops with the edits still waiting if one can't be written; a page with only edits waiting no longer reads as nothing to publish, and Undo all is offered only when a file differs
-- a Publish already running is followed in a second window, a second press starts nothing, a failed read of its progress is said and tried again, and a Publish that History couldn't note says so
-- Add a link never takes an existing link's place, and two links on a page can't share a label
-- facts that only pass together (a repository or an account, a date and its end) are written together, and the Site manager refuses a page write the site would refuse
-- deleting a page from its menu keeps it in the trash, and Activity puts it back; a page's ticked pictures and waiting picture edits follow a rename and go with a delete; a rename or delete that fails partway puts back every file it changed; a folder or hidden file inside a page no longer stops Rename, Delete or Duplicate
-- a file dropped on a page that the page refuses is not left ticked
-- a client link reads "Couldn't check if revoked", with no address to copy, when the revoked list can't be read, where it read as live
-- a write that fails keeps saying so in the foot until that field is written, and a title or summary the file doesn't hold counts as not saved
-- Search says why the pages couldn't be read, and how many it shows of those it found
-- an album in a folder that can't be written (a read-only card, a full disk) is read uncached, with its thumbnails kept in the system's scratch folder
-- a library folder that is away at launch, or can't be watched, is looked for again every few seconds and watched once it is back, and no longer stops the others being watched
-- a location history file that can't be read is refused with its reason, Fill uses the files that do read, and a read under way is not reused once the file changed
-- a launch key with an accented character is refused, where it gave a server error
-- the running jobs at the foot show when the panel part starts after the news stream opened, a jobs list that was refused is asked for again, news that arrives while the list is read is kept, and Stop pressed twice asks once
-- in high contrast, an unticked box shows no tick, and ticked boxes, picked choices and chips, and missing fields are marked with the system's colors
-- copying a client link says it couldn't when the browser has no clipboard
-- the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
-- three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
-- a recipe swap can give its own amount (fresh marjoram for sage is 1 tbsp, not the sage's leaf count) or leave the ingredient out, which strikes its name, hides its amount and takes it off the shopping list; a yield of one names the thing in the plural once it grows ("2 loaves"), and a can becomes cans
-- every recipe carries its diet labels, nut-free included, and a test stops one with no diet line; cocktails measure in fl oz, so metric shows milliliters; cheeses, rice, quinoa, panko, peanut butter and the brine's kosher salt have a weight for metric; the sourdough flatbread's starter is 150 g, which is its 2/3 cup; seven prep times count their soaking, chilling and marinating; rice and beans are a group of sides
-- the patents list each inventor, US 11,195,095 has a link, US 11,797,855 says it continues it, and the application links Google Patents instead of an unofficial mirror
-- Home and Blog describe the posts that are there, Studio says which camera shot most albums, Colophon says what license client gallery photos carry, Privacy gives its review date, and the Lab, Studio and default share banners use the sections' current names
-- the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
-- pão de queijo's blending step and broccoli rabe's ice bath have timers
-- the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
-- every palette color in `tokens.json` has the `components` the token format asks for, and the generator stops on one that disagrees with its hex
-- the Site manager says "an album's", not "a album's", when a name is another kind's page path
-- DEVELOPING.md describes the Site manager as it is (ticked pictures, Show on the site, Settings then Faces, a record's last ten runs, a link's sharing rights), lists the environment variables it left out, and no longer carries the 0.1.0 launch checklist or the move from GitHub Pages; `infra/README.md` says how to make a meant change, handle drift, update the provider and rebuild a lost state
-- the Colophon names its heading face Inter, as it names the other two; NOTICE and the rights notice use US spelling
-- the repo's rule tests read every project's files: the test layout, the import rule and the client script check matched no file under `apps/`, `packages/` or `tools/`, and a tracked file deleted but not yet staged no longer crashes them
-- the dry-run rule sees a workflow step that writes through a function of `.github/scripts/`, and `deploy.mjs note`
-- formatting or linting a folder by path (`mise run //:node:format apps/web/src/`) leaves the vendored art scripts alone, and `--changed` holds when paths are given
-- the nightly check of dev's client portal makes its link in a job that keeps no sudo and no cache, and opens it, sealed, in the job that runs the browsers, which holds neither the deploy token nor the signing secret. **Set `DEV_LINK_KEY` in the `cloudflare-dev` and `dev-check` environments** ([.github/SECRETS.md](.github/SECRETS.md))
-- the Playwright browsers have a cache key of their own, by the set a job installs, so a browser job no longer downloads them on every run after a lockfile change and other jobs no longer unpack them
-- the map's country and region outlines are recorded as Natural Earth's public domain data, not as the project's Apache-2.0 work, and `NOTICE` names Natural Earth and no longer cites the MIT License, which covers nothing it lists
-- a production deploy stops when its checkout has no release tag or no `origin/main`, and when it is paused or off `main` with nothing known to be live, instead of building `main`'s own content as the site
-- the deploy script no longer supports a release in the site's first layout (`out/`): every release it can build has the site in `apps/web/`
-- a deploy read or note that GitHub refuses (400, 401, 404, 422) fails at once instead of after five tries, a changed page with no title is only asked to answer, and the check after a deploy says when nothing was deployed
-- a page's dates and a photo's capture time refuse a day the calendar doesn't have (`2023-02-30`), an hour past 23 and a minute or second past 59, with one message each; a film's length refuses seconds past 59
-- a page's links are found, checked, renamed and removed wherever Markdown puts them (reference links, `href`s with or without quotes, autolinks, and the text of cards and Toolkit items), and never inside code; removing a page keeps the pictures its links wrapped, and renaming one no longer rewrites links to pages whose address only starts the same
-- `page.yaml` refuses a fact the page makes itself (`intro`, `sections`), more than one of `after`, `before`, `time` and `end` on a row, and a section id a map already uses; a page saved after a section is removed no longer keeps places for it
-- a shared set of a client gallery keeps a timed note or place only when the part of the day it sits in is shared, and blocks with no time sort last instead of first
-- a hand-picked card to an address that is no page of the site (a typo, a post's public address) fails the build, instead of showing as a page named by a missing word
-- `site.yaml` refuses a label listed twice, and a renamed label is rewritten in one-line `swaps` and `weights` too
-- a client link is refused at signing when it could never open (a share with no parent, an expiry that is no whole number), and a signature is read in its one spelling only
-- a camera's first model is named without a Mark (`Canon EOS R5m1` is `Canon EOS R5`), a Toolkit address keeps accented letters as plain ones, and a download's name never ends in a dot
-- a share a client deletes stops opening and leaves "Links you've made" at once, instead of up to a minute later
-- a film in a client gallery answers an unchanged copy with a 304 and reads storage once, and a film replaced while it plays is sent whole, never as a piece of the new file under the old one's size
-- a client gallery whose `gallery.json` is cut off or not a gallery is refused like a missing one, instead of answering "Something went wrong"; photo requests that arrive together share one read of it, and opening a gallery no longer waits on the note of the day it was opened
-- a share's chat preview shows the picture its page opens on, says its size and what it shows, and calls films films; a share whose photos have all left the gallery is no longer listed, and a client link that may share nothing costs no listing
-- `mise run serve --block api` no longer puts the dev signing secret on a command line
-- the egress firewall starts through one action, first after checkout in every job on a runner of its own, with one retry rule (two tries, 15 seconds apart) and its hosts from `egress-hosts.txt`; fourteen pasted copies with two different rules are gone
-- a workflow's failure notice is one called workflow, `ci-failure.yml`, on the small runner; the deploy's waiting notice and the `Network` check run there too
-- a pull request's `Infra plan` and `Released code` jobs start only when `infra/` or content changed: the paths are detected once in the first job, and the plan's environment is entered only for a trusted change
-- the build's upload takes the project's folder from the setup action, so a project outside `apps/` can build
-- a pull request's `block:*` labels come from `.github/filters.yml`, the list CI reads, through the report script; `.github/labeler.yml`, a hand-kept copy, and the `actions/labeler` action are gone
-- `--block`'s help no longer names projects by hand, which three places listed differently; a wrong name still prints the real ones
-- a content deploy queued behind another builds nothing when its commit changes no content since what is live, a leftover `release` folder in the scratch folder no longer stops the next build, and a pull request's try build removes its worktree
-- only a version tag (`v1.2.3`) is a release to deploy: a tag such as `vnext` is never built for production
-- a failure on a release branch keeps an issue of its own, so a passing `Release` run on `main` no longer closes it
-- a release with nothing to note writes an empty section without extra blank lines
-- the security insights file lists trivy, which scans `infra/`, and a test now checks that every scanner a `scan` task runs is listed; `SECRETS.md` says `main.yml` reads `SITE_WORKERS`, and a test checks each row's workflows
-- deploy and maintenance summaries say "1 file", "1 held fact" and "already exists"
-- after a tab switch (Studio, Lab, Professional, Blog) the header's border follows the scroll again, and the photo viewer, a page's Share menu, Download list, part tabs, Toolkit view and search box work on the page brought in
-- album, recipe, post and client gallery titles print dark on white instead of faint, without their cover, buttons or related strip, and the status colors print in their light shades from the dark theme
-- the site search box shows keyboard focus; the Filter count, a made link's download status, tag headings and map pins on hover, year headings and unavailable jump links meet contrast; focus rings and color dots survive a forced-colors theme; a jump link shows a held label's mark instead of its raw brackets; and the client download menu hands the keyboard back to its button when dismissed
-- site search says when it can't load instead of staying on Loading, and tries again on the next search; an emptied box no longer names a removed result as active; and a drag that selects words in search or an About panel and ends beside it no longer closes it (Safari)
-- the build fails when Studio's tag results can't be read for the search index or Pagefind reports an error adding a tag or writing the index, instead of dropping tags from search; a tag's address is escaped
-- the client page: a second link pasted while the first loads is the one shown, and Retry opens the last link once; a tick no longer lays the whole gallery and map out again, the search waits for a pause in typing, and the scroll is followed once a frame; the covers play once and wait while the pointer or keyboard is on them, as an album's do; the tabs agree with the panels after a gallery with no map, and Sort is off on a page loaded at the map; Back to the gallery returns to where it was scrolled; Delete's question goes after a few seconds or when the button loses focus, and a second press sends no second delete
-- an album's cover slideshow stays held while the keyboard is in it after the pointer leaves
-- `PUBLIC_MEDIA_BASE` in a local `.env` file moves download links (PDFs, slides, plans) to that host as it does photos: the site reads the media host in one place
-- the client portal and shared links allow no YouTube frames or thumbnails in their security policy, the embed pages' policy has no stray spaces, and the private pages are listed once for the search, the policies and the sitemap
-- the footer's license line finds a page's photos and films by the media contract's own file names, so a change to the names can't quietly drop "photos" from it
-- the list of what the site's content is made of is written once, for the build and for the tools that read the files, with a test that both give the same content; a photo's page no longer works out every album's tags again
-- the site's unit tests stop on a content problem as a build does, where they held it for a page as the dev server does; the dev server is told apart in one place
-- a test's copy of the repo reads `pnpm-workspace.yaml` with Windows line ends, comments and `!` exclusions, and fails by name on a `packages` list it can't read; a fake command is made in a folder that isn't there yet, and tests of the shell helpers no longer need the caller's git identity
-- the design tokens' generator refuses a color that is no six-digit hex and a space that isn't in pixels, checks that the palette colors its shadows and focus rings name exist, and `--check` formats with the repo's own settings in process, on any machine
-- `mise run build` never plans the Cloudflare account: infra's build only checks its files, offline, whatever credentials the shell holds; `mise run //infra:plan` and `apply` name every missing variable at once, refuse an account id that is no id, pass no other AWS setting of the shell to the state bucket, and never rewrite the provider lock; an applied plan is deleted
-- the plan check reads `expected-changes.json` from any folder and refuses one that is not `change` and `destroy`, each a list of addresses, where a string in place of a list let any destroy through; a plan it can't read fails in one line, and a resource moved in the state counts as something to apply
-- the site's domains and the client Worker's routes can't be removed by a plan, like every other live address; each zone says it takes no mail (a null MX); a project download that isn't there is no longer answered as a file to save
-- the Workers' config and the account's OpenTofu files are compared: the Workers' names, the client buckets, the KV namespace ids and the paths the client Worker answers
-- the nightly check of the live domains covers dev's client paths, plain http on every domain, the whole HSTS value and `nosniff`, and the media host's download rule, and follows no redirect to pass
-- an icon name every object answers to (`toString`, `constructor`) is refused like any unknown name; `icon`, `iconUse` and `glyph` take the typed names, and a glyph is a drawing or a brand's outline, never both
-- the icon gallery (`/dev/icons/` in development) filters by name, other name or tag, copies an icon's tag on a click, and switches between light and dark
-- adding or removing a tag on several selected pictures at once keeps each picture's other tags: Save originals and Publish no longer replace that whole tag group on every one of them with the first picture's
-- a photo rejected in Lightroom (a rating of -1) no longer crashes the Pictures screen
-- a picture's time can be typed, to the hundredth of a second, so a picture with no time can be given one; Enter or "Set time" sets it, and a shift keeps a file's hundredths
-- picture edits waiting for Publish are no longer lost when a save fails, the page is reloaded before they were read, or another window changed them
-- a new client gallery's photos can be ticked, so it can be sent
-- Save originals takes off only the edits it wrote: one made in another window while it was open stays, a failure on the site no longer brings written edits back, the pictures the site couldn't stamp are named, and edits that change nothing can be cleared
-- a time typed to the second lands on a file that has hundredths, a place is read back after it is written, and two edits of one picture are one write and one undo
-- renaming or merging a tag that is on pictures but in none of the site's lists keeps it on them
-- a change that is refused (Dev is on, a bad name, a folder already there) is refused before anything is written, for tags, an item's facts and name, New, and a staged picture's delete
-- a client gallery's send is taken up where it stopped, Stop cuts off a film's encode and a zip, and the panel no longer freezes while a zip is made; "Download all"'s zips are filled from the downloads just made
-- a delivery, a new entry and New's date use this machine's day, not the UTC day
-- a gallery photo gone from its folder whose hosted files were deleted no longer says it has a print file or an HDR Share download
-- a client gallery's details and layout no longer refuse each other's edits as changed outside
-- a lens for the smaller EF-M mount files under APS-C, and an extender under no focal length; a Timeline's long stay is found after shorter ones; a branch and a tag of one name are compared apart
-- the Pictures screens draw the cover star, group headings, long cell values, Discard and the folders list as designed
-- the build's unused-style check reads every class family, nested rules and `[data-*]` selectors, and counts a class as used only where code names one (a class value, a `classList` call, a selector), not because its name is a word in page text or in some other string; the color check reads custom properties, background images, `color()`, colors inside data URIs and the styles in SVG files, and runs when only a shared package changed
-- the Sort menu's label can't overlap its value at any text size, and its arrow follows the theme
-- a Studio card carries its title and link once, and the link on the photo keeps what the framed one has; an album with no photos yet says so on its Timeline, and the tab counts only photos the timeline shows; a guide's tool links in the Build dock work from any page; a page with two maps no longer shares their shape ids; a new drawing with no group draws on the plain field instead of failing
-- a place page links a photo it can't find in its album to the album instead of to its first photo, and the build reads each list's, album's, timeline's and Toolkit's look-ups once
-- a recipe's More recipes and a project's More from the lab show the ones that share a tag, then its course or type, newest first, instead of the same first three on every page
-- an experiment can have photos: its media record is checked against it, its first cover is its link preview, and the build no longer refuses the record
-- a pull request that changes content alone no longer runs the Site manager's browser tests, or the joined tests unless the client pages' content changed, and its `Released code` job installs packages once, in the release's worktree
-- the release script reads `BREAKING CHANGE:` only from a commit's footers, so the words in a pull request's description or a code sample no longer bump the version; it keeps an annotated tag on a rerun, takes the highest version `HEAD` holds as the last release, restores a missing `[Unreleased]` link, and reads a heading on the file's last line whole
-- the weekly list of runs that failed to start is one issue: another run in the same week adds only the runs it doesn't list yet
-- a bot's pull request titled `content:` is held to content alone, as anyone's is; the yearly policy review counts only the workflow's own issue
-- the network report warns when it can't read the host list or write its file instead of misreporting or failing the job, and no longer records counts nothing read; CodeQL's job, whose firewall only logs, ends with that report
-- CI ties a block to a toolchain only where a task calls it (`//:node:`), not where a script imports a `node:` builtin; a change to `.github/filters.yml` or `.github/egress-hosts.txt` runs every block
-- the nightly dev check runs only when dev's site deploys too; the pull request report's firewall lets GitHub's hosts through alone, and finds the pull request by its branch
-- the CodeQL failure issue is `ci-failure: Security (codeql)`, not `(weekly)`; the pull request template asks for `mise run check` once; `waiting-on-author` no longer promises a stale rule
-- `mise run test --int`'s local proxy and act's cache listen on one address the job containers reach (the loopback on macOS, Docker's bridge on Linux, or `ACT_BIND_ADDRESS`), no longer on every network interface, and a proxy that dies under a run is named
-- the README tables list every project's task that extends a shared template beside a helper, read each mise file once, read an action's description as YAML, and refuse an unknown argument instead of writing; `--todo` reads the managed tables only
-- `mise run test` with two level flags stops instead of taking the first, and `--changed` works before the first commit
-- the scan task reads its reports with a typed Node helper, so it needs no Python; the license scan fails with one line when pnpm prints no JSON, and says when a filter had nothing to check
-- the tooling README's recipes name the lock run, the host list and the task list test, and the task comments no longer describe MDX posts
-- Renovate reads the Cloudflare provider's pin in `infra/versions.tf` and the mise version the setup action installs, and its config no longer carries auto-merge keys that nothing turned on
-- an environment's `prevent_self_review` without a reviewer is refused by the settings check: GitHub keeps it only inside the reviewers rule, so it read as drift after every apply
-- a network report that is JSON but no object is skipped with its name instead of stopping the check
-- act's stand-in addresses keep the trailing slash the real variables have, and its secrets file says why it lists none
-- the root no longer lists the tokens package it never imports
-- a GitHub write that answers with no body reads as none in the settings task
-- an act job stopped at its time limit takes everything it started with it, as does Ctrl+C, and a job whose own exit status is 124 is no longer reported as timed out; each act job gets a free cache port of its own, a `git` that can't list the files fails the run, and only `.json` samples and `.yml`/`.yaml` workflows are read
-- `mise run test --int --changed` runs act when only its time-limit helper changed, and `mise run clean` removes the repo's own caches (`.cache/act`, with `--all` the action caches too) and no longer names a folder nothing writes
-- the changelog check refuses a date the calendar doesn't have (`2026-02-31`) and a version SemVer doesn't allow (`01.0.0`, `1.0.0-rc..1`), and no longer reads a `##` line inside a code block as a release
-- `mise run serve` stops the other servers when one of them ends, and kills a server that ignores being asked to stop; `mise run setup` keeps its once-only mark in a folder of its own, not under a name anyone could guess in a shared temp folder
-- `mise run lint` fails when `git` can't list the files for the client gallery check, instead of passing it, and `mise run scan` copies a changed file whose name starts with a dash
-- the next version is counted from the newest version tag: a tag such as `vnext` is not a release
-- the client Worker deploys only to an environment the site's Worker deploys to, pull requests into a release branch get the security scans, and the pull request check fetches only the scripts it runs
-- the act proxy keeps a written port 80, refuses an address that is no host and port, and lets go of the far side when a request is dropped; a workspace package named like an SPDX operator no longer confuses the license check, the coverage check refuses a number that is none, and a helper script at the repo's root is linted and formatted with the others
-- a refused license names the project that brought it in (`web:scan:`), and `--lock`'s help says which lockfile each project writes
-- GitHub no longer counts the hand-written secrets list as generated, and does count the generated token files and content guide as generated and the map outlines as vendored; the dev container forwards the site's and the Worker's ports; a note or data file under a tasks folder keeps two-space indents in an editor
-- Recipe Import marks an ingredient only where a step names it as a word of its own (not "oil" in "boil" or "salt" in "unsalted"), the longest name first, and keeps a step that says how much it makes; a cup counts as unweighed wherever the ingredient is used, a weight is found whatever the case of its name, and a recipe's own weights read past a blank line, a comment and a quoted name
-- opening an album no longer writes its ticked list: the first list is made in memory and saved with the first tick, a list that can't be read is set aside under another name (and the page told once) instead of being replaced, and a picture ticked by its file is no longer unticked by a site picture of the same name whose pixels are another's
-- a client gallery send: a `gallery.yaml` that can't be read, a cover that isn't among the photos, or one in the folder that isn't ticked is refused with words that say what to change; a cover or photo named in another case matches; the page's `rest: hidden` is kept; a download that would come out too big for the host is not offered, and one that did come out too big isn't made again until the photos change; old downloads are deleted only once the new gallery is written; the photos sent are noted as ticked; a photo in a folder with a dot in its name keeps its number
-- removing photos from a client gallery goes to the gallery the Dev switch names, can be stopped, refuses when another removal has since taken the rest, and takes its History line back when nothing was removed
-- an album send: a record write that fails partway no longer loses the note of how far a stopped run got; a pick made by fingerprint takes its number from a run that stopped and from the run after it; a file exported again while the preview is made stops the send; a PDF whose cover can't be drawn leaves nothing on the host; a run that only fills the album's camera and lenses is in the run log; two files of one name in two folders keep their own missing facts, named with their folder; a dropped edit takes its rights, release and tags off its own file's entry only; a person with no release is checked on a file the run leaves as it is
-- a picture with a damaged color profile sends (its profile just has no name), and one with a grey profile is no longer treated as wide color; a film whose container states no length gets its poster and a record that passes its check; an exposure value that rounds to zero is left out of the record, and a country code that isn't two letters is left out of it too (typed in a cloud edit, it is refused with words that say so)
-- a second export of one name beside the first (`a.png` beside `a.jpg`) is listed among the files that stay, with the file that goes up
-- removing files from an album writes the record before the page, so a removal that is refused (Dev is on) leaves the page's cover and facts as they were
-- a download of a large film from the host gets the time its size needs instead of ten minutes for the whole request; the local media folder is listed from the prefix's own folder, and a file deleted while it is listed no longer stops the list
-- a client gallery's cover that isn't among its photos is said in the gallery's words ("The cover: the gallery has no photo …") instead of naming `media.yaml`
-- infra's unit test set-up stops at the first step that fails instead of testing half the files, removes its temp folder itself, and its plan check no longer fails on a change because the shell asked for a drift check
-- the workflow scripts in `.github/scripts/` are type-checked by `mise run lint`: every one is in the root type check with JavaScript checking on, and the gaps it found are typed (a release command given no version or commit says what it needs)
-- browser globals are allowed in the site's source and tests and the Site manager's browser-side tests, and no longer in the site's Node task helpers
-- `.config/coverage.toml` holds a bar for each project, and says what is and isn't measured; a project with tests and no bar of its own fails to start instead of taking another's
-- the branch bar of the repo's own scripts, the shared packages, the client Worker and infra is what their tests measure today, rounded down (96 to 100 by project, where every project had 95); their only coverage skip marks are the lines that run a file as a command
-- the website's bar is what its tests measure today, rounded down (99 for lines and statements, 100 for functions, 96 for branches, where it asked for 100 and 95 and no longer met them); its skip marks left are lines that can't run under test, each with its reason
-- the Site manager's bar is what its tests measure today, rounded down (99 for lines, statements and functions, 95 for branches); its skip marks left are on what only a Mac, a real terminal, the real bucket or a real browser runs
-- `pr.yml` and `pr-hygiene.yml` no longer start on a merge queue, which the repository does not use; turning a queue on means adding `merge_group` back to both
-- `mise run format` with paths or `--changed` starts a generator (tokens, README blocks, README tables, dev container) only when a file it reads or writes is among them, so the commit hook no longer loads the site's content for an unrelated file; a whole run still starts all four
-- `mise run format` no longer rewrites the two token files when nothing in them changed, and the README and dev container generators share one write-or-check (a file that is current is left alone and no longer printed)
-- TypeScript checks the repo's own scripts, the browser tests, the Worker's tests and the Site manager's tests against ES2025, in step with Node 26, where four configs held ES2023 or ES2024
-- the content guide's words are written in the guide itself (`apps/web/src/content/README.md`), and `mise run format` writes only its tables, between markers, where the whole guide was built from text held in a script
-- the 0.5.0 section of this file was edited once: repeated lines are said once (Changes, Needs you, Settings, a cover that hasn't gone up yet), what breaks and how to move from 0.4.0 lead its Changed list, and three statements now match what shipped (the third picture stage is Check, and a picture never needs a town or a place to go up)
-- a HEIC photo goes to a client gallery the way it goes to an album: converted on the Mac for its sizes and downloads, with the HEIC kept as its original; off a Mac it stays, and the preview says why
-- a photo named as a HEIC that isn't one inside, such as a JPEG renamed to .heic, stays out of a client gallery with a reason in the preview; on a Mac it stopped the whole send with exiftool's error
-- a request that has already gone no longer leaves its job or its album read running, a request that ends late no longer stops a newer read of the same album, one listener that breaks keeps the news from no one else, and the news stream always gives its place back
-- held picture edits are checked when they are kept (an edit a sync couldn't read is refused), and one that is already bad in the file is passed over instead of stopping the album from opening
-- a page renamed or deleted in the panel takes what this machine keeps for it along. A rename moves its folders, its waiting edits, its history and its run log to the new address; a delete drops its folders, its held and waiting edits, its sync journal, run log and ticked list, so a new page at the same address starts clean
-- an album named with a slash at either end is the same album on every route, and a name that is no page is refused instead of read as an empty album
-- an album whose site copy could not be read says why instead of failing the whole album read
-- the online setting is not saved while the old folder settings in `.env` still wait to move
-- a staged picture or film is shown only to the Site manager's own page (not to another site open on this machine), a staged film answers the part a player asks for so it plays and seeks, and an answer that sends the browser on to the media host carries the same headers as one that serves
-- Activity no longer writes a third save of one page over another page's line
-- a test that switches Dev on no longer leaves it on for the tests after it
-- a named place cleared in a cloud edit leaves the web copies too, as do usage terms taken away: the restamp clears every tag the writer may set, from one shared list that the client clean-up reads as well
-- an empty recipe file is refused as the note beside it says, taking one item out of a list is checked against the list, a page whose `page.yaml` can't be read no longer fails Changes, and a `gallery.yaml` that is a list or a word is said on the read and refused on the write
-- a gallery shown as its client sees it reads each file from disk, not into memory: a file is saved once and kept a short while, so a long film's size, parts and tag cost no memory, the page's many requests share one read of the gallery, an original downloads with its own type, and a word that is no gallery's id is refused before anything is read
-- one picture record that can't be read no longer stops Sync, a gallery draft or an album delete for every other album: only its own album's sync stops, naming the file and what is wrong, and it can still be deleted
-- a new album or gallery and an album delete look again at what is on the site when they run, so one made in another window since the preview is not written over; a write is filed under the nearest folder by where each folder really is, a short link to a deep folder included
-- place names looked up in the last second before the Site manager stops are written as it stops, with the credits they cost; a search for nothing asks nothing, a search with another limit is its own question, only the newest searches are kept, and a lookup that waits its turn is handed the place of the one that ends
-- a folder link that points back up no longer reads for ever, and a link to nothing inside a folder is passed by; a formatter that can't be started fails at once whatever stopped it
-- a tag the site's lists have in another case is no second entry when it is accepted, and is written to a record as the lists spell it; filling a record pins a picture with a named place and no town, as a sync does
-- a second launch knows a running Site manager by a header on its answers, not by their wording; a history entry's id names its process, so two launches writing in the same millisecond never share one
-- Repair site data uses the app's own places (saved and online names included) for a pin, and draws a missing preview once, when it is written, not at the look as well; a look at a client link that lasts some days says when it would end
-- a new album is filed under Asia and Oceania (a new region in `site.yaml`) when its pictures were taken there, every other country of Africa and the Middle East is listed, and an album whose pictures name no country a region lists asks for its region instead of going under Americas
-- ExifTool answers end on a mark no file's own text can guess, a value that starts with `#` or has a space at an end arrives as given, and `-@file` and `-common_args` are refused; a blank tag name is no tag; the local stand-in for the links store lists every key when no prefix is given
-- turning place lookups on or off answers with the new state at once; a folder named like a film is refused instead of failing mid-play; a fault of the Site manager's own (a 500) is printed in the terminal with its request; a missing repository folder is said as that, not as git or gh not being installed
-- the gallery preview's page rewriter takes an element out once (a second removal no longer takes its neighbor), ends the answer with a handler's error instead of hanging, and passes on no stale length; an album whose page is written already gets its record without a folder; a record's first write needs no journal folder; an item with no page of its own is refused a rename in words; a client link lasts at most 36,500 days
-- Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
-- a one-line list in a page file that is given an item with words of its own (a thing in a Toolkit group with its why) is written a line an item, instead of a record inside a one-line list
-- the toolbar put into a page the site could not draw: the page's length is the final text's whatever was set before, headers given as lists are read, the caller's headers are left as given, a compressed page passes untouched, a redirect gives no head, and a page that is not there (404) gets the toolbar without the problem mark
-- Update this copy: a merge that changed no file no longer lists the whole repository, a file that became a folder comes in, a file whose mode changed counts as changed, and a long list of files is asked in parts and staged from git's input
-- place lookups: a point the service names nothing at (in a city it may list only buildings) takes the offline town near it, names are kept on a 1 km grid instead of 5 km so a landmark no longer names pictures several km away, and a far city is no longer the pin for a village that is not listed
-- times and tracks: a typed time must be one the calendar has and a zone after it a real zone; a shift that rounds up reads `+1m` or `+1h`, not `+60s` or `+59m60s`; a GPX file may quote with either mark and a point whose numbers are not numbers is left out; a track or neighbors across the date line are followed the short way round; a Timeline segment timed in UTC keeps its zone, and a missing point or offset is no longer read as zero; a country inside another (Lesotho) is named by its own outline
-- Fill in fits each camera's clock against the location track by itself, so a camera whose clock is hours off no longer moves the right times of another, and is still set right when the other has as many pictures; with a Timeline, the unused lookup of the track's middle is skipped
-- the gallery preview forgets what it read after a Send or a sync, so a link already open shows the gallery as sent; a file it let go leaves the disk a while later, so an answer made a moment before still reads; and saving held edits passes over an entry a sync could not read (counted in the answer) instead of refusing the whole list
-- the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
-- an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
-- a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
-- start-up no longer waits five seconds on a taken port when it found nothing to stop
-- held edits, ticked lists, the place caches and the needs-attention counts are flushed to the disk before they take the old file's place, so a power cut leaves the old file whole
-- a Sync job is named by its album's title, as loading it is, not by its folder name
-- accepting some of the suggested face tags checks only the accepted pictures' files for changes; one left unticked that changed since no longer refuses the write
-- an edit of what the site says of a picture holds its album the way a Sync does, so the two never write one album at once; its new tags join the site's lists only once its checks have passed, and a run refused after its copies began to change is not run again
-- History has a line for a page renamed, a row copied, a recipe or guide edited, and a change to the site settings or its labels, which left none before
-- a client gallery's Sync and its draft read and check only the gallery's own storage, so they no longer need the public host's keys; a folder named beside a gallery's folder is no longer taken for one above it
-- a download saved to disk makes the folder it goes to, and one cut off part way leaves no part of a file behind; a header named twice in different case is signed once
-- undoing one line of a page's pictures refuses a folder that is a link to one outside the content folder, as undoing a field does, and a path with a backslash
-- a mark left to confirm in a recipe's or guide's Cooklang file, such as the steps New leaves to confirm, is listed among the page's held marks
-- a label rename that fails part way puts back each file by itself, so one that can't be put back no longer leaves the rest as written, and site.yaml is put back only when its own write went through
+Site manager:
+
+- quick changes to a page one after another are each made from the page the one before left, so none is dropped or misplaced; lists, Changes and Needs you keep the newest answer
+- picture edits waiting for Publish are no longer lost when a save fails, the page reloads first or another window changes them, and Save originals takes off only the edits it wrote
+- a tag added to or removed from several pictures at once keeps each picture's other tags, and a tag renamed or merged stays on its pictures
+- a photo rejected in Lightroom no longer crashes Pictures, and a new client gallery's photos can be ticked, so it can be sent
+- a client gallery's send picks up where it stopped, Stop cuts off a film's encode and a zip, and a bad `gallery.yaml`, cover or photo is refused with its reason before anything goes up
+- a page renamed or deleted takes its ticked pictures, waiting edits and history along; a delete goes to the trash, and one that fails partway puts every file back
+- a change that is refused is refused before anything is written, kept files are flushed to disk before they replace the old ones, and one record that can't be read no longer stops every other album
+- places and times: the place picker, Shift time, Location history and Fill in each had a round of fixes; a camera whose clock is wrong no longer moves the times of the others
+- keyboard and screen readers: Escape answers the safe way, questions open on their safe answer, the focus goes back where it was, and high contrast keeps its marks
+- typed words survive a file changing under them, a number box takes only a plain number, and a save over about 60 KB goes through
+- Settings, Storage, Faces, Tags, Toolkit, Folders and History each had smaller fixes
+
+Website:
+
+- recipes: small amounts and times read right (⅛, 1 hr), a swap can give its own amount or leave the ingredient out, timers that end together are said together, and cup weights are found whatever the case
+- after a tab switch the photo viewer, Share menu, downloads and search work on the page brought in; `/lab`, `/studio/albums` and `/studio/places` work without their last slash
+- site search says when it can't load, no longer finds a page by its controls, and counts of one read as one
+- the photo viewer closes on a click beside the photo and closes its menus as it moves on; an album's toolbar works on a written page; HDR photos in a page top's slides show in HDR
+- accessibility and print: photos in hosted posts have their words for screen readers, post tables stay tables, contrast and focus fixes, titles print dark on white, and less motion shows the still drawings in both themes
+- the build stops with the page named for a bad address, a YAML mistake, a day the calendar doesn't have or a hand-picked card to no page, where it built something wrong
+- content: three talks carry their real days and links, the patents list each inventor, every recipe carries its diet labels, and Privacy says what the client Worker keeps
+
+Client galleries:
+
+- a share a client deletes stops opening at once, a film replaced while it plays is never sent in pieces of two files, a gallery file that is cut off is refused like a missing one, and a link that could never open is refused when it is signed
+
+Releases, deploys and tools:
+
+- `mise run <verb>` fails when it ran nothing, and `mise run setup --settings` fails when GitHub refused a write
+- a production deploy stops instead of building `main`'s own content when it has no release to build; only a version tag is a release; a waiting release, deploy or scan is no longer dropped when a newer run queues behind it
+- the release pull request opens when a release's notes are longer than a description can hold
+- a pull request starts only the jobs its paths call for, and the Playwright browsers are cached under a key of their own
+- the map's outlines are recorded as Natural Earth's public domain data, and `NOTICE` names Natural Earth
 
 ## [0.5.0] - 2026-12-25
 
