@@ -22,6 +22,7 @@
  * @module
  */
 
+import { DAY_S, HOUR_S } from "@markurtz/media-contract/limits";
 import type { Claims } from "@markurtz/media-contract/token";
 
 /** How long, in seconds, a location may serve a cached KV read. KV's minimum. */
@@ -34,12 +35,6 @@ export const LISTED_PHOTOS = 3;
 export const SHARES_PER_HOUR = 30;
 /** How many shares one client link may make in a day, deleted ones included, likewise. */
 export const SHARES_PER_DAY = 100;
-/** A minute, in seconds: how long a burst is held back. */
-export const MINUTE_S = 60;
-/** An hour, in seconds. */
-export const HOUR_S = 60 * MINUTE_S;
-/** A day, in seconds: the longer limit counts over it, and a deleted share is kept that long. */
-export const DAY_S = 24 * HOUR_S;
 
 /** A share link's record. */
 export interface ShareRecord {
