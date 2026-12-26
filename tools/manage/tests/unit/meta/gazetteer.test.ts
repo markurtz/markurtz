@@ -192,13 +192,22 @@ describe("a point's name", { tags: ["sanity"] }, () => {
     expect(await g.nameAt(NEKO)).toBeUndefined();
   });
 
-  test("a spot the service names nothing at keeps its fallback for good, without a town", async () => {
-    const { tool, asked } = toolOf(() => [row("Puerto Williams", { GeolocationDistance: 2 })]);
+  test("a spot the service names nothing at takes the offline town near it, kept for good", async () => {
+    // In a city the service may list only buildings by a point and name nothing.
+    let km = 2;
+    const { tool } = toolOf(() => [row("Puerto Williams", { GeolocationDistance: km })]);
     const g = new Gazetteer(tool);
     g.online = serviceOf({ [`${SEA.lat},${SEA.lon}`]: null });
     g.outlines = () => [ANTARCTICA];
-    expect(await g.nameAt(SEA)).toBeUndefined();
-    expect(asked).toEqual([]);
+    expect(await g.nameAt(SEA)).toEqual({
+      town: "Puerto Williams",
+      at: SEA,
+      km: 2,
+      source: "town",
+    });
+    // No town near and no outline: nothing, and not asked again.
+    km = 400;
+    expect(await g.nameAt({ lat: SEA.lat, lon: SEA.lon })).toBeUndefined();
   });
 });
 
@@ -238,5 +247,19 @@ describe("where a place is pinned", { tags: ["sanity"] }, () => {
     );
     expect(await g.pinOf({ town: "Somewhere", ...SPOT })).toEqual({ lat: -54.93, lon: -67.61 });
     expect(await g.pinOf({ town: "Somewhere" })).toBeUndefined();
+    // A far city is no pin for a village exiftool doesn't list.
+    const far = new Gazetteer(
+      toolOf((q) =>
+        q.startsWith("-6")
+          ? [
+              row("Puerto Williams", {
+                GeolocationPosition: "-54.93 -67.61",
+                GeolocationDistance: 400,
+              }),
+            ]
+          : [{}],
+      ).tool,
+    );
+    expect(await far.pinOf({ town: "Somewhere", ...SPOT })).toBeUndefined();
   });
 });

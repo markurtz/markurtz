@@ -228,6 +228,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Publish reads the deploy's "Live content" note by the same pattern as the clean-up and the deploy itself: a whole commit id, never a cut one
 - the toolbar put into a page the site could not draw: the page's length is the final text's whatever was set before, headers given as lists are read, the caller's headers are left as given, a compressed page passes untouched, a redirect gives no head, and a page that is not there (404) gets the toolbar without the problem mark
 - Update this copy: a merge that changed no file no longer lists the whole repository, a file that became a folder comes in, a file whose mode changed counts as changed, and a long list of files is asked in parts and staged from git's input
+- place lookups: a point the service names nothing at (in a city it may list only buildings) takes the offline town near it, names are kept on a 1 km grid instead of 5 km so a landmark no longer names pictures several km away, and a far city is no longer the pin for a village that is not listed
 
 ## [0.5.0] - 2026-12-25
 

@@ -409,8 +409,9 @@ export class Gazetteer {
     if (got && typeof got === "object") return { ...got, source: "online" };
     // Asked and nothing named there keeps the fallback for good; else it is asked again.
     const later = got === null ? {} : { later: true as const };
-    // Without the service, exiftool's own towns within 25 km, which it has offline.
-    const town = got === null ? undefined : await this.nearest(p);
+    // Without a name from the service, exiftool's own towns within 25 km, which it has offline:
+    // in a city the service may list only buildings near a point, and name nothing.
+    const town = await this.nearest(p);
     if (town?.town && (town.km ?? 0) <= TOWN_KM)
       return {
         town: town.town,
@@ -458,7 +459,9 @@ export class Gazetteer {
     if (town?.at) return town.at;
     const kept = spot ? this.online?.kept(spot) : undefined;
     if (kept?.town === facts.town) return kept.at;
-    return spot ? (await this.nearest(spot))?.at : undefined;
+    // The nearest town only when it is near: a far city is no pin for a village not listed.
+    const near = spot ? await this.nearest(spot) : undefined;
+    return near && (near.km ?? 0) <= TOWN_KM ? near.at : undefined;
   }
 
   /** A town by name, such as `Ushuaia` or `Paris,FR`. */

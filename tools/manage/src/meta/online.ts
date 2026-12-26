@@ -146,9 +146,13 @@ export const NAME_KM: Readonly<Record<string, number>> = {
 /** The feature classes a nearby lookup asks for: places, water, land, parks, sites. */
 const NEAR_CLASSES = ["P", "H", "T", "L", "S"] as const;
 
-/** A spot as the names are kept by: a grid of 0.05°, about 5 km. */
+/**
+ * A spot as the names are kept by: a grid of 0.01°, about 1 km, the point a lookup sends. A
+ * landmark names only what is within a km or two of it, so a wider grid would give its name, or
+ * its "nothing here", to pictures several km away.
+ */
 export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
-  `${(Math.round(p.lat * 20) / 20).toFixed(2)},${(Math.round(p.lon * 20) / 20).toFixed(2)}`;
+  `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
 
 /** A GeoNames row, as its JSON calls give one. */
 interface Row {
