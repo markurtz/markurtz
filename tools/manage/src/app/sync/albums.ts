@@ -18,7 +18,6 @@ import { itemOf } from "../../catalog/records.ts";
 import { dropTicked } from "../../sync/ticked.ts";
 import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
-import { type Changed, setItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { gather, type Kind, kindOf } from "../../meta/files.ts";
 import { dropHeld } from "../albums/held.ts";
@@ -271,23 +270,4 @@ export const deleteAlbum = async (
     links: gone?.links ?? [],
     folders,
   };
-};
-
-/** An album's details as the page may change them: blank fields stay as they are. */
-export interface Details {
-  readonly title?: string | undefined;
-  readonly summary?: string | undefined;
-  readonly cover?: number | undefined;
-  readonly order?: string | undefined;
-}
-
-/** Changes an album's details: its title, one line, cover and order. */
-export const setDetails = (id: AlbumId, set: Details, job: Job = {}): Changed => {
-  const item = itemOf(id);
-  if (item.kind === "gallery")
-    throw new InputError("a client gallery's details live in its folder's gallery.yaml");
-  const input = Object.fromEntries(
-    Object.entries(set).filter(([, v]) => v !== undefined && v !== ""),
-  );
-  return setItem(item.path, input, job);
 };

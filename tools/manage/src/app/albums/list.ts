@@ -9,24 +9,15 @@
  * @module
  */
 
-import { existsSync, readdirSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { existsSync } from "node:fs";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
 import { firstDay, yearOf as dateYear } from "@markurtz/content/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { labelValues } from "../../catalog/labels.ts";
 import { itemOf } from "../../catalog/records.ts";
-import { gather, kindOf } from "../../meta/files.ts";
-import { isIn, type Local } from "./local.ts";
-import {
-  type AlbumId,
-  type AlbumRow,
-  type FolderTree,
-  type Subfolder,
-  SECTION_OF,
-  SECTIONS,
-} from "./types.ts";
+import { type Local } from "./local.ts";
+import { type AlbumId, type AlbumRow, SECTION_OF, SECTIONS } from "./types.ts";
 
 /** What the list is made from. */
 export interface Cloud {
@@ -268,59 +259,4 @@ export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList>
       problems.push(`${item.path}: its site file can't be read (${(error as Error).message})`);
     }
   return { albums: ordered([...rows, ...galleries, ...empty, ...waiting], files), problems };
-};
-
-/** Whether a file counts toward a folder's files: one sync can send or the app shows. */
-const counted = (file: string): boolean => {
-  const kind = kindOf(file);
-  return kind !== "sidecar" && kind !== "other";
-};
-
-/**
- * The folders beneath an attached folder, with how many files each holds and, for one attached by
- * itself, the albums it goes to (the folders beneath it left out of the list).
- */
-export const treeOf = (local: Local, path: string): FolderTree => {
-  if (!existsSync(path)) return { path, files: 0, subfolders: [], offline: true };
-  const files = gather([path]).filter(counted);
-  const own = new Map<string, number>();
-  let top = 0;
-  for (const f of files) {
-    const dir = relative(path, dirname(f)).split(sep).join("/");
-    if (!dir) {
-      top += 1;
-      continue;
-    }
-    // Each folder on the way counts the file: a folder's count holds the folders beneath it.
-    const parts = dir.split("/");
-    for (let i = 1; i <= parts.length; i += 1) {
-      const at = parts.slice(0, i).join("/");
-      own.set(at, (own.get(at) ?? 0) + 1);
-    }
-  }
-  // Folders with no file that counts are listed too, so the tree is the folder as Finder shows it.
-  const walk = (dir: string, at: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }))
-      if (entry.isDirectory() && !entry.name.startsWith(".")) {
-        const sub = at ? `${at}/${entry.name}` : entry.name;
-        if (!own.has(sub)) own.set(sub, 0);
-        walk(join(dir, entry.name), sub);
-      }
-  };
-  walk(path, "");
-  const elsewhere = new Map<string, AlbumId[]>();
-  for (const [album, folders] of Object.entries(local.albums))
-    for (const f of folders)
-      if (f.path !== path && isIn(f.path, path)) {
-        const at = relative(path, f.path).split(sep).join("/");
-        elsewhere.set(at, [...(elsewhere.get(at) ?? []), album]);
-      }
-  const subfolders: Subfolder[] = [];
-  for (const at of [...own.keys()].toSorted((a, b) => a.localeCompare(b))) {
-    // Beneath a folder attached by itself: that folder decides, so it isn't listed.
-    if ([...elsewhere.keys()].some((e) => at !== e && at.startsWith(`${e}/`))) continue;
-    const albums = elsewhere.get(at);
-    subfolders.push({ path: at, files: own.get(at) ?? 0, ...(albums ? { attached: albums } : {}) });
-  }
-  return { path, files: top, subfolders };
 };

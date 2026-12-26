@@ -189,9 +189,6 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
 
 describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("find towns by name and nearest a point", async () => {
-    expect((await ask("/places/town?q=Ushuaia")).json["town"]).toMatchObject({ town: "Ushuaia" });
-    expect((await ask("/places/town?q=Nowhereville,ZZ")).json).toEqual({ town: null });
-    expect((await ask("/places/town?q=")).status).toBe(400);
     expect((await ask("/places/near?lat=-54.8&lon=-68.3")).json["town"]).toMatchObject({
       town: "Ushuaia",
       country: "Argentina",

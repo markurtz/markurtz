@@ -43,6 +43,9 @@ All notable changes to markurtz are documented in this file. The format follows 
   mover, its start-up step, the `/local/move` route and the old save log's move are gone, and a
   settings file with a `loose` list or an old folder rule (`select`, `skip`, `take`,
   `subfolders`, `skipFolders`) is now refused, naming the key
+- four Site manager routes the panel never called: the folder tree, the held-edit counts for
+  every album, a town by name, and an album's details by route (the panel edits a page's details
+  in its page file)
 
 ### Fixed
 
