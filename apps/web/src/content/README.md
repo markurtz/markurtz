@@ -287,7 +287,7 @@ A key that takes a label must use one from `labels`. Add a label there first; an
 | `studio.region` | Polar, Europe, Americas, Africa and Middle East, Asia and Oceania |
 | `studio.kind` | photo, travel, video |
 | `recipes.course` | main, side, salad, bread, starter, sauce, breakfast, dessert, drink |
-| `recipes.group` | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables) |
+| `recipes.group` | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables), rice-and-beans (Rice and beans) |
 | `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving |
 | `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
 | `experiments.status` | Running, Done, Dropped |

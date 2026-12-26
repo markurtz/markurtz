@@ -6,13 +6,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { noFacts } from "../../../src/meta/facts.ts";
-import { Gazetteer } from "../../../src/meta/places.ts";
-import { ExifTool } from "../../../src/shared/exiftool.ts";
-import { cleanFilm } from "../../../src/sync/make/clean.ts";
-import { isJunk, typeOf } from "../../../src/sync/make/file.ts";
-import { writeCopies } from "../../../src/sync/make/image.ts";
-import { drawCover, makeCover } from "../../../src/sync/make/pdf.ts";
+import { noFacts } from "../../../../src/meta/facts.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import { ExifTool } from "../../../../src/shared/exiftool.ts";
+import { cleanFilm } from "../../../../src/sync/make/clean.ts";
+import { isJunk, typeOf } from "../../../../src/sync/make/file.ts";
+import { writeCopies } from "../../../../src/sync/make/image.ts";
+import { drawCover, makeCover } from "../../../../src/sync/make/pdf.ts";
 import {
   copiesFor,
   durationText,
@@ -23,9 +23,9 @@ import {
   probeOf,
   type Probe,
   sizeFor,
-} from "../../../src/sync/make/video.ts";
-import { readFolder } from "../../../src/sync/read.ts";
-import { fakePdftoppm, pdf, photo, scratch, tagsOf, video } from "../../helpers/media.ts";
+} from "../../../../src/sync/make/video.ts";
+import { readFolder } from "../../../../src/sync/read.ts";
+import { fakePdftoppm, pdf, photo, scratch, tagsOf, video } from "../../../helpers/media.ts";
 
 /** ffprobe's JSON for one stream. */
 const answer = (stream: Record<string, unknown>, duration?: string) =>

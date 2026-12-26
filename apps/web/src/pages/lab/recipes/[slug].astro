@@ -37,13 +37,14 @@ import {
 } from "../../../lib/content";
 import { hasRecipePhoto, recipeArt } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
-import { pageCredit, recipeChips } from "../../../lib/details";
+import { pageShare, recipeChips } from "../../../lib/details";
 import { pageContext, jsonScript } from "../../../lib/html";
 import { md } from "../../../lib/md";
 import { hasMore, slidesOf, topMode } from "../../../lib/page-top";
 import { searchWords } from "../../../lib/search";
 import { recipeLd } from "../../../lib/recipe-ld";
 import { cookRecipe } from "../../../lib/cook-data";
+import { entryPath } from "../../../lib/entries";
 
 export const getStaticPaths = (() =>
   recipes.map((r) => ({ params: { slug: r.slug }, props: { r } }))) satisfies GetStaticPaths;
@@ -75,7 +76,7 @@ const page = absolute(at);
 const chips = recipeChips(r, s[r.course] ?? r.course);
 /** Where an ingredient links: the recipe it is, if it is one. */
 const recipeHref = (i: RecipeIngredient): string | undefined =>
-  i.recipe ? ctx.href(`lab/recipes/${i.recipe}/`) : undefined;
+  i.recipe ? ctx.href(entryPath.recipe(i.recipe)) : undefined;
 const intro = r.layout?.intro ? await md(r.layout.intro) : undefined;
 // Photos beyond its cover get their own tab, laid out like an album's timeline.
 const photos = hasMore(path, r.covers, photo);
@@ -100,7 +101,7 @@ const panel = photos
       slides={slidesOf(path, r.covers, photo)}
       chips={chips}
       chipsLabel={t("recipe.factsLabel")}
-      share={{ page, credit: pageCredit(r.title, page), label: r.title }}
+      share={pageShare(r.title, page)}
       cls="dv--recipe"
     >
       <div slot="actions" class="rc-acts" data-rc-aids hidden>
@@ -184,7 +185,7 @@ const panel = photos
                   >
                     <option value="">{i.name}</option>
                     {(cook.swaps[k] ?? []).map((sw, n) => (
-                      <option value={String(n)}>{sw.use}</option>
+                      <option value={String(n)}>{sw.out ? t("recipe.leaveOut") : sw.use}</option>
                     ))}
                   </select>
                 )}

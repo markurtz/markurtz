@@ -7,8 +7,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
-import { noFacts } from "../../../src/meta/facts.ts";
-import { ExifTool } from "../../../src/shared/exiftool.ts";
+import { noFacts } from "../../../../src/meta/facts.ts";
+import { ExifTool } from "../../../../src/shared/exiftool.ts";
 import {
   hasGainMap,
   hdrCopies,
@@ -29,13 +29,13 @@ import {
   forcedFrom,
   MOST_FORCES,
   widthsFor,
-} from "../../../src/sync/make/image.ts";
+} from "../../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
-import { MADE_BY, madeFor, sendFile, versionOf } from "../../../src/sync/send.ts";
-import type { Upload } from "../../../src/sync/record.ts";
-import { localStorage } from "../../../src/storage.ts";
+import { MADE_BY, madeFor, sendFile, versionOf } from "../../../../src/sync/send.ts";
+import type { Upload } from "../../../../src/sync/record.ts";
+import { localStorage } from "../../../../src/storage.ts";
 import { hdrFile, imageFile } from "@markurtz/media-contract/files";
-import { profileName } from "../../../src/sync/make/color.ts";
+import { profileName } from "../../../../src/sync/make/color.ts";
 import {
   ADOBE_RGB,
   CAMERA,
@@ -45,7 +45,7 @@ import {
   profiled,
   scratch,
   tagsOf,
-} from "../../helpers/media.ts";
+} from "../../../helpers/media.ts";
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
   test("a version comes from the pixels and the way copies are made", () => {

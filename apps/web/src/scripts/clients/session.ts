@@ -14,6 +14,7 @@ import type {
   HDR_SIZE,
   HDR_THUMB_SIZE,
 } from "@markurtz/media-contract/gallery";
+import { ROUTES, TOKEN_SHAPE } from "@markurtz/media-contract/token";
 
 /** The Worker's answer to a link. */
 export interface Session {
@@ -39,10 +40,10 @@ export const canShare = (s: Session | undefined, n: number | null): boolean =>
   s?.link.kind === "client" && (n === 1 ? s.link.shareOne !== false : s.link.shareSets !== false);
 
 /** Where the client Worker answers. */
-export const API = "/clients/api/";
+export const API = `${ROUTES.api}/`;
 
 /** Whether an address's `#…` is a link's token, and not a place on the page such as `#main`. */
-export const isToken = (text: string): boolean => /^[\w-]+\.[\w-]+$/.test(text);
+export const isToken = (text: string): boolean => TOKEN_SHAPE.test(text);
 
 /** A request with the link's cookie. Undefined when there was no answer at all, as when offline. */
 export const ask = async (url: string, init: RequestInit = {}): Promise<Response | undefined> => {

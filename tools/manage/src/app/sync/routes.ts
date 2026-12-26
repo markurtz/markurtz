@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The album column's routes: an album's Sync (its preview in four lists, then the run), making,
- * renaming, switching and deleting albums, their details, and a client gallery's links. Every job
+ * The album column's routes: an album's Sync (its preview in four lists, then the run), making and
+ * deleting albums, their details, and a client gallery's links. Every job
  * that changes something is previewed first and run by its kept preview, through the one run route.
  *
  * Syncs change records in this repo, never git: Changes lists them until they are published.

@@ -12,6 +12,7 @@ import { imageEntry } from "../../../helpers/site.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee-party";
+const TABLE = "lab/projects/coffee-table";
 
 /** A bucket holding these keys, counting what it is asked. */
 const bucket = (name: string, have: readonly string[]) => {
@@ -21,7 +22,7 @@ const bucket = (name: string, have: readonly string[]) => {
   return { storage: { name, bytes } as unknown as Storage, bytes };
 };
 
-/** The sources, with one album holding a picture, a film and a download. */
+/** The sources, with one album holding a picture and a film. */
 const sources = (media: Storage, client: Storage): ThumbSources => ({
   records: [
     {
@@ -43,6 +44,32 @@ const sources = (media: Storage, client: Storage): ThumbSources => ({
           imageEntry(4, { widths: [480], preview: `data:image/webp;base64,${btoa("blur")}` }),
           // A draft with no preview yet: nothing stands in for it.
           { ...imageEntry(5, { draft: true, widths: [480] }), preview: undefined },
+        ],
+      }),
+    },
+    {
+      path: TABLE,
+      record: recordSchema.parse({
+        kind: "project",
+        next: 3,
+        // A download and a PDF have no picture of their own.
+        files: [
+          {
+            n: 1,
+            kind: "file",
+            name: "plans.zip",
+            fingerprint: "c".repeat(64),
+            version: "0123abcd",
+            draft: true,
+          },
+          {
+            n: 2,
+            kind: "pdf",
+            name: "plans.pdf",
+            fingerprint: "d".repeat(64),
+            version: "0123abcd",
+            draft: true,
+          },
         ],
       }),
     },
@@ -95,5 +122,36 @@ describe("cloud thumbnails", { tags: ["smoke"] }, () => {
     await expect(cloudThumb({ album: "studio/albums/none", entry: "1" }, from)).rejects.toThrow(
       "has no file 1",
     );
+    await Promise.all(
+      ["1", "2"].map((entry) =>
+        expect(cloudThumb({ album: TABLE, entry }, from)).rejects.toThrow(
+          `${TABLE}/${entry} has no picture to show`,
+        ),
+      ),
+    );
+    // An entry that is no number of the record's, and one that climbs out of its folder.
+    await Promise.all(
+      ["01", "1/../2", "../1"].map((entry) =>
+        expect(cloudThumb({ album: ANT, entry }, from)).rejects.toThrow(
+          `${ANT} has no file ${entry}`,
+        ),
+      ),
+    );
+  });
+
+  test("a gallery's photo is asked for by its id alone: a name with a folder in it reads nothing", async () => {
+    const client = bucket("client", [
+      "galleries/lee-party/thumb/p1.webp",
+      "galleries/other/thumb/p9.webp",
+    ]);
+    const from = sources(bucket("media", []).storage, client.storage);
+    await Promise.all(
+      ["../../other/thumb/p9", "p1/../p1", "..", "P1", "p 1"].map((entry) =>
+        expect(cloudThumb({ album: LEE, entry }, from)).rejects.toThrow(
+          `${LEE} has no photo ${entry}`,
+        ),
+      ),
+    );
+    expect(client.bytes).not.toHaveBeenCalled();
   });
 });

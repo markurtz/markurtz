@@ -4,9 +4,9 @@
 // Publish's upload: the staged copies the records name go to the host and leave the staging
 // folder; the rest are dropped only once every send worked; a failed copy stops the run and leaves
 // what's left staged. One file staged on its place says its number, what it lacks, or why it can't go.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test, vi } from "vitest";
 import type { MediaRecord } from "@markurtz/media-contract/records";
 import { localStorage, type Storage } from "../../../src/storage.ts";
@@ -23,7 +23,7 @@ vi.mock(import("../../../src/sync/send.ts"), async (real) => ({
 
 /** A staging folder holding these keys, each with its own name as its bytes. */
 const staging = (keys: readonly string[]): string => {
-  const dir = mkdtempSync(join(tmpdir(), "manage-staged-"));
+  const dir = tempDir();
   for (const k of keys) {
     mkdirSync(dirname(join(dir, k)), { recursive: true });
     writeFileSync(join(dir, k), k);
@@ -59,7 +59,7 @@ const STRAY = "studio/albums/gone/01/480-99999999.webp";
 describe("uploading what's staged", { tags: ["smoke"] }, () => {
   test("sends what the records name, drops the rest, and empties the folder", async () => {
     const dir = staging([...KEPT, STRAY]);
-    const hostDir = mkdtempSync(join(tmpdir(), "manage-host-"));
+    const hostDir = tempDir();
     const host = localStorage(hostDir);
     const told: string[] = [];
     const done = await uploadStaged(dir, host, [record("studio/albums/a")], {
@@ -74,7 +74,7 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
 
   test("a dry run lists what it would send and changes nothing", async () => {
     const dir = staging([...KEPT, STRAY]);
-    const host = localStorage(mkdtempSync(join(tmpdir(), "manage-host-")));
+    const host = localStorage(tempDir());
     const done = await uploadStaged(dir, host, [record("studio/albums/a")], { dryRun: true });
     expect(done).toEqual({ sent: KEPT, dropped: [STRAY], lost: ["studio/albums/gone"] });
     expect(await stagedIn(dir)).toEqual([...KEPT, STRAY].toSorted());
@@ -83,7 +83,7 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
 
   test("a copy that fails stops the run; what wasn't sent stays staged, and nothing is dropped", async () => {
     const dir = staging([...KEPT, STRAY]);
-    const hostDir = mkdtempSync(join(tmpdir(), "manage-host-"));
+    const hostDir = tempDir();
     const real = localStorage(hostDir);
     const host: Storage = {
       ...real,
@@ -99,7 +99,7 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
 
   test("nothing staged sends nothing; a stopped run sends nothing more", async () => {
     const empty = staging([]);
-    const host = localStorage(mkdtempSync(join(tmpdir(), "manage-host-")));
+    const host = localStorage(tempDir());
     expect(await uploadStaged(empty, host, [])).toEqual({ sent: [], dropped: [], lost: [] });
     const dir = staging(KEPT);
     const stop = new AbortController();

@@ -8,10 +8,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, test } from "vitest";
-import { noFacts } from "../../../src/meta/facts.ts";
-import { ExifTool } from "../../../src/shared/exiftool.ts";
-import { checkClean, cleanPicture, kept, picturesEnd } from "../../../src/sync/make/clean.ts";
-import { makeCopies } from "../../../src/sync/make/image.ts";
+import { noFacts } from "../../../../src/meta/facts.ts";
+import { ExifTool } from "../../../../src/shared/exiftool.ts";
+import { checkClean, cleanPicture, kept, picturesEnd } from "../../../../src/sync/make/clean.ts";
+import { makeCopies } from "../../../../src/sync/make/image.ts";
 import {
   ADOBE_RGB,
   CAMERA,
@@ -22,7 +22,7 @@ import {
   scratch,
   tagsOf,
   video,
-} from "../../helpers/media.ts";
+} from "../../../helpers/media.ts";
 
 const tool = new ExifTool();
 afterAll(() => tool.close());

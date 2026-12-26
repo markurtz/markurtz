@@ -167,15 +167,7 @@ describe("textProblem", { tags: ["sanity"] }, () => {
  * added to it.
  */
 const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
-  "tools/manage/tests/unit/app/albums/held-routes.test.ts",
   "tools/manage/tests/unit/app/places/reader.test.ts",
-  "tools/manage/tests/unit/app/sync/page.test.ts",
-  "tools/manage/tests/unit/catalog/clients.test.ts",
-  "tools/manage/tests/unit/catalog/jobs.test.ts",
-  "tools/manage/tests/unit/catalog/parts.test.ts",
-  "tools/manage/tests/unit/meta/gazetteer.test.ts",
-  "tools/manage/tests/unit/meta/jobs.test.ts",
-  "tools/manage/tests/unit/site/address.test.ts",
   "tools/manage/tests/unit/site/live.test.ts",
   "tools/manage/tests/unit/site/panel/dock.test.ts",
   "tools/manage/tests/unit/site/panel/life/offline.test.ts",
@@ -185,12 +177,6 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "tools/manage/tests/unit/site/panel/places/sample.test.ts",
   "tools/manage/tests/unit/site/panel/styles.test.ts",
   "tools/manage/tests/unit/site/staging.test.ts",
-  "tools/manage/tests/unit/sync/clean.test.ts",
-  "tools/manage/tests/unit/sync/color.test.ts",
-  "tools/manage/tests/unit/sync/image.test.ts",
-  "tools/manage/tests/unit/sync/jobs.test.ts",
-  "tools/manage/tests/unit/sync/kinds.test.ts",
-  "tools/manage/tests/unit/sync/print.test.ts",
 ]);
 
 /** The source files a unit test could mirror when none of them exists, or nothing. */

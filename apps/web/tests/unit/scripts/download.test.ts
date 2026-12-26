@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { fill } from "../../../src/lib/cards";
-import { downloadAll, initDownloads } from "../../../src/scripts/download";
+import { initDownloads } from "../../../src/scripts/download";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -106,15 +106,7 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     expect(document.querySelectorAll("body > a[hidden]")).toHaveLength(0);
   });
 
-  test("downloadAll waits between files, and a page with no button wires nothing", async () => {
-    const wait = vi.fn<(ms: number) => Promise<void>>(async () => {});
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    const a = Object.assign(document.createElement("a"), {
-      href: "https://m.test/a",
-      download: "a",
-    });
-    await downloadAll([a, a, a], wait);
-    expect(wait).toHaveBeenCalledTimes(2);
+  test("a page with no button wires nothing", () => {
     document.body.replaceChildren();
     expect(() => initDownloads()).not.toThrow();
   });

@@ -72,17 +72,22 @@ export class FakeMap {
     const run = (typeof layer === "string" ? fn : layer) as (e: unknown) => void;
     this.handlers.set(key, [...(this.handlers.get(key) ?? []), run]);
   }
-  once(type: string, fn: (e: unknown) => void): void {
+  once(type: string, layer: string | ((e: unknown) => void), fn?: (e: unknown) => void): void {
+    const then = (typeof layer === "string" ? fn : layer) as (e: unknown) => void;
     const run = (e: unknown): void => {
-      this.off(type, run);
-      fn(e);
+      if (typeof layer === "string") this.off(type, layer, run);
+      else this.off(type, run);
+      then(e);
     };
-    this.on(type, run);
+    if (typeof layer === "string") this.on(type, layer, run);
+    else this.on(type, run);
   }
-  off(type: string, fn: (e: unknown) => void): void {
+  off(type: string, layer: string | ((e: unknown) => void), fn?: (e: unknown) => void): void {
+    const key = typeof layer === "string" ? `${type} ${layer}` : type;
+    const gone = typeof layer === "string" ? fn : layer;
     this.handlers.set(
-      type,
-      (this.handlers.get(type) ?? []).filter((f) => f !== fn),
+      key,
+      (this.handlers.get(key) ?? []).filter((f) => f !== gone),
     );
   }
   fire(key: string, e: unknown = {}): void {
@@ -115,10 +120,8 @@ export class FakeMap {
     return this.layers.find((l) => l.id === id);
   }
   removeLayer(id: string): void {
-    this.layers.splice(
-      this.layers.findIndex((l) => l.id === id),
-      1,
-    );
+    const at = this.layers.findIndex((l) => l.id === id);
+    if (at !== -1) this.layers.splice(at, 1);
   }
   hasImage(id: string): boolean {
     return this.images.has(id);

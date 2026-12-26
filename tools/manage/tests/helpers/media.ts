@@ -6,16 +6,16 @@
 // (from a test pattern), a Canon RAW (a minimal CR3: its file type box, a Canon box and an empty
 // movie), a short MP4 or MOV, and a one-page PDF.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { tempFolder } from "./temp.ts";
 
 /** The tests' fixtures folder. */
 export const FIXTURES = join(import.meta.dirname, "../fixtures");
 
 /** A new empty folder. */
-export const scratch = (): string => mkdtempSync(join(tmpdir(), "media-meta-"));
+export const scratch = (): string => tempFolder("media-meta-");
 
 /** Runs exiftool and returns what it printed. */
 export const exif = (args: string[]): string =>
@@ -198,8 +198,7 @@ export const profiled = async (
 ): Promise<string> => {
   const file = join(dir, name);
   // The profile file goes elsewhere, so a folder of pictures holds only them.
-  const icc =
-    typeof profile === "string" ? profile : join(mkdtempSync(join(tmpdir(), "icc-")), "p.icc");
+  const icc = typeof profile === "string" ? profile : join(tempFolder("icc-"), "p.icc");
   if (typeof profile !== "string") writeFileSync(icc, profile);
   const image = sharp({
     create: {

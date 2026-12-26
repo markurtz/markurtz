@@ -154,6 +154,8 @@ export const ui = {
     "map.timeline": "Timeline",
     "map.map": "Map",
     "map.every": "Every place",
+    "map.pageTitle": "Studio map",
+    "map.pageDescription": "Where my photos and films were taken, on a map.",
     "map.in": "Places in {country}",
     "map.line":
       "{located} of my {photos} photos have a place, from {albums} in {countries}. Pick a pin or a place from the list.",
@@ -259,6 +261,7 @@ export const ui = {
     "recipe.timerLeft": "{time} left",
     "recipe.timeUp": "Time's up: {step}",
     "recipe.swapFor": "Swap for {ingredient}",
+    "recipe.leaveOut": "Leave it out",
     "recipe.adapted": "Adapted from {source}",
     "recipe.more": "More recipes",
     "recipe.optional": "optional",

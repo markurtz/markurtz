@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$, closest, copyText, esc, moveFor, VIEWER_STEP } from "./dom";
+import { $, $$, closest, copyText, esc, menuAt, moveFor, VIEWER_STEP } from "./dom";
 import { uiText } from "./strings";
 
 /** The gap between the menu and its button, and between the menu and the window's edge, in px. */
@@ -60,15 +60,16 @@ export const initMore = (): void => {
     (host ?? document.body).append(menu);
     menu.classList.toggle("is-fixed", Boolean(host));
     menu.hidden = false;
-    const b = more.getBoundingClientRect();
-    const w = menu.offsetWidth;
-    const ox = host ? 0 : scrollX;
-    const oy = host ? 0 : scrollY;
-    const h = menu.offsetHeight;
-    const below = b.bottom + GAP;
-    const top = below + h > innerHeight - EDGE ? Math.max(EDGE, b.top - GAP - h) : below;
-    menu.style.left = `${Math.max(EDGE, Math.min(innerWidth - w - EDGE, b.right - w)) + ox}px`;
-    menu.style.top = `${top + oy}px`;
+    const at = menuAt(
+      more.getBoundingClientRect(),
+      { width: menu.offsetWidth, height: menu.offsetHeight },
+      { width: innerWidth, height: innerHeight },
+      GAP,
+      EDGE,
+    );
+    // In a dialog the menu is fixed to the window; on the page it scrolls with it.
+    menu.style.left = `${at.left + (host ? 0 : scrollX)}px`;
+    menu.style.top = `${at.top + (host ? 0 : scrollY)}px`;
     $("[role=menuitem]", menu)?.focus();
   });
   document.addEventListener("keydown", (e) => {

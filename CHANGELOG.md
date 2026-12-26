@@ -16,6 +16,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - the Site manager never writes a RAW file: its edits always go into the XMP sidecar beside it, and the "RAW files" switch in Settings is gone, with the `writeRaw` line of the Site manager's settings file
 - a RAW is joined to an export of its name only when the export is in the RAW's folder or one below it and the two share a capture time and camera; one with another time or camera, or with two originals of its name, stays a picture of its own and says why
+- Studio's map is titled "Studio map" with a description of its own where a search lists it, Home counts reports with papers as a role's card does, and a project with no badge says "Done" in lists as on its page
+- the arrow keys of menus and tabs, a menu's place by its button, a download's start and the pause between several, a place block's pictures, a page's share target, an entry's address and the client page's routes are each written once
 - Explainers and Notes are one page file, a country and its places are one page file, a photo's page and its embed page share their path list, and the text endpoints share one test
 - the blog has one feed, RSS: the Atom and JSON feeds, their links in every page's head and on the Blog page, and their lines in llms.txt are gone
 - the Share button copies through the same helper as every other copy button (its result shows for 1.5 seconds, as theirs does)
@@ -68,8 +70,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
 - a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
 - Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
-- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
-- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
 - the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
 - the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
@@ -112,6 +112,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a screen's kept state belongs to its row (another row's screen no longer starts with it), survives a browser with no room to keep it, and a focus kept for after the reload is taken once
 - the buttons on a held mark say which words they confirm or remove, the page's Add button says "Add to the page" where it adds more than sections, and a page that takes no rows and has no pictures shows no empty Body group
 - The client portal reads the waits behind "try again in a minute, an hour or tomorrow" from the same place the Worker will, instead of keeping its own copy of the hour.
+- a client gallery's route of places runs in the order its photos were taken, as the site's does, not in the gallery's own order
 - a hosted post's place blocks, a section's own picks and map, and pictures nothing names now show, since its body is laid out by the same composer as an album; a section title with Markdown characters in it is a plain heading
 - a photo in a hosted post or experiment has its words for screen readers (its record's alt text, else its name); before, every such photo had none
 - Escape on an open Share menu, toolbar Filter menu or list filter panel closes only that, not the cook dock under it as well
@@ -196,6 +197,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - copying a client link says it couldn't when the browser has no clipboard
 - the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
 - three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
+- a recipe swap can give its own amount (fresh marjoram for sage is 1 tbsp, not the sage's leaf count) or leave the ingredient out, which strikes its name, hides its amount and takes it off the shopping list; a yield of one names the thing in the plural once it grows ("2 loaves"), and a can becomes cans
+- every recipe carries its diet labels, nut-free included, and a test stops one with no diet line; cocktails measure in fl oz, so metric shows milliliters; cheeses, rice, quinoa, panko, peanut butter and the brine's kosher salt have a weight for metric; the sourdough flatbread's starter is 150 g, which is its 2/3 cup; seven prep times count their soaking, chilling and marinating; rice and beans are a group of sides
+- the patents list each inventor, US 11,195,095 has a link, US 11,797,855 says it continues it, and the application links Google Patents instead of an unofficial mirror
+- Home and Blog describe the posts that are there, Studio says which camera shot most albums, Colophon says what license client gallery photos carry, Privacy gives its review date, and the Lab, Studio and default share banners use the sections' current names
 - the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
 - pão de queijo's blending step and broccoli rabe's ice bath have timers
 - the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
@@ -366,6 +371,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
+- a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 
 ## [0.5.0] - 2026-12-25
 

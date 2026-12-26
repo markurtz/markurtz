@@ -160,6 +160,75 @@ export const copyText = async (
   return ok;
 };
 
-/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
-export const moveFor = (key: string, at: number, n: number): number | undefined =>
-  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];
+/**
+ * Where focus goes from the entry at `at` of `n` for a key, or undefined for another key.
+ *
+ * @param across The entries sit in a row (tabs): the left and right arrows move, not up and down.
+ */
+export const moveFor = (key: string, at: number, n: number, across = false): number | undefined =>
+  ({
+    [across ? "ArrowRight" : "ArrowDown"]: (at + 1) % n,
+    [across ? "ArrowLeft" : "ArrowUp"]: (at - 1 + n) % n,
+    Home: 0,
+    End: n - 1,
+  })[key];
+
+/**
+ * Where a menu goes: under its button, its right edge on the button's, else over it, and inside
+ * the window.
+ *
+ * @param gap The room between the menu and its button, in px.
+ * @param edge The room between the menu and the window's sides, in px.
+ */
+export const menuAt = (
+  button: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  menu: Pick<DOMRect, "width" | "height">,
+  view: { readonly width: number; readonly height: number },
+  gap = 8,
+  edge = gap,
+): { readonly left: number; readonly top: number } => {
+  const left = Math.max(edge, Math.min(button.right - menu.width, view.width - menu.width - edge));
+  const below = button.bottom + gap;
+  const top =
+    below + menu.height <= view.height - edge
+      ? below
+      : Math.max(edge, button.top - gap - menu.height);
+  return { left, top };
+};
+
+/** Starts one file's download, through a hidden link. */
+export const startDownload = (href: string, name: string): void => {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  a.hidden = true;
+  document.body.append(a);
+  a.click();
+  a.remove();
+};
+
+/** The time between two downloads started in turn, in ms, so the browser keeps up. */
+const DOWNLOAD_GAP_MS = 400;
+
+/**
+ * Starts downloads in turn, as browsers allow one at a time from a click: the first at once, each
+ * later one after the gap.
+ *
+ * @param starts What starts each download.
+ * @param signal Ends the turn early: nothing more starts once it aborts.
+ * @returns A promise that settles when the last has started, or the turn was ended.
+ */
+export const downloadInTurn = (
+  starts: readonly (() => void)[],
+  signal?: AbortSignal,
+): Promise<void> =>
+  new Promise((done) => {
+    const from = (i: number): void => {
+      const start = starts[i];
+      if (!start || signal?.aborted) return done();
+      start();
+      if (i + 1 < starts.length) setTimeout(from, DOWNLOAD_GAP_MS, i + 1);
+      else done();
+    };
+    from(0);
+  });

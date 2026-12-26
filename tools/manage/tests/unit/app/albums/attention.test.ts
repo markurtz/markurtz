@@ -2,17 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The needs-attention counts kept beside the local settings: they outlast a restart, Dev's apart.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { attentionFile, attentionOf } from "../../../../src/app/albums/attention.ts";
+import { tempFolder } from "../../../helpers/temp.ts";
 
 let dir: string;
 let local: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "attention-"));
+  dir = tempFolder("attention-");
   local = join(dir, "inner", "settings.yaml");
 });
 

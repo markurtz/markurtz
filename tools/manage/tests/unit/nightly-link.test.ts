@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// @vitest-environment node
 // The nightly run's dev link: view only, dev's address, and gone in two hours.
 import { describe, expect, test } from "vitest";
 import { importSecret, verifyToken } from "@markurtz/media-contract/token";
-import { DEV_ORIGIN, LIFETIME_S, nightlyLink } from "../../src/nightly-link";
+import { DEV_ORIGIN, LIFETIME_S, nightlyLink } from "../../src/nightly-link.ts";
 
 const SECRET = "a-dev-secret-that-is-long-enough-000000";
 

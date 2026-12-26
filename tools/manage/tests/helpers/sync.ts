@@ -3,7 +3,7 @@
 
 // A sync as the app runs one, the plan then sending it; a job previewed then confirmed; and a
 // job refusing a request.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect } from "vitest";
 import { InputError, type Job } from "../../src/shared/job.ts";
@@ -64,7 +64,7 @@ export const untick = (item: string, files: readonly string[]): void => {
 export const tickAll = (item: string, folder: string): void =>
   tick(
     item,
-    (readdirSync(folder, { recursive: true, encoding: "utf8" }) as string[])
-      .map((f) => join(folder, f))
-      .filter((f) => statSync(f).isFile()),
+    readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => join(f.parentPath, f.name)),
   );
