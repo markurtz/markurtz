@@ -44,7 +44,10 @@ const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes"
   </ListPage>
 ) : (
   <>
-    <PageHeader title={copy.title} lede={copy.lede} />
+    <PageHeader title={copy.title} lede={copy.lede}>
+      {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
+      {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
+    </PageHeader>
     <SectionTabs section="blog" />
     <section class="section section--list" aria-label={copy.title}>
       <div class="frame">

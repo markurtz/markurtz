@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One working set of props for every component, from the real content (3
-// and 13): each component's own test starts from its sample, and the table tests render them all.
+// One working set of props for every component, from the real content: each component's own test starts from its sample, and the table tests render them all.
 import { readdirSync } from "node:fs";
 import { content, pageCopy, recipes, type Work } from "../../src/lib/content";
 import { homeCard, projectSmall } from "../../src/lib/cards";

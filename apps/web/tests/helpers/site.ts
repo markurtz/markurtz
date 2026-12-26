@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The built site, for integration tests (integration map, `builtSite()`): built once per run by
+// The built site, for integration tests (`builtSite()`): built once per run by
 // tests/helpers/build-site.ts, then read and parsed once per test file (tests that read it run in
 // the jsdom environment, for its DOMParser). The media host is a closed
 // local port, so a build that asked the network for anything would fail.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The site's builds, by the variables that make them: the release, and the dev site's preview. */
@@ -101,12 +101,17 @@ export const localPath = (site: BuiltSite, from: string, href: string): string |
   return decodeURIComponent(url.pathname.slice(site.base.length));
 };
 
-/** The pages a sitemap lists, by path under the base. */
-export const sitemapPaths = (site: BuiltSite, origin: string): string[] =>
-  [...site.text("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) =>
-    relative(origin + site.base.slice(1), m[1] as string)
-      .split(sep)
-      .join("/")
-      .replace(/([^/])$/, "$1/")
-      .replace(/^\/$/, ""),
-  );
+/**
+ * The pages a sitemap lists, by path under the base.
+ *
+ * @throws When an entry is on another site, or outside the base.
+ */
+export const sitemapPaths = (site: BuiltSite, origin: string): string[] => {
+  const base = new URL(site.base, origin);
+  return [...site.text("sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => {
+    const url = new URL(m[1] as string);
+    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname))
+      throw new Error(`the sitemap lists ${url.href}, which is not under ${base.href}`);
+    return url.pathname.slice(base.pathname.length).replace(/([^/])$/, "$1/");
+  });
+};

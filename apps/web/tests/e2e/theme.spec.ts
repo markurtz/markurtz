@@ -81,12 +81,30 @@ test.describe("the theme script", { tag: "@sanity" }, () => {
       await page.emulateMedia({ reducedMotion });
       // Hold the art runtime so it never arrives: the still is then what the head script and CSS
       // leave. A runtime that fails to load shows the still, so aborting it would race the check.
-      await page.route(/\/scripts\/art|art-page|page-art/, async (route) => {
-        if (route.request().resourceType() !== "script") await route.abort();
+      let held = 0;
+      const gate = { open: (): void => undefined };
+      const opened = new Promise<void>((done) => {
+        gate.open = done;
       });
-      await page.goto("./about/");
-      const still = page.locator(".ph-art > img");
-      if (reducedMotion === "reduce") await expect(still).toBeVisible();
-      else await expect(still).toBeHidden();
+      await page.route(/\/_astro\/art-[^/]*\.js/, async (route) => {
+        held += 1;
+        await opened;
+        await route.abort();
+      });
+      try {
+        await page.goto("./about/");
+        const still = page.locator(".ph-art > img");
+        // With motion on the runtime is asked for, which shows that the hold above still names it.
+        if (reducedMotion === "no-preference") await expect.poll(() => held).toBeGreaterThan(0);
+        await expect(still).toBeAttached();
+        await expect(page.locator(".ph-art > svg")).toHaveCount(0);
+        await expect(still).toHaveCSS(
+          "visibility",
+          reducedMotion === "reduce" ? "visible" : "hidden",
+        );
+      } finally {
+        gate.open();
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      }
     });
 });
