@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { Row } from "./api.ts";
 
 /** A heading's region: the section it names, if there is one, else the heading itself. */
@@ -40,9 +40,13 @@ export const cardOf = (
   const slug = entry.folder.split("/").at(-1) ?? "";
   const byId = slug ? doc.getElementById(slug) : null;
   if (byId) return byId;
+  // The site's own link to its page, with or without the closing slash; a link to another site
+  // that happens to end the same way is not it.
+  const here = new URL(doc.baseURI);
+  const address = entry.address.replace(/\/$/, "");
   const link = [...doc.querySelectorAll<HTMLAnchorElement>("main a[href]")].find((a) => {
-    const path = new URL(a.href, doc.baseURI).pathname.replace(/\/$/, "");
-    return path === entry.address;
+    const to = new URL(a.href, here);
+    return to.origin === here.origin && to.pathname.replace(/\/$/, "") === address;
   });
   return link ? (link.closest<HTMLElement>("li, article") ?? link) : null;
 };
@@ -94,7 +98,8 @@ export const Outline = ({
   readonly again?: () => HTMLElement | null;
 }) => {
   const [box, setBox] = useState<Box>();
-  useEffect(() => {
+  // Measured before the next paint, so a new element is never drawn around where the last was.
+  useLayoutEffect(() => {
     if (!target) return undefined;
     const doc = target.ownerDocument;
     let el: HTMLElement | null = target;

@@ -1023,6 +1023,30 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
   });
 
+  test("at Full, an entry a list page lists is drawn in two as well, each side scrolling", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve({ ...PAGE, kind: "post" });
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(true);
+    // The entry's own facts can't be read here: its heading stands in once that is known.
+    await screen.findByRole("heading", { name: "Antarctica" });
+    // A screen in one column is not.
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await screen.findAllByRole("link");
+    expect(region().querySelector(".screen")?.hasAttribute("data-split")).toBe(false);
+  });
+
+  test("at Full, nothing is outlined on the site the panel covers", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    document.body.insertAdjacentHTML("afterbegin", `<main><h1>On the site</h1></main>`);
+    open();
+    await screen.findByRole("navigation", { name: "The page" });
+    expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(document.querySelector(".outline")).toBeNull();
+  });
+
   test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {
     localStorage.setItem("manage:dock", JSON.stringify("full"));
     serve(PAGE);

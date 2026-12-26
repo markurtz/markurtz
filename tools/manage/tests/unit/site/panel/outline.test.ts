@@ -47,6 +47,10 @@ describe("a row on the site", { tags: ["smoke"] }, () => {
     expect(cardOf({ folder: "blog/posts/a", address: "/blog/a" })?.id).toBe("card");
     expect(cardOf({ folder: "blog/posts/b", address: "/blog/b" })?.id).toBe("bare");
     expect(cardOf({ folder: "", address: "/nowhere" })).toBeNull();
+    // An address written with its closing slash is the same page; another site's page is not.
+    expect(cardOf({ folder: "blog/posts/a", address: "/blog/a/" })?.id).toBe("card");
+    document.body.innerHTML = `<main><a id="far" href="https://example.com/blog/c/">C</a></main>`;
+    expect(cardOf({ folder: "blog/posts/c", address: "/blog/c" })).toBeNull();
   });
 
   test("scrolls there smoothly, or at once for less motion", () => {

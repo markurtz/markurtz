@@ -10,6 +10,7 @@
 
 import { Component, Fragment, type ReactNode } from "react";
 import { dockWidth } from "./kit/dock.ts";
+import { forgetPlace } from "./state.ts";
 import { WORDS } from "./words.ts";
 
 interface Props {
@@ -43,16 +44,22 @@ export class Boundary extends Component<Props, State> {
       >
         <div className="screen">
           <p role="alert">{WORDS.broke(error.message)}</p>
-          <button
-            type="button"
-            className="action"
-            onClick={() => this.setState({ error: undefined, run: run + 1 })}
-          >
-            {WORDS.restart}
-          </button>
-          <button type="button" className="action" onClick={this.props.onClose}>
-            {WORDS.close}
-          </button>
+          <div className="live-actions">
+            <button
+              type="button"
+              className="action"
+              onClick={() => {
+                // From the page's own screen: started on the screen that broke, it breaks again.
+                forgetPlace();
+                this.setState({ error: undefined, run: run + 1 });
+              }}
+            >
+              {WORDS.restart}
+            </button>
+            <button type="button" className="action" onClick={this.props.onClose}>
+              {WORDS.close}
+            </button>
+          </div>
         </div>
       </section>
     );

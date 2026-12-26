@@ -40,7 +40,13 @@ describe("the panel's guard", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: WORDS.close }));
     expect(onClose).toHaveBeenCalledOnce();
     broken = false;
+    // Started again, it opens on the page's own screen, not the one that broke.
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "tool" } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: WORDS.restart }));
+    expect(sessionStorage.getItem("manage:place")).toBeNull();
     expect(screen.getByText("Rows")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });

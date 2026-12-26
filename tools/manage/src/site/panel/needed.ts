@@ -31,12 +31,10 @@ export interface PictureNeed {
 
 /** What one page's pictures need: its pictures blocked by why, then its guesses to check. */
 export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
-  await loadHeld(page.album);
-  const got = await media<AlbumMedia>(
-    `/albums/media?${new URLSearchParams({ id: page.album })}`,
-    undefined,
-    "GET",
-  );
+  const [got] = await Promise.all([
+    media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: page.album })}`, undefined, "GET"),
+    loadHeld(page.album),
+  ]);
   const held = heldFor(page.album);
   const pictures = got.pictures.map((p) => withHeld(p, held));
   const judge = { album: page.album, placed: needsPlace(page.album), wantsAlt: true };
@@ -56,6 +54,7 @@ export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> =>
     message: W.blocked(n, why),
   }));
   const going = states.filter(({ s }) => s.on).map(({ p }) => p);
+  // Guesses that can't be read come back as none: the pictures held back are still said.
   const guesses = going.length ? await guessesOf(going) : new Map();
   const toCheck = going.filter((p) => guessed(guesses, p)).length;
   if (toCheck)
@@ -90,6 +89,7 @@ export const usePictureNeeds = (
   const opened = useRef(false);
   useEffect(() => {
     let live = true;
+    const first = !opened.current;
     const read = async (): Promise<void> => {
       const [pages, list] = await Promise.all([
         readJson<NeedsPage[]>("/needs/pages"),
@@ -101,7 +101,9 @@ export const usePictureNeeds = (
         const more = await pictureNeedsOf(page).catch(() => []);
         if (!live) return;
         found.push(...more);
-        setGot({ needs: [...found], reading: true });
+        // The first read fills the list as it goes; a later one keeps the list shown until it is
+        // whole, so it doesn't empty and fill again with every change.
+        setGot((was) => (first ? { needs: [...found], reading: true } : { ...was, reading: true }));
       }
       if (live) setGot({ needs: found, reading: false });
     };

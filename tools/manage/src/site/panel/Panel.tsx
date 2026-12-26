@@ -611,6 +611,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       : undefined;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
+  // Whether the screen is drawn in two: a row beside the page's outline, or a listed entry's form
+  // beside its own. Each side then scrolls by itself, so the screen around them must not.
+  const split =
+    dock === "full" && Boolean(row || (asked.name === "page" && page?.file && isListedEntry(page)));
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -841,7 +845,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     <DockContext value={dock}>
       <ChangedContext value={changed}>
         <ChecksContext value={failed}>
-          <Outline target={target} again={find} />
+          {/* Behind a panel that covers the whole window there is no site to draw around. */}
+          <Outline target={width >= view && !peeking ? null : target} again={find} />
           {peeking ? (
             <button
               type="button"
@@ -925,7 +930,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             <div
               className="screen"
               data-screen={screen.name}
-              {...(dock === "full" && row && { "data-split": "" })}
+              {...(split && { "data-split": "" })}
               key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
             >
               <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>

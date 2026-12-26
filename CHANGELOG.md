@@ -29,6 +29,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- at Full, an entry a list page lists scrolls each side by itself, as a row's screen does, and nothing is outlined behind the panel; an outline moves before the next paint, not a frame after
+- on a gallery's page two moves pressed in a row are each made from the page the one before left, and the way back from a row isn't kept once the page is off the screen
+- in a window the panel fills, Astro's toolbar is hidden, where it sat half off the edge
+- Needs you keeps its list shown while it is read again, where it emptied and filled with every change
+- Start the panel again opens on the page's own screen, where it opened the screen that broke; the panel that says so is the panel's width
 - a save over about 60 KB (a long recipe, say) is sent plainly, where the browser refused it outright; a clash whose answer can't be read is said as a refusal, not a crash
 - keys that are part of a word being composed (an accent, a character picked from a list) are left to the input method: Escape and Enter there no longer step back, close the panel or open a search result; ⌘⇧K is the browser's again
 - the page redrawn in place under a field waits for a redraw already out, drops an answer older than the newest, and leaves the client page's note be; a field already drawn gets its held keys at once, where they waited ten seconds

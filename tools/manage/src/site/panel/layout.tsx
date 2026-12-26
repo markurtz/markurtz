@@ -28,7 +28,7 @@ import type { Picture } from "../../app/albums/types.ts";
 import type { GalleryLayout, Need } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
 import { MEDIA_API, readJson } from "./api.ts";
-import { type EditorProps, editorOf } from "./registry.ts";
+import { type EditorProps, editorOf, type MakeEdits } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
 import { PageRows } from "./structure/PageRows.tsx";
 import { CLIENT_WORDS as W, rowHeading, rowWords, WORDS } from "./words.ts";
@@ -312,6 +312,19 @@ export const GalleryPage = ({
       }),
     [path, run],
   );
+  // Edits made from the page as the writes before it left it, so two in a row never cross.
+  const saveBy = useCallback(
+    (make: MakeEdits) =>
+      run(
+        async (now) => {
+          const edits = now.page ? make(now.page) : undefined;
+          if (!edits?.length) return { layout: now, moved: false };
+          return write("/clients/layout", { path, stamp: now.stamp, edits }, "PUT");
+        },
+        { kind: "written" },
+      ),
+    [path, run],
+  );
   const go = (screen: Screen): void => {
     if (screen.name === "row") setAt({ name: "row", row: screen.row });
     else setAt({ name: "rows", ...(at.name === "row" ? { from: at.row } : {}) });
@@ -323,6 +336,8 @@ export const GalleryPage = ({
   const rowOpen = row?.id;
   useEffect(() => {
     onRow?.(rowOpen === undefined ? undefined : () => setAt({ name: "rows", from: rowOpen }));
+    // Gone from the screen, it has no row to step back from: the way back isn't kept past it.
+    return () => onRow?.(undefined);
   }, [onRow, rowOpen]);
   const ready = page !== undefined && !layout.converting;
 
@@ -340,6 +355,7 @@ export const GalleryPage = ({
             page={page}
             row={row}
             save={save}
+            saveBy={saveBy}
             typing={typing}
             onTyping={setTyping}
             go={go}
@@ -399,6 +415,7 @@ export const GalleryPage = ({
                 cameFrom={at.name === "rows" ? at.from : undefined}
                 go={go}
                 save={save}
+                saveBy={saveBy}
                 topFirst={around?.topFirst}
                 between={around?.between}
               />
