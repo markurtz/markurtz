@@ -102,6 +102,14 @@ export interface ToolScreen {
   readonly Screen: ComponentType<ToolProps>;
 }
 
+/** By their order, as added where two share one: how every list of parts is sorted. */
+const byOrder = (a: { readonly order: number }, b: { readonly order: number }): number =>
+  a.order - b.order;
+
+/** By their order, and by name where two share one: how the lists of screens are sorted. */
+const byOrderThenName = (a: ToolScreen, b: ToolScreen): number =>
+  byOrder(a, b) || a.name.localeCompare(b.name);
+
 /** The screens of the head's menu, by id. */
 const screens = new Map<string, ToolScreen>();
 
@@ -115,15 +123,11 @@ export const screenOf = (id: string): ToolScreen | undefined => screens.get(id);
 
 /** The head's menu, in order. */
 export const menuOf = (): ToolScreen[] =>
-  [...screens.values()]
-    .filter((s) => s.menu !== false)
-    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  [...screens.values()].filter((s) => s.menu !== false).toSorted(byOrderThenName);
 
 /** The screens Settings lists, in order. */
 export const settingsOf = (): ToolScreen[] =>
-  [...screens.values()]
-    .filter((s) => s.settings === true)
-    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  [...screens.values()].filter((s) => s.settings === true).toSorted(byOrderThenName);
 
 /** The id of the Settings screen, which the screens it lists step back to. */
 export const SETTINGS = "settings";
@@ -144,7 +148,7 @@ export const addFoot = (part: FootPart): void => {
 };
 
 /** The foot's parts, in order. */
-export const footOf = (): FootPart[] => [...feet.values()].toSorted((a, b) => a.order - b.order);
+export const footOf = (): FootPart[] => [...feet.values()].toSorted(byOrder);
 
 /** A part of a screen, in its place among the others: lowest first. */
 interface Placed<P> {
@@ -158,7 +162,7 @@ const partsOf = <P>() => {
   const parts = new Map<string, Placed<P>>();
   return {
     add: (part: Placed<P>): void => void parts.set(part.id, part),
-    list: (): Placed<P>[] => [...parts.values()].toSorted((a, b) => a.order - b.order),
+    list: (): Placed<P>[] => [...parts.values()].toSorted(byOrder),
   };
 };
 
@@ -237,18 +241,14 @@ export type RowCardPart = Placed<RowCardProps> & { readonly kinds: readonly Row[
 const rowCardParts = new Map<string, RowCardPart>();
 export const addRowCardPart = (part: RowCardPart): void => void rowCardParts.set(part.id, part);
 export const rowCardPartsOf = (kind: Row["kind"]): RowCardPart[] =>
-  [...rowCardParts.values()]
-    .filter((t) => t.kinds.includes(kind))
-    .toSorted((a, b) => a.order - b.order);
+  [...rowCardParts.values()].filter((t) => t.kinds.includes(kind)).toSorted(byOrder);
 
 /** A tool under a row's editor, such as Duplicate; it says which kinds of row it is for. */
 export type RowTool = Placed<EditorProps> & { readonly kinds: readonly Row["kind"][] };
 const rowTools = new Map<string, RowTool>();
 export const addRowTool = (tool: RowTool): void => void rowTools.set(tool.id, tool);
 export const rowToolsOf = (kind: Row["kind"]): RowTool[] =>
-  [...rowTools.values()]
-    .filter((t) => t.kinds.includes(kind))
-    .toSorted((a, b) => a.order - b.order);
+  [...rowTools.values()].filter((t) => t.kinds.includes(kind)).toSorted(byOrder);
 
 /** What a part of Search is given: the words typed, and the way to another screen. */
 export interface SearchProps {

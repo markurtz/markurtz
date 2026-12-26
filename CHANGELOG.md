@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the panel's own screens are added from one table and every list of parts is sorted by one rule
 - the panel's prompt to move old folder settings from `.env` without their folders is gone, with the mover it called
 - the website's code is checked against the same JavaScript version as the rest of the repo (ES2025)
 - the cooking script is four files (what the dock keeps, the timers, the shopping list and the dock itself), each with its own tests
