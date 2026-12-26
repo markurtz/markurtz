@@ -281,6 +281,14 @@ div.rc-ing {
 .amt--step::after {
   content: ")";
 }
+/* An ingredient a swap leaves out: its name struck through, and no amount beside it */
+.ing-name.ing-out {
+  text-decoration: line-through;
+  color: var(--color-ink-muted);
+}
+.amt:empty {
+  display: none;
+}
 .rc-timer {
   display: inline-flex;
   align-items: center;

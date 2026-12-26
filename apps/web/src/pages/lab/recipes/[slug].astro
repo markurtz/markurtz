@@ -185,7 +185,7 @@ const panel = photos
                   >
                     <option value="">{i.name}</option>
                     {(cook.swaps[k] ?? []).map((sw, n) => (
-                      <option value={String(n)}>{sw.use}</option>
+                      <option value={String(n)}>{sw.out ? t("recipe.leaveOut") : sw.use}</option>
                     ))}
                   </select>
                 )}

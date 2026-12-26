@@ -1,5 +1,5 @@
 title: Blog
-summary: Machine learning, the lab and the road. Newest first.
+summary: Machine learning and open source, and now and then the lab. Newest first.
 body:
   - cards: post
     filters: [role, section, sub]

@@ -9,6 +9,7 @@ facts:
     - Maintained LLM Compressor and GuideLLM, carried over from Neural Magic.
   built:
     - /professional/software/speculators
+    - /professional/software/redhat-models
     - /professional/research/fp4-iclr-2026
     - /professional/research/spec-latency-2026
     - /professional/speaking/genai-at-scale
