@@ -2,24 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The search pop-up in the page: what opens and closes it, where focus goes, how results and the
-// count are written, and how the keyboard moves through them. Over the header's markup, with a
-// stand-in for Pagefind's script.
+// count are written, and how the keyboard moves through them. Over the header as the site writes
+// it, with a stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
 import { resetStrings } from "../../../src/scripts/strings";
+import { mountSample } from "../../helpers/components";
 
-/** The header's search button and dialog, as SiteHeader writes them. */
-const HEADER = `
-<button class="theme-btn" type="button">Theme</button>
-<button data-search-open hidden>Search</button>
-<dialog data-search-dialog aria-label="Search the site">
-  <form data-search-form><input id="site-q" type="search" /></form>
-  <button type="button" data-search-close>Close search</button>
-  <p data-search-status>Try a place, a project or a recipe.</p>
-  <div data-search-results></div>
-  <ul data-search-none hidden><li><a href="/lab/">Lab</a></li></ul>
-</dialog>`;
+/** The site header's markup, with its search button and dialog, as SiteHeader writes them. */
+let HEADER = "";
 
 /** A result. */
 const hit = (url: string, title: string, section: string): Hit => ({
@@ -71,7 +63,8 @@ const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}): Keyb
   return e;
 };
 
-beforeAll(() => {
+beforeAll(async () => {
+  HEADER = (await mountSample("SiteHeader.astro")).innerHTML;
   // jsdom has no modal dialogs: opening and closing just set the open flag.
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.open = true;
@@ -408,6 +401,37 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     on("pointerdown", 100, 300);
     on("click", 100, 300);
     expect(dialog().open).toBe(false);
+  });
+
+  test("a browser with command buttons and closedby closes it by itself: the script adds nothing", async () => {
+    // What the browser acts on is in the header's markup.
+    const close = $<HTMLButtonElement>("[data-search-close]");
+    expect(close.getAttribute("commandfor")).toBe(dialog().id);
+    expect(close.getAttribute("command")).toBe("close");
+    expect(dialog().getAttribute("closedby")).toBe("any");
+    Object.defineProperty(HTMLButtonElement.prototype, "command", {
+      configurable: true,
+      value: "",
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "closedBy", {
+      configurable: true,
+      value: "",
+    });
+    try {
+      const { load } = fakeIndex({});
+      start(load);
+      button().click();
+      await settle();
+      dialog().getBoundingClientRect = () => new DOMRect(340, 100, 600, 500);
+      // jsdom acts on neither, so a second close by the script would show as a closed dialog.
+      close.click();
+      for (const kind of ["pointerdown", "click"])
+        dialog().dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX: 100, clientY: 300 }));
+      expect(dialog().open).toBe(true);
+    } finally {
+      delete (HTMLButtonElement.prototype as { command?: string }).command;
+      delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
+    }
   });
 
   test("another search box opens it with its words, on a page a tab band brought in too", async () => {
