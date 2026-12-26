@@ -4,8 +4,7 @@
 // Pictures in two steps, on a copy of the site's content: while the Site manager runs, a Sync
 // makes its copies in the staging folder and writes the record, sending nothing; Publish's upload
 // then sends them to the host and empties the folder.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readRecord } from "../../../src/catalog/records.ts";
@@ -15,6 +14,7 @@ import { hostFromEnv } from "../../../src/storage.ts";
 import { fakePdftoppm, pdf, photo, raw, scratch, tagsOf } from "../../helpers/media.ts";
 import { putRecord, siteCopy } from "../../helpers/site.ts";
 import { syncNow, tickAll } from "../../helpers/sync.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 const TALK = "professional/speaking/what-survives-compression";
 const ANT = "studio/albums/antarctica";
@@ -32,7 +32,7 @@ let staged: string;
 
 beforeEach(() => {
   site = siteCopy(true);
-  staged = mkdtempSync(join(tmpdir(), "manage-staged-"));
+  staged = tempFolder("manage-staged-");
   vi.stubEnv("MEDIA_DRIVER", "");
   vi.stubEnv("MEDIA_SITE", site);
   vi.stubEnv("MEDIA_STAGED", staged);

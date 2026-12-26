@@ -14,6 +14,7 @@ import { readLocal } from "../../src/app/albums/local.ts";
 import { albumMedia } from "../../src/app/albums/media.ts";
 import { readableRecords, readRecord } from "../../src/catalog/records.ts";
 import { Gazetteer } from "../../src/meta/places.ts";
+import { pool } from "../../src/shared/pool.ts";
 import { fileHash } from "../../src/sync/make/file.ts";
 import { probe } from "../../src/sync/make/video.ts";
 import { headerReaders } from "../../src/sync/read.ts";
@@ -28,13 +29,17 @@ const COUNT = 2000;
 /** Pictures each of their own color, one second apart, tagged as a good export from Ushuaia. */
 const pictures = async (dir: string, n: number): Promise<void> => {
   mkdirSync(dir, { recursive: true });
-  for (let i = 0; i < n; i += 1) {
-    const color = `#${(((i * 2_654_435_761) >>> 8) & 0xff_ff_ff).toString(16).padStart(6, "0")}`;
-    // oxlint-disable-next-line no-await-in-loop -- one small picture at a time
-    await sharp({ create: { width: 48, height: 32, channels: 3, background: color } })
-      .jpeg()
-      .toFile(join(dir, `IMG_${String(i).padStart(4, "0")}.jpg`));
-  }
+  // A few at a time: one by one is slow, and all at once opens thousands of files.
+  await pool(
+    Array.from({ length: n }, (_, i) => i),
+    12,
+    async (i) => {
+      const color = `#${(((i * 2_654_435_761) >>> 8) & 0xff_ff_ff).toString(16).padStart(6, "0")}`;
+      await sharp({ create: { width: 48, height: 32, channels: 3, background: color } })
+        .jpeg()
+        .toFile(join(dir, `IMG_${String(i).padStart(4, "0")}.jpg`));
+    },
+  );
   execFileSync("exiftool", [
     "-overwrite_original",
     "-q",

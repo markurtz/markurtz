@@ -12,7 +12,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { keys } from "@markurtz/media-contract/gallery";
+import { keys, PHOTO_ID } from "@markurtz/media-contract/gallery";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import { fileKey, type MediaRecord } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
@@ -45,12 +45,15 @@ const keyOf = (
   sources: ThumbSources,
 ): { storage: Storage; key: string; type: CloudThumb["type"]; preview?: string } => {
   const item = itemOf(ref.album);
-  if (item.kind === "gallery")
+  if (item.kind === "gallery") {
+    // Only a photo's id goes into a key: a name with a folder in it would read another place.
+    if (!PHOTO_ID.test(ref.entry)) throw new InputError(`${item.path} has no photo ${ref.entry}`);
     return {
       storage: sources.client(),
       key: keys.size(item.slug, "thumb", ref.entry),
       type: "image/webp",
     };
+  }
   const record = sources.records.find((r) => r.path === item.path)?.record;
   const file = record?.files.find((f) => String(f.n) === ref.entry);
   if (!file) throw new InputError(`${item.path} has no file ${ref.entry}`);

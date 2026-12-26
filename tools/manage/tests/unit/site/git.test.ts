@@ -2,15 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // git and gh as the Site manager runs them: by name with a list of arguments, never a shell.
-import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test } from "vitest";
 import { must, RunError, runnerIn } from "../../../src/site/git.ts";
 
 describe("running git and gh", { tags: ["smoke"] }, () => {
   test("says what it printed and how it ended, reading its input", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "manage-git-"));
+    const dir = tempDir();
     const run = runnerIn(dir);
     expect(await run("git", ["--version"])).toMatchObject({
       code: 0,
@@ -28,7 +28,7 @@ describe("running git and gh", { tags: ["smoke"] }, () => {
   });
 
   test("a program that can't start ends 127; must names a failure", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "manage-git-"));
+    const dir = tempDir();
     const run = runnerIn(dir);
     const ran = await run("no-such-program-here" as "gh", ["--version"]);
     expect(ran.code).toBe(127);

@@ -81,6 +81,17 @@ const recipePage = (labels: Labels) =>
   });
 
 /** The facts at the top of a recipe's Cooklang file: what cooking it takes. */
+/** One swap as a recipe's facts give it. */
+interface SwapFact {
+  /** What to use instead; empty when the swap leaves the ingredient out. */
+  readonly use: string;
+  readonly out?: true | undefined;
+  readonly ratio: number;
+  readonly amount?: number | undefined;
+  readonly unit?: string | undefined;
+  readonly note?: string | undefined;
+}
+
 const cookFacts = (labels: Labels) =>
   z.strictObject({
     servings: z.number().int().positive(),
@@ -98,15 +109,38 @@ const cookFacts = (labels: Labels) =>
       .record(
         text,
         z.array(
-          z.strictObject({
-            use: text,
-            /** How much, against the original: 1 (the default) is the same amount. */
-            ratio: z.number().positive().default(1),
-            /** The unit, when it isn't the original's. */
-            unit: text.optional(),
-            /** What to expect. */
-            note: text.optional(),
-          }),
+          z
+            .strictObject({
+              /** What to use instead. */
+              use: text.optional(),
+              /** `true` where the swap is to leave the ingredient out, in place of `use`. */
+              out: z.literal(true).optional(),
+              /** How much, against the original: 1 (the default) is the same amount. */
+              ratio: z.number().positive().optional(),
+              /** The swap's own amount at 1×, in place of a ratio. */
+              amount: z.number().positive().optional(),
+              /** The unit, when it isn't the original's. */
+              unit: text.optional(),
+              /** What to expect. */
+              note: text.optional(),
+            })
+            .refine((s) => (s.use === undefined) === (s.out === true), {
+              message: "a swap gives `use`, or `out: true` to leave the ingredient out, not both",
+            })
+            .refine((s) => s.ratio === undefined || s.amount === undefined, {
+              message: "a swap gives a `ratio` or its own `amount`, not both",
+            })
+            .refine((s) => !s.out || (s.ratio ?? s.amount ?? s.unit) === undefined, {
+              message: "a swap that leaves the ingredient out has no ratio, amount or unit",
+            })
+            .transform((s): SwapFact => ({
+              use: s.use ?? "",
+              out: s.out,
+              ratio: s.ratio ?? 1,
+              amount: s.amount,
+              unit: s.unit,
+              note: s.note,
+            })),
         ),
       )
       .default({}),

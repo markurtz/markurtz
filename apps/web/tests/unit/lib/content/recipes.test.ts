@@ -5,11 +5,11 @@
 // steps read into ingredients, sections, steps and timers, swaps tied to an ingredient, and the cup
 // weights file.
 // @vitest-environment node
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { readCollections, readLabels } from "../../../../src/lib/content/files";
+import { CONTENT_DIR, readCollections, readLabels } from "../../../../src/lib/content/files";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
@@ -285,6 +285,28 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
         { use: "ghee", ratio: 1 },
       ],
     });
+  });
+
+  test("a swap may give its own amount, or leave the ingredient out", () => {
+    const r = read(
+      "Fry @sage{12-15%leaves} with @bacon{2%slices}.",
+      `${FACTS}\nswaps:\n  sage:\n    - use: marjoram\n      amount: 1\n      unit: tbsp\n  bacon:\n    - out: true\n      note: For a vegetarian plate.`,
+    );
+    expect(r.swaps).toEqual({
+      sage: [{ use: "marjoram", ratio: 1, amount: 1, unit: "tbsp" }],
+      bacon: [{ use: "", out: true, ratio: 1, note: "For a vegetarian plate." }],
+    });
+  });
+
+  test.each([
+    ["- use: ghee\n      out: true", /`use`, or `out: true`/],
+    ["- note: Skip it.", /`use`, or `out: true`/],
+    ["- use: ghee\n      ratio: 2\n      amount: 1", /a `ratio` or its own `amount`/],
+    ["- out: true\n      unit: tbsp", /has no ratio, amount or unit/],
+  ])("a swap written two ways at once fails: %s", (swap, message) => {
+    expect(issuesOf("Spread @butter{1%tbsp}.", `${FACTS}\nswaps:\n  butter:\n    ${swap}`)).toEqual(
+      [expect.stringMatching(message)],
+    );
   });
 
   test("a swap for an ingredient the steps don't use fails", () => {
@@ -609,5 +631,16 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
       withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
     ).toHaveLength(2);
     expect(draftRecipes("src/content", true)).toEqual(new Set());
+  });
+});
+
+describe("the site's own recipes", { tags: ["sanity"] }, () => {
+  test("each says its diet labels, even when it has none, so no recipe is left unlabeled by accident", () => {
+    const dir = join(CONTENT_DIR, "lab", "recipes");
+    const missing = readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .filter((d) => !/^diet:/m.test(readFileSync(join(dir, d.name, "recipe.cook"), "utf8")))
+      .map((d) => d.name);
+    expect(missing).toEqual([]);
   });
 });

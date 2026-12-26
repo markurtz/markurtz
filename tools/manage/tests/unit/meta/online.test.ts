@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Place names from the GeoNames web service, with a stubbed service: nothing here calls the network.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -16,8 +15,9 @@ import {
   SPOTS_KEPT,
   spotOf,
 } from "../../../src/meta/online.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), "online-"));
+const scratch = (): string => tempFolder("online-");
 
 const NEKO = {
   name: "Neko Harbor",

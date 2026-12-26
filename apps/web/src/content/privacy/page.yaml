@@ -19,3 +19,4 @@ body:
       - **YouTube** serves video thumbnails, so it sees the same when a page with one loads. Its player loads from YouTube's privacy-enhanced domain, only after you press play.
   - text: Following a link from this site tells the next site only that you came from markurtz.com. From a private gallery or share page, it tells it nothing.
   - text: Fonts, search and the map all come from this site, so no font, search or map company sees your visit. What you search for never leaves your browser.
+  - text: Last reviewed December 2026.

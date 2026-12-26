@@ -3,14 +3,14 @@
 
 // A page's History: the panel's saves (close ones of the same fields joined), its record's runs and
 // git's commits of its own files, newest first.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { activityOf, historyOf, saveLog } from "../../../src/site/history.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
-const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
+const log = () => join(tempFolder("manage-saves-"), "history", "saves.jsonl");
 
 /** A time on 23 December 2026, ten minutes apart for each step. */
 const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));

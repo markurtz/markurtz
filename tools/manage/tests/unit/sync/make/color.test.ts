@@ -12,8 +12,8 @@ import {
   siteColor,
   spaceOf,
   spaceOfProfile,
-} from "../../../src/sync/make/color.ts";
-import { ADOBE_RGB, photo, PROPHOTO_RGB, profiled, scratch } from "../../helpers/media.ts";
+} from "../../../../src/sync/make/color.ts";
+import { ADOBE_RGB, photo, PROPHOTO_RGB, profiled, scratch } from "../../../helpers/media.ts";
 
 /** A file's profile name, from its bytes. */
 const nameIn = async (file: string | Buffer): Promise<string | undefined> => {

@@ -3,8 +3,7 @@
 
 // With Dev on, every write that reaches the live site is refused where it is made: the public
 // host's uploads and removals, a record written or removed, and Publish. Reading goes on.
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { recordSchema } from "@markurtz/media-contract/records";
@@ -14,6 +13,7 @@ import { followDev, isDev, refuseInDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { hostFromEnv } from "../../../src/storage.ts";
 import { imageEntry, siteCopy } from "../../helpers/site.ts";
+import { tempFolder } from "../../helpers/temp.ts";
 
 let dev = false;
 let putBack = (): void => undefined;
@@ -55,7 +55,7 @@ describe("Dev's guard", { tags: ["smoke"] }, () => {
   });
 
   test("the public host takes no upload or removal with Dev on, and is read as before", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "media-dev-"));
+    const dir = tempFolder("media-dev-");
     const host = hostFromEnv({}, dir);
     await host.put("home/01/a.webp", new Uint8Array([1]), "image/webp");
     dev = true;

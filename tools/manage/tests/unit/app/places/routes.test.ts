@@ -3,7 +3,7 @@
 
 // The places routes through the app: towns by name and nearest a point, a place's zone, Fill
 // places as a job, the location history, and the country outlines. Nothing is written.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -370,6 +370,26 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
         },
       }),
     ]);
+  });
+
+  test("the country outlines are read once a launch: the app running keeps what it read", async () => {
+    const app = appOf(ctx);
+    const read = async (): Promise<unknown> => {
+      const res = await app.request("/api/places/countries", {
+        headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+      });
+      expect(res.headers.get("cache-control")).toBe("max-age=86400");
+      return ((await res.json()) as { features: { properties: unknown }[] }).features.map(
+        (f) => f.properties,
+      );
+    };
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(join(site, COUNTRIES), JSON.stringify([{ n: "First", p: [] }]));
+    expect(await read()).toEqual([{ name: "First" }]);
+    writeFileSync(join(site, COUNTRIES), JSON.stringify([{ n: "Second", p: [] }]));
+    expect(await read()).toEqual([{ name: "First" }]);
+    rmSync(join(site, COUNTRIES));
+    expect(await read()).toEqual([{ name: "First" }]);
   });
 
   test("outlines keep a ring that is already closed as it is", () => {

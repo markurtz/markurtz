@@ -216,6 +216,43 @@ describe("swaps", { tags: ["sanity"] }, () => {
     expect(sel.selectedIndex).toBe(0);
   });
 
+  test("a swap with its own amount shows that amount, scaled", () => {
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="2"]');
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(2)).toBe("1 tsp");
+    expect(el('[data-rc-ing="2"] .ing-name').textContent).toBe("garlic powder");
+    el<HTMLButtonElement>('[data-rc-scale="2"]').click();
+    expect(amount(2)).toBe("2 tsp");
+  });
+
+  test("a swap that leaves the ingredient out strikes it, hides its amount and keeps its note", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    open();
+    const sel = el<HTMLSelectElement>('[data-rc-swap="7"]');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["beef broth", "Leave it out"]);
+    sel.value = "0";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(7)).toBe("");
+    const name = el('[data-rc-ing="7"] .ing-name');
+    expect(name.textContent).toBe("beef broth");
+    expect(name).toHaveClass("ing-out");
+    expect(el('[data-rc-note="7"]').textContent).toContain("thicker without it");
+    // The shopping list leaves it out too.
+    el<HTMLButtonElement>("[data-rc-copy]").click();
+    await Promise.resolve();
+    const copied = writeText.mock.calls[0]?.[0] ?? "";
+    expect(copied).toContain("crushed tomatoes");
+    expect(copied).not.toContain("beef broth");
+
+    sel.value = "";
+    sel.dispatchEvent(new Event("change"));
+    expect(amount(7)).toBe("1 cup");
+    expect(name).not.toHaveClass("ing-out");
+  });
+
   test("an ingredient that is another recipe loses its link while swapped, and gets it back", () => {
     const root = open("sheet-pan-chicken");
     const k = el(".rc-list .ing-name a", root)

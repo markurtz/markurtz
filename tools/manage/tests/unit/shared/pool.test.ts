@@ -41,4 +41,23 @@ describe("pool", { tags: ["sanity"] }, () => {
     ).rejects.toThrow("boom");
     expect(done).toEqual([1]);
   });
+
+  test("with two at once: the job beside a failing one ends, no more start, the first error is thrown", async () => {
+    const started: number[] = [];
+    const done: number[] = [];
+    const held = Promise.withResolvers<void>();
+    const ran = pool([1, 2, 3, 4], 2, async (n) => {
+      started.push(n);
+      if (n === 1) throw new Error("first");
+      await held.promise;
+      done.push(n);
+      if (n === 2) throw new Error("second");
+    });
+    // The failure is known before the job beside it ends.
+    await new Promise((soon) => setTimeout(soon, 5));
+    held.resolve();
+    await expect(ran).rejects.toThrow("first");
+    expect(started).toEqual([1, 2]);
+    expect(done).toEqual([2]);
+  });
 });

@@ -67,8 +67,6 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Faces shows a face's count as last read after a tag is written, a write that clashes with no reason given says its status, and a page named like the screen open on it shows both in the panel's head
 - a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
 - Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
-- a client gallery just made opens saying "Reading…" while the list is read again, where it said the gallery wasn't here any more, and its page is no longer asked for with no gallery named
-- Changes keeps the newest read's answer when an older read answers after it; Needs you reads the albums' pictures again only once the site's changes have rested a moment, where it read the whole library after every write
 - the Site manager button closes the panel at the first press after Escape stepped back a screen with Astro's toolbar hidden; Escape on Take back's question no longer also steps back from History
 - the outline on the site finds its element again after the page is redrawn in place, where it could shrink to a small box at the window's corner, and measures only when something moved instead of on every frame
 - New's folder button, a disabled Rename and a guess offered under a fact have styles of their own, where they drew as bare browser parts; a length limit reads "characters at most"; a fact picks pages because its rule says so, no longer because of the words in its help
@@ -196,6 +194,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - copying a client link says it couldn't when the browser has no clipboard
 - the Privacy page says what the client Worker keeps (the day each gallery link from me was last opened, and nothing else), that the gallery cookie goes only to that gallery's addresses, and that build guide progress is kept in the browser too
 - three talks carry their real days and links: the TechEx panel is June 5, 2025 and links the post itself instead of a short link, the YOLO Vision talk is the event's day, September 27, 2022, and AI Reality Check is October 14, 2024 with its host split from the venue
+- a recipe swap can give its own amount (fresh marjoram for sage is 1 tbsp, not the sage's leaf count) or leave the ingredient out, which strikes its name, hides its amount and takes it off the shopping list; a yield of one names the thing in the plural once it grows ("2 loaves"), and a can becomes cans
+- every recipe carries its diet labels, nut-free included, and a test stops one with no diet line; cocktails measure in fl oz, so metric shows milliliters; cheeses, rice, quinoa, panko, peanut butter and the brine's kosher salt have a weight for metric; the sourdough flatbread's starter is 150 g, which is its 2/3 cup; seven prep times count their soaking, chilling and marinating; rice and beans are a group of sides
+- the patents list each inventor, US 11,195,095 has a link, US 11,797,855 says it continues it, and the application links Google Patents instead of an unofficial mirror
+- Home and Blog describe the posts that are there, Studio says which camera shot most albums, Colophon says what license client gallery photos carry, Privacy gives its review date, and the Lab, Studio and default share banners use the sections' current names
 - the Projects page's Status filter offers every badge a project can carry, where its one value matched no project
 - pão de queijo's blending step and broccoli rabe's ice bath have timers
 - the Antarctic islands on the map belong to Antarctica, instead of a region named `ATA+99?`
@@ -366,6 +368,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the album list's "needs attention" numbers are kept beside the local settings, so they show after a restart, and albums not opened yet are counted in the background, one at a time, after the list is first asked for
 - `node tools/manage/src/old-data.ts` (with `--dev` for Dev) lists what is left from before v0.5.0 and changes nothing: client galleries whose gallery.yaml is in the long form, galleries sent before Screen downloads or HDR grid copies, and working links made before links said what they share
 - an experiment takes pictures in the Site manager: its page lists among the site's items, its record can be made once its page is written, and a sync sends its pictures and films
+- a client gallery's thumbnail is asked for by a photo id alone: a name with a folder in it is refused before the bucket is read
 
 ## [0.5.0] - 2026-12-25
 
