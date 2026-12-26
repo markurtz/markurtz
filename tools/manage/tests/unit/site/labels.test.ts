@@ -5,12 +5,29 @@
 // merged across every page and filter value in one go.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import * as yaml from "../../../src/shared/yaml.ts";
 import * as document from "../../../src/site/document.ts";
 import { stampOf, StaleError } from "../../../src/site/document.ts";
 import { changeLabel, labelsIn } from "../../../src/site/labels.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
+
+/** Whole-file writes to refuse, by the end of their path, and those made, in order. */
+const whole = { refuse: "", holding: "", made: [] as string[] };
+
+vi.mock("../../../src/shared/yaml.ts", async (real) => {
+  const actual = await real<typeof yaml>();
+  return {
+    ...actual,
+    writeWhole: (...args: Parameters<typeof actual.writeWhole>) => {
+      whole.made.push(args[0]);
+      if (whole.refuse && args[0].endsWith(whole.refuse) && String(args[1]).includes(whole.holding))
+        throw new Error("disk full");
+      return actual.writeWhole(...args);
+    },
+  };
+});
 
 /** Set to the number of a page write to refuse, counted from 1. */
 const refuse = { at: 0, seen: 0 };
@@ -265,6 +282,39 @@ describe("a label rename that fails midway", { tags: ["regression"] }, () => {
     expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
     expect(read(at, "lab/projects/bench")).toBe(bench);
     expect(read(at, "lab/projects/stool")).toBe(stool);
+  });
+});
+
+describe("a label rename whose putting back fails too", { tags: ["regression"] }, () => {
+  afterEach(() => {
+    Object.assign(refuse, { at: 0, seen: 0 });
+    Object.assign(whole, { refuse: "", holding: "", made: [] });
+  });
+
+  test("still puts back site.yaml when a page can't be put back, and tells the first refusal", () => {
+    const at = content();
+    mkdirSync(join(at, "lab/projects/stool"), { recursive: true });
+    writeFileSync(
+      join(at, "lab/projects/stool/page.yaml"),
+      "title: Stool\ntags: [furniture]\nfacts:\n  type: x\n",
+    );
+    Object.assign(refuse, { at: 2, seen: 0 });
+    // A page is refused only when it is put back: only then is it written with its old tag.
+    Object.assign(whole, { refuse: "page.yaml", holding: "furniture" });
+    expect(() =>
+      changeLabel(at, stampOf(SITE), "projects.tag", { from: "furniture", to: "wood" }),
+    ).toThrow("refused");
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
+  });
+
+  test("leaves site.yaml alone when its own write is the one refused", () => {
+    const at = content();
+    whole.refuse = "site.yaml";
+    expect(() =>
+      changeLabel(at, stampOf(SITE), "projects.tag", { from: "furniture", to: "wood" }),
+    ).toThrow("disk full");
+    expect(whole.made.filter((f) => f.endsWith("site.yaml"))).toHaveLength(1);
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
   });
 });
 
