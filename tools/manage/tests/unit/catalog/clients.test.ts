@@ -73,6 +73,8 @@ describe("where galleries live", { tags: ["smoke"] }, () => {
     kv(["put", "a:1", "1"]);
     expect(kv(["get", "a:1"])).toBe("1");
     expect(JSON.parse(kv(["list", "--prefix", "a:"]))).toEqual([{ name: "a:1" }]);
+    // With no prefix it lists every key, not only those that start with the word "list".
+    expect(JSON.parse(kv(["list"]))).toEqual([{ name: "a:1" }]);
     expect(() => kv(["delete", "a"])).toThrow(/no "delete"/);
   });
 

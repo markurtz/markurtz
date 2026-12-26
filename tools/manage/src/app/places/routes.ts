@@ -25,7 +25,7 @@ import { waitingMove } from "../albums/migrate.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
 import { type Path, pathOf } from "./history.ts";
-import { placesDir } from "./service.ts";
+import { accountSaved, placesDir } from "./service.ts";
 import { tracksBeside } from "./track.ts";
 import { PlaceSearch } from "./search.ts";
 
@@ -148,6 +148,8 @@ export const placesApiOf = (ctx: AppContext) => {
           ...((off ?? had.off) ? { off: true } : {}),
         };
         writeLocal({ ...settings, places: next }, stamp, ctx.localFile);
+        // The answer below says the state as it is now, not as it was read a moment ago.
+        accountSaved(ctx.localFile);
         return c.json(onlineNow());
       },
     )

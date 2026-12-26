@@ -11,6 +11,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 
 /** How a program ended: its exit code (127 when it couldn't start) and what it printed. */
 export interface Ran {
@@ -49,6 +50,9 @@ export const runnerIn =
         (error, out, err) => {
           if (!error) return resolve({ code: 0, out, err });
           const code = typeof error.code === "number" ? error.code : 127;
+          // A folder that isn't there fails the start the way a missing program does: said apart.
+          if (code === 127 && !existsSync(cwd))
+            return resolve({ code: 126, out, err: `the folder ${cwd} isn't there` });
           resolve({ code, out, err: err || error.message });
         },
       );

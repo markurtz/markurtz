@@ -601,6 +601,8 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(refusal(() => renameTag("who|Pets", "who|Family", { dryRun: true }))).toContain(named);
     setItem(ANT, { numbers: [3], tags: "who|Family|Bo" });
     expect(refusal(() => mergeTags(["who|Pets|Bo"], "who|Family|Bo"))).toContain(named);
+    // A tag with no name is no tag to merge into.
+    expect(refusal(() => mergeTags(["who|Pets|Bo"], "  "))).toBe("a tag needs a name");
     expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
   });
 

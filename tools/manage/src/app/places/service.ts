@@ -17,6 +17,14 @@ import { readLocal } from "../albums/local.ts";
 /** How long the account name read from the settings is trusted: Settings may change it. */
 export const ACCOUNT_MS = 3000;
 
+/** Each settings file's readers, to tell when a save changed the account. */
+const forgets = new Map<string, Set<() => void>>();
+
+/** The account in a settings file was just saved: every reader of it reads it again at once. */
+export const accountSaved = (localFile: string): void => {
+  for (const forget of forgets.get(localFile) ?? []) forget();
+};
+
 /**
  * The GeoNames account name to ask with: the local settings' (or MEDIA_GEONAMES's), none while
  * the settings turn lookups off. Read again at most every few seconds.
@@ -26,6 +34,12 @@ export const accountOf = (
   now: () => number = Date.now,
 ): (() => string | undefined) => {
   let read: { at: number; account: string | undefined } | undefined;
+  const forget = (): void => {
+    read = undefined;
+  };
+  let known = forgets.get(localFile);
+  if (!known) forgets.set(localFile, (known = new Set()));
+  known.add(forget);
   return () => {
     if (!read || now() - read.at > ACCOUNT_MS) {
       const own = readLocal(localFile).places;

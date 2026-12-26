@@ -191,10 +191,17 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       headers: { "if-none-match": tag },
     });
     expect(again.status).toBe(304);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const gone = await ask(
       `/api/thumb?${new URLSearchParams({ file: join(lib, "gone.jpg"), size: "thumb" })}`,
     );
     expect(gone.status).toBe(500);
+    // A fault of the tool's own is said in the terminal too, with the request it came from.
+    expect(warned).toHaveBeenCalledWith(
+      "GET /api/thumb failed:",
+      expect.objectContaining({ message: expect.any(String) }),
+    );
+    warned.mockRestore();
     expect((await ask(`/api/thumb?${new URLSearchParams({ file: a, size: "huge" })}`)).status).toBe(
       400,
     );
@@ -259,6 +266,12 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     writeFileSync(still, "x");
     expect((await ask(url(still))).status).toBe(400);
     expect((await ask(url(join(scratch(), "x.mp4")))).status).toBe(400);
+    // A folder named like a film is no film to play.
+    const folder = join(lib, "trip", "clips.mp4");
+    mkdirSync(folder);
+    const named = await ask(url(folder));
+    expect(named.status).toBe(400);
+    expect(await named.json()).toEqual({ error: `${folder} isn't a film` });
     // An empty film is empty; one gone since the scan says so.
     const empty = join(lib, "trip", "empty.mp4");
     writeFileSync(empty, "");

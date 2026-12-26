@@ -119,7 +119,8 @@ export const fileKv =
     const [verb, key = ""] = args;
     if (verb === "get") return all[key]?.value ?? "Value not found";
     if (verb === "list") {
-      const prefix = args[args.indexOf("--prefix") + 1] ?? "";
+      const at = args.indexOf("--prefix");
+      const prefix = at === -1 ? "" : (args[at + 1] ?? "");
       return JSON.stringify(
         Object.entries(all)
           .filter(([name]) => name.startsWith(prefix))

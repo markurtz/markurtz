@@ -317,8 +317,11 @@ const apiOf = (ctx: AppContext) => {
     .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
       const file = inFolders(c.req.valid("query").file, ctx.localFile);
       if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
-      const size = statSync(file, { throwIfNoEntry: false })?.size;
-      if (size === undefined) throw new InputError(`${file} isn't there any more`);
+      const stat = statSync(file, { throwIfNoEntry: false });
+      if (!stat) throw new InputError(`${file} isn't there any more`);
+      // A folder named like a film is no film to play.
+      if (!stat.isFile()) throw new InputError(`${file} isn't a film`);
+      const { size } = stat;
       const range = rangeOf(c.req.header("range"), size);
       if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
       const { start, end, partial } = range;
@@ -452,5 +455,10 @@ export const appOf = (ctx: AppContext) =>
     .route("/api", apiOf(ctx))
     // The address manage prints: the guard has traded its key for the cookie, so on to the site.
     .get("/start", (c) => c.redirect("/", 303))
-    .onError((error, c) => c.json({ error: error.message }, statusOf(error)))
+    .onError((error, c) => {
+      const status = statusOf(error);
+      // A fault of the tool's own is said in the terminal too, with where it came from.
+      if (status === 500) console.warn(`${c.req.method} ${c.req.path} failed:`, error);
+      return c.json({ error: error.message }, status);
+    })
     .all("*", (c) => c.text("Not found", 404));
