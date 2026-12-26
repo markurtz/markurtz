@@ -21,6 +21,7 @@ import {
   plain,
   slug,
   t,
+  hdrSrc,
 } from "../../../src/lib/html";
 import { markHeld } from "../../../src/lib/held";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
@@ -217,5 +218,11 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);
+  });
+});
+
+describe("hdrSrc", { tags: ["sanity"] }, () => {
+  test("a YouTube picture has no HDR copy", () => {
+    expect(hdrSrc("yt-aaaaaaaaaaa")).toBeUndefined();
   });
 });

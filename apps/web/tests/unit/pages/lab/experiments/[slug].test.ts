@@ -6,12 +6,13 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { useTranslations } from "../../../../../src/i18n/utils";
 import type { Experiment } from "../../../../../src/lib/content/experiments";
+import { buildExperiment } from "../../../../helpers/builders";
 
 const t = useTranslations();
 
 const FILE = "lab/experiments/[slug].astro";
 
-const DONE: Experiment = {
+const DONE: Experiment = buildExperiment({
   slug: "four-bit",
   title: "Does 4-bit hold up?",
   summary: "Quantized Llama on long tasks.",
@@ -31,7 +32,7 @@ const DONE: Experiment = {
       { id: "numbers-b1", at: { end: "numbers" }, type: "text", text: "The gap opened." },
     ],
   },
-};
+});
 
 const RUNNING: Experiment = {
   ...DONE,
