@@ -2821,6 +2821,9 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "" } });
     expect(shown()).toContain("a.jpg");
+    // The list of edits that wait is read once the pictures are: on a busy machine its answer
+    // can come after these lines, so the test ends once it has been asked for and taken in.
+    await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(0));
   });
 
   test("Choose's tools: a tile's circle, a day ticked whole, Tick for those selected", async () => {
