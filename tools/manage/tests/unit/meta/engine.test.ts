@@ -208,6 +208,49 @@ describe("engine", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("each camera's clock is fitted by itself: one that is off doesn't move another's right times", async () => {
+    const d = scratch();
+    const shot = (name: string, model: string, at: string) =>
+      picture(d, name, {
+        ...time(`2024:12:24 ${at}`),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+        "IFD0:Make": "Canon",
+        "IFD0:Model": model,
+      });
+    // Four from a camera two hours ahead, and one from a camera that is right.
+    const files = [
+      await shot("a1.jpg", "EOS R5", "12:05:00"),
+      await shot("a2.jpg", "EOS R5", "12:15:00"),
+      await shot("a3.jpg", "EOS R5", "12:25:00"),
+      await shot("a4.jpg", "EOS R5", "12:35:00"),
+      await shot("b1.jpg", "EOS R8", "10:10:00"),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(changesOf(plan, "a1.jpg").taken).toBe("2024-12-24 10:05:00");
+    expect(changesOf(plan, "a4.jpg").taken).toBe("2024-12-24 10:35:00");
+    expect(changesOf(plan, "b1.jpg").taken).toBeUndefined();
+    expect(changesOf(plan, "b1.jpg")).toMatchObject({ town: "Ushuaia" });
+  });
+
+  test("two cameras with as many pictures each: the one that is off is still set right", async () => {
+    const d = scratch();
+    const shot = (name: string, model: string, at: string) =>
+      picture(d, name, {
+        ...time(`2024:12:24 ${at}`),
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+        "IFD0:Model": model,
+      });
+    const files = [
+      await shot("a1.jpg", "EOS R5", "12:05:00"),
+      await shot("a2.jpg", "EOS R5", "12:35:00"),
+      await shot("b1.jpg", "EOS R8", "10:10:00"),
+      await shot("b2.jpg", "EOS R8", "10:40:00"),
+    ];
+    const plan = await fix(files, { track: TRACK });
+    expect(changesOf(plan, "a1.jpg").taken).toBe("2024-12-24 10:05:00");
+    expect(changesOf(plan, "b2.jpg").taken).toBeUndefined();
+  });
+
   test("a film that kept UTC and a zone moves with its camera's clock", async () => {
     const d = scratch();
     const zoned = { "ExifIFD:OffsetTimeOriginal": "-03:00" };

@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What is left from before v0.5.0, listed so the code that still reads it can be taken out once
+ * the list is empty. It reads only, and changes nothing:
+ *
+ * - client galleries whose gallery.yaml still holds its page in the long form;
+ * - galleries sent before photos had their Screen download or their HDR grid copy, which the
+ *   client Worker stands in for until they are sent again;
+ * - client links still working that were made before a link said what it shares.
+ *
+ * Run it from the repository with the tool's settings loaded, for Production, and again with
+ * `--dev` for Dev:
+ *
+ * ```sh
+ * mise exec -- node tools/manage/src/old-data.ts
+ * ```
+ *
+ * It exits 0 with nothing listed, 1 with something listed or something it couldn't read.
+ *
+ * @module
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { downloadKey, downloadsOf, type Gallery, keys } from "@markurtz/media-contract/gallery";
+import { claimsIn } from "@markurtz/media-contract/token";
+import { parse } from "yaml";
+import { galleryFolderIn } from "./app/page/file.ts";
+import { type Local, readLocal } from "./app/albums/local.ts";
+import { itemOf } from "./catalog/records.ts";
+import { galleriesIn, linksOf } from "./catalog/links.ts";
+import {
+  type Client,
+  clientFromEnv,
+  type LedgerEntry,
+  ledgerKey,
+  readJson,
+} from "./shared/client.ts";
+import { isLong } from "./sync/gallery-page.ts";
+import { GALLERY_YAML } from "./sync/gallery.ts";
+
+/** What is left from before, each as a line to read. */
+export interface OldData {
+  /** Galleries whose gallery.yaml is in the long form, by their page. */
+  readonly long: readonly string[];
+  /** Galleries sent before downloads or HDR grid copies, with how many photos lack each. */
+  readonly sends: readonly string[];
+  /** Links still working that were made before links said what they share. */
+  readonly links: readonly string[];
+  /** What couldn't be read, so nothing can be said of it. */
+  readonly unread: readonly string[];
+}
+
+/** The galleries in the local settings whose gallery.yaml is still in the long form. */
+export const longGalleries = (local: Local): Pick<OldData, "long" | "unread"> => {
+  const long: string[] = [];
+  const unread: string[] = [];
+  for (const [album, folders] of Object.entries(local.albums)) {
+    if (itemOf(album).kind !== "gallery") continue;
+    const folder = galleryFolderIn(folders);
+    if (folder === undefined) continue;
+    if (!existsSync(folder)) {
+      unread.push(`${album}: its folder ${folder} isn't there (a drive unplugged?)`);
+      continue;
+    }
+    const file = join(folder, GALLERY_YAML);
+    if (!existsSync(file)) continue;
+    try {
+      const raw = parse(readFileSync(file, "utf8")) as unknown;
+      if (raw && typeof raw === "object" && isLong(raw as Record<string, unknown>))
+        long.push(`${album}: ${file}`);
+    } catch (error) {
+      unread.push(`${album}: ${file} can't be read: ${(error as Error).message}`);
+    }
+  }
+  return { long, unread };
+};
+
+/** The galleries a client holds whose photos lack a Screen download or an HDR grid copy. */
+export const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | "unread">> => {
+  const sends: string[] = [];
+  const unread: string[] = [];
+  /* oxlint-disable no-await-in-loop -- one gallery at a time */
+  for (const id of await galleriesIn(client)) {
+    const gallery = await readJson<Gallery>(client.storage, keys.gallery(id)).catch(
+      () => undefined,
+    );
+    if (!gallery) {
+      unread.push(`${id}: its gallery.json can't be read`);
+      continue;
+    }
+    const has = new Set(await client.storage.list(`galleries/${id}/`));
+    const noScreen = gallery.photos.filter(
+      (p) => downloadsOf(p).includes("screen") && !has.has(downloadKey(id, p.id, "screen")),
+    ).length;
+    const noGrid = gallery.photos.filter((p) => p.hdr && !has.has(keys.hdrThumb(id, p.id))).length;
+    if (noScreen)
+      sends.push(`${id}: ${noScreen} of ${gallery.photos.length} have no Screen download`);
+    if (noGrid) sends.push(`${id}: ${noGrid} HDR photos have no HDR grid copy`);
+  }
+  /* oxlint-enable no-await-in-loop */
+  return { sends, unread };
+};
+
+/** The links of a client's galleries that still work and say nothing of what they share. */
+export const oldLinks = async (client: Client, now = Date.now()): Promise<string[]> => {
+  const links: string[] = [];
+  /* oxlint-disable no-await-in-loop -- one gallery at a time */
+  for (const id of await galleriesIn(client)) {
+    const ledger = (await readJson<LedgerEntry[]>(client.storage, ledgerKey(id))) ?? [];
+    // One past its end works no more, whatever else is known of it.
+    const old = new Set(
+      ledger
+        .filter((l) => claimsIn(l.token)?.shareOne === undefined)
+        .filter((l) => l.expires === undefined || l.expires * 1000 >= now)
+        .map((l) => l.id),
+    );
+    if (!old.size) continue;
+    for (const row of await linksOf(client, id, now)) {
+      // One whose state couldn't be read may still work, so it is listed too.
+      if (!old.has(row.id) || row.state === "revoked" || row.state === "expired") continue;
+      const more = [row.note, row.state === "unknown" ? "may be revoked" : ""].filter(Boolean);
+      links.push(
+        `${id}: link ${row.id}, made ${row.made.slice(0, 10)}${more.map((m) => `, ${m}`).join("")}`,
+      );
+    }
+  }
+  /* oxlint-enable no-await-in-loop */
+  return links;
+};
+
+/** Everything left from before, in the local settings and in one client's storage. */
+export const oldData = async (local: Local, client: Client, now = Date.now()): Promise<OldData> => {
+  const folders = longGalleries(local);
+  const sent = await oldSends(client);
+  return {
+    long: folders.long,
+    sends: sent.sends,
+    links: await oldLinks(client, now),
+    unread: [...folders.unread, ...sent.unread],
+  };
+};
+
+/** The list as it is printed: each kind under its heading, or one line saying there is none. */
+export const report = (found: OldData, where: string): string => {
+  const parts: [string, readonly string[]][] = [
+    [
+      "Galleries whose gallery.yaml is in the long form (open each in the Site manager and Convert):",
+      found.long,
+    ],
+    ["Galleries sent before Screen downloads or HDR grid copies (Send each again):", found.sends],
+    [
+      "Links still working from before links said what they share (make a new link, then revoke):",
+      found.links,
+    ],
+    ["Not read, so nothing is known of these:", found.unread],
+  ];
+  const listed = parts.filter(([, lines]) => lines.length);
+  if (!listed.length) return `${where}: nothing from before v0.5.0 is left.\n`;
+  return `${where}:\n${listed.map(([title, lines]) => `\n${title}\n${lines.map((l) => `  ${l}`).join("\n")}\n`).join("")}`;
+};
+
+/* v8 ignore if -- runs only as a command */
+if (import.meta.main) {
+  const dev = process.argv.includes("--dev");
+  const found = await oldData(readLocal(), clientFromEnv(dev));
+  process.stdout.write(report(found, dev ? "Dev" : "Production"));
+  process.exit(Object.values(found).some((lines) => lines.length) ? 1 : 0);
+}

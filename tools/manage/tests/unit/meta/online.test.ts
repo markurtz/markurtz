@@ -303,8 +303,8 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(most).toBe(IN_FLIGHT);
   });
 
-  test("spots are a grid about 5 km across", () => {
-    expect(spotOf({ lat: -64.8401, lon: -62.5307 })).toBe("-64.85,-62.55");
-    expect(spotOf({ lat: 0.024, lon: 0.026 })).toBe("0.00,0.05");
+  test("spots are a grid about 1 km across, the point a lookup sends", () => {
+    expect(spotOf({ lat: -64.8401, lon: -62.5307 })).toBe("-64.84,-62.53");
+    expect(spotOf({ lat: 0.004, lon: 0.026 })).toBe("0.00,0.03");
   });
 });

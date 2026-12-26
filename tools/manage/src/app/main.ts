@@ -124,9 +124,12 @@ const main = async (): Promise<void> => {
       wide: (file) => caches.answer(file, "wide", () => header.wide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
+    countUnopened: true,
     forgetGalleries: () => {
       galleries.dev.forget();
       galleries.production.forget();
+      // The gallery preview too: a link already open shows what was just sent.
+      ctx.preview?.forget();
     },
     ...(own === undefined ? { envFile: ENV_FILE } : {}),
     onLocal: (local) => {

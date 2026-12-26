@@ -40,12 +40,13 @@ export const headOf = (html: string, inline = ""): string | undefined => {
 };
 
 /**
- * A failing page with the toolbar's head put in, marked as failing: before its head's end, or at
- * its start.
+ * A page the site couldn't draw with the toolbar's head put in: before its head's end, or at its
+ * start. A failing page (a server error) is marked as failing; a page that only isn't there
+ * gets the toolbar with no mark.
  */
-export const withHead = (html: string, toolbar: string): string => {
+export const withHead = (html: string, toolbar: string, failing = true): string => {
   if (html.includes(ENTRY)) return html;
-  const head = `<meta name="${PROBLEM_MARK}">${toolbar}`;
+  const head = (failing ? `<meta name="${PROBLEM_MARK}">` : "") + toolbar;
   const end = html.search(/<\/head>/i);
   if (end >= 0) return html.slice(0, end) + head + html.slice(end);
   const open = /<html[^>]*>/i.exec(html);
@@ -53,13 +54,51 @@ export const withHead = (html: string, toolbar: string): string => {
   return head + html;
 };
 
-/** Whether an answer is a page: HTML, by its headers as set or as written with its status. */
-const isPage = (res: ServerResponse, headers?: unknown): boolean => {
-  const type =
-    headers && typeof headers === "object" && !Array.isArray(headers)
-      ? Object.entries(headers).find(([name]) => name.toLowerCase() === "content-type")?.[1]
-      : undefined;
-  return String(type ?? res.getHeader("content-type") ?? "").startsWith("text/html");
+/**
+ * The headers given to writeHead as names and values: an object's entries, or Node's lists (names
+ * and values in turn, or pairs).
+ */
+const pairsOf = (headers: unknown): [string, unknown][] => {
+  if (!headers || typeof headers !== "object") return [];
+  if (!Array.isArray(headers)) return Object.entries(headers);
+  if (headers.every((h) => Array.isArray(h))) return headers as [string, unknown][];
+  const pairs: [string, unknown][] = [];
+  for (let i = 0; i + 1 < headers.length; i += 2) pairs.push([String(headers[i]), headers[i + 1]]);
+  return pairs;
+};
+
+/** A header's value: as written with the status, else as set. */
+const valueOf = (res: ServerResponse, name: string, headers?: unknown): unknown =>
+  pairsOf(headers).find(([n]) => n.toLowerCase() === name)?.[1] ?? res.getHeader(name);
+
+/**
+ * Whether an answer is a page whose text can be read: HTML, and not encoded (a compressed body
+ * isn't text).
+ */
+const isPage = (res: ServerResponse, headers?: unknown): boolean =>
+  String(valueOf(res, "content-type", headers) ?? "").startsWith("text/html") &&
+  !valueOf(res, "content-encoding", headers);
+
+/**
+ * The headers to write with a held page's status: the caller's, in a list of this middleware's
+ * own (the caller's is never changed), a name given twice keeping both values, and no length:
+ * the page's length is set once its text is final.
+ */
+const written = (headers: unknown): Record<string, string | string[]> => {
+  const out = new Map<string, { name: string; values: string[] }>();
+  for (const [name, value] of pairsOf(headers)) {
+    const key = name.toLowerCase();
+    if (key === "content-length") continue;
+    const at = out.get(key) ?? { name, values: [] };
+    at.values.push(...[value].flat().map(String));
+    out.set(key, at);
+  }
+  return Object.fromEntries(
+    [...out.values()].map((h) => [
+      h.name,
+      h.values.length === 1 ? (h.values[0] as string) : h.values,
+    ]),
+  );
 };
 
 /**
@@ -111,19 +150,20 @@ export const headsOf = (
       if (!holds()) return end(chunk as never, encoding as never, done as never);
       take(chunk, encoding);
       let html = Buffer.concat(chunks).toString("utf8");
-      if (res.statusCode < 400) kept = headOf(html, inline) ?? kept;
-      else if (kept) html = withHead(html, kept);
+      const status = res.statusCode;
+      // Only a page the site drew gives its head; one that isn't there gets it, unmarked.
+      if (status >= 200 && status < 300) kept = headOf(html, inline) ?? kept;
+      else if (status >= 400 && kept) html = withHead(html, kept, status >= 500);
       const body = Buffer.from(html, "utf8");
+      // The length is the final text's, whatever was set or written before.
+      res.removeHeader("content-length");
+      res.setHeader("content-length", body.length);
       if (head) {
-        const headers = head.find((r) => typeof r === "object") as
-          | Record<string, unknown>
-          | undefined;
-        if (headers)
-          for (const name of Object.keys(headers))
-            if (name.toLowerCase() === "content-length") delete headers[name];
-        writeHead(res.statusCode, ...(head as []));
+        const message = head.find((r) => typeof r === "string");
+        const headers = written(head.find((r) => typeof r === "object"));
+        if (typeof message === "string") writeHead(status, message, headers);
+        else writeHead(status, headers);
       }
-      if (!res.headersSent) res.setHeader("content-length", body.length);
       return end(body, (typeof encoding === "function" ? encoding : done) as never);
     }) as typeof res.end;
     next();

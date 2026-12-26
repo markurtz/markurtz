@@ -44,6 +44,11 @@ describe("valueOf", { tags: ["sanity"] }, () => {
     expect(valueOf("keywords", "a;b")).toEqual({ value: ["a", "b"] });
     expect(valueOf("title", " Harbor ")).toEqual({ value: "Harbor" });
     expect(() => valueOf("taken", "soon")).toThrow("is not a time");
+    // A typed time is one the calendar has, and a zone after it is a zone.
+    expect(() => valueOf("taken", "2024-02-31 10:00:00")).toThrow("is not a time");
+    expect(() => valueOf("taken", "2024-02-28 25:61:61")).toThrow("is not a time");
+    expect(valueOf("taken", "2024-02-29 23:59:59")).toEqual({ value: "2024-02-29 23:59:59" });
+    expect(() => valueOf("taken", "2024-12-24 10:00:00+15:00")).toThrow("a zone that isn't one");
     expect(() => valueOf("zone", "+99")).toThrow("is not a zone");
     expect(() => valueOf("rating", "9")).toThrow("0 to 5 stars");
     expect(() => valueOf("lat", "91")).toThrow("from -90 to 90");

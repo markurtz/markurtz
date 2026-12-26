@@ -78,6 +78,8 @@ export interface AppContext {
   readonly pickFile?: () => Promise<string | undefined>;
   /** The system the app runs on, in place of the real one (for tests). */
   readonly platform?: string;
+  /** Counts what needs attention in albums not opened yet, in the background (off in tests). */
+  readonly countUnopened?: boolean;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
   /**
