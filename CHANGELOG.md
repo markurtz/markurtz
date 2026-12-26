@@ -14,6 +14,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the page's title and summary are typed through the same field as every other typed fact, where they had a copy of it
 - the client gallery screens, Storage and Location history run their steps through one helper: busy while a step runs, a second press let go, a failure said, and nothing set once the screen has gone
 - the panel's style sheets drop the rules of 41 class names nothing draws any more (the old picture grid, the row grips and their drop line, the include picker), and write three doubled rules once; a test now fails when a sheet draws a class the code doesn't name
 - the panel's own screens are added from one table and every list of parts is sorted by one rule
@@ -60,6 +61,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- A typed field anywhere in the panel keeps words typed back to what the file held when the file changes first, as the title and summary do
 - Escape answers the safe way in the panel's other questions too: a link to revoke or make, a look at tags or faces before it is written, what Storage found, and the waiting edits to discard, which opens on Keep it
 - The Remove row question opens on its safe answer and closes on Escape, the focus back where it was asked
 - Group by and Sort stay open while the arrow keys step through them, open on the choice that is on, close on Enter, and no longer run off the panel's left edge
