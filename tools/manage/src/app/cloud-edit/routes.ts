@@ -102,11 +102,7 @@ const entryView = ({ undo: _u, wrote, cloud, ...shown }: LogEntry) => ({
     ]),
   ],
   kind: shown.kind ?? ("files" as const),
-  undoable:
-    !shown.undoneBy &&
-    !shown.records &&
-    shown.kind !== "sync" &&
-    (shown.kind !== "cloud" || cloud !== undefined),
+  undoable: !shown.undoneBy && !shown.records && (shown.kind !== "cloud" || cloud !== undefined),
 });
 
 /** An album's history as the page sees it. */

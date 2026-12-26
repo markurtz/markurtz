@@ -162,7 +162,8 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     expect(await storage.bytes("g/gallery.json")).toEqual(new TextEncoder().encode('{"a":1}'));
     expect(await storage.bytes("g/none.json")).toBeUndefined();
     // Saved to disk, as a film too big to hold is.
-    const path = join(tempFolder("media-save-"), "gallery.json");
+    // Into a folder that isn't there yet: it is made.
+    const path = join(tempFolder("media-save-"), "new", "gallery.json");
     expect(await storage.save("g/gallery.json", path)).toBe(true);
     expect(readFileSync(path, "utf8")).toBe('{"a":1}');
     expect(await storage.save("g/none.json", path)).toBe(false);
@@ -244,6 +245,21 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     expect(sig(base)).not.toBe(sig({ ...base, secretAccessKey: "s2" }));
     expect(sig(base)).not.toBe(sig({ ...base, body: "y" }));
     expect(sig(base)).not.toBe(sig({ ...base, now: new Date("2026-12-08T00:00:00Z") }));
+  });
+
+  test("signs a header named twice in different case once", () => {
+    const signed = signS3({
+      method: "GET",
+      url: new URL("https://examplebucket.s3.amazonaws.com/test.txt"),
+      headers: { Range: "bytes=0-9", range: "bytes=0-9" },
+      body: "",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      now: new Date("2013-05-24T00:00:00Z"),
+    });
+    expect(signed["authorization"]).toContain(
+      "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,",
+    );
   });
 
   test("matches AWS's published Signature Version 4 example (GET Object)", () => {
@@ -462,6 +478,8 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
       await vi.advanceTimersByTimeAsync(timeoutFor(3 * 1024 ** 3));
       expect(signals[0]?.aborted).toBe(true);
       expect((await cut)?.message).toContain("timed out");
+      // Cut off, it leaves no part of the film to be taken for the whole.
+      expect(existsSync(out)).toBe(false);
       // One that has arrived is done with its timer: nothing is cut off, or left waiting, later.
       expect(await sized("").save("g/film.mp4", out)).toBe(true);
       expect(vi.getTimerCount()).toBe(0);
