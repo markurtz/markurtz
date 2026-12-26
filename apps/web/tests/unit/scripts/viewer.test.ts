@@ -573,7 +573,7 @@ const album = (a = "07", b = "02"): void => {
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
 describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
-  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
+  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button commandfor="about" command="close" data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
 
   test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
     album();
@@ -594,7 +594,9 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       await tick();
       const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
       expect(panel.open).toBe(true);
-      expect(panel.id).toBe("");
+      // The panel and its close button go by an id of the viewer's own, not the page's.
+      expect(panel.id).toMatch(/^pv-about-\d+$/);
+      expect(panel.querySelector("[data-about-close]")?.getAttribute("commandfor")).toBe(panel.id);
       expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
       // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
       press(panel.querySelector(".about-cap"));

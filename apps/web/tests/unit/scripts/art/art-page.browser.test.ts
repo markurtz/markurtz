@@ -3,10 +3,9 @@
 
 // The page art: every subject measures and mounts as a picture
 // hidden from screen readers, with the field, the marker lines and the tip; each host is set up
-// once, and one that has left the page is skipped; a stage runs its loop (draw, work, set, hold,
-// erase, blank); reduced motion shows the finished picture; hovering a card replays it; a page top
-// plays once; a stage that throws is logged and the others still draw; the runtime loads once and
-// listens to no scrolling. In a real browser, because the runtime measures SVG.
+// once, and one that has left the page is skipped; a stage plays once (draw, work, set, rest);
+// reduced motion shows the finished picture; hovering a card replays it; a stage that throws is
+// logged and the others still draw; the runtime loads once and listens to no scrolling. In a real browser, because the runtime measures SVG.
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { SUBJECTS, art, artHost, loadSubjects, loadRuntime } from "../../../helpers/art-host";
 
@@ -15,10 +14,22 @@ let reduce = false;
 const realMatchMedia = window.matchMedia.bind(window);
 const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-/** A subject no group lists. */
-const UNGROUPED = "ungrouped";
-
 const pageArt = () => art().PageArt as NonNullable<ReturnType<typeof art>["PageArt"]>;
+/** The art runtime's test hook. */
+const HOOK = "__pageArtTest";
+/** Holds every picture at one time on its clock, or lets the page's clock run again with null. */
+const hold = (t: number | null): string[] =>
+  (window as unknown as Record<string, (t: number | null) => string[]>)[HOOK]?.(t) ?? [];
+/** How many pictures the runtime keeps. */
+const live = (): number => {
+  try {
+    return hold(0).length;
+  } finally {
+    hold(null);
+  }
+};
+/** The longest a picture takes to settle, in ms, with room to spare. */
+const SPAN = 6000;
 const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 /** A host with its subject mounted. */
@@ -42,10 +53,6 @@ beforeAll(async () => {
         } as unknown as MediaQueryList)
       : realMatchMedia(q);
   await loadSubjects();
-  // A drawing added without a place in a group: the runtime reads the subjects as it loads.
-  const scripts = (window as unknown as { ART_MOT: Record<string, unknown> }).ART_MOT;
-  art().SUBJ[UNGROUPED] = art().SUBJ["home"] as string;
-  scripts[UNGROUPED] = scripts["home"];
   await loadRuntime("art-motion");
   await loadRuntime("art-page");
 });
@@ -53,15 +60,6 @@ beforeAll(async () => {
 afterEach(() => {
   reduce = false;
   errors.mockClear();
-});
-
-describe("a drawing no group lists", { tags: ["sanity"] }, () => {
-  test("draws on the shared field with no motif, instead of throwing", () => {
-    expect(pageArt().MOTIF[UNGROUPED]).toBeUndefined();
-    const { st } = mount(UNGROUPED);
-    expect(st.k).toBe(UNGROUPED);
-    expect(st.svg.querySelectorAll("g path").length).toBeGreaterThan(0);
-  });
 });
 
 describe("mount", { tags: ["sanity"] }, () => {
@@ -79,7 +77,6 @@ describe("mount", { tags: ["sanity"] }, () => {
       const [x, y, w, h] = (svg.dataset["vb"] ?? "").split(" ").map(Number);
       expect([x, y].every(Number.isFinite)).toBe(true);
       expect((w as number) / (h as number)).toBeCloseTo(2, 1);
-      expect(st.T["loop"]).toBe(pageArt().LOOP);
       // Taken off the page again, so the hosts later tests add sit on screen.
       host.remove();
     },
@@ -98,8 +95,18 @@ describe("mount", { tags: ["sanity"] }, () => {
     expect(host.querySelector("svg")?.hasAttribute("aria-label")).toBe(false);
   });
 
-  test("every subject belongs to a group with its motif", () => {
-    expect(SUBJECTS.filter((k) => !pageArt().MOTIF[k])).toEqual([]);
+  test("the field behind a drawing carries its group's motif", () => {
+    const rows = ["home", "software"].map((k) => {
+      const { host } = mount(k);
+      const field = host.querySelector(".fld") as SVGGElement;
+      const seen = field.querySelectorAll("path[stroke-width]:not([opacity])").length;
+      host.remove();
+      return [k, art().ART_DRAWINGS[k]?.motif, seen > 0];
+    });
+    expect(rows).toEqual([
+      ["home", "dashdot", true],
+      ["software", "gantt", true],
+    ]);
   });
 });
 
@@ -216,7 +223,7 @@ describe("init", { tags: ["sanity"] }, () => {
 });
 
 describe("the clock", { tags: ["regression"] }, () => {
-  test("a looping picture keeps drawing while on screen, and a hidden one waits", async () => {
+  test("a picture draws while on screen, and one off screen waits", async () => {
     const { host } = mount("software");
     await wait(400);
     const a = host.querySelector("svg")?.innerHTML;
@@ -232,7 +239,7 @@ describe("the clock", { tags: ["regression"] }, () => {
   });
 
   test("a page top plays once and settles on the finished picture", async () => {
-    const { host, st } = mount("studio", { "data-page-art-once": "" });
+    const { host, st } = mount("studio");
     const end = (st.T["set"] as number[])[1] as number;
     await wait(end + 300);
     const settled = host.querySelector("svg")?.innerHTML;
@@ -242,7 +249,7 @@ describe("the clock", { tags: ["regression"] }, () => {
   }, 15_000);
 
   test.each(SUBJECTS)(
-    "%s rests whole: it settles before its undraw starts, as a page top and as a card",
+    "%s rests whole: it settles within 4.9 seconds, as a page top and as a card",
     (k) => {
       for (const [attrs, size] of [
         [{}, [960, 480]],
@@ -250,7 +257,7 @@ describe("the clock", { tags: ["regression"] }, () => {
       ] as const) {
         const { host, st } = mount(k, attrs, [...size]);
         const at = (name: string): number[] => st.T[name] as number[];
-        expect(at("set")[1]).toBeLessThanOrEqual(at("eIn")[0] as number);
+        expect(at("set")[1]).toBeLessThanOrEqual(4900);
         expect(at("fn")[1]).toBeGreaterThan(at("fn")[0] as number);
         host.remove();
       }
@@ -258,21 +265,21 @@ describe("the clock", { tags: ["regression"] }, () => {
   );
 
   test("the Home monogram works in the theme's marker color, then rests unmoved and in ink", () => {
-    const { host, st } = mount("home", { "data-page-art-once": "" });
+    const { host, st } = mount("home");
     const fn = st.T["fn"] as number[];
     const inline = (): string =>
       [...host.querySelectorAll<SVGElement>("svg [style], svg [transform]")]
         .map((el) => `${el.getAttribute("style") ?? ""} ${el.getAttribute("transform") ?? ""}`)
         .join(" ");
     try {
-      pageArt()["_test"](((fn[0] as number) + (fn[1] as number)) / 2);
+      hold(((fn[0] as number) + (fn[1] as number)) / 2);
       expect(inline()).toContain("var(--mk)");
       expect(inline()).not.toContain("--palette-art-glow");
-      pageArt()["_test"]((st.T["set"] as number[])[1] as number);
+      hold((st.T["set"] as number[])[1] as number);
       expect(inline()).not.toContain("color-mix");
       expect(inline()).not.toContain("matrix(");
     } finally {
-      pageArt()["_test"](null);
+      hold(null);
       host.remove();
     }
   });
@@ -282,18 +289,18 @@ describe("the clock", { tags: ["regression"] }, () => {
     const read = vi.spyOn(SVGGraphicsElement.prototype, "getScreenCTM");
     const rest = ((st.T["set"] as number[])[1] as number) + 50;
     try {
-      pageArt()["_test"](rest);
+      hold(rest);
       read.mockClear();
-      pageArt()["_test"](rest + 16);
-      pageArt()["_test"](rest + 32);
+      hold(rest + 16);
+      hold(rest + 32);
       expect(read).not.toHaveBeenCalled();
       // While it works, its joints move with it and are read.
       const fn = st.T["fn"] as number[];
-      pageArt()["_test"](((fn[0] as number) + (fn[1] as number)) / 2);
+      hold(((fn[0] as number) + (fn[1] as number)) / 2);
       expect(read).toHaveBeenCalled();
     } finally {
       read.mockRestore();
-      pageArt()["_test"](null);
+      hold(null);
       host.remove();
     }
   });
@@ -301,13 +308,6 @@ describe("the clock", { tags: ["regression"] }, () => {
   test("a picture whose host has left the page is let go, and its host can be set up again", () => {
     const gone = mount("blog", { "data-page-art-mode": "hover" });
     const kept = mount("studio");
-    const live = (): number => {
-      try {
-        return pageArt()["_test"](0).length;
-      } finally {
-        pageArt()["_test"](null);
-      }
-    };
     const before = live();
     gone.host.remove();
     // The runtime looks at the page again, as when a tab brings in another page.
@@ -374,7 +374,7 @@ describe("the clock", { tags: ["regression"] }, () => {
   test("with reduced motion every picture shows its finished still", async () => {
     reduce = true;
     const loop = mount("lab");
-    const once = mount("home", { "data-page-art-once": "" });
+    const once = mount("home");
     const hover = mount("blog", { "data-page-art-mode": "hover" });
     await wait(300);
     const a = loop.host.querySelector("svg")?.innerHTML;
@@ -385,9 +385,8 @@ describe("the clock", { tags: ["regression"] }, () => {
   });
 
   test.each([
-    ["a looping", {}],
+    ["a page-top", {}],
     ["a hover", { "data-page-art-mode": "hover" }],
-    ["a page-top", { "data-page-art-once": "" }],
   ])("%s stage that throws is logged and stops; the others still draw", async (_, attrs) => {
     const broken = mount("speaking", attrs);
     const fine = mount("about");
@@ -410,24 +409,24 @@ describe("the clock", { tags: ["regression"] }, () => {
 
   test("while a test holds the clock, the page's own clock leaves the pictures alone", async () => {
     const { host } = mount("software");
-    pageArt()["_test"](500);
+    hold(500);
     const held = host.querySelector("svg")?.innerHTML;
     await wait(200);
     expect(host.querySelector("svg")?.innerHTML).toBe(held);
-    pageArt()["_test"](null);
+    hold(null);
   });
 });
 
-describe("the loop, frame by frame", { tags: ["regression"] }, () => {
-  test("a hidden picture, which has no place on screen, still steps through its loop", () => {
+describe("one pass, frame by frame", { tags: ["regression"] }, () => {
+  test("a hidden picture, which has no place on screen, still steps through its pass", () => {
     const { host } = mount("studio");
     host.style.display = "none";
     const frames = new Set<string>();
-    for (let t = 0; t <= pageArt().LOOP; t += 200) {
-      pageArt()["_test"](t);
+    for (let t = 0; t <= SPAN; t += 200) {
+      hold(t);
       frames.add(host.querySelector("svg")?.innerHTML ?? "");
     }
-    pageArt()["_test"](null);
+    hold(null);
     expect(frames.size).toBeGreaterThan(5);
   });
 
@@ -436,24 +435,24 @@ describe("the loop, frame by frame", { tags: ["regression"] }, () => {
     const [f0, f1] = st.T["fn"] as number[];
     const frames = new Set<string>();
     for (let i = 0; i <= 20; i++) {
-      pageArt()["_test"]((f0 as number) + (((f1 as number) - (f0 as number)) * i) / 20);
+      hold((f0 as number) + (((f1 as number) - (f0 as number)) * i) / 20);
       frames.add(host.querySelector("svg")?.innerHTML ?? "");
     }
-    pageArt()["_test"](null);
+    hold(null);
     expect(frames.size).toBeGreaterThan(3);
   });
 
-  test.each(SUBJECTS)("%s draws, works, sets, holds, erases and blanks over one loop", (k) => {
+  test.each(SUBJECTS)("%s draws, works, sets and rests over one pass", (k) => {
     const { host } = mount(k);
     const tip = host.querySelector("path.tip") as SVGPathElement;
     const seen = new Set<string>();
-    for (let t = 0; t <= pageArt().LOOP; t += 40) {
-      pageArt()["_test"](t);
+    for (let t = 0; t <= SPAN; t += 40) {
+      hold(t);
       seen.add(tip.style.visibility);
     }
     expect(seen).toEqual(new Set(["visible", "hidden"]));
-    pageArt()["_test"](-1);
+    hold(-1);
     expect(tip.style.visibility).toBe("hidden");
-    pageArt()["_test"](null);
+    hold(null);
   });
 });

@@ -8,8 +8,13 @@
  * @module
  */
 
+import type { Drawing } from "./art-draw";
+
+/** The window, with the drawings loaded so far, which the runtime reads. */
+type ArtWindow = Window & { ART_DRAWINGS?: Record<string, Drawing> };
+
 /** One script per subject, so a page loads only the subjects it shows. */
-const SUBJECTS = import.meta.glob("./subj/*.js");
+const SUBJECTS = import.meta.glob<{ default: Drawing }>("./subj/*.js");
 
 /** A subject's script. */
 const subjectFile = (subject: string): string => `./subj/art-${subject}.js`;
@@ -23,12 +28,16 @@ export const withScript = (subjects: readonly string[]): string[] =>
   subjects.filter((k) => subjectFile(k) in SUBJECTS);
 
 /**
- * Loads each subject's script.
+ * Loads each subject's script and puts its drawing in the page's table.
  *
  * @param subjects Subjects that have a script (see {@link withScript}).
  */
 export const loadSubjects = async (subjects: readonly string[]): Promise<void> => {
   await Promise.all(
-    subjects.map(async (k) => (SUBJECTS[subjectFile(k)] as () => Promise<unknown>)()),
+    subjects.map(async (k) => {
+      const load = SUBJECTS[subjectFile(k)] as () => Promise<{ default: Drawing }>;
+      const { default: drawing } = await load();
+      ((window as ArtWindow).ART_DRAWINGS ??= {})[k] = drawing;
+    }),
   );
 };

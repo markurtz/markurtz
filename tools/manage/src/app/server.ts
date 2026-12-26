@@ -45,7 +45,7 @@ import { albumApiOf } from "./albums/routes.ts";
 import { albumGone, albumMoved } from "./sync/albums.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
-import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
+import { keptBeside, known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
@@ -82,11 +82,6 @@ export interface AppContext {
   readonly countUnopened?: boolean;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
-  /**
-   * The .env the old folder settings move from, while they may still wait to (a drive unplugged
-   * at the first launch); none when MEDIA_LOCAL names the settings.
-   */
-  readonly envFile?: string;
   /** Hears the local settings change, to watch their folders. */
   readonly onLocal?: (local: Local) => void;
   /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
@@ -270,7 +265,6 @@ const streams = new WeakMap<Jobs, number>();
 const apiOf = (ctx: AppContext) => {
   // Every write to the live site asks this app's Dev switch, wherever it is made.
   followDev(() => ctx.mode.dev);
-  moveOldSaves(ctx.localFile);
   /** Tells the app and the page of settings a page's rename or delete wrote, when it wrote any. */
   const settled = (saved: Local | undefined): void => {
     if (!saved) return;

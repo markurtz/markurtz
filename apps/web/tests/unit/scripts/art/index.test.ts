@@ -24,7 +24,7 @@ const loaded = (subjects?: Record<string, string>): Mock<(root?: ParentNode) => 
   const init = vi.fn<(root?: ParentNode) => void>();
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("PageArt", { init });
-  if (subjects) vi.stubGlobal("SUBJ", subjects);
+  if (subjects) vi.stubGlobal("ART_DRAWINGS", subjects);
   return init;
 };
 
@@ -58,7 +58,7 @@ describe("the art loader", { tags: ["sanity"] }, () => {
       loadSubjects: async (subjects: string[]) => {
         asked.push(subjects);
         for (const k of subjects)
-          (window as unknown as { SUBJ: Record<string, string> }).SUBJ[k] = "<g/>";
+          (window as unknown as { ART_DRAWINGS: Record<string, string> }).ART_DRAWINGS[k] = "<g/>";
       },
     }));
     try {

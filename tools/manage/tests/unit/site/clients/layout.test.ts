@@ -70,7 +70,7 @@ blocks:
 `;
 
 const attach = (...paths: string[]): void =>
-  saveLocal({ ...NO_LOCAL, albums: { [LEE]: paths.map((path) => ({ path, skip: [] })) } }, local);
+  saveLocal({ ...NO_LOCAL, albums: { [LEE]: paths.map((path) => ({ path })) } }, local);
 
 beforeEach(() => {
   const d = scratch();

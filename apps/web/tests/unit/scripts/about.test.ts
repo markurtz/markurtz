@@ -29,13 +29,44 @@ beforeEach(async () => {
 });
 
 describe("About panel", { tags: ["sanity"] }, () => {
-  test("the button shows and opens it; Close shuts it and focus goes back", () => {
+  test("the button shows and opens it, and Close shuts it", () => {
     expect(open.hidden).toBe(false);
     open.click();
     expect(dlg.open).toBe(true);
     (dlg.querySelector("[data-about-close]") as HTMLButtonElement).click();
     expect(dlg.open).toBe(false);
-    expect(document.activeElement).toBe(open);
+  });
+
+  test("a browser with command buttons opens and closes it by itself: the script adds nothing", async () => {
+    // What the browser acts on is in the panel's markup.
+    const close = dlg.querySelector("[data-about-close]") as HTMLButtonElement;
+    expect([open.getAttribute("commandfor"), open.getAttribute("command")]).toEqual([
+      dlg.id,
+      "show-modal",
+    ]);
+    expect([close.getAttribute("commandfor"), close.getAttribute("command")]).toEqual([
+      dlg.id,
+      "close",
+    ]);
+    Object.defineProperty(HTMLButtonElement.prototype, "command", {
+      configurable: true,
+      value: "",
+    });
+    try {
+      const body = await mountSample("AboutPanel.astro");
+      initAbout();
+      const own = body.querySelector("dialog") as HTMLDialogElement;
+      const button = body.querySelector("[data-about-open]") as HTMLButtonElement;
+      expect(button.hidden).toBe(false);
+      // jsdom acts on neither button, so an open by the script would show as an open panel.
+      button.click();
+      expect(own.open).toBe(false);
+      own.showModal();
+      (own.querySelector("[data-about-close]") as HTMLButtonElement).click();
+      expect(own.open).toBe(true);
+    } finally {
+      delete (HTMLButtonElement.prototype as { command?: string }).command;
+    }
   });
 
   test("a click beside the panel closes it; one inside does not, even on its empty space", () => {

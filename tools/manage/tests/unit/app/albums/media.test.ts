@@ -419,7 +419,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(join(d, "Held"), "h.jpg", good("2024:12:28 12:00:00"), { color: "#444444" });
     const local = checkLocal({
       albums: {
-        [ANT]: [{ path: d }, { path: join(d, "Best"), select: "every file" }],
+        [ANT]: [{ path: d }, { path: join(d, "Best") }],
         [LEE]: [{ path: join(d, "Party") }],
       },
     });
