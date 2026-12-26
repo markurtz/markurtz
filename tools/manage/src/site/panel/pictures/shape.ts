@@ -226,7 +226,7 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
   const emptied =
     given?.state === "on" &&
     own !== undefined &&
-    needs.some((n) => Boolean(own[NEED_FACT[n] ?? ""]));
+    needs.some((n) => NEED_FACTS[n].some((fact) => Boolean(own[fact])));
   const mark = given
     ? given.state === "up" || given.state === "blocked"
       ? p.where === "local"
@@ -288,11 +288,15 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
 /** The facts a picture's time is. */
 export const TIME_FACTS = ["taken", "zone"] as const;
 
-/** The fact each need is the lack of. */
-const NEED_FACT: Readonly<Partial<Record<Need, string>>> = {
-  time: "taken",
-  zone: "zone",
-  words: "alt",
+/**
+ * The facts each need is the lack of. A place has none: it is never a need (a picture goes up
+ * without one), so a cleared place blocks nothing.
+ */
+const NEED_FACTS: Readonly<Record<Need, readonly string[]>> = {
+  time: ["taken"],
+  zone: ["zone"],
+  words: ["alt"],
+  place: [],
 };
 
 /**

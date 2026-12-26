@@ -525,7 +525,21 @@ const Columns = ({
               ) : null,
               r.firstOfDay && tool?.day === r.day ? (
                 <tr key={`${r.day}-tool`} className="tp-day-tool">
-                  <td colSpan={span}>
+                  {/* Escape in the day's form closes it, the focus back on the day's menu. */}
+                  {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from anywhere in the form it holds */}
+                  <td
+                    colSpan={span}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape" || e.defaultPrevented) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget
+                        .closest("tr")
+                        ?.previousElementSibling?.querySelector<HTMLElement>("button")
+                        ?.focus();
+                      setTool(undefined);
+                    }}
+                  >
                     {tool.kind === "shift" ? (
                       <ShiftTime
                         spots={tool.spots}

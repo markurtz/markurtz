@@ -5,7 +5,7 @@
 // The place picker over a stand-in tool: results as you type (here at once, online after a
 // pause), arrows and Enter, a pasted point, a name of your own, the album's places, the map's
 // pin, Replace GPS, and what it holds and remembers.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
@@ -127,7 +127,7 @@ const draw = async (
       }),
     );
   });
-  return { onHold, onDone, box: screen.getByRole("searchbox") };
+  return { onHold, onDone, box: screen.getByRole("combobox") };
 };
 
 /** Waits for the country at the pin to be asked for and answered. */
@@ -248,8 +248,8 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(box, { key: "ArrowUp" });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(own.getAttribute("aria-pressed")).toBe("true");
-    // The picture has its own GPS point: it keeps it unless Replace is ticked.
-    expect(screen.getByRole("checkbox", { name: "Replace this picture's GPS" })).toBeTruthy();
+    // The name sits at the picture's own GPS point: there is nothing to replace it with yet.
+    expect(screen.queryByRole("checkbox", { name: "Replace this picture's GPS" })).toBeNull();
     // A name of its own takes the country its pin is in, so the picture still has a place.
     await landed();
     fireEvent.click(screen.getByRole("button", { name: "Set place" }));
@@ -392,6 +392,57 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     act(() => map?.fire("click", { lngLat: { lat: -64.8, lng: -63.5 } }));
     fireEvent.click(screen.getByRole("button", { name: "Set place" }));
     expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ lat: "-64.8", lon: "-63.5" });
+  });
+
+  test("Replace GPS is offered once the place chosen has a point of its own", async () => {
+    const { box } = await draw([pic("a.jpg", { lat: -64.8, lon: -63.5 })]);
+    await type(box, "Our camp");
+    fireEvent.click(await screen.findByRole("button", { name: /Use “Our camp”/ }));
+    expect(screen.queryByRole("checkbox", { name: "Replace this picture's GPS" })).toBeNull();
+    // The pin moved on the map: now the picture's GPS could go there.
+    const map = seen.maps.at(-1);
+    act(() => map?.fire("load"));
+    act(() => map?.fire("click", { lngLat: { lat: -64.9, lng: -63.6 } }));
+    expect(screen.getByRole("checkbox", { name: "Replace this picture's GPS" })).toBeTruthy();
+    await landed();
+  });
+
+  test("the results are a list a screen reader follows: the arrows move its active option", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushu");
+    const list = await screen.findByRole("listbox", { name: "Places found" });
+    const options = within(list).getAllByRole("option");
+    expect(box.getAttribute("aria-expanded")).toBe("true");
+    expect(box.getAttribute("aria-controls")).toBe(list.id);
+    expect(box.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(box.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
+    expect(options[1]?.getAttribute("aria-selected")).toBe("true");
+    expect(options[0]?.getAttribute("aria-selected")).toBe("false");
+  });
+
+  test("an online search that fails leaves what was found on this Mac", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.includes("online=1")
+        ? Response.json({ error: "stopped" }, { status: 500 })
+        : real(url, init),
+    );
+    await type(box, "Ushuaia");
+    // After the online search has failed: the town found here is still offered, and it stops looking.
+    await waitFor(() => expect(screen.queryByText("Looking…")).toBeNull());
+    expect(screen.getByRole("button", { name: /^Ushuaia/ })).toBeTruthy();
+  });
+
+  test("the same place found twice is two rows, each its own", async () => {
+    here = [USHUAIA, USHUAIA];
+    online = [USHUAIA, USHUAIA];
+    const { box } = await draw([pic("a.jpg")]);
+    await type(box, "Ushuaia");
+    // Drawn with no two keys the same: the console guard would stop a clash.
+    expect(await screen.findAllByRole("option")).toHaveLength(2);
   });
 
   test("an answer for words since changed is let go", async () => {

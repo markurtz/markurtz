@@ -370,6 +370,13 @@ describe(
       expect(state.sync).toBe("blocked");
     });
 
+    test("a place cleared blocks nothing: a picture goes up without one", () => {
+      const { town: _gone, ...rest } = FULL;
+      const state = stateOf(onSite(rest, FULL), JUDGE);
+      expect(state.needs).toEqual([]);
+      expect(state.sync).toBeUndefined();
+    });
+
     test("one that never had them is left as it stands on the site", () => {
       const { alt: _gone, ...rest } = FULL;
       expect(stateOf(onSite(rest, rest), JUDGE).sync).toBeUndefined();

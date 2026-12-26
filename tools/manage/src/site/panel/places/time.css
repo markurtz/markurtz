@@ -732,7 +732,7 @@ label.tp-all {
   color: var(--k-muted);
 }
 
-.manage .pl-results li.active button,
+.manage .pl-results .active button,
 .manage .pl-results button:hover {
   background: var(--k-hover);
 }

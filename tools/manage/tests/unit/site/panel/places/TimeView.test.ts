@@ -347,9 +347,24 @@ describe("working through it", { tags: ["smoke"] }, () => {
     // The next day's menu has no camera of its own to offer: it has one.
     fireEvent.click(screen.getByRole("button", { name: "Wed, Dec 25: shift or place" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Set place for the day (1)" }));
-    expect(screen.getByRole("searchbox")).toBeTruthy();
+    expect(screen.getByRole("combobox")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // Escape closes a day's form too, the focus back on the day's menu.
+    const menu = screen.getByRole("button", { name: "Wed, Dec 25: shift or place" });
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set place for the day (1)" }));
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(document.activeElement).toBe(menu);
+    fireEvent.click(menu);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Shift the day/ }));
+    const shift = screen.getByRole("form", { name: "Shift time" });
+    // A key that isn't Escape, or one something nearer took, leaves it open.
+    fireEvent.keyDown(shift, { key: "a" });
+    expect(screen.getByRole("form", { name: "Shift time" })).toBeTruthy();
+    fireEvent.keyDown(shift, { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Shift time" })).toBeNull();
     await settle();
   });
 
@@ -359,7 +374,10 @@ describe("working through it", { tags: ["smoke"] }, () => {
     expect(onSelect.mock.calls[0]?.[0].size).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Tue, Dec 24: shift or place" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Shift the day (8)" }));
+    // In the day's form Escape closes the form and no more.
     fireEvent.keyDown(screen.getByLabelText("Shift by"), { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Shift time" })).toBeNull();
+    fireEvent.keyDown(screen.getAllByRole("checkbox")[0] as HTMLElement, { key: "Escape" });
     fireEvent.keyDown(screen.getByRole("button", { name: /^IMG_1\.CR3/ }), { key: "a" });
     expect(onSelect).toHaveBeenCalledTimes(1);
     await settle();

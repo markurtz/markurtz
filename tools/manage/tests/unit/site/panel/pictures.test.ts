@@ -2446,13 +2446,13 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
     fireEvent.submit(within(bulk).getByRole("form"));
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
     fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
-    fireEvent.change(within(bulk).getByRole("searchbox"), { target: { value: "Ushuaia" } });
+    fireEvent.change(within(bulk).getByRole("combobox"), { target: { value: "Ushuaia" } });
     fireEvent.click(await within(bulk).findByRole("button", { name: /^Ushuaia.*Town/ }));
     fireEvent.click(within(bulk).getByRole("button", { name: "Set place" }));
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
     // Escape in Set place closes it as well.
     fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
-    fireEvent.keyDown(within(bulk).getByRole("searchbox"), { key: "Escape" });
+    fireEvent.keyDown(within(bulk).getByRole("combobox"), { key: "Escape" });
     expect(within(bulk).queryByRole("form")).toBeNull();
   });
 
