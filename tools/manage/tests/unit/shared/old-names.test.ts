@@ -22,14 +22,18 @@ describe("settings under their old names", { tags: ["sanity"] }, () => {
     ).toBeUndefined();
   });
 
-  test.each(["app/main.ts", "old-data.ts"])("stops %s before it does anything", (file) => {
-    const ran = spawnSync(process.execPath, [resolve(SRC, file)], {
-      encoding: "utf8",
-      env: { ...process.env, MEDIA_DRIVER: "r2" },
-      timeout: 20_000,
-    });
-    expect(ran.status).toBe(1);
-    expect(ran.stderr).toContain("MEDIA_DRIVER is now MANAGE_DRIVER");
-    expect(ran.stdout).toBe("");
-  }, 30_000);
+  test.each(["app/main.ts", "old-data.ts"])(
+    "stops %s before it does anything",
+    (file) => {
+      const ran = spawnSync(process.execPath, [resolve(SRC, file)], {
+        encoding: "utf8",
+        env: { ...process.env, MEDIA_DRIVER: "r2" },
+        timeout: 20_000,
+      });
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain("MEDIA_DRIVER is now MANAGE_DRIVER");
+      expect(ran.stdout).toBe("");
+    },
+    30_000,
+  );
 });
