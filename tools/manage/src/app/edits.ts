@@ -91,7 +91,7 @@ const LINKED: Readonly<Record<string, string>> = {
 };
 
 /** A change's key: its file, and its field or the facts it goes with. */
-export const keyOf = (c: { readonly file: string; readonly field: string }): string =>
+const keyOf = (c: { readonly file: string; readonly field: string }): string =>
   `${c.file}\u0000${LINKED[c.field] ?? c.field}`;
 
 /** Each file's picture, by the picture's lead file. */

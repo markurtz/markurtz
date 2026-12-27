@@ -6,10 +6,8 @@
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
-  fileName,
   fillEdits,
   movedOf,
-  opText,
   parsePoint,
   placeEdits,
   placeClearEdits,
@@ -19,7 +17,6 @@ import {
   timeEdits,
   timeSetEdits,
   timeText,
-  townSet,
   townText,
 } from "../../../../../src/site/panel/places/model.ts";
 
@@ -53,8 +50,8 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     expect(spotOf(pic("b.jpg", { lat: "", lon: 1 }))).not.toHaveProperty("lat");
     expect(spotOf(pic("c.jpg", { taken: "2024:12:24 10:00:00+01:00" })).zone).toBe("+01:00");
     expect(spotOf(cloud("d.jpg")).files).toEqual([]);
-    expect(fileName(cloud("e.jpg"))).toBe("e.jpg");
-    expect(fileName({ id: "a#7", facts: {} } as unknown as Picture)).toBe("a#7");
+    expect(spotOf(cloud("e.jpg")).name).toBe("e.jpg");
+    expect(spotOf({ id: "a#7", facts: {} } as unknown as Picture).name).toBe("a#7");
   });
 
   test("in words", () => {
@@ -106,7 +103,9 @@ describe("a place", { tags: ["smoke"] }, () => {
   });
 
   test("sets every place fact it names and clears the rest", () => {
-    expect(townSet({ lat: 1, lon: 2, town: "X", state: "" })).toEqual({
+    const [held] = placeEdits([spotOf(pic("a"))], { lat: 1, lon: 2, town: "X", state: "" });
+    expect(held?.edit).toEqual({
+      files: ["/p/a", "/p/a.xmp"],
       set: { lat: "1", lon: "2", town: "X" },
       clear: ["location", "state", "country", "countryCode"],
     });
@@ -216,12 +215,13 @@ describe("a time", { tags: ["smoke"] }, () => {
   });
 
   test("in words, and as one edit a picture", () => {
-    expect(opText({ kind: "shift", ms: -1_800_000 })).toBe("Time -30m");
-    expect(opText({ kind: "zone", zone: "+01:00", keep: "clock" })).toBe(
-      "Zone +01:00, keeping the clock reading",
+    const titled = (op: Parameters<typeof timeEdits>[1]) => timeEdits([at], op)[0]?.title;
+    expect(titled({ kind: "shift", ms: -1_800_000 })).toBe("Time -30m: a");
+    expect(titled({ kind: "zone", zone: "+01:00", keep: "clock" })).toBe(
+      "Zone +01:00, keeping the clock reading: a",
     );
-    expect(opText({ kind: "zone", zone: "+01:00", keep: "moment" })).toBe(
-      "Zone +01:00, keeping the moment",
+    expect(titled({ kind: "zone", zone: "+01:00", keep: "moment" })).toBe(
+      "Zone +01:00, keeping the moment: a",
     );
     expect(
       timeEdits([at, bare, spotOf(cloud("c", { taken: "2024-12-24 10:00:00" }))], {

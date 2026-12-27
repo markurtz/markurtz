@@ -210,17 +210,14 @@ let taken:
  * What each section of a page takes of its pictures, worked out once for the page and the
  * pictures as they are: every card of the first screen asks, and all share the one answer.
  */
-export const takenOf = (
-  page: PageView,
-  pictures: readonly Picture[],
-): ReturnType<typeof tookOf> => {
+const takenOf = (page: PageView, pictures: readonly Picture[]): ReturnType<typeof tookOf> => {
   if (taken?.page !== page || taken.pictures !== pictures)
     taken = { page, pictures, took: tookOf(page, pictures) };
   return taken.took;
 };
 
 /** Whether a picture on the page still lacks something before it can go up. */
-export const isBlocked = (p: Picture): boolean => p.standing.state === "blocked";
+const isBlocked = (p: Picture): boolean => p.standing.state === "blocked";
 
 /** How many thumbnails of a size fit across a box, kept as the box's width changes. */
 const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {

@@ -5,12 +5,7 @@
 // moments, and the hour rows of Time and place.
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import {
-  clockFix,
-  momentOf,
-  oddTimes,
-  streamsOf,
-} from "../../../../../src/site/panel/places/clocks.ts";
+import { momentOf, oddTimes, streamsOf } from "../../../../../src/site/panel/places/clocks.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
 import { dayText, pointIn, rowsOf, rowsZone } from "../../../../../src/site/panel/places/rows.ts";
 
@@ -161,9 +156,8 @@ describe("the streams", { tags: ["smoke"] }, () => {
       pic(`F${i}`, "HERO", { ...p.facts, lat: 10, lon: 10 }),
     );
     const near = r8(R8_TIMES).map((p, i) => pic(`N${i}`, "R8", { ...p.facts, lat: -64, lon: -63 }));
-    const [ref, own] = streamsOf([...near, ...far].map(spotOf), "?");
+    const [, own] = streamsOf([...near, ...far].map(spotOf), "?");
     expect(own?.fix).toBeUndefined();
-    expect(ref && own ? clockFix(own, ref) : "none").toBeUndefined();
   });
 
   test("a stream read against needs a few pictures itself", () => {
@@ -171,10 +165,8 @@ describe("the streams", { tags: ["smoke"] }, () => {
       [...r8(R8_TIMES.slice(0, FEWEST_MOMENTS - 1)), ...gopro(R8_TIMES)].map(spotOf),
       "?",
     );
-    const ref = streams.find((s) => s.key === "R8");
-    const own = streams.find((s) => s.key === "HERO");
-    expect(own?.fix).toBeUndefined();
-    expect(own && ref ? clockFix(own, ref) : "none").toBeUndefined();
+    expect(streams).toHaveLength(2);
+    expect(streams.find((s) => s.key === "HERO")?.fix).toBeUndefined();
   });
 });
 

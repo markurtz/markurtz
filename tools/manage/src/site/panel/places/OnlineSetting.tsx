@@ -24,7 +24,7 @@ export interface OnlineState {
 }
 
 /** The setting. */
-export const OnlineSetting = () => {
+const OnlineSetting = () => {
   const id = useId();
   const [now, setNow] = useState<OnlineState>();
   const [account, setAccount] = useState("");

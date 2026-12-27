@@ -239,7 +239,7 @@ const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
  * @param at The map the path starts in: the document itself, or a map inside it.
  * @param path The keys down to the value.
  */
-export const setFact = (
+const setFact = (
   doc: Document,
   at: Document | YAMLMap,
   path: readonly string[],

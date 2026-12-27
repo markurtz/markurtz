@@ -165,7 +165,7 @@ interface Typed {
 }
 
 /** What keys do to words at a caret: words, Enter (a new line where lines go) and Backspace. */
-export const typed = (was: Typed, keys: readonly HeldKey[], lines: boolean): Typed => {
+const typed = (was: Typed, keys: readonly HeldKey[], lines: boolean): Typed => {
   let { value, start, end } = was;
   const put = (text: string, from: number, to: number): void => {
     value = value.slice(0, from) + text + value.slice(to);

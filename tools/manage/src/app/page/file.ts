@@ -68,7 +68,7 @@ export const galleryFolderIn = (
 ): string | undefined => (folders?.find((f) => existsSync(f.path)) ?? folders?.[0])?.path;
 
 /** The page document's file of an album, when its kind has one. */
-export const pageFileOf = (album: string, folder?: string): string | undefined => {
+const pageFileOf = (album: string, folder?: string): string | undefined => {
   if (itemOf(album).kind === "gallery")
     return folder === undefined ? undefined : join(folder, GALLERY_YAML);
   if (!hasCovers(album)) return undefined;

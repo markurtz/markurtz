@@ -52,10 +52,10 @@ export interface Happened {
 }
 
 /** The files of a page folder History follows: the folder's own, not its pages'. */
-export const PAGE_FILES = ["page.yaml", RECORD_NAME, "recipe.cook", "guide.cook"] as const;
+const PAGE_FILES = ["page.yaml", RECORD_NAME, "recipe.cook", "guide.cook"] as const;
 
 /** How many lines History shows of each kind. */
-export const KEEP = 50;
+const KEEP = 50;
 
 /** The most lines the save log keeps: years of saves, and still quick to read. */
 const MOST_LINES = 5000;

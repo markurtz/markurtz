@@ -123,7 +123,7 @@ export interface Need {
 }
 
 /** What each section's rule asks of the photos. */
-export const needsOf = (layout: PageLayout): Need[] =>
+const needsOf = (layout: PageLayout): Need[] =>
   layout.sections.flatMap((s) =>
     (["who", "what", "scene", "places", "camera"] as const).flatMap((group) =>
       (s.rule?.[group] ?? []).map((value) => ({ section: s.title ?? s.id, group, value })),

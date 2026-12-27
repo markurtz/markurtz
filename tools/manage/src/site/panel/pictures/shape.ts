@@ -93,7 +93,7 @@ export interface Standing {
 }
 
 /** A picture's standing, when the album API gave one. */
-export const standingOf = (p: Picture): Standing | undefined =>
+const standingOf = (p: Picture): Standing | undefined =>
   (p as Picture & { readonly standing?: Standing }).standing;
 
 /** A picture's state, as its row and tile show it. */

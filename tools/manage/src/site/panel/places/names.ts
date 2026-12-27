@@ -19,7 +19,7 @@ export interface LatLon {
 }
 
 /** The spot a point is asked for by: two decimals, about a kilometer. */
-export const spotKey = (p: LatLon): string => `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+const spotKey = (p: LatLon): string => `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
 
 /** A point in degrees, such as `64.82°S 63.49°W`. */
 export const degrees = (p: LatLon): string =>
@@ -39,7 +39,7 @@ export interface NearName {
  * A point's name: the named place or town the routes found for it (a town only within 25 km),
  * else the country or region it is in, else its degrees. Never how far it is from a town.
  */
-export const nameOf = (name: NearName | null | undefined, p: LatLon): string =>
+const nameOf = (name: NearName | null | undefined, p: LatLon): string =>
   name?.location ?? name?.town ?? name?.state ?? name?.country ?? degrees(p);
 
 /** The names asked for so far, by spot: each asked once, even while it is being asked. */
@@ -68,11 +68,8 @@ const inTurn = <T>(ask: () => Promise<T>): Promise<T> =>
     else queue.push(go);
   });
 
-/** Forgets the names asked for, for the tests. */
-export const forgetNames = (): void => asked.clear();
-
 /** A point's name, asked for once. */
-export const placeName = (p: LatLon): Promise<string> => {
+const placeName = (p: LatLon): Promise<string> => {
   const key = spotKey(p);
   let name = asked.get(key);
   if (!name) {

@@ -152,7 +152,7 @@ export const factText = (v: FactValue): string =>
  * A fact's value as history and the waiting list keep it: an empty fact as "" (or no tags), since
  * JSON leaves out a value that is missing, and an undo or write back must clear it.
  */
-export const stored = (field: string, v: FactValue): FactValue =>
+const stored = (field: string, v: FactValue): FactValue =>
   v ?? (TAG_GROUPS.includes(field as TagGroup) ? [] : "");
 
 /** Whether two values are the same. */

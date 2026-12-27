@@ -17,7 +17,7 @@ import { GALLERY_ID, importSecret, newLinkId, signToken } from "@markurtz/media-
 
 /** Dev's address, and the sample gallery's id. */
 const DEV_ORIGIN = "https://dev.markurtz.com";
-export const SAMPLE = "sample";
+const SAMPLE = "sample";
 /** How long the link works, in seconds. */
 const LIFETIME_S = 2 * 60 * 60;
 

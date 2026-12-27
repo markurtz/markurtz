@@ -238,7 +238,7 @@ const Choices = <T extends string>({
 };
 
 /** One filter as the panel's list control: its icon over a menu, Any or one value. */
-export const PickOne = <T extends string>({
+const PickOne = <T extends string>({
   icon,
   label,
   any,
@@ -291,7 +291,7 @@ export const PickOne = <T extends string>({
 };
 
 /** The search box: the panel's list search, matching names, words, places, tags and cameras. */
-export const Search = ({
+const Search = ({
   value,
   onSearch,
 }: {

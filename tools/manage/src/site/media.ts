@@ -48,7 +48,7 @@ export const pointAtLocal = (port: number, env: NodeJS.ProcessEnv = process.env)
 };
 
 /** A file's type, by its extension, for the copies the site shows. */
-export const TYPES: Readonly<Record<string, string>> = {
+const TYPES: Readonly<Record<string, string>> = {
   avif: "image/avif",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",

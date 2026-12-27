@@ -649,9 +649,6 @@ const Columns = ({
  */
 const setAside = new Set<string>();
 
-/** Forgets the fixes set aside, for the tests. */
-export const forgetAside = (): void => setAside.clear();
-
 /** Time and place. */
 export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeViewProps) => {
   const dock = useDock();

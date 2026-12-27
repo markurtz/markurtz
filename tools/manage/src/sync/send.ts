@@ -133,7 +133,7 @@ const KIND_WORDS: Readonly<Record<FileKind, string>> = {
 };
 
 /** How many steps had each outcome, leaving out outcomes none had. */
-export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number>> => {
+const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number>> => {
   const out: Partial<Record<Outcome, number>> = {};
   for (const s of steps) out[s.outcome] = (out[s.outcome] ?? 0) + 1;
   return out;

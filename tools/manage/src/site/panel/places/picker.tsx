@@ -84,7 +84,7 @@ export interface PlacePickerProps {
 }
 
 /** A place's facts from what was picked. */
-export const townOf = (f: Found): Town => {
+const townOf = (f: Found): Town => {
   const point = f.lat !== undefined && f.lon !== undefined ? { lat: f.lat, lon: f.lon } : {};
   if (f.kind === "region" || (f.kind === "point" && !f.town && !f.name))
     return { ...point, ...(f.country || f.name ? { country: f.country ?? f.name } : {}) };
@@ -121,7 +121,7 @@ const detailOf = (f: Found): string =>
     .join(" · ");
 
 /** The distinct places some pictures have, most used first. */
-export const placesAround = (spots: readonly Spot[]): Found[] => {
+const placesAround = (spots: readonly Spot[]): Found[] => {
   const by = new Map<string, { f: Found; n: number }>();
   for (const s of spots) {
     const f = s.picture.facts;
@@ -325,10 +325,12 @@ export const PlacePicker = ({
   const album = placesAround(around).slice(0, OFFERED);
   const before = yours.filter((y) => !album.some((a) => a.name === y.name)).slice(0, OFFERED);
 
-  // Picking a result puts the pin at its point; "Use" keeps the pin where it is.
+  // Picking a result puts the pin at its point, and takes it off for a place with none: the point
+  // of the place picked before isn't its own. "Use" keeps the pin where it is.
   const pick = (f: Found): void => {
     setPicked(f);
     if (f.lat !== undefined && f.lon !== undefined) setPin({ lat: f.lat, lon: f.lon });
+    else if (f.kind !== "typed") setPin(undefined);
   };
   const choose = picked
     ? { ...picked, ...(pin && picked.kind !== "region" ? pin : {}) }

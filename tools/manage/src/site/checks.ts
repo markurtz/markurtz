@@ -37,10 +37,10 @@ export interface Failed {
 }
 
 /** A key that holds a GPS position or a serial number, as the site's own check finds one. */
-export const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
+const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
 
 /** The first key, at any depth of a parsed file, that holds a GPS position or a serial number. */
-export const privateKeyIn = (value: unknown): string | undefined => {
+const privateKeyIn = (value: unknown): string | undefined => {
   if (Array.isArray(value)) {
     for (const v of value) {
       const found = privateKeyIn(v);
@@ -58,7 +58,7 @@ export const privateKeyIn = (value: unknown): string | undefined => {
 };
 
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
-export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
+const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
 
 /** The files a page's steps are written in, beside its page.yaml: a recipe's and a guide's. */
 const STEPS = ["recipe.cook", "guide.cook"];

@@ -69,11 +69,7 @@ const said = (reason: string): string => {
 };
 
 /** One part of a suggestion, place or time, as a filled value, or none when it sets neither. */
-export const guessedOf = (
-  spot: Spot,
-  found: Suggestion,
-  part: "place" | "time",
-): Guessed | undefined => {
+const guessedOf = (spot: Spot, found: Suggestion, part: "place" | "time"): Guessed | undefined => {
   const facts: readonly string[] = part === "place" ? PLACE_FACTS : TIME_FACTS;
   const now = spot.picture.facts as unknown as Readonly<Record<string, unknown>>;
   // Only what the fill would change: a value it says again is the picture's own, not a fill's.

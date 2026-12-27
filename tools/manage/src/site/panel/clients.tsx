@@ -48,7 +48,7 @@ type View =
   | { readonly name: "new" };
 
 /** A client gallery's address, as the media routes name it. */
-export const pathOf = (id: string): string => `studio/clients/${id}`;
+const pathOf = (id: string): string => `studio/clients/${id}`;
 
 /** The gallery the panel last showed on the site, kept while this tab is open. */
 const SHOWN_KEY = "manage:gallery";

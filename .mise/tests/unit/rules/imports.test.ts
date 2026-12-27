@@ -4,7 +4,8 @@
 // Which folders may use which: what ships (apps/, packages/) never imports a tool, a package never
 // imports an app, and a tool imports only packages, never the site. The one exception: the Site
 // manager runs the client Worker's own code (apps/api, its fetch handler alone) to show a client
-// gallery on the dev site as a client sees it. Tests may reach further.
+// gallery on the dev site as a client sees it. Tests may reach further. And what a Site manager
+// file exports is what its other files use: a test never has an inner part of its own to call.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -68,6 +69,56 @@ const badImports = (
     if (!(area in MAY_USE)) return [];
     return MAY_USE[from]?.includes(area) ? [] : [spec as string];
   });
+
+/** Exported values used where no import statement shows it, each named for its reason. */
+const USED_ELSEWHERE: Readonly<Record<string, string>> = {
+  "tools/manage/src/nightly-link.ts nightlyLink": "a command's own work, run by its file",
+  "tools/manage/src/old-data.ts oldData": "a command's own work, run by its file",
+  "tools/manage/src/meta/timeline.ts readTrack": "called by the text of a worker",
+  "tools/manage/src/site/panel/hold.ts holdReloads": "imported by a script the page is given",
+};
+
+/**
+ * The values some source files export that none of them imports, by file and name: such a value is
+ * an inner part, exported for a test or for nothing.
+ */
+const unusedExports = (sources: ReadonlyMap<string, string>): string[] => {
+  const used = new Set(
+    [...sources].flatMap(([file, text]) =>
+      [
+        ...text.matchAll(/(?:import|export)\s+[^;{"']*\{([^}]*)\}\s+from\s+["'](\.[^"']+)["']/g),
+      ].flatMap(([, names, spec]) =>
+        (names as string)
+          .split(",")
+          .map((n) => n.trim().replace(/^type\s+/, ""))
+          .map((n) => `${join(dirname(file), spec as string)} ${n.split(/\s+as\s+/)[0]}`),
+      ),
+    ),
+  );
+  return [...sources].flatMap(([file, text]) =>
+    [...text.matchAll(/^export (?:async )?(?:const|let|function\*?|class|enum) (\w+)/gm)]
+      .map(([, name]) => `${file} ${name}`)
+      .filter((key) => !used.has(key)),
+  );
+};
+
+describe("what a file exports", { tags: ["sanity"] }, () => {
+  test("the rule catches a value no other source file imports", () => {
+    const sources = new Map([
+      ["a/x.ts", "export const used = 1;\nexport const inner = 2;\nexport type T = 3;"],
+      ["a/y.ts", 'import { type T, used as u } from "./x.ts";\nexport async function idle() {}'],
+    ]);
+    expect(unusedExports(sources)).toEqual(["a/x.ts inner", "a/y.ts idle"]);
+  });
+
+  test("the Site manager exports only what its own code uses, so its tests go through that", () => {
+    const files = SOURCES.filter((f) => f.startsWith("tools/manage/src/"));
+    expect(files.length).toBeGreaterThan(0);
+    const unused = unusedExports(new Map(files.map((f) => [f, readFileSync(f, "utf8")])));
+    // An export named here that is imported after all, or gone, comes off the list.
+    expect(unused.toSorted()).toEqual(Object.keys(USED_ELSEWHERE).toSorted());
+  });
+});
 
 describe("imports between folders", { tags: ["sanity"] }, () => {
   test("the rule catches a tool in shipped code, and a tool that reaches into the site", () => {

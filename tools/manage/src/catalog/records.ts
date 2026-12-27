@@ -103,7 +103,7 @@ const pageFolder = (path: string): string => {
 export const recordPath = (path: string): string => join(siteDir(), recordFile(pageFolder(path)));
 
 /** A record file that doesn't hold a valid record: which file, and each thing wrong with it. */
-export class RecordError extends Error {
+class RecordError extends Error {
   readonly file: string;
   readonly issues: readonly { readonly at: string; readonly message: string }[];
 

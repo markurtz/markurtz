@@ -215,7 +215,7 @@ const firstFix = (own: Stream, refs: readonly Stream[]): ClockFix | undefined =>
  * little to tell): the quarter-hour shift with the most shared moments, then refined to the
  * minute by the moments' own gaps.
  */
-export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
+const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   // A camera that kept no zone is read in the other's, and takes it.
   const zone = own.zone ?? ref.zone;
   const refAt = momentsOf(ref);

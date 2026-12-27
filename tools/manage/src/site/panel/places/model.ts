@@ -69,7 +69,7 @@ const numberOf = (value: unknown): number | undefined => {
 };
 
 /** A picture's file name, short. */
-export const fileName = (p: Picture): string => {
+const fileName = (p: Picture): string => {
   const path = p.stack?.files[0]?.file ?? p.cloud?.name ?? p.id;
   return path.slice(path.lastIndexOf("/") + 1);
 };
@@ -141,7 +141,7 @@ export const parsePoint = (text: string): { lat: number; lon: number } | "off" |
 };
 
 /** A town's facts, as an edit sets them: each one it names, the rest cleared. */
-export const townSet = (town: Town): { set: Record<string, string>; clear: string[] } => {
+const townSet = (town: Town): { set: Record<string, string>; clear: string[] } => {
   const set: Record<string, string> = {};
   const clear: string[] = [];
   for (const fact of PLACE_FACTS) {
@@ -173,7 +173,7 @@ export const reachable = (spots: readonly Spot[]): Spot[] =>
   spots.filter((s) => s.files.length || s.cloud);
 
 /** Where one picture's edit goes: its files, or its copy on the site. */
-export const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
+const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
   s.files.length ? { files: s.files } : { files: [], cloud: s.cloud ? [s.cloud] : [] };
 
 /** The facts of a place the site keeps without the file: all but the exact point. */
@@ -279,7 +279,7 @@ const keepWords = (keep: "moment" | "clock"): string =>
   keep === "moment" ? W.keepMoment : W.keepClock;
 
 /** The op in words, for an edit's title. */
-export const opText = (op: TimeOp): string =>
+const opText = (op: TimeOp): string =>
   op.kind === "shift"
     ? W.shifted(shiftText(op.ms))
     : op.kind === "clock"

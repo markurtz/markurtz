@@ -401,7 +401,7 @@ export const Lock = ({ why }: { readonly why: string }) => (
 );
 
 /** A part the page always has, where it is: a tack, not a lock, since it opens and edits. */
-export const Pinned = ({ why }: { readonly why: string }) => (
+const Pinned = ({ why }: { readonly why: string }) => (
   <Hint text={why} className="k-lock">
     <Icon name="tack" />
   </Hint>
@@ -614,7 +614,7 @@ const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
  * A picture's sync state, as one icon with words on hover; a blocked one also says what it needs
  * beside the icon, in red, so it reads at a glance.
  */
-export const Sync = ({
+const Sync = ({
   state,
   why,
   word = true,

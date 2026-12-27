@@ -239,7 +239,7 @@ export const factsWith = (
 };
 
 /** A file's size and modified time, or nothing for one that's gone. */
-export const stampOf = (file: string): Stamp | undefined => {
+const stampOf = (file: string): Stamp | undefined => {
   const s = statSync(file, { throwIfNoEntry: false });
   return s && { size: s.size, mtimeMs: s.mtimeMs };
 };

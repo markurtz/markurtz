@@ -27,6 +27,7 @@ Site manager:
 - a film or zip over 300 MB goes up to the media host: the time it was given wasn't a whole number, so every try was refused before it started
 - a client's downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue or a home; the next Send of a gallery sends such photos again, once
 - a motion photo's film no longer goes to a client with the photo when its JPEG pads its restart markers, and a film that names an author or a point is refused
+- picking a place of the album that has no point no longer gives its pictures the point of the place picked before it
 
 ## [0.6.0] - 2026-12-26
 

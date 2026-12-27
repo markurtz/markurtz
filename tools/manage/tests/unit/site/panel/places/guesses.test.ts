@@ -7,8 +7,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { guessedOf, useGuesses } from "../../../../../src/site/panel/places/guesses.ts";
-import { spotOf } from "../../../../../src/site/panel/places/model.ts";
+import { guessesOf, useGuesses } from "../../../../../src/site/panel/places/guesses.ts";
+import type { Suggestion } from "../../../../../src/site/panel/places/model.ts";
 
 const GUESS_WAIT = 400;
 
@@ -34,23 +34,28 @@ const FULL = {
   country: "Argentina",
 };
 
-describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
-  const spot = spotOf(pic("a.jpg", { taken: "2024-12-24 13:10:00" }));
+/** What a picture is given by the one suggestion the tool finds for it. */
+const guessed = async (picture: Picture, found: Omit<Suggestion, "target">) => {
+  vi.stubGlobal("fetch", async () => Response.json({ suggestions: [{ target: 0, ...found }] }));
+  return (await guessesOf([picture])).get(picture.id);
+};
 
-  test("lent by a neighbor is a guess, with the edits that keep it", () => {
-    const g = guessedOf(
-      spot,
-      {
-        target: 3,
+afterEach(() => vi.unstubAllGlobals());
+
+describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
+  const picture = pic("a.jpg", { taken: "2024-12-24 13:10:00" });
+
+  test("lent by a neighbor is a guess, with the edits that keep it", async () => {
+    const g = (
+      await guessed(picture, {
         set: { lat: "-64.7", lon: "-63.9", town: "Petermann Island", zone: "-03:00" },
         reasons: ["from IMG_5214.CR3, 4 min before", "the time zone where it was taken (X)"],
         notes: [
           { reason: "from IMG_5214.CR3, 4 min before", facts: ["place"] },
           { reason: "the time zone where it was taken (X)", facts: ["zone"], sure: true },
         ],
-      },
-      "place",
-    );
+      })
+    )?.place;
     expect(g).toMatchObject({
       how: "guess",
       text: "Petermann Island",
@@ -64,17 +69,14 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     expect(g?.accept?.[0]?.title).toBe("Place for a.jpg (from IMG_5214.CR3, 4 min before)");
   });
 
-  test("from the track or the place's zone is filled for you, with no accept", () => {
-    const place = guessedOf(
-      spot,
-      {
-        target: 0,
+  test("from the track or the place's zone is filled for you, with no accept", async () => {
+    const place = (
+      await guessed(picture, {
         set: { lat: "1", lon: "2", town: "T" },
         reasons: ["from the track at its time"],
         notes: [{ reason: "from the track at its time", facts: ["place"], sure: true }],
-      },
-      "place",
-    );
+      })
+    )?.place;
     expect(place).toEqual({
       how: "auto",
       text: "T",
@@ -83,16 +85,13 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
       reasons: ["From your track"],
       at: { lat: 1, lon: 2 },
     });
-    const time = guessedOf(
-      spot,
-      {
-        target: 0,
+    const time = (
+      await guessed(picture, {
         set: { zone: "-03:00" },
         reasons: ["the time zone where it was taken (Y)"],
         notes: [{ reason: "the time zone where it was taken (Y)", facts: ["zone"], sure: true }],
-      },
-      "time",
-    );
+      })
+    )?.time;
     expect(time).toMatchObject({
       how: "auto",
       text: "Dec 24 13:10 −03:00",
@@ -101,19 +100,16 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("a town named from the file's GPS says so; a camera clock off is a guess", () => {
-    expect(
-      guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "place"),
-    ).toEqual({
+  test("a town named from the file's GPS says so; a camera clock off is a guess", async () => {
+    const named = await guessed(picture, { set: { town: "U" }, reasons: [], notes: [] });
+    expect(named?.place).toEqual({
       how: "auto",
       text: "U",
       name: "U",
       reasons: ["From GPS in the file"],
     });
-    const time = guessedOf(
-      spot,
-      {
-        target: 0,
+    const time = (
+      await guessed(picture, {
         set: { taken: "2024-12-24 16:10:00" },
         reasons: ["the camera clock looks +3h off: the track fits only after moving it"],
         notes: [
@@ -122,31 +118,27 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
             facts: ["taken"],
           },
         ],
-      },
-      "time",
-    );
+      })
+    )?.time;
     expect(time?.how).toBe("guess");
     expect(time?.accept).toHaveLength(1);
     // A time's edit says it is a time's.
     expect(time?.accept?.[0]?.title).toBe(
       "Time for a.jpg (the camera clock looks +3h off: the track fits only after moving it)",
     );
-    expect(
-      guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "time"),
-    ).toBeUndefined();
+    expect(named?.time).toBeUndefined();
   });
 });
 
 describe("a fill that says again what the picture has", { tags: ["smoke"] }, () => {
-  test("is no fill: a place you set stays yours, with no source of the fill's", () => {
-    const set = spotOf(pic("s.jpg", { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "AR" }));
+  test("is no fill: a place you set stays yours, with no source of the fill's", async () => {
+    const set = pic("s.jpg", { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "AR" });
     const found = {
-      target: 0,
       set: { lat: "-54.8", lon: "-68.3", town: "Ushuaia", country: "AR" },
       reasons: ["from the track at its time"],
       notes: [{ reason: "from the track at its time", facts: ["place"], sure: true as const }],
     };
-    expect(guessedOf(set, found, "place")).toBeUndefined();
+    expect(await guessed(set, found)).toBeUndefined();
   });
 });
 

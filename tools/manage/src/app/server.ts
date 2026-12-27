@@ -206,7 +206,7 @@ export const SAFE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** Lets in only this machine's browser, holding this launch's key. */
-export const guard =
+const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);

@@ -58,7 +58,7 @@ const joinTags = (
 };
 
 /** The license public pictures and films carry. */
-export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+const PUBLIC_LICENSE = "CC BY-NC 4.0";
 
 /** Where a public picture's or film's license is set out, written into its web copies. */
 export const LICENSE_URLS: Readonly<Record<string, string>> = {

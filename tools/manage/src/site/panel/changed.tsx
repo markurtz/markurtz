@@ -25,7 +25,7 @@ import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 export type Group = "pictures" | "page" | "files" | "settings";
 
 /** The groups in the order a page shows them. */
-export const GROUPS: readonly Group[] = ["pictures", "page", "files", "settings"];
+const GROUPS: readonly Group[] = ["pictures", "page", "files", "settings"];
 
 const ICONS: Readonly<Record<Group, IconName>> = {
   pictures: "image",

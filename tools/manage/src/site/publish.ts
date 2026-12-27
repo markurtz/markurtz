@@ -119,7 +119,7 @@ export interface Tie {
 }
 
 /** A part's key in a choice: its folder, or `null` for the settings. */
-export const partOf = (p: PageChanges): string | null => p.folder ?? null;
+const partOf = (p: PageChanges): string | null => p.folder ?? null;
 
 /** Every text a value holds, nested lists and maps read through. */
 const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {

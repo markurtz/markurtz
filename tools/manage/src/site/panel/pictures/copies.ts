@@ -15,7 +15,7 @@ import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { carriedFor, countsOf, type Held, keepCarried, media } from "./model.ts";
 
 /** The edits of files that wait for Publish, as the copies lay them over the files' facts. */
-export const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
+const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
   held.flatMap(({ edit }) => {
     const { files, set, clear, add, remove } = edit;
     return files.length
@@ -46,7 +46,7 @@ const COPIES_WAIT = 800;
  * @param dropped Edits an earlier run's copies carried that no longer wait: what they set comes
  *   from the files again.
  */
-export const makeCopies = async (
+const makeCopies = async (
   album: string,
   held: readonly Held[] = [],
   dropped: readonly FileEditAsked[] = [],

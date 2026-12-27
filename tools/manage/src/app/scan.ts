@@ -198,7 +198,7 @@ export interface Scanner {
 }
 
 /** A unit's camera and lens, as a record names them, each linked to Toolkit where it's listed. */
-export const gearOf = (unit: Unit): Gear[] => {
+const gearOf = (unit: Unit): Gear[] => {
   const info = unit.members.find((m) => m.info.model)?.info;
   const lens = unit.members.find((m) => m.info.lens)?.info.lens;
   const named: [Gear["kind"], string | undefined][] = [
@@ -213,7 +213,7 @@ export const gearOf = (unit: Unit): Gear[] => {
 };
 
 /** The people a unit's face regions name that its Who tags lack. */
-export const facesOf = (unit: Unit, facts: Facts): string[] => {
+const facesOf = (unit: Unit, facts: Facts): string[] => {
   const who = new Set(facts.who.map((w) => (w.split("|").at(-1) as string).toLowerCase()));
   return [...new Set(unit.members.flatMap((m) => m.info.faces ?? []))].filter(
     (f) => !who.has(f.toLowerCase()),
@@ -346,7 +346,7 @@ const withSources = (
     : stack;
 
 /** Whether a path is a folder or in it. */
-export const isIn = (path: string, folder: string): boolean =>
+const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
 
 /** What a print file (a TIFF) with no export of the same name lacks. */

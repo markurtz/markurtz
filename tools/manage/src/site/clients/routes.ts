@@ -41,7 +41,7 @@ const editSchema = z.strictObject({
 });
 
 /** The details of a gallery the panel edits, each optional in gallery.yaml. */
-export const DETAILS = ["title", "place", "date", "cover"] as const;
+const DETAILS = ["title", "place", "date", "cover"] as const;
 
 /** A gallery's details as the panel reads them. */
 export interface GalleryDetails {

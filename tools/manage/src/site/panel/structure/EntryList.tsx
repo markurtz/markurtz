@@ -122,7 +122,7 @@ export const useSite = (): Site | undefined => {
 };
 
 /** Marks beside an entry's title: how it stands, Draft, pinned. */
-export const Marks = ({ entry }: { readonly entry: Entry }) => (
+const Marks = ({ entry }: { readonly entry: Entry }) => (
   <>
     <StateMark entry={entry} />
     {entry.draft ? <span className="tag draft">{STRUCTURE.draft}</span> : null}
@@ -139,7 +139,7 @@ export const Marks = ({ entry }: { readonly entry: Entry }) => (
 export type ListSort = "site" | "newest" | "oldest" | "title";
 
 /** A list's sorts, the site's own first. */
-export const SORTS: readonly ListSort[] = ["site", "newest", "oldest", "title"];
+const SORTS: readonly ListSort[] = ["site", "newest", "oldest", "title"];
 
 /**
  * The entries in a sort: the site's order as read; by date, newest or oldest first (an entry with

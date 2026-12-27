@@ -39,16 +39,7 @@ import { checkFacts, type Short, specsOf } from "./panel/fields/spec.ts";
 import { isRecord } from "@markurtz/content/guards";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
-export const WORDS = [
-  "section",
-  "text",
-  "note",
-  "media",
-  "place",
-  "cards",
-  "gear",
-  "cook",
-] as const;
+const WORDS = ["section", "text", "note", "media", "place", "cards", "gear", "cook"] as const;
 
 /** What a row of a page's body is. */
 export type Word = (typeof WORDS)[number];
@@ -188,7 +179,7 @@ export const underOf = (rows: readonly Row[]): Row[] => {
 };
 
 /** The keys a page document holds at its top: an edit may change only these. */
-export const PAGE_KEYS = new Set([
+const PAGE_KEYS = new Set([
   "title",
   "summary",
   "date",

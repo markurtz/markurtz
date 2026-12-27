@@ -82,7 +82,7 @@ const Discard = ({
 };
 
 /** How many edits wait, and how many files they go into. */
-export const heldCounts = (held: readonly Held[]): { edits: number; files: number } => ({
+const heldCounts = (held: readonly Held[]): { edits: number; files: number } => ({
   edits: held.length,
   files: new Set(
     held.flatMap((h) => [
