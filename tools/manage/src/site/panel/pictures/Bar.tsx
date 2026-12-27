@@ -238,7 +238,7 @@ const Choices = <T extends string>({
 };
 
 /** One filter as the panel's list control: its icon over a menu, Any or one value. */
-export const Pick = <T extends string>({
+export const PickOne = <T extends string>({
   icon,
   label,
   any,
@@ -407,7 +407,7 @@ export const ChooseBarView = ({
         />
         <Tip text={W.chooseHow} />
         <span className="pw-bar-gap" />
-        <Pick<ChooseSort>
+        <PickOne<ChooseSort>
           icon="sort"
           label={W.sortBy}
           any={W.chooseSort.day}
@@ -415,7 +415,7 @@ export const ChooseBarView = ({
           options={[["rating", W.chooseSort.rating]]}
           onPick={(sort) => onBar({ ...bar, sort: sort ?? "day" })}
         />
-        <Pick<string>
+        <PickOne<string>
           icon="star"
           label={W.stars}
           any={W.anyStars}
@@ -424,7 +424,7 @@ export const ChooseBarView = ({
           onPick={(v) => set("stars", v === undefined ? undefined : Number(v))}
         />
         {others.length || bar.tag !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="tag"
             label={W.tag}
             any={W.anyTag}
@@ -435,7 +435,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {people.length || bar.person !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="user"
             label={W.people}
             any={W.anyPerson}
@@ -446,7 +446,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {cameras.length > 1 || bar.camera !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="camera"
             label={W.camera}
             any={W.anyCamera}
@@ -456,7 +456,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {folders.length > 1 || bar.folder !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="folder"
             label={W.folder}
             any={W.anyFolder}

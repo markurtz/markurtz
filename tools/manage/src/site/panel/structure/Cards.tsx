@@ -32,15 +32,15 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One card of a hand-picked run: its address and, for a door, its own words. */
-export interface Pick {
+export interface HandPick {
   readonly path: string;
   readonly words?: string;
 }
 
 /** A hand-picked run's cards, as written: an address, or an address with its own words. */
-export const picksIn = (value: unknown): Pick[] =>
+export const picksIn = (value: unknown): HandPick[] =>
   Array.isArray(value)
-    ? value.flatMap((p): Pick[] => {
+    ? value.flatMap((p): HandPick[] => {
         if (typeof p === "string") return [{ path: p }];
         if (!isRecord(p)) return [];
         const [path, words] = Object.entries(p)[0] ?? [];
@@ -76,7 +76,7 @@ export const moreProblem = (half: "words" | "address", typed: string): string | 
 };
 
 /** The kinds a hand-picked run may add from: the kind its cards are, or any Home shows. */
-export const kindsFor = (picks: readonly Pick[]): readonly string[] => {
+export const kindsFor = (picks: readonly HandPick[]): readonly string[] => {
   const first = picks.find((p) => !isDoor(p.path));
   const group = first ? pickedOf(first.path) : undefined;
   return group ? group.kinds : PICKED.flatMap((p) => p.kinds);
@@ -300,7 +300,7 @@ const Picks = (
                 <DoorWords
                   n={n}
                   i={i}
-                  pick={picked.get(f.path) as Pick}
+                  pick={picked.get(f.path) as HandPick}
                   title={f.title}
                   saveNow={saveNow}
                 />
@@ -367,7 +367,7 @@ const DoorWords = ({
   readonly n: number;
   /** Its place among the cards as drawn, which names its field; it is written where it is now. */
   readonly i: number;
-  readonly pick: Pick;
+  readonly pick: HandPick;
   readonly title: string;
   readonly saveNow: (make: MakeEdits) => void;
 }) => {

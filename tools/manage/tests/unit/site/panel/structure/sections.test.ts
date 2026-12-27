@@ -32,7 +32,7 @@ import { ruleRow } from "../../../../../src/site/panel/structure/AddRow.tsx";
 import { forgetRead } from "../../../../../src/site/panel/structure/SectionCards.tsx";
 import {
   daysOf,
-  placesOf,
+  placesIn,
   tagsOf,
   withoutChip,
 } from "../../../../../src/site/panel/structure/SectionScreen.tsx";
@@ -337,7 +337,7 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
       ["2024-12-25", 1],
       ["2024-12-26", 1],
     ]);
-    expect(placesOf(SHOWN).map((c) => c.value)).toContain("Port Lockroy");
+    expect(placesIn(SHOWN).map((c) => c.value)).toContain("Port Lockroy");
     expect(tagsOf(SHOWN).map((c) => c.value)).toEqual(
       expect.arrayContaining(["scene:Sea", "who:Crew|Ana"]),
     );
@@ -1144,14 +1144,14 @@ describe("a picture's place and camera, for a section's rule", { tags: ["sanity"
       name: "Port Lockroy",
     });
     // A section by place takes it by that name.
-    expect(placesOf([named]).map((c) => c.value)).toContain("Port Lockroy");
+    expect(placesIn([named]).map((c) => c.value)).toContain("Port Lockroy");
     const shot = { ...named, cloud: { ...named.cloud, camera: "Canon EOS R8" } } as Picture;
     expect(itemOf(shot)).toMatchObject({ camera: "Canon EOS R8" });
     // An edit held on this machine is what the rule reads, not the file's facts.
     const edited = { ...named, view: { ...named.facts, location: "Jougla Point" } } as Picture;
-    expect(placesOf([edited]).map((c) => c.value)).toEqual(
+    expect(placesIn([edited]).map((c) => c.value)).toEqual(
       expect.arrayContaining(["Jougla Point"]),
     );
-    expect(placesOf([edited]).map((c) => c.value)).not.toContain("Port Lockroy");
+    expect(placesIn([edited]).map((c) => c.value)).not.toContain("Port Lockroy");
   });
 });

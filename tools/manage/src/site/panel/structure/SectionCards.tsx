@@ -24,7 +24,7 @@ import type { AlbumMedia, Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
 import { hearNews } from "../news.ts";
-import { type Held, loadHeld, media, thumbOf, useKept, withHeld } from "../pictures/model.ts";
+import { type Held, loadHeld, media, thumbOf, useAlbumKept, withHeld } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
 import { focusBack, useFocusBack } from "./kept.ts";
 import { savingBy } from "./PageRows.tsx";
@@ -130,7 +130,7 @@ export const usePageRead = (page: PageView): PageRead => {
   const turn = useSyncExternalStore(hearForgotten, () => forgotten);
   // The edits held on this machine count before they are saved: a section by day, place or tag
   // takes a picture as it will be.
-  const held = useKept(album).held;
+  const held = useAlbumKept(album).held;
   useEffect(() => {
     if (wanted) void loadHeld(album);
   }, [album, wanted]);

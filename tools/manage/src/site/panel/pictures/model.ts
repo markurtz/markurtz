@@ -464,7 +464,7 @@ export const loadHeld = (album: string): Promise<void> => {
   return d.reading;
 };
 
-/** What the row kept for an album, or a fresh grid. Read only: see {@link useKept} for the load. */
+/** What the row kept for an album, or a fresh grid. Read only: see {@link useAlbumKept} for the load. */
 const keptOf = (album: string): Kept => {
   const cached = keptCache.get(album);
   if (cached) return cached;
@@ -567,7 +567,7 @@ export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
  * What the row keeps for an album, followed as it changes. Following it is what first reads the
  * album's edits from this machine: once the row is on the page, never while it is being drawn.
  */
-export const useKept = (album: string): Kept => {
+export const useAlbumKept = (album: string): Kept => {
   const follow = useCallback(
     (listener: () => void) => {
       keptListeners.add(listener);
@@ -580,7 +580,7 @@ export const useKept = (album: string): Kept => {
 };
 
 /** Whether an album's views show, rather than one of its screens (a picture, Folders). */
-export const useOnGrid = (album: string): boolean => useKept(album).view.name === "work";
+export const useOnGrid = (album: string): boolean => useAlbumKept(album).view.name === "work";
 
 /** A picture's facts with the edits waiting applied, as its details show them. */
 export const withHeld = (p: Picture, held: readonly Held[]): Picture => {

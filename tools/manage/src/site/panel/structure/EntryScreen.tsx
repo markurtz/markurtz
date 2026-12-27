@@ -141,7 +141,7 @@ const CardWords = ({
 };
 
 /** The entry's pin, as a switch: a pinned entry lists first. */
-const Pinned = ({ on }: { readonly on: boolean }) => {
+const PinSwitch = ({ on }: { readonly on: boolean }) => {
   const id = useId();
   const save = useContext(EntrySave);
   return (
@@ -163,7 +163,7 @@ const Pinned = ({ on }: { readonly on: boolean }) => {
 };
 
 /** An entry's page settings past its tags: Draft, where it is used, rename, duplicate, delete. */
-const Settings = ({
+const EntrySettings = ({
   page,
   typing,
   onTyping,
@@ -242,14 +242,14 @@ export const EntryForm = ({
                 />
               </div>
             ),
-            after: <Pinned on={page.doc["pin"] === true} />,
+            after: <PinSwitch on={page.doc["pin"] === true} />,
           },
           { id: "details", label: ENTRY.details },
           { id: "files", label: ENTRY.files },
           {
             id: "settings",
             label: ENTRY.settings,
-            after: <Settings page={page} typing={typing} onTyping={onTyping} go={go} />,
+            after: <EntrySettings page={page} typing={typing} onTyping={onTyping} go={go} />,
           },
         ],
       };

@@ -121,7 +121,7 @@ const detailOf = (f: Found): string =>
     .join(" · ");
 
 /** The distinct places some pictures have, most used first. */
-export const placesOf = (spots: readonly Spot[]): Found[] => {
+export const placesAround = (spots: readonly Spot[]): Found[] => {
   const by = new Map<string, { f: Found; n: number }>();
   for (const s of spots) {
     const f = s.picture.facts;
@@ -322,7 +322,7 @@ export const PlacePicker = ({
       ? { kind: "typed", name: text, ...pin }
       : undefined;
   const options: readonly Found[] = [...found, ...(typed ? [typed] : [])];
-  const album = placesOf(around).slice(0, OFFERED);
+  const album = placesAround(around).slice(0, OFFERED);
   const before = yours.filter((y) => !album.some((a) => a.name === y.name)).slice(0, OFFERED);
 
   // Picking a result puts the pin at its point; "Use" keeps the pin where it is.

@@ -46,7 +46,7 @@ import {
   keep,
   media,
   tickPictures,
-  useKept,
+  useAlbumKept,
   usePictures,
   useWaiting,
   type View,
@@ -232,7 +232,7 @@ export const PictureWorkspace = ({
 }: WorkspaceProps) => {
   const dock = useDock();
   const { media: got, error, again } = usePictures(album, stamp);
-  const kept = useKept(album);
+  const kept = useAlbumKept(album);
   // A client gallery's photos go without alt text: none is asked for there.
   const wantsAlt = !album.startsWith(GALLERIES);
   const placed = wantsAlt && needsPlace(album);

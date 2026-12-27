@@ -94,7 +94,7 @@ export const daysOf = (pictures: readonly Picture[]): Counted[] =>
   ).toSorted((a, b) => a.value.localeCompare(b.value));
 
 /** The named spots, towns, states and countries the pictures were taken in. */
-export const placesOf = (pictures: readonly Picture[]): Counted[] =>
+export const placesIn = (pictures: readonly Picture[]): Counted[] =>
   counted(
     pictures.flatMap((p) => {
       const f = viewOf(p);
@@ -159,7 +159,7 @@ export const spanProblem = (from: string, to: string): string | undefined => {
 };
 
 /** A value to pick, with its count, as a small button. */
-const Pick = ({ c, onPick }: { readonly c: Counted; readonly onPick: () => void }) => (
+const PickButton = ({ c, onPick }: { readonly c: Counted; readonly onPick: () => void }) => (
   <button type="button" className="k-pick" onClick={onPick} title={c.value}>
     <span>{c.words}</span>
     <span className="k-pick-n">{c.count}</span>
@@ -191,7 +191,7 @@ const AddRule = ({
   // pictures there, a day from every picture going on the page.
   const onSite = useMemo(() => pictures.filter((p) => refOf(p) !== undefined), [pictures]);
   const values =
-    adding === "day" ? daysOf(pictures) : adding === "place" ? placesOf(onSite) : tagsOf(onSite);
+    adding === "day" ? daysOf(pictures) : adding === "place" ? placesIn(onSite) : tagsOf(onSite);
   return (
     <fieldset className="k-add-rule" ref={box} aria-label={W.addRule}>
       <div className="k-add-rule-head">
@@ -218,7 +218,7 @@ const AddRule = ({
       {values.length ? (
         <div className="k-picks">
           {values.map((c) => (
-            <Pick
+            <PickButton
               key={c.value}
               c={c}
               onPick={() => {

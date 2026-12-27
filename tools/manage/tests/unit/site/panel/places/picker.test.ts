@@ -15,7 +15,7 @@ import { spotsOf } from "../../../../../src/site/panel/places/actions.tsx";
 import {
   ONLINE_PAUSE_MS,
   PlacePicker,
-  placesOf,
+  placesAround,
   townOf,
 } from "../../../../../src/site/panel/places/picker.tsx";
 import { forgetMaps, seen } from "../../../../helpers/maps.ts";
@@ -173,7 +173,7 @@ describe("a place picked", { tags: ["smoke"] }, () => {
 
   test("the album's places, most used first, once each", () => {
     const at = { lat: -64.84, lon: -62.53 };
-    const places = placesOf(
+    const places = placesAround(
       spotsOf([
         pic("a", { ...at, location: "Neko Harbor", country: "Antarctica" }),
         pic("b", { town: "Ushuaia", country: "Argentina", state: "TdF", countryCode: "AR" }),
