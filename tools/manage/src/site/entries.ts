@@ -108,7 +108,7 @@ const BY_DATE = new Set(["post", "external"]);
  * @param kinds The kinds, by name (a list of posts takes those hosted and those elsewhere).
  * @param where What the list narrows them to, as a cards row's `where` says.
  */
-export const readEntries = (
+const readEntries = (
   content: string,
   kinds: readonly string[],
   where?: Readonly<Record<string, unknown>>,

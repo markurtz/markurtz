@@ -17,7 +17,6 @@ import {
   deletePlan,
   duplicateEntry,
   duplicateRow,
-  duplicateRowIn,
   lifeOf,
   newEntry,
   newForm,
@@ -25,7 +24,7 @@ import {
   renameEntry,
   renamePlan,
 } from "../../../src/site/life.ts";
-import { readPage, StaleError } from "../../../src/site/document.ts";
+import { type PageView, readPage, StaleError } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
 
@@ -745,14 +744,24 @@ body:
 
   test("copies a section with the rows under it, or one row, after itself", () => {
     const text = "title: T\nbody:\n  - section: A\n    id: a\n  - text: One\n  - section: B\n";
-    expect(duplicateRowIn(text, 0)).toBe(
+    const dir = content();
+    const home = join(dir, "page.yaml");
+    const was = readFileSync(home, "utf8");
+    /** The words of a page made of `text` with one of its rows copied. */
+    const copied = (row: number): string => {
+      writeFileSync(home, text);
+      const { stamp } = readPage(dir, "/") as PageView;
+      duplicateRow(dir, "/", stamp, row);
+      return readFileSync(home, "utf8");
+    };
+    expect(copied(0)).toBe(
       "title: T\nbody:\n  - section: A\n    id: a\n  - text: One\n  - section: A\n  - text: One\n  - section: B\n",
     );
-    expect(duplicateRowIn(text, 1)).toBe(
+    expect(copied(1)).toBe(
       "title: T\nbody:\n  - section: A\n    id: a\n  - text: One\n  - text: One\n  - section: B\n",
     );
-    expect(() => duplicateRowIn(text, 9)).toThrow(InputError);
-    const dir = content();
+    expect(() => copied(9)).toThrow(InputError);
+    writeFileSync(home, was);
     const page = readPage(dir, "/");
     if (page.file === undefined) throw new Error("no page");
     expect(() => duplicateRow(dir, "/", "old", 0)).toThrow(StaleError);

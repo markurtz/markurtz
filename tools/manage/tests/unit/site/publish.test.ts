@@ -11,15 +11,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Failed } from "../../../src/site/checks.ts";
 import { RunError } from "../../../src/site/git.ts";
 import {
-  bodyOf,
-  liveTextsOf,
-  namesPage,
   planPublish,
   publish,
   type PublishContext,
   standingOf,
   takeBack,
-  titleOf,
 } from "../../../src/site/publish.ts";
 import { stagedIn } from "../../../src/site/stage.ts";
 import { followDev } from "../../../src/shared/dev.ts";
@@ -523,16 +519,6 @@ describe("publish", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A page of a pull request's title. */
-const page = (title: string) => ({ folder: "x", title, files: [] });
-
-/** A page whose page.yaml came or went. */
-const gone = (title: string, how: "added" | "removed") => ({
-  folder: "x",
-  title,
-  files: [{ file: "x/page.yaml", how }],
-});
-
 /** A stand-in gh whose deploy names a later merge, compared with this one as `status`. */
 const later = (status: string) =>
   repo.answer((args) => {
@@ -788,23 +774,37 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     expect(plan.ties.filter((t) => t.page === "lab/bed")).toEqual([]);
   });
 
-  test("a page's address names it whole, with or without its slash; Home's is named by none", () => {
-    expect(namesPage(["/lab/bed"], "lab/bed")).toBe(true);
-    expect(namesPage(["See /lab/bed/ first"], "lab/bed")).toBe(true);
-    expect(namesPage(["/lab/bed-frame", "/lab/bed.jpg", "/lab/beds"], "lab/bed")).toBe(false);
-    expect(namesPage(["lab/bed"], "lab/bed")).toBe(true);
-    expect(namesPage(["/", "/lab/bed"], "")).toBe(false);
+  test("a new page is needed by a page that names it whole, with or without its slash; Home by none", async () => {
+    write(repo.content, { "lab/bed/page.yaml": "title: Bed\n" });
+    /** The pages About needs when its summary says these words. */
+    const needed = async (words: string): Promise<(string | null)[]> => {
+      write(repo.content, { "about/page.yaml": `title: About\nsummary: ${words}\n` });
+      const plan = await planPublish(ctxOf(), all);
+      return plan.ties.filter((t) => t.page === "about").map((t) => t.needs);
+    };
+    expect(await needed("/lab/bed")).toEqual(["lab/bed"]);
+    expect(await needed("See /lab/bed/ first")).toEqual(["lab/bed"]);
+    expect(await needed("lab/bed")).toEqual(["lab/bed"]);
+    expect(await needed("/lab/bed-frame and /lab/bed.jpg and /lab/beds")).toEqual([]);
+    // Home is new here too, and its address starts every other.
+    git(repo.root, "rm", "--quiet", "--cached", `${PREFIX}/page.yaml`);
+    git(repo.root, "commit", "--quiet", "-m", "no Home yet");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(await needed("/ and /lab/bed")).toEqual(["lab/bed"]);
   });
 
   test("a page file live has that doesn't read names nothing", async () => {
-    const texts = await liveTextsOf(
-      { run: async () => ({ code: 0, out: "title: [\n", err: "" }), content: "", prefix: PREFIX },
-      [
-        { folder: "a", title: "A", files: [{ file: "a/page.yaml", how: "changed" }] },
-        { folder: undefined, title: "site.yaml", files: [{ file: "site.yaml", how: "changed" }] },
-      ],
-    );
-    expect(texts).toEqual(new Map([["a/page.yaml", new Set()]]));
+    write(repo.content, { "about/page.yaml": `title: [\nsummary: /${TALK}/\n` });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "live");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    rmSync(join(repo.content, TALK), { recursive: true });
+    write(repo.content, { "about/page.yaml": "title: About\n" });
+    const plan = await planPublish(ctxOf(), () => ["", "about"]);
+    expect(plan.changes.map((p) => p.folder)).toEqual(expect.arrayContaining(["about", TALK]));
+    expect(plan.ties).toEqual([]);
   });
 
   test("a draft with facts still to confirm stays here until they are filled in", async () => {
@@ -848,29 +848,75 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
   });
 });
 
+/** The title and description a Publish of these files opens its pull request with. */
+const opened = async (
+  files: Record<string, string>,
+  less: readonly string[] = [],
+): Promise<{ title: string; body: string }> => {
+  const asked = vi.fn<(args: readonly string[], input: string | undefined) => void>();
+  const run: PublishContext["run"] = (program, args, how) => {
+    if (program === "gh" && args[1] === "create") asked(args, how?.input as string | undefined);
+    return repo.run(program, args, how);
+  };
+  write(repo.content, files);
+  for (const folder of less) rmSync(join(repo.content, folder), { recursive: true });
+  await publish({ ...ctxOf(), run }, () => []);
+  const [args = [], body = ""] = asked.mock.calls[0] ?? [];
+  return { title: args[args.indexOf("--title") + 1] ?? "", body };
+};
+
+/** A page.yaml of nothing but a title. */
+const named = (title: string): string => `title: ${title}\n`;
+
 describe("the pull request's words", { tags: ["smoke"] }, () => {
-  test("its title names up to two pages, then how many more", () => {
-    expect(titleOf([page("A")])).toBe("content: update A");
-    expect(titleOf([page("A"), page("B")])).toBe("content: update A and B");
-    expect(titleOf([page("A"), page("B"), page("C"), page("D")])).toBe(
-      "content: update A, B and 2 more pages",
-    );
-    expect(titleOf([gone("Chili", "removed")])).toBe("content: remove Chili");
-    expect(titleOf([gone("Chili", "added"), gone("Stew", "added")])).toBe(
-      "content: add Chili and Stew",
-    );
-    expect(titleOf([gone("Chili", "added"), page("Stew")])).toBe("content: update Chili and Stew");
-    const long = titleOf([page("A".repeat(50)), page("B".repeat(50))]);
-    expect(long.length).toBeLessThanOrEqual(72);
-    expect(long.endsWith("…")).toBe(true);
+  test("its title names up to two pages, then how many more", async () => {
+    expect((await opened({ "about/page.yaml": named("A") })).title).toBe("content: update A");
   });
 
-  test("with no template, its body is the description alone", () => {
-    expect(
-      bodyOf(tempFolder("no-template-"), [
-        { folder: undefined, title: "Settings", files: [{ file: "site.yaml", how: "changed" }] },
-      ]),
-    ).toBe("## Description\n\nPublished from the Site manager.\n\n- Settings: site.yaml changed\n");
+  test("two pages changed, each by name; one new among them is still an update", async () => {
+    const { title } = await opened({
+      "about/page.yaml": named("A"),
+      "lab/b/page.yaml": named("B"),
+    });
+    expect(title).toBe("content: update A and B");
+  });
+
+  test("past two, how many more", async () => {
+    const { title } = await opened({
+      "about/page.yaml": named("A"),
+      "lab/b/page.yaml": named("B"),
+      "lab/c/page.yaml": named("C"),
+      "lab/d/page.yaml": named("D"),
+    });
+    expect(title).toBe("content: update A, B and 2 more pages");
+  });
+
+  test("pages that all came are added, and one gone is removed", async () => {
+    const files = { "lab/b/page.yaml": named("Chili"), "lab/c/page.yaml": named("Stew") };
+    expect((await opened(files)).title).toBe("content: add Chili and Stew");
+  });
+
+  test("a page taken away is removed", async () => {
+    expect((await opened({}, ["about"])).title).toBe("content: remove About");
+  });
+
+  test("a long name is cut short", async () => {
+    const { title } = await opened({
+      "about/page.yaml": named("A".repeat(50)),
+      "lab/b/page.yaml": named("B".repeat(50)),
+    });
+    expect(title.length).toBeLessThanOrEqual(72);
+    expect(title.endsWith("…")).toBe(true);
+  });
+
+  test("with no template, its body is the description alone", async () => {
+    git(repo.root, "rm", "--quiet", ".github/PULL_REQUEST_TEMPLATE.md");
+    git(repo.root, "commit", "--quiet", "-m", "no template");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect((await opened({ "site.yaml": "labels: { a: [b] }\n" })).body).toBe(
+      "## Description\n\nPublished from the Site manager.\n\n- Settings: site.yaml changed\n",
+    );
   });
 });
 

@@ -149,7 +149,7 @@ const picturesOf = (record: unknown): Map<number, Pic> => {
 const nameOf = (p: Pic): string => (typeof p.name === "string" ? p.name : `#${p.n}`);
 
 /** A place's name: its town and code, its country, or its point. */
-export const placeWords = (place: unknown): string | undefined => {
+const placeWords = (place: unknown): string | undefined => {
   if (!isRecord(place)) return undefined;
   const where = [place["town"], place["code"] ?? place["country"]].filter(
     (v): v is string => typeof v === "string" && v !== "",

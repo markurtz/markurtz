@@ -128,7 +128,7 @@ export interface Edit {
 export class StaleError extends InputError {}
 
 /** A section title's jump link, as the site makes it. */
-export const anchorOf = (title: string): string =>
+const anchorOf = (title: string): string =>
   title
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")

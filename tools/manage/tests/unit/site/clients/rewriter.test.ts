@@ -4,36 +4,64 @@
 // The Workers runtime's HTML rewriter as the preview gives it here: the share page's selectors,
 // its element calls, and nothing it can't read.
 import { afterEach, describe, expect, test } from "vitest";
-import {
-  installRewriter,
-  NodeRewriter,
-  selectorOf,
-} from "../../../../src/site/clients/rewriter.ts";
+import { installRewriter } from "../../../../src/site/clients/rewriter.ts";
 
-const rewrite = async (html: string, rewriter: NodeRewriter): Promise<string> =>
+/** One element as the runtime hands it to a handler. */
+interface Handed {
+  readonly attributes: Iterable<[string, string]>;
+  setAttribute(name: string, value: string): void;
+  remove(): void;
+  append(content: string, options?: { html?: boolean }): void;
+  prepend(content: string, options?: { html?: boolean }): void;
+}
+
+/** The runtime's rewriter, as the Worker calls it. */
+interface Rewriter {
+  on(selector: string, handler: { element(el: Handed): void }): Rewriter;
+  transform(page: Response): Response;
+}
+
+const global = globalThis as { HTMLRewriter?: unknown };
+
+/** A rewriter made as the Worker makes one: from the runtime's global. */
+const rewriterOf = (): Rewriter => {
+  installRewriter();
+  return new (global.HTMLRewriter as new () => Rewriter)();
+};
+
+afterEach(() => {
+  delete global.HTMLRewriter;
+});
+
+const rewrite = async (html: string, rewriter: Rewriter): Promise<string> =>
   rewriter.transform(new Response(html, { status: 201, headers: { "x-kept": "1" } })).text();
 
 describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
-  test("reads the share page's selectors, and refuses any other", () => {
-    expect(selectorOf("*")).toEqual({ tag: undefined });
-    expect(selectorOf("head")).toEqual({ tag: "head" });
-    expect(selectorOf("script[data-cf-beacon]")).toEqual({
-      tag: "script",
-      attr: { name: "data-cf-beacon" },
-    });
-    expect(selectorOf('meta[property^="og:"]')).toEqual({
-      tag: "meta",
-      attr: { name: "property", op: "^=", value: "og:" },
-    });
+  test("reads the share page's selectors, and refuses any other", async () => {
+    const page =
+      '<html><head><meta property="og:title"><meta property="title"><script data-cf-beacon="{}"></script><script></script></head><body></body></html>';
+    /** How many elements of the page a selector's handler is handed. */
+    const handed = async (selector: string): Promise<number> => {
+      let count = 0;
+      await rewrite(page, rewriterOf().on(selector, { element: () => void (count += 1) }));
+      return count;
+    };
+    expect(await handed("*")).toBe(7);
+    expect(await handed("head")).toBe(1);
+    expect(await handed("script[data-cf-beacon]")).toBe(1);
+    expect(await handed('meta[property^="og:"]')).toBe(1);
+    expect(await handed('meta[property="title"]')).toBe(1);
     for (const bad of ["div > p", ".card", "a[href$='x']", "p, a"])
-      expect(() => selectorOf(bad)).toThrow(/can't read the selector/);
+      expect(() => rewriterOf().on(bad, { element: () => undefined })).toThrow(
+        /can't read the selector/,
+      );
   });
 
   test("hands each matching element to its handlers, in the page's order", async () => {
     const seen: string[] = [];
     const html = await rewrite(
       '<html><head><meta name="a" content="1"><meta name="b"></head><body><p id="x">Hi</p><template><i></i></template></body></html>',
-      new NodeRewriter()
+      rewriterOf()
         .on("*", {
           element(el) {
             seen.push([...el.attributes].map(([n, v]) => `${n}=${v}`).join(" "));
@@ -61,7 +89,7 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
     const after: string[] = [];
     const html = await rewrite(
       "<html><head><title>T</title></head><body><div><span>in</span></div><p>kept</p></body></html>",
-      new NodeRewriter()
+      rewriterOf()
         .on("div", {
           element(el) {
             el.remove();
@@ -86,7 +114,7 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
   test("an element taken out twice takes no other with it, and a handler that fails ends the answer", async () => {
     const html = await rewrite(
       "<html><head></head><body><div>gone</div><p>kept</p></body></html>",
-      new NodeRewriter().on("div", {
+      rewriterOf().on("div", {
         element(el) {
           el.remove();
           el.remove();
@@ -95,7 +123,7 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
     );
     expect(html).not.toContain("gone");
     expect(html).toContain("<p>kept</p>");
-    const failing = new NodeRewriter()
+    const failing = rewriterOf()
       .on("p", {
         element() {
           throw new Error("the handler broke");
@@ -106,7 +134,7 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
   });
 
   test("keeps the page's status and headers", () => {
-    const res = new NodeRewriter().transform(
+    const res = rewriterOf().transform(
       new Response("<p></p>", { status: 201, headers: { "x-kept": "1", "content-length": "7" } }),
     );
     expect(res.status).toBe(201);
@@ -117,15 +145,9 @@ describe("the preview's HTML rewriter", { tags: ["sanity"] }, () => {
 });
 
 describe("where the Worker finds it", { tags: ["smoke"] }, () => {
-  const global = globalThis as { HTMLRewriter?: unknown };
-  afterEach(() => {
-    delete global.HTMLRewriter;
-  });
-
   test("put in place when the runtime's isn't there, and never over it", () => {
-    delete global.HTMLRewriter;
     installRewriter();
-    expect(global.HTMLRewriter).toBe(NodeRewriter);
+    expect(global.HTMLRewriter).toBeTypeOf("function");
     const runtime = { runtime: true };
     global.HTMLRewriter = runtime;
     installRewriter();

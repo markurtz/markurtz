@@ -130,10 +130,10 @@ const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
 };
 
 /** The texts of each changed page file as live has it, by file: what a page stops naming. */
-export type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
+type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Reads, from live, the texts of each page file that changed or went. */
-export const liveTextsOf = async (
+const liveTextsOf = async (
   ctx: ChangesContext,
   changes: readonly PageChanges[],
 ): Promise<LiveTexts> => {
@@ -165,7 +165,7 @@ const holds = (text: string, address: string): boolean => {
 };
 
 /** Whether texts name a page: by its folder, or its address with or without the closing slash. */
-export const namesPage = (texts: Iterable<string>, folder: string): boolean => {
+const namesPage = (texts: Iterable<string>, folder: string): boolean => {
   if (folder === "") return false;
   const address = shownAt(folder).replace(/\/$/u, "");
   for (const t of texts) if (t === folder || holds(t, address)) return true;
@@ -374,7 +374,7 @@ const verbOf = (p: PageChanges): string => {
  * The pull request's title: `content: update Antarctica`, `… Antarctica and Home`, `… and 3 more
  * pages`; `add` or `remove` when every page came or went; a long name cut short.
  */
-export const titleOf = (changes: readonly PageChanges[]): string => {
+const titleOf = (changes: readonly PageChanges[]): string => {
   const verbs = new Set(changes.map(verbOf));
   const verb = verbs.size === 1 ? ([...verbs][0] as string) : "update";
   const names = changes.map((p) => p.title);
@@ -398,7 +398,7 @@ const linesOf = (changes: readonly PageChanges[]): string[] =>
  * Content ticked under Type of Change. Every other box stays as the template has it, the Use of
  * AI ones too: those are Mark's to tick on the pull request.
  */
-export const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
+const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
   templated(root, `Published from the Site manager.\n\n${linesOf(changes).join("\n")}`);
 
 /** The repository's pull request template with its description written and Content ticked. */

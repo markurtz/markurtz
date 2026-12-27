@@ -131,7 +131,7 @@ const unshared = (
 };
 
 /** How a body's rows differ, by the longest run of rows the two share in order. */
-export const rowsDiffer = (
+const rowsDiffer = (
   was: readonly unknown[],
   now: readonly unknown[],
 ): { added: number; changed: number; removed: number } => {
@@ -179,7 +179,7 @@ const howMoved = (x: unknown, y: unknown): FieldChange["how"] =>
  *
  * @param kind The page's kind, for its fields' names in its forms.
  */
-export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldChange[] => {
+const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldChange[] => {
   const a = isRecord(was) ? was : {};
   const b = isRecord(now) ? now : {};
   const out: FieldChange[] = [];

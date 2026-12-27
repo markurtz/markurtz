@@ -71,7 +71,7 @@ export const holdsMark = (dir: string): boolean =>
   });
 
 /** The panel's row a place in page.yaml is about. */
-export const rowAt = (path: readonly (string | number)[]): string => {
+const rowAt = (path: readonly (string | number)[]): string => {
   const [top, n] = path;
   if (top === "body" && typeof n === "number") return `body.${n}`;
   if (top === "facts") return "facts";
@@ -89,7 +89,7 @@ const bare = (address: string): string => address.replace(/^\/+|\/+$/g, "");
  * address or folder, or a picture's own page under it. A path under a part of the site no page folder holds
  * (a feed, the search) isn't the content's to check, and passes.
  */
-export const pageCheck =
+const pageCheck =
   (folders: readonly string[]) =>
   (path: string): boolean => {
     // A pick may name a page by its address or by its folder (a hosted post's keeps its month).

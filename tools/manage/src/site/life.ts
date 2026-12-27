@@ -136,7 +136,7 @@ const stampOfFiles = (content: string, files: readonly string[]): string => {
 // ── Entries ────────────────────────────────────────────────────────────────────────────────────
 
 /** The kinds a folder of entries holds: its folder has a slug at its end. */
-export const ENTRY_KINDS: readonly Kind[] = KINDS.filter((k) => k.folder.endsWith("/<slug>"));
+const ENTRY_KINDS: readonly Kind[] = KINDS.filter((k) => k.folder.endsWith("/<slug>"));
 
 /** The folder a kind's entries sit in: `lab/recipes`. */
 const baseOf = (kind: Kind): string => kind.folder.replace(/\/<slug>$/, "");
@@ -1223,7 +1223,7 @@ const rowsOfCopy = (body: readonly unknown[], at: number): number => {
  * A page.yaml's words with one body row copied in after itself: a section with every row under
  * it, or one block. A row's own id isn't copied, so the copy gets its own link.
  */
-export const duplicateRowIn = (text: string, at: number): string => {
+const duplicateRowIn = (text: string, at: number): string => {
   const doc = docOf(text);
   const body = doc.get("body", true);
   if (!isSeq(body) || at < 0 || at >= body.items.length)

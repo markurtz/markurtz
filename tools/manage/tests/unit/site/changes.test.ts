@@ -7,12 +7,11 @@
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { stringify } from "yaml";
 import {
   changesOf,
   deletePage,
-  fieldsDiffer,
   heldPages,
-  rowsDiffer,
   undoField,
   undoFile,
 } from "../../../src/site/changes.ts";
@@ -178,29 +177,47 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
   });
 });
 
+/** How a page's fields differ from live's, one page at a time. */
+const differ = async (was: unknown, now: unknown, folder = "about") => {
+  const file = `${folder}/page.yaml`;
+  const repo = scratchRepo({ ...START, [file]: stringify(was) });
+  write(repo.content, { [file]: stringify(now) });
+  const found = await changesOf(ctxOf(repo));
+  return found.find((p) => p.folder === folder)?.files[0]?.fields;
+};
+/** A page whose body is these rows of text. */
+const rows = (...n: number[]) => ({ title: "A", body: n.map((x) => ({ text: `Row ${x}.` })) });
+
 describe("how fields and rows differ", { tags: ["smoke"] }, () => {
-  test("rows by the longest run they share", () => {
-    expect(rowsDiffer([1, 2, 3], [1, 2, 3])).toEqual({ added: 0, changed: 0, removed: 0 });
-    expect(rowsDiffer([1, 2, 3], [1, 9, 3, 4])).toEqual({ added: 1, changed: 1, removed: 0 });
-    expect(rowsDiffer([1, 2, 3], [3])).toEqual({ added: 0, changed: 0, removed: 2 });
+  test("rows by the longest run they share", async () => {
+    expect((await differ(rows(1, 2, 3), rows(1, 9, 3, 4)))?.[0]?.rows).toEqual({
+      added: 1,
+      changed: 1,
+      removed: 0,
+    });
+    expect((await differ(rows(1, 2, 3), rows(3)))?.[0]?.rows).toEqual({
+      added: 0,
+      changed: 0,
+      removed: 2,
+    });
   });
 
-  test("a whole facts or body added or taken away; not a document at all", () => {
-    expect(fieldsDiffer({ title: "A" }, { title: "A", facts: { a: 1 }, body: [1] })).toEqual([
+  test("a whole facts or body added or taken away; not a document at all", async () => {
+    expect(await differ({ title: "A" }, { title: "A", facts: { a: 1 }, body: [1] })).toEqual([
       { path: ["facts", "a"], name: "A", how: "added", now: "1" },
       { path: ["body"], name: "Text", how: "added", rows: { added: 1, changed: 0, removed: 0 } },
     ]);
-    expect(fieldsDiffer({ facts: "odd" }, { facts: 3 })).toEqual([
+    expect(await differ({ facts: "odd" }, { facts: 3 })).toEqual([
       { path: ["facts"], name: "Facts", how: "changed", was: "odd", now: "3" },
     ]);
     // A kind's own label, and a body whose rows read the same in a new place.
-    expect(fieldsDiffer({ facts: { gear: [] } }, { facts: { gear: ["Saw"] } }, "project")).toEqual([
-      { path: ["facts", "gear"], name: "Gear", how: "changed", now: "Saw" },
-    ]);
-    expect(fieldsDiffer({ body: [] }, { body: "odd" })).toEqual([
+    expect(
+      await differ({ facts: { gear: [] } }, { facts: { gear: ["Saw"] } }, "lab/projects/table"),
+    ).toEqual([{ path: ["facts", "gear"], name: "Gear", how: "changed", now: "Saw" }]);
+    expect(await differ({ body: [] }, { body: "odd" })).toEqual([
       { path: ["body"], name: "Body", how: "changed", rows: { added: 0, changed: 0, removed: 0 } },
     ]);
-    expect(fieldsDiffer(null, ["x"])).toEqual([]);
+    expect((await differ(["y"], ["x"])) ?? []).toEqual([]);
   });
 });
 

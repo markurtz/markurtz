@@ -31,7 +31,7 @@ const GALLERIES = "studio/clients/";
  * A client place in a folder: storage there, and no KV or links of any use. `dev` says which
  * client storage the gallery is checked against before it is drafted (read only).
  */
-export const draftClient = (dir: string, dev = false): Client => ({
+const draftClient = (dir: string, dev: boolean): Client => ({
   name: `preview (${dir})`,
   dev,
   storage: localStorage(dir),

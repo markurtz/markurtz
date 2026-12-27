@@ -32,7 +32,7 @@ const NEEDED = [
  * @param html The page.
  * @param inline The scripts the integration puts in every head, which a failing page lacks too.
  */
-export const headOf = (html: string, inline = ""): string | undefined => {
+const headOf = (html: string, inline: string): string | undefined => {
   if (!html.includes(ENTRY)) return undefined;
   const found = NEEDED.map((re) => re.exec(html)?.[0]);
   if (found.some((s) => s === undefined)) return undefined;
@@ -44,7 +44,7 @@ export const headOf = (html: string, inline = ""): string | undefined => {
  * start. A failing page (a server error) is marked as failing; a page that only isn't there
  * gets the toolbar with no mark.
  */
-export const withHead = (html: string, toolbar: string, failing = true): string => {
+const withHead = (html: string, toolbar: string, failing: boolean): string => {
   if (html.includes(ENTRY)) return html;
   const head = (failing ? `<meta name="${PROBLEM_MARK}">` : "") + toolbar;
   const end = html.search(/<\/head>/i);
@@ -108,7 +108,7 @@ const written = (headers: unknown): Record<string, string | string[]> => {
  * @param inline The scripts the integration puts in every head.
  */
 export const headsOf = (
-  inline = "",
+  inline: string,
 ): ((req: IncomingMessage, res: ServerResponse, next: () => void) => void) => {
   let kept: string | undefined;
   return (req, res, next) => {

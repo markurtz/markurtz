@@ -11,7 +11,7 @@ import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import type { Scanner } from "../../../../src/app/scan.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
-import { draftClient, drafter } from "../../../../src/site/clients/draft.ts";
+import { drafter } from "../../../../src/site/clients/draft.ts";
 import { writeTicked } from "../../../../src/sync/ticked.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
@@ -108,11 +108,5 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
     mkdirSync(empty);
     saveLocal({ ...EMPTY, albums: { [LEE]: [{ path: empty }] } }, local);
     expect(await drafter({ scanner, localFile: local })("lee-party", {})).toBeUndefined();
-  });
-
-  test("its client has no links to keep", () => {
-    const client = draftClient(scratch(), true);
-    expect(client.dev).toBe(true);
-    expect(client.kv(["list"])).toBe("[]");
   });
 });

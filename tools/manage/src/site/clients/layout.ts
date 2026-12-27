@@ -137,7 +137,7 @@ const oldName = (file: string, n: number): string => {
 };
 
 /** Where a file's copy as it was goes: beside it, `.old` before its extension, never over one. */
-export const keptName = (file: string): string => {
+const keptName = (file: string): string => {
   for (let n = 1; ; n += 1) {
     const name = oldName(file, n);
     if (!existsSync(name)) return name;

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { describe, expect, test } from "vitest";
-import { editNames, fieldName, rowName, rowNames } from "../../../src/site/names.ts";
+import { editNames, fieldName, rowNames } from "../../../src/site/names.ts";
 
 describe("fields by the forms' words", { tags: ["smoke"] }, () => {
   test("a page's own keys and its facts, by their labels", () => {
@@ -21,10 +21,11 @@ describe("fields by the forms' words", { tags: ["smoke"] }, () => {
   });
 
   test("a body row by its kind", () => {
-    expect(rowName({ text: "Words." })).toBe("Text");
-    expect(rowName({ media: [1] })).toBe("Pictures");
-    expect(rowName({ cards: "post" })).toBe("Cards");
-    expect(rowName("Words.")).toBe("Text");
+    expect(rowNames([{ media: [1] }, { cards: "post" }, "Words."])).toEqual([
+      "Pictures",
+      "Cards",
+      "Text",
+    ]);
     expect(rowNames([{ text: "A" }, { note: "B" }, { text: "C" }])).toEqual(["Text", "Note"]);
   });
 

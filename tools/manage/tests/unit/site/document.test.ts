@@ -5,7 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { anchorOf, readPage, rowOf, StaleError, writePage } from "../../../src/site/document.ts";
+import { readPage, rowOf, StaleError, writePage } from "../../../src/site/document.ts";
 import {
   pageFileOf,
   pageFolders,
@@ -188,8 +188,10 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
   });
 
   test("a section's jump link is its title, plain", () => {
-    expect(anchorOf("Port Lockroy, Day 2")).toBe("port-lockroy-day-2");
-    expect(anchorOf("  Café — Île!  ")).toBe("cafe-ile");
+    expect(rowOf({ section: "Port Lockroy, Day 2" }, 0)).toMatchObject({
+      anchor: "port-lockroy-day-2",
+    });
+    expect(rowOf({ section: "  Café — Île!  " }, 0)).toMatchObject({ anchor: "cafe-ile" });
   });
 
   test("pictures come from the media record; none without one", () => {

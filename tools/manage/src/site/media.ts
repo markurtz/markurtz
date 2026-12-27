@@ -29,7 +29,7 @@ const MEDIA_HOST = "https://media.markurtz.com/";
 export const localBase = (port: number): string => `http://127.0.0.1:${port}/_manage/media/`;
 
 /** The real media host: PUBLIC_MEDIA_BASE from .env, with its trailing slash, else the site's. */
-export const hostOf = (env: NodeJS.ProcessEnv = process.env): string => {
+const hostOf = (env: NodeJS.ProcessEnv): string => {
   const base = env[REAL_BASE]?.trim() || env["PUBLIC_MEDIA_BASE"]?.trim() || MEDIA_HOST;
   return base.endsWith("/") ? base : `${base}/`;
 };
@@ -65,7 +65,7 @@ export const typeOf = (file: string): string =>
   TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 
 /** A key's parts, if every one is a plain name: none empty, hidden or climbing out. */
-export const partsOf = (key: string): string[] | undefined => {
+const partsOf = (key: string): string[] | undefined => {
   const parts = key.split("/");
   return parts.every((p) => p !== "" && !p.startsWith(".") && !p.includes("\\"))
     ? parts
