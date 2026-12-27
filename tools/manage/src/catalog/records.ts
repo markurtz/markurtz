@@ -78,18 +78,6 @@ export const itemOf = (word: string): Item => {
   return { ...at, path: itemPath(at.kind, at.slug) };
 };
 
-/**
- * An item and its record.
- *
- * @throws InputError when the path names no item, or the item has no record.
- */
-export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
-  const item = itemOf(word);
-  const record = readRecord(item.path);
-  if (!record) throw new InputError(`${item.path} has no record yet`);
-  return { item, record };
-};
-
 /** Where hosted posts' folders are, in the content folder. */
 const POSTS_DIR = ITEMS.post.folder;
 

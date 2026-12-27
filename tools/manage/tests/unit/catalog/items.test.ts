@@ -352,6 +352,18 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     dropCovers({ kind: "talk", slug: "b", path: "professional/speaking/b" }, [1]);
     dropCovers({ kind: "gallery", slug: "lee", path: "studio/clients/lee" }, [1]);
   });
+
+  test("a list changed keeps its layout, and each item left keeps its own comment", () => {
+    const page = join(site, "src/content/studio/albums/antarctica/page.yaml");
+    writeFileSync(page, "title: Ice\ntop: side # keep me\ncovers: [2, 3] # the slideshow\n");
+    editFacts(page, { "top.covers": [1, 3] });
+    expect(readFileSync(page, "utf8")).toBe(
+      "title: Ice\ntop: side # keep me\ncovers: [1, 3] # the slideshow\n",
+    );
+    writeFileSync(page, "title: Ice\ncovers:\n  - 1 # the ship\n  - 3 # the iceberg\n");
+    editFacts(page, { "top.covers": [2, 3] });
+    expect(readFileSync(page, "utf8")).toBe("title: Ice\ncovers:\n  - 2\n  - 3 # the iceberg\n");
+  });
 });
 
 describe("records and tag lists", { tags: ["sanity"] }, () => {
