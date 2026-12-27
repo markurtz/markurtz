@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { main } from "../../../scripts/deploy.mjs";
-import { liveNote } from "../../../scripts/deploy-live.mjs";
 import { captureConsole } from "@markurtz/testing/console";
 import { commitAll, gitIn, readIn, tempDir, writeIn } from "@markurtz/testing/fs";
 import {
@@ -24,6 +23,9 @@ import {
   type Options,
   type Run,
 } from "../../helpers/deploy";
+
+/** The note a deploy leaves of the content commit it put live. */
+const liveNote = (content: string): string => `Live content ${content}`;
 
 // No test writes a run's summary unless it names a file for one.
 beforeEach(() => {

@@ -31,7 +31,7 @@ export const iconSprite = (): AstroIntegration => ({
 });
 
 /** The gallery's address. */
-export const GALLERY_PATH = "/dev/icons";
+const GALLERY_PATH = "/dev/icons";
 
 /**
  * The gallery integration.

@@ -10,16 +10,18 @@
  * @module
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
 import { SITE_NAME } from "@markurtz/content/site";
-import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { kindAt } from "@markurtz/content/kinds";
 import { must, type Runner } from "./git.ts";
 import { writeWhole } from "../shared/yaml.ts";
 import { fieldName } from "./names.ts";
+import { recordIn } from "./files.ts";
+import { isRecord } from "@markurtz/content/guards";
+import { readLines } from "../shared/lines.ts";
 
 /** One line of a page's History. */
 export interface Happened {
@@ -50,10 +52,10 @@ export interface Happened {
 }
 
 /** The files of a page folder History follows: the folder's own, not its pages'. */
-export const PAGE_FILES = ["page.yaml", RECORD_NAME, "recipe.cook", "guide.cook"] as const;
+const PAGE_FILES = ["page.yaml", RECORD_NAME, "recipe.cook", "guide.cook"] as const;
 
 /** How many lines History shows of each kind. */
-export const KEEP = 50;
+const KEEP = 50;
 
 /** The most lines the save log keeps: years of saves, and still quick to read. */
 const MOST_LINES = 5000;
@@ -102,18 +104,9 @@ type Logged =
 
 /** The log's lines, oldest first; a line it can't read is left out. */
 const linesOf = (file: string): Logged[] =>
-  existsSync(file)
-    ? readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((line): Logged[] => {
-          try {
-            const l = JSON.parse(line) as Logged;
-            return typeof l.at === "string" ? [l] : [];
-          } catch {
-            return [];
-          }
-        })
-    : [];
+  readLines(file, (l) =>
+    isRecord(l) && typeof l["at"] === "string" ? (l as unknown as Logged) : undefined,
+  );
 
 /**
  * A saved field in the forms' words. Saves are logged by those words; a line logged by its key
@@ -269,18 +262,12 @@ const GALLERIES = "studio/clients/";
 
 /** A page's media record's runs, each in words. */
 const runsOf = (content: string, folder: string): Happened[] => {
-  const file = join(content, folder, RECORD_NAME);
-  if (!existsSync(file)) return [];
-  try {
-    const record = parse(readFileSync(file, "utf8")) as { runs?: Run[] };
-    const sent = folder.startsWith(GALLERIES);
-    return (record.runs ?? []).slice(0, KEEP).map((r) => {
-      const what = [runWords(r.command), countsWords(r.counts)].filter(Boolean).join(" · ");
-      return { at: r.at, kind: sent ? "sent" : "sync", what: what || "Nothing changed" };
-    });
-  } catch {
-    return [];
-  }
+  const runs = recordIn(join(content, folder))?.data["runs"];
+  const sent = folder.startsWith(GALLERIES);
+  return (Array.isArray(runs) ? (runs as Run[]) : []).slice(0, KEEP).map((r) => {
+    const what = [runWords(r.command), countsWords(r.counts)].filter(Boolean).join(" · ");
+    return { at: r.at, kind: sent ? "sent" : "sync", what: what || "Nothing changed" };
+  });
 };
 
 /** What git says about a page's files: each commit, newest first. */

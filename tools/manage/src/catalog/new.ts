@@ -88,7 +88,7 @@ const distinct = (values: readonly (string | undefined)[]): string[] => [
 const differs = (a?: string, b?: string): boolean => a !== undefined && b !== undefined && a !== b;
 
 /** What a folder's files say, from their reads. */
-export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts => {
+const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts => {
   const timed = reads
     .filter((r) => r.facts.taken)
     .toSorted((a, b) => (a.facts.taken as string).localeCompare(b.facts.taken as string));
@@ -155,7 +155,7 @@ const REGIONS: readonly [region: string, codes: string][] = [
  * The region a country code is in; none for a code no region lists, and for no code at all, so
  * a new album asks for its region instead of taking a wrong one.
  */
-export const regionOf = (code: string | undefined): string | undefined =>
+const regionOf = (code: string | undefined): string | undefined =>
   REGIONS.find(([, codes]) => code !== undefined && codes.match(/../g)?.includes(code))?.[0];
 
 /**
@@ -192,7 +192,7 @@ export const albumFacts = (
 };
 
 /** A new project's page document, with a mark on each key the files can't tell. */
-export const projectFacts = (
+const projectFacts = (
   title: string,
   f: FolderFacts | undefined,
   tags: readonly string[],

@@ -3,10 +3,8 @@
 
 // The jump bar: shown only with at least MIN_JUMPS stops.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { MIN_JUMPS } from "../../../src/lib/timeline";
 
 describe("JumpBar", { tags: ["sanity"] }, () => {

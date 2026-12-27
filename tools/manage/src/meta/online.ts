@@ -32,20 +32,20 @@ export const GEONAMES_CREDIT = "Place names from GeoNames (CC BY 4.0)";
 const CREDITS = { search: 1, nearby: 4, ocean: 1 } as const;
 
 /** How far below the service's limits the tool stops: 1,000 an hour and 10,000 a day. */
-export const HOUR_LIMIT = 900;
-export const DAY_LIMIT = 9000;
+const HOUR_LIMIT = 900;
+const DAY_LIMIT = 9000;
 
 /** How long a call may take before the caller falls back. */
 const ASK_MS = 4000;
 
 /** How many calls go to the service at once; the rest wait their turn. */
-export const IN_FLIGHT = 2;
+const IN_FLIGHT = 2;
 
 /** How many spots' names are kept: the least recently asked go first. */
-export const SPOTS_KEPT = 20_000;
+const SPOTS_KEPT = 20_000;
 
 /** How many searches' answers are kept for the session: the oldest go first. */
-export const SEARCHES_KEPT = 200;
+const SEARCHES_KEPT = 200;
 
 /** A place the service names. */
 export interface Named {
@@ -151,7 +151,7 @@ const NEAR_CLASSES = ["P", "H", "T", "L", "S"] as const;
  * landmark names only what is within a km or two of it, so a wider grid would give its name, or
  * its "nothing here", to pictures several km away.
  */
-export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
+const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
   `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
 
 /** A GeoNames row, as its JSON calls give one. */
@@ -192,7 +192,7 @@ const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefin
  * The best name for a point among nearby places: the one nearest for its kind (its distance over
  * the distance its kind may name from), only kinds that name places.
  */
-export const bestOf = (rows: readonly Row[], at: { lat: number; lon: number }): Named | undefined =>
+const bestOf = (rows: readonly Row[], at: { lat: number; lon: number }): Named | undefined =>
   rows
     .flatMap((r) => {
       const limit = r.fcode ? NAME_KM[r.fcode] : undefined;

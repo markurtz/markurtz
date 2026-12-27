@@ -73,13 +73,6 @@ export interface AlbumRow {
   readonly folders: number;
 }
 
-/** A folder attached to an album, as the album shows it. */
-export interface AlbumFolder {
-  readonly path: string;
-  /** Connected when it is there, offline when it isn't (a drive unplugged). */
-  readonly state: "connected" | "offline";
-}
-
 /** Where a picture is: in the cloud and an attached folder, only in the cloud, or only here. */
 export type Where = "both" | "cloud" | "local";
 
@@ -255,6 +248,9 @@ export interface AlbumMedia {
   /** Files in the folders that no picture shows (a film an album doesn't take, notes, hidden
    * files), by their path from the folder that holds them. */
   readonly skipped: { readonly count: number; readonly names: readonly string[] };
-  /** The ticked list's stamp, for a tick's write to name. */
-  readonly ticked: { readonly stamp: string };
+  /**
+   * The ticked list's stamp, for a tick's write to name; and whether the list kept couldn't be
+   * read, so it started again from the page.
+   */
+  readonly ticked: { readonly stamp: string; readonly restarted?: true };
 }

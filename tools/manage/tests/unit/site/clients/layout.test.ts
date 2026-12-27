@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { draftsFile, keepDraft, readDrafts } from "../../../../src/app/page/drafts.ts";
@@ -18,15 +17,14 @@ import {
   convertLayout,
   discardWaiting,
   type GalleryLayout,
-  keptName,
   readLayout,
   writeLayout,
 } from "../../../../src/site/clients/layout.ts";
-import { readDetails, writeDetails } from "../../../../src/site/clients/routes.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { layoutOf } from "../../../../src/sync/gallery-page.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../helpers/settings.ts";
 
 const LEE = "studio/clients/lee";
 const KEY = "launch-key";
@@ -211,16 +209,22 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
       400,
       "its page is in the short form already",
     ]);
-    expect(keptName(file)).toBe(join(folder, "gallery.old-2.yaml"));
+    // A page laid out the old way again is kept beside the first copy, never over it.
+    writeFileSync(file, LONG);
+    expect(readLayout(local, LEE).converting?.backups).toEqual([
+      join(folder, "gallery.old-2.yaml"),
+    ]);
   });
 
   test("a kept copy's name goes before the file's own extension, whatever its folders are named", () => {
     const dotted = join(scratch(), "2026.06 Lee");
     mkdirSync(dotted);
-    expect(keptName(join(dotted, "drafts"))).toBe(join(dotted, "drafts.old"));
-    writeFileSync(join(dotted, "drafts.old"), "");
-    expect(keptName(join(dotted, "drafts"))).toBe(join(dotted, "drafts.old-2"));
-    expect(keptName(join(dotted, "gallery.yaml"))).toBe(join(dotted, "gallery.old.yaml"));
+    saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: dotted }] } }, local);
+    writeFileSync(join(dotted, "gallery.yaml"), LONG);
+    const kept = (): readonly string[] | undefined => readLayout(local, LEE).converting?.backups;
+    expect(kept()).toEqual([join(dotted, "gallery.old.yaml")]);
+    writeFileSync(join(dotted, "gallery.old.yaml"), "");
+    expect(kept()).toEqual([join(dotted, "gallery.old-2.yaml")]);
   });
 
   test("a page of nothing but a comment keeps the comment", async () => {
@@ -243,8 +247,8 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     expect(read.converting).toMatchObject({
       waiting: ["New intro", "Gone section"],
       skipped: [expect.stringMatching(/^Gone section: /)],
-      backups: [join(folder, "gallery.old.yaml"), keptName(draftsFile(local))],
-      discard: keptName(draftsFile(local)),
+      backups: [join(folder, "gallery.old.yaml"), join(local, "..", "pages.old.json")],
+      discard: join(local, "..", "pages.old.json"),
     });
     expect(read.page?.doc["body"]).toContainEqual({ text: "Hello again." });
     const done = convertLayout(local, LEE, read.stamp);
@@ -261,7 +265,10 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
   test("a short page with edits waiting converts too, and with no file makes one", () => {
     keepDraft(local, LEE, { base: "old", edits: [{ op: "intro", title: "Intro", text: "Hi." }] });
     const read = readLayout(local, LEE);
-    expect(read.converting).toMatchObject({ long: false, backups: [keptName(draftsFile(local))] });
+    expect(read.converting).toMatchObject({
+      long: false,
+      backups: [join(local, "..", "pages.old.json")],
+    });
     convertLayout(local, LEE, read.stamp);
     expect(readFileSync(file, "utf8")).toBe("body:\n  - text: Hi.\n");
   });
@@ -297,9 +304,7 @@ describe("discarding the waiting edits", { tags: ["smoke"] }, () => {
     const { body } = await call("/clients/layout/discard", { path: LEE });
     expect(body.converting).toBeUndefined();
     expect(readDrafts(local)).toEqual({});
-    expect(readFileSync(keptName(draftsFile(local)).replace(".old-2", ".old"), "utf8")).toBe(
-      drafts,
-    );
+    expect(readFileSync(join(local, "..", "pages.old.json"), "utf8")).toBe(drafts);
     expect(() => discardWaiting(local, LEE)).toThrow("no edits wait");
   });
 });
@@ -380,10 +385,17 @@ describe("editing a gallery's page", { tags: ["smoke"] }, () => {
     ).toThrow("convert its page first");
   });
 
-  test("a gallery's details can change before its page is converted", () => {
+  test("a gallery's details can change before its page is converted", async () => {
     writeFileSync(file, LONG);
-    expect(readDetails(local, LEE)).toMatchObject({ title: "Lee wedding", date: "2026-06-14" });
-    writeDetails(local, LEE, readLayout(local, LEE).stamp, { place: "Ushuaia" });
+    const at = "/api/clients/details";
+    const read = await api.request(`${at}?path=${LEE}`, { headers: HEADERS });
+    expect(await read.json()).toMatchObject({ title: "Lee wedding", date: "2026-06-14" });
+    const { stamp } = readLayout(local, LEE);
+    await api.request(at, {
+      method: "PUT",
+      headers: HEADERS,
+      body: JSON.stringify({ path: LEE, stamp, set: { place: "Ushuaia" } }),
+    });
     expect(readFileSync(file, "utf8")).toContain("place: Ushuaia");
     expect(readFileSync(file, "utf8")).toContain("intro: Welcome!");
   });

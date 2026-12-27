@@ -70,14 +70,14 @@ export interface Stream {
 }
 
 /** How near in time two pictures are to be the same moment, first loosely, then once refined. */
-export const LOOSE_MS = 8 * 60_000;
-export const MATCH_MS = 3 * 60_000;
+const LOOSE_MS = 8 * 60_000;
+const MATCH_MS = 3 * 60_000;
 
 /** How far apart two pictures may be and still be the same moment, when both know their place. */
-export const MOMENT_METERS = 2000;
+const MOMENT_METERS = 2000;
 
 /** The longest gap between a camera's pictures that still counts as one sitting. */
-export const SITTING_GAP_MS = 45 * 60_000;
+const SITTING_GAP_MS = 45 * 60_000;
 
 /**
  * How far a runner-up shift must be from the best to count as another answer: a camera shooting
@@ -86,7 +86,7 @@ export const SITTING_GAP_MS = 45 * 60_000;
 const OTHER_ANSWER_MS = 30 * 60_000;
 
 /** The fewest shared moments a fix stands on. */
-export const FEWEST_MOMENTS = 3;
+const FEWEST_MOMENTS = 3;
 
 /** The shifts tried: quarter hours, out to 14 hours either way. */
 const SHIFTS = Array.from({ length: 113 }, (_, i) => (i - 56) * 15 * 60_000);
@@ -215,7 +215,7 @@ const firstFix = (own: Stream, refs: readonly Stream[]): ClockFix | undefined =>
  * little to tell): the quarter-hour shift with the most shared moments, then refined to the
  * minute by the moments' own gaps.
  */
-export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
+const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   // A camera that kept no zone is read in the other's, and takes it.
   const zone = own.zone ?? ref.zone;
   const refAt = momentsOf(ref);
@@ -251,7 +251,7 @@ export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
 };
 
 /** How near a picture's GPS point must be to the track at its moment to meet it. */
-export const TRACK_METERS = 3000;
+const TRACK_METERS = 3000;
 
 /** The longest gap between two points of the track that it is read across. */
 const TRACK_GAP_MS = 30 * 60_000;
@@ -299,7 +299,7 @@ const metAt = (
  * well, as when standing still), or `agrees` when they meet it as they are; none with too few
  * pictures with a point and a time, or no track there.
  */
-export const trackClock = (
+const trackClock = (
   own: Stream,
   zone: string | undefined,
   track: readonly TrackPoint[],
@@ -411,10 +411,10 @@ const sharesAsIs = (own: Stream, ref: Stream): boolean =>
   momentsAt(own.spots, momentsOf(ref), 0, own.zone ?? ref.zone, MATCH_MS).length >= FEWEST_MOMENTS;
 
 /** The earliest year a picture's clock is believed: before it, a clock was never set. */
-export const EARLIEST_YEAR = 1990;
+const EARLIEST_YEAR = 1990;
 
 /** How far a picture's time may be from the middle of the rest before it is flagged. */
-export const FAR_MS = 400 * 86_400_000;
+const FAR_MS = 400 * 86_400_000;
 
 /**
  * The pictures whose clock reads far off: before 1990 (a clock never set, such as 1970), in the

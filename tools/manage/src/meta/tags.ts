@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type Facts, TAG_GROUPS, type TagGroup } from "./facts.ts";
+import { type Facts, groupOf, type TagGroup } from "./facts.ts";
 
 /** One typed tag: its group (or "keywords") and its path under the group. */
 export interface TagSpec {
@@ -26,7 +26,7 @@ export const parseTags = (values: readonly string[]): TagSpec[] =>
     .map((v) => {
       if (!v.includes("|")) return { group: "keywords", name: v };
       const [top = "", ...rest] = v.split("|").map((p) => p.trim());
-      const group = TAG_GROUPS.find((g) => g === top.toLowerCase());
+      const group = groupOf(top);
       if (!group || !rest.length || !rest.every(Boolean))
         throw new Error(
           `"${v}" is not a tag: use who|name, what|name or scene|name (levels between, such as what|animals|penguin), or a plain keyword`,

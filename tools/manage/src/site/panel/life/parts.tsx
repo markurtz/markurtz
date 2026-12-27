@@ -50,7 +50,7 @@ export const newScreen = (kind: string): string => `new-${kind}`;
 export const NEW_MENU = "new";
 
 /** A page's life, read again whenever its file is (its stamp changes). */
-export const useLife = (address: string, stamp: string | undefined): Life | undefined => {
+const useLife = (address: string, stamp: string | undefined): Life | undefined => {
   const [life, setLife] = useState<Life>();
   useEffect(() => {
     let live = true;
@@ -469,7 +469,7 @@ type Open = "duplicate" | "rename" | "delete" | undefined;
  * An entry's life, for the screen it is edited on: its Draft switch, what uses it, and Duplicate,
  * Rename and Delete. A page of the site's own shows only what uses it.
  */
-export const EntryLife = ({
+const EntryLife = ({
   address,
   title,
   stamp,
@@ -537,7 +537,7 @@ export const DetailsLife = ({ page, save }: EditorProps) => (
 );
 
 /** The kinds a page's own lists make with their New, which + New above them leaves to them. */
-export const listsMake = (page: PageView | undefined): ReadonlySet<string> => {
+const listsMake = (page: PageView | undefined): ReadonlySet<string> => {
   const kind = page && kindOfPage(page);
   const form = kind && formOf(kind);
   if (!page || (form !== "list" && form !== "lists")) return new Set();

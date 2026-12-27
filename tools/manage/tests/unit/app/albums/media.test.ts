@@ -16,8 +16,8 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { pdf, photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
-import { tickedDir } from "../../../../src/sync/ticked.ts";
-import { syncNow, tick, tickAll } from "../../../helpers/sync.ts";
+import { readTicked } from "../../../../src/sync/ticked.ts";
+import { syncNow, tick, tickAll, tickedDir } from "../../../helpers/sync.ts";
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);
@@ -71,6 +71,19 @@ const shown = (pictures: readonly { id: string; where: string; mark?: string }[]
   pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.where, p.mark]);
 
 describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("says once that the ticked list was started again, whichever read met the broken one", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    mkdirSync(tickedDir(), { recursive: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    writeFileSync(join(tickedDir(), `${encodeURIComponent(ANT)}.json`), "{ not json");
+    // The page's own read of its list comes first.
+    readTicked(ANT);
+    const s = scanner();
+    const read = async () => (await albumMedia(s, checkLocal({}), ANT, side(s))).ticked;
+    expect(await read()).toMatchObject({ restarted: true });
+    expect(await read()).not.toHaveProperty("restarted");
+  });
+
   test("merges the record's files with its folders', by fingerprint", async () => {
     const d = scratch();
     putRecord(site, ANT, { kind: "album" });

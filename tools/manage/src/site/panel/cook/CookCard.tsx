@@ -20,7 +20,7 @@ import { Colors } from "./Cook.tsx";
 import { COOK_WORDS } from "./words.ts";
 
 /** The text past its facts: the steps, as the card shows them. */
-export const stepsOf = (text: string): string => {
+const stepsOf = (text: string): string => {
   const lines = text.split("\n");
   const end = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
   return lines

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The site's own world map: pins projected onto it, views fitted around pins, and each country's
 // outline drawn for a view, simplified to its scale, with the visited parts apart.
 import { describe, expect, test } from "vitest";

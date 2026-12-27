@@ -15,6 +15,7 @@ import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import { countsOf, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
+import { useBusy } from "../kit/parts.tsx";
 
 /** A client gallery's Send: its photos go straight to the client bucket, as they always have. */
 export const Send = ({
@@ -27,7 +28,7 @@ export const Send = ({
   readonly onDone: (said: string) => void;
 }) => {
   const [look, setLook] = useState<{ id: string; sync: AlbumSync } | { error: string }>();
-  const [busy, setBusy] = useState(false);
+  const [busy, doing] = useBusy((error) => error !== undefined && setLook({ error }));
   const heading = useScreen(onBack);
   const hid = useId();
   useEffect(() => {
@@ -40,17 +41,11 @@ export const Send = ({
     };
   }, [album]);
   const counts = look && "sync" in look ? countsOf(look.sync) : undefined;
-  const run = async (id: string): Promise<void> => {
-    if (busy || !counts) return;
-    setBusy(true);
-    try {
-      await media<unknown>(`/cloud/${id}/run`, {});
+  const run = (id: string) =>
+    doing(async () => {
+      await media<unknown>(`/previews/${id}/run`, {});
       onDone(W.sent);
-    } catch (e) {
-      setLook({ error: (e as Error).message });
-      setBusy(false);
-    }
-  };
+    });
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>

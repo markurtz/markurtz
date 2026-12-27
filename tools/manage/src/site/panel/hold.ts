@@ -18,11 +18,11 @@ import { readOpen } from "./state.ts";
  * A page no browser shows: Vite reloads only a page its reload names, so the reload the panel takes
  * over is sent here instead.
  */
-export const HELD_PATH = "/_manage/held.html";
+const HELD_PATH = "/_manage/held.html";
 
 /** The page's globals: the panel's hold, once it has started, and a reload owed to it before. */
 export const HOLD_HOOK = "__manageHold";
-export const OWED = "__manageOwed";
+const OWED = "__manageOwed";
 
 /** Vite's channel in the page, as far as the hold uses it. */
 export interface Hot {
@@ -35,27 +35,24 @@ type Page = Record<string, unknown>;
 const puttingBack = (): boolean =>
   readOpen() && readField(globalThis.location.pathname) !== undefined;
 
-/** Holds the page's reloads: for the panel once it has started, else for the field it puts back. */
-export const holdReloads = (
-  hot: Hot | undefined,
-  win: object = globalThis,
-  opens: () => boolean = puttingBack,
-): void =>
+/**
+ * Holds the page's reloads: for the panel once it has started, else for the field it puts back.
+ * The integration calls it from the page's first script, with that page's channel.
+ */
+export const holdReloads = (hot: Hot | undefined): void =>
   hot?.on("vite:beforeFullReload", (payload) => {
-    const page = win as Page;
+    const page = globalThis as Page;
     const hold = page[HOLD_HOOK];
     let held = false;
     if (typeof hold === "function") held = (hold as () => boolean)();
-    else if (opens()) held = page[OWED] = true;
+    else if (puttingBack()) held = page[OWED] = true;
     if (held) payload.path = HELD_PATH;
   });
 
 /** Whether a reload was held before the panel started, and forgets it. */
-export const takeOwed = (win: object = globalThis): boolean => {
-  const page = win as Page;
+export const takeOwed = (): boolean => {
+  const page = globalThis as Page;
   const owed = page[OWED] === true;
   delete page[OWED];
   return owed;
 };
-
-holdReloads(import.meta.hot);

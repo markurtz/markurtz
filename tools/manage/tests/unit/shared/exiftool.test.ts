@@ -5,17 +5,37 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { argLine, ExifTool, ExifTools } from "../../../src/shared/exiftool.ts";
-import { scratch } from "../../helpers/media.ts";
+import { ExifTool, ExifTools } from "../../../src/shared/exiftool.ts";
+import { picture, scratch } from "../../helpers/media.ts";
 
 describe("exiftool", { tags: ["sanity"] }, () => {
-  test("argument lines: plain, or C strings for line breaks and backslashes", () => {
-    expect(argLine("-Title=Harbor")).toBe("-Title=Harbor");
-    expect(argLine("-Title=a\nb\\c\r")).toBe("#[CSTR]-Title=a\\nb\\\\c\\r");
-    // A line an argfile would read as a comment, or trim, goes as a C string too.
-    expect(argLine("#photo.jpg")).toBe("#[CSTR]#photo.jpg");
-    expect(argLine(" a.jpg")).toBe("#[CSTR] a.jpg");
-    expect(argLine("-Title=Harbor ")).toBe("#[CSTR]-Title=Harbor ");
+  test("a value arrives as it was given, line breaks, backslashes, spaces and all", async () => {
+    const dir = scratch();
+    const tool = new ExifTool();
+    for (const words of ["Harbor", "a\nb\\c\rd", "Harbor "]) {
+      // oxlint-disable-next-line no-await-in-loop -- one command at a time, in turn
+      const file = await picture(dir, `${words.length}-${words.trim().length}.jpg`);
+      // oxlint-disable-next-line no-await-in-loop -- one command at a time, in turn
+      await tool.run(["-overwrite_original", `-XMP-dc:Title=${words}`, file]);
+      // oxlint-disable-next-line no-await-in-loop -- one command at a time, in turn
+      expect(await tool.json(["-XMP-dc:Title", file])).toMatchObject([{ Title: words }]);
+    }
+    await tool.close();
+  });
+
+  test("a file whose name an argument file would trim, or take for a comment, is still read", async () => {
+    const dir = scratch();
+    const names = ["#photo.jpg", " a.jpg", "b.jpg "];
+    for (const name of names) writeFileSync(join(dir, name), "x");
+    // Names as a program in this folder gives them: the odd character first or last.
+    const program = join(dir, "here");
+    writeFileSync(program, `#!/bin/sh\ncd "$(dirname "$0")" && exec exiftool "$@"\n`, {
+      mode: 0o755,
+    });
+    const tool = new ExifTool(program);
+    const rows = await tool.json<{ SourceFile: string }>(["-FileSize", ...names]);
+    expect(rows.map((r) => r.SourceFile)).toEqual(names);
+    await tool.close();
   });
 
   test("text that looks like an end mark, or an argument that reshapes the command, ends nothing early", async () => {
@@ -155,8 +175,11 @@ describe("exiftool", { tags: ["sanity"] }, () => {
     );
     const tools = new ExifTools(once, 2);
     const lanes = [tools as ExifTool, ...(tools as unknown as { more: ExifTool[] }).more];
+    // Why each stopped one did, so a run where both stop says what ended the second.
+    const ends = (): string[] =>
+      lanes.flatMap((l) => (l as unknown as { ended?: Error }).ended?.message ?? []);
     // Starting exiftool can take seconds on a busy CI runner.
-    await expect.poll(() => lanes.filter((l) => l.stopped).length, { timeout: 10_000 }).toBe(1);
+    await expect.poll(ends, { timeout: 10_000 }).toEqual(["exiftool stopped (exit 3)"]);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     // Both answered by the running one: the stopped one waits until it is needed.

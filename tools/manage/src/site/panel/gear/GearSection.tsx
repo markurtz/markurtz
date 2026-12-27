@@ -30,7 +30,7 @@ export interface GearLine {
 }
 
 /** The rows of the section at `n`, up to the next section: each gear row's line; none if any isn't one. */
-export const gearLinesOf = (page: PageView, n: number): GearLine[] => {
+const gearLinesOf = (page: PageView, n: number): GearLine[] => {
   const body: unknown[] = Array.isArray(page.doc["body"]) ? page.doc["body"] : [];
   const lines: GearLine[] = [];
   for (let i = n + 1; i < body.length; i++) {

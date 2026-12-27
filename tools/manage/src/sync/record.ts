@@ -23,12 +23,42 @@ import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
 import { OWNER } from "@markurtz/media-contract/files";
 import type { Facts, FileInfo } from "../meta/facts.ts";
 import { recordName, softwareName } from "../catalog/gear.ts";
-import { joinTags, type TAG_MODES } from "../catalog/set.ts";
 import type { Candidate } from "./match.ts";
 import type { Probe } from "./make/video.ts";
 
+/** How new tags join a file's own. */
+export const TAG_MODES = ["add", "keep", "replace"] as const;
+
+/** One of them. */
+export type TagMode = (typeof TAG_MODES)[number];
+
+/**
+ * A file's tags with others joined in.
+ *
+ * @param mode add joins them; keep joins them only to a group the file has none in; replace
+ *   makes them the file's tags.
+ */
+const joinTags = (
+  f: RecordFile,
+  tags: readonly { group: TagGroup; name: string }[],
+  mode: TagMode,
+): RecordFile => {
+  const out: Partial<Record<TagGroup, string[]>> = {};
+  for (const g of TAG_GROUPS) {
+    const own = mode === "replace" ? [] : [...(f.tags?.[g] ?? [])];
+    const typed = tags.filter((t) => t.group === g).map((t) => t.name);
+    const joined =
+      mode === "keep" && own.length
+        ? own
+        : [...own, ...typed.filter((t) => !own.some((o) => o.toLowerCase() === t.toLowerCase()))];
+    if (joined.length) out[g] = joined;
+  }
+  const { tags: _old, ...rest } = f;
+  return Object.keys(out).length ? { ...rest, tags: out } : rest;
+};
+
 /** The license public pictures and films carry. */
-export const PUBLIC_LICENSE = "CC BY-NC 4.0";
+const PUBLIC_LICENSE = "CC BY-NC 4.0";
 
 /** Where a public picture's or film's license is set out, written into its web copies. */
 export const LICENSE_URLS: Readonly<Record<string, string>> = {
@@ -106,7 +136,7 @@ export interface Upload extends Candidate {
 export const isShot = (kind: FileKind): boolean => kind === "image" || kind === "video";
 
 /** A capture time as the record keeps it: `2024-12-28T09:25:01-03:00`. */
-export const takenOf = (facts: Facts): string | undefined =>
+const takenOf = (facts: Facts): string | undefined =>
   facts.taken ? `${facts.taken.slice(0, 19).replace(" ", "T")}${facts.zone ?? ""}` : undefined;
 
 /** The camera's name: its model, with the maker in front when the model lacks it. */
@@ -117,7 +147,7 @@ export const cameraOf = (info: FileInfo | undefined): string | undefined => {
 };
 
 /** A shutter time as people write it: `1/500`, `1/3`, and `0.5s` or `2s` from 0.4 s up. */
-export const shutterText = (seconds: number): string => {
+const shutterText = (seconds: number): string => {
   if (seconds >= 0.4) return `${Math.round(seconds * 10) / 10}s`;
   return `1/${Math.round(1 / seconds)}`;
 };
@@ -127,7 +157,7 @@ const tenth = (v: number | undefined): number =>
   v && Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
 
 /** The exposure as the record keeps it, or nothing when the picture has none. */
-export const exposureOf = (e: Exposure): RecordFile["exposure"] => {
+const exposureOf = (e: Exposure): RecordFile["exposure"] => {
   // Each as the record keeps it, and only one that is still above zero once rounded.
   const focal = tenth(e.focal);
   const aperture = tenth(e.aperture);
@@ -153,7 +183,7 @@ export const countryCodeOf = (code: string | undefined): string | undefined => {
 };
 
 /** Where a picture was taken, at town level or by a named place, or nothing when it doesn't say. */
-export const placeOf = (p: Upload): RecordFile["place"] => {
+const placeOf = (p: Upload): RecordFile["place"] => {
   const f = p.facts;
   const out = {
     ...(f.location ? { name: f.location } : {}),
@@ -186,7 +216,7 @@ export const unreleasedIn = (
   p: Upload,
   n: number,
   before: RecordFile | undefined,
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
 ): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
 const shotGaps = (p: Upload, before?: RecordFile, item?: ItemKind): string[] => [
@@ -299,7 +329,7 @@ export const entryFor = (
   n: number,
   made: Made,
   before: RecordFile | undefined,
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
   item?: ItemKind,
 ): RecordFile => {
   const word = (k: (typeof WORD_FIELDS)[number]): string | undefined => p.facts[k] ?? before?.[k];
@@ -345,7 +375,7 @@ export const entryFor = (
 };
 
 /** A copyright notice from who took it and the year it was taken: "© 2024 Mark Kurtz". */
-export const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
+const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
   taken ? `© ${taken.slice(0, 4)} ${creator}` : undefined;
 
 /** Who took a picture or film, who to credit and its copyright notice. */
@@ -360,7 +390,7 @@ export interface Rights {
  * a notice from him and the year it was taken. A credit is kept only where it says more than who
  * took it.
  */
-export const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
+const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
   const creator = facts.creator ?? before?.creator ?? OWNER;
   const credit = facts.credit ?? before?.credit;
   const copyright = facts.copyright ?? before?.copyright ?? copyrightOf(creator, takenOf(facts));

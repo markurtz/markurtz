@@ -20,21 +20,10 @@ html.dock-shown {
 }
 .dock-bar {
   padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-  background: var(--palette-navy-950);
-  color: var(--palette-white);
-}
-/* Dark pages: the bar is the page's own color with a thin line on top. */
-:root[data-theme="dark"] .dock-bar {
-  border-top: 1px solid var(--color-line);
-  background: var(--color-bg);
-  color: var(--color-ink);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .dock-bar {
-    border-top: 1px solid var(--color-line);
-    background: var(--color-bg);
-    color: var(--color-ink);
-  }
+  /* Dark pages: the bar is the page's own color with a thin line on top. */
+  border-top: 1px solid light-dark(var(--palette-navy-950), var(--color-line));
+  background: light-dark(var(--palette-navy-950), var(--color-bg));
+  color: light-dark(var(--palette-white), var(--color-ink));
 }
 .dock-bar-in {
   display: flex;

@@ -10,15 +10,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { readCollections } from "../../../../src/lib/content/files";
-import { ContentError } from "../../../../src/lib/content/load";
-import { hasGuide, readGuide, readGuides, stepCount } from "../../../../src/lib/content/guides";
+import { content } from "../../../../src/lib/content";
+import { ContentError } from "../../../../src/lib/content/problems";
+import { hasGuide, readGuides, type Guide } from "../../../../src/lib/content/guides";
 import { gearIndex } from "../../../../src/lib/toolkit";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 
 const SAMPLE = readFileSync(`tests/fixtures/guides/couches/${"guide.cook"}`, "utf8");
-const gear = gearIndex(readCollections().toolkit);
-const FOLDER = "src/content/lab/projects/couches";
+const gear = gearIndex(content.toolkit);
 
 /** A record with photos 1 and 2, a draft photo 3 and a PDF 4. */
 const record = buildRecord({
@@ -31,24 +30,44 @@ const record = buildRecord({
   ],
 });
 
+/** A folder of projects: each slug's guide text, or none. */
+const projectsDir = (guides: Record<string, string | undefined>): string => {
+  const dir = tempDir({});
+  for (const [slug, text] of Object.entries(guides)) {
+    mkdirSync(join(dir, slug), { recursive: true });
+    if (text !== undefined) writeFileSync(join(dir, slug, "guide.cook"), text);
+  }
+  return dir;
+};
+
+/** The couches' guide, read from a folder of its own, with its page's step photos. */
+const guideOf = (
+  text: string,
+  steps?: Record<string, number>,
+  records = new Map([["lab/projects/couches", record]]),
+  dir = projectsDir({ couches: text }),
+) => readGuides(dir, [{ slug: "couches", steps }], gear, records).get("couches") as Guide;
+
 /** The problems a guide stops the build with, or none. */
 const problems = (
   text: string,
   photos?: Record<string, number>,
 ): { file: string; issues: readonly string[] } | undefined => {
+  const dir = projectsDir({ couches: text });
   try {
-    readGuide(FOLDER, text, photos, gear, record);
+    guideOf(text, photos, undefined, dir);
     return undefined;
   } catch (e) {
     expect(e).toBeInstanceOf(ContentError);
     const err = e as ContentError;
-    return { file: err.file, issues: err.issues };
+    // Its path inside the projects' folder.
+    return { file: err.file.slice(dir.length + 1), issues: err.issues };
   }
 };
 
 describe("a project's guide", { tags: ["sanity"] }, () => {
   test("reads materials, tools, parts, numbered steps, waits and notes", () => {
-    const g = readGuide(FOLDER, SAMPLE, { 1: 2 }, gear, record);
+    const g = guideOf(SAMPLE, { 1: 2 });
     expect(g.materials.map((m) => [m.name, m.amount?.from, m.amount?.fixed])).toEqual([
       ["2x4 boards", 6, false],
       ["wood glue", 2, false],
@@ -65,20 +84,19 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
     expect(g.sections[1]?.steps[1]?.uses).toEqual([2, 3]);
     expect(g.notes).toEqual(["Check the frame is square before the glue sets."]);
     expect(g.photos).toEqual({ 1: 2 });
-    expect(stepCount(g)).toBe(4);
     expect(hasGuide(g)).toBe(true);
   });
 
   test("a guide of steps with no materials reads, but has nothing to show", () => {
-    const g = readGuide(FOLDER, "Sand it with the #Ryobi sanders{}.\n", undefined, gear, record);
-    expect(stepCount(g)).toBe(1);
+    const g = guideOf("Sand it with the #Ryobi sanders{}.\n");
+    expect(g.sections.flatMap((s) => s.steps)).toHaveLength(1);
     expect(hasGuide(g)).toBe(false);
     expect(hasGuide(undefined)).toBe(false);
   });
 
   test("an unknown tool, a recipe link, an unreadable unit and no steps each stop the build", () => {
     expect(problems("Cut @wood{1%m²} with the #laser cutter{}.\n")).toEqual({
-      file: `${FOLDER}/${"guide.cook"}`,
+      file: "couches/guide.cook",
       issues: [
         'wood: the unit "m²" can\'t be read',
         '#laser cutter: "laser cutter" isn\'t in Toolkit; use its name there (src/content/toolkit/page.yaml)',
@@ -99,7 +117,7 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
 
   test("a step photo must be a step the guide has and a shown photo in media.yaml", () => {
     expect(problems(SAMPLE, { 5: 1, 2: 3, 3: 4, 4: 9 })).toEqual({
-      file: `${FOLDER}/page.yaml`,
+      file: "couches/page.yaml",
       issues: [
         "steps.2: item 3 isn't a shown photo in media.yaml",
         "steps.3: item 4 isn't a shown photo in media.yaml",
@@ -107,19 +125,9 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
         "steps.5: the guide has no step 5",
       ],
     });
-    expect(() => readGuide(FOLDER, SAMPLE, { 1: 1 }, gear, undefined)).toThrow(/item 1 isn't/);
+    expect(() => guideOf(SAMPLE, { 1: 1 }, new Map())).toThrow(/item 1 isn't/);
   });
 });
-
-/** A folder of projects: each slug's guide text, or none. */
-const projectsDir = (guides: Record<string, string | undefined>): string => {
-  const dir = tempDir({});
-  for (const [slug, text] of Object.entries(guides)) {
-    mkdirSync(join(dir, slug), { recursive: true });
-    if (text !== undefined) writeFileSync(join(dir, slug, "guide.cook"), text);
-  }
-  return dir;
-};
 
 describe("the projects' guides", { tags: ["sanity"] }, () => {
   test("are read for the projects that have a guide file, by slug", () => {

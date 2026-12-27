@@ -14,7 +14,7 @@
 import type { PagePart } from "./schema.ts";
 
 /** One section of a page: its heading and the rows under it. */
-export interface PartSection {
+interface PartSection {
   readonly id: string;
   readonly title: string;
   readonly parts: readonly PagePart[];
@@ -30,7 +30,7 @@ interface PartGroups {
 type Row = Exclude<PagePart, { row: "section" }>;
 
 /** A page's rows, grouped under their sections. */
-export const groupParts = (parts: readonly PagePart[]): PartGroups => {
+const groupParts = (parts: readonly PagePart[]): PartGroups => {
   const lead: Row[] = [];
   const sections: { id: string; title: string; parts: Row[] }[] = [];
   for (const part of parts)
@@ -59,7 +59,7 @@ interface CardsSection {
  * @param section The section.
  * @throws When the section holds anything else: more words, a second row of cards or link, or none.
  */
-export const cardsSection = (page: string, section: PartSection): CardsSection => {
+const cardsSection = (page: string, section: PartSection): CardsSection => {
   let intro: string | undefined;
   let cards: CardsPart | undefined;
   let more: readonly [string, string] | undefined;
@@ -103,7 +103,7 @@ interface TextSection {
  * @param section The section.
  * @throws When it holds anything else.
  */
-export const textSection = (page: string, section: PartSection): TextSection => {
+const textSection = (page: string, section: PartSection): TextSection => {
   let intro: string | undefined;
   let more: readonly [string, string] | undefined;
   for (const part of section.parts)

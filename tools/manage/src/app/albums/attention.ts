@@ -16,8 +16,7 @@ import type { AlbumId } from "./types.ts";
 import { writeWhole } from "../../shared/yaml.ts";
 
 /** The counts' file, beside the local settings. */
-export const attentionFile = (localFile: string): string =>
-  join(dirname(localFile), "attention.json");
+const attentionFile = (localFile: string): string => join(dirname(localFile), "attention.json");
 
 /** The counts kept: Production's and Dev's. */
 export interface AttentionCounts {

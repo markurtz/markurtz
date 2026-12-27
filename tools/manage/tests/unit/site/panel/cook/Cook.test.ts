@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as api from "../../../../../src/site/panel/api.ts";
 import { Cook } from "../../../../../src/site/panel/cook/Cook.tsx";
-import { CookCard, stepsOf } from "../../../../../src/site/panel/cook/CookCard.tsx";
+import { CookCard } from "../../../../../src/site/panel/cook/CookCard.tsx";
 import { countsOf } from "../../../../../src/site/panel/cook/cooklang.ts";
 import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
 import type { Row } from "../../../../../src/site/panel/api.ts";
@@ -315,9 +315,6 @@ describe("the recipe's card", { tags: ["smoke"] }, () => {
     const text =
       "---\nservings: 4\n---\n\n= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n";
     expect(countsOf(text)).toEqual({ ingredients: 2, steps: 2 });
-    expect(stepsOf(text)).toBe(
-      "= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n",
-    );
     expect(countsOf("")).toEqual({ ingredients: 0, steps: 0 });
   });
 

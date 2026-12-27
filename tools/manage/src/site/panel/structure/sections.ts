@@ -202,7 +202,7 @@ const spanWords = (from: string | undefined, to: string | undefined): string => 
 };
 
 /** Chip groups of a rule, by key, with the words their hover starts with. */
-const LISTS: readonly { key: keyof Rule; icon: IconName; what: string }[] = [
+const RULE_LISTS: readonly { key: keyof Rule; icon: IconName; what: string }[] = [
   { key: "places", icon: "pin", what: SECTIONS.place },
   { key: "who", icon: "tag", what: SECTIONS.who },
   { key: "what", icon: "tag", what: SECTIONS.what },
@@ -218,7 +218,7 @@ export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
     const words = spanWords(rule.from, rule.to);
     chips.push({ key: "from", icon: "clock", words, title: `${SECTIONS.when}: ${words}` });
   }
-  for (const { key, icon, what } of LISTS)
+  for (const { key, icon, what } of RULE_LISTS)
     for (const value of (rule[key] as readonly string[] | undefined) ?? [])
       chips.push({ key, value, icon, words: tagLeaf(value), title: `${what}: ${value}` });
   if (rule.kind !== undefined) {

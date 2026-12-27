@@ -16,7 +16,7 @@ import { keepFocus, readKept } from "../structure/kept.ts";
 const KEY = "place-back";
 
 /** How long a kept control waits for the page to be drawn again (ms). */
-export const BACK_MS = 10_000;
+const BACK_MS = 10_000;
 
 /** What takes the focus. */
 const FOCUSABLE = "button, a[href], summary, [role=button]";

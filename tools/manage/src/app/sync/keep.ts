@@ -2,13 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Previews the server keeps until they run. Every cloud job (a Sync, a new album, a delete, a
- * link, the hosts' upkeep) is looked at first, as its own dry run; the preview stays here under
- * an id and the page sends back only that id (and, to delete a whole album, its address as
- * typed), so what runs is what was shown. A preview runs once, on the host it looked at (dev or
- * production), whatever the switch says by then.
+ * Previews the server keeps until they run. Every write to files, every edit on the site and every
+ * cloud job (a Sync, a new album, a delete, a link, the hosts' upkeep) is looked at first; the
+ * preview stays here under an id and the page sends back only that id (and, to delete a whole
+ * album, its address as typed), so what runs is what was shown. A preview runs once, on the host
+ * it looked at (dev or production), whatever the switch says by then.
  *
- * One keeper serves the whole app, so every cloud job's preview runs through one route.
+ * One keeper serves the whole app, so every preview runs through one route.
  *
  * @module
  */
@@ -23,12 +23,13 @@ import { itemOf } from "../../catalog/records.ts";
 /** A preview the server keeps until it runs: its title, and the job that runs it. */
 interface Kept {
   readonly title: string;
-  /** Whether it looked at the dev host: it runs there too. */
-  readonly dev: boolean;
   /** The address a person must type to run it, for deleting a whole album. */
   readonly typed?: string;
-  /** The job, told to `begin` as it starts to change things. */
-  readonly run: (job: Job, begin: () => void) => Promise<unknown>;
+  /**
+   * The job, told to `begin` as it starts to change things, and which of the preview's changes
+   * the person accepted, when they may choose among them.
+   */
+  readonly run: (job: Job, begin: () => void, accept?: readonly string[]) => Promise<unknown>;
   /** What it writes that only one job may write at a time, such as an album. */
   readonly claim?: string;
 }
@@ -46,7 +47,8 @@ const keepers = new WeakMap<AppContext, ReturnType<typeof makeKeeper>>();
 
 /** A keeper of previews, for one app. */
 const makeKeeper = (ctx: AppContext) => {
-  const kept = new Previews<Kept>("c");
+  const kept = new Previews<Kept>("p");
+  /** Keeps a preview its caller looked at its own way. @returns Its id. */
   const keep = (preview: Kept): string => kept.keep(preview);
   /** What running jobs write, one job each: an album has one writer at a time. */
   const claimed = new Set<string>();
@@ -80,7 +82,6 @@ const makeKeeper = (ctx: AppContext) => {
     );
     const id = keep({
       title,
-      dev,
       run: (job, begin) => run({ ...job, dev }, found, begin),
       ...(typed === undefined ? {} : { typed }),
       ...(claim === undefined ? {} : { claim }),
@@ -110,22 +111,26 @@ const makeKeeper = (ctx: AppContext) => {
 
   /** The route that runs a kept preview, once. */
   const routes = new Hono().post(
-    "/cloud/:id/run",
-    checked("json", z.strictObject({ typed: z.string().optional() })),
+    "/previews/:id/run",
+    checked(
+      "json",
+      z.strictObject({ typed: z.string().optional(), accept: z.array(z.string()).optional() }),
+    ),
     async (c) => {
+      const { typed, accept } = c.req.valid("json");
       const id = c.req.param("id");
       const job = kept.peek(id);
-      if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
+      if (job.typed !== undefined && typed !== job.typed)
         throw new InputError(`type ${job.typed} to delete it`);
       // Run once: back only when it was refused before it did anything; a run that failed part
       // way is previewed again, never replayed.
       const done = await holding(job.claim, job.title, () =>
-        kept.run(id, (_, begin) => ctx.jobs.run(job.title, (j) => job.run(j, begin))),
+        kept.run(id, (_, begin) => ctx.jobs.run(job.title, (j) => job.run(j, begin, accept))),
       );
       return c.json({ title: job.title, done });
     },
   );
-  return { preview, routes, holding };
+  return { keep, preview, routes };
 };
 
 /** The claim of whatever writes an album: its Sync, and an edit of what the cloud says of it. */

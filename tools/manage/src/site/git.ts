@@ -10,8 +10,8 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { type ProgramError, run as runProgram } from "../shared/program.ts";
 
 /** How a program ended: its exit code (127 when it couldn't start) and what it printed. */
 export interface Ran {
@@ -36,30 +36,23 @@ export class RunError extends Error {}
 /** Runs the programs in a folder, the repository's. */
 export const runnerIn =
   (cwd: string): Runner =>
-  (program, args, options = {}) =>
-    new Promise((resolve) => {
-      const child = execFile(
-        program,
-        [...args],
-        {
-          cwd,
-          env: { ...process.env, ...options.env },
-          encoding: "utf8",
-          maxBuffer: 64 * 1024 * 1024,
-        },
-        (error, out, err) => {
-          if (!error) return resolve({ code: 0, out, err });
-          const code = typeof error.code === "number" ? error.code : 127;
-          // A folder that isn't there fails the start the way a missing program does: said apart.
-          if (code === 127 && !existsSync(cwd))
-            return resolve({ code: 126, out, err: `the folder ${cwd} isn't there` });
-          resolve({ code, out, err: err || error.message });
-        },
-      );
-      // A program that exits before it reads its input closes the pipe: its exit code says why.
-      child.stdin?.on("error", () => undefined);
-      child.stdin?.end(options.input ?? "");
-    });
+  async (program, args, { input, env } = {}) => {
+    try {
+      const options = {
+        cwd,
+        env: { ...process.env, ...env },
+        ...(input === undefined ? {} : { input }),
+      };
+      const { stdout, stderr } = await runProgram(program, args, options);
+      return { code: 0, out: stdout, err: stderr };
+    } catch (error) {
+      const { why, code = 127, stdout: out, stderr, message } = error as ProgramError;
+      // A folder that isn't there fails the start the way a missing program does: said apart.
+      if (why === "missing" && !existsSync(cwd))
+        return { code: 126, out, err: `the folder ${cwd} isn't there` };
+      return { code, out, err: stderr || message };
+    }
+  };
 
 /**
  * What a run printed, or a RunError saying how it failed.
@@ -75,7 +68,7 @@ export const must = async (
   const ran = await run(program, args, options);
   if (ran.code !== 0)
     throw new RunError(
-      ran.code === 127 && /ENOENT|not found/.test(ran.err)
+      ran.code === 127 && /isn't installed|not found/.test(ran.err)
         ? `${program} isn't installed here`
         : `${program} ${args.slice(0, 2).join(" ")} failed: ${ran.err.trim().split("\n")[0] ?? ""}`,
     );

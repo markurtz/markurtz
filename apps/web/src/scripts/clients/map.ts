@@ -33,11 +33,6 @@ const R = 10;
 /** The outlines, asked for once. */
 let outlines: Promise<readonly Outline[]> | undefined;
 
-/** Forgets the outlines asked for, so the next map asks again (for tests). */
-export const resetOutlines = (): void => {
-  outlines = undefined;
-};
-
 /** The country outlines, from the site; a failed answer is asked for again next time. */
 const loadOutlines = (url: string): Promise<readonly Outline[]> => {
   outlines ??= fetch(url).then(async (res) => {
@@ -85,7 +80,7 @@ interface MapTown {
 }
 
 /** The towns the showing photos were taken in that have a pin, in the order they first show. */
-export const townsOf = (g: Gallery, photos: readonly Photo[]): MapTown[] => {
+const townsOf = (g: Gallery, photos: readonly Photo[]): MapTown[] => {
   const out = new Map<string, MapTown>();
   for (const photo of photos) {
     const town = photo.where === undefined ? undefined : g.places?.[photo.where];

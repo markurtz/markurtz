@@ -27,6 +27,7 @@ import { Jobs } from "./jobs.ts";
 import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
 import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
+import { clearScratchThumbs } from "./thumbs.ts";
 import { watchFolders } from "./watch.ts";
 import { refuseOldNames } from "../shared/old-names.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
@@ -36,16 +37,17 @@ import { STAGED_ENV } from "../storage.ts";
 import { clientFromEnv } from "../shared/client.ts";
 import { drafter } from "../site/clients/draft.ts";
 import { previewOf, readingOf } from "../site/clients/preview.ts";
+import { programOf } from "../shared/program.ts";
 
 /** The port the app takes unless told another. */
-export const PORT = 5180;
+const PORT = 5180;
 
+/* v8 ignore start -- the launch itself, run only as a command */
 /** How many exiftools read side by side: half the cores, from 2 to 6. */
-export const readers = (cores: number = availableParallelism()): number =>
-  Math.max(2, Math.min(6, Math.floor(cores / 2)));
+const readers = (): number => Math.max(2, Math.min(6, Math.floor(availableParallelism() / 2)));
 
 /** How `manage` is started. */
-export interface Launch {
+interface Launch {
   readonly dev: boolean;
   readonly port: number;
   readonly open: boolean;
@@ -56,7 +58,7 @@ export interface Launch {
  *
  * @throws For a flag that isn't one, or a port that isn't a number.
  */
-export const launchOf = (args: readonly string[]): Launch => {
+const launchOf = (args: readonly string[]): Launch => {
   const { values } = parseArgs({
     args: [...args],
     options: {
@@ -72,7 +74,6 @@ export const launchOf = (args: readonly string[]): Launch => {
   return { dev: values.dev, port, open: !values["no-open"] };
 };
 
-/* v8 ignore start -- the launch itself; its parts are tested on their own */
 const main = async (): Promise<void> => {
   refuseOldNames();
   const launch = launchOf(process.argv.slice(2));
@@ -80,10 +81,11 @@ const main = async (): Promise<void> => {
   // The end-to-end test points the app at local settings of its own.
   const localFile = process.env["MANAGE_LOCAL"] ?? LOCAL_FILE;
   if (!(await claimPort(launch.port, thisMachine(localFile)))) process.exit(1);
+  clearScratchThumbs();
   const key = randomBytes(24).toString("base64url");
   const caches = new Caches();
   const header = headerReaders();
-  const tool = new CachedExifTool(caches, process.env["MANAGE_EXIFTOOL"] ?? "exiftool", readers());
+  const tool = new CachedExifTool(caches, programOf("exiftool"), readers());
   const mode = { dev: launch.dev };
   const jobs = new Jobs(() => ({ dev: mode.dev }));
   const galleries = { dev: galleryReader(true), production: galleryReader(false) };

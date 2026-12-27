@@ -24,7 +24,7 @@ import type { AlbumMedia, Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
 import { hearNews } from "../news.ts";
-import { type Held, loadHeld, media, thumbOf, useKept, withHeld } from "../pictures/model.ts";
+import { type Held, loadHeld, media, thumbOf, useAlbumKept, withHeld } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
 import { focusBack, useFocusBack } from "./kept.ts";
 import { savingBy } from "./PageRows.tsx";
@@ -78,12 +78,11 @@ const hearForgotten = (heard: () => void): (() => void) => {
 };
 
 /**
- * Forgets the pictures read: an album's, once its ticks or files changed outside its page's file
- * (the page's version stays the same then), or every album's, for tests.
+ * Forgets an album's pictures read, once its ticks or files changed outside its page's file (the
+ * page's version stays the same then).
  */
-export const forgetRead = (album?: string): void => {
-  if (album === undefined) read.clear();
-  else read.delete(album);
+const forgetRead = (album: string): void => {
+  read.delete(album);
   forgotten += 1;
   for (const heard of hearing) heard();
 };
@@ -130,7 +129,7 @@ export const usePageRead = (page: PageView): PageRead => {
   const turn = useSyncExternalStore(hearForgotten, () => forgotten);
   // The edits held on this machine count before they are saved: a section by day, place or tag
   // takes a picture as it will be.
-  const held = useKept(album).held;
+  const held = useAlbumKept(album).held;
   useEffect(() => {
     if (wanted) void loadHeld(album);
   }, [album, wanted]);
@@ -211,17 +210,14 @@ let taken:
  * What each section of a page takes of its pictures, worked out once for the page and the
  * pictures as they are: every card of the first screen asks, and all share the one answer.
  */
-export const takenOf = (
-  page: PageView,
-  pictures: readonly Picture[],
-): ReturnType<typeof tookOf> => {
+const takenOf = (page: PageView, pictures: readonly Picture[]): ReturnType<typeof tookOf> => {
   if (taken?.page !== page || taken.pictures !== pictures)
     taken = { page, pictures, took: tookOf(page, pictures) };
   return taken.took;
 };
 
 /** Whether a picture on the page still lacks something before it can go up. */
-export const isBlocked = (p: Picture): boolean => p.standing.state === "blocked";
+const isBlocked = (p: Picture): boolean => p.standing.state === "blocked";
 
 /** How many thumbnails of a size fit across a box, kept as the box's width changes. */
 const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
@@ -244,7 +240,7 @@ const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
 const THUMB = 40;
 
 /** A strip of thumbnails as wide as its box, the last place saying "+N" for the rest. */
-export const Strip = ({
+const Strip = ({
   pictures,
   blocked,
 }: {

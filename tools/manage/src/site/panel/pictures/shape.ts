@@ -93,7 +93,7 @@ export interface Standing {
 }
 
 /** A picture's standing, when the album API gave one. */
-export const standingOf = (p: Picture): Standing | undefined =>
+const standingOf = (p: Picture): Standing | undefined =>
   (p as Picture & { readonly standing?: Standing }).standing;
 
 /** A picture's state, as its row and tile show it. */
@@ -187,12 +187,12 @@ const reasonShort = (why: string): string =>
 
 /**
  * A blocked picture's word at a glance, short enough for a tile: "Needs a place", "Needs a place
- * +2", "Needs an export +2".
+ * +2", "Needs an export +2". It has one reason at least.
  */
-export const blockedShort = (needs: readonly Need[], others: readonly string[]): string => {
+const blockedShort = (needs: readonly Need[], others: readonly string[]): string => {
   // What typing can't fix comes first: a RAW still needs its export once its place is filled.
   const all = [...others.map(reasonShort), ...needs.map((x) => W.needsOne(W.need[x]))];
-  return W.blockedShort(all[0] ?? W.blocked, Math.max(all.length - 1, 0));
+  return W.blockedShort(all[0] as string, all.length - 1);
 };
 
 /**
@@ -269,7 +269,6 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge)
 };
 
 /** The facts a picture's time is. */
-export const TIME_FACTS = ["taken", "zone"] as const;
 
 /**
  * The facts each need is the lack of. A place has none: it is never a need (a picture goes up
@@ -383,7 +382,7 @@ const STATE_RANK = (s: PictureState): number =>
             : 5;
 
 /** The pictures in the sort's order; ties keep the order they came in (time). */
-export const sorted = <T extends { readonly picture: Picture; readonly state: PictureState }>(
+const sorted = <T extends { readonly picture: Picture; readonly state: PictureState }>(
   items: readonly T[],
   sort: SortBy,
 ): T[] => {

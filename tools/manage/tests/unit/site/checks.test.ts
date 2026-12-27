@@ -7,10 +7,10 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { checksOf, pageCheck, rowAt } from "../../../src/site/checks.ts";
+import { checksOf } from "../../../src/site/checks.ts";
 import { readPage } from "../../../src/site/document.ts";
 import { scratch } from "../../helpers/media.ts";
-import { SITE } from "../../helpers/site.ts";
+import { CONTENT } from "../../helpers/site.ts";
 
 let site: string;
 let content: string;
@@ -35,7 +35,7 @@ beforeEach(() => {
   site = scratch();
   content = join(site, "src/content");
   mkdirSync(content, { recursive: true });
-  cpSync(join(SITE, "src/content/site.yaml"), join(content, "site.yaml"));
+  cpSync(join(CONTENT, "site.yaml"), join(content, "site.yaml"));
   vi.stubEnv("MANAGE_SITE", site);
 });
 
@@ -139,6 +139,10 @@ describe("checks", { tags: ["smoke"] }, () => {
         "      - /blog/posts/2023-03-a-post",
         "      - /blog/a-post",
         "      - /studio/albums/gone: Gone.",
+        // A picture's own page, Home, and a path under a part of the site no page holds.
+        "      - /studio/albums/drake/3",
+        "      - /",
+        "      - /search",
         "  - text: The [dev site](https://dev.markurtz.com/).",
         "",
       ].join("\n"),
@@ -203,10 +207,10 @@ describe("checks", { tags: ["smoke"] }, () => {
     // No Toolkit page here: nothing to read the names against.
     expect(gear()).toEqual([]);
     mkdirSync(join(content, "toolkit"));
-    cpSync(join(SITE, "src/content/toolkit/page.yaml"), join(content, "toolkit/page.yaml"));
+    cpSync(join(CONTENT, "toolkit/page.yaml"), join(content, "toolkit/page.yaml"));
     expect(gear()).toEqual([
       {
-        row: rowAt(["facts", "gear", 1]),
+        row: "facts",
         message: `gear: "No such saw" isn't in Toolkit; use its name there`,
       },
     ]);
@@ -278,22 +282,5 @@ describe("checks", { tags: ["smoke"] }, () => {
         { row: "facts", message: 'facts.boat: "boat" is not one of its keys' },
       ]),
     );
-  });
-});
-
-describe("where a check goes", { tags: ["smoke"] }, () => {
-  test("by its place in page.yaml", () => {
-    expect(rowAt(["body", 3, "text"])).toBe("body.3");
-    expect(rowAt(["facts", "venue"])).toBe("facts");
-    expect(rowAt(["title"])).toBe("details");
-    expect(rowAt([])).toBe("details");
-  });
-
-  test("a path under a part no page holds isn't the content's to check", () => {
-    const exists = pageCheck(FOLDERS);
-    expect(exists("/")).toBe(true);
-    expect(exists("/studio/albums/drake/3")).toBe(true);
-    expect(exists("/studio/nothing")).toBe(false);
-    expect(exists("/search")).toBe(true);
   });
 });

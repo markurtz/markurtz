@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The content problem page is the dev server's alone: a build never gets the route.
 import { describe, expect, test, vi } from "vitest";
 import { PROBLEM_ROUTE, problemPage } from "../../../src/integrations/problem-page";

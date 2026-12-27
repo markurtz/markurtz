@@ -8,13 +8,7 @@ import { saveLog } from "../../../../src/site/history.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  EMPTY,
-  keptBeside,
-  type Local,
-  readLocal,
-  saveLocal,
-} from "../../../../src/app/albums/local.ts";
+import { keptBeside, type Local, readLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
@@ -29,6 +23,7 @@ import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 import { tick, tickAll, untick } from "../../../helpers/sync.ts";
 import { readTicked } from "../../../../src/sync/ticked.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -161,7 +156,7 @@ const makeTrip = async (app: ReturnType<typeof appOf>, d: string): Promise<void>
     title: "Antarctica",
     folders: [{ path: d }],
   });
-  await call(app, `/cloud/${made.id}/run`, {});
+  await call(app, `/previews/${made.id}/run`, {});
   tickAll(ANT, d);
 };
 
@@ -185,7 +180,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
 
     const done = await call<{ done: { sent: { path: string; sent: number }[] } }>(
       app,
-      `/cloud/${shown.id}/run`,
+      `/previews/${shown.id}/run`,
       {},
     );
     expect(done.done.sent[0]).toMatchObject({ path: ANT, sent: 2 });
@@ -193,7 +188,9 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(news).toContainEqual({ type: "changed", folder: d });
     expect(news).toContainEqual({ type: "library" });
     expect(forgot).toBeGreaterThan(0);
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("that preview is gone");
+    await expect(call(app, `/previews/${shown.id}/run`, {})).rejects.toThrow(
+      "that preview is gone",
+    );
 
     // Nothing changed: an empty preview.
     const again = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
@@ -204,14 +201,14 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Sent again by force, the copies take new versions, so caches fetch them; nothing is left
     // to send after.
     const before = readRecord(ANT)?.files.map((f) => f.version) ?? [];
-    await call(app, `/cloud/${forced.id}/run`, {});
+    await call(app, `/previews/${forced.id}/run`, {});
     const after = readRecord(ANT)?.files.map((f) => f.version) ?? [];
     expect(after.every((v, i) => v !== before[i])).toBe(true);
     const settled = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect([settled.sync.send, settled.sync.update, settled.sync.remove]).toEqual([[], [], []]);
     // Forced again, they go on to versions never used before: no address caches keep comes back.
     const twice = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT, force: true });
-    await call(app, `/cloud/${twice.id}/run`, {});
+    await call(app, `/previews/${twice.id}/run`, {});
     const third = readRecord(ANT)?.files.map((f) => f.version) ?? [];
     expect(third.every((v, i) => v !== before[i] && v !== after[i])).toBe(true);
     const still = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
@@ -228,12 +225,12 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     writeFileSync(recordPath(torn), "files: [\n");
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect(shown.sync.send.map((l) => l.name)).toEqual(["a.jpg", "b.jpg"]);
-    await call(app, `/cloud/${shown.id}/run`, {});
+    await call(app, `/previews/${shown.id}/run`, {});
     expect(readRecord(ANT)?.files).toHaveLength(2);
     // The broken one is still an album to delete, and its own sync says what is wrong with it.
     await expect(call(app, "/album-sync/preview", { album: torn })).rejects.toThrow(/media\.yaml/);
     const gone = await call<Preview>(app, "/albums/delete", { id: ANT });
-    await call(app, `/cloud/${gone.id}/run`, { typed: ANT });
+    await call(app, `/previews/${gone.id}/run`, { typed: ANT });
     expect(readRecord(ANT)).toBeUndefined();
   });
 
@@ -243,7 +240,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await makeTrip(app, d);
     await call(
       app,
-      `/cloud/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
+      `/previews/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
       {},
     );
     // Words typed for a.jpg, not yet written into it, go to the site with its copies.
@@ -254,7 +251,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       album: ANT,
       held: held.map((h) => h.edit),
     });
-    await call(app, `/cloud/${copies.id}/run`, {});
+    await call(app, `/previews/${copies.id}/run`, {});
     expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
     // Another window, or a sync that names no edits, reads the ones this machine keeps.
     const put = (over: string) =>
@@ -298,7 +295,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await makeTrip(app, d);
     await call(
       app,
-      `/cloud/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
+      `/previews/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
       {},
     );
     // Words typed on the site some other way than a held edit: the file still says otherwise.
@@ -326,13 +323,13 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await makeTrip(app, d);
     const one = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     const two = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    const first = call(app, `/cloud/${one.id}/run`, {});
-    await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
+    const first = call(app, `/previews/${one.id}/run`, {});
+    await expect(call(app, `/previews/${two.id}/run`, {})).rejects.toThrow(
       "Sync Silence at the Bottom of the World waits: another one is running for this album",
     );
     await first;
     // Kept, it is checked again once the first has ended: what it showed has changed since.
-    await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
+    await expect(call(app, `/previews/${two.id}/run`, {})).rejects.toThrow(
       "changed since the preview",
     );
   });
@@ -348,9 +345,9 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       allowGaps: true,
     });
     expect(left.sync.send.map((l) => l.name)).toEqual(["a.jpg"]);
-    await call(app, `/cloud/${left.id}/run`, {});
+    await call(app, `/previews/${left.id}/run`, {});
     const both = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    await call(app, `/cloud/${both.id}/run`, {});
+    await call(app, `/previews/${both.id}/run`, {});
     expect(readRecord(ANT)?.files).toHaveLength(2);
 
     // Both unticked now: both are leaving, each by its file number.
@@ -367,7 +364,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(one.sync.remove.map((l) => l.name)).toEqual(["a.jpg"]);
     const ran = await call<{ done: { removed: { removed: number[] } } }>(
       app,
-      `/cloud/${one.id}/run`,
+      `/previews/${one.id}/run`,
       {},
     );
     expect(ran.done.removed.removed).toEqual([1]);
@@ -383,7 +380,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(kept.sync.remove).toEqual([]);
     untick(ANT, [join(d, "b.jpg")]);
     const off = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    await call(app, `/cloud/${off.id}/run`, {});
+    await call(app, `/previews/${off.id}/run`, {});
     expect(readRecord(ANT)?.files).toEqual([]);
   });
 
@@ -392,7 +389,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder("Antarctica");
     await makeTrip(app, d);
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    await call(app, `/cloud/${first.id}/run`, {});
+    await call(app, `/previews/${first.id}/run`, {});
     // Kept a draft by an older run, though it has alt text now.
     const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
     const { draft: _draft, ...live } = record;
@@ -409,7 +406,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       album: ANT,
       leave: [join(d, "b.jpg")],
     });
-    await call(app, `/cloud/${one.id}/run`, {});
+    await call(app, `/previews/${one.id}/run`, {});
     expect(readRecord(ANT)?.files.map((f) => [f.name, f.draft])).toEqual([
       ["a.jpg", undefined],
       ["b.jpg", true],
@@ -437,7 +434,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(shown.sync.parts[0]).not.toHaveProperty("blocked");
     const done = await call<{ done: { sent: { sent: number }[] } }>(
       app,
-      `/cloud/${shown.id}/run`,
+      `/previews/${shown.id}/run`,
       {},
     );
     expect(done.done.sent[0]).toMatchObject({ sent: 2 });
@@ -449,7 +446,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder("Antarctica");
     await makeTrip(app, d);
     const all = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
-    await call(app, `/cloud/${all.id}/run`, {});
+    await call(app, `/previews/${all.id}/run`, {});
     addWaiting(local, ANT, [
       {
         id: "cloud-1-1",
@@ -512,7 +509,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       album: ANT,
       allowGaps: true,
     });
-    await call(app, `/cloud/${all.id}/run`, {});
+    await call(app, `/previews/${all.id}/run`, {});
     const before = readRecord(ANT)?.files ?? [];
     expect(before.map((f) => f.name).toSorted()).toEqual(["a.jpg", "a.jpg", "b.jpg", "b.jpg"]);
     // The second folder's pictures are unticked; the first's, with the same names, stay.
@@ -536,7 +533,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const goes = one.sync.remove[0] as Line;
     expect(one.sync.remove).toEqual([leaving.sync.remove[0]]);
-    await call(app, `/cloud/${one.id}/run`, {});
+    await call(app, `/previews/${one.id}/run`, {});
     expect(readRecord(ANT)?.files.map((f) => String(f.n))).toEqual(
       before.map((f) => String(f.n)).filter((n) => n !== goes.entry),
     );
@@ -555,7 +552,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["b.jpg", "new"],
     ]);
     expect(shown.sync.parts[0]).toMatchObject({ starts: "live" });
-    await call(app, `/cloud/${shown.id}/run`, {});
+    await call(app, `/previews/${shown.id}/run`, {});
     expect(readRecord(ice)?.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
     expect(readRecord(ice)).not.toHaveProperty("draft");
     // Sent once, it starts no more.
@@ -573,7 +570,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     tickAll(ice, d);
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ice });
     expect(shown.sync.parts[0]).toMatchObject({ starts: "draft" });
-    await call(app, `/cloud/${shown.id}/run`, {});
+    await call(app, `/previews/${shown.id}/run`, {});
     expect(readRecord(ice)?.draft).toBe(true);
   });
 
@@ -597,7 +594,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       join(party, "b.jpg"),
     ]);
     expect(gallery.sync.parts[0]).toMatchObject({ kind: "gallery", path: LEE });
-    await call(app, `/cloud/${gallery.id}/run`, {});
+    await call(app, `/previews/${gallery.id}/run`, {});
   });
 
   test("leaving a gallery photo out of a Sync drops Download all, and says so first", async () => {
@@ -608,7 +605,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const zip = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party/all.zip");
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     expect(first.sync.parts[0]).toMatchObject({ zip: true, noZip: false });
-    await call(app, `/cloud/${first.id}/run`, {});
+    await call(app, `/previews/${first.id}/run`, {});
     expect(existsSync(zip)).toBe(true);
 
     await photo(party, "c.jpg", good("2024:12:28 11:00:00", { "XMP-xmp:Rating": 5 }), {
@@ -621,7 +618,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(part.sync.send.map((l) => l.name)).toEqual(["c.jpg"]);
     expect(part.sync.parts[0]).toMatchObject({ zip: false, noZip: true });
-    await call(app, `/cloud/${part.id}/run`, {});
+    await call(app, `/previews/${part.id}/run`, {});
     expect(existsSync(zip)).toBe(false);
 
     // Unticked now, a and b go by their photo ids.
@@ -633,7 +630,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     const ran = await call<{ done: { removed: { removed: string[] } } }>(
       app,
-      `/cloud/${leaving.id}/run`,
+      `/previews/${leaving.id}/run`,
       {},
     );
     expect(ran.done.removed.removed).toEqual(["a", "b"]);
@@ -649,7 +646,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       "galleries/lee-party/gallery.json",
     );
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
-    await call(app, `/cloud/${first.id}/run`, {});
+    await call(app, `/previews/${first.id}/run`, {});
 
     // Edits from the old page editor stop a Send until the page is converted, so none is lost.
     keepDraft(local, LEE, {
@@ -668,7 +665,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Its page in gallery.yaml's short form goes up with the photos; no deploy waits on it.
     writeFileSync(join(party, "gallery.yaml"), "body:\n  - text: Checked.\n");
     const checked = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
-    await call(app, `/cloud/${checked.id}/run`, {});
+    await call(app, `/previews/${checked.id}/run`, {});
     expect(readFileSync(json, "utf8")).toContain("Checked.");
 
     // A page that shows a photo the Sync takes away stops it, so nothing leaves.
@@ -685,7 +682,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(leaving.sync.page?.leaving).toEqual([
       'block "run" shows file a, which this Sync takes away',
     ]);
-    await expect(call(app, `/cloud/${leaving.id}/run`, {})).rejects.toThrow(
+    await expect(call(app, `/previews/${leaving.id}/run`, {})).rejects.toThrow(
       'block "run" shows file a',
     );
     expect(readFileSync(json, "utf8")).toContain('"a"');
@@ -712,8 +709,8 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await makeTrip(app, d);
     const shown = await call<Preview>(app, "/album-sync/preview", { album: ANT });
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#999999" });
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
-    await expect(call(app, `/cloud/${shown.id}/run`, {})).rejects.toThrow("changed since");
+    await expect(call(app, `/previews/${shown.id}/run`, {})).rejects.toThrow("changed since");
+    await expect(call(app, `/previews/${shown.id}/run`, {})).rejects.toThrow("changed since");
   });
 });
 
@@ -732,7 +729,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(made.title).toBe("New album: Ice cave");
     expect(made.made).toMatchObject({ path: "studio/albums/ice-cave", draft: true });
-    await call(app, `/cloud/${made.id}/run`, {});
+    await call(app, `/previews/${made.id}/run`, {});
     expect(readRecord("studio/albums/ice-cave")?.draft).toBe(true);
     await expect(call(app, "/albums/new", { kind: "album", title: " " })).rejects.toThrow(
       "give the new album a title",
@@ -756,7 +753,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     const sync = await call<Preview>(app, "/album-sync/preview", {
       album: "studio/albums/ice-cave",
     });
-    await call(app, `/cloud/${sync.id}/run`, {});
+    await call(app, `/previews/${sync.id}/run`, {});
 
     const gone = await call<Preview & { deleted: { files: string[]; folders: string[] } }>(
       app,
@@ -765,10 +762,10 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(gone.deleted.files.length).toBeGreaterThan(0);
     expect(gone.deleted.folders).toEqual([d]);
-    await expect(call(app, `/cloud/${gone.id}/run`, { typed: "ice-cave" })).rejects.toThrow(
+    await expect(call(app, `/previews/${gone.id}/run`, { typed: "ice-cave" })).rejects.toThrow(
       "type studio/albums/ice-cave to delete it",
     );
-    await call(app, `/cloud/${gone.id}/run`, { typed: "studio/albums/ice-cave" });
+    await call(app, `/previews/${gone.id}/run`, { typed: "studio/albums/ice-cave" });
     expect(readRecord("studio/albums/ice-cave")).toBeUndefined();
     // Its ticked list goes with it: an album made again at its address starts with none.
     expect(readTicked("studio/albums/ice-cave")).toMatchObject({ from: "new", ticked: [] });
@@ -794,14 +791,14 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       title: "Lee picnic",
       folders: [{ path: placed }],
     });
-    await call(app, `/cloud/${picnic.id}/run`, {});
+    await call(app, `/previews/${picnic.id}/run`, {});
     expect(readFileSync(join(placed, "gallery.yaml"), "utf8")).toBe(
       "title: Lee picnic\nplace: Park\n",
     );
     writeFileSync(join(placed, "gallery.yaml"), "");
     await call(
       app,
-      `/cloud/${(await call<Preview>(app, "/albums/new", { kind: "gallery", title: "Lee nap", folders: [{ path: placed }] })).id}/run`,
+      `/previews/${(await call<Preview>(app, "/albums/new", { kind: "gallery", title: "Lee nap", folders: [{ path: placed }] })).id}/run`,
       {},
     );
     expect(readFileSync(join(placed, "gallery.yaml"), "utf8")).toBe("title: Lee nap\n");
@@ -819,7 +816,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     const there = join(process.env["MANAGE_CLIENT_DIR"] as string, "galleries/lee-party");
     mkdirSync(there, { recursive: true });
     writeFileSync(join(there, "gallery.json"), "{}");
-    await expect(call(app, `/cloud/${made.id}/run`, {})).rejects.toThrow(
+    await expect(call(app, `/previews/${made.id}/run`, {})).rejects.toThrow(
       `${LEE} is taken: give it another name`,
     );
     expect(readLocal(local).albums[LEE]).toBeUndefined();
@@ -843,7 +840,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(made.title).toBe("New client gallery: Lee party");
     expect(existsSync(join(party, "gallery.yaml"))).toBe(false);
-    await call(app, `/cloud/${made.id}/run`, {});
+    await call(app, `/previews/${made.id}/run`, {});
     // Its title goes in its folder's gallery.yaml, made for it; one already titled keeps its own.
     expect(readFileSync(join(party, "gallery.yaml"), "utf8")).toBe("title: Lee party\n");
     expect(readLocal(local)).toMatchObject({
@@ -855,7 +852,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
 
     tickAll(LEE, party);
     const sync = await call<Preview>(app, "/album-sync/preview", { album: LEE });
-    await call(app, `/cloud/${sync.id}/run`, {});
+    await call(app, `/previews/${sync.id}/run`, {});
     const link = await call<Preview & { link: { id: string } }>(app, "/links/new", {
       path: LEE,
       download: true,
@@ -864,7 +861,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const madeLink = await call<{ done: { id: string; url: string } }>(
       app,
-      `/cloud/${link.id}/run`,
+      `/previews/${link.id}/run`,
       {},
     );
     expect(madeLink.done.url).toContain("#");
@@ -885,7 +882,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       id: madeLink.done.id,
     });
     expect(revoke).toMatchObject({ title: `Revoke a link to ${LEE}`, link: { note: "for Lee" } });
-    await call(app, `/cloud/${revoke.id}/run`, {});
+    await call(app, `/previews/${revoke.id}/run`, {});
 
     const gone = await call<Preview & { deleted: { links: string[]; hosted: number } }>(
       app,
@@ -894,7 +891,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(gone.deleted.links).toHaveLength(1);
     expect(gone.deleted.hosted).toBeGreaterThan(0);
-    await call(app, `/cloud/${gone.id}/run`, { typed: LEE });
+    await call(app, `/previews/${gone.id}/run`, { typed: LEE });
     expect(readLocal(local)).toEqual({ ...EMPTY, albums: {} });
   });
 
@@ -909,7 +906,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       { id: LEE },
     );
     expect(waiting.deleted).toMatchObject({ files: [], hosted: 0, links: [], folders: [d] });
-    await call(app, `/cloud/${waiting.id}/run`, { typed: LEE });
+    await call(app, `/previews/${waiting.id}/run`, { typed: LEE });
     // Another album still has the folder.
     expect(readLocal(local)).toEqual({ ...EMPTY, albums: { [ANT]: [{ path: d }] } });
     await expect(call(app, "/albums/delete", { id: other })).rejects.toThrow(

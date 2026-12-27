@@ -14,7 +14,6 @@
  * @module
  */
 
-import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -26,6 +25,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { type Printed, ProgramError, run, runNow, type RunOptions } from "./program.ts";
 
 /** The repo's YAML formatter settings. */
 const CONFIG = resolve(import.meta.dirname, "../../../../.config/yamlfmt.yaml");
@@ -35,6 +35,34 @@ const WAIT_MS = 10_000;
 
 /** How much text the formatter may give back: a picture record runs to megabytes. */
 const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
+
+/** The formatter's arguments: the repo's settings, the text on its input. */
+const ARGS = ["-conf", CONFIG, "-"];
+
+/** How the formatter runs on a text. */
+const optionsFor = (text: string, wait: number): RunOptions => ({
+  input: text,
+  timeout: wait,
+  most: FORMAT_MAX_BYTES,
+});
+
+/** What the formatter gave back; one that left some of the text unread gave back only a part. */
+const whole = ({ stdout, unread }: Printed): string => {
+  if (unread) throw new Error("it stopped before the end of the file");
+  return stdout;
+};
+
+/** Why a file couldn't be formatted. */
+const refusal = (name: string, wait: number, error: unknown): Error => {
+  const file = basename(name);
+  const why = error instanceof ProgramError ? error.why : undefined;
+  return new Error(
+    why === "slow"
+      ? `formatting ${file} took over ${wait} ms`
+      : `couldn't format ${file}: ${(error as Error).message}${why === "missing" ? "; run mise install" : ""}`,
+    { cause: error },
+  );
+};
 
 /**
  * YAML text laid out as the repo's formatter lays it out.
@@ -51,115 +79,32 @@ export const formatYaml = (
   wait = WAIT_MS,
   program = "yamlfmt",
 ): string => {
-  const run = spawnSync(program, ["-conf", CONFIG, "-"], {
-    input: text,
-    encoding: "utf8",
-    timeout: wait,
-    maxBuffer: FORMAT_MAX_BYTES,
-  });
-  return formatted(basename(name), program, wait, {
-    ...run,
-    error: run.error as NodeJS.ErrnoException | undefined,
-  });
-};
-
-/** How a run of the formatter ended: what it printed, and its status, signal or error. */
-interface Ran {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly status: number | null;
-  readonly signal: NodeJS.Signals | null;
-  readonly error?: NodeJS.ErrnoException | undefined;
-}
-
-/** What the formatter gave back, or why it couldn't format the file. */
-const formatted = (file: string, program: string, wait: number, run: Ran): string => {
-  const code = run.error?.code;
-  if (code === "ENOENT")
-    throw new Error(`couldn't format ${file}: ${program} isn't installed; run mise install`);
-  if (code === "ETIMEDOUT") throw new Error(`formatting ${file} took over ${wait} ms`);
-  // A formatter that stops before reading all its input also leaves an EPIPE: its own reason, in
-  // its status and first line, or the signal that stopped it, is the one to give.
-  if (typeof run.status === "number" && run.status !== 0) {
-    const why = run.stderr.trim().split("\n")[0] || `it stopped with ${run.status}`;
-    throw new Error(`couldn't format ${file}: ${why}`);
+  try {
+    return whole(runNow(program, ARGS, optionsFor(text, wait)));
+  } catch (error) {
+    throw refusal(name, wait, error);
   }
-  if (run.error && code !== "EPIPE")
-    throw new Error(`couldn't format ${file}: ${run.error.message}`);
-  // One stopped from outside (out of memory, or killed) has no status: what it printed is cut off.
-  if (run.status !== 0)
-    throw new Error(`couldn't format ${file}: it was stopped by ${run.signal ?? "a signal"}`);
-  if (run.error) throw new Error(`couldn't format ${file}: ${run.error.message}`);
-  return run.stdout;
 };
 
 /**
  * YAML text laid out as {@link formatYaml} lays it out, the formatter run beside the server: the
  * server goes on answering while it works.
  */
-export const formatYamlAsync = (
+export const formatYamlAsync = async (
   name: string,
   text: string,
   wait = WAIT_MS,
   program = "yamlfmt",
-): Promise<string> =>
-  new Promise((done) => {
-    const child = spawn(program, ["-conf", CONFIG, "-"], { stdio: ["pipe", "pipe", "pipe"] });
-    const out: Buffer[] = [];
-    const err: Buffer[] = [];
-    let size = 0;
-    let error: NodeJS.ErrnoException | undefined;
-    let ended = false;
-    const end = (status: number | null, signal: NodeJS.Signals | null): void => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(timer);
-      const run: Ran = {
-        stdout: Buffer.concat(out).toString("utf8"),
-        stderr: Buffer.concat(err).toString("utf8"),
-        status,
-        signal,
-        error,
-      };
-      done(
-        new Promise<string>((ok) => {
-          ok(formatted(basename(name), program, wait, run));
-        }),
-      );
-    };
-    // Stopped here, it is done: a program it started may hold its output open for longer.
-    const stop = (why: NodeJS.ErrnoException): void => {
-      error ??= why;
-      child.kill("SIGKILL");
-      child.stdout.destroy();
-      child.stderr.destroy();
-      end(null, "SIGKILL");
-    };
-    const timer = setTimeout(
-      () => stop(Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })),
-      wait,
-    );
-    child.stdout.on("data", (b: Buffer) => {
-      size += b.length;
-      if (size > FORMAT_MAX_BYTES)
-        stop(Object.assign(new Error("ENOBUFS: it gave back too much"), { code: "ENOBUFS" }));
-      else out.push(b);
-    });
-    child.stderr.on("data", (b: Buffer) => err.push(b));
-    child.stdin.on("error", (e: NodeJS.ErrnoException) => {
-      error ??= e;
-    });
-    child.on("error", (e: NodeJS.ErrnoException) => {
-      error ??= e;
-      // A program that never started never closes, whatever kept it from starting.
-      if (child.pid === undefined) end(null, null);
-    });
-    child.on("close", end);
-    child.stdin.end(text);
-  });
+): Promise<string> => {
+  try {
+    return whole(await run(program, ARGS, optionsFor(text, wait)));
+  } catch (error) {
+    throw refusal(name, wait, error);
+  }
+};
 
 /** The end of a file's name while it is being written: the site's loader passes these by. */
-const WRITING = ".writing";
+export const WRITING = ".writing";
 
 /**
  * Writes a file whole or not at all. The text goes to a file of its own beside it, named for this

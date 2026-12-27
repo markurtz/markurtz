@@ -63,12 +63,12 @@ const expiresIn = (days: number, now = Date.now()): number =>
  *
  * @returns The new link.
  */
-export const makeLink = async (
+const makeLink = async (
   client: Client,
   gallery: string,
   opts: LinkRights & { readonly days?: number; readonly note?: string },
-  now = Date.now(),
 ): Promise<LedgerEntry> => {
+  const now = Date.now();
   const claims: Claims = Object.assign(
     {
       id: newLinkId(),
@@ -98,9 +98,9 @@ export const makeLink = async (
  * The links on the revoked list, read in one listing; undefined when the list can't be read
  * (offline, wrangler not signed in), so no link is called live on a guess.
  */
-export const revokedIds = (client: Client): ReadonlySet<string> | undefined => {
+const revokedIds = async (client: Client): Promise<ReadonlySet<string> | undefined> => {
   try {
-    const listed = JSON.parse(client.kv(["list", "--prefix", "revoked:"])) as {
+    const listed = JSON.parse(await client.kv(["list", "--prefix", "revoked:"])) as {
       readonly name: string;
     }[];
     return new Set(listed.map((k) => k.name.slice("revoked:".length)));
@@ -140,9 +140,9 @@ export interface LinkRow extends LinkRights {
  * The day each client link was last opened, as the client Worker keeps it: one listing for every
  * link. None when it can't be read, so the list still shows.
  */
-const openedDays = (client: Client): Map<string, string> => {
+const openedDays = async (client: Client): Promise<Map<string, string>> => {
   try {
-    const seen = JSON.parse(client.kv(["list", "--prefix", "seen:"])) as {
+    const seen = JSON.parse(await client.kv(["list", "--prefix", "seen:"])) as {
       readonly name: string;
       readonly metadata?: { readonly t?: unknown };
     }[];
@@ -163,12 +163,12 @@ export const linksOf = async (
   now = Date.now(),
 ): Promise<LinkRow[]> => {
   const ledger = (await readJson<LedgerEntry[]>(client.storage, ledgerKey(gallery))) ?? [];
-  const opened = ledger.length ? openedDays(client) : new Map<string, string>();
-  const revoked = ledger.length ? revokedIds(client) : new Set<string>();
+  const opened = ledger.length ? await openedDays(client) : new Map<string, string>();
+  const revoked = ledger.length ? await revokedIds(client) : new Set<string>();
   // Every share of the gallery's links in one listing, by the link that made it.
   const shared = Map.groupBy(
     revoked && ledger.length
-      ? (JSON.parse(client.kv(["list", "--prefix", "share:"])) as ShareKey[])
+      ? (JSON.parse(await client.kv(["list", "--prefix", "share:"])) as ShareKey[])
       : [],
     (s) => s.name.split(":")[1] as string,
   );
@@ -297,10 +297,13 @@ export const listLinks = async (path?: string, job: Job = {}): Promise<LinkRow[]
  *
  * @throws InputError for an id that isn't a link's.
  */
-export const revokeLink = (id: string, job: Job = {}): { revoked: string; written: boolean } => {
+export const revokeLink = async (
+  id: string,
+  job: Job = {},
+): Promise<{ revoked: string; written: boolean }> => {
   if (!LINK_ID.test(id)) throw new InputError(`"${id}" is not a link id`);
   if (job.dryRun === true) return { revoked: id, written: false };
   // The value is never read, but wrangler refuses an empty one.
-  clientFromEnv(job.dev === true).kv(["put", `revoked:${id}`, "1"]);
+  await clientFromEnv(job.dev === true).kv(["put", `revoked:${id}`, "1"]);
   return { revoked: id, written: true };
 };

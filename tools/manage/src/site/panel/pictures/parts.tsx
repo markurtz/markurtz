@@ -299,7 +299,7 @@ export const Name = ({
  * A rating as whole stars from 0 to 5. A file can say anything: Lightroom writes -1 for a
  * rejected photo, which is no stars here.
  */
-export const starsOf = (n: number | undefined): number =>
+const starsOf = (n: number | undefined): number =>
   Number.isFinite(n) ? Math.min(5, Math.max(0, Math.round(n as number))) : 0;
 
 /** A picture's stars, as five marks with the count for a screen reader. */

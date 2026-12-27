@@ -5,15 +5,17 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { attentionFile, attentionOf } from "../../../../src/app/albums/attention.ts";
+import { attentionOf } from "../../../../src/app/albums/attention.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
 
 let dir: string;
 let local: string;
+let file: string;
 
 beforeEach(() => {
   dir = tempFolder("attention-");
   local = join(dir, "inner", "settings.yaml");
+  file = join(dir, "inner", "attention.json");
 });
 
 afterEach(() => {
@@ -27,12 +29,12 @@ describe("the needs-attention counts", { tags: ["sanity"] }, () => {
     counts.set(false, "studio/albums/antarctica", 3);
     counts.set(true, "studio/albums/antarctica", 1);
     counts.set(false, "studio/albums/iceland", 0);
-    const written = readFileSync(attentionFile(local), "utf8");
+    const written = readFileSync(file, "utf8");
     // The same count again writes nothing.
-    rmSync(attentionFile(local));
+    rmSync(file);
     counts.set(false, "studio/albums/iceland", 0);
-    expect(() => readFileSync(attentionFile(local), "utf8")).toThrow(/ENOENT/);
-    writeFileSync(attentionFile(local), written);
+    expect(() => readFileSync(file, "utf8")).toThrow(/ENOENT/);
+    writeFileSync(file, written);
     const again = attentionOf(local);
     expect([...again.of(false)]).toEqual([
       ["studio/albums/antarctica", 3],
@@ -44,16 +46,16 @@ describe("the needs-attention counts", { tags: ["sanity"] }, () => {
   test("a file changed by hand starts the counts again, keeping what still reads", () => {
     const counts = attentionOf(local);
     counts.set(false, "studio/albums/a", 1);
-    writeFileSync(attentionFile(local), "{ not json");
+    writeFileSync(file, "{ not json");
     expect([...attentionOf(local).of(false)]).toEqual([]);
     writeFileSync(
-      attentionFile(local),
+      file,
       JSON.stringify({ prod: { "studio/albums/a": 2, b: -1, c: "many", d: 1.5 }, dev: "none" }),
     );
     const read = attentionOf(local);
     expect([...read.of(false)]).toEqual([["studio/albums/a", 2]]);
     expect([...read.of(true)]).toEqual([]);
-    writeFileSync(attentionFile(local), "null");
+    writeFileSync(file, "null");
     expect([...attentionOf(local).of(false)]).toEqual([]);
   });
 });

@@ -13,23 +13,22 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import {
-  albumsOf,
   historyDir,
   historyFile,
   logTo,
   logWrite,
   markUndone,
-  readAll,
   readHistory,
   recoverWriting,
   startWriting,
   writingElsewhere,
   undoable,
 } from "../../../../src/app/history/log.ts";
+import type { Local } from "../../../../src/app/albums/local.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee";
@@ -56,36 +55,33 @@ const setUp = () => {
   return { d, trip, inner, file };
 };
 
+/** Which albums' histories a write to a file goes in, with these folders attached. */
+const filedUnder = (albums: Local["albums"], of: string): string[] => {
+  const file = join(scratch(), "settings.yaml");
+  saveLocal({ ...EMPTY, albums }, file);
+  logWrite(file, { title: "Words", files: 1, undo: [{ files: [of] }], wrote: [] });
+  return [ANT, LEE, BENCH].filter((album) => readHistory(file, album).length === 1);
+};
+
 describe("the albums' history", { tags: ["sanity"] }, () => {
   test("files a write under its album when the folder was added through a link", () => {
     // A write names its file where it really is; macOS's temporary folder is such a link.
-    const { d, trip } = setUp();
+    const { d, trip, inner } = setUp();
     const link = join(d, "linked");
     symlinkSync(trip, link);
-    const local = { ...EMPTY, albums: { [ANT]: [{ path: link }] } };
-    expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT]);
-    expect(albumsOf(local, join(link, "a.jpg"))).toEqual([ANT]);
+    expect(filedUnder({ [ANT]: [{ path: link }] }, join(trip, "a.jpg"))).toEqual([ANT]);
+    expect(filedUnder({ [ANT]: [{ path: link }] }, join(link, "a.jpg"))).toEqual([ANT]);
+    // Nearest by where each folder really is: a short link to the inner folder is still nearer.
+    const short = join(d, "l");
+    symlinkSync(inner, short);
+    expect(
+      filedUnder({ [ANT]: [{ path: trip }], [BENCH]: [{ path: short }] }, join(inner, "b.jpg")),
+    ).toEqual([BENCH]);
+    expect(filedUnder({ [ANT]: [{ path: trip }] }, join(d, "away", "c.jpg"))).toEqual([]);
   });
 
   test("files a write under each album its files go to, by the nearest folder attached", () => {
     const { d, trip, inner, file } = setUp();
-    const local = {
-      ...EMPTY,
-      albums: {
-        [ANT]: [{ path: trip }],
-        [LEE]: [{ path: trip }],
-        [BENCH]: [{ path: inner }],
-      },
-    };
-    expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);
-    expect(albumsOf(local, join(inner, "b.jpg"))).toEqual([BENCH]);
-    expect(albumsOf(local, join(d, "away", "c.jpg"))).toEqual([]);
-    // Nearest by where each folder really is: a short link to the inner folder is still nearer.
-    const short = join(d, "l");
-    symlinkSync(inner, short);
-    const linked = { ...EMPTY, albums: { [ANT]: [{ path: trip }], [BENCH]: [{ path: short }] } };
-    expect(albumsOf(linked, join(inner, "b.jpg"))).toEqual([BENCH]);
-
     expect(logWrite(file, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
     const at = new Date("2026-12-17T10:00:00Z");
     const one = logWrite(
@@ -110,7 +106,7 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
       join(d, "history", "saves.jsonl"),
       '{"at":"2026-12-23T00:00:00Z","folder":"x","fields":[]}\nnull\n',
     );
-    expect(readAll(file).map((e) => e.title)).toEqual(["Two", "One"]);
+    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["One"]);
 
     markUndone(file, one?.id as string, two?.id as string);
     expect(readHistory(file, LEE)[0]?.undoneBy).toBe(two?.id);
@@ -134,7 +130,8 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
 
   test("reads no history before there is any", () => {
     const { file } = setUp();
-    expect(readAll(file)).toEqual([]);
+    expect(readHistory(file, ANT)).toEqual([]);
+    expect(() => undoable(file, "nope")).toThrow("the history has no write nope");
   });
 });
 

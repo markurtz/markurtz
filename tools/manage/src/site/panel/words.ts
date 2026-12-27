@@ -383,6 +383,8 @@ export const NEEDED_WORDS = {
 export const PICTURE_WORDS = {
   pictures: "Pictures",
   notKept: (why: string): string => `Edits not kept on this Mac: ${why}`,
+  passedOver: (n: number): string =>
+    `${n === 1 ? "1 edit" : `${n} edits`} not kept on this Mac: the Site manager can't read ${n === 1 ? "it" : "them"}`,
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
   none: "No pictures yet. Add pictures attaches a folder of yours.",
@@ -461,9 +463,6 @@ export const PICTURE_WORDS = {
   savedSays: (files: number): string =>
     `Written into ${files} photo ${files === 1 ? "file" : "files"}.`,
   nothing: "nothing",
-  conflictsHead: "These stay as they are, since the edits set them back and forth:",
-  conflictOf: (field: string, name: string, values: readonly string[]): string =>
-    name ? `${field} of ${name}: ${values.join(", ")}` : values.join(", "),
   failedHead: (failed: number, written: number): string =>
     `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
@@ -746,6 +745,7 @@ export const TIME_WORDS = {
   location: "Location",
   locationTip: "Where your location history puts you each hour.",
   noHistory: "No location history for these days. Add one in Settings, Location history.",
+  historyUnread: (why: string): string => `Location history not used: ${why}`,
   noCamera: "Unknown camera",
   zoneNone: "no zone",
   camerasSwitch: "Cameras",
@@ -953,7 +953,7 @@ export const UNDO_WORDS = {
 } as const;
 
 /** A picture's facts as Save edits and Undo name them. */
-export const FACT_WORDS: Readonly<Record<string, string>> = {
+const FACT_WORDS: Readonly<Record<string, string>> = {
   taken: "Time taken",
   zone: "Time zone",
   lat: "Latitude",

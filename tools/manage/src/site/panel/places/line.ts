@@ -60,7 +60,7 @@ const numberOf = (v: unknown): number | undefined => {
 const NO_PLACE = "No place";
 
 /** A place's names, short (its own name, or town, and country code) and whole (every name). */
-export const namesOf = (f: PlaceFacts): { short: string; whole: string } => {
+const namesOf = (f: PlaceFacts): { short: string; whole: string } => {
   const own = f.location ?? f.town;
   const short = own
     ? [own, f.countryCode ?? f.country]

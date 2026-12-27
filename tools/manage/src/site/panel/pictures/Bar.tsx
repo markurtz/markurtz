@@ -101,7 +101,7 @@ export const Stages = ({
  * A button that opens a small panel under it: lists to pick from. It closes on Escape (the focus
  * back on its button), a press outside it, or a pick.
  */
-export const Pop = ({
+const Pop = ({
   icon,
   label,
   words,
@@ -238,7 +238,7 @@ const Choices = <T extends string>({
 };
 
 /** One filter as the panel's list control: its icon over a menu, Any or one value. */
-export const Pick = <T extends string>({
+const PickOne = <T extends string>({
   icon,
   label,
   any,
@@ -291,7 +291,7 @@ export const Pick = <T extends string>({
 };
 
 /** The search box: the panel's list search, matching names, words, places, tags and cameras. */
-export const Search = ({
+const Search = ({
   value,
   onSearch,
 }: {
@@ -343,18 +343,18 @@ const Counted = <T extends string>({
 /** The stars choices of Choose's filter: N and up, or none. */
 const STARS = [5, 4, 3, 2, 1, 0] as const;
 
-/** A stored tag (`what|Animals|Penguins`) as a filter says it: `Animals › Penguins`. */
 /**
  * A folder as its filter names it: its own name, with the folder it is in where another attached
  * folder has the same name (`DriveA/Day1` beside `DriveB/Day1`).
  */
-export const folderWords = (folder: string, all: readonly string[]): string => {
+const folderWords = (folder: string, all: readonly string[]): string => {
   const parts = folder.split("/").filter(Boolean);
   const name = parts.at(-1) ?? folder;
   const twin = all.some((f) => f !== folder && f.split("/").findLast(Boolean) === name);
   return twin && parts.length > 1 ? parts.slice(-2).join("/") : name;
 };
 
+/** A stored tag (`what|Animals|Penguins`) as a filter says it: `Animals › Penguins`. */
 const tagWords = (tag: string): string => tag.split("|").slice(1).join(" \u203a ");
 
 /** Choose's bar. */
@@ -407,7 +407,7 @@ export const ChooseBarView = ({
         />
         <Tip text={W.chooseHow} />
         <span className="pw-bar-gap" />
-        <Pick<ChooseSort>
+        <PickOne<ChooseSort>
           icon="sort"
           label={W.sortBy}
           any={W.chooseSort.day}
@@ -415,7 +415,7 @@ export const ChooseBarView = ({
           options={[["rating", W.chooseSort.rating]]}
           onPick={(sort) => onBar({ ...bar, sort: sort ?? "day" })}
         />
-        <Pick<string>
+        <PickOne<string>
           icon="star"
           label={W.stars}
           any={W.anyStars}
@@ -424,7 +424,7 @@ export const ChooseBarView = ({
           onPick={(v) => set("stars", v === undefined ? undefined : Number(v))}
         />
         {others.length || bar.tag !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="tag"
             label={W.tag}
             any={W.anyTag}
@@ -435,7 +435,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {people.length || bar.person !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="user"
             label={W.people}
             any={W.anyPerson}
@@ -446,7 +446,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {cameras.length > 1 || bar.camera !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="camera"
             label={W.camera}
             any={W.anyCamera}
@@ -456,7 +456,7 @@ export const ChooseBarView = ({
           />
         ) : null}
         {folders.length > 1 || bar.folder !== undefined ? (
-          <Pick<string>
+          <PickOne<string>
             icon="folder"
             label={W.folder}
             any={W.anyFolder}

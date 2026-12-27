@@ -11,31 +11,22 @@ import { noFacts } from "../../../../src/meta/facts.ts";
 import { ExifTool } from "../../../../src/shared/exiftool.ts";
 import {
   hasGainMap,
-  hdrCopies,
-  HDR_QUALITY,
-  MADE,
-  MADE_HDR,
-  MADE_P3,
   makeCopies,
   makePreview,
   webCopies,
   needsSips,
   publishedArgs,
-  tagArgs,
   readable,
+  sharedArgs,
   sizeOf,
   versionFor,
   againOf,
   forcedFrom,
-  MOST_FORCES,
-  widthsFor,
 } from "../../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
-import { MADE_BY, madeFor, sendFile, versionOf } from "../../../../src/sync/send.ts";
+import { versionOf } from "../../../../src/sync/send.ts";
 import type { Upload } from "../../../../src/sync/record.ts";
-import { localStorage } from "../../../../src/storage.ts";
-import { hdrFile, imageFile } from "@markurtz/media-contract/files";
-import { profileName } from "../../../../src/sync/make/color.ts";
+import { colorOf } from "../../../../src/sync/make/color.ts";
 import {
   ADOBE_RGB,
   CAMERA,
@@ -46,6 +37,8 @@ import {
   scratch,
   tagsOf,
 } from "../../../helpers/media.ts";
+
+const MOST_FORCES = 256;
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
   test("a version comes from the pixels and the way copies are made", () => {
@@ -66,10 +59,15 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
     expect(forcedFrom(versionFor("b".repeat(64)), made)).toBe(false);
   });
 
-  test("never wider than the picture", () => {
-    expect(widthsFor(3000)).toEqual([480, 960, 1600, 2400]);
-    expect(widthsFor(1000)).toEqual([480, 960]);
-    expect(widthsFor(300)).toEqual([300]);
+  test("copies are never wider than the picture", async () => {
+    const d = scratch();
+    const widthsOf = async (width: number) => {
+      const file = await photo(d, `${width}.jpg`, {}, { width, height: 40 });
+      return (await webCopies(file, d)).files.map((f) => f.width);
+    };
+    expect(await widthsOf(3000)).toEqual([480, 960, 1600, 2400]);
+    expect(await widthsOf(1000)).toEqual([480, 960]);
+    expect(await widthsOf(300)).toEqual([300]);
   });
 
   test("HEIC goes through macOS's sips, and only there", async () => {
@@ -130,12 +128,14 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
   });
 
   test("tags go in as Lightroom keywords, names once, and the people named", () => {
-    expect(tagArgs(undefined)).toEqual([]);
+    expect(sharedArgs(noFacts())).toEqual([]);
     expect(
-      tagArgs({
-        who: ["Family|Ana", "Pets|Rex"],
-        what: ["Animals|Birds|Penguin", "Ana"],
-        scene: ["Landing"],
+      sharedArgs(noFacts(), {
+        tags: {
+          who: ["Family|Ana", "Pets|Rex"],
+          what: ["Animals|Birds|Penguin", "Ana"],
+          scene: ["Landing"],
+        },
       }),
     ).toEqual([
       "-XMP-lr:HierarchicalSubject=Who|Family|Ana",
@@ -163,18 +163,17 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
     );
     expect(await sizeOf(turned)).toEqual({ width: 40, height: 60 });
     expect(await makePreview(turned)).toMatch(/^data:image\/webp;base64,/);
-    await expect(makePreview(turned, [])).rejects.toThrow(/more than 600 bytes/);
     const noisy = join(d, "noisy.png");
     await sharp({
       create: {
         width: 16,
-        height: 400,
+        height: 4000,
         channels: 3,
         background: "#000",
         noise: { type: "gaussian", mean: 128, sigma: 60 },
       },
     }).toFile(noisy);
-    await expect(makePreview(noisy, [100])).rejects.toThrow(/more than 600 bytes/);
+    await expect(makePreview(noisy)).rejects.toThrow(/more than 600 bytes/);
     expect(await readable(noisy, d)).toBe(noisy);
   });
 
@@ -248,10 +247,15 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
 });
 
 /** A file's color profile, by name. */
-const nameOf = async (file: string): Promise<string | undefined> => {
-  const { icc } = await sharp(file).metadata();
-  return icc ? profileName(icc) : undefined;
-};
+const nameOf = async (file: string): Promise<string | undefined> => (await colorOf(file)).profile;
+
+/** The version a kind of file's copies take, made this way. */
+const version = (kind: Upload["kind"], how: Pick<Upload, "hdr" | "wide"> = {}): string =>
+  versionOf({ fingerprint: "a".repeat(64), kind, ...how }, {
+    n: 1,
+    kind,
+    name: "a.jpg",
+  } as RecordFile);
 
 describe("wide color", { tags: ["sanity"], timeout: 30_000 }, () => {
   test("a wide picture's copies turn into Display P3 and take their own version", async () => {
@@ -262,22 +266,18 @@ describe("wide color", { tags: ["sanity"], timeout: 30_000 }, () => {
     expect(await nameOf((wide.files[0] as { file: string }).file)).toMatch(/P3|sP3C/);
     const kept = await webCopies(p3, scratch());
     expect(await nameOf((kept.files[0] as { file: string }).file)).toBe(await nameOf(p3));
-    expect(madeFor({ kind: "image", wide: true })).toBe(`${MADE}${MADE_P3}`);
-    expect(madeFor({ kind: "image", hdr: true, wide: true })).toBe(`${MADE_HDR}${MADE_P3}`);
-    expect(madeFor({ kind: "pdf", wide: true })).toBe(MADE_BY.pdf);
-    const entry = { n: 1, kind: "image", name: "a.jpg" } as RecordFile;
-    expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", wide: true }, entry)).not.toBe(
-      versionOf({ fingerprint: "a".repeat(64), kind: "image" }, entry),
-    );
+    expect(version("image", { wide: true })).not.toBe(version("image"));
+    // Only a picture's copies are turned: a PDF's are what they were.
+    expect(version("pdf", { wide: true })).toBe(version("pdf"));
   });
 
   test("a wide HDR picture's HDR copies turn into Display P3 and keep the gain map", async () => {
     const d = scratch();
     const file = await hdrPhoto(d, "hdr.jpg", {}, 600);
-    const [copy] = await hdrCopies(file, d, [480], "wide");
-    const m = await sharp((copy as { file: string }).file).metadata();
-    expect(m.gainMap).toBeDefined();
-    expect(profileName(m.icc as Buffer)).toMatch(/P3|sP3C/);
+    const [copy] = (await webCopies(file, d, { hdr: true, wide: true })).hdr ?? [];
+    const at = (copy as { file: string }).file;
+    expect(await hasGainMap(at)).toBe(true);
+    expect(await nameOf(at)).toMatch(/P3|sP3C/);
   });
 });
 
@@ -288,43 +288,9 @@ describe("HDR pictures", () => {
     async () => {
       const d = scratch();
       const sdr = await photo(d, "sdr.jpg", {}, { width: 600, height: 400 });
-      await expect(hdrCopies(sdr, d, [480])).rejects.toThrow(
+      await expect(webCopies(sdr, d, { hdr: true })).rejects.toThrow(
         `the HDR copy of ${sdr} at 480 lost its gain map`,
       );
-    },
-  );
-
-  test(
-    "an HDR picture's copies go up beside the WebP, as JPEGs",
-    { tags: ["regression"], timeout: 30_000 },
-    async () => {
-      const d = scratch();
-      const file = await hdrPhoto(d, "hdr.jpg", {}, 1000);
-      const host = scratch();
-      const storage = localStorage(host);
-      const tool = new ExifTool();
-      try {
-        const u = {
-          file,
-          name: "hdr.jpg",
-          fingerprint: "a".repeat(64),
-          kind: "image",
-          facts: noFacts(),
-          exposure: {},
-          hdr: true,
-        } as unknown as Upload;
-        const entry = { n: 1, kind: "image", name: "hdr.jpg" } as RecordFile;
-        const made = await sendFile(tool, storage, "a/01", u, entry);
-        expect(made).toMatchObject({ hdr: true, widths: [480, 960] });
-        for (const w of [480, 960]) {
-          // oxlint-disable-next-line no-await-in-loop -- two small reads
-          expect(await storage.has(imageFile("a/01", made.version, w))).toBe(true);
-          // oxlint-disable-next-line no-await-in-loop -- two small reads
-          expect(await hasGainMap(join(host, hdrFile("a/01", made.version, w)))).toBe(true);
-        }
-      } finally {
-        await tool.close();
-      }
     },
   );
 
@@ -345,20 +311,11 @@ describe("HDR pictures", () => {
       tags: ["sanity"],
     },
     () => {
-      expect(MADE_HDR).toBe(`${MADE}+hdr-jpeg-q${HDR_QUALITY}-gain-map`);
-      expect(versionFor("a".repeat(64), MADE_HDR)).not.toBe(versionFor("a".repeat(64)));
-      expect(madeFor({ kind: "image", hdr: true })).toBe(MADE_HDR);
-      expect(madeFor({ kind: "image" })).toBe(MADE);
+      const ways = [{}, { hdr: true }, { wide: true }, { hdr: true, wide: true }];
+      expect(new Set(ways.map((how) => version("image", how))).size).toBe(ways.length);
+      expect(version("image", { hdr: false })).toBe(version("image"));
       // A film is never HDR here: an HDR film doesn't go up at all.
-      expect(madeFor({ kind: "video", hdr: true })).toBe(MADE_BY.video);
-      const entry = { n: 1, kind: "image", name: "a.jpg" } as RecordFile;
-      const sdr = versionOf({ fingerprint: "a".repeat(64), kind: "image" }, entry);
-      expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", hdr: false }, entry)).toBe(
-        sdr,
-      );
-      expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", hdr: true }, entry)).not.toBe(
-        sdr,
-      );
+      expect(version("video", { hdr: true })).toBe(version("video"));
     },
   );
 

@@ -75,7 +75,7 @@ interface Kept extends Seen {
 }
 
 /** No track: nothing to place by. */
-export const NO_TRACK: Track = { points: [], zones: [] };
+const NO_TRACK: Track = { points: [], zones: [] };
 
 /** Whole megabytes, for a message. */
 const mb = (n: number): number => Math.floor(n / 1_000_000);
@@ -110,16 +110,13 @@ const trackOf = (kept: Kept): Track => ({
 });
 
 /** The cache of the Timeline files, kept in a folder (beside the local settings). */
-export class Tracks {
+class Tracks {
   private readonly dir: string;
-  private readonly most: number;
   private readonly held = new Map<string, Seen & { readonly track: Track }>();
   private readonly reads = new Map<string, Seen & { read: Promise<Track> }>();
 
-  /** @param most The largest file it reads, in bytes (as much as fits in one text). */
-  constructor(dir: string, most = MOST_BYTES) {
+  constructor(dir: string) {
     this.dir = dir;
-    this.most = most;
   }
 
   /** Where a file's cached track is kept. */
@@ -175,8 +172,8 @@ export class Tracks {
   }
 
   /**
-   * The tracks of the files that read, as one, and the problem with each that didn't; only when
-   * none reads is that a problem for the caller.
+   * The tracks of the files that read, as one, and the problem with each that didn't, for the
+   * caller to say.
    */
   async readable(
     files: readonly string[],
@@ -192,9 +189,7 @@ export class Tracks {
         unread.push({ file, problem: (error as Error).message });
       }
     }
-    if (files.length && !tracks.length)
-      throw new InputError(unread[0]?.problem ?? "The location history can't be read");
-    return { track: joinTracks(tracks), unread };
+    return { track: tracks.length ? joinTracks(tracks) : NO_TRACK, unread };
   }
 
   /** The track kept on disk, if it is of the file as it is now. */
@@ -212,9 +207,9 @@ export class Tracks {
    * costs a reread).
    */
   private async read(file: string, seen: Seen): Promise<Track> {
-    if (seen.size > this.most) {
+    if (seen.size > MOST_BYTES) {
       throw new InputError(
-        `the location history file ${file} is ${mb(seen.size)} MB, more than the ${mb(this.most)} MB this app can read at once: export a shorter span, or split it`,
+        `the location history file ${file} is ${mb(seen.size)} MB, more than the ${mb(MOST_BYTES)} MB this app can read at once: export a shorter span, or split it`,
       );
     }
     const track = await readOff(file);

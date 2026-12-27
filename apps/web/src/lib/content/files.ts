@@ -18,23 +18,14 @@ import {
   type AlbumPage,
   type HostedPage,
   type ProjectPage,
-  type PageCopy,
   labelsSchema,
   type Labels,
   type MediaRecord,
 } from "./schema.ts";
 import { folderOfRecord, pathOfFolder, recordSchema } from "@markurtz/media-contract/records";
-import { PAGE_DIRS } from "./pages.ts";
 import { dirOf } from "@markurtz/content/kinds";
 import { SITE_NAME, type Site } from "@markurtz/content/site";
-import {
-  accessibilityOf,
-  copyOf,
-  ownLookups,
-  readOwnPage,
-  readOwnPages,
-  toolkitOf,
-} from "./static.ts";
+import { accessibilityOf, readOwnPage, toolkitOf } from "./static.ts";
 import {
   readFolders,
   readSiteFile,
@@ -45,14 +36,13 @@ import {
 } from "./short.ts";
 import {
   assemble,
-  ContentError,
   collectionsOf,
   type PlainCollection,
-  POSTS_DIR,
   type Collections,
   type Content,
   type Entry,
 } from "./load.ts";
+import { ContentError } from "./problems.ts";
 
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
@@ -115,33 +105,16 @@ const KIND_OF_DIR: Readonly<Record<string, string>> = Object.fromEntries(
  * Every page document of a kind, checked, by its folder's name, as its content collection holds
  * them.
  *
- * @param site The site file, when the caller has read it already.
+ * @param site The site file.
  */
-export const readPageDocs = <T>(root: string, dir: string, site = readSiteFile(root)): Entry<T>[] =>
+const readPageDocs = <T>(root: string, dir: string, site: Site): Entry<T>[] =>
   readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], site).map((folder) => ({
     id: folder.id,
     data: folder.page as T,
   }));
 
-/** Every hosted post's page document, checked, by folder. */
-export const readHosted = (root = CONTENT_DIR, site?: Site): Entry<HostedPage>[] =>
-  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, site);
-
-export { POSTS_DIR };
-
-/** Every Lab project, from its page document: its facts, its slug (its folder's name) and words. */
-export const readProjects = (
-  root = CONTENT_DIR,
-  site?: Site,
-): (Entry<ProjectPage> & { body: string })[] =>
-  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, site).map(({ id, data }) => ({
-    id,
-    data,
-    body: data.intro ?? "",
-  }));
-
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
-export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
+const readRecords = (root: string): Entry<MediaRecord>[] =>
   readdirSync(root, { recursive: true, encoding: "utf8" })
     .map((f) => f.split(sep).join("/"))
     .toSorted()
@@ -164,7 +137,7 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
  * @param root The content folder.
  * @returns Every collection, each record checked against its schema.
  */
-export const readCollections = (root = CONTENT_DIR): Collections => {
+const readCollections = (root: string): Collections => {
   const site = readSiteFile(root);
   const records = (collection: PlainCollection): Entry<unknown>[] => {
     const name = collection as FolderCollection;
@@ -188,26 +161,11 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
         : name === "toolkit"
           ? toolkitOf(own.toolkit)
           : accessibilityOf(own.accessibility),
-    albums: readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, site),
-    projects: readProjects(root, site),
-    hosted: readHosted(root, site),
+    albums: readPageDocs<AlbumPage>(root, dirOf("album"), site),
+    projects: readPageDocs<ProjectPage>(root, dirOf("project"), site),
+    hosted: readPageDocs<HostedPage>(root, dirOf("post"), site),
     media: readRecords(root),
     root,
-  });
-};
-
-/**
- * Reads and checks the site's own pages' words, for code that runs outside Astro.
- *
- * @param root The content folder.
- * @returns One entry per page, with its id (`en/about`), its words and its prose in Markdown.
- */
-export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] => {
-  const site = readSiteFile(root);
-  const lookups = ownLookups(root, site);
-  return readOwnPages(root, site).map((read) => {
-    const { data, body } = copyOf(read, site, lookups);
-    return { id: `en/${read.name}`, data, body };
   });
 };
 

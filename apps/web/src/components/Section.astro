@@ -4,7 +4,7 @@
 
 // A section with a heading row, an optional intro and "see all" link, then its body.
 import Held from "./Held.astro";
-import More from "./More.astro";
+import Icon from "@markurtz/icons/Icon.astro";
 
 interface Props {
   id: string;
@@ -37,7 +37,11 @@ const { id, title, intro, cls = "", more, noSearch = false } = Astro.props;
           </p>
         )}
       </div>
-      {more && <More href={more[0]} label={more[1]} />}
+      {more && (
+        <a class="more" href={more[0]}>
+          <Held text={more[1]} /> <Icon name="arrow-right" />
+        </a>
+      )}
     </div>
     <slot />
   </div>

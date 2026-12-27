@@ -30,7 +30,7 @@ export interface TrackPoint extends Point {
 }
 
 /** The longest gap a track may have around a time and still place it: exiftool's default. */
-export const TRACK_GAP_MS = 30 * 60_000;
+const TRACK_GAP_MS = 30 * 60_000;
 
 /** A town's name, region and country, as far as the database knows them. */
 export interface Town {
@@ -157,7 +157,7 @@ export interface Lent extends Point {
 }
 
 /** A time apart for people: `40 min`, `1 h 20 min`. */
-export const apart = (ms: number): string => {
+const apart = (ms: number): string => {
   const m = Math.round(Math.abs(ms) / 60_000);
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
@@ -276,7 +276,7 @@ export interface PlaceAt extends Named {
 export type Locate = (name: string) => Promise<Point | undefined>;
 
 /** How many answers the gazetteer keeps: the least recently asked go first. */
-export const GAZETTEER_KEEP = 20_000;
+const GAZETTEER_KEEP = 20_000;
 
 /** How long after an answer the kept answers are written, so a burst writes once. */
 const SAVE_MS = 2000;

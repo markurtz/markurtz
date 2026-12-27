@@ -256,7 +256,7 @@ export const Menu = ({
 };
 
 /** How long a hint's words stay once the pointer has left them, in ms: time to cross to them. */
-export const HINT_LINGER_MS = 150;
+const HINT_LINGER_MS = 150;
 
 /** The gap between a hint's icon and its words, and the least room kept from the window's edge. */
 const HINT_GAP = 4;
@@ -401,7 +401,7 @@ export const Lock = ({ why }: { readonly why: string }) => (
 );
 
 /** A part the page always has, where it is: a tack, not a lock, since it opens and edits. */
-export const Pinned = ({ why }: { readonly why: string }) => (
+const Pinned = ({ why }: { readonly why: string }) => (
   <Hint text={why} className="k-lock">
     <Icon name="tack" />
   </Hint>
@@ -492,7 +492,7 @@ const CardOpen = ({
 };
 
 /** The word a best guess shows beside its value, so it reads at a glance. */
-export const GUESS_WORD = KIT_WORDS.guess;
+const GUESS_WORD = KIT_WORDS.guess;
 
 /** How a value was filled. */
 export type How = "file" | "typed" | "auto" | "guess" | "need";
@@ -614,7 +614,7 @@ const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
  * A picture's sync state, as one icon with words on hover; a blocked one also says what it needs
  * beside the icon, in red, so it reads at a glance.
  */
-export const Sync = ({
+const Sync = ({
   state,
   why,
   word = true,

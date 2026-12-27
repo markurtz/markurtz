@@ -32,15 +32,15 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One card of a hand-picked run: its address and, for a door, its own words. */
-export interface Pick {
+export interface HandPick {
   readonly path: string;
   readonly words?: string;
 }
 
 /** A hand-picked run's cards, as written: an address, or an address with its own words. */
-export const picksIn = (value: unknown): Pick[] =>
+const picksIn = (value: unknown): HandPick[] =>
   Array.isArray(value)
-    ? value.flatMap((p): Pick[] => {
+    ? value.flatMap((p): HandPick[] => {
         if (typeof p === "string") return [{ path: p }];
         if (!isRecord(p)) return [];
         const [path, words] = Object.entries(p)[0] ?? [];
@@ -57,7 +57,7 @@ const picksNow = (page: PageView, n: number): string[] => {
 };
 
 /** A "see all" link's words and address, from its Markdown. */
-export const linkOf = (more: unknown): { words: string; address: string } => {
+const linkOf = (more: unknown): { words: string; address: string } => {
   const m = typeof more === "string" ? /^\[([^\]]*)\]\(([^)\s]*)\)$/.exec(more.trim()) : null;
   return { words: m?.[1] ?? "", address: m?.[2] ?? "" };
 };
@@ -70,13 +70,13 @@ const moreOf = (link: { readonly words: string; readonly address: string }): str
  * Why a half of a "see all" link can't be written, in words; undefined when it can: the words
  * and the address must read back as the link they were typed as.
  */
-export const moreProblem = (half: "words" | "address", typed: string): string | undefined => {
+const moreProblem = (half: "words" | "address", typed: string): string | undefined => {
   if (half === "words") return typed.includes("]") ? STRUCTURE.moreWordsBad : undefined;
   return /[)\s]/.test(typed.trim()) ? STRUCTURE.moreAddressBad : undefined;
 };
 
 /** The kinds a hand-picked run may add from: the kind its cards are, or any Home shows. */
-export const kindsFor = (picks: readonly Pick[]): readonly string[] => {
+const kindsFor = (picks: readonly HandPick[]): readonly string[] => {
   const first = picks.find((p) => !isDoor(p.path));
   const group = first ? pickedOf(first.path) : undefined;
   return group ? group.kinds : PICKED.flatMap((p) => p.kinds);
@@ -300,7 +300,7 @@ const Picks = (
                 <DoorWords
                   n={n}
                   i={i}
-                  pick={picked.get(f.path) as Pick}
+                  pick={picked.get(f.path) as HandPick}
                   title={f.title}
                   saveNow={saveNow}
                 />
@@ -367,7 +367,7 @@ const DoorWords = ({
   readonly n: number;
   /** Its place among the cards as drawn, which names its field; it is written where it is now. */
   readonly i: number;
-  readonly pick: Pick;
+  readonly pick: HandPick;
   readonly title: string;
   readonly saveNow: (make: MakeEdits) => void;
 }) => {
@@ -467,7 +467,7 @@ const nounsOf = (kindName: string): string => {
  * The cards a rule shows now, as a hand-picked run starts from them: the kind's entries that
  * aren't drafts, the highest priority first and then in the site's order, as many as it shows.
  */
-export const shownByRule = (list: readonly Entry[], limit: number): string[] =>
+const shownByRule = (list: readonly Entry[], limit: number): string[] =>
   list
     .filter((e) => !e.draft)
     .map((e, i) => ({ e, i }))

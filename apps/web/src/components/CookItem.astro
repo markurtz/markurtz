@@ -5,7 +5,6 @@
 // One ingredient of a recipe, or one material of a project's guide, in its list: a tick box, its
 // amount (or words such as "a pinch"), its name, which may link to the recipe it is, and its note.
 import CookAmount from "./CookAmount.astro";
-import RecipeTick from "./RecipeTick.astro";
 import { useTranslations } from "../i18n/utils";
 import type { RecipeIngredient } from "../lib/content";
 
@@ -19,9 +18,12 @@ interface Props {
 
 const { item: i, k, href } = Astro.props;
 const t = useTranslations();
+// A label may hold no link, so an item that links to another recipe sits in a plain box instead,
+// and its tick box is named by the words.
+const Box = href ? "div" : "label";
 ---
 
-<RecipeTick linked={Boolean(href)}>
+<Box class="rc-ing">
   <input type="checkbox" class="rc-tick" aria-labelledby={href ? `rc-ing-${k}` : undefined} />
   <span id={`rc-ing-${k}`}>
     {i.amount && <CookAmount amount={i.amount} ing={k} />}
@@ -32,4 +34,4 @@ const t = useTranslations();
     {i.note && <span class="muted">, {i.note}</span>}
     {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
   </span>
-</RecipeTick>
+</Box>

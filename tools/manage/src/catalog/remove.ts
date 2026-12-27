@@ -63,7 +63,8 @@ const removeGallery = async (word: string, job: Job): Promise<Removed> => {
   if (job.dryRun === true) return result(false);
   confirmed(job, [path], true);
   // Links first, so no one opens a gallery that is half gone.
-  for (const l of links) client.kv(["put", `revoked:${l.id}`, "1"]);
+  // oxlint-disable-next-line no-await-in-loop -- one wrangler at a time
+  for (const l of links) await client.kv(["put", `revoked:${l.id}`, "1"]);
   // gallery.json goes last: until it does, a run that stopped part way can be run again.
   const json = keys.gallery(id);
   await pool(

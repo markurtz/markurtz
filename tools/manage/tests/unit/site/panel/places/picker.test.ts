@@ -12,13 +12,10 @@ import type { Picture } from "../../../../../src/app/albums/types.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import type { Guesses } from "../../../../../src/site/panel/places/guesses.ts";
 import { spotsOf } from "../../../../../src/site/panel/places/actions.tsx";
-import {
-  ONLINE_PAUSE_MS,
-  PlacePicker,
-  placesOf,
-  townOf,
-} from "../../../../../src/site/panel/places/picker.tsx";
+import { PlacePicker } from "../../../../../src/site/panel/places/picker.tsx";
 import { forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+const ONLINE_PAUSE_MS = 450;
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 
@@ -147,43 +144,49 @@ const type = async (box: HTMLElement, value: string): Promise<void> => {
 };
 
 describe("a place picked", { tags: ["smoke"] }, () => {
-  test("a town, a named place, a region and a point become a place's facts", () => {
-    expect(townOf(USHUAIA as never)).toEqual({
-      lat: -54.8,
-      lon: -68.3,
-      town: "Ushuaia",
-      state: "Tierra del Fuego",
-      country: "Argentina",
-      countryCode: "AR",
-    });
-    expect(townOf(NEKO as never)).toEqual({
-      lat: -64.84,
-      lon: -62.53,
-      location: "Neko Harbor",
-      country: "Antarctica",
-      countryCode: "AQ",
-    });
-    expect(townOf({ kind: "region", name: "Chile", lat: -30, lon: -71 })).toEqual({
-      lat: -30,
-      lon: -71,
-      country: "Chile",
-    });
-    expect(townOf({ kind: "point", name: "", lat: 1, lon: 2 })).toEqual({ lat: 1, lon: 2 });
+  test("a town and a region found become a place's facts", async () => {
+    here = [USHUAIA, { kind: "region", name: "Chile", lat: -30, lon: -71 }];
+    online = here;
+    const { onHold, box } = await draw([pic("a.jpg")]);
+    await type(box, "ch");
+    fireEvent.click(screen.getByRole("button", { name: /^Ushuaia/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chile/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    expect(onHold.mock.calls.map(([edits]) => edits[0]?.edit.set)).toEqual([
+      {
+        lat: "-54.8",
+        lon: "-68.3",
+        town: "Ushuaia",
+        state: "Tierra del Fuego",
+        country: "Argentina",
+        countryCode: "AR",
+      },
+      { lat: "-30", lon: "-71", country: "Chile" },
+    ]);
   });
 
-  test("the album's places, most used first, once each", () => {
+  test("the album's places are offered, most used first, once each, with all they name", async () => {
+    yours = [];
     const at = { lat: -64.84, lon: -62.53 };
-    const places = placesOf(
-      spotsOf([
-        pic("a", { ...at, location: "Neko Harbor", country: "Antarctica" }),
+    const { onHold } = await draw([pic("x.jpg")], {
+      around: [
         pic("b", { town: "Ushuaia", country: "Argentina", state: "TdF", countryCode: "AR" }),
+        pic("a", { ...at, location: "Neko Harbor", country: "Antarctica" }),
         pic("c", { location: "Neko Harbor", country: "Antarctica" }),
         pic("d"),
-      ]),
-    );
-    expect(places.map((p) => p.name)).toEqual(["Neko Harbor", "Ushuaia"]);
-    expect(places[0]).toMatchObject({ kind: "album", ...at });
-    expect(places[1]).toMatchObject({ town: "Ushuaia", state: "TdF", countryCode: "AR" });
+      ],
+    });
+    const offered = screen.getAllByRole("button", { name: /, / });
+    expect(offered.map((b) => b.textContent)).toEqual(["Neko Harbor, Antarctica", "Ushuaia, AR"]);
+    for (const b of offered) {
+      fireEvent.click(b);
+      fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    }
+    expect(onHold.mock.calls.map(([edits]) => edits[0]?.edit.set)).toEqual([
+      { lat: "-64.84", lon: "-62.53", location: "Neko Harbor", country: "Antarctica" },
+      { town: "Ushuaia", state: "TdF", country: "Argentina", countryCode: "AR" },
+    ]);
   });
 });
 

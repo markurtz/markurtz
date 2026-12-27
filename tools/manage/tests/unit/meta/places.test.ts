@@ -9,7 +9,6 @@ import type { Outline } from "../../../src/meta/geo.ts";
 import type { GeoNamesService, Named, NotNow } from "../../../src/meta/online.ts";
 import {
   fromNeighbors,
-  GAZETTEER_KEEP,
   Gazetteer,
   meters,
   NEAR_DEFAULT,
@@ -21,6 +20,8 @@ import {
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { FIXTURES } from "../../helpers/media.ts";
 import { tempFolder } from "../../helpers/temp.ts";
+
+const GAZETTEER_KEEP = 20_000;
 
 const T0 = Date.UTC(2024, 11, 24, 13);
 const MIN = 60_000;

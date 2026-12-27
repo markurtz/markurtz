@@ -5,20 +5,15 @@
 // confirmed.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { EMPTY, type Local, readLocal, saveLocal } from "../../../../src/app/albums/local.ts";
+import { describe, expect, test, vi } from "vitest";
+import { type Local, readLocal } from "../../../../src/app/albums/local.ts";
 import { readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
 import { waitingFile } from "../../../../src/app/cloud-edit/waiting.ts";
 import { historyDir, historyFile } from "../../../../src/app/history/log.ts";
-import {
-  albumGone,
-  albumMoved,
-  attachTo,
-  deleteAlbum,
-  forgotten,
-  renamedIn,
-} from "../../../../src/app/sync/albums.ts";
+import { albumGone, albumMoved, deleteAlbum, newAlbum } from "../../../../src/app/sync/albums.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { siteCopy } from "../../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const A = "studio/albums/a";
 const B = "studio/albums/b";
@@ -31,24 +26,26 @@ const LOCAL: Local = {
 };
 
 describe("the local settings of albums", { tags: ["smoke"] }, () => {
-  test("a new album takes its folders, once each", () => {
-    expect(attachTo(LOCAL, A, [{ path: "/x" }, { path: "/l" }])).toEqual({
-      ...LOCAL,
-      albums: { ...LOCAL.albums, [A]: [{ path: "/x" }, { path: "/l" }] },
-    });
-  });
-
-  test("a renamed album keeps its folders; one with none changes nothing", () => {
-    expect(Object.keys(renamedIn(LOCAL, A, "studio/albums/c").albums)).toEqual([
-      B,
-      "studio/albums/c",
-    ]);
-    expect(renamedIn(LOCAL, "studio/albums/none", A)).toBe(LOCAL);
-  });
-
-  test("a deleted album's folders are attached to it no longer, and stay where they are", () => {
-    expect(forgotten(LOCAL, B)).toEqual({ ...EMPTY, albums: { [A]: [{ path: "/x" }] } });
-    expect(forgotten(LOCAL, "studio/albums/none")).toEqual(LOCAL);
+  test("a new album takes its folders, once each", async () => {
+    vi.stubEnv("MANAGE_SITE", siteCopy());
+    const file = join(scratch(), "settings.yaml");
+    const [one, two] = [scratch(), scratch()];
+    const path = "lab/projects/oak-shelf";
+    // The address already has a folder here, as when its page was deleted by hand.
+    saveLocal({ ...LOCAL, albums: { [path]: [{ path: one }] } }, file);
+    const made = await newAlbum(
+      {
+        kind: "project",
+        title: "Oak shelf",
+        type: "woodworking",
+        folders: [{ path: one }, { path: two }],
+      },
+      file,
+      [],
+    );
+    expect(made.path).toBe(path);
+    expect(readLocal(file).albums).toEqual({ [path]: [{ path: one }, { path: two }] });
+    vi.unstubAllEnvs();
   });
 
   test("an album only in the settings is deleted only when its address is confirmed", async () => {

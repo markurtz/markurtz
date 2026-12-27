@@ -4,22 +4,17 @@
 // A port already taken when `manage` starts: an earlier launch, which it offers to stop, or another
 // program, said in a line, never as a stack trace.
 import { createServer, type Server } from "node:net";
-import { afterEach, describe, expect, test } from "vitest";
-import {
-  ANSWER_MS,
-  busyWords,
-  claimPort,
-  holderOf,
-  isFree,
-  listenersOn,
-  nextFree,
-  type Holder,
-  type Machine,
-} from "../../../src/app/busy.ts";
+import { join } from "node:path";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { claimPort, type Holder, type Machine, thisMachine } from "../../../src/app/busy.ts";
 import { MANAGE_HEADER } from "../../../src/app/server.ts";
+import { scratch } from "../../helpers/media.ts";
+import { fakeProgram } from "../../helpers/program.ts";
 
 const servers: Server[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const s of servers.splice(0)) s.close();
 });
 
@@ -52,68 +47,79 @@ const machine = (holder: Holder, over: Partial<Machine> = {}) => {
   return { m, said, killed };
 };
 
-/** A keyless answer with these words. */
-const answer = (text: string) => () => Promise.resolve(new Response(text, { status: 403 }));
+/** This machine, with no writes going on. */
+const here = (): Machine => thisMachine(join(scratch(), "settings.yaml"));
 
-/** A port that's held. */
-const busy = () => Promise.resolve(false);
+/** Answers the keyless call to a held port. */
+const answering = async (answer: () => Promise<Response>): Promise<Holder> => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(answer);
+  return here().holder(await held());
+};
 
-describe("a taken port", { tags: ["smoke"] }, () => {
+describe("this machine", { tags: ["smoke"] }, () => {
   test("tells a free port from a held one", async () => {
     const port = await held();
-    expect(await isFree(port)).toBe(false);
-    servers.splice(0).forEach((s) => s.close());
-    await new Promise((done) => setTimeout(done, 20));
-    expect(await isFree(port)).toBe(true);
+    expect(await here().free(port)).toBe(false);
+    await new Promise((done) => servers.splice(0)[0]?.close(done));
+    expect(await here().free(port)).toBe(true);
+    expect(await here().holder(port)).toBe("free");
   });
 
   test("knows an earlier launch by its keyless answer", async () => {
-    expect(await holderOf(1, () => Promise.resolve(true))).toBe("free");
-    expect(
-      await holderOf(1, busy, answer("Open the address the Site manager printed when it started.")),
-    ).toBe("manage");
+    const says = (text: string, headers: Record<string, string> = {}) =>
+      answering(async () => new Response(text, { status: 403, headers }));
+    expect(await says("Open the address the Site manager printed when it started.")).toBe("manage");
     // A launch says who it is by a header, whatever its words are.
-    expect(
-      await holderOf(1, busy, () =>
-        Promise.resolve(new Response("Not for you.", { headers: { [MANAGE_HEADER]: "1" } })),
-      ),
-    ).toBe("manage");
-    expect(await holderOf(1, busy, answer("Hello"))).toBe("other");
-    expect(await holderOf(1, busy, () => Promise.reject(new Error("refused")))).toBe("other");
-    expect(await holderOf(await held(), undefined, () => Promise.reject(new Error("x")))).toBe(
-      "other",
-    );
+    expect(await says("Not for you.", { [MANAGE_HEADER]: "1" })).toBe("manage");
+    expect(await says("Hello")).toBe("other");
+    expect(await answering(() => Promise.reject(new Error("refused")))).toBe("other");
   });
 
-  test("gives the keyless call a time limit: one that never answers is another program", async () => {
-    let signal: AbortSignal | undefined;
-    const silent: typeof fetch = (_url, init) => {
-      signal = init?.signal ?? undefined;
-      return Promise.reject(new DOMException("The operation timed out.", "TimeoutError"));
-    };
-    expect(await holderOf(1, busy, silent)).toBe("other");
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(ANSWER_MS).toBeLessThanOrEqual(2000);
+  test("gives the keyless call two seconds: one that never answers is another program", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout");
+    const late = new DOMException("The operation timed out.", "TimeoutError");
+    expect(await answering(() => Promise.reject(late))).toBe("other");
+    expect(limit).toHaveBeenCalledExactlyOnceWith(2000);
+    expect(vi.mocked(fetch).mock.calls[0]?.[1]?.signal).toBe(limit.mock.results[0]?.value);
   });
 
+  test("lists who listens on a port, and none where lsof can't tell", async () => {
+    fakeProgram("lsof", "printf '41\\n42\\nnot a number\\n'");
+    expect(await here().listeners(5180)).toEqual([41, 42]);
+    fakeProgram("lsof", "exit 1");
+    expect(await here().listeners(5180)).toEqual([]);
+  });
+
+  test("says its lines, waits, stops a process, and knows of no write going on", async () => {
+    const said = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    const m = here();
+    m.say("Hello");
+    m.kill(41);
+    await m.wait(1);
+    expect(said).toHaveBeenCalledExactlyOnceWith("Hello");
+    expect(kill).toHaveBeenCalledExactlyOnceWith(41, "SIGTERM");
+    expect(m.writing()).toBe(false);
+  });
+});
+
+const named = async (port: number, free: (p: number) => boolean) => {
+  const { m, said } = machine("other", { free: (p) => Promise.resolve(free(p)) });
+  expect(await claimPort(port, m)).toBe(false);
+  return said;
+};
+
+describe("a taken port", { tags: ["smoke"] }, () => {
   test("names a free port to start on: the first of the next few, else the next", async () => {
-    const taken = new Set([5181, 5182]);
-    expect(await nextFree(5180, (p) => Promise.resolve(!taken.has(p)))).toBe(5183);
-    expect(await nextFree(5180, () => Promise.resolve(false))).toBe(5181);
-    expect(await nextFree(65_535, () => Promise.resolve(true))).toBe(65_535);
-  });
-
-  test("lists no listeners where lsof can't tell", async () => {
-    expect(await listenersOn(1)).toEqual([]);
-  });
-
-  test("says what holds it, with the way on", () => {
-    expect(busyWords(5180, "manage", 5181)).toBe(
-      "The Site manager is already running on port 5180. Its open tab still works, or stop it with Ctrl-C where it started.",
-    );
-    expect(busyWords(5180, "other", 5181)).toBe(
+    expect(await named(5180, (p) => ![5181, 5182].includes(p))).toEqual([
+      "Port 5180 is in use. Start on another port: manage --port 5183",
+    ]);
+    expect(await named(5180, () => false)).toEqual([
       "Port 5180 is in use. Start on another port: manage --port 5181",
-    );
+    ]);
+    expect(await named(65_535, () => true)).toEqual([
+      "Port 65535 is in use. Start on another port: manage --port 65535",
+    ]);
   });
 
   test("a free port starts straight away", async () => {
@@ -125,10 +131,12 @@ describe("a taken port", { tags: ["smoke"] }, () => {
   test("another program, or no one at the terminal to ask: says so and doesn't start", async () => {
     const other = machine("other");
     expect(await claimPort(5180, other.m)).toBe(false);
-    expect(other.said).toEqual([busyWords(5180, "other", 5181)]);
+    expect(other.said).toEqual(["Port 5180 is in use. Start on another port: manage --port 5181"]);
     const quiet = machine("manage", { asking: false });
     expect(await claimPort(5180, quiet.m)).toBe(false);
-    expect(quiet.said).toEqual([busyWords(5180, "manage", 5181)]);
+    expect(quiet.said).toEqual([
+      "The Site manager is already running on port 5180. Its open tab still works, or stop it with Ctrl-C where it started.",
+    ]);
     expect(quiet.killed).toEqual([]);
   });
 

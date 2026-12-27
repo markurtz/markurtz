@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The middleware: every page's footer license line names what the page holds; anything that
 // isn't a page goes through untouched.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -9,7 +10,7 @@ vi.mock("astro:middleware", () => ({ defineMiddleware: <T>(fn: T): T => fn }));
 
 const { onRequest } = await import("../../src/middleware");
 const { setIssues } = await import("../../src/lib/content/dev-issues");
-const { ContentError } = await import("../../src/lib/content/load");
+const { ContentError } = await import("../../src/lib/content/problems");
 type Handler = (ctx: unknown, next: (to?: string) => Promise<Response>) => Promise<Response>;
 /** Where the page was drawn from, when the middleware drew it from another route. */
 let drawnFrom: string | undefined;

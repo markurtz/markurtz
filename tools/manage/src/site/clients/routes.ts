@@ -41,7 +41,7 @@ const editSchema = z.strictObject({
 });
 
 /** The details of a gallery the panel edits, each optional in gallery.yaml. */
-export const DETAILS = ["title", "place", "date", "cover"] as const;
+const DETAILS = ["title", "place", "date", "cover"] as const;
 
 /** A gallery's details as the panel reads them. */
 export interface GalleryDetails {
@@ -70,7 +70,7 @@ const issuesOf = (error: z.ZodError): string =>
 const NOT_A_MAP = `${GALLERY_YAML} isn't a map of keys`;
 
 /** A gallery's details, from its folder's gallery.yaml. */
-export const readDetails = (localFile: string, path: string): GalleryDetails => {
+const readDetails = (localFile: string, path: string): GalleryDetails => {
   const { path: album, id } = galleryOf(path);
   const folder = galleryFolder(localFile, album);
   if (folder === undefined) return { gallery: id, here: false, stamp: "none" };
@@ -108,7 +108,7 @@ const setSchema = z.strictObject(
 );
 
 /** Thrown when gallery.yaml changed since it was read. */
-export class Moved extends Error {}
+class Moved extends Error {}
 
 /**
  * Writes a gallery's details into its folder's gallery.yaml, making the file when it has none.
@@ -116,7 +116,7 @@ export class Moved extends Error {}
  * @throws InputError for a gallery with no folder here, or a value gallery.yaml refuses; Moved
  *   when the file changed since `stamp`.
  */
-export const writeDetails = (
+const writeDetails = (
   localFile: string,
   path: string,
   stamp: string,

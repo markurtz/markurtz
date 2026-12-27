@@ -43,9 +43,7 @@ const NOT_PLAIN = "one line of words, with no empty part and no space at either 
 import type { AlbumId } from "./types.ts";
 
 /** The media host's addresses, when this machine names one; none where it names none. */
-export const filmUrlOf = (
-  sources: Pick<ThumbSources, "media">,
-): ((key: string) => string) | undefined => {
+const filmUrlOf = (sources: Pick<ThumbSources, "media">): ((key: string) => string) | undefined => {
   try {
     const media = sources.media();
     return (key) => media.url(key);

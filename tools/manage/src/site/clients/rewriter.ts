@@ -23,7 +23,7 @@ type ParentNode = DefaultTreeAdapterMap["parentNode"];
 type ChildNode = DefaultTreeAdapterMap["childNode"];
 
 /** One element as a handler sees it. */
-export interface RewrittenElement {
+interface RewrittenElement {
   readonly attributes: Iterable<[string, string]>;
   setAttribute(name: string, value: string): void;
   remove(): void;
@@ -32,7 +32,7 @@ export interface RewrittenElement {
 }
 
 /** What a handler does with each element its selector matches. */
-export interface ElementHandler {
+interface ElementHandler {
   element(el: RewrittenElement): void;
 }
 
@@ -46,7 +46,7 @@ interface Selector {
 const SELECTOR = /^(\*|[a-z][a-z0-9-]*)(?:\[([a-z][a-z0-9:-]*)(?:(\^?=)"([^"]*)")?\])?$/;
 
 /** Reads a selector, or refuses one it can't. */
-export const selectorOf = (text: string): Selector => {
+const selectorOf = (text: string): Selector => {
   const m = SELECTOR.exec(text.trim());
   if (!m) throw new Error(`The preview's HTML rewriter can't read the selector ${text}`);
   const [, tag, name, op, value] = m;
@@ -93,7 +93,7 @@ const nodesOf = (el: Element, content: string, html: boolean): ChildNode[] => {
 };
 
 /** The runtime's HTMLRewriter, as far as the share page uses it. */
-export class NodeRewriter {
+class NodeRewriter {
   readonly #handlers: [Selector, ElementHandler][] = [];
 
   on(selector: string, handler: ElementHandler): this {

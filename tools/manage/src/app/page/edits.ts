@@ -173,7 +173,7 @@ const made = (layout: Editable, edit: PageEdit): Editable => {
  *
  * @throws When what it changes isn't in the layout, or an id it adds is taken.
  */
-export const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
+const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
   const next = made(layout, edit);
   // A move is asked with the place it lands in, so the order waits for that edit.
   return edit.op === "add-block" || (edit.op === "block" && "at" in edit.set)

@@ -44,8 +44,8 @@ import {
   type PageChanges,
 } from "./changes.ts";
 import { LIVE_NOTE } from "../catalog/upkeep.ts";
-import { type Failed, HELD } from "./checks.ts";
-import { pageFileOf, pagesIn, shownAt, stampOf } from "./document.ts";
+import { type Failed, holdsMark } from "./checks.ts";
+import { pageAt, pageFileOf, shownAt, stampOf, titlesIn } from "./files.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
 import { pathOfFolder } from "@markurtz/media-contract/records";
@@ -119,7 +119,7 @@ export interface Tie {
 }
 
 /** A part's key in a choice: its folder, or `null` for the settings. */
-export const partOf = (p: PageChanges): string | null => p.folder ?? null;
+const partOf = (p: PageChanges): string | null => p.folder ?? null;
 
 /** Every text a value holds, nested lists and maps read through. */
 const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
@@ -130,10 +130,10 @@ const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
 };
 
 /** The texts of each changed page file as live has it, by file: what a page stops naming. */
-export type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
+type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Reads, from live, the texts of each page file that changed or went. */
-export const liveTextsOf = async (
+const liveTextsOf = async (
   ctx: ChangesContext,
   changes: readonly PageChanges[],
 ): Promise<LiveTexts> => {
@@ -165,7 +165,7 @@ const holds = (text: string, address: string): boolean => {
 };
 
 /** Whether texts name a page: by its folder, or its address with or without the closing slash. */
-export const namesPage = (texts: Iterable<string>, folder: string): boolean => {
+const namesPage = (texts: Iterable<string>, folder: string): boolean => {
   if (folder === "") return false;
   const address = shownAt(folder).replace(/\/$/u, "");
   for (const t of texts) if (t === folder || holds(t, address)) return true;
@@ -252,14 +252,11 @@ const tiesOf = (
   return ties;
 };
 
-/** Whether a page is a draft with facts still to confirm, held marks in its page file. */
-const unfilledDraft = (content: string, p: PageChanges): boolean => {
-  if (!p.folder) return false;
-  const file = join(content, p.folder, "page.yaml");
-  if (!existsSync(file)) return false;
-  const text = readFileSync(file, "utf8");
-  return /^draft:\s*true\b/m.test(text) && new RegExp(HELD.source, "m").test(text);
-};
+/** Whether a page is a draft with facts still to confirm: held marks in its page file or its steps. */
+const unfilledDraft = (content: string, p: PageChanges): boolean =>
+  p.folder !== undefined &&
+  Boolean(pageAt(content, p.folder)?.draft) &&
+  holdsMark(join(content, p.folder));
 
 /** Each chosen part and every part it needs, followed through. */
 const withTies = (chosen: Iterable<string | null>, ties: readonly Tie[]): Set<string | null> => {
@@ -342,7 +339,7 @@ export const planPublish = async (
     : changes.flatMap((p) =>
         p.folder !== undefined && p.files.some((f) => f.how !== "removed") ? [p.folder] : [],
       );
-  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titles = titlesIn(ctx.content);
   const found = pages.flatMap((folder) => {
     const address = shownAt(folder);
     const title = titles.get(address) ?? address;
@@ -377,7 +374,7 @@ const verbOf = (p: PageChanges): string => {
  * The pull request's title: `content: update Antarctica`, `… Antarctica and Home`, `… and 3 more
  * pages`; `add` or `remove` when every page came or went; a long name cut short.
  */
-export const titleOf = (changes: readonly PageChanges[]): string => {
+const titleOf = (changes: readonly PageChanges[]): string => {
   const verbs = new Set(changes.map(verbOf));
   const verb = verbs.size === 1 ? ([...verbs][0] as string) : "update";
   const names = changes.map((p) => p.title);
@@ -401,7 +398,7 @@ const linesOf = (changes: readonly PageChanges[]): string[] =>
  * Content ticked under Type of Change. Every other box stays as the template has it, the Use of
  * AI ones too: those are Mark's to tick on the pull request.
  */
-export const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
+const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
   templated(root, `Published from the Site manager.\n\n${linesOf(changes).join("\n")}`);
 
 /** The repository's pull request template with its description written and Content ticked. */
@@ -738,7 +735,7 @@ export const publish = async (
       .join("\n") !== now.toSorted().join("\n")
   )
     throw new InputError("Changes moved since you looked: look at them again, then Publish");
-  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titles = titlesIn(ctx.content);
   const titled = (folder: string | null): string =>
     folder === null ? "the site's settings" : (titles.get(shownAt(folder)) ?? shownAt(folder));
   const short = [...withTies(chosen, plan.ties)].filter((part) => !chosen.has(part));

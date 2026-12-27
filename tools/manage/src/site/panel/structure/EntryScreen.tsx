@@ -36,10 +36,7 @@ const wordsOf = (spec: FieldSpec, value: unknown): string | undefined => {
  * The line over an entry's title on its card: its short facts (one of a few labels, or a
  * switch that is on), in the kind's order, then its years.
  */
-export const metaOf = (
-  doc: Readonly<Record<string, unknown>>,
-  fields: readonly FieldSpec[],
-): string[] => [
+const metaOf = (doc: Readonly<Record<string, unknown>>, fields: readonly FieldSpec[]): string[] => [
   ...fields
     .filter((f) => isShort(f) || f.type === "switch")
     .flatMap((f) => wordsOf(f, valueAt(doc, f.path)) ?? []),
@@ -47,7 +44,7 @@ export const metaOf = (
 ];
 
 /** The entry's card, as the site's list draws it: its short facts, title and summary. */
-export const CardPreview = ({
+const CardPreview = ({
   page,
   fields,
   heading,
@@ -141,7 +138,7 @@ const CardWords = ({
 };
 
 /** The entry's pin, as a switch: a pinned entry lists first. */
-const Pinned = ({ on }: { readonly on: boolean }) => {
+const PinSwitch = ({ on }: { readonly on: boolean }) => {
   const id = useId();
   const save = useContext(EntrySave);
   return (
@@ -163,7 +160,7 @@ const Pinned = ({ on }: { readonly on: boolean }) => {
 };
 
 /** An entry's page settings past its tags: Draft, where it is used, rename, duplicate, delete. */
-const Settings = ({
+const EntrySettings = ({
   page,
   typing,
   onTyping,
@@ -242,14 +239,14 @@ export const EntryForm = ({
                 />
               </div>
             ),
-            after: <Pinned on={page.doc["pin"] === true} />,
+            after: <PinSwitch on={page.doc["pin"] === true} />,
           },
           { id: "details", label: ENTRY.details },
           { id: "files", label: ENTRY.files },
           {
             id: "settings",
             label: ENTRY.settings,
-            after: <Settings page={page} typing={typing} onTyping={onTyping} go={go} />,
+            after: <EntrySettings page={page} typing={typing} onTyping={onTyping} go={go} />,
           },
         ],
       };

@@ -11,7 +11,10 @@ describe("Section", { tags: ["sanity"] }, () => {
     expect(s.getAttribute("aria-labelledby")).toBe("s");
     expect(s.querySelector("h2#s")?.textContent?.trim()).toBe("Section");
     expect(s.querySelector(".section-intro")?.textContent?.trim()).toBe("Intro");
-    expect(s.querySelector("a.more")?.getAttribute("href")).toBe("blog/");
+    const more = s.querySelector("a.more");
+    expect(more?.getAttribute("href")).toBe("blog/");
+    expect(more?.textContent?.trim()).toBe("All posts");
+    expect(more?.querySelector("svg")).not.toBeNull();
     expect(s.querySelector(".frame > p")?.textContent).toBe("Body");
   });
 

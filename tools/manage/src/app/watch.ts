@@ -6,7 +6,7 @@
  * the page which folder changed, once things settle. The app's own cache and other hidden files
  * are not news. A folder that is gone (a drive unplugged, a folder renamed) or can't be watched is
  * reported and looked for again every few seconds, and so is one that goes while watched: once it
- * is back it is watched again.
+ * is back it is watched again, and that is news too: files may have changed while it was away.
  *
  * @module
  */
@@ -15,35 +15,36 @@ import { existsSync, type FSWatcher, watch } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 /** How long a folder must be quiet before its change is news, in ms. */
-export const SETTLE_MS = 300;
+const SETTLE_MS = 300;
 
 /** How often a folder that can't be watched is looked for again, in ms. */
-export const RETRY_MS = 5000;
+const RETRY_MS = 5000;
 
 /**
  * Watches folders and everything beneath them.
  *
  * @param changed Hears each folder that changed.
- * @param lost Hears each library folder that can't be watched, or stops being.
+ * @param moved Hears each library folder that can't be watched, stops being, or is back.
  * @returns Stops watching.
  */
 export const watchFolders = (
   folders: readonly string[],
   changed: (folder: string) => void,
-  lost: (folder: string) => void,
+  moved: (folder: string) => void,
 ): (() => void) => {
   const waiting = new Map<string, NodeJS.Timeout>();
   const watchers = new Set<FSWatcher>();
   const retries = new Map<string, NodeJS.Timeout>();
   /** Reports a folder once, then looks for it until it can be watched again. */
   const lose = (root: string): void => {
-    lost(root);
+    moved(root);
     retries.set(
       root,
       setInterval(() => {
         if (attach(root)) {
           clearInterval(retries.get(root));
           retries.delete(root);
+          moved(root);
         }
       }, RETRY_MS),
     );

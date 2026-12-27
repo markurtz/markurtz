@@ -3,13 +3,9 @@
 
 // Pins as the map's data, each with its image and how many share its spot, and a path as lines.
 import { describe, expect, test } from "vitest";
-import {
-  lineData,
-  MAIN_KM,
-  mainOf,
-  type Pin,
-  pinData,
-} from "../../../../../src/site/panel/map/pins.ts";
+import { lineData, mainOf, type Pin, pinData } from "../../../../../src/site/panel/map/pins.ts";
+
+const MAIN_KM = 500;
 
 describe("pins and paths", { tags: ["smoke"] }, () => {
   test("pins carry their image, picked or not, and how many share their spot", () => {

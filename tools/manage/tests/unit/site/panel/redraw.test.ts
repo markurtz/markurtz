@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { changesOf, matchShown, patch, redrawsOf } from "../../../../src/site/panel/redraw.ts";
+import { redrawsOf } from "../../../../src/site/panel/redraw.ts";
 
 /** A page as the dev server serves it: each part marked with where its source draws it. */
 const served = (title: string, lede: string, tags = ["oak"], extra = ""): string =>
@@ -12,7 +12,16 @@ const served = (title: string, lede: string, tags = ["oak"], extra = ""): string
   `<p data-astro-source-file="Top" data-astro-source-loc="3:1" ${extra}>${lede}</p></header>` +
   `<ul>${tags.map((t) => `<li data-astro-source-file="Tags" data-astro-source-loc="1:1">${t}</li>`).join("")}</ul>`;
 
-const parse = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
+/** A page of one part, as the dev server serves it. */
+const one = (words: string): string => `<main><p data-astro-source-loc="1:1">${words}</p></main>`;
+
+/** Redraws the page shown, from it served one way to it served another; whether it could. */
+const redrawn = async (was: string, now: string): Promise<boolean> => {
+  const pages = [was, now];
+  const redraws = redrawsOf(document, async () => new Response(pages.shift()));
+  await redraws.keep("/a/");
+  return redraws.redraw("/a/");
+};
 
 /** The page as shown: as served, less the marks, with what the site's scripts added. */
 const shown = (): void => {
@@ -27,41 +36,23 @@ afterEach(() => {
 });
 
 describe("the page redrawn in place", { tags: ["smoke"] }, () => {
-  test("finds only the innermost parts that changed, and none when the page changed shape", () => {
-    const was = parse(served("Desk", "Oak top."));
-    expect(changesOf(was, parse(served("Desk", "Oak top.")))).toEqual([]);
-    const changed = changesOf(was, parse(served("Desk", "Walnut top.")));
-    expect(changed?.map((c) => [c.key, c.index, c.now.textContent])).toEqual([
-      ["Top#3:1", 0, "Walnut top."],
-    ]);
-    expect(changesOf(was, parse(served("Desk", "Oak top.", ["oak", "ash"])))).toBeUndefined();
-    expect(changesOf(was, parse("<p>bare</p>"))).toBeUndefined();
-    const unmarked = parse(
-      served("Desk", "Oak top.").replaceAll(' data-astro-source-file="Tags"', ""),
-    );
-    expect(changesOf(was, unmarked)).toBeUndefined();
-  });
-
-  test("matches the page as served to the page as shown, past what scripts added", () => {
+  test("puts only the innermost part that changed in place", async () => {
     shown();
-    const was = parse(served("Desk", "Oak top."));
-    const found = matchShown(was.body, document.body);
-    const h1 = was.querySelector("h1") as Element;
-    expect(found.get(h1)).toBe(document.querySelector("h1"));
-    expect(found.get(was.querySelector("li") as Element)).toBe(document.querySelector("li"));
-    // A served element the page doesn't show is left unmatched.
-    const more = parse(`${served("Desk", "Oak top.")}<aside><b>x</b></aside>`);
-    expect(
-      matchShown(more.body, document.body).get(more.querySelector("aside") as Element),
-    ).toBeUndefined();
+    const [header, lede] = [document.querySelector("header"), document.querySelector("p")];
+    const kept = [...(header?.children ?? [])];
+    expect(await redrawn(served("Desk", "Oak top."), served("Desk", "Walnut top."))).toBe(true);
+    // The parts round it are the same elements, not drawn anew.
+    expect(document.querySelector("header")).toBe(header);
+    expect([...(header?.children ?? [])]).toEqual(kept);
+    expect(lede?.textContent).toBe("Walnut top.");
   });
 
-  test("puts the words and attributes that changed in place, leaving what scripts drew", () => {
+  test("puts the words and attributes that changed in place, leaving what scripts drew", async () => {
     shown();
     const art = document.querySelector("canvas");
-    const was = parse(served("Desk", "Oak top.", ["oak"], 'class="lede" data-x="1"'));
-    const now = parse(served("Walnut desk", "Walnut top.", ["walnut"], 'class="lede wide"'));
-    expect(patch(document, was, now)).toBe(true);
+    const was = served("Desk", "Oak top.", ["oak"], 'class="lede" data-x="1"');
+    const now = served("Walnut desk", "Walnut top.", ["walnut"], 'class="lede wide"');
+    expect(await redrawn(was, now)).toBe(true);
     expect(document.title).toBe("Walnut desk");
     expect(document.querySelector("h1")?.textContent).toBe("Walnut desk");
     // Only attributes the site changed: the class a script added stays.
@@ -74,21 +65,25 @@ describe("the page redrawn in place", { tags: ["smoke"] }, () => {
     expect(document.querySelector("canvas")).toBe(art);
     expect(document.querySelector("astro-dev-toolbar")).not.toBeNull();
     // A change of attributes alone leaves the words.
-    const then = parse(served("Walnut desk", "Walnut top.", ["walnut"], 'class="lede"'));
-    expect(patch(document, now, then)).toBe(true);
+    const then = served("Walnut desk", "Walnut top.", ["walnut"], 'class="lede"');
+    expect(await redrawn(now, then)).toBe(true);
     expect(lede?.className).toBe("lede");
     expect(lede?.textContent).toBe("Walnut top.");
   });
 
-  test("leaves the page when it changed shape or a changed part isn't shown", () => {
+  test("leaves the page when it changed shape or a changed part isn't shown", async () => {
     shown();
-    const was = parse(served("Desk", "Oak top."));
-    expect(patch(document, was, parse(served("Desk", "Oak top.", ["oak", "ash"])))).toBe(false);
+    const was = served("Desk", "Oak top.");
+    const unmarked = served("Desk", "Ash top.").replaceAll(' data-astro-source-file="Tags"', "");
+    for (const now of [served("Desk", "Ash top.", ["oak", "ash"]), "<p>bare</p>", unmarked])
+      // oxlint-disable-next-line no-await-in-loop -- each serving against the same page, in turn
+      expect(await redrawn(was, now)).toBe(false);
+    expect(document.querySelector("p")?.textContent).toBe("Oak top.");
     document.querySelector("p")?.remove();
-    expect(patch(document, was, parse(served("Desk", "Walnut top.")))).toBe(false);
+    expect(await redrawn(was, served("Desk", "Walnut top."))).toBe(false);
     expect(document.querySelector("h1")?.textContent).toBe("Desk");
     // The title alone stays when it didn't change.
-    expect(patch(document, was, parse(served("Desk", "Oak top.")))).toBe(true);
+    expect(await redrawn(was, was)).toBe(true);
     expect(document.title).toBe("Desk");
   });
 
@@ -144,11 +139,9 @@ describe("the page redrawn in place", { tags: ["smoke"] }, () => {
     expect(document.querySelector("p")?.textContent).toBe("Ash top.");
   });
 
-  test("a note the tool put on the page is passed over, not written over", () => {
+  test("a note the tool put on the page is passed over, not written over", async () => {
     document.body.innerHTML = `<main><p data-manage-note="clients">Open</p><p>Oak.</p></main>`;
-    const before = parse(`<main><p data-astro-source-loc="1:1">Oak.</p></main>`);
-    const after = parse(`<main><p data-astro-source-loc="1:1">Ash.</p></main>`);
-    expect(patch(document, before, after)).toBe(true);
+    expect(await redrawn(one("Oak."), one("Ash."))).toBe(true);
     expect([...document.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["Open", "Ash."]);
   });
 

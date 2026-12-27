@@ -4,7 +4,7 @@
 // Which fields each kind of file keeps a fact in.
 import { describe, expect, test } from "vitest";
 import { type Fact, type FileInfo, noFacts } from "../../../src/meta/facts.ts";
-import { flatFor, treeFor, writesFor } from "../../../src/meta/write.ts";
+import { writesFor } from "../../../src/meta/write.ts";
 
 const info = (
   file: string,
@@ -45,16 +45,20 @@ const facts = {
 };
 const ALL = new Set<Fact>(Object.keys(facts) as Fact[]);
 
+/** What a file with this keyword tree gets for a list tag: its items, after the one that empties it. */
+const listed = (tag: string, tree: string[], now: Partial<typeof facts> = {}): string[] => {
+  const { file } = writesFor(info("/a.jpg", "image", [], tree), { ...facts, ...now }, ALL);
+  const [emptied, ...items] = file.filter((arg) => arg.startsWith(`-${tag}=`));
+  expect(emptied).toBe(`-${tag}=`);
+  return items.map((arg) => arg.slice(tag.length + 2));
+};
+const treeOf = (tree: string[]) => listed("XMP-lr:HierarchicalSubject", tree);
+
 describe("write", { tags: ["sanity"] }, () => {
   test("keeps a tag's path in the tree and adds new tags under their group", () => {
     const tree = ["what|Birds|Penguin", "Places|Ushuaia", "Scene|Old"];
-    expect(treeFor(tree, facts)).toEqual([
-      "Places|Ushuaia",
-      "Who|Mark",
-      "what|Birds|Penguin",
-      "what|Seal",
-    ]);
-    expect(flatFor(tree, { ...facts, keywords: ["dusk", "Penguin"] })).toEqual([
+    expect(treeOf(tree)).toEqual(["Places|Ushuaia", "Who|Mark", "what|Birds|Penguin", "what|Seal"]);
+    expect(listed("XMP-dc:Subject", tree, { keywords: ["dusk", "Penguin"] })).toEqual([
       "Mark",
       "Penguin",
       "Seal",
@@ -65,12 +69,7 @@ describe("write", { tags: ["sanity"] }, () => {
 
   test("keeps the parents' own paths Lightroom writes while their child stays, and only then", () => {
     const tree = ["What", "What|Birds", "What|Birds|Penguin", "What|Fish", "Scene|Old"];
-    expect(treeFor(tree, facts)).toEqual([
-      "What|Birds",
-      "Who|Mark",
-      "What|Birds|Penguin",
-      "What|Seal",
-    ]);
+    expect(treeOf(tree)).toEqual(["What|Birds", "Who|Mark", "What|Birds|Penguin", "What|Seal"]);
   });
 
   test("a photo: EXIF, XMP, and the IPTC copies it already has", () => {

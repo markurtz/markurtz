@@ -19,7 +19,7 @@ import { reachable, type Spot, timeSetEdits } from "./model.ts";
 import { TIME_FIELD_WORDS as W } from "./words.ts";
 
 /** The nudges, in order: a label and how far each moves the time. */
-export const NUDGES: readonly (readonly [label: string, ms: number])[] = [
+const NUDGES: readonly (readonly [label: string, ms: number])[] = [
   ["−1 h", -3_600_000],
   ["−1 m", -60_000],
   ["+1 m", 60_000],
@@ -45,7 +45,7 @@ const partsOf = (taken?: string): { date: string; clock: string } => ({
 });
 
 /** A time of day typed as `H:MM`, `HH:MM` or `HH:MM:SS`, as `HH:MM:SS`; nothing if it isn't one. */
-export const clockOf = (text: string): string | undefined => {
+const clockOf = (text: string): string | undefined => {
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
   if (!m) return undefined;
   const [h, mi, s] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
@@ -54,7 +54,7 @@ export const clockOf = (text: string): string | undefined => {
 };
 
 /** A date typed as `YYYY-MM-DD` that the calendar has; nothing otherwise. */
-export const dateOf = (text: string): string | undefined => {
+const dateOf = (text: string): string | undefined => {
   const t = text.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return undefined;
   const d = new Date(`${t}T00:00:00Z`);

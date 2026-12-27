@@ -4,10 +4,8 @@
 // A Studio album card: its title on the photo, its count, or Video for an
 // album that is a video.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { photos } from "../../helpers/components";
 import { photoCount } from "../../../src/lib/studio";
 import { stLine as line } from "../../../src/lib/cards";

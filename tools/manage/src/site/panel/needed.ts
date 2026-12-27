@@ -30,7 +30,7 @@ export interface PictureNeed {
 }
 
 /** What one page's pictures need: its pictures blocked by why, then its guesses to check. */
-export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
+const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
   const [got] = await Promise.all([
     media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: page.album })}`, undefined, "GET"),
     loadHeld(page.album),
@@ -63,7 +63,7 @@ export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> =>
 };
 
 /** The pages whose pictures are read: each with a folder attached here, client galleries left out. */
-export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): NeedsPage[] => {
+const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): NeedsPage[] => {
   const attached = new Set(
     list.albums.filter((a) => a.folders > 0 && !a.id.startsWith(GALLERIES)).map((a) => a.id),
   );
@@ -74,7 +74,7 @@ export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): Needs
  * How long `changed` must rest before the pictures are read again, in ms: it moves with every
  * write and every file heard changing, and a read goes through every attached album.
  */
-export const NEEDS_PAUSE_MS = 1500;
+const NEEDS_PAUSE_MS = 1500;
 
 /**
  * What the pictures need across the site: read at once as the screen opens, and again once

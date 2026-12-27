@@ -24,21 +24,11 @@ const edge = /\bedge-art\b/.test(cls);
 const { src } = artImage(kind, subject);
 ---
 
-{edge ? (
-  <div
-    class={`${cls ? `${cls} ` : ""}art page-art`}
-    data-page-art={subject}
-    data-page-art-aspect="2"
-  >
-    <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />
-  </div>
-) : (
-  <div
-    class={`${cls ? `${cls} ` : ""}art page-art`}
-    data-page-art={subject}
-    data-page-art-mode="hover"
-    data-page-art-aspect="1.6667"
-  >
-    <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />
-  </div>
-)}
+<div
+  class={`${cls ? `${cls} ` : ""}art page-art`}
+  data-page-art={subject}
+  data-page-art-mode={edge ? undefined : "hover"}
+  data-page-art-aspect={edge ? "2" : "1.6667"}
+>
+  <img src={src} width={width} height={height} alt="" loading={lazy ? "lazy" : undefined} />
+</div>

@@ -16,10 +16,10 @@ import { join } from "node:path";
 import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { yearOf } from "@markurtz/content/dates";
-import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
-import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
-import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
-import { layoutIssues } from "./pages.ts";
+import { coverFile, fileKey, itemPath } from "@markurtz/media-contract/records";
+import type { Content } from "./load.ts";
+import { ContentError, MEDIA_RECORDS } from "./problems.ts";
+import { checkStrays, layoutIssues } from "./pages.ts";
 import { readFolders, readSiteFile } from "./short.ts";
 
 /** The experiments' folder, inside the content folder: one folder per experiment. */
@@ -101,24 +101,6 @@ export const readExperiments = (root: string): Experiment[] =>
         );
 
 /**
- * The slugs of the draft experiments a build leaves out: none on the dev site, which shows them.
- *
- * @param root The content folder.
- * @param showDrafts Whether drafts are shown.
- */
-export const draftExperiments = (
-  root: string,
-  showDrafts: boolean = DRAFTS_SHOWN,
-): ReadonlySet<string> =>
-  new Set(
-    showDrafts
-      ? []
-      : [...draftFolders(root)]
-          .filter((f) => f.startsWith(`${EXPERIMENTS_DIR}/`))
-          .map((f) => f.slice(EXPERIMENTS_DIR.length + 1)),
-  );
-
-/**
  * The experiments with their photos, checked against the media records.
  *
  * @param list The experiments.
@@ -131,18 +113,7 @@ export const withPictures = (
   content: Pick<Content, "records" | "drafts">,
   left: ReadonlySet<string> = new Set(),
 ): Experiment[] => {
-  const slugs = new Set(list.map((e) => e.slug));
-  const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
-    const at = parseItemPath(path);
-    return at?.kind === "experiment" && !slugs.has(at.slug) && !left.has(at.slug);
-  });
-  if (stray.length)
-    throw new ContentError(
-      MEDIA_RECORDS,
-      stray.map(
-        (path) => `${path}/media.yaml: no experiment "${path.slice(path.lastIndexOf("/") + 1)}"`,
-      ),
-    );
+  checkStrays("experiment", list, content, left);
   // A draft's record isn't among those given, so its page's pictures can't be checked yet.
   const pages = list
     .map((e) => ({ path: itemPath("experiment", e.slug), layout: e.layout }))

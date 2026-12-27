@@ -4,10 +4,7 @@
 // One ingredient or material in its list: a tick box in a label, or, when its name links to the
 // recipe it is, in a plain box with the tick box named by the words.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("CookItem", { tags: ["sanity"] }, () => {
   test("ticks in a label, with its amount, name and note", async () => {
@@ -16,6 +13,7 @@ describe("CookItem", { tags: ["sanity"] }, () => {
     expect(box.textContent?.replace(/\s+/g, " ").trim()).toBe("2 cups flour, sifted");
     expect(box.querySelector("input")?.hasAttribute("aria-labelledby")).toBe(false);
     expect(box.querySelector("a")).toBeNull();
+    expect(box.querySelector("input")).toHaveAccessibleName(/^2 cups flour/);
   });
 
   test("a linked one sits in a plain box, and words or optional show as written", async () => {

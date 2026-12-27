@@ -9,7 +9,9 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { hearNews } from "../../../../src/site/panel/news.ts";
-import { NEWS_SETTLE_MS, usePictures } from "../../../../src/site/panel/pictures/model.ts";
+import { usePictures } from "../../../../src/site/panel/pictures/model.ts";
+
+const NEWS_SETTLE_MS = 500;
 
 /** The stand-in event streams the panel opens. */
 class Stream {

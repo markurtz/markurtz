@@ -43,7 +43,7 @@ export interface Job {
 }
 
 /** What a job is recorded as when it doesn't say. */
-export const BY = "Site manager";
+const BY = "Site manager";
 
 /** A job's name for a record's history. */
 export const byOf = (job: Job, what: string): string => job.by ?? `${BY}: ${what}`;

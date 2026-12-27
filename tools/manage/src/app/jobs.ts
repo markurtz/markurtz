@@ -36,7 +36,7 @@ export type News =
 export type Listener = (news: News) => void;
 
 /** How many finished jobs the tray keeps. */
-export const KEEP_FINISHED = 20;
+const KEEP_FINISHED = 20;
 
 /** Every job of a launch, and who listens. */
 export class Jobs {

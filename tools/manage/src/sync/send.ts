@@ -61,7 +61,6 @@ import {
   writeRecord,
   writeRecordAsync,
 } from "../catalog/records.ts";
-import { TAG_MODES } from "../catalog/set.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
@@ -96,6 +95,8 @@ import {
   LICENSE_URLS,
   unreleasedIn,
   isShot,
+  TAG_MODES,
+  type TagMode,
   madeOf,
   type Made,
   type Upload,
@@ -109,7 +110,7 @@ import { notePrints, printsOf, tickedTest } from "./ticked.ts";
 export const UPLOADS = 4;
 
 /** How each kind of file's web copies are made, which its version comes from. */
-export const MADE_BY: Readonly<Record<FileKind, string>> = {
+const MADE_BY: Readonly<Record<FileKind, string>> = {
   image: MADE,
   video: MADE_VIDEO,
   pdf: MADE_PDF,
@@ -117,7 +118,7 @@ export const MADE_BY: Readonly<Record<FileKind, string>> = {
 };
 
 /** How a file's web copies are made: an HDR picture's its own way, as it gets HDR copies too. */
-export const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
+const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
   if (u.kind !== "image") return MADE_BY[u.kind];
   const made = u.hdr === true ? MADE_HDR : MADE;
   return u.wide === true ? `${made}${MADE_P3}` : made;
@@ -132,7 +133,7 @@ const KIND_WORDS: Readonly<Record<FileKind, string>> = {
 };
 
 /** How many steps had each outcome, leaving out outcomes none had. */
-export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number>> => {
+const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number>> => {
   const out: Partial<Record<Outcome, number>> = {};
   for (const s of steps) out[s.outcome] = (out[s.outcome] ?? 0) + 1;
   return out;
@@ -142,10 +143,9 @@ export { withFile } from "../catalog/records.ts";
 
 /**
  * How often a sync writes the record while it sends: after this many files, or this many ms,
- * whichever comes first. Between writes each file's entry is kept in the record's journal. The
- * tests set it lower.
+ * whichever comes first. Between writes each file's entry is kept in the record's journal.
  */
-export const WRITE_EVERY: { files: number; ms: number } = { files: 200, ms: 30_000 };
+const WRITE_EVERY = { files: 200, ms: 30_000 } as const;
 
 /** A picture's or PDF cover's copies as the record keeps them. */
 const madeFromCopies = (version: string, c: Copies): Made => ({
@@ -237,7 +237,7 @@ export const publishedMore = (entry: RecordFile): Published => ({
  * @param over The version it has now, on a run forced over the same copies.
  * @returns Its web copies as the record keeps them.
  */
-export const sendFile = async (
+const sendFile = async (
   tool: ExifTool,
   storage: Storage,
   key: string,
@@ -309,9 +309,6 @@ const sendMade = async (
   await putWidths(storage, key, version, cover);
   return { ...madeFromCopies(version, cover), pages: u.pages, bytes: u.bytes };
 };
-
-/** How a run's files join the record's tags. */
-export type TagMode = (typeof TAG_MODES)[number];
 
 /** What a sync is asked to do. */
 export interface SyncInput {
@@ -443,11 +440,19 @@ export interface SyncPlan {
 /** A text's short fingerprint. */
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-/** What each part of a plan was made from, as it is now (see {@link SyncPlan.stamps}). */
+/** A gallery page's stamp, from its gallery.json as read. */
+const pageStamp = (page: unknown): string =>
+  page === undefined ? "none" : hashOf(JSON.stringify(page));
+
+/**
+ * What each part of a plan was made from (see {@link SyncPlan.stamps}), as it is now. A plan being
+ * made stamps a gallery by the copy it read (`made`), so a change while it is made is seen.
+ */
 const stampsOf = async (
   files: readonly string[],
   items: readonly (ItemPlan | GalleryPlan)[],
   job: Job = {},
+  made = false,
 ): Promise<Record<string, string>> => {
   const out: Record<string, string> = {};
   for (const f of files) {
@@ -459,10 +464,11 @@ const stampsOf = async (
       const file = recordPath(p.path);
       out[`record ${p.path}`] = existsSync(file) ? hashOf(readFileSync(file, "utf8")) : "none";
     } else {
-      // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
       const { storage } = job.client ?? clientFromEnv(p.dev);
-      const now = await readJson<unknown>(storage, keys.gallery(p.id));
-      out[`gallery ${p.path}`] = now === undefined ? "none" : hashOf(JSON.stringify(now));
+      out[`gallery ${p.path}`] = pageStamp(
+        // oxlint-disable-next-line no-await-in-loop -- a gallery or two, one at a time
+        made ? p.previous : await readJson<unknown>(storage, keys.gallery(p.id)),
+      );
     }
   return out;
 };
@@ -562,7 +568,7 @@ const fieldsOf = (e: FileEdit): string[] => {
  * @returns The record, and the files whose alt text went with an edit (`altUndone`): each goes as
  *   a draft, off the site, without counting as a picture that lacks its alt text.
  */
-export const withoutDropped = (
+const withoutDropped = (
   record: MediaRecord,
   read: readonly Upload[],
   dropped: readonly FileEdit[] | undefined,
@@ -603,7 +609,7 @@ export const withoutDropped = (
 const unreleasedAt = (
   u: Upload,
   s: { readonly n: number; readonly before?: RecordFile | undefined; readonly outcome: Outcome },
-  mode: (typeof TAG_MODES)[number],
+  mode: TagMode,
 ): string[] =>
   s.outcome === "same" && s.before
     ? isShot(u.kind)
@@ -884,7 +890,7 @@ export const planSync = async (
     seen.set(p.path, p.folder);
   }
   const host = (storage ?? (job.client ?? clientFromEnv(job.dev === true)).storage).name;
-  return { host, items, stamps: { ...(await stampsOf([], items, job)), ...asRead } };
+  return { host, items, stamps: { ...(await stampsOf([], items, job, true)), ...asRead } };
 };
 
 /** Fills the album's empty camera and lenses facts when no file changes. */
@@ -903,7 +909,7 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
  * copies yet. Pages are checked against it before anything goes. A plan that sends nothing
  * leaves the record as it is.
  */
-export const recordAfter = (plan: ItemPlan): MediaRecord => {
+const recordAfter = (plan: ItemPlan): MediaRecord => {
   if (plan.blocked) return plan.record;
   let record = plan.record;
   for (const s of plan.diff.steps)

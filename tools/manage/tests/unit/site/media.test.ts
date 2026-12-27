@@ -7,16 +7,11 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { Hono } from "hono";
-import {
-  hostOf,
-  pointAtLocal,
-  localBase,
-  MEDIA_HOST,
-  mediaApiOf,
-  partsOf,
-} from "../../../src/site/media.ts";
+import { pointAtLocal, localBase, mediaApiOf } from "../../../src/site/media.ts";
 import { KEY_COOKIE } from "../../../src/shared/key.ts";
 import { scratch } from "../../helpers/media.ts";
+
+const MEDIA_HOST = "https://media.markurtz.com/";
 
 const PORT = 5196;
 const KEY = "k".repeat(32);
@@ -63,6 +58,9 @@ describe("the dev site's media base", { tags: ["smoke"] }, () => {
     expect(bare).toEqual({ PUBLIC_MEDIA_BASE: "http://127.0.0.1:5180/_manage/media/" });
   });
 });
+
+/** The real host the tool points back at, with these variables set. */
+const hostFor = (env: NodeJS.ProcessEnv): string => pointAtLocal(5180, env);
 
 describe("the dev site's media", { tags: ["smoke"] }, () => {
   test("serves a staged copy from this machine, by its type, never cached", async () => {
@@ -141,8 +139,7 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect((await get("/_manage/media/a/%2e%2e%2f..%2fb")).status).toBe(404);
     // A broken escape is a bad request, not a crash.
     expect((await get("/_manage/media/a/%E0%A4%A")).status).toBe(400);
-    expect(partsOf("a/b")).toEqual(["a", "b"]);
-    expect(partsOf("a\\b")).toBeUndefined();
+    expect((await get("/_manage/media/a%5Cb")).status).toBe(404);
   });
 
   test("asks for this launch's key, staged or not: a page without it sees nothing", async () => {
@@ -176,12 +173,11 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
   });
 
   test("the real host is .env's, with its slash, else the site's", () => {
-    expect(hostOf({})).toBe(MEDIA_HOST);
-    expect(hostOf({ PUBLIC_MEDIA_BASE: " https://m.example " })).toBe("https://m.example/");
-    expect(hostOf({ PUBLIC_MEDIA_BASE: "https://m.example/x/" })).toBe("https://m.example/x/");
-    expect(hostOf()).toMatch(/\/$/);
+    expect(hostFor({})).toBe(MEDIA_HOST);
+    expect(hostFor({ PUBLIC_MEDIA_BASE: " https://m.example " })).toBe("https://m.example/");
+    expect(hostFor({ PUBLIC_MEDIA_BASE: "https://m.example/x/" })).toBe("https://m.example/x/");
     expect(
-      hostOf({ MANAGE_MEDIA_BASE: "https://real.example", PUBLIC_MEDIA_BASE: "http://x/" }),
+      hostFor({ MANAGE_MEDIA_BASE: "https://real.example", PUBLIC_MEDIA_BASE: "http://x/" }),
     ).toBe("https://real.example/");
     expect(localBase(5180)).toBe("http://127.0.0.1:5180/_manage/media/");
     // The same host the site itself names (siteConfig.media).

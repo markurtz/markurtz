@@ -170,7 +170,6 @@ const MIRRORS_NOTHING_YET: ReadonlySet<string> = new Set([
   "tools/manage/tests/unit/app/places/reader.test.ts",
   "tools/manage/tests/unit/site/live.test.ts",
   "tools/manage/tests/unit/site/panel/dock.test.ts",
-  "tools/manage/tests/unit/site/panel/life/offline.test.ts",
   "tools/manage/tests/unit/site/panel/pictures/cells.test.ts",
   "tools/manage/tests/unit/site/panel/pictures/tags.test.ts",
   "tools/manage/tests/unit/site/panel/places/gps-kept.test.ts",

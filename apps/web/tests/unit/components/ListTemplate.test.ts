@@ -5,13 +5,10 @@
 // the jump row, groups down a rail under the opening sort, priority timelines with sub-groups,
 // and the empty views.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 import { buildPost } from "../../helpers/builders";
 import { fill } from "../../../src/lib/cards";
 import type { Filter, ListItem } from "../../../src/lib/list";
-
-const t = useTranslations();
 
 const item = (year: number, more: Partial<ListItem> = {}): ListItem => ({
   card: {

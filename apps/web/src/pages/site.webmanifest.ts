@@ -7,7 +7,7 @@ import { dark, palette } from "@markurtz/tokens";
 import { siteConfig } from "../site.config";
 
 /** The manifest: the dark page behind the app's splash, and navy for its frame. */
-export const manifest = {
+const manifest = {
   name: siteConfig.name,
   short_name: "markurtz",
   background_color: dark.bg,

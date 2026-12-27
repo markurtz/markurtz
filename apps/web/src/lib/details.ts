@@ -56,7 +56,7 @@ const shown = (chips: readonly (DetailChip | false | undefined)[]): DetailChip[]
   chips.filter((c): c is DetailChip => Boolean(c && c.text));
 
 /** The credit line for a page that isn't a photo or a film: its title, who made it, its address. */
-export const pageCredit = (title: string, page: string): string =>
+const pageCredit = (title: string, page: string): string =>
   fill("share.pageCredit", { title, url: page });
 
 /**
@@ -203,7 +203,7 @@ export const postLine = (p: Pick<Post, "date" | "read">): string =>
   `${longDate(p.date)} · ${fill("post.readTime", { n: p.read ?? 4 })}`;
 
 /** Splits a list written as text ("a, b and c") into its entries. */
-export const listOf = (text: string | undefined): string[] =>
+const listOf = (text: string | undefined): string[] =>
   splitList(text ?? "").map((s) => s.charAt(0).toUpperCase() + s.slice(1));
 
 /**

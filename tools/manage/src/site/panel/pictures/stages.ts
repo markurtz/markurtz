@@ -142,10 +142,6 @@ export const fillKind = (x: Staged, guesses: Guesses): Exclude<FillShown, "all">
       ? "guesses"
       : "done";
 
-/** The pictures Fill in has: the ticked ones. */
-export const ticked = <T extends Staged>(items: readonly T[]): T[] =>
-  items.filter((x) => x.state.on);
-
 /** Whether a picture goes up at the next Publish: new or changed, and nothing holds it back. */
 export const goesUp = (x: Staged): boolean =>
   x.state.on && (x.state.sync === "new" || x.state.sync === "changed");

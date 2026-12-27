@@ -10,14 +10,16 @@
 
 import type { HeldPage, PageChanges } from "../changes.ts";
 import type { SaidKey } from "../said.ts";
-import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
+import type { Edit, NoPage, PageView } from "../document.ts";
+import type { PageLink } from "../files.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
 import type { Publishing } from "../routes.ts";
 import type { PageCheck } from "../integration.ts";
 import type { StagedFile } from "../stage.ts";
 
-export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
+export type { Edit, NoPage, PageView, Row } from "../document.ts";
+export type { PageLink } from "../files.ts";
 export type { FieldChange, FileChange, HeldPage, PageChanges } from "../changes.ts";
 export type { Said, SaidKey } from "../said.ts";
 export type { ToFill } from "../fill.ts";
@@ -142,7 +144,7 @@ export const stagePicture = async (address: string, file: File): Promise<StagedF
  * The most a write may weigh and still be sent to outlive the page, in bytes: browsers refuse a
  * `keepalive` request once those in flight pass 64 KiB together.
  */
-export const KEEPALIVE_MOST = 60_000;
+const KEEPALIVE_MOST = 60_000;
 
 /** A write as it is sent: one small enough still lands as the browser leaves the page. */
 const sent = (body: unknown): RequestInit => {

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The tags on files: counted, and renamed, merged or retired in every record and in the site's
- * lists, and nothing else.
+ * The tags on files: renamed, merged or retired in every record and in the site's lists, and
+ * nothing else.
  *
  * A tag is written `group|path`, such as `what|Animals|Birds|Penguin`; a plain name is a what.
  *
@@ -16,7 +16,6 @@ import {
   fileNumber,
   PAGE_NAME,
   TAG_GROUPS,
-  type MediaRecord,
   type RecordFile,
   type TagGroup,
 } from "@markurtz/media-contract/records";
@@ -24,9 +23,10 @@ import { isUnder, levelsOf, tagLeaf, unreleased } from "@markurtz/media-contract
 import { refuseInDev } from "../shared/dev.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
-import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
+import { readTagLists, writeTagLists } from "./labels.ts";
 import { itemFileOf, readFacts } from "./items.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
+import { groupOf } from "../meta/facts.ts";
 
 /** A tag: its group and name. */
 export interface Tag {
@@ -42,7 +42,7 @@ export const tagOf = (word: string): Tag => {
     if (!plain) throw new InputError("a tag needs a name");
     return { group: "what", name: plain };
   }
-  const group = TAG_GROUPS.find((g) => g === word.slice(0, at).trim().toLowerCase());
+  const group = groupOf(word.slice(0, at));
   const name = word
     .slice(at + 1)
     .split("|")
@@ -59,23 +59,13 @@ export const tagText = (t: Tag): string => `${t.group}|${t.name}`;
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** How many files carry each tag, by group; tags in the site's lists start at 0. */
-export const tagCounts = (
-  records: readonly { record: MediaRecord }[],
-  lists: TagLists,
-): Record<TagGroup, Map<string, number>> => {
-  const out = Object.fromEntries(
-    TAG_GROUPS.map((g) => [g, new Map(lists[g].map((t) => [t, 0]))]),
-  ) as Record<TagGroup, Map<string, number>>;
-  for (const { record } of records)
-    for (const f of record.files)
-      for (const g of TAG_GROUPS)
-        for (const t of f.tags?.[g] ?? []) {
-          const known = [...out[g].keys()].find((k) => same(k, t)) ?? t;
-          out[g].set(known, (out[g].get(known) ?? 0) + 1);
-        }
-  return out;
-};
+/** Every tag of a group: the site's own list, then those only files carry. */
+const knownTags = (group: TagGroup): string[] => [
+  ...new Set([
+    ...readTagLists()[group],
+    ...allRecords().flatMap(({ record }) => record.files.flatMap((f) => f.tags?.[group] ?? [])),
+  ]),
+];
 
 /**
  * A path with a `from` tag, or the level it sits under, moved to `into`: `Animals|Seals|Harbor`
@@ -130,7 +120,7 @@ export interface TagChange {
 const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: Job): TagChange => {
   const lists = readTagLists();
   const group = (from[0] as Tag).group;
-  const known = [...tagCounts(allRecords(), lists)[group].keys()];
+  const known = knownTags(group);
   for (const t of from)
     if (!known.some((k) => isUnder(k, t.name))) throw new InputError(`no tag ${tagText(t)}`);
   // A section's rule names its tags as written: one renamed or taken away leaves it empty.
@@ -224,7 +214,7 @@ export const renameTag = (tag: string, name: string, job: Job = {}): TagChange =
   const from = tagOf(tag);
   const into = { group: from.group, name: newName(from, name) };
   if (!into.name) throw new InputError("say the tag's new name");
-  const known = [...tagCounts(allRecords(), readTagLists())[from.group].keys()];
+  const known = knownTags(from.group);
   if (!same(from.name, into.name) && known.some((k) => isUnder(k, into.name)))
     throw new InputError(`${tagText(into)} is a tag already: merge the two instead`);
   return change([from], into, "rename", job);

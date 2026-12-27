@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What a laid-out page's rail rows say: a day, the days a section spans, a part, and how many
 // photos and films each shows.
 import { describe, expect, test } from "vitest";

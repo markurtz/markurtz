@@ -58,7 +58,7 @@ export const isKept = (el: Element | null | undefined): el is Field => isField(e
  * A field's name: its label's words, else its aria-label, else its name attribute. A radio's is
  * its group's with its own, as two groups may each offer "Yes".
  */
-export const nameOf = (field: Field): string => {
+const nameOf = (field: Field): string => {
   const own =
     field.labels?.[0]?.textContent?.trim() || field.getAttribute("aria-label") || field.name;
   const group = field.type === "radio" ? field.closest("[role=radiogroup]") : null;
@@ -165,7 +165,7 @@ interface Typed {
 }
 
 /** What keys do to words at a caret: words, Enter (a new line where lines go) and Backspace. */
-export const typed = (was: Typed, keys: readonly HeldKey[], lines: boolean): Typed => {
+const typed = (was: Typed, keys: readonly HeldKey[], lines: boolean): Typed => {
   let { value, start, end } = was;
   const put = (text: string, from: number, to: number): void => {
     value = value.slice(0, from) + text + value.slice(to);
@@ -202,7 +202,7 @@ const caretTo = (field: Field, start: number, end: number): void => {
 };
 
 /** Types the held keys at the caret, as typed() does. */
-export const typeInto = (field: Field, keys: readonly HeldKey[]): void => {
+const typeInto = (field: Field, keys: readonly HeldKey[]): void => {
   if (keys.length === 0) return;
   const start = field.selectionStart ?? field.value.length;
   const now = typed(

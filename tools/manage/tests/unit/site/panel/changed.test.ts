@@ -6,13 +6,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { FieldChange, PageChanges } from "../../../../src/site/panel/api.ts";
-import { type Line, linesIn, linesOf, PageCard } from "../../../../src/site/panel/changed.tsx";
-import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+import { type Line, linesIn, PageCard } from "../../../../src/site/panel/changed.tsx";
 
-afterEach(() => {
-  cleanup();
-  forgetKept();
-});
+afterEach(cleanup);
 
 const field = (path: string[], name: string, more: Partial<FieldChange> = {}): FieldChange =>
   ({ path, name, how: "changed", ...more }) as unknown as FieldChange;
@@ -74,11 +70,41 @@ const SETTINGS = {
   ],
 } as unknown as PageChanges;
 
-const shown = (page: PageChanges) =>
-  linesOf(page).map(({ group, lines }) => [
-    group,
-    lines.map((l) => (l.detail ? `${l.words} (${l.detail})` : l.words)),
+/** Draws a page's card, and gives what its lines' Undo is asked to put back. */
+const drawn = (page: PageChanges) => {
+  cleanup();
+  const onUndo = vi.fn<(from: HTMLButtonElement, line: Line) => void>();
+  render(
+    createElement(PageCard, {
+      page,
+      name: page.title,
+      title: page.title,
+      checks: [],
+      busy: false,
+      onOpen: undefined,
+      onUndo,
+    }),
+  );
+  /** The change that the card's nth Undo puts back. */
+  const undone = (n: number): Line => {
+    fireEvent.click(screen.getAllByRole("button", { name: /^Undo / })[n] as HTMLElement);
+    return onUndo.mock.lastCall?.[1] as Line;
+  };
+  return { undone };
+};
+
+/** What a page's card says: each group by its name, with its lines and each one's detail. */
+const shown = (page: PageChanges) => {
+  drawn(page);
+  return [...document.querySelectorAll(".ch-part")].map((part) => [
+    part.querySelector(".ch-part-name")?.textContent,
+    [...part.querySelectorAll(".ch-words")].map((words) => {
+      const detail = words.querySelector(".ch-detail")?.textContent;
+      const said = words.firstChild?.textContent ?? "";
+      return detail ? `${said} (${detail})` : said;
+    }),
   ]);
+};
 
 describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
   test("gear a page took, or let go, says which and where; its Undo puts the body back", () => {
@@ -107,19 +133,19 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
     } as unknown as PageChanges;
     expect(shown(toolkit)).toEqual([
       [
-        "page",
+        "Page",
         [
           "Gear added: RF100-500mm, EOS R6 · Gear taken out: RF200-800mm (Lenses › Telephoto, Cameras › Canon bodies)",
         ],
       ],
     ]);
-    expect(linesOf(toolkit)[0]?.lines[0]?.field?.path).toEqual(["body"]);
+    expect(drawn(toolkit).undone(0).field?.path).toEqual(["body"]);
   });
 
   test("a page's changes by group, said as what they are, never as files", () => {
     expect(shown(PAGE)).toEqual([
       [
-        "pictures",
+        "Pictures",
         [
           "2 pictures added (IMG_5214.JPG, IMG_8807.JPG)",
           "Words on 2 pictures (a.jpg, b.jpg)",
@@ -127,7 +153,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
         ],
       ],
       [
-        "page",
+        "Page",
         [
           "Title changed (Drake → Drake Passage)",
           "Section: 1 added, 1 changed",
@@ -145,7 +171,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
         { file: "studio/albums/drake/media.yaml", how: "changed", said: [{ kind: "record" }] },
       ],
     } as unknown as PageChanges;
-    expect(shown(record)).toEqual([["pictures", ["Picture order or history"]]]);
+    expect(shown(record)).toEqual([["Pictures", ["Picture order or history"]]]);
     const laid = {
       ...PAGE,
       files: [
@@ -156,19 +182,19 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
         },
       ],
     } as unknown as PageChanges;
-    expect(shown(laid)).toEqual([["page", ["Layout changed"]]]);
+    expect(shown(laid)).toEqual([["Page", ["Layout changed"]]]);
   });
 
   test("the settings: a tag new in the site list, and any other setting", () => {
     expect(shown(SETTINGS)).toEqual([
       [
-        "settings",
+        "Site settings",
         ["New tag in the site list (What › Animals › Penguins)", "Weights › Flour changed"],
       ],
     ]);
-    const [list, other] = linesOf(SETTINGS)[0]?.lines ?? [];
-    expect(list?.said).toEqual({ kind: "setting", path: ["labels", "media", "what"] });
-    expect(other?.said).toEqual({ kind: "setting", path: ["weights", "flour"] });
+    const { undone } = drawn(SETTINGS);
+    expect(undone(0).said).toEqual({ kind: "setting", path: ["labels", "media", "what"] });
+    expect(undone(1).said).toEqual({ kind: "setting", path: ["weights", "flour"] });
   });
 
   test("many names: the first three and how many more", () => {
@@ -190,7 +216,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
         },
       ],
     } as unknown as PageChanges;
-    expect(shown(page)).toEqual([["pictures", ["Tags on 5 pictures (1, 2, 3 and 2 more)"]]]);
+    expect(shown(page)).toEqual([["Pictures", ["Tags on 5 pictures (1, 2, 3 and 2 more)"]]]);
   });
 
   test("pictures taken off the page are each named, however many", () => {
@@ -207,7 +233,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
       ],
     } as unknown as PageChanges;
     expect(shown(page)).toEqual([
-      ["pictures", ["5 pictures taken off the page (a.jpg, b.jpg, c.jpg, d.jpg, e.jpg)"]],
+      ["Pictures", ["5 pictures taken off the page (a.jpg, b.jpg, c.jpg, d.jpg, e.jpg)"]],
     ]);
   });
 

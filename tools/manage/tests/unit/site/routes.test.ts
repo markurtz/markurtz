@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
+import { readLocal } from "../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { waitingFile } from "../../../src/app/cloud-edit/waiting.ts";
 import { historyFile } from "../../../src/app/history/log.ts";
@@ -15,11 +15,12 @@ import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
-import { stampOf } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { picture, scratch } from "../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 vi.mock("../../../src/site/stage.ts", async (real) => ({
   ...(await real<typeof stage>()),

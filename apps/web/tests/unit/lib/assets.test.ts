@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Art kept in the repo.
 import { describe, expect, test } from "vitest";
 import { artImage, LOGO_BOX, logoFit, logoImage } from "../../../src/lib/assets";

@@ -1,0 +1,18 @@
+title: "2022 State of Competitive ML: The Downfall of TensorFlow"
+summary: What a year of ML competitions shows about the shift from TensorFlow to PyTorch.
+date: 2023-03-01
+facts:
+  section: professional
+  sub: research
+  read: 5
+  first ran: "[Medium](https://medium.com/@markurtz/2022-state-of-competitive-ml-the-downfall-of-tensorflow-e2577c499a4d)"
+body:
+  - media: [1]
+    caption: Percent of winning solutions using PyTorch vs. TensorFlow, from the 2022 State of Competitive Machine Learning.
+  - text: The [2022 State of Competitive Machine Learning](https://mlcontests.com/state-of-competitive-machine-learning-2022/) was released recently, and in it, the authors highlight the core trends across the past year.
+  - section: The cost of non-Pythonic design
+  - text: TensorFlow held the first-mover advantage as the [first industry-backed entry for deep learning](https://thegradient.pub/state-of-ml-frameworks-2019-pytorch-dominates-research-tensorflow-dominates-industry/) training and deployment.
+  - section: A failure to integrate
+  - text: "Looking through PyTorch's success from the earlier architecture and docs pieces we discussed, another piece sticks out in their strategy: integrations."
+  - section: What's next?
+  - text: Poor architectural decisions led to abandonment from the community, and a monopoly-style view of ML led to a further lack of adoption from necessary tool chains in the ML ecosystem.

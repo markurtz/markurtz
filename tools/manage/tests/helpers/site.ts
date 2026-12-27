@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A copy of the site's content in a scratch folder, for the catalog to change: MANAGE_SITE points
+// A copy of the tests' content in a scratch folder, for the catalog to change: MANAGE_SITE points
 // the Site manager at it.
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,16 +14,26 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { Document, parseDocument } from "yaml";
+import { Document, parse, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
-import { quoteAmbiguous } from "../../src/catalog/records.ts";
+import { localDir, quoteAmbiguous } from "../../src/catalog/records.ts";
 import { tempFolder } from "./temp.ts";
 
-/** The real site. */
-export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
+/** The real site: its code. */
+const SITE = resolve(import.meta.dirname, "../../../../apps/web");
 
 /**
- * A scratch site with a copy of the real content and no records; returns its folder.
+ * The content the tests work on: a small site of its own in the real one's layout, so an edit to
+ * the real content never changes what a test reads.
+ */
+export const CONTENT = resolve(import.meta.dirname, "../fixtures/content");
+
+/** Whether a file is the real site's content, which no copy takes. */
+const isLive = (from: string): boolean =>
+  relative(SITE, from).split(sep).slice(0, 2).join("/") === "src/content";
+
+/**
+ * A scratch site with a copy of the tests' content and no records; returns its folder.
  *
  * @param readable Keep every record but Studio's and Lab's (which the tests sync into), so the
  *   site can read the copy: a talk with only slides, Home's portrait and a post's figure name
@@ -30,17 +41,14 @@ export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
  */
 export const siteCopy = (readable = false): string => {
   const dir = tempFolder("manage-site-");
-  const synced = [join("src", "content", "studio", ""), join("src", "content", "lab", "")];
-  cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
+  const synced = [join(CONTENT, "studio", ""), join(CONTENT, "lab", "")];
+  cpSync(CONTENT, join(dir, "src/content"), {
     recursive: true,
     filter: (from) =>
-      basename(from) !== RECORD_NAME || (readable && !synced.some((d) => from.includes(d))),
+      basename(from) !== RECORD_NAME || (readable && !synced.some((d) => from.startsWith(d))),
   });
   return dir;
 };
-
-/** Studio's content, whose records a copy to run leaves out. */
-const STUDIO = join("src", "content", "studio", "");
 
 /** The caches the site's dev server keeps in its node_modules. */
 const CACHES = new Set([".vite", ".astro"]);
@@ -59,7 +67,7 @@ const BUILT = new Set([
 
 /**
  * A scratch copy of the whole site, for the Site manager to run its dev server on, with the real
- * site's packages and its content, with no records for Studio (nothing sent yet) and the rest kept
+ * site's packages and the tests' content, with no records for Studio (nothing sent yet) and the rest kept
  * (a talk with only slides needs its record, to build); returns its folder. It sits in this
  * package's ignored tmp folder: inside the repo, so the dev server may serve the packages it links
  * to, and not under test-results, which the dev server does not watch (edits would not redraw).
@@ -72,8 +80,13 @@ export const siteToRun = (): string => {
     recursive: true,
     filter: (from) => {
       const [top] = relative(SITE, from).split(sep);
-      return !BUILT.has(top ?? "") && !(basename(from) === RECORD_NAME && from.includes(STUDIO));
+      return !BUILT.has(top ?? "") && !isLive(from);
     },
+  });
+  const studio = join(CONTENT, "studio", "");
+  cpSync(CONTENT, join(dir, "src/content"), {
+    recursive: true,
+    filter: (from) => !(basename(from) === RECORD_NAME && from.startsWith(studio)),
   });
   // Its own node_modules of links to the site's packages: Vite and Astro keep their caches in it,
   // and copies that shared the site's would undo each other's (a page then fails to load).
@@ -111,6 +124,30 @@ export const putRecord = (site: string, path: string, record: Record<string, unk
   return file;
 };
 
+/** Changes a record in a scratch site as a person's edit would: read, changed, written back. */
+export const editRecord = (
+  site: string,
+  path: string,
+  change: (record: Record<string, unknown> & { files: Record<string, unknown>[] }) => void,
+): void => {
+  const record = parse(readFileSync(join(site, "src/content", path, RECORD_NAME), "utf8")) as {
+    files: Record<string, unknown>[];
+  };
+  change(record);
+  putRecord(site, path, record);
+};
+
+/** Changes some of one file's words in a record, by its number. */
+export const editFile = (
+  site: string,
+  path: string,
+  n: number,
+  words: Record<string, unknown>,
+): void =>
+  editRecord(site, path, (record) => {
+    Object.assign(record.files.find((f) => f["n"] === n) as object, words);
+  });
+
 /**
  * Puts tags on a scratch site's lists in site.yaml, as accepting them does, so a picture's file
  * may bring them onto its record.
@@ -138,4 +175,23 @@ export const content = (site: string, file: string): string =>
  */
 export const OFFLINE: { args: string[] } = {
   args: ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost"],
+};
+
+/** What this machine keeps of syncs under way, by its files' ending: their journals, by default. */
+export const syncNotes = (end = ".jsonl"): string[] => {
+  const dir = join(localDir(), "sync");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(end))
+    .map((f) => join(dir, f));
+};
+
+/** An item's run log on this machine, oldest first. */
+export const runLog = (path: string): Record<string, unknown>[] => {
+  const dir = join(localDir(), "history", "runs");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n"))
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
+    .filter((run) => run["item"] === path);
 };

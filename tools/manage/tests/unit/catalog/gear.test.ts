@@ -6,12 +6,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   albumGear,
-  homeOf,
   learnGear,
-  nameFor,
   newGearText,
   recordName,
-  toolkitNames,
   toolkitNamesIn,
 } from "../../../src/catalog/gear.ts";
 import { content, siteCopy } from "../../helpers/site.ts";
@@ -28,66 +25,72 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** Toolkit's page with these rows for its body. */
+const toolkit = (...rows: string[]): void =>
+  writeFileSync(
+    join(site, "src/content/toolkit/page.yaml"),
+    ["title: Toolkit", "body:", ...rows, ""].join("\n"),
+  );
+
 describe("where new gear goes", { tags: ["sanity"] }, () => {
-  test("a body by its maker, an action camera to its group, a lens by its range", () => {
-    expect(homeOf("camera", "Canon EOS R6 Mark II")).toEqual({
-      card: "cameras",
-      group: "Canon bodies",
-    });
-    expect(homeOf("camera", "GoPro HERO13 Black")).toEqual({
-      card: "cameras",
-      group: "Action and 360",
-    });
-    expect(homeOf("camera", "Insta360 X5")?.group).toBe("Action and 360");
-    expect(homeOf("camera", "Google Pixel 9 Pro")).toBeUndefined();
-    expect(homeOf("lens", "RF15-35mm F2.8 L IS USM")).toEqual({ card: "lenses", group: "Wide" });
-    expect(homeOf("lens", "RF35mm F1.8 MACRO IS STM")?.group).toBe("Standard");
-    expect(homeOf("lens", "RF100-400mm F5.6-8 IS USM")?.group).toBe("Telephoto");
-    expect(homeOf("lens", "RF-S55-210mm F5-7.1 IS STM")?.group).toBe("APS-C");
-    expect(homeOf("lens", "Canon RF-S10-18mm F4.5-6.3 IS STM")?.group).toBe("APS-C");
-    expect(homeOf("lens", "Canon RF15-35mm F2.8 L IS USM")?.group).toBe("Wide");
-    expect(homeOf("lens", "RF 15-35mm F2.8 L IS USM")?.group).toBe("Wide");
-    expect(homeOf("lens", "EF 100-400mm f/4.5-5.6L IS II USM")?.group).toBe("Telephoto");
+  test.each([
+    ["camera", "Canon EOS R6 Mark II", "Cameras › Canon bodies"],
     // A Canon file with no Make tag names only its model.
-    expect(homeOf("camera", "EOS R6 Mark II")?.group).toBe("Canon bodies");
-    expect(homeOf("lens", "EF-S10-18mm f/4.5-5.6 IS STM")?.group).toBe("APS-C");
-    expect(homeOf("lens", "Pixel 9 Pro back camera 6.9mm f/1.68")).toBeUndefined();
-    // The smaller mount's lenses are APS-C whatever their length; an extender is no lens to file.
-    expect(homeOf("lens", "EF-M22mm f/2 STM")?.group).toBe("APS-C");
-    expect(homeOf("lens", "RF Extender 1.4x")).toBeUndefined();
+    ["camera", "EOS R6 Mark II", "Cameras › Canon bodies"],
+    ["camera", "GoPro HERO13 Black", "Cameras › Action and 360"],
+    ["camera", "Insta360 X5", "Cameras › Action and 360"],
+    ["camera", "Google Pixel 9 Pro", undefined],
+    ["lens", "RF15-35mm F2.8 L IS USM", "Lenses › Wide"],
+    ["lens", "Canon RF15-35mm F2.8 L IS USM", "Lenses › Wide"],
+    ["lens", "RF 15-35mm F2.8 L IS USM", "Lenses › Wide"],
+    ["lens", "RF35mm F1.8 MACRO IS STM", "Lenses › Standard"],
+    ["lens", "RF100-400mm F5.6-8 IS USM", "Lenses › Telephoto"],
+    ["lens", "EF 100-400mm f/4.5-5.6L IS II USM", "Lenses › Telephoto"],
+    // The smaller mount's lenses are APS-C whatever their length.
+    ["lens", "RF-S55-210mm F5-7.1 IS STM", "Lenses › APS-C"],
+    ["lens", "Canon RF-S10-18mm F4.5-6.3 IS STM", "Lenses › APS-C"],
+    ["lens", "EF-S10-18mm f/4.5-5.6 IS STM", "Lenses › APS-C"],
+    ["lens", "EF-M22mm f/2 STM", "Lenses › APS-C"],
+    // An extender is no lens to file, nor is a phone's.
+    ["lens", "RF Extender 1.4x", undefined],
+    ["lens", "Pixel 9 Pro back camera 6.9mm f/1.68", undefined],
+  ])("the %s %s goes to %s", (kind, name, to) => {
+    toolkit(
+      "  - { gear: Cameras, groups: { Canon bodies: [], Action and 360: [] } }",
+      "  - { gear: Lenses, groups: { Wide: [], Standard: [], Telephoto: [], APS-C: [] } }",
+    );
+    expect(learnGear([{ [kind]: name }], true).map((g) => g.to)).toEqual([to]);
   });
 });
 
 describe("Toolkit's names", { tags: ["sanity"] }, () => {
   test("a photo's name becomes Toolkit's, by its key or an exif name", () => {
-    writeFileSync(
-      join(site, "src/content/toolkit/page.yaml"),
-      [
-        "title: Toolkit",
-        "body:",
-        "  - gear: Devices",
-        "    groups:",
-        "      Every day:",
-        "        - Pixel phone: { exif: [Google Pixel 9 Pro] }",
-        "        - Kindle: To read on the road.",
-        "  - gear: Bodies",
-        "    id: cameras",
-        "    groups:",
-        "      Canon bodies: [EOS R5 Mark II]",
-        "    past: [EOS R8]",
-        "",
-      ].join("\n"),
+    toolkit(
+      "  - gear: Devices",
+      "    groups:",
+      "      Every day:",
+      "        - Pixel phone: { exif: [Google Pixel 9 Pro] }",
+      "        - Kindle: To read on the road.",
+      "  - gear: Bodies",
+      "    id: cameras",
+      "    groups:",
+      "      Canon bodies: [EOS R5 Mark II]",
+      "    past: [EOS R8]",
     );
-    const names = toolkitNames();
-    expect(toolkitNamesIn(join(site, "src/content"))).toEqual([...names]);
+    expect(toolkitNamesIn(join(site, "src/content")).map(([, name]) => name)).toEqual([
+      "Pixel phone",
+      "Pixel phone",
+      "Kindle",
+      "EOS R5 Mark II",
+      "EOS R8",
+    ]);
     expect(toolkitNamesIn(join(site, "nowhere"))).toEqual([]);
-    expect(nameFor(names, "Canon EOS R5m2")).toBe("EOS R5 Mark II");
-    expect(nameFor(names, "Google Pixel 9 Pro")).toBe("Pixel phone");
-    expect(nameFor(names, "Canon EOS R6m2")).toBe("EOS R6 Mark II");
+    expect(recordName("Canon EOS R5m2")).toBe("EOS R5 Mark II");
     expect(recordName("Google Pixel 9 Pro")).toBe("Pixel phone");
+    expect(recordName("Canon EOS R6m2")).toBe("EOS R6 Mark II");
     expect(recordName(undefined)).toBeUndefined();
-    expect(nameFor(names, "Kindle")).toBe("Kindle");
-    expect(nameFor(names, "EOS R8")).toBe("EOS R8");
+    expect(recordName("Kindle")).toBe("Kindle");
+    expect(recordName("EOS R8")).toBe("EOS R8");
     // A Canon card with no lenses group: a lens has a home by its range, but nowhere to go.
     expect(learnGear([{ lens: "RF50mm F1.8 STM" }], false)).toEqual([{ name: "RF50mm F1.8 STM" }]);
   });

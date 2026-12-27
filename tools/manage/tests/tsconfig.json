@@ -10,6 +10,7 @@
     "unit/site/panel",
     "unit/site/keys.test.ts",
     "helpers/maps.ts",
+    "helpers/page-load.ts",
     "helpers/press.ts",
     "../src/site/panel"
   ]

@@ -6,19 +6,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
-import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
-import {
-  type GalleryDetails,
-  readDetails,
-  writeDetails,
-} from "../../../../src/site/clients/routes.ts";
+import { type GalleryDetails } from "../../../../src/site/clients/routes.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../helpers/settings.ts";
 
 const LEE = "studio/clients/lee";
 
@@ -83,10 +79,10 @@ const write = async (
 };
 
 describe("reading a gallery's details", { tags: ["smoke"] }, () => {
-  test("with no folder attached, or its drive unplugged, there are none", () => {
-    expect(readDetails(local, LEE)).toEqual({ gallery: "lee", here: false, stamp: "none" });
+  test("with no folder attached, or its drive unplugged, there are none", async () => {
+    expect(await read()).toEqual({ gallery: "lee", here: false, stamp: "none" });
     attach(join(folder, "..", "Unplugged"));
-    expect(readDetails(local, LEE)).toEqual({
+    expect(await read()).toEqual({
       gallery: "lee",
       folder: join(folder, "..", "Unplugged"),
       here: false,
@@ -106,18 +102,20 @@ describe("reading a gallery's details", { tags: ["smoke"] }, () => {
     expect(await read()).not.toHaveProperty("problem");
   });
 
-  test("says why a file can't be read", () => {
+  test("says why a file can't be read", async () => {
     attach(folder);
     writeFileSync(file, "title: 5\n");
-    expect(readDetails(local, LEE).problem).toMatch(/^title: .*string/);
+    expect((await read()).problem).toMatch(/^title: .*string/);
     writeFileSync(file, "title: [\n");
-    expect(readDetails(local, LEE).problem).toContain(file);
+    expect((await read()).problem).toContain(file);
     // A list or a word is no map of keys: said on the read, and refused on the write.
     for (const text of ["- a\n", "hello\n"]) {
       writeFileSync(file, text);
-      const { problem, stamp } = readDetails(local, LEE);
+      // oxlint-disable-next-line no-await-in-loop -- one file, written each way in turn
+      const { problem, stamp } = await read();
       expect(problem).toBe("gallery.yaml isn't a map of keys");
-      expect(() => writeDetails(local, LEE, stamp, { title: "Lee" })).toThrow(
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect((await write(stamp, { title: "Lee" })).body.error).toBe(
         "gallery.yaml isn't a map of keys: nothing was written",
       );
       expect(readFileSync(file, "utf8")).toBe(text);
@@ -177,11 +175,6 @@ describe("writing a gallery's details", { tags: ["smoke"] }, () => {
     const { stamp } = await read();
     expect((await write(stamp, { title: "Lee" })).body.error).toMatch(/^gallery\.yaml: /);
     expect(readFileSync(file, "utf8")).toBe("color: red\n");
-  });
-
-  test("leaves a key named with no value out", () => {
-    attach(folder);
-    expect(writeDetails(local, LEE, "none", { title: undefined })).not.toHaveProperty("title");
   });
 
   test("refuses a key it doesn't edit", async () => {

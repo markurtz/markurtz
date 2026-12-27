@@ -25,13 +25,13 @@ import { escaped, fill, settle } from "./readmes.ts";
 const CONTENT = "apps/web/src/content";
 
 /** The README, relative to the repo. */
-export const README = "README.md";
+const README = "README.md";
 
 /** Markdown with the held marks and bold markers removed, and pipes escaped. */
-export const md = (text: string): string => escaped(unmark(text).replace(/\*\*/g, ""));
+const md = (text: string): string => escaped(unmark(text).replace(/\*\*/g, ""));
 
 /** Names joined as a sentence lists them: "a", "a and b", "a, b and c". */
-export const and = (names: readonly string[]): string =>
+const and = (names: readonly string[]): string =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
@@ -39,7 +39,7 @@ export const and = (names: readonly string[]): string =>
  *
  * @throws When no software is pinned, since the README's sentence names it.
  */
-export const blocks = (content: Content): Record<string, string> => {
+const blocks = (content: Content): Record<string, string> => {
   const pinned = content.software.filter((r) => r.pin);
   if (pinned.length === 0)
     throw new Error("README.md names the pinned software, and none is pinned");

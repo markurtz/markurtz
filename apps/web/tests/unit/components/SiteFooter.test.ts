@@ -3,10 +3,8 @@
 
 // The footer: the pages not in the header, every profile with rel=me, the feed, and the licenses.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { siteConfig } from "../../../src/site.config";
 
 /** The footer's license line on a page. */

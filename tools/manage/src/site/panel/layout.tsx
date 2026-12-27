@@ -466,7 +466,7 @@ interface Carried {
 }
 
 /** What the photos carry: each tag at every level, by group, and the towns they were taken in. */
-export const carriedOf = (pictures: readonly Picture[]): Carried => ({
+const carriedOf = (pictures: readonly Picture[]): Carried => ({
   tags: new Set(
     pictures.flatMap((p) =>
       (["who", "what", "scene"] as const).flatMap((g) =>
@@ -478,7 +478,7 @@ export const carriedOf = (pictures: readonly Picture[]): Carried => ({
 });
 
 /** The needs no photo meets: Send stops on each. A gallery's photos carry no camera. */
-export const unmatchedOf = (needs: readonly Need[], carried: Carried): Need[] =>
+const unmatchedOf = (needs: readonly Need[], carried: Carried): Need[] =>
   needs.filter((n) =>
     n.group === "camera"
       ? true

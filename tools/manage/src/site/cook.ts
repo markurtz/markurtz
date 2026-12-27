@@ -11,11 +11,12 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { folderOf, kindAt } from "@markurtz/content/kinds";
+import { folderOf } from "@markurtz/content/kinds";
 import { parseDocument } from "yaml";
 import { InputError } from "../shared/job.ts";
 import { writeWhole } from "../shared/yaml.ts";
-import { pageFolders, pathOf, StaleError, stampOf } from "./document.ts";
+import { StaleError } from "./document.ts";
+import { pageAt, pageFolders, pathOf, stampOf } from "./files.ts";
 
 /** A page's Cooklang file, as the panel edits it. */
 export interface CookFile {
@@ -37,10 +38,7 @@ const cookOf = (
   const path = pathOf(address);
   const folder = path === undefined ? undefined : folderOf(path, pageFolders(content));
   if (folder === undefined) throw new InputError(`${address} isn't a page`);
-  const page = parseDocument(readFileSync(join(content, folder, "page.yaml"), "utf8")).toJS() as {
-    facts?: Record<string, unknown>;
-  } | null;
-  const which = kindAt(folder, page?.facts ?? {})?.cook;
+  const which = pageAt(content, folder)?.kind?.cook;
   if (!which) throw new InputError(`${address} has no Cooklang file`);
   return { folder, which, file: `${folder}/${which}.cook` };
 };

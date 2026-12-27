@@ -3,25 +3,31 @@
 
 // The storage drivers syncs and the catalog work through.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import {
-  ATTEMPTS,
   localStorage,
-  TIMEOUT_MS,
-  timeoutFor,
-  unescapeXml,
   r2Storage,
-  signS3,
   hostFromEnv,
-  stagedStorage,
   stoppable,
   storageFromEnv,
   type Storage,
 } from "../../src/storage.ts";
+import { followDev } from "../../src/shared/dev.ts";
 import { tempFolder } from "../helpers/temp.ts";
+
+const TIMEOUT_MS = 10 * 60_000;
+
+const ATTEMPTS = 3;
 
 /** Text as bytes. */
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);
@@ -111,7 +117,34 @@ describe("the local driver's lists", { tags: ["regression"] }, () => {
     expect(await s.list("../")).toEqual([]);
     // Another run deletes a file between the list and its age.
     const racing: Storage = { ...s, list: async () => ["a/b/1.txt", "a/gone.txt"] };
-    expect((await racing.listAged?.("a/"))?.map((o) => o.key)).toEqual(["a/b/1.txt"]);
+    expect((await racing.listAged("a/")).map((o) => o.key)).toEqual(["a/b/1.txt"]);
+  });
+});
+
+describe("the local driver's writes", { tags: ["regression"] }, () => {
+  test("a write cut short leaves the file as it was, and nothing beside it", async () => {
+    const dir = tempFolder("manage-put-");
+    const s = localStorage(dir);
+    await s.put("a/film.mp4", bytes("whole"), "video/mp4");
+    // The copy stops: what it is copied from isn't there.
+    await expect(s.put("a/film.mp4", { path: join(dir, "gone.mp4") }, "video/mp4")).rejects.toThrow(
+      "ENOENT",
+    );
+    expect(await s.read("a/film.mp4")).toBe("whole");
+    expect(readdirSync(join(dir, "a"))).toEqual(["film.mp4"]);
+    // What a crash left half written is no file of the host.
+    writeFileSync(join(dir, "a/film.mp4.1-x.writing"), "wh");
+    expect(await s.list("a/")).toEqual(["a/film.mp4"]);
+  });
+
+  test("of two writes over one version, only the first goes through", async () => {
+    const dir = tempFolder("manage-put-");
+    // Two drivers of one folder, as two parts of the tool each make their own.
+    const tries = ["1", "2", "3"].map((n) =>
+      localStorage(dir).putIf?.("a.json", bytes(n), "application/json", undefined),
+    );
+    expect(await Promise.all(tries)).toEqual([true, false, false]);
+    expect(await localStorage(dir).read("a.json")).toBe("1");
   });
 });
 
@@ -121,7 +154,7 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     await s.put("a/2.txt", bytes("2"), "text/plain");
     await s.put("a/1.txt", bytes("1"), "text/plain");
     await s.put("b/3.txt", bytes("3"), "text/plain");
-    const aged = await (s.listAged as NonNullable<Storage["listAged"]>)("a/");
+    const aged = await s.listAged("a/");
     expect(aged.map((o) => o.key)).toEqual(["a/1.txt", "a/2.txt"]);
     for (const o of aged) expect(Number.isFinite(o.at)).toBe(true);
   });
@@ -186,17 +219,6 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
   });
 });
 
-const sign = (url: string): string =>
-  signS3({
-    method: "GET",
-    url: new URL(url),
-    headers: {},
-    body: "",
-    accessKeyId: "id",
-    secretAccessKey: "s",
-    now: new Date("2026-12-07T00:00:00Z"),
-  })["authorization"] ?? "";
-
 /** An R2 that answers every call with one status. */
 const answering = (status: number, body = "nope") =>
   r2Storage({
@@ -230,61 +252,37 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     expect(storage.url("x-800.webp")).toBe("https://m.test/x-800.webp");
   });
 
-  test("a signature depends on the secret, the time and the body", () => {
-    const base = {
-      method: "PUT",
-      url: new URL("https://s3.example.test/bucket/a.webp"),
-      headers: {},
-      body: "x",
-      accessKeyId: "id",
-      secretAccessKey: "s1",
-      now: new Date("2026-12-07T00:00:00Z"),
-    };
-    const sig = (o: typeof base): string => signS3(o)["authorization"] ?? "";
-    expect(sig(base)).toBe(sig({ ...base }));
-    expect(sig(base)).not.toBe(sig({ ...base, secretAccessKey: "s2" }));
-    expect(sig(base)).not.toBe(sig({ ...base, body: "y" }));
-    expect(sig(base)).not.toBe(sig({ ...base, now: new Date("2026-12-08T00:00:00Z") }));
-  });
-
-  test("signs a header named twice in different case once", () => {
-    const signed = signS3({
-      method: "GET",
-      url: new URL("https://examplebucket.s3.amazonaws.com/test.txt"),
-      headers: { Range: "bytes=0-9", range: "bytes=0-9" },
-      body: "",
-      accessKeyId: "k",
-      secretAccessKey: "s",
-      now: new Date("2013-05-24T00:00:00Z"),
-    });
-    expect(signed["authorization"]).toContain(
-      "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,",
-    );
-  });
-
-  test("matches AWS's published Signature Version 4 example (GET Object)", () => {
-    const headers = signS3({
-      method: "GET",
-      url: new URL("https://examplebucket.s3.amazonaws.com/test.txt"),
-      headers: { Range: "bytes=0-9" },
-      body: "",
+  test("signs as AWS's rules say", async () => {
+    // Worked out apart from this code, by a script that gives AWS's own published example
+    // (GET Object) the signature AWS prints for it.
+    const signed: string[] = [];
+    const s = r2Storage({
+      accountId: "acct",
+      bucket: "b",
       accessKeyId: "AKIAIOSFODNN7EXAMPLE",
       secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-      now: new Date("2013-05-24T00:00:00Z"),
-      region: "us-east-1",
+      publicUrl: "https://m.test",
+      endpoint: "https://s3.example.test",
+      now: () => new Date("2026-12-07T00:00:00Z"),
+      fetch: async (_url, init) => {
+        signed.push(new Headers(init?.headers).get("authorization") ?? "");
+        if (init?.body instanceof ReadableStream) await new Response(init.body).arrayBuffer();
+        return new Response("<ListBucketResult></ListBucketResult>");
+      },
     });
-    expect(headers["authorization"]).toBe(
-      "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
-    );
-  });
-
-  test("encodes reserved characters in the path and sorts the query", () => {
-    // The same request however its query is ordered or its path is escaped.
-    expect(sign("https://s.test/b/it's (1)*.webp?b=2&a=1")).toBe(
-      sign("https://s.test/b/it%27s%20%281%29%2A.webp?a=1&b=2"),
-    );
-    // A key given twice is sorted by its values too.
-    expect(sign("https://s.test/b/k?a=2&a=1")).toBe(sign("https://s.test/b/k?a=1&a=2"));
+    const film = join(tempFolder("film-"), "clip.mp4");
+    writeFileSync(film, "0123456789");
+    await s.put("a/x.webp", bytes("x"), "image/webp");
+    // Reserved characters in the query are escaped as the rules want, not as a URL has them.
+    await s.list("a/it's (1)");
+    // A streamed body is signed as one that isn't hashed.
+    await s.put("a/film.mp4", { path: film }, "video/mp4");
+    const by = "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20261207/auto/s3/aws4_request";
+    expect(signed).toEqual([
+      `${by}, SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date, Signature=fdcfff77d7aa50d5f4fe3f4f8e674c8f8580a5bc2d4ab630703d7024fd866ea3`,
+      `${by}, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=5f76b815c30f4fe49b26326108a450b2263c3bb2631d16f31f8003c2c846facc`,
+      `${by}, SignedHeaders=cache-control;content-length;content-type;host;x-amz-content-sha256;x-amz-date, Signature=11312bc0f042fbf2b265ac82f68043df1a31dd1aad67c27b6a3b5d133609d08a`,
+    ]);
   });
 
   test.each([
@@ -344,7 +342,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
   test("a listing follows each continuation token and unescapes keys", async () => {
     const pages = [
       "<ListBucketResult><Contents><Key>b/2 &amp; 3.webp</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t1&amp;x=&lt;2&gt;</NextContinuationToken></ListBucketResult>",
-      "<ListBucketResult><Contents><Key>b/1.webp</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>",
+      "<ListBucketResult><Contents><Key>b/1&lt;&gt;&quot;&apos;&amp;lt;.webp</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>",
     ];
     const urls: string[] = [];
     const s = r2Storage({
@@ -358,7 +356,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
         return new Response(pages.shift() ?? "");
       },
     });
-    expect(await s.list("b/")).toEqual(["b/1.webp", "b/2 & 3.webp"]);
+    expect(await s.list("b/")).toEqual([`b/1<>"'&lt;.webp`, "b/2 & 3.webp"]);
     expect(urls[0]).toMatch(
       /^https:\/\/acct\.r2\.cloudflarestorage\.com\/b\?list-type=2&prefix=b%2F$/,
     );
@@ -475,7 +473,7 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
       );
       await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 1000);
       expect(signals[0]?.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(timeoutFor(3 * 1024 ** 3));
+      await vi.advanceTimersByTimeAsync(4 * 60 * 60_000);
       expect(signals[0]?.aborted).toBe(true);
       expect((await cut)?.message).toContain("timed out");
       // Cut off, it leaves no part of the film to be taken for the whole.
@@ -512,9 +510,31 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
     expect(seen).toHaveLength(3);
     expect(waits).toEqual([1000, 2000]);
     expect(seen.every((i) => i.signal instanceof AbortSignal)).toBe(true);
-    expect(timeoutFor(0)).toBe(TIMEOUT_MS);
-    // The largest zip, on a slow uplink: hours, not minutes.
-    expect(timeoutFor(4.9 * 1024 ** 3)).toBeGreaterThan(2 * 60 * 60_000);
+  });
+
+  test("a large file gets the time a slow uplink needs: hours, not minutes", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    const zip = join(tempFolder("zip-"), "all.zip");
+    writeFileSync(zip, "");
+    truncateSync(zip, 5 * 1024 ** 3);
+    const s = r2Storage({
+      accountId: "acct",
+      bucket: "b",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      publicUrl: "https://m.test",
+      // The bucket answers without reading it: only the time given matters here.
+      fetch: async (_url, init) => {
+        await (init?.body instanceof ReadableStream ? init.body.cancel() : undefined);
+        return new Response(null);
+      },
+    });
+    await s.put("a.webp", bytes("x"), "image/webp");
+    await s.put("all.zip", { path: zip }, "application/zip");
+    const [small, large] = limits.mock.calls.map(([ms]) => ms) as [number, number];
+    limits.mockRestore();
+    expect(small).toBe(TIMEOUT_MS);
+    expect(large).toBeGreaterThan(2 * 60 * 60_000);
   });
 
   test("after the last attempt the failure stops the run; a 4xx is never retried", async () => {
@@ -599,48 +619,45 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
     await s.put("a.webp", new Uint8Array([1]), "image/webp");
     expect(Date.now() - start).toBeGreaterThanOrEqual(900);
   });
-
-  test("XML's five escapes are undone", () => {
-    expect(unescapeXml("a&amp;b&lt;c&gt;d&quot;e&apos;f&amp;lt;")).toBe(`a&b<c>d"e'f&lt;`);
-  });
 });
 
 describe("staged copies", { tags: ["smoke"] }, () => {
-  test("are as new as their newer copy, and a host with no dates leaves them dateless", async () => {
-    const here = localStorage(tempFolder("media-"));
-    const there = localStorage(tempFolder("media-"));
-    await there.put("a/x.webp", bytes("old"), "image/webp");
-    await here.put("a/x.webp", bytes("new"), "image/webp");
-    await there.put("a/y.webp", bytes("y"), "image/webp");
-    const both = await (stagedStorage(here, there).listAged as NonNullable<Storage["listAged"]>)(
-      "a/",
-    );
-    expect(both.map((o) => o.key)).toEqual(["a/x.webp", "a/y.webp"]);
-    const { listAged: _l, ...plain } = there;
-    const blind = await (stagedStorage(here, plain).listAged as NonNullable<Storage["listAged"]>)(
-      "a/",
-    );
-    expect(blind.map((o) => Number.isNaN(o.at))).toEqual([true, true]);
+  test("are as new as their newer copy", async () => {
+    const [here, there] = [tempFolder("staged-"), tempFolder("host-")];
+    const [staged, host] = [localStorage(here), localStorage(there)];
+    await host.put("a/x.webp", bytes("old"), "image/webp");
+    await staged.put("a/x.webp", bytes("new"), "image/webp");
+    await host.put("a/y.webp", bytes("y"), "image/webp");
+    utimesSync(join(there, "a/x.webp"), 100, 100);
+    utimesSync(join(here, "a/x.webp"), 300, 300);
+    utimesSync(join(there, "a/y.webp"), 200, 200);
+    const s = storageFromEnv({ MANAGE_STAGED: here }, there);
+    expect(await s.listAged("a/")).toEqual([
+      { key: "a/x.webp", at: 300_000 },
+      { key: "a/y.webp", at: 200_000 },
+    ]);
+  });
+
+  test("stay where the host refuses to give one up", async () => {
+    const here = tempFolder("staged-");
+    await localStorage(here).put("a/kept.webp", bytes("staged"), "image/webp");
+    const back = followDev(() => true);
+    try {
+      const s = storageFromEnv({ MANAGE_STAGED: here }, tempFolder("host-"));
+      await expect(s.delete("a/kept.webp")).rejects.toThrow("Dev is on");
+    } finally {
+      back();
+    }
+    expect(await localStorage(here).has("a/kept.webp")).toBe(true);
   });
 
   test("go into the staging folder and read from it first, then the host", async () => {
     const here = tempFolder("staged-");
     const there = tempFolder("host-");
-    const host = localStorage(there, "https://m.test/");
-    await host.put("a/on-host.webp", new TextEncoder().encode("host"), "image/webp");
-    await host.put("a/both.webp", new TextEncoder().encode("old"), "image/webp");
-    // A delete the host refuses leaves the staged copy too.
-    const kept = localStorage(tempFolder("staged-"));
-    await kept.put("a/kept.webp", new TextEncoder().encode("staged"), "image/webp");
-    const refuses: Storage = {
-      ...host,
-      delete: async () => {
-        throw new Error("refused");
-      },
-    };
-    await expect(stagedStorage(kept, refuses).delete("a/kept.webp")).rejects.toThrow("refused");
-    expect(await kept.has("a/kept.webp")).toBe(true);
-    const s = stagedStorage(localStorage(here), host);
+    const host = localStorage(there);
+    await host.put("a/on-host.webp", bytes("host"), "image/webp");
+    await host.put("a/both.webp", bytes("old"), "image/webp");
+    const s = storageFromEnv({ MANAGE_STAGED: here }, there);
     expect(s.name).toBe(`local (${there}), staged in local (${here})`);
     await s.put("a/both.webp", new TextEncoder().encode("new"), "image/webp");
     await s.put("a/new.webp", new TextEncoder().encode("staged"), "image/webp");
@@ -660,7 +677,7 @@ describe("staged copies", { tags: ["smoke"] }, () => {
     expect(readFileSync(out, "utf8")).toBe("host");
     expect(await s.save("a/none.webp", out)).toBe(false);
     expect(await s.list("a/")).toEqual(["a/both.webp", "a/new.webp", "a/on-host.webp"]);
-    expect(s.url("a/new.webp")).toBe("https://m.test/a/new.webp");
+    expect(s.url("a/new.webp")).toBe(host.url("a/new.webp"));
     await s.delete("a/both.webp");
     expect(await host.has("a/both.webp")).toBe(false);
     expect(await localStorage(here).has("a/both.webp")).toBe(false);

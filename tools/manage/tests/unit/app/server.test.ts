@@ -13,23 +13,23 @@ import {
   inFolders,
   KEY_COOKIE,
   MANAGE_HEADER,
-  MOST_STREAMS,
   ownPage,
-  PICK_SCRIPT,
-  pickFolders,
-  UNREADABLE_HEADER,
-  UNREADABLE_THUMB,
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
+import { fakeProgram } from "../../helpers/program.ts";
 import { hdrPhoto, photo, scratch } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
+
+const UNREADABLE_HEADER = "X-Thumb-Unreadable";
+
+const MOST_STREAMS = 8;
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";
@@ -222,7 +222,7 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       expect(stand.headers.get("content-type")).toBe("image/svg+xml");
       expect(stand.headers.get(UNREADABLE_HEADER)).toBe("This file can't be read");
       // oxlint-disable-next-line no-await-in-loop -- one file at a time
-      expect(await stand.text()).toBe(UNREADABLE_THUMB);
+      expect(await stand.text()).toMatch(/^<svg .*aria-label="This file can't be read">/);
     }
   });
 
@@ -342,20 +342,29 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
   });
 });
 
+const pick = async () => {
+  const res = await ask("/api/pick-folders", { method: "POST" });
+  return { status: res.status, body: (await res.json()) as { paths?: string[]; error?: string } };
+};
+
 describe("choosing folders", { tags: ["smoke"] }, () => {
   test("with macOS's picker, several at once, or not at all elsewhere", async () => {
-    await expect(pickFolders("linux")).rejects.toThrow("needs macOS");
-    const asked: string[] = [];
-    expect(
-      await pickFolders("darwin", (script) => {
-        asked.push(script);
-        return Promise.resolve("/Users/me/Pictures/Iceland/\n/Users/me/Pictures/Egypt/\n\n");
-      }),
-    ).toEqual(["/Users/me/Pictures/Iceland", "/Users/me/Pictures/Egypt"]);
-    expect(asked).toEqual([PICK_SCRIPT]);
-    expect(PICK_SCRIPT).toContain("with multiple selections allowed");
-    expect(await pickFolders("darwin", () => Promise.resolve("/\n"))).toEqual(["/"]);
-    expect(await pickFolders("darwin", () => Promise.reject(new Error("cancelled")))).toEqual([]);
+    ctx = { ...ctx, platform: "linux" };
+    expect((await pick()).body.error).toContain("needs macOS");
+    ctx = { ...ctx, platform: "darwin" };
+    const asked = fakeProgram(
+      "osascript",
+      "printf '/Users/me/Pictures/Iceland/\\n/Users/me/Pictures/Egypt/\\n\\n'",
+    );
+    expect((await pick()).body.paths).toEqual([
+      "/Users/me/Pictures/Iceland",
+      "/Users/me/Pictures/Egypt",
+    ]);
+    expect(asked()[0]).toMatch(/choose folder .* with multiple selections allowed/);
+    fakeProgram("osascript", "printf '/\\n'");
+    expect((await pick()).body.paths).toEqual(["/"]);
+    fakeProgram("osascript", "echo 'User canceled.' >&2; exit 1");
+    expect((await pick()).body.paths).toEqual([]);
   });
 
   test("through the API", async () => {

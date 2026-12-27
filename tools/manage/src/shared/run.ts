@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { InputError } from "./job.ts";
 import { ExifTool } from "./exiftool.ts";
+import { programOf } from "./program.ts";
 
 /**
  * Paths a job was given, each checked to exist, as absolute paths.
@@ -26,7 +27,7 @@ export const existing = (given: readonly string[], what = "files or folders"): s
 
 /** Runs work with one exiftool, stopping it after. */
 export const withExifTool = async <T>(work: (tool: ExifTool) => Promise<T>): Promise<T> => {
-  const tool = new ExifTool(process.env["MANAGE_EXIFTOOL"] ?? "exiftool");
+  const tool = new ExifTool(programOf("exiftool"));
   try {
     return await work(tool);
   } finally {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Lighthouse checks a named set of pages, at least one of each kind (home, a list, prose, an album
 // and the professional hub), and each is a page the site builds and lists.
 import { readFileSync } from "node:fs";

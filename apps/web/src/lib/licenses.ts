@@ -53,14 +53,13 @@ const FILM_FILE = `(?:${named(filmFile)}|${named(posterFile)})`;
  * its head to the footer: the head's preview image is not on the page.
  *
  * @param html The page's whole HTML.
- * @param media Where photos and films are served from.
  */
-export const heldIn = (html: string, media: string = MEDIA_BASE): Set<Held> => {
+const heldIn = (html: string): Set<Held> => {
   const head = html.indexOf("</head>");
   const foot = html.indexOf(FOOT);
   const body = html.slice(head < 0 ? 0 : head, foot < 0 ? undefined : foot);
   const held = new Set<Held>();
-  const base = literal(media);
+  const base = literal(MEDIA_BASE);
   if (new RegExp(`${base}[^"'\\s,)]+/${FILM_FILE}`).test(body)) held.add("films");
   if (new RegExp(`${base}[^"'\\s,)]+/${PHOTO_FILE}`).test(body)) held.add("photos");
   if (/(?:^|["'\s,(=;])https:\/\/i\.ytimg\.com\//.test(body)) held.add("thumbs");

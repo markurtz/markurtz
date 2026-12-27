@@ -40,7 +40,7 @@ interface Table {
   seed: (key: string) => string[];
 }
 
-export const files = (): string[] =>
+const files = (): string[] =>
   execFileSync(
     "git",
     ["-c", "core.quotepath=off", "ls-files", "--cached", "--others", "--exclude-standard"],
@@ -52,7 +52,7 @@ export const files = (): string[] =>
     .filter(Boolean);
 
 /** A file's text, or nothing when it doesn't exist. */
-export const read = (file: string): string => {
+const read = (file: string): string => {
   try {
     return readFileSync(file, "utf8");
   } catch {
@@ -264,7 +264,7 @@ const readers = (all: string[], file: string): string | undefined => {
 const quoted = (items: string[]): string => items.map((i) => `\`${i}\``).join(", ");
 
 /** A workflow's triggers, from its `on:` key: one event, a list of them, or a map of each to its settings. */
-export const triggers = (file: string): string => {
+const triggers = (file: string): string => {
   let events: Record<string, unknown>;
   try {
     events = eventSettings(read(file));
@@ -357,7 +357,7 @@ const tableLines = (text: string): string[] =>
 const MODES = new Set(["", "--check", "--todo"]);
 
 /** Splits a table row into cells, keeping escaped pipes. */
-export const cells = (row: string): string[] =>
+const cells = (row: string): string[] =>
   row
     .trim()
     .replace(/^\||\|$/g, "")

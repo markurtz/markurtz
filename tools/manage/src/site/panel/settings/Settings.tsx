@@ -133,7 +133,7 @@ const Value = ({
 const OPEN_KEY = "manage:open-lists";
 
 /** The lists open in Settings, as kept. */
-export const openLists = (): string[] => {
+const openLists = (): string[] => {
   try {
     const kept: unknown = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "[]");
     return Array.isArray(kept) ? kept.filter((l): l is string => typeof l === "string") : [];
@@ -143,7 +143,7 @@ export const openLists = (): string[] => {
 };
 
 /** Keeps a list open or closed across the site's reload. */
-export const keepOpenList = (list: string, open: boolean): void => {
+const keepOpenList = (list: string, open: boolean): void => {
   const others = openLists().filter((l) => l !== list);
   sessionStorage.setItem(OPEN_KEY, JSON.stringify(open ? [...others, list] : others));
 };

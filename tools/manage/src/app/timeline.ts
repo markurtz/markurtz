@@ -10,12 +10,11 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { Hono } from "hono";
 import { readLocal } from "./albums/local.ts";
 import { tracksBeside } from "./places/track.ts";
 import type { AppContext } from "./server.ts";
+import { osascript } from "./osascript.ts";
 
 /** One location history file, as Settings shows it. */
 export type TimelineFile = {
@@ -37,26 +36,18 @@ export type TimelineFile = {
 );
 
 /** The picker's script: one file, as a POSIX path. */
-export const PICK_FILE_SCRIPT =
+const PICK_FILE_SCRIPT =
   'POSIX path of (choose file with prompt "Choose a Google Maps Timeline export or GPX file")';
-
-/* v8 ignore start -- macOS only */
-const osascript = async (script: string): Promise<string> =>
-  (await promisify(execFile)("osascript", ["-e", script])).stdout;
-/* v8 ignore stop */
 
 /**
  * Asks for one file with macOS's own picker.
  *
  * @returns The file, none when the picker was cancelled or there is no picker (off macOS).
  */
-export const pickFile = async (
-  platform: string = process.platform,
-  ask: (script: string) => Promise<string> = osascript,
-): Promise<string | undefined> => {
+const pickFile = async (platform: string = process.platform): Promise<string | undefined> => {
   if (platform !== "darwin") return undefined;
   try {
-    return (await ask(PICK_FILE_SCRIPT)).trim() || undefined;
+    return (await osascript(PICK_FILE_SCRIPT)).trim() || undefined;
   } catch {
     return undefined;
   }

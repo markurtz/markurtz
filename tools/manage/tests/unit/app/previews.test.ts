@@ -3,8 +3,12 @@
 
 // The keeper of previews every write and cloud job runs through.
 import { describe, expect, test } from "vitest";
-import { KEEP_PREVIEWS, PREVIEW_MS, Previews } from "../../../src/app/previews.ts";
+import { Previews } from "../../../src/app/previews.ts";
 import { InputError } from "../../../src/shared/job.ts";
+
+const PREVIEW_MS = 60 * 60_000;
+
+const KEEP_PREVIEWS = 50;
 
 describe("previews", { tags: ["smoke"] }, () => {
   test("run once; back only when refused before doing anything", async () => {

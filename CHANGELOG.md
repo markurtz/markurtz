@@ -8,9 +8,41 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 All notable changes to markurtz are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > [!NOTE]
-> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
+> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. Write one line for each change a reader would notice, say it once, and put work inside the code in a line of its own: a list line over 240 characters fails the changelog check, a `**Breaking:**` line aside. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
 
 ## [Unreleased]
+
+### Changed
+
+- filters look the same on a list, an album and a client gallery, and the menus for More, Share and downloads share one look, with a shadow that shows on the dark theme
+- repeated code and styles are written once, unused code is gone, and the tests call only what the site, the Site manager and the tasks use themselves
+- a line under Unreleased over 240 characters fails the changelog check, and pnpm no longer warns about the version catalog
+
+### Fixed
+
+Site:
+
+- a section of an album set to show as a row scrolls sideways on one line, where its photos wrapped onto the next
+- a link to an album that holds only a film previews the film's poster, where it showed Studio's banner
+
+Client galleries:
+
+- downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue; **send again each gallery that `mise exec --cd tools/manage -- node src/old-data.ts` lists**
+- a motion photo's film no longer goes out hidden in its JPEG
+- a gallery changed while its preview is made is refused before any photo goes up
+
+Site manager:
+
+- a film or zip over 300 MB goes up, where every try was refused
+- the page follows every pause in typing, where it could stay one save behind
+- picking a place of the album with no point no longer gives its pictures the point of the place picked before it
+- a label rename cut short leaves no page with a label the site doesn't know, and a draft with a mark left in its steps is held back from Publish
+- a drive plugged back in shows what changed while it was away, and local media files are written whole
+- the panel says what it couldn't read or keep: a waiting edit, a list of ticked pictures, a location history file
+
+Tooling:
+
+- the local run of the workflows says when its network proxy stopped partway
 
 ## [0.6.0] - 2026-12-26
 

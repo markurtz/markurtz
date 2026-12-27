@@ -30,6 +30,8 @@ import { InputError } from "../../shared/job.ts";
 import { writeWhole } from "../../shared/yaml.ts";
 import { isIn, type Local, readLocal, realOf, routesOf } from "../albums/local.ts";
 import type { AlbumId, FactValue } from "../albums/types.ts";
+import { isRecord } from "@markurtz/content/guards";
+import { readLines } from "../../shared/lines.ts";
 
 /** One field a write set: the file, the field, and the value it wrote as text. */
 export interface Wrote {
@@ -97,7 +99,7 @@ export const historyFile = (localFile: string, album: AlbumId): string =>
  * to. None for a file in no folder of the settings. Both are compared where they really are, as a
  * write names its file with links followed and a folder may be added through a link.
  */
-export const albumsOf = (local: Local, file: string): AlbumId[] => {
+const albumsOf = (local: Local, file: string): AlbumId[] => {
   const at = realOf(file);
   const nearest = Object.values(local.albums)
     .flat()
@@ -112,23 +114,11 @@ export const albumsOf = (local: Local, file: string): AlbumId[] => {
   return routesOf(local)(nearest).map((r) => r.item);
 };
 
-/** The entries of one history file, oldest first; a line cut short is skipped. */
-const readFile = (file: string): LogEntry[] => {
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8")
-    .split("\n")
-    .filter((l) => l.trim() !== "")
-    .flatMap((l): LogEntry[] => {
-      try {
-        const e = JSON.parse(l) as Partial<LogEntry> | null;
-        // Only an entry this log wrote: another file's lines in the folder are no entries.
-        return typeof e?.id === "string" ? [e as LogEntry] : [];
-      } catch {
-        // A line cut short (the app stopped as it wrote) is skipped.
-        return [];
-      }
-    });
-};
+/** The entries of one history file, oldest first: another file's lines in the folder are none. */
+const readFile = (file: string): LogEntry[] =>
+  readLines(file, (e) =>
+    isRecord(e) && typeof e["id"] === "string" ? (e as unknown as LogEntry) : undefined,
+  );
 
 /** Every history file there is. */
 const filesOf = (localFile: string): string[] => {
@@ -145,7 +135,7 @@ export const readHistory = (localFile: string, album: AlbumId): LogEntry[] =>
   readFile(historyFile(localFile, album)).toReversed();
 
 /** Every album's history in one, each entry once, newest first. */
-export const readAll = (localFile: string): LogEntry[] => {
+const readAll = (localFile: string): LogEntry[] => {
   const seen = new Map<string, LogEntry>();
   for (const e of filesOf(localFile).flatMap(readFile)) seen.set(e.id, e);
   return [...seen.values()].toSorted((a, b) => b.id.localeCompare(a.id));

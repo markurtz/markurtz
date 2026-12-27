@@ -11,7 +11,6 @@
  * @module
  */
 
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   accessSync,
@@ -21,10 +20,10 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { promisify } from "node:util";
 import sharp from "sharp";
 import { kindOf } from "../meta/files.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
@@ -33,8 +32,10 @@ import { InputError } from "../shared/job.ts";
 import { HDR_QUALITY, hasGainMap } from "../sync/make/image.ts";
 import { drawCover } from "../sync/make/pdf.ts";
 import { CACHE_DIR, stampOf, type Stamp } from "./cache.ts";
+import { programOf, run, runBytes } from "../shared/program.ts";
 
-const run = promisify(execFile);
+/** How long a program gets to draw one thumbnail, so a broken file never holds one for good. */
+const DRAW_MS = 60_000;
 
 /**
  * The sizes the page asks for: the grid's thumbnails, the full-window preview, and an HDR photo's
@@ -87,15 +88,8 @@ const sourceOf = async (
   const kind = kindOf(file);
   if (kind === "video") {
     const frame = join(dir, "frame.png");
-    await run(process.env["MANAGE_FFMPEG"] ?? "ffmpeg", [
-      "-v",
-      "error",
-      "-i",
-      file,
-      "-frames:v",
-      "1",
-      frame,
-    ]);
+    const args = ["-v", "error", "-i", file, "-frames:v", "1", frame];
+    await run(programOf("ffmpeg"), args, { timeout: DRAW_MS });
     return { input: frame };
   }
   if (kind === "pdf") return { input: await drawCover(file, dir) };
@@ -104,19 +98,40 @@ const sourceOf = async (
     const turn = TURN[Number(row["Orientation"])];
     for (const tag of EMBEDDED) {
       // oxlint-disable-next-line no-await-in-loop -- the largest picture the file has
-      const { stdout } = await run(
-        process.env["MANAGE_EXIFTOOL"] ?? "exiftool",
-        ["-b", `-${tag}`, file],
-        {
-          encoding: "buffer",
-          maxBuffer: 256 * 1024 ** 2,
-        },
-      );
+      const { stdout } = await runBytes(programOf("exiftool"), ["-b", `-${tag}`, file], {
+        timeout: DRAW_MS,
+      });
       if (stdout.length) return turn === undefined ? { input: stdout } : { input: stdout, turn };
     }
     throw new Error(`${basename(file)} has no picture in it to show`);
   }
   return { input: file };
+};
+
+/** Where the thumbnails of folders that can't be written are kept, a folder of its own for each. */
+const scratchRoot = (): string => join(tmpdir(), "manage-thumbs");
+
+/** A folder's own folder in the system's scratch folder. */
+const scratchOf = (folder: string): string =>
+  join(scratchRoot(), createHash("sha256").update(folder).digest("hex").slice(0, 16));
+
+/** How long thumbnails in the scratch folder are kept after the last was made there, in ms. */
+const SCRATCH_KEPT_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Deletes the scratch folder's thumbnails of folders nothing was made for in a while: a card read
+ * once and put away is never listed again, so nothing else would clear them.
+ *
+ * @returns How many folders' thumbnails went.
+ */
+export const clearScratchThumbs = (now: number = Date.now()): number => {
+  const root = scratchRoot();
+  if (!existsSync(root)) return 0;
+  const old = readdirSync(root)
+    .map((name) => join(root, name))
+    .filter((dir) => now - statSync(dir).mtimeMs > SCRATCH_KEPT_MS);
+  for (const dir of old) rmSync(dir, { recursive: true, force: true });
+  return old.length;
 };
 
 /**
@@ -130,11 +145,7 @@ const thumbsDir = (folder: string): string => {
     accessSync(own, constants.W_OK);
     return own;
   } catch {
-    const aside = join(
-      tmpdir(),
-      "manage-thumbs",
-      createHash("sha256").update(folder).digest("hex").slice(0, 16),
-    );
+    const aside = scratchOf(folder);
     mkdirSync(aside, { recursive: true });
     return aside;
   }
@@ -181,17 +192,21 @@ export const thumbOf = (tool: ExifTool, file: string, size: Size): Promise<strin
   return made;
 };
 
-/** Deletes a folder's thumbnails of files that changed or are gone. */
+/** Deletes a folder's thumbnails of files that changed or are gone, wherever they are kept. */
 export const pruneThumbs = (folder: string, files: readonly string[]): number => {
-  const dir = join(folder, CACHE_DIR, "thumbs");
-  if (!existsSync(dir)) return 0;
+  const dirs = [join(folder, CACHE_DIR, "thumbs"), scratchOf(folder)].filter((d) => existsSync(d));
+  if (!dirs.length) return 0;
   const keep = new Set(
     files.flatMap((f) => {
       const stamp = stampOf(f);
       return stamp ? Object.keys(SIZES).map((s) => thumbName(f, stamp, s as Size)) : [];
     }),
   );
-  const stale = readdirSync(dir).filter((n) => !keep.has(n));
-  for (const n of stale) rmSync(join(dir, n), { force: true });
+  const stale = dirs.flatMap((dir) =>
+    readdirSync(dir)
+      .filter((n) => !keep.has(n))
+      .map((n) => join(dir, n)),
+  );
+  for (const file of stale) rmSync(file, { force: true });
   return stale.length;
 };

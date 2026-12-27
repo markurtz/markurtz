@@ -4,12 +4,12 @@
 // Location history for Settings: the Mac's file picker, and what each named file holds.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
-import { PICK_FILE_SCRIPT, pickFile } from "../../../src/app/timeline.ts";
 import { FIXTURES, scratch } from "../../helpers/media.ts";
+import { fakeProgram } from "../../helpers/program.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -37,6 +37,10 @@ const appWith = (timeline: string[], more: Partial<AppContext> = {}) => {
     ).json() as Promise<Record<string, unknown>>;
   return { ctx, ask };
 };
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("location history", { tags: ["smoke"] }, () => {
   test("says what each file covers, or why it can't be read, reading it once as a job", async () => {
@@ -95,16 +99,13 @@ describe("location history", { tags: ["smoke"] }, () => {
   });
 
   test("asks macOS for one file, and takes a cancel or another system as none", async () => {
-    const asked: string[] = [];
-    expect(
-      await pickFile("darwin", async (script) => {
-        asked.push(script);
-        return "/Users/me/Timeline.json\n";
-      }),
-    ).toBe("/Users/me/Timeline.json");
-    expect(asked).toEqual([PICK_FILE_SCRIPT]);
-    expect(await pickFile("darwin", () => Promise.reject(new Error("cancelled")))).toBeUndefined();
-    expect(await pickFile("darwin", async () => "\n")).toBeUndefined();
-    expect(await pickFile("linux")).toBeUndefined();
+    const asked = fakeProgram("osascript", "echo /Users/me/Timeline.json");
+    const { ask } = appWith([], { platform: "darwin" });
+    expect(await ask("/api/timeline/pick", "POST")).toEqual({ path: "/Users/me/Timeline.json" });
+    expect(asked()).toEqual([expect.stringMatching(/^-e POSIX path of \(choose file /)]);
+    fakeProgram("osascript", "exit 1");
+    expect(await ask("/api/timeline/pick", "POST")).toEqual({});
+    fakeProgram("osascript", "echo");
+    expect(await ask("/api/timeline/pick", "POST")).toEqual({});
   });
 });

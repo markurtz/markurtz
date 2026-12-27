@@ -65,7 +65,7 @@ export type GetOptions = WorkerGetOptions;
 export type ReadOnlyBucket = WorkerBucket;
 
 /** How long a file read for the Worker is kept on disk, in ms: a page asks for the same one often. */
-export const KEPT_MS = 30_000;
+const KEPT_MS = 30_000;
 
 /** Where the preview keeps the files it reads, for this run only. */
 let kept: string | undefined;
@@ -137,18 +137,14 @@ export interface PreviewBucket extends ReadOnlyBucket {
  * film is never held in memory. Each file's etag is its bytes' MD5, as R2's is for a file sent in
  * one piece, and its type is told from its name.
  */
-export const bucketOf = (
-  storage: Pick<Reading, "save">,
-  now: () => Date = () => new Date(),
-  later: (remove: () => void) => void = (remove) => void setTimeout(remove, KEPT_MS).unref(),
-): PreviewBucket => {
+const bucketOf = (storage: Pick<Reading, "save">): PreviewBucket => {
   const files = new Map<string, { at: number; file: Promise<KeptFile | undefined> }>();
   let made = 0;
   // A file let go leaves the disk a while later, not at once: an answer made from it a moment
   // ago may not have read its body yet. The whole folder goes when the tool stops.
   const drop = (file: Promise<KeptFile | undefined>): void => {
     void file.then(
-      (f) => f && later(() => void rm(f.path, { force: true })),
+      (f) => f && setTimeout(() => void rm(f.path, { force: true }), KEPT_MS).unref(),
       () => undefined,
     );
   };
@@ -160,7 +156,7 @@ export const bucketOf = (
     return { path, size: (await stat(path)).size, etag: hash.digest("hex") };
   };
   const fileOf = (key: string): Promise<KeptFile | undefined> => {
-    const at = now().getTime();
+    const at = Date.now();
     for (const [k, was] of files) {
       if (at - was.at < KEPT_MS) continue;
       files.delete(k);
@@ -182,7 +178,7 @@ export const bucketOf = (
     size: file.size,
     etag: file.etag,
     httpEtag: `"${file.etag}"`,
-    uploaded: now(),
+    uploaded: new Date(),
     httpMetadata: { contentType: typeOf(key) },
   });
   return {
@@ -231,7 +227,7 @@ const asJson = (options: unknown): boolean =>
  * each call the Worker makes as KV does: a value read as "json" comes parsed, and
  * getWithMetadata gives both.
  */
-export const memoryKv = (): WorkerKv & { delete(key: string): Promise<void> } => {
+const memoryKv = (): WorkerKv => {
   const all = new Map<string, Entry>();
   const valueOf = (key: string, options: unknown): unknown => {
     const value = all.get(key)?.value;
@@ -249,10 +245,6 @@ export const memoryKv = (): WorkerKv & { delete(key: string): Promise<void> } =>
         key,
         options.metadata === undefined ? { value } : { value, metadata: options.metadata },
       );
-      return Promise.resolve();
-    },
-    delete: (key) => {
-      all.delete(key);
       return Promise.resolve();
     },
     list: (options = {}) =>
@@ -280,7 +272,7 @@ export interface Worker {
  * Loads the client Worker's code, with the share page's HTML rewriter it finds in the Workers
  * runtime put in place first.
  */
-export const loadWorker = async (): Promise<Worker> => {
+const loadWorker = async (): Promise<Worker> => {
   installRewriter();
   return (await import("@markurtz/api")).default;
 };
@@ -323,10 +315,6 @@ export interface PreviewOptions {
    * and gives the draft's storage to read; none for a gallery with nothing to show.
    */
   readonly draft?: (gallery: string, job: Job) => Promise<Reading | undefined>;
-  readonly worker?: () => Promise<Worker>;
-  /** The secret, for tests; else a new one for this launch, in memory only. */
-  readonly secret?: string;
-  readonly now?: () => number;
 }
 
 /** Thrown for a gallery with nothing to show: none sent, and no photos in its folder to draft. */
@@ -345,8 +333,8 @@ const withDrafts = (
 
 /** Makes one launch's preview. */
 export const previewOf = (options: PreviewOptions): Preview => {
-  const secret = options.secret ?? randomBytes(32).toString("base64url");
-  const now = options.now ?? Date.now;
+  // A new one for this launch, in memory only.
+  const secret = randomBytes(32).toString("base64url");
   const kv = memoryKv();
   const drafts = new Map<string, Reading>();
   let worker: Promise<Worker> | undefined;
@@ -368,7 +356,7 @@ export const previewOf = (options: PreviewOptions): Preview => {
   });
   return {
     answer: async (request) => {
-      worker ??= (options.worker ?? loadWorker)();
+      worker ??= loadWorker();
       return (await worker).fetch(request, env());
     },
     forget,
@@ -391,7 +379,7 @@ export const previewOf = (options: PreviewOptions): Preview => {
           download: as.download,
           shareOne: as.shareOne,
           shareSets: as.shareSets,
-          expires: Math.floor(now() / 1000) + PREVIEW_SECONDS,
+          expires: Math.floor(Date.now() / 1000) + PREVIEW_SECONDS,
         },
         await importSecret(secret),
       );

@@ -139,23 +139,20 @@ const inFolder = (folder: string, name: string): string =>
  */
 export const recordFile = (folder: string): string => inFolder(folder, RECORD_NAME);
 
-/** A page document's file, from the site's folder: `src/content/<folder>/page.yaml`. */
-export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
-
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
-export const PAGE_KINDS: readonly ItemKind[] = [
+const PAGE_KINDS: ReadonlySet<ItemKind> = new Set<ItemKind>([
   "home",
   "album",
   "project",
   "recipe",
   "experiment",
   "post",
-];
+]);
 
 /** Whether an item's page has covers to set: its page path names a kind with a page document. */
 export const hasCovers = (path: string): boolean => {
   const kind = parseItemPath(path)?.kind;
-  return kind !== undefined && PAGE_KINDS.includes(kind);
+  return kind !== undefined && PAGE_KINDS.has(kind);
 };
 
 /** A file's number as it shows in addresses: two digits at least (`01`, `112`). */
@@ -194,7 +191,7 @@ const base64Bytes = (b64: string): number =>
   Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
 
 /** A picture's blurred preview: a tiny WebP as a data URI, shown while the picture loads. */
-export const preview = z
+const preview = z
   .string()
   .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/, "a WebP data URI")
   .refine((uri) => base64Bytes(uri.slice(uri.indexOf(",") + 1)) <= PREVIEW_MAX_BYTES, {
@@ -394,8 +391,6 @@ export const recordSchema = z
       ctx.addIssue({ code: "custom", path: ["list"], message: "order: list needs a list" });
   });
 
-/** One item's media record, as written. */
-export type MediaRecordInput = z.input<typeof recordSchema>;
 /** One item's media record, checked. */
 export type MediaRecord = z.output<typeof recordSchema>;
 /** One file in a record. */

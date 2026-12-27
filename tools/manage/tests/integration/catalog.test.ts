@@ -8,9 +8,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import { newItem } from "../../src/catalog/new.ts";
 import { allRecords } from "../../src/catalog/records.ts";
-import { setItem, switchItem } from "../../src/catalog/set.ts";
 import { picture, scratch } from "../helpers/media.ts";
-import { imageEntry, putRecord, siteCopy } from "../helpers/site.ts";
+import { editFile, imageEntry, listTags, putRecord, siteCopy } from "../helpers/site.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -38,8 +37,9 @@ describe("the catalog", { tags: ["sanity"] }, () => {
       next: 3,
       files: [imageEntry(1), imageEntry(2, { taken: "2024-12-23T10:00:00" })],
     });
-    setItem("studio/albums/antarctica", { numbers: [1], tags: "penguin" });
-    switchItem("studio/albums/antarctica", true, [2]);
+    listTags(site, { what: ["penguin"] });
+    editFile(site, "studio/albums/antarctica", 1, { tags: { what: ["penguin"] } });
+    editFile(site, "studio/albums/antarctica", 2, { draft: true });
     // With the records the site needs: the talk's and the paper's, Home's and the post's.
     expect(allRecords()).toHaveLength(6);
 

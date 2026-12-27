@@ -19,7 +19,7 @@ import { type FileEdit, factsWith } from "../../meta/edit.ts";
 import type { Facts } from "../../meta/facts.ts";
 import { kindOf } from "../../meta/files.ts";
 import { WIDTHS } from "../../sync/make/image.ts";
-import { isTicked, printsOf, readTicked, type TickedList } from "../../sync/ticked.ts";
+import { isTicked, printsOf, readTicked, tellAside, type TickedList } from "../../sync/ticked.ts";
 import { CACHE_DIR } from "../cache.ts";
 import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
@@ -406,7 +406,7 @@ export const albumMedia = async (
     duplicates: views.flatMap((v) => v.duplicates),
     counts: countsOf(sorted),
     skipped: { count: skipped.length, names: skipped },
-    ticked: { stamp: ticked.stamp },
+    ticked: { stamp: ticked.stamp, ...(tellAside(item.path) ? { restarted: true } : {}) },
     attention,
   };
 };

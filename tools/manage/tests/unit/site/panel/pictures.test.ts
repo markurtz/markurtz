@@ -12,26 +12,29 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
-import { forgetChanges } from "../../../../src/site/panel/live.tsx";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
-import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
-import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
+import type { Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
-import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
-import { Add } from "../../../../src/site/panel/pictures/Add.tsx";
-import { Send } from "../../../../src/site/panel/pictures/Send.tsx";
-import {
-  albumOf,
-  carriedFor,
-  coversWith,
-  forgetKept,
-  heldFor,
-  loadHeld,
-  keep,
-  heldAfter,
-  heldOfWaiting,
-  withHeld,
-} from "../../../../src/site/panel/pictures/model.ts";
+import { pageLoad } from "../../../helpers/page-load.ts";
+
+/** The panel's modules, as this page loaded them. */
+const modules = async () => ({
+  ...(await import("../../../../src/site/panel/live.tsx")),
+  ...(await import("../../../../src/site/panel/kit/dock.ts")),
+  ...(await import("../../../../src/site/panel/pictures.tsx")),
+  ...(await import("../../../../src/site/panel/pictures/Add.tsx")),
+  ...(await import("../../../../src/site/panel/pictures/Send.tsx")),
+  ...(await import("../../../../src/site/panel/pictures/model.ts")),
+});
+let panel: Awaited<ReturnType<typeof modules>>;
+
+/** The panel opens in a new tab: nothing the one before kept is left. */
+const newTab = async (): Promise<void> => {
+  sessionStorage.clear();
+  panel = await pageLoad(modules);
+};
+
+const COPIES_WAIT = 800;
 
 const ALBUM = "studio/albums/drake";
 
@@ -158,8 +161,11 @@ interface Tool {
   staged: number[];
   local: Local;
   wrote: unknown;
-  conflicts: unknown[];
   fill: unknown[];
+  /** Why each location history file the fill couldn't read wasn't used. */
+  unread?: string[];
+  /** How many edits a write says the tool passed over. */
+  passed?: { passed: number };
   /** How many tick writes the album's list refuses as changed elsewhere first. */
   tickConflict: number;
   /** The edits held for Publish, as this machine keeps them. */
@@ -173,8 +179,8 @@ let tool: Tool;
 /** Whether each write of the edits held asked to outlive its page. */
 let keepalives: boolean[] = [];
 
-beforeEach(() => {
-  forgetKept();
+beforeEach(async () => {
+  await newTab();
   keepalives = [];
   // What measures itself (the list's width, the time table's headers) is told nothing here.
   vi.stubGlobal(
@@ -195,12 +201,11 @@ beforeEach(() => {
     staged: [],
     local: LOCAL,
     wrote: { written: 1, failed: [] },
-    conflicts: [],
     fill: [],
     tickConflict: 0,
     disk: { held: [], carried: [] },
     late: null,
-    ran: {},
+    ran: { failed: [] },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -215,7 +220,7 @@ beforeEach(() => {
         };
         if (over !== (tool.disk.version ?? "")) return Response.json(tool.disk, { status: 409 });
         tool.disk = { held, carried, version: `v${tool.calls.length}` };
-        return Response.json({ kept: true, version: tool.disk.version });
+        return Response.json({ kept: true, version: tool.disk.version, ...tool.passed });
       }
       const read = tool.disk;
       await tool.late;
@@ -233,9 +238,8 @@ beforeEach(() => {
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
     if (path === "/local") return Response.json({ local: tool.local, stamp: "s" });
-    if (path === "/edits")
-      return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
-    if (path === "/previews/e1/write") return Response.json(tool.wrote);
+    if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
+    if (path === "/previews/e1/run") return Response.json({ done: tool.wrote });
     if (path.endsWith("/life"))
       return Response.json({
         pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
@@ -252,7 +256,8 @@ beforeEach(() => {
         staged: 0,
         held: [],
       });
-    if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
+    if (path === "/places/fill")
+      return Response.json({ suggestions: tool.fill, gaps: [], unread: tool.unread });
     if (path === "/places/path") return Response.json({ points: [] });
     if (path === "/places/search")
       return Response.json({
@@ -267,7 +272,7 @@ beforeEach(() => {
         id: "ce1",
         pictures: [{ entry: "2", name: "c.jpg", changes: [{ field: "alt", from: "", to: "Ice" }] }],
       });
-    if (path === "/cloud-edit/ce1/run") return Response.json(tool.ran);
+    if (path === "/previews/ce1/run") return Response.json({ done: tool.ran });
     return Response.json({});
   });
 });
@@ -278,7 +283,6 @@ afterEach(async () => {
   // while the tool still answers.
   await new Promise((r) => setTimeout(r, 20));
   vi.unstubAllGlobals();
-  forgetChanges();
 });
 
 const PAGE = { address: `/${ALBUM}/`, folder: ALBUM, stamp: "p1" } as PageView;
@@ -294,7 +298,7 @@ const draw = (covers: number[] = [1], page: PageView = PAGE, dock: Dock = "panel
   const row: Row = { id: "pictures", kind: "pictures", text: "", count: 4, covers };
   render(
     createElement(
-      DockContext.Provider,
+      panel.DockContext.Provider,
       { value: dock },
       createElement(Framed, { page, row, save, go }),
     ),
@@ -315,7 +319,7 @@ const Framed = (props: Pick<EditorProps, "page" | "row" | "save" | "go">) => {
           "Back",
         )
       : null,
-    createElement(Pictures, {
+    createElement(panel.Pictures, {
       ...props,
       again: reread,
       typing: undefined,
@@ -342,9 +346,9 @@ const focused = (role: string, name: string | RegExp) =>
   waitFor(() => expect(document.activeElement).toBe(screen.getByRole(role, { name })));
 
 /** The site reloads, as it does after a write of a page file: the row is drawn again. */
-const reload = (covers: number[] = [1]) => {
+const reload = async (covers: number[] = [1]) => {
   cleanup();
-  forgetKept(true);
+  panel = await pageLoad(modules);
   return draw(covers);
 };
 
@@ -400,7 +404,7 @@ const toStage = (name: "Choose" | "Fill in" | "Check") => fireEvent.click(stage(
 
 /** Draws the row opened on a stage, as the panel keeps it. */
 const drawIn = (at: "choose" | "fill" | "check", ...args: Parameters<typeof draw>) => {
-  keep(ALBUM, (k) => ({ ...k, stage: at }));
+  panel.keep(ALBUM, (k) => ({ ...k, stage: at }));
   return draw(...args);
 };
 
@@ -416,9 +420,14 @@ const picked = (label: string): string => {
 
 /** Draws a client gallery, on the stage given. */
 const gallery = (at: "choose" | "fill" | "check" = "fill") => {
-  keep("studio/clients/lee", (k) => ({ ...k, stage: at }));
+  panel.keep("studio/clients/lee", (k) => ({ ...k, stage: at }));
   return render(
-    createElement(PictureGrid, { album: "studio/clients/lee", stamp: "s", covers: [], send: true }),
+    createElement(panel.PictureGrid, {
+      album: "studio/clients/lee",
+      stamp: "s",
+      covers: [],
+      send: true,
+    }),
   );
 };
 
@@ -496,9 +505,9 @@ describe("the workspace", { tags: ["smoke"] }, () => {
   });
 
   test("a post's folder is its page path less its month", () => {
-    expect(albumOf("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
-    expect(albumOf(ALBUM)).toBe(ALBUM);
-    expect(albumOf("")).toBe("home");
+    expect(panel.albumOf("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
+    expect(panel.albumOf(ALBUM)).toBe(ALBUM);
+    expect(panel.albumOf("")).toBe("home");
   });
 
   test("storage that can't be kept: the workspace works on, for this page's life", async () => {
@@ -513,7 +522,7 @@ describe("the workspace", { tags: ["smoke"] }, () => {
         throw new Error("no");
       },
     });
-    forgetKept();
+    panel = await pageLoad(modules);
     drawIn("fill");
     await grid();
     wordsOf("a.jpg", "Pack ice");
@@ -540,10 +549,14 @@ const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
 /** The tab comes to the front, or is told it did. */
 const front = () => act(() => document.dispatchEvent(new Event("visibilitychange")));
 
+/** An edit of the same picture for each letter. */
+const edits = (titles: string) =>
+  [...titles].map((title) => ({ title, edit: { files: ["/f/a.jpg"], set: { alt: title } } }));
+
 describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   test("asking what an album's web copies carry reads its edits, where they aren't read yet", async () => {
     const before = reads();
-    expect(carriedFor("studio/albums/never-opened")).toEqual([]);
+    expect(panel.carriedFor("studio/albums/never-opened")).toEqual([]);
     await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
@@ -554,7 +567,7 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
     // The tab is closed and another opened: nothing of the first tab's own is left.
     cleanup();
-    forgetKept();
+    await newTab();
     drawIn("fill");
     await grid();
     await waitFor(() =>
@@ -611,6 +624,23 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     expect(tool.calls.filter((c) => c.at === "PUT /held").length).toBeGreaterThanOrEqual(3);
   });
 
+  test.each([
+    // What this tab took away goes, what it added comes in, the rest stays.
+    { read: "ab", mine: "bc", theirs: "abz", kept: "bzc" },
+    // What the machine already has of this tab's isn't added twice.
+    { read: "a", mine: "ab", theirs: "ab", kept: "ab" },
+    // Words set to a, then b, then a again stay last, beside another tab's c.
+    { read: "a", mine: "aba", theirs: "ac", kept: "acba" },
+    // One of two the same taken away takes one away.
+    { read: "aa", mine: "a", theirs: "aac", kept: "ac" },
+  ])("$read made $mine here and $theirs elsewhere is kept as $kept", async (tabs) => {
+    tool.disk = { held: edits(tabs.read), carried: [], version: "first" };
+    await panel.loadHeld(ALBUM);
+    tool.disk = { held: edits(tabs.theirs), carried: [], version: "theirs" };
+    panel.keep(ALBUM, (k) => ({ ...k, held: edits(tabs.mine) }));
+    await waitFor(() => expect(kept()?.join("")).toBe(tabs.kept));
+  });
+
   test("a tab's edits the machine never had are joined to what it keeps now, at the next load", async () => {
     const mine = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };
     const theirs = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
@@ -652,6 +682,34 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
   });
 
+  test("an edit the machine can't read is said, once for as many", async () => {
+    tool.passed = { passed: 1 };
+    drawIn("fill");
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    const said = "1 edit not kept on this Mac: the Site manager can't read it";
+    expect(await screen.findByText(said)).toBeTruthy();
+    tool.passed = { passed: 2 };
+    wordsOf("a.jpg", "Pack ice, blue");
+    expect(
+      await screen.findByText("2 edits not kept on this Mac: the Site manager can't read them"),
+    ).toBeTruthy();
+  });
+
+  test("a ticked list started again, and history that can't be read, are said", async () => {
+    tool.media = { ...MEDIA, ticked: { stamp: "t1", restarted: true } };
+    tool.unread = ["couldn't read Timeline.json"];
+    drawIn("fill");
+    await grid();
+    expect(
+      await screen.findByText("Location history not used: couldn't read Timeline.json"),
+    ).toBeTruthy();
+    toStage("Choose");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The list of ticked pictures couldn't be read",
+    );
+  });
+
   test("everything that asks at once shares one read, so none comes back older", async () => {
     // A reload while a save was unfinished: the tab still has what the machine never got.
     sessionStorage.setItem(
@@ -663,8 +721,8 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     draw();
     // More of the page asks while the first read is out, as each section card does.
     await act(async () => {
-      void loadHeld(ALBUM);
-      void loadHeld(ALBUM);
+      void panel.loadHeld(ALBUM);
+      void panel.loadHeld(ALBUM);
     });
     expect(reads()).toBe(1);
     answer();
@@ -673,9 +731,9 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(kept()).toEqual(["Words of b.jpg"]));
     await waitFor(() => expect(sessionStorage.getItem(pendingKey)).toBeNull());
     // Read again with nothing changed since: the tab's edits are still the machine's.
-    await act(() => loadHeld(ALBUM));
+    await act(() => panel.loadHeld(ALBUM));
     expect(kept()).toEqual(["Words of b.jpg"]);
-    expect(heldFor(ALBUM).map((h) => h.title)).toEqual(["Words of b.jpg"]);
+    expect(panel.heldFor(ALBUM).map((h) => h.title)).toEqual(["Words of b.jpg"]);
   });
 
   test("a first read that fails loses nothing: the tab keeps its edits until the machine answers", async () => {
@@ -694,8 +752,8 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(pending()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
     expect(kept()).toEqual([]);
     // A reload before the machine could be read: both are still the tab's.
-    reload();
-    await waitFor(() => expect(heldFor(ALBUM)).toHaveLength(2));
+    await reload();
+    await waitFor(() => expect(panel.heldFor(ALBUM)).toHaveLength(2));
     // The machine answers once the tab is back in front: it gets both, and the tab lets go.
     tool.fail.delete("GET /held");
     front();
@@ -776,7 +834,7 @@ describe("the bar", { tags: ["smoke"] }, () => {
     expect(shown()).toHaveLength(4);
     // The bar is kept across the site's reload.
     showFill(/^Needs you/);
-    reload();
+    await reload();
     await grid();
     expect((screen.getByRole("radio", { name: /^Needs you/ }) as HTMLInputElement).checked).toBe(
       true,
@@ -878,10 +936,10 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.keyDown(tag, { key: "Enter" });
     expect(within(rowOf("a.jpg")).getByText("Glacier")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
-    expect(heard("POST /previews/e1/write")).toHaveLength(0);
+    expect(heard("POST /previews/e1/run")).toHaveLength(0);
     expect(stage("Check").getAttribute("aria-label")).toBe("Check: Nothing new");
     // The site reloads: the edits still wait.
-    reload();
+    await reload();
     await grid();
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
     toStage("Check");
@@ -902,7 +960,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Write into 1 file" }));
     expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
-    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    expect(heard("POST /previews/e1/run")).toHaveLength(1);
     expect(screen.getByText("No edits waiting")).toBeTruthy();
     // The web copies follow the files.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
@@ -997,7 +1055,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(one.dataset["one"]).toBe("");
     expect(one.children).toHaveLength(1);
     cleanup();
-    forgetKept();
+    await newTab();
     // A blocked picture has the column beside it.
     tool.media = MEDIA;
     drawIn("check", [1], PAGE, "wide");
@@ -1099,7 +1157,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(
       await screen.findByText("Written into 1 photo file, and on the site for 1 picture."),
     ).toBeTruthy();
-    expect(heard("POST /cloud-edit/ce1/run")).toHaveLength(1);
+    expect(heard("POST /previews/ce1/run")).toHaveLength(1);
   });
 
   test("files exiftool couldn't write are named, and only their edits still wait", async () => {
@@ -1132,7 +1190,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
     const write = await screen.findByRole("button", { name: "Write into 1 file" });
     // Another window's edit joins the list after the write was looked at.
-    act(() => keep(ALBUM, (k) => ({ ...k, held: [...k.held, MINE] })));
+    act(() => panel.keep(ALBUM, (k) => ({ ...k, held: [...k.held, MINE] })));
     fireEvent.click(write);
     expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
@@ -1147,11 +1205,11 @@ describe("filling in", { tags: ["smoke"] }, () => {
     wordsOf("c.jpg", "Ice floe");
     toStage("Check");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    tool.fail.add("POST /cloud-edit/ce1/run");
+    tool.fail.add("POST /previews/ce1/run");
     fireEvent.click(
       await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
     );
-    expect(await screen.findByText("POST /cloud-edit/ce1/run refused")).toBeTruthy();
+    expect(await screen.findByText("POST /previews/ce1/run refused")).toBeTruthy();
     // The edit in the files came off the site's waiting list before the site was written.
     expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
     await waitFor(() => expect(kept()).toEqual(["Words of c.jpg"]));
@@ -1190,51 +1248,63 @@ describe("filling in", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(kept()).toEqual([]));
   });
 
-  test("edits that set a fact back and forth are named before the write", async () => {
-    drawIn("fill");
-    await grid();
-    wordsOf("a.jpg", "Glacier");
-    tool.conflicts = [
-      { file: "/f/a.jpg", fact: "town", values: ["Ushuaia", "Puerto Williams"] },
-      { file: "", fact: "rounds", values: ["still changing after 8 rounds"] },
-    ];
-    toStage("Check");
-    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    const list = await screen.findByRole("list", {
-      name: "These stay as they are, since the edits set them back and forth:",
-    });
-    expect(within(list).getByText("Town of a.jpg: Ushuaia, Puerto Williams")).toBeTruthy();
-    expect(within(list).getByText("still changing after 8 rounds")).toBeTruthy();
-  });
-
-  test("of each held edit, the files that failed, and its site pictures unless they ran", () => {
+  test("of each held edit, the files that failed, and its site pictures unless they ran", async () => {
     const a = { title: "A", edit: { files: ["/f/a.CR3", "/f/b.jpg"], set: { alt: "x" } } };
     const c = {
       title: "C",
       edit: { files: [], cloud: [{ album: ALBUM, entry: "2" }], set: { alt: "y" } },
       waiting: "w1",
     };
+    const files = { id: "e1", changes: [] };
+    const both = { files, cloud: { id: "ce1", pictures: [] } };
+    /** What still waits of these edits, once written with these files refused. */
+    const left = async (
+      held: readonly (typeof a | typeof c)[],
+      looked: Parameters<typeof panel.writeHeld>[1],
+      ...refused: string[]
+    ) => {
+      tool.wrote = { written: 1, failed: refused.map((file) => ({ file, error: "locked" })) };
+      let waits: Parameters<typeof panel.writeHeld>[2] = held;
+      await panel.writeHeld(ALBUM, looked, held, (change) => {
+        waits = change(waits);
+      });
+      return waits;
+    };
     // A RAW's sidecar failing is its RAW failing, by either sidecar name.
-    expect(heldAfter([a, c], new Set(["/f/a.xmp"]), false)).toEqual([
+    expect(await left([a, c], { files }, "/f/a.xmp")).toEqual([
       { title: "A", edit: { files: ["/f/a.CR3"], set: { alt: "x" } } },
       c,
     ]);
-    expect(heldAfter([a], new Set(["/f/b.jpg.xmp"]), true)).toEqual([
+    expect(await left([a, c], both, "/f/b.jpg.xmp")).toEqual([
       { title: "A", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } },
     ]);
-    expect(heldAfter([a, c], new Set(), true)).toEqual([]);
+    expect(await left([a, c], both)).toEqual([]);
+  });
+
+  test("a fact cleared on a picture only the site has is sent empty, its file edits apart", async () => {
+    const cloud = [{ album: ALBUM, entry: "2" }];
+    await panel.previewHeld(ALBUM, [
+      { title: "t", edit: { files: [], cloud, set: { alt: "x" }, clear: ["caption"] } },
+      { title: "f", edit: { files: ["/f/a.jpg"], set: { alt: "y" } } },
+    ]);
+    expect(heard("POST /cloud-edit/preview")[0]?.body).toMatchObject({
+      changes: [{ id: "held-0", set: { alt: "x", caption: "" }, add: [], remove: [] }],
+    });
+    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ files: ["/f/a.jpg"] }] });
   });
 
   test("an edit of other files leaves a picture as it is", () => {
     const a = PICTURES[0] as Picture;
-    expect(withHeld(a, [{ title: "t", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } }])).toBe(a);
-    const cloud = PICTURES[2] as Picture;
-    expect(withHeld(cloud, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["what|x"] } }])).toBe(
-      cloud,
-    );
     expect(
-      withHeld(a, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["who|People|Ana"] } }]).facts
-        .who,
+      panel.withHeld(a, [{ title: "t", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } }]),
+    ).toBe(a);
+    const cloud = PICTURES[2] as Picture;
+    expect(
+      panel.withHeld(cloud, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["what|x"] } }]),
+    ).toBe(cloud);
+    expect(
+      panel.withHeld(a, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["who|People|Ana"] } }])
+        .facts.who,
     ).toEqual(["People|Ana"]);
   });
 });
@@ -1321,24 +1391,24 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add to the covers" }));
     expect(save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1, 2] }]);
     // The site reloads with the page's new covers: the picture stays open.
-    const again = reload([1, 2]);
+    const again = await reload([1, 2]);
     // The cover's star is a round button with no words in it, pressed while it is a cover.
     const star = await screen.findByRole("button", { name: "Take off as cover" });
     expect([star.getAttribute("aria-pressed"), star.textContent]).toEqual(["true", ""]);
     fireEvent.click(star);
     expect(again.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1] }]);
-    const last = reload([2]);
+    const last = await reload([2]);
     fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
     // The last cover off takes the list off: an empty one isn't a page's covers.
     expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"] }]);
-    const none = reload([]);
+    const none = await reload([]);
     expect(
       (await screen.findByRole("button", { name: "Set as cover" })).getAttribute("aria-pressed"),
     ).toBe("false");
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
-    expect(coversWith([3, 2], 2, "first")).toEqual([2, 3]);
-    expect(coversWith([3, 2], 2, "only")).toEqual([2]);
+    expect(panel.coversWith([3, 2], 2, "first")).toEqual([2, 3]);
+    expect(panel.coversWith([3, 2], 2, "only")).toEqual([2]);
   });
 
   test("at Wide, it opens in place under its row; at Full, in the drawer beside the list", async () => {
@@ -1360,7 +1430,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(within(inline).getByRole("button", { name: "Close b.jpg" }));
     await waitFor(() => expect(document.activeElement).toBe(rowOf("b.jpg")));
     cleanup();
-    forgetKept();
+    await newTab();
     drawIn("fill", [1], PAGE, "full");
     await grid();
     expect(screen.getByRole("columnheader", { name: "Gear" })).toBeTruthy();
@@ -1486,7 +1556,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     await screen.findByRole("region", { name: "b.jpg" });
     tool.media = { ...MEDIA, pictures: [PICTURES[0] as Picture] };
-    reload();
+    await reload();
     await grid();
     expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull();
   });
@@ -1579,7 +1649,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
       timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM, held: [] });
-    await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
+    await waitFor(() => expect(heard("POST /previews/c1/run")).toHaveLength(1));
     // A list that can't be written: said, and the tick goes back.
     tool.fail.add("POST /albums/ticked");
     fireEvent.click(tick("b.jpg"));
@@ -1606,7 +1676,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
     expect(heard("POST /albums/ticked")).toHaveLength(4);
     cleanup();
-    forgetKept();
+    await newTab();
     // Refused every time: it stops at the fifth.
     tool.calls = [];
     tool.tickConflict = 9;
@@ -1773,7 +1843,7 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
     const view = gallery();
     await grid();
     view.rerender(
-      createElement(PictureGrid, {
+      createElement(panel.PictureGrid, {
         album: "studio/clients/kim",
         stamp: "s",
         covers: [],
@@ -1786,7 +1856,7 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
     await grid();
   });
 
-  test("asks for no words; its Publish is Send, straight to the client", async () => {
+  test("asks for no words; its Publish is panel.Send, straight to the client", async () => {
     gallery();
     await grid();
     expect(screen.queryByLabelText("Words for b.jpg")).toBeNull();
@@ -1908,7 +1978,7 @@ const detachF = (): void => {
 
 /** The Folders screen of an album, on its own. */
 const foldersOf = (album: string) =>
-  createElement(Add, { album, onBack: () => undefined, onDone: () => undefined });
+  createElement(panel.Add, { album, onBack: () => undefined, onDone: () => undefined });
 
 describe("Folders, when a write is refused or has nothing to do", { tags: ["sanity"] }, () => {
   test("a detach refused offers no undo; an attach-again refused keeps its offer", async () => {
@@ -1977,7 +2047,7 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
   test("as an edit of the files: facts set and cleared, tag groups as tags added and taken away", () => {
     const [a] = PICTURES as [Picture];
     expect(
-      heldOfWaiting(
+      panel.heldOfWaiting(
         waiting("w1", "1", { alt: "Berg", caption: "", taken: 5 as never, who: ["People|Bo"] }),
         a,
       ),
@@ -1994,7 +2064,7 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
     });
     const { stack: _stack, ...rest } = a;
     const bare: Picture = { ...rest, facts: facts() };
-    expect(heldOfWaiting(waiting("w2", "1", { what: undefined as never }), bare)).toEqual({
+    expect(panel.heldOfWaiting(waiting("w2", "1", { what: undefined as never }), bare)).toEqual({
       title: "Edit w2",
       waiting: "w2",
       edit: { files: [] },
@@ -2049,7 +2119,7 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
     cleanup();
-    forgetKept();
+    await newTab();
     tool.fail.add("GET /cloud-edit/waiting");
     draw();
     await grid();
@@ -2293,7 +2363,11 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     });
     const back = vi.fn<() => void>();
     render(
-      createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
+      createElement(panel.Send, {
+        album: "studio/clients/lee",
+        onBack: back,
+        onDone: () => undefined,
+      }),
     );
     expect(screen.getByText("Looking at what Send would do…")).toBeTruthy();
     expect(await screen.findByText("2 of its 3 photos are ticked to go.")).toBeTruthy();
@@ -2306,15 +2380,19 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     expect(screen.queryByRole("list")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Stage|draft/i);
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: "studio/clients/lee" });
-    tool.fail.add("POST /cloud/c1/run");
+    tool.fail.add("POST /previews/c1/run");
     fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
-    expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud/c1/run refused");
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /previews/c1/run refused");
     fireEvent.keyDown(screen.getByRole("heading"), { key: "Escape" });
     expect(back).toHaveBeenCalled();
     cleanup();
     tool.fail.add("POST /album-sync/preview");
     render(
-      createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
+      createElement(panel.Send, {
+        album: "studio/clients/lee",
+        onBack: back,
+        onDone: () => undefined,
+      }),
     );
     expect((await screen.findByRole("alert")).textContent).toBe("POST /album-sync/preview refused");
   });
@@ -2333,8 +2411,8 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
   });
 
   test("Save originals has its own Back without the panel's; a preview or a write refused", async () => {
-    keep(ALBUM, (k) => ({ ...k, stage: "fill" }));
-    render(createElement(PictureGrid, { album: ALBUM, stamp: "s", covers: [1] }));
+    panel.keep(ALBUM, (k) => ({ ...k, stage: "fill" }));
+    render(createElement(panel.PictureGrid, { album: ALBUM, stamp: "s", covers: [1] }));
     await grid();
     wordsOf("a.jpg", "Pack ice");
     toStage("Check");
@@ -2344,7 +2422,7 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Check" }));
     tool.fail.delete("POST /edits");
     fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    tool.fail.add("POST /previews/e1/write");
+    tool.fail.add("POST /previews/e1/run");
     fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
     expect((await screen.findByRole("alert")).textContent).toContain("refused");
     fireEvent.keyDown(screen.getByRole("heading", { name: /^Save/ }), { key: "Escape" });
@@ -2422,7 +2500,7 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
   });
 
   test("at Wide, a picture opened as a screen goes in place under its row", async () => {
-    keep(ALBUM, (k) => ({ ...k, view: { name: "one", id: "/f/b.jpg" } }));
+    panel.keep(ALBUM, (k) => ({ ...k, view: { name: "one", id: "/f/b.jpg" } }));
     drawIn("fill", [1], PAGE, "wide");
     expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open b.jpg" })).toBeTruthy();
@@ -2571,7 +2649,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
       held: [],
       leave: ["/f/a.jpg"],
     });
-    await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
+    await waitFor(() => expect(heard("POST /previews/c1/run")).toHaveLength(1));
     // Discarded, an edit's words do come from the file again: nothing waits.
     tool.calls = [];
     toStage("Fill in");
@@ -2579,7 +2657,7 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
     toStage("Check");
     discard();
-    await waitFor(() => expect(heard("POST /cloud/c1/run").length).toBeGreaterThan(1), {
+    await waitFor(() => expect(heard("POST /previews/c1/run").length).toBeGreaterThan(1), {
       timeout: COPIES_WAIT * 8,
     });
     const last = heard("POST /album-sync/preview")[0]?.body as {
@@ -2656,10 +2734,10 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(write);
     fireEvent.click(write);
     expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
-    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    expect(heard("POST /previews/e1/run")).toHaveLength(1);
     cleanup();
     render(
-      createElement(Send, {
+      createElement(panel.Send, {
         album: "studio/clients/lee",
         onBack: () => undefined,
         onDone: () => undefined,
@@ -2669,7 +2747,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
     fireEvent.click(send);
     fireEvent.click(send);
     await idle();
-    expect(heard("POST /cloud/c1/run")).toHaveLength(1);
+    expect(heard("POST /previews/c1/run")).toHaveLength(1);
   });
 
   test("a client gallery is ticked like an album: Choose ticks, Fill in has the ticked, Send their edits", async () => {
@@ -2690,7 +2768,7 @@ describe("every way's other turn", { tags: ["sanity"] }, () => {
       }),
     ).toBeTruthy();
     cleanup();
-    forgetKept();
+    await newTab();
     // Fill in lists only the ticked: a photo not sent needs nothing filled in.
     gallery("fill");
     await grid();
@@ -2795,7 +2873,7 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
 
   test("a filter no picture has any more still shows in its menu, and clears there", async () => {
     // Kept from before: a tag since removed, a person, a camera and a folder since detached.
-    keep(ALBUM, (k) => ({
+    panel.keep(ALBUM, (k) => ({
       ...k,
       stage: "choose",
       choose: {
@@ -2821,6 +2899,9 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "" } });
     expect(shown()).toContain("a.jpg");
+    // The list of edits that wait is read once the pictures are: on a busy machine its answer
+    // can come after these lines, so the test ends once it has been asked for and taken in.
+    await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(0));
   });
 
   test("Choose's tools: a tile's circle, a day ticked whole, Tick for those selected", async () => {
@@ -2938,7 +3019,7 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Change the time of a.jpg/);
     // At Panel, a row's cells open them too; so does one picture's.
     cleanup();
-    forgetKept();
+    await newTab();
     drawIn("fill");
     await grid();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));
@@ -2962,7 +3043,7 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
     // At Full, the table's.
     cleanup();
-    forgetKept();
+    await newTab();
     drawIn("fill", [1], PAGE, "full");
     await grid();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a place to b.jpg" }));

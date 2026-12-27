@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // How the site reads its environment: one reader, the media host and the dev server flag. Each
 // case imports the module fresh under its own variables.
 import { describe, expect, test, vi } from "vitest";

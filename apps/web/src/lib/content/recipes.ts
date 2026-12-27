@@ -18,14 +18,14 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 
-import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
-import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
-import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
+import type { Content } from "./load.ts";
+import { ContentError, MEDIA_RECORDS } from "./problems.ts";
+import { DRAFTS_SHOWN, draftSlugs } from "./drafts.ts";
+import { checkStrays, layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/content/dates";
-import { dirOf, kindNamed } from "@markurtz/content/kinds";
-import { pageSchema } from "@markurtz/content/schema";
+import { dirOf, kindSchema, RECIPE, type LabelOf } from "@markurtz/content/kinds";
 import { problemsOf, readPage } from "@markurtz/content/short";
-import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
+import { coverFile, fileKey, itemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
@@ -64,21 +64,11 @@ const one = (list: readonly string[], what: string) =>
     error: (i) => `unknown ${what} label "${String(i.input)}"; add it to site.yaml's labels`,
   });
 
-/** A recipe's page document: the shared keys, where it sits in the list, and its layout. */
-const recipePage = (labels: Labels) =>
-  pageSchema({
-    course: one(labels.recipes.course, "recipe course"),
-    /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
-    group: one(labels.recipes.group, "recipe group").optional(),
-    tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
-    /** A YouTube video's id, as talks and projects give theirs. */
-    video: z
-      .string()
-      .regex(/^[\w-]{11}$/, "a YouTube video's id is its 11 letters, numbers, - and _")
-      .optional(),
-    /** The gear it's made with, by its names in toolkit/page.yaml: its page links to them there. */
-    gear: z.array(text).default([]),
-  });
+/** The recipe kind's own label check, from the labels file. */
+const labelIn =
+  (labels: Labels): LabelOf =>
+  (path) =>
+    one(labels.recipes[path.replace("recipes.", "") as keyof Labels["recipes"]], path);
 
 /** The facts at the top of a recipe's Cooklang file: what cooking it takes. */
 /** One swap as a recipe's facts give it. */
@@ -100,7 +90,7 @@ const cookFacts = (labels: Labels) =>
     "prep time": time.optional(),
     "cook time": time.optional(),
     cuisine: text.optional(),
-    diet: z.array(one(labels.recipes.diet, "recipe diet")).default([]),
+    diet: z.array(one(labels.recipes.diet, "recipes.diet")).default([]),
     source: z
       .strictObject({ label: text, url: z.url({ protocol: /^https?$/ }).optional() })
       .optional(),
@@ -385,7 +375,7 @@ export const unitIssues = (ingredients: readonly RecipeIngredient[]): string[] =
  * @param labels The labels file.
  * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
  */
-export const readRecipe = (
+const readRecipe = (
   folder: string,
   slug: string,
   files: { readonly page: string; readonly cook: string },
@@ -394,8 +384,8 @@ export const readRecipe = (
 ): Recipe => {
   const pageFile = `${folder}/page.yaml`;
   const file = `${folder}/${COOK_NAME}`;
-  const short = readPage(yamlOf(pageFile, files.page) ?? {}, kindNamed("recipe").shape);
-  const page = recipePage(labels).safeParse(short.page);
+  const short = readPage(yamlOf(pageFile, files.page) ?? {}, RECIPE.shape);
+  const page = kindSchema(RECIPE, labelIn(labels)).safeParse(short.page);
   const problems = problemsOf(short, page.success ? [] : page.error.issues);
   if (problems.length > 0 || !page.success) throw new ContentError(pageFile, problems);
   const { facts, body } = split(file, files.cook);
@@ -460,7 +450,7 @@ export const readRecipe = (
  * @param drafts The slugs of draft recipes a build leaves out: a use of one is a plain ingredient,
  *   named by its slug's words.
  */
-export const linkRecipes = (
+const linkRecipes = (
   list: Recipe[],
   fileOf: (slug: string) => string,
   drafts: ReadonlySet<string> = new Set(),
@@ -494,24 +484,6 @@ export const linkRecipes = (
 };
 
 /**
- * The slugs of the draft recipes a build leaves out: none on the dev site, which shows them.
- *
- * @param root The content folder.
- * @param showDrafts Whether drafts are shown.
- */
-export const draftRecipes = (
-  root: string,
-  showDrafts: boolean = DRAFTS_SHOWN,
-): ReadonlySet<string> =>
-  new Set(
-    showDrafts
-      ? []
-      : [...draftFolders(root)]
-          .filter((f) => f.startsWith(`${RECIPES_DIR}/`))
-          .map((f) => f.slice(RECIPES_DIR.length + 1)),
-  );
-
-/**
  * Every recipe, newest first within its course, in the courses' order.
  *
  * @param root The content folder.
@@ -528,7 +500,7 @@ export const readRecipes = (
   more: readonly string[] = [],
   showDrafts: boolean = DRAFTS_SHOWN,
 ): Recipe[] => {
-  const drafts = draftRecipes(root, showDrafts);
+  const drafts = draftSlugs(root, "recipe", showDrafts);
   const list = [join(root, RECIPES_DIR), ...more].flatMap((dir) =>
     existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
@@ -606,18 +578,7 @@ export const withPhotos = (
 ): Recipe[] => {
   // The dev site shows a draft recipe; a build leaves it out.
   const hides = (r: Recipe): boolean => Boolean(r.draft) && !showDrafts;
-  const slugs = new Set(list.map((r) => r.slug));
-  const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
-    const at = parseItemPath(path);
-    return at?.kind === "recipe" && !slugs.has(at.slug) && !left.has(at.slug);
-  });
-  if (stray.length)
-    throw new ContentError(
-      MEDIA_RECORDS,
-      stray.map(
-        (path) => `${path}/media.yaml: no recipe "${path.slice(path.lastIndexOf("/") + 1)}"`,
-      ),
-    );
+  checkStrays("recipe", list, content, left);
   // A draft's record isn't among those given, and its page doesn't show.
   const pages = list.flatMap((r) => {
     const path = itemPath("recipe", r.slug);

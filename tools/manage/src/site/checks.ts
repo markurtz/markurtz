@@ -16,15 +16,15 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import { parse } from "yaml";
 import { pageIssues } from "@markurtz/content/checks";
-import { addressOf, kindAt, kindSchema } from "@markurtz/content/kinds";
+import { addressOf, kindSchema } from "@markurtz/content/kinds";
 import { readPage } from "@markurtz/content/short";
-import { type MediaRecord, RECORD_NAME } from "@markurtz/media-contract/records";
+import type { MediaRecord } from "@markurtz/media-contract/records";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { labelChecks } from "../catalog/labels.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
 import { isRecord } from "@markurtz/content/guards";
+import { factsIn, pageAt, recordIn } from "./files.ts";
 
 /** A check that fails on a page, or a held mark that warns: the panel's row it marks and why. */
 export interface Failed {
@@ -37,10 +37,10 @@ export interface Failed {
 }
 
 /** A key that holds a GPS position or a serial number, as the site's own check finds one. */
-export const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
+const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
 
 /** The first key, at any depth of a parsed file, that holds a GPS position or a serial number. */
-export const privateKeyIn = (value: unknown): string | undefined => {
+const privateKeyIn = (value: unknown): string | undefined => {
   if (Array.isArray(value)) {
     for (const v of value) {
       const found = privateKeyIn(v);
@@ -58,10 +58,20 @@ export const privateKeyIn = (value: unknown): string | undefined => {
 };
 
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
-export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
+const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
+
+/** The files a page's steps are written in, beside its page.yaml: a recipe's and a guide's. */
+const STEPS = ["recipe.cook", "guide.cook"];
+
+/** Whether a page folder's own file or its steps hold a mark still to confirm. */
+export const holdsMark = (dir: string): boolean =>
+  ["page.yaml", ...STEPS].some((name) => {
+    const file = join(dir, name);
+    return existsSync(file) && new RegExp(HELD.source, "m").test(readFileSync(file, "utf8"));
+  });
 
 /** The panel's row a place in page.yaml is about. */
-export const rowAt = (path: readonly (string | number)[]): string => {
+const rowAt = (path: readonly (string | number)[]): string => {
   const [top, n] = path;
   if (top === "body" && typeof n === "number") return `body.${n}`;
   if (top === "facts") return "facts";
@@ -79,7 +89,7 @@ const bare = (address: string): string => address.replace(/^\/+|\/+$/g, "");
  * address or folder, or a picture's own page under it. A path under a part of the site no page folder holds
  * (a feed, the search) isn't the content's to check, and passes.
  */
-export const pageCheck =
+const pageCheck =
   (folders: readonly string[]) =>
   (path: string): boolean => {
     // A pick may name a page by its address or by its folder (a hosted post's keeps its month).
@@ -94,7 +104,9 @@ export const pageCheck =
 const USES = /@\.\/([^\s{}]+)\{/g;
 
 /** The addresses a body row or a fact points at by hand: picked cards, a role's built list. */
-const pointersIn = (doc: Record<string, unknown>): { path: (string | number)[]; to: string }[] => {
+const pointersIn = (
+  doc: Readonly<Record<string, unknown>>,
+): { path: (string | number)[]; to: string }[] => {
   const out: { path: (string | number)[]; to: string }[] = [];
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
   body.forEach((row: unknown, n) => {
@@ -105,7 +117,7 @@ const pointersIn = (doc: Record<string, unknown>): { path: (string | number)[]; 
       if (to?.startsWith("/")) out.push({ path: ["body", n, "cards"], to });
     }
   });
-  const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
+  const facts = factsIn(doc);
   for (const key of ["built", "related"])
     for (const to of Array.isArray(facts[key]) ? (facts[key] as unknown[]) : [])
       if (typeof to === "string" && to.startsWith("/")) out.push({ path: ["facts", key], to });
@@ -132,38 +144,24 @@ const itemsOf = (record: MediaRecord | undefined) =>
  */
 export const checksOf = (content: string, folder: string, folders: readonly string[]): Failed[] => {
   const dir = join(content, folder);
-  const file = join(dir, "page.yaml");
-  if (!existsSync(file)) return [];
-  const text = readFileSync(file, "utf8");
+  const page = pageAt(content, folder);
+  if (!page) return [];
+  const { text, doc, facts } = page;
+  if (page.fault) return [{ row: "details", message: page.fault }];
   const out: Failed[] = [];
-  let raw: unknown;
-  try {
-    raw = parse(text);
-  } catch (error) {
-    return [{ row: "details", message: (error as Error).message.split("\n")[0] as string }];
-  }
-  const doc = isRecord(raw) ? raw : {};
-  const recordFile = join(dir, RECORD_NAME);
-  const recordText = existsSync(recordFile) ? readFileSync(recordFile, "utf8") : undefined;
-  let record: MediaRecord | undefined;
-  try {
-    record = recordText === undefined ? undefined : (parse(recordText) as MediaRecord);
-  } catch (error) {
-    out.push({
-      row: "pictures",
-      message: `media.yaml: ${(error as Error).message.split("\n")[0]}`,
-    });
-  }
+  const kept = recordIn(dir);
+  if (kept?.fault) out.push({ row: "pictures", message: `media.yaml: ${kept.fault}` });
+  const record = kept && !kept.fault ? (kept.data as unknown as MediaRecord) : undefined;
 
   // No GPS position or serial number in either file.
-  const secret = privateKeyIn(raw);
+  const secret = privateKeyIn(doc);
   if (secret) out.push({ row: "details", message: `page.yaml holds ${secret}: take it out` });
   const hidden = privateKeyIn(record);
   if (hidden) out.push({ row: "pictures", message: `media.yaml holds ${hidden}: take it out` });
 
-  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const { kind } = page;
   if (kind) {
-    const read = readPage(raw, kind.shape);
+    const read = readPage(doc, kind.shape);
     for (const i of read.issues)
       out.push({ row: rowAt(i.path), message: `${named(i.path)}: ${i.message}` });
     const checked = kindSchema(kind, labelChecks()).safeParse(read.page);
@@ -199,7 +197,6 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
   }
 
   // Its gear by Toolkit's names, as the site reads them: a name Toolkit lacks stops its page.
-  const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
   if (Array.isArray(facts["gear"]) && folder !== "toolkit") {
     const known = new Map(toolkitNamesIn(content));
     if (known.size)
@@ -232,7 +229,7 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
   }
 
   // A mark left in its Cooklang file is held too: New leaves the steps of a recipe to confirm.
-  for (const name of ["recipe.cook", "guide.cook"]) {
+  for (const name of STEPS) {
     const steps = join(dir, name);
     if (!existsSync(steps)) continue;
     readFileSync(steps, "utf8")

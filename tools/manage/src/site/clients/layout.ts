@@ -123,7 +123,7 @@ export interface Need {
 }
 
 /** What each section's rule asks of the photos. */
-export const needsOf = (layout: PageLayout): Need[] =>
+const needsOf = (layout: PageLayout): Need[] =>
   layout.sections.flatMap((s) =>
     (["who", "what", "scene", "places", "camera"] as const).flatMap((group) =>
       (s.rule?.[group] ?? []).map((value) => ({ section: s.title ?? s.id, group, value })),
@@ -137,7 +137,7 @@ const oldName = (file: string, n: number): string => {
 };
 
 /** Where a file's copy as it was goes: beside it, `.old` before its extension, never over one. */
-export const keptName = (file: string): string => {
+const keptName = (file: string): string => {
   for (let n = 1; ; n += 1) {
     const name = oldName(file, n);
     if (!existsSync(name)) return name;

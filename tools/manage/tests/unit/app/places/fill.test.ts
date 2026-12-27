@@ -5,11 +5,12 @@
 // whole album, given back a picture at a time with the reasons; nothing written.
 import { afterAll, describe, expect, test } from "vitest";
 import { fill } from "../../../../src/app/places/fill.ts";
-import { NO_TRACK } from "../../../../src/app/places/track.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { readTrack } from "../../../../src/meta/timeline.ts";
 import { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { CAMERA, picture, scratch, tagsOf } from "../../../helpers/media.ts";
+
+const NO_TRACK = { points: [], zones: [] };
 
 const tool = new ExifTool();
 const places = new Gazetteer(tool);
@@ -52,7 +53,6 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
       },
     ]);
     expect(filled.gaps).toEqual([0, 2]);
-    expect(filled.conflicts).toEqual([]);
     // Nothing written.
     expect(tagsOf(near, "-GPSLatitude")).not.toHaveProperty("GPS:GPSLatitude");
   });

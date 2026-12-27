@@ -15,7 +15,7 @@ import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { carriedFor, countsOf, type Held, keepCarried, media } from "./model.ts";
 
 /** The edits of files that wait for Publish, as the copies lay them over the files' facts. */
-export const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
+const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
   held.flatMap(({ edit }) => {
     const { files, set, clear, add, remove } = edit;
     return files.length
@@ -38,7 +38,7 @@ type FileEditAsked = Omit<Held["edit"], "cloud">;
 const NONE: readonly Held[] = [];
 
 /** How long a page's copies wait after the last change before they are made. */
-export const COPIES_WAIT = 800;
+const COPIES_WAIT = 800;
 
 /**
  * Makes the copies once: looks at what a sync would do, and runs it when it does something.
@@ -46,7 +46,7 @@ export const COPIES_WAIT = 800;
  * @param dropped Edits an earlier run's copies carried that no longer wait: what they set comes
  *   from the files again.
  */
-export const makeCopies = async (
+const makeCopies = async (
   album: string,
   held: readonly Held[] = [],
   dropped: readonly FileEditAsked[] = [],
@@ -72,7 +72,7 @@ export const makeCopies = async (
   if (wait.length) ({ id, sync } = await look(wait));
   const c = countsOf(sync);
   const work = c.add + c.change + c.off;
-  if (work) await media<unknown>(`/cloud/${id}/run`, {});
+  if (work) await media<unknown>(`/previews/${id}/run`, {});
   return work;
 };
 

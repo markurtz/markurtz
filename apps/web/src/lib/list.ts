@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { CompactCard, SmallCard } from "./cards";
+import type { SmallCard } from "./cards";
 import type { Paper, Post, Project, Recipe, Repo, Talk, Work } from "./content";
 import { slug, unmark } from "./html";
 import { fitTimeline, spanLabel, type Priority, type Row, type Width } from "./timeline";
@@ -27,7 +27,6 @@ export type Card =
     }
   | { readonly kind: "studio"; readonly work: Work }
   | { readonly kind: "post"; readonly post: Post }
-  | { readonly kind: "compact"; readonly card: CompactCard }
   | { readonly kind: "small"; readonly card: SmallCard };
 
 /**
@@ -112,7 +111,7 @@ export interface JumpMark {
 }
 
 /** Whether a group's label is a year. */
-export const isYear = (label: string): boolean => /^\d{4}$/.test(label);
+const isYear = (label: string): boolean => /^\d{4}$/.test(label);
 
 /** The class of a view's container. */
 export const viewCls = (v: string): string => (v === "rc" ? "view rc-one" : `view view--${v}`);
@@ -124,7 +123,7 @@ export const NAME = "az";
 export const OWN = "own";
 
 /** A name's letter for the A to Z rail: its first letter, without accents, or # for a digit. */
-export const letterOf = (name: string): string => {
+const letterOf = (name: string): string => {
   const c = unmark(name)
     .normalize("NFD")
     .replace(/[^\p{L}\p{N}]/gu, "")
@@ -171,8 +170,7 @@ interface SortGroup {
 }
 
 /** A group's anchor: a year's is `y-2024`, any other's `g-` and its heading. */
-export const groupId = (label: string): string =>
-  isYear(label) ? `y-${label}` : `g-${slug(label)}`;
+const groupId = (label: string): string => (isYear(label) ? `y-${label}` : `g-${slug(label)}`);
 
 /**
  * A list's items in groups under one sort, highest group first, each in its order.

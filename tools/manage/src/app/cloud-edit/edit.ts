@@ -152,14 +152,14 @@ export const factText = (v: FactValue): string =>
  * A fact's value as history and the waiting list keep it: an empty fact as "" (or no tags), since
  * JSON leaves out a value that is missing, and an undo or write back must clear it.
  */
-export const stored = (field: string, v: FactValue): FactValue =>
+const stored = (field: string, v: FactValue): FactValue =>
   v ?? (TAG_GROUPS.includes(field as TagGroup) ? [] : "");
 
 /** Whether two values are the same. */
 const same = (a: FactValue, b: FactValue): boolean => factText(a) === factText(b);
 
 /** A picture's facts as the cloud has them, by the facts the cloud keeps. */
-export const cloudValues = (facts: Facts): Record<CloudFact, FactValue> =>
+const cloudValues = (facts: Facts): Record<CloudFact, FactValue> =>
   Object.fromEntries(
     CLOUD_FACTS.map((f) => [f, (facts as unknown as Record<string, FactValue>)[f]]),
   ) as Record<CloudFact, FactValue>;
@@ -175,7 +175,7 @@ const refuse = (field: string): never => {
  *
  * @throws InputError for a fact the cloud doesn't keep.
  */
-export const applyChanges = (
+const applyChanges = (
   values: Readonly<Record<CloudFact, FactValue>>,
   changes: readonly Pick<Change, "set" | "add" | "remove">[],
   keeps: (fact: CloudFact) => boolean = () => true,
@@ -230,7 +230,7 @@ const takenOf = (name: string, taken: FactValue, zone: FactValue): string | unde
 const text = (v: FactValue): string | undefined => (typeof v === "string" ? v : undefined);
 
 /** A record file with new facts. */
-export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>>): RecordFile => {
+const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>>): RecordFile => {
   const out: Record<string, unknown> = { ...f };
   const put = (key: string, value: unknown): void => {
     if (value === undefined) delete out[key];
@@ -278,7 +278,7 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
 };
 
 /** A client gallery photo with new facts: its tags, town and wall time. */
-export const photoWith = (p: Photo, v: Readonly<Record<CloudFact, FactValue>>): Photo => {
+const photoWith = (p: Photo, v: Readonly<Record<CloudFact, FactValue>>): Photo => {
   const out: Record<string, unknown> = { ...p };
   for (const g of TAG_GROUPS) {
     const own = (v[g] ?? []) as readonly string[];
@@ -436,7 +436,7 @@ const IMAGE_CLEARED = [
  * The exiftool arguments that stamp a record file's facts into its web copies, over what they
  * said: the same facts a sync writes, and nothing the cloud doesn't keep.
  */
-export const restampArgs = (f: RecordFile): string[] => {
+const restampArgs = (f: RecordFile): string[] => {
   const facts = recordFacts(f);
   const more = publishedMore(f);
   const args: string[] = [];
@@ -466,7 +466,7 @@ export const restampArgs = (f: RecordFile): string[] => {
 };
 
 /** A record file's web copies on the media host, with their media type: an HDR picture's HDR ones too. */
-export const copiesOf = (path: string, f: RecordFile): { key: string; type: string }[] => {
+const copiesOf = (path: string, f: RecordFile): { key: string; type: string }[] => {
   const at = fileKey(path, f.n);
   if (f.kind === "image") {
     const widths = f.widths ?? [];
@@ -572,7 +572,7 @@ export const writeCloud = async (
  * file and the way its copies were made, and what they say now. It is never one a sync gives, so
  * a sync from the file's folder makes its copies afresh, the way copies are made then.
  */
-export const stampedVersion = (f: RecordFile): string =>
+const stampedVersion = (f: RecordFile): string =>
   versionFor(f.version, `stamped\n${publishedOf(f)}`);
 
 /** A record with some files' versions changed. */

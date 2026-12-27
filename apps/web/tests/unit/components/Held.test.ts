@@ -4,10 +4,7 @@
 // Content text with its held marks shown: text is escaped,
 // markup is kept.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("Held", { tags: ["sanity"] }, () => {
   test("escapes text and marks what is held", async () => {

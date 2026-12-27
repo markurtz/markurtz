@@ -10,27 +10,29 @@
  * @module
  */
 
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { REAL_BASE, siteDir } from "./shared/site.ts";
 import { refuseInDev } from "./shared/dev.ts";
+import { WRITING, writeWhole } from "./shared/yaml.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
 export type Body = Uint8Array | { readonly path: string };
 
 /** How many times a request to R2 is tried before the run stops. */
-export const ATTEMPTS = 3;
+const ATTEMPTS = 3;
 /** How long one request may take, in ms, whatever its size. */
-export const TIMEOUT_MS = 10 * 60_000;
+const TIMEOUT_MS = 10 * 60_000;
 /** The slowest upload worth waiting for, in bytes per ms (4 Mbit/s): a large file gets longer. */
 const SLOWEST_UPLOAD = 500;
 /** How long a request with a body this big may take, in ms. */
-export const timeoutFor = (bytes: number): number => Math.max(TIMEOUT_MS, bytes / SLOWEST_UPLOAD);
+const timeoutFor = (bytes: number): number =>
+  Math.max(TIMEOUT_MS, Math.ceil(bytes / SLOWEST_UPLOAD));
 /** The wait before the first retry, in ms; it doubles each time. */
 const RETRY_MS = 1000;
 /** S3's marker for a body that isn't hashed into the signature, so it can be streamed. */
@@ -54,9 +56,9 @@ export interface Storage {
   list(prefix?: string): Promise<string[]>;
   /**
    * Every key that starts with a prefix, sorted, with when its file was last written (ms since
-   * 1970). A driver that can't tell has none.
+   * 1970; not a number where the host doesn't say, which nothing reads as old).
    */
-  listAged?(prefix?: string): Promise<{ readonly key: string; readonly at: number }[]>;
+  listAged(prefix?: string): Promise<{ readonly key: string; readonly at: number }[]>;
   /** Removes one file; a file that is already gone is not an error. */
   delete(key: string): Promise<void>;
   /** The public address of a key. */
@@ -85,15 +87,45 @@ const checkKey = (key: string): string => {
 /** A local file's version tag: its contents' hash. */
 const tagOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
+/** The last write under way of each local file, by its path: the next one of that file waits for it. */
+const writes = new Map<string, Promise<unknown>>();
+
+/** Runs a write of a local file once every write of it before has ended. */
+const inTurn = async <T>(path: string, write: () => Promise<T>): Promise<T> => {
+  const before = writes.get(path) ?? Promise.resolve();
+  const mine = before.then(write, write);
+  writes.set(path, mine);
+  try {
+    return await mine;
+  } finally {
+    if (writes.get(path) === mine) writes.delete(path);
+  }
+};
+
+/** Writes a local file whole or not at all, from memory or as a copy of a file on disk. */
+const writeLocal = async (path: string, body: Body): Promise<void> => {
+  if (!("path" in body)) {
+    writeWhole(path, body);
+    return;
+  }
+  await mkdir(dirname(path), { recursive: true });
+  const next = `${path}.${process.pid}-${randomUUID()}${WRITING}`;
+  try {
+    await copyFile(body.path, next);
+    await rename(next, path);
+  } catch (error) {
+    await rm(next, { force: true });
+    throw error;
+  }
+};
+
 /** The local driver: files in a folder, served by the site under `media/`. */
 export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
   name: `local (${dir})`,
   async put(key, body, _type, signal) {
     signal?.throwIfAborted();
     const path = join(dir, checkKey(key));
-    await mkdir(dirname(path), { recursive: true });
-    if ("path" in body) await copyFile(body.path, path);
-    else await writeFile(path, body);
+    await inTurn(path, () => writeLocal(path, body));
   },
   async has(key) {
     try {
@@ -113,12 +145,16 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     const text = await this.read(key);
     return text === undefined ? undefined : { text, tag: tagOf(text) };
   },
-  async putIf(key, body, type, tag) {
-    // One machine writes a local folder: what is there now is compared, then written.
-    const now = await this.read(key);
-    if ((now === undefined ? undefined : tagOf(now)) !== tag) return false;
-    await this.put(key, body, type);
-    return true;
+  async putIf(key, body, _type, tag) {
+    // One machine writes a local folder, one write of a file at a time: what is there is compared,
+    // then written, with no other write between.
+    const path = join(dir, checkKey(key));
+    return inTurn(path, async () => {
+      const now = await this.read(key);
+      if ((now === undefined ? undefined : tagOf(now)) !== tag) return false;
+      await writeLocal(path, body);
+      return true;
+    });
   },
   async bytes(key) {
     try {
@@ -151,10 +187,13 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     // From the prefix's deepest folder, not the whole host: a prefix names one item's files.
     const under = prefix.slice(0, prefix.lastIndexOf("/") + 1);
     const from = under.split("/").includes("..") ? dir : join(dir, under);
-    return (await walk(from))
-      .map((f) => relative(dir, f).split("\\").join("/"))
-      .filter((k) => k.startsWith(prefix))
-      .toSorted();
+    return (
+      (await walk(from))
+        .map((f) => relative(dir, f).split("\\").join("/"))
+        // A write cut short may have left its unfinished copy: no file of the host.
+        .filter((k) => k.startsWith(prefix) && !k.endsWith(WRITING))
+        .toSorted()
+    );
   },
   async listAged(prefix = "") {
     const keys = await this.list(prefix);
@@ -209,7 +248,7 @@ const XML_ESCAPES: Readonly<Record<string, string>> = {
 };
 
 /** Undoes XML escaping. */
-export const unescapeXml = (text: string): string =>
+const unescapeXml = (text: string): string =>
   text.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => XML_ESCAPES[name] as string);
 
 const sha256 = (data: string | Uint8Array): string =>
@@ -223,12 +262,16 @@ const enc = (s: string): string =>
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
 
+/** The region R2 signs for. */
+const REGION = "auto";
+
 /**
- * Signs one S3 request with Signature Version 4 (region `auto`, as R2 uses).
+ * Signs one S3 request with Signature Version 4. Its headers' names are in lower case, and its
+ * path is a media key's (see checkKey), which needs no encoding.
  *
  * @returns The headers to send, Authorization included.
  */
-export const signS3 = (o: {
+const signS3 = (o: {
   method: string;
   url: URL;
   headers: Record<string, string>;
@@ -238,16 +281,13 @@ export const signS3 = (o: {
   accessKeyId: string;
   secretAccessKey: string;
   now: Date;
-  /** R2 signs for `auto`; the AWS test vectors use a real region. */
-  region?: string;
 }): Record<string, string> => {
-  const region = o.region ?? "auto";
   const amzDate = o.now
     .toISOString()
     .replace(/[-:]/g, "")
     .replace(/\.\d{3}/, "");
   const day = amzDate.slice(0, 8);
-  const scope = `${day}/${region}/s3/aws4_request`;
+  const scope = `${day}/${REGION}/s3/aws4_request`;
   const payload = o.payloadHash ?? sha256(o.body);
   const headers: Record<string, string> = {
     ...o.headers,
@@ -255,27 +295,20 @@ export const signS3 = (o: {
     "x-amz-content-sha256": payload,
     "x-amz-date": amzDate,
   };
-  // A name given twice in different case is signed once.
-  const names = [...new Set(Object.keys(headers).map((k) => k.toLowerCase()))].toSorted();
-  const lower = Object.fromEntries(
-    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim()]),
-  );
+  const names = Object.keys(headers).toSorted();
   const query = [...o.url.searchParams]
     .map(([k, v]) => [enc(k), enc(v)] as const)
     .toSorted(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
   const canonical = [
     o.method,
-    o.url.pathname
-      .split("/")
-      .map((p) => enc(decodeURIComponent(p)))
-      .join("/"),
+    o.url.pathname,
     query.map(([k, v]) => `${k}=${v}`).join("&"),
-    names.map((n) => `${n}:${lower[n]}\n`).join(""),
+    names.map((n) => `${n}:${headers[n]}\n`).join(""),
     names.join(";"),
     payload,
   ].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonical)].join("\n");
-  const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), region), "s3"), "aws4_request");
+  const key = hmac(hmac(hmac(hmac(`AWS4${o.secretAccessKey}`, day), REGION), "s3"), "aws4_request");
   const signature = createHmac("sha256", key).update(toSign).digest("hex");
   return {
     ...headers,
@@ -501,18 +534,6 @@ export const r2Storage = (o: R2Options): Storage => {
 };
 
 /**
- * Every key under a prefix with when its file was last written; a driver that can't tell gives
- * each one no time (not a number), which nothing reads as old.
- */
-export const agedOf = async (
-  storage: Storage,
-  prefix?: string,
-): Promise<{ readonly key: string; readonly at: number }[]> =>
-  storage.listAged
-    ? storage.listAged(prefix)
-    : (await storage.list(prefix)).map((key) => ({ key, at: Number.NaN }));
-
-/**
  * Where the Site manager stages web copies, set while it runs: copies are made into this folder by
  * their key on the host and wait there until Publish uploads them (see {@link stagedStorage}).
  */
@@ -523,7 +544,7 @@ export const STAGED_ENV = "MANAGE_STAGED";
  * and a file is read from there first, then from the host, so a staged file counts as on the
  * host for every check. Taking a file away takes it from both.
  */
-export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
+const stagedStorage = (staged: Storage, host: Storage): Storage => ({
   name: `${host.name}, staged in ${staged.name}`,
   put: (key, body, type, signal) => staged.put(key, body, type, signal),
   has: async (key) => (await staged.has(key)) || host.has(key),
@@ -536,7 +557,7 @@ export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
   },
   // A file staged here and on the host is as new as its newer copy.
   listAged: async (prefix) => {
-    const [here, there] = await Promise.all([agedOf(staged, prefix), agedOf(host, prefix)]);
+    const [here, there] = await Promise.all([staged.listAged(prefix), host.listAged(prefix)]);
     const at = new Map<string, number>();
     for (const o of [...there, ...here]) at.set(o.key, Math.max(at.get(o.key) ?? o.at, o.at));
     return [...at.keys()].toSorted().map((key) => ({ key, at: at.get(key) as number }));

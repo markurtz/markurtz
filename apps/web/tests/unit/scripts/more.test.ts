@@ -4,11 +4,10 @@
 // The More menu on photos and films: it opens under its button with the
 // entries that apply, closes from the button, Escape or a click elsewhere, and copies the credit.
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
+import { fakeClipboard, pressKey, type WriteText } from "../../helpers/stand-ins";
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { initMore } from "../../../src/scripts/more";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
-import { resetStrings } from "../../../src/scripts/strings";
 import { clientStrings } from "../../helpers/page";
 
 const writeText: WriteText = vi.fn<(text: string) => Promise<void>>();
@@ -57,7 +56,7 @@ describe("the More menu", { tags: ["sanity"] }, () => {
     expect(menu().hidden).toBe(true);
     expect(more().getAttribute("aria-expanded")).toBe("false");
     press(more());
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    pressKey(document, "Escape");
     expect(menu().hidden).toBe(true);
     expect(document.activeElement).toBe(more());
     press(more());
@@ -115,7 +114,7 @@ describe("the More menu", { tags: ["sanity"] }, () => {
   test("another key, a click in the menu off its entries, or one once it is closed, does nothing", () => {
     press(more());
     press(menu());
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    pressKey(document, "a");
     expect(menu().hidden).toBe(false);
     const credit = menu().querySelector('[data-act="credit"]');
     press(more());
@@ -125,11 +124,8 @@ describe("the More menu", { tags: ["sanity"] }, () => {
   });
 });
 
-const keyDown = (k: string, shiftKey = false): KeyboardEvent => {
-  const e = new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true });
-  (document.activeElement ?? document.body).dispatchEvent(e);
-  return e;
-};
+const keyDown = (k: string, shiftKey = false): KeyboardEvent =>
+  pressKey(document.activeElement ?? document.body, k, { shiftKey });
 
 describe("the More menu by keyboard and on screen", { tags: ["sanity"] }, () => {
   test("the arrow keys move through its entries and wrap; Home and End go to the ends", () => {
@@ -184,12 +180,14 @@ describe("the More menu by keyboard and on screen", { tags: ["sanity"] }, () => 
   });
 
   test("its words are escaped, and it has a name", () => {
-    const block = document.getElementById(CLIENT_STRINGS_ID) as HTMLElement;
+    const block = document.createElement("script");
+    block.type = "application/json";
+    block.id = CLIENT_STRINGS_ID;
+    document.getElementById(CLIENT_STRINGS_ID)?.replaceWith(block);
     block.textContent = JSON.stringify({
       ...clientStrings(),
       "more.credit": 'Copy <b>"credit"</b>',
     });
-    resetStrings();
     press(more());
     expect(menu().querySelector("b")).toBeNull();
     expect(entries()).toContain('Copy <b>"credit"</b>');

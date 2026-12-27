@@ -10,7 +10,7 @@ import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { heldIn, main } from "../../../scripts/release.mjs";
-import { changelogProblems } from "../../../../.mise/tasks/repo/lib/changelog";
+import { main as checkChangelog } from "../../../../.mise/tasks/repo/lib/changelog";
 import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
@@ -397,6 +397,21 @@ describe("prepare", { tags: ["sanity"] }, () => {
     expect(text).toContain("[0.1.0]: https://github.com/markurtz/markurtz/releases/tag/v0.1.0");
   });
 
+  test.each([
+    ["feat", "Added", "0.2.0"],
+    ["fix", "Fixed", "0.1.1"],
+    ["perf", "Changed", "0.1.1"],
+    ["refactor", "Changed", "0.1.1"],
+    ["revert", "Changed", "0.1.1"],
+  ])("a %s commit is filed under %s, and makes a release", (type, heading, version) => {
+    const dir = repo();
+    git("tag", "v0.1.0");
+    commit(`${type}: a thing`);
+    expect(next()).toBe(version);
+    prepare(version);
+    expect(readIn(dir, "CHANGELOG.md")).toContain(`### ${heading}\n\n- a thing\n\n`);
+  });
+
   test("with nothing to note, the version's section is empty and the file stays well formed", () => {
     const dir = repo();
     git("tag", "v0.1.0");
@@ -406,7 +421,7 @@ describe("prepare", { tags: ["sanity"] }, () => {
     const text = readIn(dir, "CHANGELOG.md");
     expect(text).toMatch(/## \[Unreleased\]\n\n## \[0\.1\.1\] - \d{4}-\d{2}-\d{2}\n\n(## |\[)/);
     expect(text).not.toContain("\n\n\n");
-    expect(changelogProblems(text)).toEqual([]);
+    expect(checkChangelog(join(dir, "CHANGELOG.md"))).toBe(0);
   });
 
   test("a CHANGELOG without its [Unreleased] link gets it back, and the version's link", () => {
@@ -540,7 +555,7 @@ describe("notes and backport", { tags: ["sanity"] }, () => {
     const dir = patched();
     backport("0.5.1", "release/v0.5");
     expect(readIn(dir, "CHANGELOG.md")).toBe(PATCHED);
-    expect(changelogProblems(readIn(dir, "CHANGELOG.md"))).toEqual([]);
+    expect(checkChangelog(join(dir, "CHANGELOG.md"))).toBe(0);
   });
 
   test("a backport run again, or over an older copy of the section, writes it once", () => {

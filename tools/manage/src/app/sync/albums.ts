@@ -32,14 +32,14 @@ export interface FolderAsked {
 }
 
 /** Settings with folders attached to an album. */
-export const attachTo = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
+const attachTo = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
   const own: Attached[] = [...(local.albums[album] ?? [])];
   for (const f of folders) if (!own.some((o) => o.path === f.path)) own.push({ path: f.path });
   return { ...local, albums: { ...local.albums, [album]: own } };
 };
 
 /** Settings with an album's folders kept under its new address. */
-export const renamedIn = (local: Local, from: AlbumId, to: AlbumId): Local => {
+const renamedIn = (local: Local, from: AlbumId, to: AlbumId): Local => {
   const { [from]: own, ...rest } = local.albums;
   return own ? { ...local, albums: { ...rest, [to]: own } } : local;
 };
@@ -84,7 +84,7 @@ export const albumGone = (localFile: string, album: AlbumId): Local | undefined 
 };
 
 /** Settings without an album: its folders are no longer attached to it (nothing on disk changes). */
-export const forgotten = (local: Local, album: AlbumId): Local => {
+const forgotten = (local: Local, album: AlbumId): Local => {
   const { [album]: _own, ...rest } = local.albums;
   return { ...local, albums: rest };
 };

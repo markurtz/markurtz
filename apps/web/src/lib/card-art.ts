@@ -12,7 +12,7 @@
 import { COMING_SOON, content } from "./content";
 
 /** Each kind's three drawings (page-art subjects), in the order they take turns. */
-export const CARD_ART = {
+const CARD_ART = {
   paper: ["paper-curve", "paper-columns", "paper-journal"],
   patent: ["patent-gear", "patent-bulb", "patent-diagram"],
   talk: ["talk-podium", "talk-mic", "talk-audience"],

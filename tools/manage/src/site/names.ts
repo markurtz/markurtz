@@ -28,7 +28,7 @@ const labelOf = (kind: string | undefined, key: string): string =>
   keyName(key);
 
 /** A body row's name: its kind's word, such as Text or Cards. */
-export const rowName = (row: unknown): string => {
+const rowName = (row: unknown): string => {
   const word = wordOf(row);
   if (word === undefined) return KIND_WORDS.text;
   return (KIND_WORDS as Readonly<Record<string, string>>)[word] ?? keyName(word);

@@ -75,8 +75,6 @@
       var(--palette-black) var(--ph-y1),
       transparent
     );
-  -webkit-mask-image: var(--ph-mask);
-  -webkit-mask-composite: source-in;
   mask-image: var(--ph-mask);
   mask-composite: intersect;
 }
@@ -238,15 +236,6 @@
 }
 .way .status {
   grid-area: status;
-}
-.btn--quiet {
-  background: transparent;
-  border-color: transparent;
-  color: var(--color-ink-muted);
-}
-.btn--quiet:hover {
-  color: var(--color-ink);
-  border-color: var(--color-line);
 }
 @media (width >= 760px) {
   .way {

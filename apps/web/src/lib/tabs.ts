@@ -30,7 +30,7 @@ interface TabSet {
 }
 
 /** The sections laid out as tabs. */
-export const TABBED = ["professional", "lab", "studio", "blog"] as const;
+const TABBED = ["professional", "lab", "studio", "blog"] as const;
 
 export type Tabbed = (typeof TABBED)[number];
 

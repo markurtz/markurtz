@@ -66,8 +66,10 @@ beforeEach(() => {
     if (path === "/site/history")
       return Response.json([{ at: "2026-12-22T00:00:00Z", kind: "save", what: "title" }]);
     if (path === "/history") return Response.json(edits);
-    if (path.startsWith("/log/")) return Response.json(files);
-    if (path.startsWith("/cloud-edit/undo/")) return Response.json(cloud);
+    if (path.startsWith("/log/")) {
+      const undone = edits.find((e) => path === `/log/${e.id}/undo`);
+      return Response.json(undone?.kind === "cloud" ? cloud : files);
+    }
     return Response.json({});
   });
 });
@@ -163,7 +165,7 @@ describe("Undo", { tags: ["sanity"] }, () => {
     fireEvent.click(write);
     fireEvent.click(write);
     expect(await screen.findByText("Undone: Words for 2 pictures.")).toBeTruthy();
-    expect(calls.filter((c) => c.at === "POST /previews/u1/write")).toHaveLength(1);
+    expect(calls.filter((c) => c.at === "POST /previews/u1/run")).toHaveLength(1);
     // Read again: the line says it was undone.
     await waitFor(() =>
       expect(within(line("Words for 2 pictures")).getByText("Undone")).toBeTruthy(),
@@ -226,16 +228,16 @@ describe("Undo", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo Alt text for c.jpg" }));
     expect(await screen.findByText("Alt text of c.jpg: Sea → nothing")).toBeTruthy();
     expect(screen.queryByText(/changed since/)).toBeNull();
-    refuse.add("POST /cloud-edit/c1/run");
+    refuse.add("POST /previews/c1/run");
     fireEvent.click(screen.getByRole("button", { name: "Undo 1 field" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud-edit/c1/run refused");
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /previews/c1/run refused");
     expect(screen.getByText("This can't be undone now.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
-    refuse.delete("POST /cloud-edit/c1/run");
+    refuse.delete("POST /previews/c1/run");
     fireEvent.click(screen.getByRole("button", { name: "Undo Alt text for c.jpg" }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo 1 field" }));
     expect(await screen.findByText("Undone: Alt text for c.jpg.")).toBeTruthy();
-    expect(calls.map((c) => c.at)).toContain("POST /cloud-edit/c1/run");
+    expect(calls.map((c) => c.at)).toContain("POST /previews/c1/run");
     // A look that finds nothing to put back offers no write.
     files = { id: "u2", changes: [] };
     fireEvent.click(screen.getByRole("button", { name: "Undo Words for 2 pictures" }));

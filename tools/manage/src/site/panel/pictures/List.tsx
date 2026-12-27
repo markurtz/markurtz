@@ -37,7 +37,7 @@ import { Page, pagesOf } from "./window.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** The tools a group's head offers. */
-export const GROUP_TOOLS: readonly BulkTool[] = ["shift", "place", "tags"];
+const GROUP_TOOLS: readonly BulkTool[] = ["shift", "place", "tags"];
 
 /** What a row is given besides its picture: drawn again only when one of these changes. */
 interface RowProps {

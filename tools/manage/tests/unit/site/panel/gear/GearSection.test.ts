@@ -7,11 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { PageView } from "../../../../../src/site/panel/api.ts";
-import {
-  GearSection,
-  gearLinesOf,
-  takesGear,
-} from "../../../../../src/site/panel/gear/GearSection.tsx";
+import { GearSection, takesGear } from "../../../../../src/site/panel/gear/GearSection.tsx";
 import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
 import type { Screen } from "../../../../../src/site/panel/state.ts";
 
@@ -54,10 +50,6 @@ afterEach(cleanup);
 
 describe("a section of gear", { tags: ["smoke"] }, () => {
   test("reads each gear row up to the next section, and only a section that's all gear", () => {
-    expect(gearLinesOf(PAGE, 0)).toEqual([
-      { n: 1, name: "Cameras", summary: "Canon bodies.", hidden: false, inUse: 3, past: 1 },
-      { n: 2, name: "Kitchen", summary: "What I cook with.", hidden: true, inUse: 0, past: 0 },
-    ]);
     expect(takesGear(PAGE, 0)).toBe(true);
     expect(takesGear(PAGE, 3)).toBe(false);
     expect(takesGear({ ...PAGE, doc: {} }, 0)).toBe(false);
@@ -68,7 +60,12 @@ describe("a section of gear", { tags: ["smoke"] }, () => {
     const table = screen.getByRole("table");
     const cameras = within(table).getByRole("row", { name: /Cameras/ });
     expect(cameras.textContent).toBe("CamerasCanon bodies.31");
-    expect(within(table).getByRole("row", { name: /Kitchen/ }).textContent).toContain("Hidden");
+    // Every gear row up to the next section, and no further.
+    const [, ...rows] = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    const kitchen = within(table).getByRole("row", { name: /Kitchen/ });
+    expect(kitchen.textContent).toContain("Hidden");
+    expect(kitchen.textContent).toMatch(/What I cook with\.0$/);
     fireEvent.click(within(cameras).getByRole("button", { name: "Cameras" }));
     expect(go).toHaveBeenCalledWith({ name: "row", row: "body.1" });
     cleanup();

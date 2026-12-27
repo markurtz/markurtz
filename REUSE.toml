@@ -48,8 +48,8 @@ SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 # Mark's writing: all rights reserved. Code snippets in posts are Apache-2.0, as
-# the notice and the colophon say.
-path = ["apps/web/src/content/**"]
+# the notice and the colophon say. The Site manager's tests keep a small copy of it.
+path = ["apps/web/src/content/**", "tools/manage/tests/fixtures/content/**"]
 precedence = "override"
 SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"

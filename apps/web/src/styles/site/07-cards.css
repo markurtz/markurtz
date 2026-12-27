@@ -149,9 +149,6 @@
 .row-aside img:not(:where(.pic img)),
 .row-aside span:where(.pic),
 .row-aside .art.page-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
 .row:hover .row-aside img:not(:where(.pic img)),
@@ -274,15 +271,6 @@
   width: 22px;
   height: 22px;
 }
-.ltile--lg {
-  width: 56px;
-  height: 56px;
-}
-.ltile--lg .ltile-ink,
-.ltile--lg .logo {
-  width: 42px;
-  height: 42px;
-}
 @media (width <= 600px) {
   .repo .ltile {
     width: 36px;
@@ -316,9 +304,6 @@
 .video img:not(:where(.pic img)),
 .video span:where(.pic),
 .video .art.page-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   transition:
     transform var(--duration-zoom) var(--ease-out),
     opacity var(--duration-base);
@@ -458,9 +443,6 @@
 .gc-mos span:where(.pic),
 .gc-main > .art.page-art,
 .gc-mos .art.page-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
 .gc:hover .gc-main > img:not(:where(.pic img)),
@@ -588,17 +570,12 @@
   position: absolute;
   inset: 0;
 }
-.vlead > img:not(:where(.pic img)),
-.vlead > span:where(.pic),
-.vlead > video,
-.vlead > .art.page-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 .vlead > video {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   opacity: 0;
   transition: opacity var(--duration-base);
 }
@@ -662,6 +639,7 @@
   width: 100%;
   padding: 12px 14px;
 }
+.hm-b .eyebrow,
 .sc .eyebrow {
   margin: 0;
   overflow: hidden;
@@ -669,15 +647,20 @@
   text-overflow: ellipsis;
 }
 .sc-t {
-  display: -webkit-box;
-  min-height: calc(2em * 1.35);
-  margin: 0;
-  overflow: hidden;
   font-size: 0.95rem;
-  line-height: 1.35;
+}
+/* A title cut short after two lines, keeping two lines' room */
+.hm-t,
+.sc-t {
+  display: -webkit-box;
+  overflow: hidden;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  min-height: calc(2em * 1.35);
+  margin: 0;
+  line-height: 1.35;
 }
+.hm-t a,
 .sc-t a {
   color: var(--color-ink);
   text-decoration: none;

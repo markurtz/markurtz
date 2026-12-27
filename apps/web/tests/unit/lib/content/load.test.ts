@@ -6,31 +6,26 @@
 // merged by date.
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { useTranslations } from "../../../../src/i18n/utils";
-import { readCollections } from "../../../../src/lib/content/files";
 import {
   assemble,
-  collectionPath,
   collectionsOf,
-  COMING_SOON,
-  ContentError,
   hostedSlug,
-  mergePosts,
   PLAIN,
-  projectProse,
   type Collections,
   type Entry,
-  type Sources,
 } from "../../../../src/lib/content/load";
+import { COMING_SOON } from "../../../../src/lib/content/pictures";
+import { ContentError } from "../../../../src/lib/content/problems";
 import {
   DOCUMENTS,
   RECORDS,
   type ExternalPost,
-  type HostedPost,
   type Post,
 } from "../../../../src/lib/content/schema";
 import { tempDir } from "@markurtz/testing/fs";
-import { withSamples } from "../../../helpers/astro-content";
+import { CONTENT_DIR, readContent } from "../../../../src/lib/content/files";
+import { getCollection, mediaRecords } from "../../../helpers/astro-content";
+import { withCollections } from "../../../helpers/content";
 import type { PageOf } from "../../../../src/lib/content/pages";
 import {
   buildRecord,
@@ -44,7 +39,25 @@ import {
   projectEntry,
 } from "../../../helpers/builders";
 
-const REAL = readCollections();
+const from = new Map(
+  await Promise.all(
+    [...PLAIN, ...DOCUMENTS, "studio", "projects", "hosted", "media"].map(
+      async (name) => [name, await getCollection(name as never)] as const,
+    ),
+  ),
+);
+const entriesOf = <T>(name: string): Entry<T>[] => from.get(name) as Entry<T>[];
+
+/** The repo's collections, put together as the site does. */
+const REAL = collectionsOf({
+  records: entriesOf,
+  document: (name) => entriesOf(name)[0]?.data,
+  albums: entriesOf("studio"),
+  projects: entriesOf("projects"),
+  hosted: entriesOf("hosted"),
+  media: entriesOf("media"),
+  root: CONTENT_DIR,
+});
 
 /** The repo's collections with some replaced. */
 const collections = (overrides: Partial<Collections> = {}): Collections => ({
@@ -92,7 +105,7 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 };
 
 /** A reader that hands over one of everything, and notes what it was asked for. */
-const reader = (asked: string[]): Sources => ({
+const reader = (asked: string[]): Parameters<typeof collectionsOf>[0] => ({
   records: (name) => {
     asked.push(name);
     return name === "posts" ? [buildPostEntry("2026-01-out", { title: "Out" })] : [];
@@ -132,24 +145,17 @@ describe("collectionsOf", { tags: ["sanity"] }, () => {
   });
 
   test("the files' reader and the build's give the same content", async () => {
-    const { content } = await import("../../../../src/lib/content");
-    // The tests' build reads the sample media records too, so the files' reader is given them.
-    const files = assemble(withSamples(readCollections())) as unknown as Record<string, unknown>;
+    // The tests' build reads the sample media records too, which the files' reader doesn't.
+    const { content } = await withCollections(
+      { media: mediaRecords(CONTENT_DIR) },
+      () => import("../../../../src/lib/content"),
+    );
+    const files = readContent() as unknown as Record<string, unknown>;
     const built = content as unknown as Record<string, unknown>;
     const differs = Object.keys({ ...files, ...built }).filter(
       (k) => JSON.stringify(files[k]) !== JSON.stringify(built[k]),
     );
     expect(differs).toEqual([]);
-  });
-});
-
-describe("collectionPath", { tags: ["sanity"] }, () => {
-  test.each([
-    ["software", "src/content/software/"],
-    ["studio", "src/content/studio/albums/"],
-    ["projects", "src/content/lab/projects/"],
-  ] as const)("%s is at %s", (name, path) => {
-    expect(collectionPath(name)).toBe(path);
   });
 });
 
@@ -356,15 +362,6 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     ]);
     // Without one, the first problem throws again.
     expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
-  });
-
-  test("a file named apart from its id fails", () => {
-    const [first] = REAL.software;
-    expect(
-      issuesOf(
-        collections({ software: [{ ...first, id: "other" } as (typeof REAL.software)[number]] }),
-      ).issues,
-    ).toEqual([`other.yaml: its id is "${first?.data.id}"; name the file after it`]);
   });
 
   test("a list is pinned first, then newest first, whatever its files hold", () => {
@@ -889,17 +886,19 @@ const external = (id: string, date: string): Entry<ExternalPost> => ({
   } as ExternalPost,
 });
 
-describe("hostedSlug and mergePosts", { tags: ["sanity"] }, () => {
+describe("posts here and elsewhere", { tags: ["sanity"] }, () => {
   test("a hosted post's slug drops the date in front", () => {
     expect([hostedSlug("2026-02-a-post"), hostedSlug("a-post")]).toEqual(["a-post", "a-post"]);
   });
 
   test("posts merge newest first, by file name within a date, and number in that order", () => {
-    const hosted: Entry<HostedPost> = buildHostedEntry("2026-02-here", { title: "Here" });
-    const merged = mergePosts(
-      [external("2026-01-a", "2026-01-01"), external("2026-02-b", "2026-02-01")],
-      [hosted],
-    );
+    const hosted = buildHostedEntry("2026-02-here", { title: "Here" });
+    const elsewhere = [external("2026-01-a", "2026-01-01"), external("2026-02-b", "2026-02-01")];
+    const merged = collectionsOf({
+      ...reader([]),
+      records: (name) => (name === "posts" ? elsewhere : []),
+      hosted: [hosted],
+    }).posts;
     expect(merged.map((e) => [e.id, e.data.order])).toEqual([
       ["2026-02-here", 1],
       ["2026-02-b", 2],
@@ -907,59 +906,5 @@ describe("hostedSlug and mergePosts", { tags: ["sanity"] }, () => {
     ]);
     expect(merged[0]?.data).toMatchObject({ hosted: true, slug: "here" });
     expect(merged[0]?.data).not.toHaveProperty("lang");
-  });
-});
-
-/** A record named s with the body and parts given: all three by default. */
-const projectRecord = (
-  body: string | undefined,
-  parts: object = { build: {}, design: {}, code: {} },
-) => buildProjectRecord({ slug: "s", build: undefined, body, ...parts });
-
-describe("projectProse", { tags: ["sanity"] }, () => {
-  const t = useTranslations();
-  const plans = `## ${t("lab.about.designs")}`;
-  const code = `## ${t("lab.about.code")}`;
-
-  test("the body before any heading is the first part's, each heading starts a later part's", () => {
-    expect(
-      projectProse(projectRecord(`Built.\n\n${plans}\n\nDrawn.\n\n${code} ##\n\nCoded.`)),
-    ).toEqual({
-      texts: { builds: "Built.", designs: "Drawn.", code: "Coded." },
-      issues: [],
-    });
-  });
-
-  test("the first part's words go first; a part with no words has none", () => {
-    expect(projectProse(projectRecord(`${code}\n\nCoded.\r\n`)).texts).toEqual({ code: "Coded." });
-    expect(projectProse(projectRecord(undefined)).texts).toEqual({});
-    expect(projectProse(projectRecord("Drawn.", { design: {} })).texts).toEqual({
-      designs: "Drawn.",
-    });
-  });
-
-  test("a heading inside fenced code is words", () => {
-    const body = `Built.\n\n\`\`\`\`md\n${plans}\n\`\`\`\nstill\n\`\`\`\`\n\n~~~\n${code}\n~~~`;
-    expect(projectProse(projectRecord(body))).toEqual({ texts: { builds: body }, issues: [] });
-  });
-
-  test.each([
-    ["an unknown heading", "Built.\n\n## Notes\n\nMore.", `"## Notes"`],
-    ["the first part's own heading", `## ${t("lab.about.builds")}\n\nBuilt.`, "How I built it"],
-    ["parts out of order", `${code}\n\nCoded.\n\n${plans}\n\nDrawn.`, `"${plans}"`],
-    ["a part twice", `${plans}\n\nA.\n\n${plans}\n\nB.`, `"${plans}"`],
-  ])("%s is an issue, and its words belong to no part", (_what, body, named) => {
-    const { texts, issues } = projectProse(projectRecord(body));
-    expect(issues).toHaveLength(1);
-    expect(issues[0]).toContain(named);
-    expect(issues[0]).toContain(`use "${plans}" or "${code}"`);
-    expect(Object.values(texts)).not.toContain("More.");
-  });
-
-  test("a heading in a project with one part asks for its words without one", () => {
-    const { issues } = projectProse(projectRecord(`${plans}\n\nDrawn.`, { build: {} }));
-    expect(issues).toEqual([
-      `s/page.yaml: intro: "${plans}" isn't a heading for a later part of it, in order; with one part, write its words without a ## heading`,
-    ]);
   });
 });

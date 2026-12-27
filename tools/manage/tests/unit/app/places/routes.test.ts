@@ -6,15 +6,16 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
-import { COUNTRIES, countriesOf } from "../../../../src/app/places/routes.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { CAMERA, FIXTURES, photo, scratch } from "../../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
+
+const COUNTRIES = "src/assets/map/countries.json";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -284,8 +285,8 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(some.json["unread"]).toEqual([expect.stringMatching(/is its drive connected/)]);
     settings([join(pics, "gone.json")]);
     const none = await ask("/places/fill", { kind: "places", targets: [[near]] });
-    expect(none.status).toBe(400);
-    expect(none.json).toEqual({ error: expect.stringMatching(/is its drive connected/) });
+    expect(none.status).toBe(200);
+    expect(none.json["unread"]).toEqual([expect.stringMatching(/is its drive connected/)]);
   });
 
   test("the location history as a path, and whether a Timeline file is named", async () => {
@@ -301,7 +302,7 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((json["points"] as unknown[]).length).toBeGreaterThan(0);
     expect(json["unread"]).toEqual([]);
     expect((await ask(`/places/path?from=${to}&to=${from}`)).status).toBe(400);
-    // A file that doesn't read leaves the others' path and is named; with none read, it fails.
+    // A file that doesn't read leaves the others' path and is named; with none read, there is no path.
     const bad = join(FIXTURES, "IMG_0001.xmp");
     settings([bad, join(FIXTURES, "track.gpx")]);
     const some = (await ask(`/places/path?from=${from}&to=${to}`)).json;
@@ -309,8 +310,11 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(some["unread"]).toEqual([expect.stringContaining("IMG_0001.xmp")]);
     settings([bad]);
     const noneRead = await ask(`/places/path?from=${from}&to=${to}`);
-    expect(noneRead.status).toBe(400);
-    expect(noneRead.json["error"]).toEqual(expect.stringContaining("IMG_0001.xmp"));
+    expect(noneRead.json).toMatchObject({
+      timeline: true,
+      points: [],
+      unread: [expect.stringContaining("IMG_0001.xmp")],
+    });
   });
 
   test("the country outlines, from the site, and none when it has none", async () => {
@@ -376,15 +380,26 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(await read()).toEqual([{ name: "First" }]);
   });
 
-  test("outlines keep a ring that is already closed as it is", () => {
+  test("outlines keep a ring that is already closed as it is", async () => {
     const ring = [
       [0, 0],
       [1, 0],
       [0, 0],
-    ] as [number, number][];
-    expect(countriesOf([{ n: "A", p: [ring] }]).features[0]?.geometry.coordinates).toEqual([
-      [ring],
-    ]);
-    expect(countriesOf([{ n: "B", p: [[]] }]).features[0]?.geometry.coordinates).toEqual([[[]]]);
+    ];
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(
+      join(site, COUNTRIES),
+      JSON.stringify([
+        { n: "A", p: [ring] },
+        { n: "B", p: [[]] },
+      ]),
+    );
+    const res = await appOf(ctx).request("/api/places/countries", {
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+    });
+    const { features } = (await res.json()) as {
+      features: { geometry: { coordinates: unknown } }[];
+    };
+    expect(features.map((f) => f.geometry.coordinates)).toEqual([[[ring]], [[[]]]]);
   });
 });

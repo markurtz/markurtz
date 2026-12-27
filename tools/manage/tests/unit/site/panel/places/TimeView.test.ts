@@ -9,18 +9,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
+import type { Dock } from "../../../../../src/site/panel/kit/dock.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
-import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
-import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
-import {
-  COLUMNS_FIT,
-  forgetAside,
-  TimeView,
-} from "../../../../../src/site/panel/places/TimeView.tsx";
-import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
+import { fakeMapLibre, type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
+import { pageLoad } from "../../../../helpers/page-load.ts";
 
-vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
+const modules = async () => ({
+  ...(await import("../../../../../src/site/panel/kit/dock.ts")),
+  ...(await import("../../../../../src/site/panel/places/TimeView.tsx")),
+});
+let panel: Awaited<ReturnType<typeof modules>>;
+
+const GUESS_WAIT = 400;
+
+const COLUMNS_FIT = 4;
+
+vi.mock("maplibre-gl", () => fakeMapLibre());
 
 /** A picture of a camera. */
 const pic = (name: string, camera: string, facts: Record<string, unknown>): Picture =>
@@ -59,14 +63,16 @@ const PICTURES: Picture[] = [
 let calls: string[];
 /** Whether the location history answers. */
 let historyFails = false;
+/** Why a location history file wasn't read. */
+let historyUnread: string[] = [];
 /** What Fill in suggests. */
 let filled: unknown[] = [];
-beforeEach(() => {
+beforeEach(async () => {
+  panel = await pageLoad(modules);
   filled = [];
   historyFails = false;
+  historyUnread = [];
   forgetMaps();
-  forgetNames();
-  forgetAside();
   calls = [];
   vi.stubGlobal(
     "ResizeObserver",
@@ -84,6 +90,7 @@ beforeEach(() => {
       return Response.json({
         timeline: true,
         points: [[Date.UTC(2024, 11, 24, 12, 40), -64.82, -63.49]],
+        unread: historyUnread,
       });
     if (path === "/places/near") return Response.json({ name: { location: "Port Lockroy" } });
     if (path === "/places/countries")
@@ -108,9 +115,9 @@ const settle = () =>
 /** The view at Panel width, for these pictures, with nothing heard. */
 const view = (pictures: readonly Picture[]) =>
   createElement(
-    DockContext.Provider,
+    panel.DockContext.Provider,
     { value: "panel" as Dock },
-    createElement(TimeView, {
+    createElement(panel.TimeView, {
       pictures,
       onHold: () => undefined,
       selected: new Set<string>(),
@@ -134,9 +141,9 @@ const draw = async (
   const onOpen = vi.fn<(id: string) => void>();
   render(
     createElement(
-      DockContext.Provider,
+      panel.DockContext.Provider,
       { value: dock },
-      createElement(TimeView, { pictures, onHold, selected, onSelect, onOpen }),
+      createElement(panel.TimeView, { pictures, onHold, selected, onSelect, onOpen }),
     ),
   );
   await settle();
@@ -280,6 +287,16 @@ describe("Wide", { tags: ["smoke"] }, () => {
     expect(scroll.style.getPropertyValue("--tp-columns")).toBe(String(COLUMNS_FIT + 1));
   });
 
+  test("a location history file that can't be read is named", async () => {
+    historyUnread = ["couldn't read /p/Timeline.json: is its drive connected?"];
+    await draw("wide");
+    expect(
+      screen.getByText(
+        "Location history not used: couldn't read /p/Timeline.json: is its drive connected?",
+      ),
+    ).toBeTruthy();
+  });
+
   test("with no location history, Location reads from the pictures", async () => {
     historyFails = true;
     await draw("wide");
@@ -407,7 +424,7 @@ describe("Full", { tags: ["smoke"] }, () => {
 
   test("with no pictures, a line says so", async () => {
     render(
-      createElement(TimeView, {
+      createElement(panel.TimeView, {
         pictures: [],
         onHold: () => undefined,
         selected: new Set<string>(),

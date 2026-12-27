@@ -5,14 +5,12 @@
 import { describe, expect, test } from "vitest";
 import {
   claimsIn,
-  fromBase64Url,
   importSecret,
   LINK_ID,
   MAX_TOKEN_LENGTH,
   newLinkId,
   sharing,
   signToken,
-  toBase64Url,
   verifyToken,
   type Claims,
 } from "../../src/token";
@@ -43,9 +41,12 @@ const shareOf = (): Claims => ({
   parent: claims.id,
 });
 
+/** Text or bytes as base64url, as Node writes it. */
+const toBase64Url = (data: string | Uint8Array): string => Buffer.from(data).toString("base64url");
+
 /** A token signed over any short form, as a link sent before, or a broken one, would be. */
 const signedWire = async (key: CryptoKey, wire: Record<string, unknown>): Promise<string> => {
-  const body = toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
+  const body = toBase64Url(JSON.stringify(wire));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)));
   return `${body}.${toBase64Url(sig)}`;
 };
@@ -70,9 +71,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     const key = await importSecret(SECRET);
     const token = await signToken(claims, key);
     const [body, sig] = token.split(".") as [string, string];
-    const forged = toBase64Url(
-      new TextEncoder().encode(JSON.stringify({ v: 1, i: claims.id, g: "other", k: "c", d: 1 })),
-    );
+    const forged = toBase64Url(JSON.stringify({ v: 1, i: claims.id, g: "other", k: "c", d: 1 }));
     expect(await verifyToken(`${forged}.${sig}`, key)).toBeUndefined();
     expect(await verifyToken(`${body}.${sig.slice(0, -2)}AA`, key)).toBeUndefined();
     expect(await verifyToken(`${body}.${sig}.x`, key)).toBeUndefined();
@@ -123,8 +122,13 @@ describe("tokens", { tags: ["sanity"] }, () => {
     for (const twin of twins)
       // oxlint-disable-next-line no-await-in-loop -- one token at a time
       expect(await verifyToken(token.slice(0, -1) + twin, key)).toBeUndefined();
-    expect(fromBase64Url("AA")).toEqual(new Uint8Array([0]));
-    expect(fromBase64Url("AB")).toBeUndefined();
+    // Its claims have one spelling too: these end in a letter with spare bits.
+    const wire = JSON.stringify({ v: 1, i: claims.id, g: "samples", k: "c", d: 1 });
+    expect(wire.length % 3).toBe(1);
+    const body = toBase64Url(wire);
+    const spare = letters[letters.indexOf(body.at(-1) as string) + 1] as string;
+    expect(claimsIn(`${body}.x`)).toMatchObject({ gallery: "samples" });
+    expect(claimsIn(`${body.slice(0, -1)}${spare}.x`)).toBeUndefined();
   });
 
   test("reads the claims of a whole token only, before any signature is checked", async () => {
@@ -154,7 +158,7 @@ describe("tokens", { tags: ["sanity"] }, () => {
     const key = await importSecret(SECRET);
     const wire = { v: 1, i: claims.id, g: "sample", k: "c", d: 1 };
     const text = typeof change === "string" ? change : JSON.stringify({ ...wire, ...change });
-    const body = toBase64Url(new TextEncoder().encode(text));
+    const body = toBase64Url(text);
     const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
     expect(await verifyToken(`${body}.${toBase64Url(new Uint8Array(sig))}`, key)).toBeUndefined();
   });
@@ -177,12 +181,17 @@ describe("tokens", { tags: ["sanity"] }, () => {
   });
 
   test("decodes only base64url", () => {
-    expect(fromBase64Url("a+b/")).toBeUndefined();
+    // A key no reader looks at, whose bytes need both of base64url's own two characters.
+    const wire = { v: 1, i: claims.id, g: "sample", k: "c", d: 1, x: "???>>>~~~\u00ff\u00fb" };
+    const body = toBase64Url(JSON.stringify(wire));
+    expect(body).toMatch(/-/);
+    expect(body).toMatch(/_/);
+    expect(claimsIn(`${body}.x`)).toMatchObject({ id: claims.id });
+    // The same bytes in plain base64 are refused.
+    const plain = body.replaceAll("-", "+").replaceAll("_", "/");
+    expect(claimsIn(`${plain}.x`)).toBeUndefined();
     // Allowed letters, but no bytes encode to one letter.
-    expect(fromBase64Url("a")).toBeUndefined();
-    expect(fromBase64Url(toBase64Url(new Uint8Array([250, 251, 252])))).toEqual(
-      new Uint8Array([250, 251, 252]),
-    );
+    expect(claimsIn("a.x")).toBeUndefined();
   });
 
   test("carries what a client link may share, and a share link shares nothing", async () => {
@@ -255,6 +264,6 @@ describe("tokens", { tags: ["sanity"] }, () => {
     const key = await importSecret(SECRET);
     expect(claimsIn(await signToken(claims, key))).toEqual(claims);
     expect(claimsIn("+.x")).toBeUndefined();
-    expect(claimsIn(`${toBase64Url(new TextEncoder().encode("{"))}.x`)).toBeUndefined();
+    expect(claimsIn(`${toBase64Url("{")}.x`)).toBeUndefined();
   });
 });

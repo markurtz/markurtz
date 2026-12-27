@@ -4,10 +4,8 @@
 // A list page: its header, the list with the page's own words, and the
 // header's slots passed through.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { pageCopy } from "../../../src/lib/content";
 import { fill } from "../../../src/lib/cards";
 import { buildPost } from "../../helpers/builders";

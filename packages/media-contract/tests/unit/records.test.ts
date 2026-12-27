@@ -3,15 +3,14 @@
 
 // Items' media records: page paths, addresses, the schema both sides check, and page order.
 import { describe, expect, test } from "vitest";
+import type { z } from "zod";
 import { PREVIEW_MAX_BYTES } from "../../src/files";
 import {
   coverFile,
   fileKey,
   itemPath,
   parseItemPath,
-  preview,
   hasCovers,
-  pageFile,
   folderOfRecord,
   pathOfFolder,
   recordFile,
@@ -19,7 +18,6 @@ import {
   shownFiles,
   tagLeaf,
   type MediaRecord,
-  type MediaRecordInput,
 } from "../../src/records";
 
 const picture = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -95,7 +93,6 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     expect(parseItemPath("studio/albums/Antarctica")).toBeUndefined();
     expect(itemPath("talk", "x")).toBe("professional/speaking/x");
     expect(recordFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/media.yaml");
-    expect(pageFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/page.yaml");
     expect(
       ["studio/albums/a", "lab/recipes/b", "professional/speaking/c", "nowhere"].map(hasCovers),
     ).toEqual([true, true, false, false]);
@@ -119,6 +116,10 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     ]);
   });
 });
+
+/** What is wrong with a picture's preview. */
+const previewProblems = (preview: string): string[] =>
+  problems({ kind: "album", next: 2, files: [picture(1, { preview })] });
 
 describe("the record's schema", { tags: ["sanity"] }, () => {
   test("files are ordered by the instant each was taken: its own offset, else UTC", () => {
@@ -186,10 +187,10 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
   });
 
   test("a preview is a small WebP data URI, as the site checks it too", () => {
-    expect(preview.safeParse("data:image/webp;base64,UklGRg==").success).toBe(true);
-    expect(preview.safeParse("data:image/png;base64,iVBORw==").success).toBe(false);
+    expect(previewProblems("data:image/webp;base64,UklGRg==")).toEqual([]);
+    expect(previewProblems("data:image/png;base64,iVBORw==")).toHaveLength(1);
     const big = `data:image/webp;base64,${"A".repeat(Math.ceil((PREVIEW_MAX_BYTES * 4) / 3) + 4)}`;
-    expect(preview.safeParse(big).success).toBe(false);
+    expect(previewProblems(big)).toEqual(["files.0.preview: at most 600 bytes"]);
   });
 
   test("fills defaults, and passes drafts with less", () => {
@@ -305,9 +306,10 @@ describe("page order", { tags: ["sanity"] }, () => {
     { ...picture(5, { name: "d.jpg" }), draft: true as const },
     film(6),
   ];
-  const record = (extra: Partial<MediaRecordInput>) =>
+  const record = (extra: Partial<z.input<typeof recordSchema>>) =>
     recordSchema.parse({ kind: "album", next: 7, files, ...extra });
-  const order = (extra: Partial<MediaRecordInput>) => shownFiles(record(extra)).map((f) => f.n);
+  const order = (extra: Partial<z.input<typeof recordSchema>>) =>
+    shownFiles(record(extra)).map((f) => f.n);
 
   test("by time, name or list, drafts left out", () => {
     expect(order({})).toEqual([3, 4, 1, 2, 6]);

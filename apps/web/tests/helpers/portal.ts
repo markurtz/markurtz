@@ -6,7 +6,6 @@
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import { onTestFinished, vi } from "vitest";
 import ClientPortal from "../../src/components/ClientPortal.astro";
-import { initClients } from "../../src/scripts/clients";
 import type { MadeLink } from "../../src/scripts/clients/links";
 import type { Session } from "../../src/scripts/clients/session";
 import type { Saved } from "../../src/scripts/clients/store";
@@ -251,6 +250,8 @@ export const openPortal = async (
     vi.restoreAllMocks();
   });
   await mount(ClientPortal, share ? { share } : {}, share ? "s/" : "studio/clients/");
+  // Asked for here, so a test that wants a fresh copy of the scripts gets one (vi.resetModules).
+  const { initClients } = await import("../../src/scripts/clients");
   initClients();
   await flush();
   return { replace, assign, writeText };

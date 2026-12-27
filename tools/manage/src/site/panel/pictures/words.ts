@@ -16,6 +16,8 @@ export const WORKSPACE_WORDS = {
   workspace: "Pictures",
   stages: "Stages",
   stage: { choose: "Choose", fill: "Fill in", check: "Check" },
+  restarted:
+    "The list of ticked pictures couldn't be read, so it started again from the page. Check the ticks before you publish.",
   stageHow: {
     choose: "Tick what goes on the site. Web copies are made as you go.",
     fill: "Add words, tags, places and times.",

@@ -5,14 +5,33 @@
 // before anything goes.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { pagePart, type Planned, runAlbum } from "../../../../src/app/sync/plan.ts";
+import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import { planAlbum, type Planned, runAlbum } from "../../../../src/app/sync/plan.ts";
+import { readableRecords } from "../../../../src/catalog/records.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
 import { InputError } from "../../../../src/shared/job.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { scratch } from "../../../helpers/media.ts";
+import { EMPTY } from "../../../helpers/settings.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { tick, untick } from "../../../helpers/sync.ts";
 
 const ANT = "studio/albums/antarctica";
 
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+const scanner = { tool, places: new Gazetteer(tool), probe, gallery: async () => undefined };
+
+/** Three pictures on the site, each of its own pixels. */
+const THREE = [1, 2, 3].map((n) => imageEntry(n, { fingerprint: String(n).repeat(64) }));
+
 let site = "";
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
 
 beforeEach(() => {
   site = siteCopy();
@@ -20,7 +39,7 @@ beforeEach(() => {
   putRecord(site, ANT, {
     kind: "album",
     next: 4,
-    files: [1, 2, 3].map((n) => imageEntry(n)),
+    files: THREE,
     runs: [],
   });
   return () => vi.unstubAllEnvs();
@@ -28,15 +47,27 @@ beforeEach(() => {
 
 const page = (): string => readFileSync(join(site, "src/content", ANT, "page.yaml"), "utf8");
 
+/** The page's part of a Sync that takes these numbered files away: unticked, so they leave. */
+const pagePart = async (album: string, ...gone: number[]) => {
+  const files = gone.map((n) => `IMG_000${n}.jpg`);
+  if (files.length) untick(album, files);
+  const side = { records: readableRecords().records, gallery: async () => undefined };
+  const local = { ...EMPTY, albums: { [album]: [{ path: scratch() }] } };
+  const { view } = await planAlbum(scanner, local, album, side);
+  expect(view.remove.map((l) => l.entry)).toEqual(gone.map(String));
+  if (files.length) tick(album, files);
+  return view.page;
+};
+
 describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
-  test("what the page names that the Sync takes away is said", () => {
+  test("what the page names that the Sync takes away is said", async () => {
     writeFileSync(
       join(site, "src/content", ANT, "page.yaml"),
       `${page()}  - section:\n    id: two\n    items: [2]\n  - note: Hi.\n    id: hi\n    after: 2\n`,
     );
-    expect(pagePart(ANT, new Set())).toBeUndefined();
-    expect(pagePart(ANT, new Set(["1"]))).toBeUndefined();
-    expect(pagePart(ANT, new Set(["2"]))).toEqual({
+    expect(await pagePart(ANT)).toBeUndefined();
+    expect(await pagePart(ANT, 1)).toBeUndefined();
+    expect(await pagePart(ANT, 2)).toEqual({
       file: `src/content/${ANT}/page.yaml`,
       leaving: [
         'block "hi" sits by file 2, which this Sync takes away',
@@ -45,21 +76,27 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("a page that can't be read stops a Sync that takes a picture away", () => {
-    writeFileSync(join(site, "src/content", ANT, "page.yaml"), "title: [unclosed\n");
-    expect(pagePart(ANT, new Set())).toBeUndefined();
-    const part = pagePart(ANT, new Set(["2"]));
+  test("a page that can't be read stops a Sync that takes a picture away", async () => {
+    writeFileSync(join(site, "src/content", ANT, "page.yaml"), `${page()}  - nonsense: 1\n`);
+    expect(await pagePart(ANT)).toBeUndefined();
+    const part = await pagePart(ANT, 2);
     expect(part?.file).toBe(`src/content/${ANT}/page.yaml`);
     expect(part?.leaving).toHaveLength(1);
     expect(part?.leaving[0]).toMatch(/^it can't be read, so what it names can't be checked: /);
   });
 
-  test("a run of media that shows a leaving picture is said too", () => {
+  test("a run of media that shows a leaving picture is said too", async () => {
     // Runs of media are for pages laid out as written, such as a project's.
     const desk = "lab/projects/coffee-table";
     const file = join(site, "src/content", desk, "page.yaml");
+    putRecord(site, desk, {
+      kind: "project",
+      next: 4,
+      files: THREE,
+      runs: [],
+    });
     writeFileSync(file, `${readFileSync(file, "utf8")}  - media: [1, 3]\n    id: run\n`);
-    expect(pagePart(desk, new Set(["3"]))?.leaving).toEqual([
+    expect((await pagePart(desk, 3))?.leaving).toEqual([
       'block "run" shows file 3, which this Sync takes away',
     ]);
   });

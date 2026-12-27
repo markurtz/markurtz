@@ -44,7 +44,7 @@ export const heldEditSchema = z.looseObject({
 const NONE: HeldEdits = { held: [], carried: [], version: "" };
 
 /** The folder the held edits are kept in, beside the local settings. */
-export const heldDir = (localFile: string): string => join(dirname(localFile), "held");
+const heldDir = (localFile: string): string => join(dirname(localFile), "held");
 
 /** A page's held edits' file: its album made safe as a file name. */
 const heldFile = (localFile: string, album: AlbumId): string =>

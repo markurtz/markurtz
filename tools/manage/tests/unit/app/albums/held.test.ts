@@ -5,14 +5,9 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import {
-  heldCounts,
-  heldDir,
-  heldEditsOf,
-  readHeld,
-  writeHeld,
-} from "../../../../src/app/albums/held.ts";
+import { heldCounts, heldEditsOf, readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { heldDir } from "../../../helpers/settings.ts";
 
 const ALBUM = "studio/albums/antarctica";
 const EDIT = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };

@@ -38,11 +38,11 @@ import {
   type Spot,
   type Town,
   townText,
-  PLACE_FACTS,
 } from "./model.ts";
 import { PlaceLabel } from "./PlaceLabel.tsx";
 import { TIME_WORDS } from "../words.ts";
 import { PICK_WORDS as W } from "./words.ts";
+import { PLACE_FACTS } from "../../../meta/fields.ts";
 
 /** A place found by name, as the places routes give one. */
 export interface Found {
@@ -61,8 +61,8 @@ export interface Found {
 type Offline = "off" | "limit" | "unreachable";
 
 /** How long typing must pause before the place service is asked, and how many letters it needs. */
-export const ONLINE_PAUSE_MS = 450;
-export const ONLINE_LETTERS = 3;
+const ONLINE_PAUSE_MS = 450;
+const ONLINE_LETTERS = 3;
 
 /** How many of the album's places and those used before are offered. */
 const OFFERED = 6;
@@ -84,7 +84,7 @@ export interface PlacePickerProps {
 }
 
 /** A place's facts from what was picked. */
-export const townOf = (f: Found): Town => {
+const townOf = (f: Found): Town => {
   const point = f.lat !== undefined && f.lon !== undefined ? { lat: f.lat, lon: f.lon } : {};
   if (f.kind === "region" || (f.kind === "point" && !f.town && !f.name))
     return { ...point, ...(f.country || f.name ? { country: f.country ?? f.name } : {}) };
@@ -121,7 +121,7 @@ const detailOf = (f: Found): string =>
     .join(" · ");
 
 /** The distinct places some pictures have, most used first. */
-export const placesOf = (spots: readonly Spot[]): Found[] => {
+const placesAround = (spots: readonly Spot[]): Found[] => {
   const by = new Map<string, { f: Found; n: number }>();
   for (const s of spots) {
     const f = s.picture.facts;
@@ -155,7 +155,7 @@ const same = (a: Found | undefined, b: Found): boolean =>
 type NearName = Omit<Found, "kind" | "name"> & { readonly location?: string };
 
 /** A pasted point as a result: at that point, with the names it has. */
-export const pointFound = (p: { lat: number; lon: number }, n: NearName | null): Found => ({
+const pointFound = (p: { lat: number; lon: number }, n: NearName | null): Found => ({
   kind: "point",
   name: n?.location ?? n?.town ?? n?.country ?? "",
   ...p,
@@ -322,13 +322,15 @@ export const PlacePicker = ({
       ? { kind: "typed", name: text, ...pin }
       : undefined;
   const options: readonly Found[] = [...found, ...(typed ? [typed] : [])];
-  const album = placesOf(around).slice(0, OFFERED);
+  const album = placesAround(around).slice(0, OFFERED);
   const before = yours.filter((y) => !album.some((a) => a.name === y.name)).slice(0, OFFERED);
 
-  // Picking a result puts the pin at its point; "Use" keeps the pin where it is.
+  // Picking a result puts the pin at its point, and takes it off for a place with none: the point
+  // of the place picked before isn't its own. "Use" keeps the pin where it is.
   const pick = (f: Found): void => {
     setPicked(f);
     if (f.lat !== undefined && f.lon !== undefined) setPin({ lat: f.lat, lon: f.lon });
+    else if (f.kind !== "typed") setPin(undefined);
   };
   const choose = picked
     ? { ...picked, ...(pin && picked.kind !== "region" ? pin : {}) }
@@ -662,4 +664,4 @@ export const PlacePicker = ({
 };
 
 /** The place service's credit, as its terms ask. */
-export const CREDIT = "Place names from GeoNames (CC BY 4.0)";
+const CREDIT = "Place names from GeoNames (CC BY 4.0)";

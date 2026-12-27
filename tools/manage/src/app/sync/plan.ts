@@ -22,7 +22,7 @@ import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../../sync/gallery.ts";
-import { goesLive } from "../../sync/record.ts";
+import { goesLive, type TagMode } from "../../sync/record.ts";
 import { type FilesRemoved, removeFiles } from "../../sync/remove.ts";
 import { type Routes } from "../../sync/settings.ts";
 import {
@@ -31,7 +31,6 @@ import {
   planSync,
   sendSync,
   type SyncPlan,
-  type TagMode,
   type WordsReplaced,
 } from "../../sync/send.ts";
 import { albumMedia, type CloudSide } from "../albums/media.ts";
@@ -268,7 +267,7 @@ const heldFiles = (pictures: readonly Picture[], line: SyncLine): string[] =>
 const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
 
 /** What an album's page names that a Sync takes away, if anything. */
-export const pagePart = (
+const pagePart = (
   album: AlbumId,
   gone: ReadonlySet<string>,
   folder?: string,

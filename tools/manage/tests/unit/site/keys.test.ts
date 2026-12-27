@@ -5,13 +5,14 @@
 // The head script that holds keys typed while a page reloads under the panel's typing.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
-  CARRY_KEY,
   FIELD_KEY,
   HELD_KEYS,
   HOLD_MS,
   HOLD_SCRIPT,
   STOP_HOLDING,
 } from "../../../src/site/keys.ts";
+
+const CARRY_KEY = "manage:keys";
 
 type Page = Record<string, unknown>;
 const page = globalThis as unknown as Page;

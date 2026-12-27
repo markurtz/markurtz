@@ -9,16 +9,10 @@ import {
   cameraOf,
   entryFor,
   goesLive,
-  exposureOf,
-  copyrightOf,
   gapsOf,
   licenseFor,
   madeOf,
-  rightsOf,
   unreleasedIn,
-  placeOf,
-  shutterText,
-  takenOf,
   type Upload,
 } from "../../../src/sync/record.ts";
 
@@ -50,13 +44,25 @@ const MADE = {
   preview: "data:image/webp;base64,UklGRg==",
 };
 
+/** A new picture's entry in an album. */
+const entryOf = (p: Upload, before?: RecordFile): RecordFile => entryFor(p, 1, MADE, before, "add");
+
+/** A new picture's exposure in the record, from its settings. */
+const exposed = (exposure: Upload["exposure"]) => entryOf(pic({}, { exposure })).exposure;
+
+/** Who took a picture, who to credit and its copyright notice, in the record. */
+const rightsOf = (facts: Partial<Facts>, before?: RecordFile) => {
+  const { creator, credit, copyright } = entryOf(pic(facts), before);
+  return { creator, credit, copyright };
+};
+
 describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
   test("its time, with its zone when it has one", () => {
-    expect(takenOf({ ...noFacts(), taken: "2024-12-28 09:25:01.25", zone: "-03:00" })).toBe(
+    expect(entryOf(pic({ taken: "2024-12-28 09:25:01.25", zone: "-03:00" })).taken).toBe(
       "2024-12-28T09:25:01-03:00",
     );
-    expect(takenOf({ ...noFacts(), taken: "2024-12-28 09:25:01" })).toBe("2024-12-28T09:25:01");
-    expect(takenOf(noFacts())).toBeUndefined();
+    expect(entryOf(pic({ taken: "2024-12-28 09:25:01" })).taken).toBe("2024-12-28T09:25:01");
+    expect(entryOf(pic())).not.toHaveProperty("taken");
   });
 
   test("its camera, its maker named once", () => {
@@ -68,31 +74,33 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
   });
 
   test("its exposure, as people write it", () => {
-    expect(shutterText(0.002)).toBe("1/500");
-    expect(shutterText(1 / 3)).toBe("1/3");
-    expect(shutterText(0.5)).toBe("0.5s");
-    expect(shutterText(2)).toBe("2s");
-    expect(exposureOf({ focal: 35.04, aperture: 7.98, seconds: 30, iso: 99.6 })).toEqual({
+    expect([0.002, 1 / 3, 0.5, 2].map((seconds) => exposed({ seconds })?.shutter)).toEqual([
+      "1/500",
+      "1/3",
+      "0.5s",
+      "2s",
+    ]);
+    expect(exposed({ focal: 35.04, aperture: 7.98, seconds: 30, iso: 99.6 })).toEqual({
       focal: 35,
       aperture: 8,
       shutter: "30s",
       iso: 100,
     });
-    expect(exposureOf({})).toBeUndefined();
+    expect(exposed({})).toBeUndefined();
     // One that rounds to nothing, or is no number, is left out: the record takes none at zero.
-    expect(exposureOf({ focal: 0.04, aperture: 0.03, iso: 0.4 })).toBeUndefined();
+    expect(exposed({ focal: 0.04, aperture: 0.03, iso: 0.4 })).toBeUndefined();
     expect(
-      exposureOf({
+      exposed({
         focal: Number.POSITIVE_INFINITY,
         aperture: Number.NaN,
         seconds: Number.POSITIVE_INFINITY,
         iso: Number.NaN,
       }),
     ).toBeUndefined();
-    expect(recordFileSchema.shape.exposure.parse(exposureOf({ focal: 0.04, iso: 200 }))).toEqual({
+    expect(recordFileSchema.shape.exposure.parse(exposed({ focal: 0.04, iso: 200 }))).toEqual({
       iso: 200,
     });
-    expect(recordFileSchema.shape.exposure.parse(exposureOf({ seconds: 0.25 }))).toEqual({
+    expect(recordFileSchema.shape.exposure.parse(exposed({ seconds: 0.25 }))).toEqual({
       shutter: "1/4",
     });
   });
@@ -104,23 +112,23 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
       country: "Argentina",
       countryCode: "ar",
     };
-    expect(placeOf(pic(facts, { pin: [-54.8, -68.3] }))).toEqual({
+    expect(entryOf(pic(facts, { pin: [-54.8, -68.3] })).place).toEqual({
       town: "Ushuaia",
       state: "Tierra del Fuego",
       country: "Argentina",
       code: "AR",
       pin: [-54.8, -68.3],
     });
-    expect(placeOf(pic({ country: "Antarctica" }, { pin: [-64, -60] }))).toEqual({
+    expect(entryOf(pic({ country: "Antarctica" }, { pin: [-64, -60] })).place).toEqual({
       country: "Antarctica",
     });
-    expect(placeOf(pic())).toBeUndefined();
+    expect(entryOf(pic()).place).toBeUndefined();
     // An older three-letter code is left out: the record takes two letters, and the name says it.
-    expect(placeOf(pic({ country: "United States", countryCode: "USA" }))).toEqual({
+    expect(entryOf(pic({ country: "United States", countryCode: "USA" })).place).toEqual({
       country: "United States",
     });
-    expect(placeOf(pic({ countryCode: " us " }))).toEqual({ code: "US" });
-    expect(placeOf(pic({ countryCode: "U1" }))).toBeUndefined();
+    expect(entryOf(pic({ countryCode: " us " })).place).toEqual({ code: "US" });
+    expect(entryOf(pic({ countryCode: "U1" })).place).toBeUndefined();
   });
 
   test("what it lacks", () => {
@@ -243,27 +251,31 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(goesLive(undefined, before, {})).toBe(false);
     expect(goesLive({ ...pic({ alt: "x" }), kind: "pdf" } as Upload, before, {})).toBe(false);
   });
+
+  test("a file's tags join the record's own, each once whatever its case", () => {
+    const before = entryOf(pic({ what: ["seal"] }));
+    const joined = (what: string[], scene: string[], mode: "add" | "replace") =>
+      entryFor(pic({ what, scene }), 1, MADE, before, mode);
+    expect(joined([], ["ice"], "add").tags).toEqual({ what: ["seal"], scene: ["ice"] });
+    expect(joined(["Seal"], [], "add").tags).toEqual({ what: ["seal"] });
+    expect(joined([], [], "replace")).not.toHaveProperty("tags");
+  });
 });
 
 const check = (p: Upload, before?: RecordFile) => unreleasedIn(p, 1, before, "add");
 
 describe("rights, releases and software", { tags: ["sanity"] }, () => {
   test("who took it, who to credit and its copyright", () => {
-    const taken = { ...noFacts(), taken: "2023-05-01 10:00:00" };
-    expect(rightsOf(taken)).toEqual({ creator: "Mark Kurtz", copyright: "© 2023 Mark Kurtz" });
-    expect(rightsOf({ ...taken, creator: "Ana", credit: "Ana" })).toEqual({
+    const taken = "2023-05-01 10:00:00";
+    expect(rightsOf({ taken })).toEqual({ creator: "Mark Kurtz", copyright: "© 2023 Mark Kurtz" });
+    expect(rightsOf({ taken, creator: "Ana", credit: "Ana" })).toEqual({
       creator: "Ana",
       copyright: "© 2023 Ana",
     });
-    expect(
-      rightsOf(noFacts(), {
-        creator: "Ana",
-        credit: "Ana for Studio",
-        copyright: "© Ana",
-      } as RecordFile),
-    ).toEqual({ creator: "Ana", credit: "Ana for Studio", copyright: "© Ana" });
-    expect(rightsOf(noFacts())).toEqual({ creator: "Mark Kurtz" });
-    expect(copyrightOf("Ana", undefined)).toBeUndefined();
+    const own = { creator: "Ana", credit: "Ana for Studio", copyright: "© Ana" };
+    expect(rightsOf({}, own as RecordFile)).toEqual(own);
+    // With no year taken there is no notice to make.
+    expect(rightsOf({})).toEqual({ creator: "Mark Kurtz" });
   });
 
   test("named people need a release; pets and other files don't", () => {

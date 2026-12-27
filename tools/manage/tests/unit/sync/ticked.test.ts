@@ -12,12 +12,12 @@ import {
   readTicked,
   printsOf,
   tickAsUndone,
-  tickedDir,
   tickedStamp,
   tickedTest,
   writeTicked,
 } from "../../../src/sync/ticked.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { tickedDir } from "../../helpers/sync.ts";
 
 const ANT = "studio/albums/antarctica";
 const A = "a".repeat(64);

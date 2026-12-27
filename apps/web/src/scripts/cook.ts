@@ -31,7 +31,6 @@ import {
   readTicks,
   remember,
   removeFromDock,
-  resetStore,
   store,
   timerId,
   timerOf,
@@ -44,7 +43,6 @@ import {
   paint,
   painters,
   prepTimer,
-  resetTimers,
   timerHooks,
   timerWhat,
   wire,
@@ -196,7 +194,7 @@ const rowFor = (id: string, t: Timer): HTMLLIElement => {
  * The dock's own words: "Cooking Chili", or "Cooking 2 recipes"; "Building Bench" for a guide, and
  * a count of both when it holds recipes and guides.
  */
-export const dockTitle = (list: readonly CookRecipe[]): string => {
+const dockTitle = (list: readonly CookRecipe[]): string => {
   const guides = list.filter((r) => r.kind === "guide").length;
   const one = list.length === 1 ? (list[0] as CookRecipe) : undefined;
   if (one) return uiText(guides ? "build.dockOne" : "recipe.dockOne", { title: one.title });
@@ -227,7 +225,7 @@ const tickRow = (
  * Readies the dock on this page, if it has one: once for each dock, so a page a tab band brings in
  * gets its own and the one it replaced lets go of its timers' painters and the screen.
  */
-export const initDock = (): Dock | undefined => {
+const initDock = (): Dock | undefined => {
   const root = $<HTMLElement>("[data-dock='cook']") ?? undefined;
   if (dock && root === dockRoot) return dock;
   dropDock();
@@ -638,13 +636,4 @@ const shopCountKey = (building: boolean, one: boolean): ClientKey => {
 /** The dock on a page with no recipe or guide of its own, such as the recipes list. */
 export const initCookDock = (): void => {
   initDock();
-};
-
-/** Forgets the page's dock and timers (for tests). */
-export const resetCook = (): void => {
-  dock = undefined;
-  dockRoot = undefined;
-  dropDock = noop;
-  resetStore();
-  resetTimers();
 };

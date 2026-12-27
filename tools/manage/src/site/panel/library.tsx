@@ -10,9 +10,9 @@
  */
 
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useEscape } from "./kit/parts.tsx";
 import { media } from "./pictures/model.ts";
 import { LIBRARY_WORDS as W, PICTURE_WORDS } from "./words.ts";
+import { useBusy, useEscape } from "./kit/parts.tsx";
 
 /** A tag group: the three a picture's tags go under. */
 const GROUPS = ["who", "what", "scene"] as const;
@@ -117,29 +117,25 @@ const Confirm = ({
   // A picture's changes go together: by the lead file its keys start with.
   const leads = [...new Set(look.changes.map((c) => leadOf(c.key)))];
   const [picked, setPicked] = useState<readonly string[]>(leads);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, run] = useBusy(setError);
   const chosen = pick ? look.changes.filter((c) => picked.includes(leadOf(c.key))) : look.changes;
   const files = new Set(chosen.map((c) => c.file)).size;
   // Escape leaves it as it is, as its button does, unless a write is on its way.
   const box = useRef<HTMLFieldSetElement>(null);
   useEscape(box, () => busy || onClose());
-  const write = (): void => {
-    setBusy(true);
-    setError(undefined);
-    media<Written>(`/previews/${look.id}/write`, pick ? { accept: chosen.map((c) => c.key) } : {})
-      .then((done) =>
-        onDone(
-          done.failed.length
-            ? W.writtenBut(done.written, done.failed.length)
-            : W.written(done.written, look.records?.files ?? 0),
-        ),
-      )
-      .catch((e: unknown) => {
-        setError((e as Error).message);
-        setBusy(false);
-      });
-  };
+  const write = () =>
+    run(async () => {
+      const { done } = await media<{ done: Written }>(
+        `/previews/${look.id}/run`,
+        pick ? { accept: chosen.map((c) => c.key) } : {},
+      );
+      onDone(
+        done.failed.length
+          ? W.writtenBut(done.written, done.failed.length)
+          : W.written(done.written, look.records?.files ?? 0),
+      );
+    });
   return (
     <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy} ref={box}>
       <p>{look.title}</p>
@@ -204,18 +200,14 @@ const useLook = () => {
   const [look, setLook] = useState<Look>();
   const [said, setSaid] = useState<string>();
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy(setError);
   const [again, setAgain] = useState(0);
-  const ask = (path: string, body: unknown): void => {
-    setBusy(true);
-    setError(undefined);
-    setSaid(undefined);
-    setLook(undefined);
-    media<Look>(path, body)
-      .then(setLook)
-      .catch((e: unknown) => setError((e as Error).message))
-      .finally(() => setBusy(false));
-  };
+  const ask = (path: string, body: unknown): void =>
+    void run(async () => {
+      setSaid(undefined);
+      setLook(undefined);
+      setLook(await media<Look>(path, body));
+    });
   const confirm = (pick?: boolean): ReactNode =>
     look ? (
       <Confirm

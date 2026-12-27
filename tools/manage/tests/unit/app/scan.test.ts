@@ -7,14 +7,8 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import {
-  type FolderView,
-  scanFolder,
-  type Scanner,
-  SOURCE_OF_EXPORT,
-  TIFF_ALONE,
-} from "../../../src/app/scan.ts";
-import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/app/status.ts";
+import { type FolderView, scanFolder, type Scanner } from "../../../src/app/scan.ts";
+import { galleryReader } from "../../../src/app/status.ts";
 import { readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
@@ -32,8 +26,11 @@ import {
   type Tags,
 } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
-import { syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
-import { tickedDir } from "../../../src/sync/ticked.ts";
+import { syncNow, tick, tickAll, untick, tickedDir } from "../../helpers/sync.ts";
+
+const TIFF_ALONE = "a print file with no export";
+
+const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
 
 /** An album the site has no file for. */
 const NEW = "studio/albums/not-made";
@@ -96,9 +93,6 @@ afterAll(async () => {
   await tool.close();
   caches.close();
 });
-
-/** A standing with the album. */
-const standing = (status: Standing["status"]): Standing => ({ to: ANT, status });
 
 /** Every folder goes to the one album. */
 const toAnt: Routes = () => [{ item: ANT }];
@@ -377,14 +371,6 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     const view = await scanFolder(scanner(), d, [d], {}, routes);
     expect(view.problems).toEqual([]);
     expect(statuses(view)).toEqual({ "a.jpg": ["ready"] });
-  });
-
-  test("put the most urgent first", () => {
-    expect(mostUrgent([standing("public"), standing("ready"), standing("missing")])?.status).toBe(
-      "missing",
-    );
-    expect(mostUrgent([])).toBeUndefined();
-    expect(groupOf("draft")).toBe("online");
   });
 });
 

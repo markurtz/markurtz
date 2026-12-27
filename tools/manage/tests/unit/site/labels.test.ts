@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as yaml from "../../../src/shared/yaml.ts";
 import * as document from "../../../src/site/document.ts";
-import { stampOf, StaleError } from "../../../src/site/document.ts";
+import { StaleError } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
 import { changeLabel, labelsIn } from "../../../src/site/labels.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
@@ -29,8 +30,8 @@ vi.mock("../../../src/shared/yaml.ts", async (real) => {
   };
 });
 
-/** Set to the number of a page write to refuse, counted from 1. */
-const refuse = { at: 0, seen: 0 };
+/** Set to the number of a page write to refuse, counted from 1; and site.yaml as each page was written. */
+const refuse = { at: 0, seen: 0, sites: [] as string[] };
 
 vi.mock("../../../src/site/document.ts", async (real) => {
   const actual = await real<typeof document>();
@@ -38,6 +39,7 @@ vi.mock("../../../src/site/document.ts", async (real) => {
     ...actual,
     writePage: (...args: Parameters<typeof actual.writePage>) => {
       refuse.seen += 1;
+      refuse.sites.push(readFileSync(join(args[0], "site.yaml"), "utf8"));
       if (refuse.seen === refuse.at) throw new InputError("refused");
       return actual.writePage(...args);
     },
@@ -152,6 +154,25 @@ describe("a label renamed", { tags: ["smoke"] }, () => {
     expect(site).toContain("    # What it is.\n    kind: [library, utility]\n");
     expect(site).toContain("values: {library: Libraries, utility: Tools}");
     expect(now.lists[0]?.values.map((v) => v.value)).toEqual(["library", "utility"]);
+  });
+
+  test("keeps both values in site.yaml until every page has the new one", () => {
+    const at = content();
+    refuse.sites = [];
+    changeLabel(at, stampOf(SITE), "software.kind", { from: "tool", to: "utility" });
+    changeLabel(at, stampOf(readFileSync(join(at, "site.yaml"), "utf8")), "projects.tag", {
+      from: "storage",
+      to: "shelving",
+    });
+    // Cut short here, each page still names a label the site has, in its list and its filter.
+    expect(refuse.sites).toHaveLength(2);
+    expect(refuse.sites[0]).toContain("kind: [library, tool, utility]");
+    expect(refuse.sites[0]).toContain("values: {library: Libraries, tool: Tools, utility: Tools}");
+    expect(refuse.sites[1]).toContain("tag: [furniture, storage, shelving, rig]");
+    const now = readFileSync(join(at, "site.yaml"), "utf8");
+    expect(now).toContain("kind: [library, utility]");
+    expect(now).toContain("values: {library: Libraries, utility: Tools}");
+    expect(now).toContain("tag: [furniture, shelving, rig]");
   });
 
   test("into a value already there is merged into it, each page holding it once", () => {
@@ -305,6 +326,18 @@ describe("a label rename whose putting back fails too", { tags: ["regression"] }
       changeLabel(at, stampOf(SITE), "projects.tag", { from: "furniture", to: "wood" }),
     ).toThrow("refused");
     expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
+  });
+
+  test("puts back the pages and site.yaml when taking the old value out is refused", () => {
+    const at = content();
+    const bench = read(at, "lab/projects/bench");
+    // Only the last write of site.yaml has the new value alone.
+    Object.assign(whole, { refuse: "site.yaml", holding: "tag: [wood, storage, rig]" });
+    expect(() =>
+      changeLabel(at, stampOf(SITE), "projects.tag", { from: "furniture", to: "wood" }),
+    ).toThrow("disk full");
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
+    expect(read(at, "lab/projects/bench")).toBe(bench);
   });
 
   test("leaves site.yaml alone when its own write is the one refused", () => {

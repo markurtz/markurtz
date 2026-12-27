@@ -29,7 +29,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -55,6 +54,7 @@ import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { writeYaml, writeYamlAsync } from "../shared/yaml.ts";
 import { holdUnlisted } from "./labels.ts";
+import { readLines } from "../shared/lines.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -78,18 +78,6 @@ export const itemOf = (word: string): Item => {
   return { ...at, path: itemPath(at.kind, at.slug) };
 };
 
-/**
- * An item and its record.
- *
- * @throws InputError when the path names no item, or the item has no record.
- */
-export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
-  const item = itemOf(word);
-  const record = readRecord(item.path);
-  if (!record) throw new InputError(`${item.path} has no record yet`);
-  return { item, record };
-};
-
 /** Where hosted posts' folders are, in the content folder. */
 const POSTS_DIR = ITEMS.post.folder;
 
@@ -97,7 +85,7 @@ const POSTS_DIR = ITEMS.post.folder;
  * The folder in the content folder that holds an item's page document and record: its page path,
  * but a hosted post's folder has its month in front (`blog/posts/<yyyy-mm>-<slug>`).
  */
-export const pageFolder = (path: string): string => {
+const pageFolder = (path: string): string => {
   const kind = parseItemPath(path)?.kind;
   // Home's folder is the content folder itself.
   if (kind === "home") return "";
@@ -115,7 +103,7 @@ export const pageFolder = (path: string): string => {
 export const recordPath = (path: string): string => join(siteDir(), recordFile(pageFolder(path)));
 
 /** A record file that doesn't hold a valid record: which file, and each thing wrong with it. */
-export class RecordError extends Error {
+class RecordError extends Error {
   readonly file: string;
   readonly issues: readonly { readonly at: string; readonly message: string }[];
 
@@ -160,7 +148,7 @@ const journalStem = (path: string): string =>
   join(localDir(), "sync", nameOfRecord(recordPath(path)));
 
 /** The journal a sync keeps of a record's files as it sends them: the part being added to. */
-export const journalFile = (path: string): string => `${journalStem(path)}.jsonl`;
+const journalFile = (path: string): string => `${journalStem(path)}.jsonl`;
 
 /**
  * What the record file held when its journal began, as a hash ("none" for no file): a journal
@@ -189,20 +177,9 @@ const journalParts = (path: string): string[] => {
   return [...aside, journalFile(path)].filter((f) => existsSync(f));
 };
 
-/** A journal part's files, in the order sent; a line cut short is passed by. */
+/** A journal part's files, in the order sent. */
 const partFiles = (file: string): RecordFile[] =>
-  readFileSync(file, "utf8")
-    .split("\n")
-    .flatMap((line) => {
-      if (!line.trim()) return [];
-      try {
-        const got = recordFileSchema.safeParse(JSON.parse(line));
-        return got.success ? [got.data] : [];
-      } catch {
-        // The last line of a sync that stopped as it wrote.
-        return [];
-      }
-    });
+  readLines(file, (line) => recordFileSchema.safeParse(line).data);
 
 /**
  * The files a sync's journal holds that a read folds in. Over the record the journal began with,
@@ -412,18 +389,6 @@ export const writeRecordAsync = async (
   writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
 };
 
-/**
- * Moves one item's record to a new page path, and takes away the old folder once nothing else is
- * in it. An item whose page folder moved has its record there already.
- */
-export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
-  const old = recordPath(from);
-  writeRecord(to, r, onDisk(from));
-  if (old === recordPath(to)) return;
-  rmSync(old, { force: true });
-  if (existsSync(dirname(old)) && !readdirSync(dirname(old)).length) rmdirSync(dirname(old));
-};
-
 /** Every record, by page path, sorted. */
 export const allRecords = (): { path: string; record: MediaRecord }[] =>
   recordPaths().map((path) => ({ path, record: readRecord(path) as MediaRecord }));
@@ -484,7 +449,7 @@ export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
 });
 
 /** How many runs a record keeps: the newest. Each sync's full run is in the run log. */
-export const RUNS_KEPT = 10;
+const RUNS_KEPT = 10;
 
 /**
  * A record with one more run in its history, newest first, keeping the last {@link RUNS_KEPT}.
@@ -522,13 +487,8 @@ export const forgetRecord = (path: string): void => {
   rmSync(runLogFile(path), { force: true });
 };
 
-/** An item's run log moved to its new address, when the item is renamed. */
-export const moveRunLog = (from: string, to: string): void => {
-  if (existsSync(runLogFile(from))) renameSync(runLogFile(from), runLogFile(to));
-};
-
 /** An item's run log: every run of sync that changed its record, in full, on this machine. */
-export const runLogFile = (path: string): string =>
+const runLogFile = (path: string): string =>
   join(localDir(), "history", "runs", `${encodeURIComponent(path)}.jsonl`);
 
 /** Keeps a run, in full, in its item's run log. */

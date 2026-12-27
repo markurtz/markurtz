@@ -13,28 +13,37 @@ import { cleanFilm } from "../../../../src/sync/make/clean.ts";
 import { isJunk, typeOf } from "../../../../src/sync/make/file.ts";
 import { writeCopies } from "../../../../src/sync/make/image.ts";
 import { drawCover, makeCover } from "../../../../src/sync/make/pdf.ts";
-import {
-  copiesFor,
-  durationText,
-  posterArgs,
-  filmArgs,
-  makeFilm,
-  probe,
-  probeOf,
-  type Probe,
-  sizeFor,
-} from "../../../../src/sync/make/video.ts";
+import { filmArgs, makeFilm, probe, type Probe } from "../../../../src/sync/make/video.ts";
 import { readFolder } from "../../../../src/sync/read.ts";
+import { fakeProgram } from "../../../helpers/program.ts";
 import { fakePdftoppm, pdf, photo, scratch, tagsOf, video } from "../../../helpers/media.ts";
 
-/** ffprobe's JSON for one stream. */
-const answer = (stream: Record<string, unknown>, duration?: string) =>
-  JSON.stringify({ streams: [stream], ...(duration ? { format: { duration } } : {}) });
+/** What is said of a film when ffprobe answers with this stream and length. */
+const probed = async (stream?: Record<string, unknown>, duration?: string): Promise<Probe> => {
+  const answer = {
+    streams: stream ? [stream] : [],
+    ...(duration ? { format: { duration } } : {}),
+  };
+  fakeProgram("ffprobe", `echo '${JSON.stringify(answer)}'`);
+  return probe("/f/film.mp4");
+};
 
-/** The second a film's poster is taken at, as ffmpeg is told it. */
-const at = (seconds: number): string | undefined => {
-  const args = posterArgs("in.mp4", "out.jpg", { width: 640, height: 360 }, seconds);
-  return args[args.indexOf("-ss") + 1];
+/** What a pattern's group finds in a run's arguments. */
+const pick = (of: RegExp, run: string | undefined) => of.exec(run ?? "")?.[1];
+
+/** What is made of a film this size and length, and how ffmpeg, a stand-in, was asked for each. */
+const made = async (width: number, height: number, seconds = 1) => {
+  const d = scratch();
+  const still = await photo(d, "still.jpg");
+  const asked = fakeProgram("ffmpeg", `for out; do :; done\ncp '${still}' "$out"`);
+  const film = await makeFilm("/f/film.mp4", { width, height, seconds, hdr: false }, d);
+  const runs = asked();
+  return {
+    copies: film.copies.map((c, i) => [c.copy, pick(/scale=(\d+:\d+)/, runs[i])]),
+    size: { width: film.width, height: film.height },
+    duration: film.duration,
+    posterAt: pick(/-ss (\S+)/, runs.at(-1)),
+  };
 };
 
 /** Reads files with a real exiftool and a stand-in ffprobe. */
@@ -52,8 +61,8 @@ afterEach(() => {
 });
 
 describe("films", { tags: ["sanity"] }, () => {
-  test("ffprobe's answer: the size as it plays, the length and the range", () => {
-    expect(probeOf(answer({ width: 1920, height: 1080 }, "12.5"))).toEqual({
+  test("ffprobe's answer: the size as it plays, the length and the range", async () => {
+    expect(await probed({ width: 1920, height: 1080 }, "12.5")).toEqual({
       width: 1920,
       height: 1080,
       seconds: 12.5,
@@ -61,41 +70,59 @@ describe("films", { tags: ["sanity"] }, () => {
     });
     // A phone's portrait film is stored on its side.
     expect(
-      probeOf(
-        answer({
-          width: 3840,
-          height: 2160,
-          color_transfer: "arib-std-b67",
-          side_data_list: [{}, { rotation: -90 }],
-        }),
-      ),
+      await probed({
+        width: 3840,
+        height: 2160,
+        color_transfer: "arib-std-b67",
+        side_data_list: [{}, { rotation: -90 }],
+      }),
     ).toEqual({ width: 2160, height: 3840, seconds: 0, hdr: true });
     expect(
-      probeOf(answer({ width: 640, height: 360, side_data_list: [{ rotation: 180 }] })),
+      await probed({ width: 640, height: 360, side_data_list: [{ rotation: 180 }] }),
     ).toMatchObject({ width: 640, height: 360 });
-    expect(() => probeOf(JSON.stringify({ streams: [] }))).toThrow(/no picture/);
+    await expect(probed()).rejects.toThrow(/no picture/);
     // A film whose container states no length, or a broken one, has a length of zero.
-    expect(probeOf(answer({ width: 640, height: 360 }, "N/A")).seconds).toBe(0);
-    expect(probeOf(answer({ width: 640, height: 360 }, "-3")).seconds).toBe(0);
+    expect((await probed({ width: 640, height: 360 }, "N/A")).seconds).toBe(0);
+    expect((await probed({ width: 640, height: 360 }, "-3")).seconds).toBe(0);
   });
 
-  test("1080p always, 4K when the film is that big, never larger than the film", () => {
-    expect(copiesFor({ width: 640, height: 360 })).toEqual([1080]);
-    expect(copiesFor({ width: 3840, height: 2160 })).toEqual([1080, 2160]);
-    expect(copiesFor({ width: 2160, height: 3840 })).toEqual([1080, 2160]);
-    expect(sizeFor({ width: 3840, height: 2160 }, 1080)).toEqual({ width: 1920, height: 1080 });
-    expect(sizeFor({ width: 2160, height: 3840 }, 1080)).toEqual({ width: 1080, height: 1920 });
-    expect(sizeFor({ width: 641, height: 361 }, 1080)).toEqual({ width: 642, height: 362 });
-    expect(sizeFor({ width: 1, height: 1 }, 1080)).toEqual({ width: 2, height: 2 });
+  test.each([
+    [640, 360, [[1080, "640:360"]]],
+    [
+      3840,
+      2160,
+      [
+        [1080, "1920:1080"],
+        [2160, "3840:2160"],
+      ],
+    ],
+    [
+      2160,
+      3840,
+      [
+        [1080, "1080:1920"],
+        [2160, "2160:3840"],
+      ],
+    ],
+    // Never larger than the film, but for the even sides H.264 wants.
+    [641, 361, [[1080, "642:362"]]],
+    [1, 1, [[1080, "2:2"]]],
+  ])("a film of %i by %i: 1080p always, 4K when it is that big", async (width, height, copies) => {
+    const film = await made(width, height);
+    expect(film.copies).toEqual(copies);
+    // The page reserves the 1080p copy's size.
+    expect(`${film.size.width}:${film.size.height}`).toBe(copies[0]?.[1]);
   });
 
-  test("a length as m:ss, at least a second", () => {
-    expect(durationText(0.2)).toBe("0:01");
-    expect(durationText(59.6)).toBe("1:00");
-    expect(durationText(134)).toBe("2:14");
-    expect(durationText(Number.NaN)).toBe("0:01");
-    expect(durationText(-4)).toBe("0:01");
-    expect([at(Number.NaN), at(0.5), at(60)]).toEqual(["0", "0.25", "1"]);
+  test.each([
+    [0.2, "0:01", "0.1"],
+    [0.5, "0:01", "0.25"],
+    [59.6, "1:00", "1"],
+    [134, "2:14", "1"],
+    [Number.NaN, "0:01", "0"],
+    [-4, "0:01", "0"],
+  ])("a film of %d seconds is %s long, its poster taken at %s", async (seconds, duration, at) => {
+    expect(await made(64, 36, seconds)).toMatchObject({ duration, posterAt: at });
   });
 
   test("ffprobe reads a real film", { timeout: 30_000 }, async () => {
@@ -135,7 +162,7 @@ describe("films", { tags: ["sanity"] }, () => {
     async () => {
       const d = scratch();
       const film = video(d, "a.mp4", { "Keys:GPSCoordinates": "54.8 -68.3" });
-      const made = await makeFilm(film, await probe(film), d);
+      const sent = await makeFilm(film, await probe(film), d);
       const tool = new ExifTool("exiftool");
       try {
         await writeCopies(
@@ -148,12 +175,12 @@ describe("films", { tags: ["sanity"] }, () => {
               tags: { who: ["Ana"] },
             },
           ),
-          made.copies.map((c) => c.file),
+          sent.copies.map((c) => c.file),
         );
       } finally {
         await tool.close();
       }
-      const copy = (made.copies[0] as { file: string }).file;
+      const copy = (sent.copies[0] as { file: string }).file;
       const tags = tagsOf(copy, "-a");
       expect(tags).toMatchObject({
         "XMP-tiff:Model": "iPhone 16 Pro",

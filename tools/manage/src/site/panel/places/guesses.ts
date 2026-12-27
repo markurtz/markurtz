@@ -17,15 +17,8 @@ import type { Picture } from "../../../app/albums/types.ts";
 import { type Held, media } from "../pictures/model.ts";
 import { shortTime } from "./time-text.ts";
 import { SOURCE_WORDS } from "./words.ts";
-import {
-  fillEdits,
-  PLACE_FACTS,
-  placeText,
-  type Spot,
-  spotOf,
-  type Suggestion,
-  timeText,
-} from "./model.ts";
+import { fillEdits, placeText, type Spot, spotOf, type Suggestion, timeText } from "./model.ts";
+import { PLACE_FACTS, TIME_FACTS } from "../../../meta/fields.ts";
 
 /** How a value was filled for you: surely (a spark), or as a best guess (a "?"). */
 export type GuessHow = "auto" | "guess";
@@ -57,7 +50,6 @@ export interface Guesses {
 }
 
 /** The time facts a fill sets. */
-const TIME_FACTS = ["taken", "zone"] as const;
 
 /** The facts a note is about that make it a time's, not a place's. */
 const TIME_NOTE_FACTS: ReadonlySet<string> = new Set(["taken", "zone"]);
@@ -77,11 +69,7 @@ const said = (reason: string): string => {
 };
 
 /** One part of a suggestion, place or time, as a filled value, or none when it sets neither. */
-export const guessedOf = (
-  spot: Spot,
-  found: Suggestion,
-  part: "place" | "time",
-): Guessed | undefined => {
+const guessedOf = (spot: Spot, found: Suggestion, part: "place" | "time"): Guessed | undefined => {
   const facts: readonly string[] = part === "place" ? PLACE_FACTS : TIME_FACTS;
   const now = spot.picture.facts as unknown as Readonly<Record<string, unknown>>;
   // Only what the fill would change: a value it says again is the picture's own, not a fill's.
@@ -152,16 +140,22 @@ const lacks = (s: Spot): boolean =>
   // A named place is a place: it needs no town beside its name.
   s.lat === undefined || !(s.location || s.town) || !s.country || !s.taken || !s.zone;
 
+/** Fill in's guesses, by picture id, and why each location history file it couldn't read wasn't used. */
+export interface Filled {
+  readonly guesses: ReadonlyMap<string, Guesses>;
+  readonly unread: readonly string[];
+}
+
+/** Nothing guessed. */
+const NOTHING: Filled = { guesses: new Map(), unread: [] };
+
 /** Fill in's guesses for the pictures asked, the rest of the page lent from; none if it fails. */
-const guessesFor = async (
-  all: readonly Spot[],
-  asked: readonly Spot[],
-): Promise<ReadonlyMap<string, Guesses>> => {
+const guessesFor = async (all: readonly Spot[], asked: readonly Spot[]): Promise<Filled> => {
   const known = all.flatMap((s) => knownOf(s) ?? []);
   const next = new Map<string, Guesses>();
-  let got: { suggestions: Suggestion[] };
+  let got: { suggestions: Suggestion[]; unread?: readonly string[] };
   try {
-    got = await media<{ suggestions: Suggestion[] }>("/places/fill", {
+    got = await media<typeof got>("/places/fill", {
       kind: "all",
       targets: asked.map((s) => s.files),
       context: all.filter((s) => !lacks(s)).flatMap((s) => s.files),
@@ -169,7 +163,7 @@ const guessesFor = async (
     });
   } catch {
     // No guesses is the same as none found: the values stay as they are.
-    return next;
+    return { guesses: next, unread: [] };
   }
   for (const f of got.suggestions) {
     const s = asked[f.target];
@@ -179,24 +173,26 @@ const guessesFor = async (
     if (place || time)
       next.set(s.picture.id, { ...(place ? { place } : {}), ...(time ? { time } : {}) });
   }
-  return next;
+  return { guesses: next, unread: got.unread ?? [] };
 };
 
 /**
  * The page's pictures' filled places and times, asked once, outside the Pictures row: Needs you
  * counts the guesses still to check across the site with it.
  */
-export const guessesOf = (pictures: readonly Picture[]): Promise<ReadonlyMap<string, Guesses>> => {
+export const guessesOf = async (
+  pictures: readonly Picture[],
+): Promise<ReadonlyMap<string, Guesses>> => {
   const spots = pictures.map(spotOf).filter((s) => s.files.length);
   const asked = spots.filter(lacks);
-  return asked.length ? guessesFor(spots, asked) : Promise.resolve(new Map());
+  return (asked.length ? await guessesFor(spots, asked) : NOTHING).guesses;
 };
 
 /** How long to wait after a change before asking again, in ms. */
-export const GUESS_WAIT = 400;
+const GUESS_WAIT = 400;
 
-/** The page's pictures' filled places and times, by picture id. */
-export const useGuesses = (pictures: readonly Picture[]): ReadonlyMap<string, Guesses> => {
+/** The page's pictures' filled places and times. */
+export const useGuesses = (pictures: readonly Picture[]): Filled => {
   const spots = useMemo(() => pictures.map(spotOf).filter((s) => s.files.length), [pictures]);
   // Ask again only when what the fill reads changes: the files and their place and time.
   const key = useMemo(
@@ -215,7 +211,7 @@ export const useGuesses = (pictures: readonly Picture[]): ReadonlyMap<string, Gu
       ),
     [spots],
   );
-  const [found, setFound] = useState<ReadonlyMap<string, Guesses>>(new Map());
+  const [found, setFound] = useState(NOTHING);
   const latest = useRef(spots);
   useEffect(() => {
     latest.current = spots;
@@ -226,7 +222,7 @@ export const useGuesses = (pictures: readonly Picture[]): ReadonlyMap<string, Gu
     const asked = key === "[]" ? [] : all.filter(lacks);
     if (!asked.length) {
       // oxlint-disable-next-line react/set-state-in-effect -- nothing to ask: no guesses
-      setFound(new Map());
+      setFound(NOTHING);
       return undefined;
     }
     let live = true;

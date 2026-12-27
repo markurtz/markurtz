@@ -36,7 +36,7 @@ const SKIP = new Set(["fonts.css"]);
  * Classes nothing in the build can show, and why each is kept. Keep this list short: a class here
  * is one the check can't vouch for.
  */
-export const ALLOWED: Readonly<Record<string, string>> = {};
+const ALLOWED: Readonly<Record<string, string>> = {};
 
 /**
  * The classes a template makes whose values the build can't be asked to show one by one: a number
@@ -44,10 +44,11 @@ export const ALLOWED: Readonly<Record<string, string>> = {};
  * can make and where it is made; a class in the family with any other value is checked like the
  * rest.
  */
-export const TEMPLATED: readonly {
-  readonly prefix: string;
+const TEMPLATED: readonly {
+  readonly prefix: `${string}-`;
   readonly values: RegExp;
-  readonly from: string;
+  /** What the value is, and the file that makes it, in brackets. */
+  readonly from: `${string}.${"ts" | "astro"})`;
 }[] = [
   { prefix: "r-", values: /^\d{1,2}$/, from: "a photo's shape in grid rows (src/lib/ratio.ts)" },
   { prefix: "pg-", values: /^[1-9]$/, from: "a tile's width in columns (src/lib/ratio.ts)" },
@@ -68,7 +69,6 @@ export const TEMPLATED: readonly {
     from: "a project's status, one of site.yaml's (RepoCard.astro)",
   },
   { prefix: "hdr-", values: /^(?:full|soft)$/, from: "a photo's HDR headroom (Img.astro)" },
-  { prefix: "ltile--", values: /^(?:md|lg)$/, from: "a logo tile's size (LogoTile.astro)" },
   {
     prefix: "view--",
     values: /^grid$/,
@@ -123,7 +123,7 @@ const noStrings = (selector: string): string =>
   selector.replace(/"[^"]*"|'[^']*'/g, (s) => " ".repeat(s.length));
 
 /** Every class in a stylesheet's selectors, with the line it's first on. */
-export const selectorClasses = (css: string): Map<string, number> => {
+const selectorClasses = (css: string): Map<string, number> => {
   const found = new Map<string, number>();
   for (const { text, at } of preludes(css)) {
     // An attribute selector's brackets hold no class: [href$=".pdf"], [data-layout=side].
@@ -135,7 +135,7 @@ export const selectorClasses = (css: string): Map<string, number> => {
 };
 
 /** Every `data-…` attribute a stylesheet's selectors name, with the line it's first on. */
-export const selectorData = (css: string): Map<string, number> => {
+const selectorData = (css: string): Map<string, number> => {
   const found = new Map<string, number>();
   for (const { text, at } of preludes(css))
     for (const m of noStrings(text).matchAll(/\[\s*(data-[a-z][\w-]*)/g))
@@ -153,7 +153,7 @@ const walk = (dir: string): string[] =>
  * What the build ships that can carry a class or a data attribute: the class and data attributes
  * of its pages, the classes its scripts name, and its scripts' strings (for data attributes).
  */
-export const shipped = (
+const shipped = (
   out: string,
 ): { classes: Set<string>; data: Set<string>; named: Set<string>; scripts: string } => {
   const classes = new Set<string>();
@@ -180,9 +180,7 @@ export const shipped = (
  * attributes). Wording, content and tests are left out (they hold words for people), and so is a
  * component's prose.
  */
-export const source = (
-  dirs: readonly string[] = SOURCE_DIRS,
-): { classes: Set<string>; text: string } => {
+const source = (dirs: readonly string[] = SOURCE_DIRS): { classes: Set<string>; text: string } => {
   const classes = new Set<string>();
   let text = "";
   for (const dir of dirs)
@@ -232,7 +230,7 @@ const expressions = (markup: string): { name: string; body: string }[] => {
  * The words between its tags are prose, where an apostrophe is no quote, so they are left out; so
  * are its styles.
  */
-export const astroText = (code: string): string => {
+const astroText = (code: string): string => {
   const { front, scripts, markup } = astroParts(code);
   const out = [front, ...scripts].map(namingText);
   for (const { body } of expressions(markup)) out.push(namingText(body));
@@ -251,7 +249,7 @@ const CLASS_NAME = String.raw`(?:class(?::list)?|className|cls|[a-z]\w*Class)`;
  * keys. A name a class expression uses (`class={cls}`) stands for the strings of that name's
  * declaration in the frontmatter.
  */
-export const astroClasses = (code: string): string[] => {
+const astroClasses = (code: string): string[] => {
   const { front, scripts, markup } = astroParts(code);
   const found = [front, ...scripts].flatMap(classesIn);
   const frontScan = scan(front);
@@ -310,7 +308,7 @@ type Str = { readonly text: string; readonly at: number; readonly end: number };
  * Code read once: its strings and template literals, and the code with its comments and regular
  * expressions blanked (the strings stay where they are).
  */
-export const scan = (code: string): { strings: Str[]; bare: string } => {
+const scan = (code: string): { strings: Str[]; bare: string } => {
   const strings: Str[] = [];
   let bare = "";
   let kept = 0;
@@ -357,7 +355,7 @@ export const scan = (code: string): { strings: Str[]; bare: string } => {
 };
 
 /** The strings of code, one a line: what code can name a data attribute in. */
-export const namingText = (code: string): string =>
+const namingText = (code: string): string =>
   scan(code)
     .strings.map((s) => s.text)
     .join("\n");
@@ -477,7 +475,7 @@ const DOTTED = /\.(-?[_a-zA-Z][\w-]*)(?![\w$-])/g;
  * starts with a dot (`".pv-frame"`, `"li > .on"`, `":not(.open)"`). A string anywhere else names
  * none, whatever word it holds.
  */
-export const classesIn = (text: string): string[] => {
+const classesIn = (text: string): string[] => {
   const read = scan(text);
   const { strings, bare } = read;
   const found: string[] = [];

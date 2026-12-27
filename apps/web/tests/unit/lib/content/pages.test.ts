@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Page documents as the pages read them: albums in their place by date, projects and hosted posts
 // with their keys under the names the pages use.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../../src/lib/content";
-import { albumRecords, hostedPost, projectRecord } from "../../../../src/lib/content/pages";
+import { albumRecords, hostedPost, projectRecords } from "../../../../src/lib/content/pages";
 import { albumEntry, buildHostedEntry, buildProjectPage } from "../../../helpers/builders";
 
 describe("albumRecords", { tags: ["sanity"] }, () => {
@@ -90,21 +91,22 @@ describe("albumRecords", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("projectRecord", { tags: ["sanity"] }, () => {
+describe("projectRecords", { tags: ["sanity"] }, () => {
   test("a project's summary is its line, its date its year, its intro its words", () => {
     expect(
-      projectRecord(
-        "stool",
-        buildProjectPage({
-          date: "2019-06",
-          yt: "aaaaaaaaaaa",
-          priority: 3,
-          design: { plans: "soon" },
-          code: {},
-          top: { layout: "side", covers: [2] },
-        }),
-        1,
-      ),
+      projectRecords([
+        {
+          id: "stool",
+          data: buildProjectPage({
+            date: "2019-06",
+            yt: "aaaaaaaaaaa",
+            priority: 3,
+            design: { plans: "soon" },
+            code: {},
+            top: { layout: "side", covers: [2] },
+          }),
+        },
+      ])[0]?.data,
     ).toEqual({
       order: 1,
       title: "A thing",
@@ -122,9 +124,9 @@ describe("projectRecord", { tags: ["sanity"] }, () => {
       body: "Built.",
       covers: [2],
     });
-    expect(projectRecord("bare", buildProjectPage({ intro: undefined }), 1)).not.toHaveProperty(
-      "body",
-    );
+    const [bare] = projectRecords([{ id: "bare", data: buildProjectPage({ intro: undefined }) }]);
+    expect(bare?.data.slug).toBe("bare");
+    expect(bare?.data).not.toHaveProperty("body");
   });
 });
 

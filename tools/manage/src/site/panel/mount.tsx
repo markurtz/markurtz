@@ -96,13 +96,13 @@ export interface Mounted {
 }
 
 /** How long typing must pause before the panel lets the site reload, in ms. */
-export const IDLE_MS = 1000;
+const IDLE_MS = 1000;
 
 /** The tokens, set on the panel's own root rather than the page's, which the shadow root can't see. */
-export const scoped = (css: string): string => css.replaceAll(":root", ".manage");
+const scoped = (css: string): string => css.replaceAll(":root", ".manage");
 
 /** Whether the site has a dialog or a pop-over of its own open, which Escape closes. */
-export const siteHasEscape = (doc: Document): boolean => {
+const siteHasEscape = (doc: Document): boolean => {
   if (doc.querySelector("dialog[open]")) return true;
   try {
     return doc.querySelector(":popover-open") !== null;
@@ -113,11 +113,11 @@ export const siteHasEscape = (doc: Document): boolean => {
 };
 
 /** Whether a key press is ⌥E (by the key's place: ⌥E types an accent on a Mac). */
-export const isToggleKey = (e: KeyboardEvent): boolean =>
+const isToggleKey = (e: KeyboardEvent): boolean =>
   e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === "KeyE";
 
 /** Whether a key press is ⌘K, or Ctrl+K off a Mac. */
-export const isSearchKey = (e: KeyboardEvent): boolean =>
+const isSearchKey = (e: KeyboardEvent): boolean =>
   (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
 /**
@@ -517,7 +517,7 @@ ${changedStyles}`;
       if (readOpen() && back) putBackWhenDrawn(back);
       else takeHeld(globalThis);
       // A write that landed as the page came back: its reload waits for the panel too.
-      if (takeOwed(globalThis)) holdReload();
+      if (takeOwed()) holdReload();
       // A page the site can't draw: the panel says why, and putting it right brings the page.
       else if (failed(doc))
         void checkPage(location.pathname).then((check) => tell(check.ok ? problem : check.problem));

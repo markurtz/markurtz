@@ -22,11 +22,10 @@ import {
 } from "./model.ts";
 import { useScreen } from "./screen.ts";
 import { WORKSPACE_WORDS as SAVE } from "./words.ts";
+import { useBusy } from "../kit/parts.tsx";
 
 /** A preview's changes by the fact they change, in the order each first comes. */
-export const byField = <T extends { readonly field: string }>(
-  changes: readonly T[],
-): [string, T[]][] => {
+const byField = <T extends { readonly field: string }>(changes: readonly T[]): [string, T[]][] => {
   const out = new Map<string, T[]>();
   for (const c of changes) {
     const into = out.get(c.field);
@@ -61,7 +60,7 @@ export const Save = ({
     written: number;
     site: readonly string[];
   }>();
-  const [busy, setBusy] = useState(false);
+  const [busy, doing] = useBusy((error) => error !== undefined && setLook({ error }));
   const heading = useScreen(onBack);
   const hid = useId();
   // The edits as the screen opened: Save writes what it previewed.
@@ -78,22 +77,14 @@ export const Save = ({
   const shown = look && !("error" in look) ? look : undefined;
   const files = shown?.files ? new Set(shown.files.changes.map((c) => c.file)).size : 0;
   const onSite = shown?.cloud?.pictures.length ?? 0;
-  const write = async (): Promise<void> => {
-    if (busy || !shown) return;
-    setBusy(true);
-    try {
+  const write = () =>
+    doing(async () => {
+      if (!shown) return;
       const { answer, site } = await writeHeld(album, shown, asked.current, onHeld);
-      if (answer.failed.length || site.length) {
+      if (answer.failed.length || site.length)
         setFailures({ failed: answer.failed, written: answer.written, site });
-        setBusy(false);
-        return;
-      }
-      onDone(onSite ? W.savedBoth(files, onSite) : W.savedSays(files));
-    } catch (e) {
-      setLook({ error: (e as Error).message });
-      setBusy(false);
-    }
-  };
+      else onDone(onSite ? W.savedBoth(files, onSite) : W.savedSays(files));
+    });
   const nothing = !shown?.files?.changes.length && !onSite;
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
@@ -159,22 +150,6 @@ export const Save = ({
               </li>
             ))}
           </ul>
-          {shown.files.conflicts?.length ? (
-            <>
-              <p>{W.conflictsHead}</p>
-              <ul className="checks" aria-label={W.conflictsHead}>
-                {shown.files.conflicts.map((c) => (
-                  <li key={`${c.file}\u0000${c.fact}`}>
-                    {W.conflictOf(
-                      factWords(c.fact),
-                      c.file.split("/").at(-1) as string,
-                      c.values.map((v) => shownValue(v)),
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
           <p className="quiet">{W.saveThen}</p>
         </>
       ) : null}

@@ -26,7 +26,7 @@ import type { Screen } from "../state.ts";
 import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf, savingBy } from "./PageRows.tsx";
 import { Reading, usePagePictures, usePageRead } from "./SectionCards.tsx";
-import { daysOf, placesOf, tagsOf } from "./SectionScreen.tsx";
+import { daysOf, placesIn, tagsOf } from "./SectionScreen.tsx";
 import { hasPictures, refOf, sectionsOf, viewOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
@@ -109,7 +109,7 @@ const ready = (choice: Choice, title: string, words: string): boolean =>
     (choice.asks === "title" || choice.id === "section" || words.trim() !== ""));
 
 /** When the first of the pictures was taken, as a page's time writes it: `2024-12-23T08:00`. */
-export const firstTaken = (pictures: readonly Picture[]): string | undefined =>
+const firstTaken = (pictures: readonly Picture[]): string | undefined =>
   pictures
     .map((p) => viewOf(p).taken?.slice(0, 16).replace(" ", "T"))
     .filter((t): t is string => t !== undefined && t.length === 16)
@@ -122,7 +122,7 @@ export interface NewRule {
 }
 
 /** A new section's rule as the page's document writes it. */
-export const ruleRow = (rule: NewRule): Record<string, unknown> => {
+const ruleRow = (rule: NewRule): Record<string, unknown> => {
   if (rule.by === "day") return { from: rule.value, to: rule.value };
   if (rule.by === "place") return { places: [rule.value] };
   const at = rule.value.indexOf(":");
@@ -156,7 +156,7 @@ const SectionRule = ({
       ? by === "day"
         ? daysOf(pictures)
         : by === "place"
-          ? placesOf(onSite)
+          ? placesIn(onSite)
           : tagsOf(onSite)
       : undefined;
   const taken = new Set(sectionsOf(page).map((s) => String(s.rule?.from ?? "")));
@@ -169,7 +169,7 @@ const SectionRule = ({
   if (!pictures) return <Reading read={reading} words={SECTION_SCREEN.reading} />;
   // A place or tag is offered only from pictures on the site: with none of those and no day,
   // there is nothing to go by yet.
-  if (!daysOf(pictures).length && !placesOf(onSite ?? []).length && !tagsOf(onSite ?? []).length)
+  if (!daysOf(pictures).length && !placesIn(onSite ?? []).length && !tagsOf(onSite ?? []).length)
     return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
   return (
     <>

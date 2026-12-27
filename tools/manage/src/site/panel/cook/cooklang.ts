@@ -89,13 +89,6 @@ const uses = (text: string): Ingredient[] =>
       : [];
   });
 
-/** The ingredients the recipe gives an amount and a unit, in order, each once. */
-export const ingredients = (text: string): Ingredient[] => {
-  const found = new Map<string, Ingredient>();
-  for (const i of uses(text)) if (!found.has(i.name)) found.set(i.name, i);
-  return [...found.values()];
-};
-
 /** A weight's key as it is looked up: an ingredient's name in lower case, whatever wrote it. */
 export const weightKey = (name: string): string => name.trim().toLowerCase();
 
@@ -111,7 +104,7 @@ const unquoted = (key: string): string => {
  * The grams in a cup the recipe gives itself, in its facts' `weights`, by {@link weightKey}. A
  * blank line or a comment among them is passed over; the list ends at the next fact.
  */
-export const ownWeights = (text: string): Readonly<Record<string, number>> => {
+const ownWeights = (text: string): Readonly<Record<string, number>> => {
   const facts = tokens(text).find((t) => t.part === "facts")?.text ?? "";
   const out: Record<string, number> = {};
   const lines = facts.split("\n");

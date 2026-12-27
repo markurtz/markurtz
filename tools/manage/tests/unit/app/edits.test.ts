@@ -7,9 +7,6 @@ import { appendFileSync, mkdirSync, readdirSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { undoNow } from "../../../src/app/edits.ts";
-import { KEEP_PREVIEWS } from "../../../src/app/previews.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -20,6 +17,9 @@ import { followDev } from "../../../src/shared/dev.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
+
+const KEEP_PREVIEWS = 50;
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";
@@ -81,6 +81,12 @@ const ask = async (path: string, body?: unknown): Promise<{ status: number; json
   return { status: res.status, json: await res.json() };
 };
 
+/** Runs a kept preview as the page does; returns its status and what the run said, or its error. */
+const ran = async (id: string, body: object = {}): Promise<{ status: number; json: any }> => {
+  const { status, json } = await ask(`/api/previews/${id}/run`, body);
+  return { status, json: json.done ?? json };
+};
+
 /** Two pictures in the library's trip folder. */
 const pictures = async (): Promise<[string, string]> => [
   await photo(
@@ -129,13 +135,11 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(preview.json.changes[0].key).toContain("title");
     // An edit is written whole; only the fixer's guesses are chosen among.
     expect(preview.json.choose).toBe(false);
-    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+    const done = await ran(preview.json.id);
     expect(done.json).toMatchObject({ written: 1, failed: [], lightroom: [join(lib, "trip")] });
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("New");
     // A preview is written once.
-    expect((await ask(`/api/previews/${preview.json.id}/write`, {})).json.error).toBe(
-      "that preview is gone: preview it again",
-    );
+    expect((await ran(preview.json.id)).json.error).toBe("that preview is gone: preview it again");
 
     const log = await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`);
     expect(log.json).toEqual([
@@ -152,7 +156,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(back.json.held).toEqual([]);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("New");
-    const undone = await ask(`/api/previews/${back.json.id}/write`, {});
+    const undone = await ran(back.json.id);
     expect(undone.json.written).toBe(1);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
     expect(
@@ -169,16 +173,16 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       title: "Words again",
       edits: [{ files: [a], set: { title: "Newer", alt: "Seals" } }],
     });
-    const wrote = await ask(`/api/previews/${words.json.id}/write`, {});
+    const wrote = await ran(words.json.id);
     const later = await ask("/api/edits", {
       title: "Title",
       edits: [{ files: [a], set: { title: "Newest" } }],
     });
-    await ask(`/api/previews/${later.json.id}/write`, {});
+    await ran(later.json.id);
     const careful = await ask(`/api/log/${wrote.json.log}/undo`, {});
     expect(careful.json.held).toEqual([{ file: a, field: "title" }]);
     expect(careful.json.changes.map((c: { field: string }) => c.field)).toEqual(["alt"]);
-    await ask(`/api/previews/${careful.json.id}/write`, {});
+    await ran(careful.json.id);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Newest");
     // A write that changes nothing isn't logged.
     const same = await ask("/api/edits", {
@@ -186,7 +190,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       edits: [{ files: [a], set: { title: "Newest" } }],
     });
     expect(same.json.changes).toEqual([]);
-    expect((await ask(`/api/previews/${same.json.id}/write`, {})).json).not.toHaveProperty("log");
+    expect((await ran(same.json.id)).json).not.toHaveProperty("log");
   });
 
   test("a file changed since its preview: nothing is written and History lists nothing", async () => {
@@ -196,7 +200,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       edits: [{ files: [a], set: { alt: "Late" } }],
     });
     appendFileSync(a as string, "\n");
-    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+    const done = await ran(preview.json.id);
     expect([done.status, done.json.error]).toEqual([
       400,
       expect.stringMatching(/^changed since the preview/),
@@ -213,10 +217,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       title: "Twice",
       edits: [{ files: [a], set: { alt: "Twice" } }],
     });
-    const both = await Promise.all([
-      ask(`/api/previews/${preview.json.id}/write`, {}),
-      ask(`/api/previews/${preview.json.id}/write`, {}),
-    ]);
+    const both = await Promise.all([ran(preview.json.id), ran(preview.json.id)]);
     expect(both.map((r) => r.status).toSorted()).toEqual([200, 400]);
     expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json).toHaveLength(1);
   });
@@ -228,7 +229,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       edits: [{ files: [a], set: { lat: "-54.8019", lon: "-68.303" } }],
     });
     expect(to(ushuaia)).toMatchObject({ town: "Ushuaia", country: "Argentina", countryCode: "AR" });
-    await ask(`/api/previews/${ushuaia.json.id}/write`, {});
+    await ran(ushuaia.json.id);
     // Out at sea, past every town and region, the names go.
     const sea = await ask("/api/edits", {
       title: "Place",
@@ -262,12 +263,12 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
         },
       ],
     });
-    await ask(`/api/previews/${unnamed.json.id}/write`, {});
+    await ran(unnamed.json.id);
     const sea = await ask("/api/edits", {
       title: "Sea",
       edits: [{ files: [a], set: { lat: "-60", lon: "-140" } }],
     });
-    const moved = await ask(`/api/previews/${sea.json.id}/write`, {});
+    const moved = await ran(sea.json.id);
     const undo = await ask(`/api/log/${moved.json.log}/undo`, {});
     expect(to(undo)).toEqual({ lat: "-54.8019", lon: "-68.303" });
   });
@@ -294,10 +295,10 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
         ),
       )
     )
-      .map((r) => Number(r.json.id))
+      .map((r) => Number((r.json.id as string).slice(1)))
       .toSorted((x, y) => x - y);
-    expect((await ask(`/api/previews/${ids[0]}/write`, {})).status).toBe(400);
-    expect((await ask(`/api/previews/${ids.at(-1)}/write`, {})).json.written).toBe(1);
+    expect((await ran(`p${ids[0]}`)).status).toBe(400);
+    expect((await ran(`p${ids.at(-1)}`)).json.written).toBe(1);
   });
 });
 
@@ -345,7 +346,7 @@ const failing = (fail: (n: number) => Promise<never> | undefined) => {
 /** Undoes a history entry, as History's Undo does. */
 const undoWrite = async (id: string) => {
   const back = await ask(`/api/log/${id}/undo`, {});
-  return ask(`/api/previews/${back.json.id}/write`, {});
+  return ran(back.json.id);
 };
 
 // On each system's way of writing: a Mac writes a file in place, the rest write a new one over it.
@@ -366,7 +367,7 @@ describe.each(["linux", "darwin"] as const)(
         if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
           ctx.jobs.stop(news.job.id);
       });
-      const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+      const done = await ran(preview.json.id);
       stopAfter();
       expect(done.json.error).toMatch(/stopped/);
       expect(files.map(title)).toEqual(["New", "New", "Old", "Old", "Old", "Old"]);
@@ -381,7 +382,7 @@ describe.each(["linux", "darwin"] as const)(
       const spy = failing((n) =>
         n === 3 ? Promise.reject(new Error("exiftool exited")) : undefined,
       );
-      const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+      const done = await ran(preview.json.id);
       spy.mockRestore();
       expect(done.json.written).toBe(5);
       expect(done.json.failed).toEqual([{ file: files[2], error: "exiftool exited" }]);
@@ -397,7 +398,7 @@ describe.each(["linux", "darwin"] as const)(
         if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
           throw new Error("the news broke");
       });
-      await ask(`/api/previews/${preview.json.id}/write`, {});
+      await ran(preview.json.id);
       breaks.mockRestore();
       expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
       const [entry] = await history();
@@ -410,7 +411,7 @@ describe.each(["linux", "darwin"] as const)(
       const { files, preview } = await six();
       // The third write never ends, as when the app is closed while exiftool writes.
       const spy = failing((n) => (n === 3 ? new Promise<never>(() => undefined) : undefined));
-      void ask(`/api/previews/${preview.json.id}/write`, {});
+      void ran(preview.json.id);
       await vi.waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3));
       spy.mockRestore();
       expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
@@ -431,48 +432,47 @@ describe.each(["linux", "darwin"] as const)(
 );
 
 describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("an undo's edits leave out the fields changed since", () => {
-    const undo = [
-      { files: ["a.jpg"], set: { title: "Old" }, clear: ["alt" as const] },
-      { files: ["b.jpg"], set: { title: "B" } },
-    ];
-    const wrote = [
-      { file: "a.jpg", field: "title", to: "New" },
-      { file: "a.jpg", field: "alt", to: "A" },
-      { file: "b.jpg", field: "title", to: "Bee" },
-    ];
-    const now = [
-      { file: "a.jpg", field: "title", from: "New", to: "Old" },
-      { file: "a.jpg", field: "alt", from: "Later", to: "" },
-      { file: "b.jpg", field: "title", from: "Changed", to: "B" },
-      { file: "c.jpg", field: "title", from: "x", to: "y" },
-    ];
-    expect(undoNow(undo, now, wrote)).toEqual({
-      edits: [{ files: ["a.jpg"], set: { title: "Old" } }],
-      held: [
-        { file: "a.jpg", field: "alt" },
-        { file: "b.jpg", field: "title" },
+  test("holds a time changed since with its zone, and puts the rest back", async () => {
+    const [a, b] = await pictures();
+    const words = await ask("/api/edits", {
+      title: "Time and place",
+      edits: [
+        {
+          files: [a],
+          set: { taken: "2024-12-24 09:00:00", zone: "-02:00", lat: "-60", lon: "-140" },
+        },
+        { files: [b], set: { title: "B" } },
       ],
     });
-    expect(undoNow([{ files: ["a.jpg"], clear: ["alt"] }], [], wrote).edits).toEqual([
-      { files: ["a.jpg"], clear: ["alt"] },
+    const wrote = await ran(words.json.id);
+    const later = await ask("/api/edits", {
+      title: "Later",
+      edits: [{ files: [a], set: { taken: "2024-12-24 08:00:00" } }],
+    });
+    await ran(later.json.id);
+    const undo = await ask(`/api/log/${wrote.json.log}/undo`, {});
+    expect(undo.json.held).toEqual([
+      { file: a, field: "taken" },
+      { file: a, field: "zone" },
     ]);
-    // A time changed since holds its zone too, and a place's names stay with its point.
-    const linked = undoNow(
-      [{ files: ["a.jpg"], set: { taken: "2024:12:28 09:00:00", zone: "-03:00", lat: "1" } }],
-      [{ file: "a.jpg", field: "taken", from: "2024:12:28 11:00:00", to: "2024:12:28 09:00:00" }],
-      [
-        { file: "a.jpg", field: "taken", to: "2024:12:28 10:00:00" },
-        { file: "a.jpg", field: "zone", to: "-02:00" },
-      ],
-    );
-    expect(linked).toEqual({
-      edits: [{ files: ["a.jpg"], set: { lat: "1" } }],
-      held: [
-        { file: "a.jpg", field: "taken" },
-        { file: "a.jpg", field: "zone" },
-      ],
+    const changed = undo.json.changes.map((c: { file: string; field: string }) => [
+      c.file,
+      c.field,
+    ]);
+    expect(changed).toContainEqual([a, "lat"]);
+    expect(changed).toContainEqual([a, "lon"]);
+    expect(changed).toContainEqual([b, "title"]);
+    expect(changed).not.toContainEqual([a, "taken"]);
+    expect(changed).not.toContainEqual([a, "zone"]);
+    // One whose every field changed since has nothing to put back.
+    const again = await ask("/api/edits", {
+      title: "B again",
+      edits: [{ files: [b], set: { title: "Bee" } }],
     });
+    await ran(again.json.id);
+    const left = await ask(`/api/log/${wrote.json.log}/undo`, {});
+    expect(left.json.held).toContainEqual({ file: b, field: "title" });
+    expect(left.json.changes.map((c: { file: string }) => c.file)).not.toContain(b);
   });
 });
 
@@ -516,7 +516,7 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Only the pictures left checked are written, and only their files must be as they were
     // read: the one left unchecked changed since, and the write still goes.
     utimesSync(a, new Date(0), new Date(0));
-    const done = await ask(`/api/previews/${preview.json.id}/write`, { accept: [`${b}\u0000who`] });
+    const done = await ran(preview.json.id, { accept: [`${b}\u0000who`] });
     expect(done.json.written).toBe(1);
     expect(whoIn(a)).toBeUndefined();
     expect(whoIn(b)).toBe("Who|Family|Ana");
@@ -528,15 +528,13 @@ describe("faces", { tags: ["smoke"], timeout: 60_000 }, () => {
     // A picked picture that changed since is still refused.
     const late = await ask("/api/faces/tag", { name: "Ana", tag: "who|Family|Ana", files: [a] });
     utimesSync(a, new Date(1000), new Date(1000));
-    const refused = await ask(`/api/previews/${late.json.id}/write`, { accept: [`${a}\u0000who`] });
+    const refused = await ran(late.json.id, { accept: [`${a}\u0000who`] });
     expect(refused.json.error).toContain("changed since the preview");
     // Unchecking every picture writes nothing.
     const again = await ask("/api/faces/tag", { name: "Ana", tag: "who|Family|Ana", files: [a] });
-    expect((await ask(`/api/previews/${again.json.id}/write`, { accept: [] })).json.error).toBe(
-      "accept a change to write",
-    );
+    expect((await ran(again.json.id, { accept: [] })).json.error).toBe("accept a change to write");
     // Written whole when nothing is chosen.
-    expect((await ask(`/api/previews/${again.json.id}/write`, {})).json.written).toBe(1);
+    expect((await ran(again.json.id)).json.written).toBe(1);
     expect((await ask("/api/faces/tag", { name: "Ana", tag: "who|Ana" })).json.error).toBe(
       "no picture of Ana is left to tag",
     );
@@ -591,7 +589,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     // With Dev on it is refused before a file is written: the records couldn't follow.
     const off = followDev(() => true);
-    const refused = await ask(`/api/previews/${preview.json.id}/write`, {});
+    const refused = await ran(preview.json.id);
     off();
     expect(refused.json.error).toContain(
       "Dev is on, and writing studio/albums/antarctica's record",
@@ -599,7 +597,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toContain(
       "What|Animals|Seals|Harbor",
     );
-    const renamed = await ask(`/api/previews/${preview.json.id}/write`, {});
+    const renamed = await ran(preview.json.id);
     expect(renamed.json.written).toBe(2);
     expect(renamed.json.records).toBe(true);
     expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toContain(
@@ -618,7 +616,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     // A tag only the files have changes in the files alone.
     const retire = await ask("/api/tags/change", { verb: "retire", tags: ["who|Pets"] });
     expect(retire.json).not.toHaveProperty("records");
-    expect((await ask(`/api/previews/${retire.json.id}/write`, {})).json.written).toBe(1);
+    expect((await ran(retire.json.id)).json.written).toBe(1);
     expect((await ask("/api/tags/change", { verb: "merge", tags: ["what|x"] })).json.error).toBe(
       "say what the tags go into",
     );
@@ -653,7 +651,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       ],
       runs: [],
     });
-    expect((await ask(`/api/previews/${merge.json.id}/write`, {})).json.error).toBe(
+    expect((await ran(merge.json.id)).json.error).toBe(
       "the media records changed since the preview: preview it again",
     );
   });
@@ -677,7 +675,7 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(new Set(preview.json.changes.map((c: { file: string }) => c.file))).toEqual(
       new Set([a]),
     );
-    expect((await ask(`/api/previews/${preview.json.id}/write`, {})).json.written).toBe(1);
+    expect((await ran(preview.json.id)).json.written).toBe(1);
     expect(fileTags(a, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toEqual(
       "What|Penguin",
     );

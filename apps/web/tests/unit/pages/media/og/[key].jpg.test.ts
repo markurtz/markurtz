@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // One link-preview image per photo or film page: a path per key with its folders as
 // dashes, and a JPEG for each. A checked build looks at the media host first.
 import { describe, expect, test, vi } from "vitest";

@@ -82,7 +82,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 /** Bytes to base64url, with no padding. */
-export const toBase64Url = (bytes: Uint8Array): string => {
+const toBase64Url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -93,7 +93,7 @@ export const toBase64Url = (bytes: Uint8Array): string => {
  * a last character with spare bits set decodes to the same bytes as the plain one, and would let
  * one signature be written four ways.
  */
-export const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
+const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) return undefined;
   const padded =
     text.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (text.length % 4)) % 4);

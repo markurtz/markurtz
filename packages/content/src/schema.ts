@@ -159,10 +159,8 @@ const pageBlockSchema = z.discriminatedUnion("type", [
 
 /** A block. */
 export type Block = z.output<typeof pageBlockSchema>;
-/** A block as written. */
-export type BlockInput = z.input<typeof pageBlockSchema>;
 /** The layout keys every site page document has. */
-export const layoutShape = layoutWith(pageBlockSchema);
+const layoutShape = layoutWith(pageBlockSchema);
 
 /** A page's priority: how large its card is in its list, 1 (the default), 2 or 3. */
 const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);

@@ -5,59 +5,100 @@
 // The README's generated blocks and the content guide: each
 // block is rewritten from content, text outside the markers is kept, and `--check` fails when the
 // README or src/content/README.md is stale.
-import { cpSync } from "node:fs";
+import { cpSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { parse, stringify } from "yaml";
 import { GUIDE } from "../../../../tasks/repo/lib/content-guide";
-import { and, blocks, main, md, README } from "../../../../tasks/repo/lib/readme";
-import { buildContent, buildRepo } from "../../../../../apps/web/tests/helpers/builders";
+import { main } from "../../../../tasks/repo/lib/readme";
+import { ui } from "../../../../../apps/web/src/i18n/ui";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir, writeIn } from "@markurtz/testing/fs";
 
-describe("md", { tags: ["sanity"] }, () => {
+const README = "README.md";
+const CONTENT = "apps/web/src/content";
+const SOFTWARE = `${CONTENT}/professional/software`;
+
+/** A copy of what the command reads: the content, the two generated files and the kinds. */
+const copy = (): string => {
+  const dir = tempDir({
+    "packages/content/src/kinds.ts": repoFile("packages/content/src/kinds.ts"),
+    [README]: repoFile(README),
+  });
+  cpSync(CONTENT, join(dir, CONTENT), { recursive: true });
+  return dir;
+};
+
+/** A block's text in a README. */
+const blockOf = (text: string, name: string): string | undefined =>
+  new RegExp(`<!-- >>> site:${name} -->\\n?([\\s\\S]*?)\\n?<!-- <<< site:${name} -->`).exec(
+    text,
+  )?.[1];
+
+/** The README's featured block once only this software is pinned, in this order. */
+const featured = (pinned: readonly string[]): string | undefined => {
+  captureConsole();
+  const dir = copy();
+  for (const { name } of readdirSync(join(dir, SOFTWARE), { withFileTypes: true }).filter((e) =>
+    e.isDirectory(),
+  )) {
+    const file = `${SOFTWARE}/${name}/page.yaml`;
+    const page = parse(readIn(dir, file)) as Record<string, unknown>;
+    const at = pinned.indexOf(name);
+    // Equal in every way but the date, the newest comes first.
+    const pin = at < 0 ? { pin: undefined, priority: undefined } : { pin: true, priority: 1 };
+    writeIn(dir, file, stringify({ ...page, ...pin, date: `${2020 - at}-01-01` }));
+  }
+  expect(main(false, dir)).toBe(0);
+  return blockOf(readIn(dir, README), "featured");
+};
+
+/** The site's description while the rest of a test runs. */
+const describedAs = (text: string): void => {
+  const words = ui.en as Record<string, string>;
+  const before = words["site.description"] ?? "";
+  words["site.description"] = text;
+  onTestFinished(() => void (words["site.description"] = before));
+};
+
+describe("the introduction", { tags: ["sanity"] }, () => {
+  test("is the site's description", () => {
+    expect(blockOf(repoFile(README), "intro")).toBe(ui.en["site.description"]);
+  });
+
   test.each([
     ["a ⟦guess⟧ here", "a guess here"],
     ["missing [confirm year]", "missing"],
     ["**bold** a | b", "bold a \\| b"],
   ])("%j becomes %j", (text, want) => {
-    expect(md(text)).toBe(want);
+    captureConsole();
+    describedAs(text);
+    const dir = copy();
+    expect(main(false, dir)).toBe(0);
+    expect(blockOf(readIn(dir, README), "intro")).toBe(want);
   });
 });
 
-describe("and", { tags: ["sanity"] }, () => {
+describe("the pinned software", { tags: ["sanity"] }, () => {
+  const LINKS = {
+    guidellm: "[guidellm](https://github.com/vllm-project/guidellm)",
+    speculators: "[speculators](https://github.com/vllm-project/speculators)",
+    "llm-compressor": "[llm-compressor](https://github.com/vllm-project/llm-compressor)",
+  };
+
   test.each([
-    [[], ""],
-    [["a"], "a"],
-    [["a", "b"], "a and b"],
-    [["a", "b", "c"], "a, b and c"],
-  ])("%j reads %j", (names, want) => {
-    expect(and(names)).toBe(want);
-  });
-});
-
-describe("blocks", { tags: ["sanity"] }, () => {
-  test("the intro is the site's description", () => {
-    const content = buildContent({ software: [buildRepo({ pin: true })] });
-    expect(blocks(content)["intro"]).toBe(md(content.site.description));
-  });
-
-  test("names only the pinned software, in its order, each linked to GitHub", () => {
-    const content = buildContent({
-      software: [
-        buildRepo({ pin: true, title: "first", repo: "someone/first" }),
-        buildRepo({ title: "not", repo: "someone/not" }),
-        buildRepo({ pin: true, title: "second", repo: "org/second" }),
-      ],
-    });
-    expect(blocks(content)["featured"]).toBe(
-      "[first](https://github.com/someone/first) and [second](https://github.com/org/second)",
-    );
+    [["guidellm"], LINKS.guidellm],
+    [["speculators", "guidellm"], `${LINKS.speculators} and ${LINKS.guidellm}`],
+    [
+      ["guidellm", "llm-compressor", "speculators"],
+      `${LINKS.guidellm}, ${LINKS["llm-compressor"]} and ${LINKS.speculators}`,
+    ],
+  ])("%j is named in its order, each linked to GitHub, and nothing else is", (pinned, want) => {
+    expect(featured(pinned)).toBe(want);
   });
 
   test("stops when nothing is pinned, since the sentence names it", () => {
-    expect(() =>
-      blocks(buildContent({ software: [buildRepo({ title: "not", repo: "someone/not" })] })),
-    ).toThrow("README.md names the pinned software, and none is pinned");
+    expect(() => featured([])).toThrow("README.md names the pinned software, and none is pinned");
   });
 });
 
@@ -69,10 +110,7 @@ describe("main", { tags: ["regression"] }, () => {
 
   test("--check names each stale file; a write fixes them", () => {
     const printed = captureConsole();
-    const dir = tempDir({
-      "packages/content/src/kinds.ts": repoFile("packages/content/src/kinds.ts"),
-    });
-    cpSync("apps/web/src/content", join(dir, "apps/web/src/content"), { recursive: true });
+    const dir = copy();
     writeIn(dir, README, repoFile(README).replace(/(site:featured -->)[^<]*/, "$1stale"));
     // A table edited by hand; the words around it are the guide's own and are kept.
     const edited = repoFile(GUIDE)

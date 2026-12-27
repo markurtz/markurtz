@@ -4,10 +4,8 @@
 // A photo card: framed or with its title over the photo; one photo, a mosaic
 // with a +n, a film leading it (playing on hover only once uploaded), or the grid art.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { addPlannedFilm, buildFilm, withMedia } from "../../helpers/builders";
 
 const P = [

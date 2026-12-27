@@ -146,10 +146,10 @@ const fetchedStars = (got: ReadonlyMap<string, number>): number => {
   const sum = PUBLIC_REPOS.reduce((a, r) => a + (got.get(r.id) ?? r.stars ?? 0), 0);
   return got.size < PUBLIC_REPOS.length ? Math.max(sum, siteConfig.metrics.stars) : sum;
 };
-export const STARS: number = stars ? fetchedStars(stars) : siteConfig.metrics.stars;
+const STARS: number = stars ? fetchedStars(stars) : siteConfig.metrics.stars;
 
 /** My citations on Google Scholar. */
-export const CITATIONS: number = scholar?.total ?? siteConfig.metrics.citations;
+const CITATIONS: number = scholar?.total ?? siteConfig.metrics.citations;
 
 /** A paper's citations: Scholar's count when it was fetched, else the stored one. */
 export const citesOf = (p: Paper): number | undefined =>
@@ -163,15 +163,15 @@ export const compact = (n: number): string =>
  * A headline count rounded to the nearest 500, so it doesn't go stale between updates: 836 as "1K",
  * 1,240 as "1K", 1,250 as "1.5K". Under 500 it stays exact, since rounding would make it 0.
  */
-export const roughly = (n: number): string => {
+const roughly = (n: number): string => {
   if (n < 500) return n.toLocaleString("en-US");
   const k = Math.round(n / 500) / 2;
   return `${k.toLocaleString("en-US")}K`;
 };
 
 /** How many papers and patents are stored. */
-export const PAPERS: number = content.research.filter((p) => p.kind !== "Patent").length;
-export const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
+const PAPERS: number = content.research.filter((p) => p.kind !== "Patent").length;
+const PATENTS: number = content.research.filter((p) => p.kind === "Patent").length;
 
 /** A profile's handle with `{papers}` and `{citations}` filled in. */
 export const filledHandle = (handle: string): string =>

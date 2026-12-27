@@ -14,7 +14,7 @@ import { removeItem } from "../../src/catalog/remove.ts";
 import { clientFromEnv } from "../../src/shared/client.ts";
 import { photo, scratch } from "../helpers/media.ts";
 import { siteCopy } from "../helpers/site.ts";
-import { syncNow } from "../helpers/sync.ts";
+import { syncNow, tickAll } from "../helpers/sync.ts";
 
 /** How long the Worker may keep a revoked link working: its KV reads are cached for a minute. */
 const REVOKE_WAIT_MS = 120_000;
@@ -52,12 +52,14 @@ describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () =>
       { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" },
       { color: "#4f3b1d" },
     );
+    // Only ticked files go up.
+    tickAll(path, folder);
     try {
       await syncNow([folder], { to: path }, DEV);
       const { id: link, url } = await linkGallery(path, { days: 1 }, DEV);
       expect(await open(url as string)).toBe(200);
 
-      revokeLink(link, DEV);
+      await revokeLink(link, DEV);
       const deadline = Date.now() + REVOKE_WAIT_MS;
       let status = await open(url as string);
       while (status === 200 && Date.now() < deadline) {
@@ -67,9 +69,12 @@ describe("client galleries on dev", { tags: ["regression", "on_weekly"] }, () =>
         status = await open(url as string);
       }
       expect(status).not.toBe(200);
-    } finally {
       await removeItem(path, { ...DEV, confirm: [path] });
+      expect(await client.storage.list(`galleries/${id}/`)).toEqual([]);
+    } finally {
+      // What a step that failed left there, so the failure shown is its own.
+      const left = await client.storage.list(`galleries/${id}/`);
+      await Promise.all(left.map((key) => client.storage.delete(key)));
     }
-    expect(await client.storage.list(`galleries/${id}/`)).toEqual([]);
   }, 300_000);
 });

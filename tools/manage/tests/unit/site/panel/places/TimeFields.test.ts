@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
-import { clockOf, dateOf, TimeFields } from "../../../../../src/site/panel/places/TimeFields.tsx";
+import { TimeFields } from "../../../../../src/site/panel/places/TimeFields.tsx";
 
 const pic = (facts: Record<string, unknown>, files = true): Picture =>
   ({
@@ -29,14 +29,25 @@ const draw = (picture: Picture) => {
 };
 
 describe("a picture's time fields", { tags: ["smoke"] }, () => {
-  test("read a time of day and a date as people type them", () => {
-    expect(clockOf("9:05")).toBe("09:05:00");
-    expect(clockOf("13:05:07")).toBe("13:05:07");
-    expect(clockOf("24:00")).toBeUndefined();
-    expect(clockOf("noon")).toBeUndefined();
-    expect(dateOf("2024-12-24")).toBe("2024-12-24");
-    expect(dateOf("2024-02-30")).toBeUndefined();
-    expect(dateOf("24/12/2024")).toBeUndefined();
+  test("read a time of day as people type it, and no other", () => {
+    for (const [typed, taken] of [
+      ["9:05", "2024-12-24 09:05:00"],
+      [" 13:05:07 ", "2024-12-24 13:05:07"],
+    ] as const) {
+      const { onHold } = draw(pic({ taken: "2024-12-24 10:00:00" }));
+      fireEvent.change(screen.getByLabelText("Time of day"), { target: { value: typed } });
+      fireEvent.click(screen.getByRole("button", { name: "Set time" }));
+      expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ taken });
+      cleanup();
+    }
+    for (const typed of ["24:00", "10:60", "10:00:60", "noon"]) {
+      const { onHold } = draw(pic({ taken: "2024-12-24 10:00:00" }));
+      fireEvent.change(screen.getByLabelText("Time of day"), { target: { value: typed } });
+      fireEvent.click(screen.getByRole("button", { name: "Set time" }));
+      expect(screen.getByRole("alert").textContent).toBe("Write a time such as 13:05.");
+      expect(onHold).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
   test("hold a typed date, time and zone when sent, and close; the same again holds nothing", () => {

@@ -7,10 +7,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  OnlineSetting,
-  PlacesOnline,
-} from "../../../../../src/site/panel/places/OnlineSetting.tsx";
+import { PlacesOnline } from "../../../../../src/site/panel/places/OnlineSetting.tsx";
 
 let state: Record<string, unknown>;
 let puts: unknown[];
@@ -116,7 +113,7 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(puts.at(-1)).toEqual({ account: "mark_k" }));
     // Its answer, and a refusal, come to nothing shown.
     fails = true;
-    const again = render(createElement(OnlineSetting));
+    const again = render(createElement(PlacesOnline));
     again.unmount();
   });
 
@@ -145,7 +142,7 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     expect(screen.getByLabelText("GeoNames account name")).toHaveProperty("disabled", false);
     await act(async () => {
       cleanup();
-      render(createElement(OnlineSetting));
+      render(createElement(PlacesOnline));
     });
     fails = true;
     await act(async () => fireEvent.click(screen.getByRole("checkbox")));

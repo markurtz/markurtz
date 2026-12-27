@@ -4,7 +4,7 @@
 // The toolbar's head, kept from each page the site draws and put into a failing page that has none.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, test } from "vitest";
-import { headOf, headsOf, withHead } from "../../../src/site/heads.ts";
+import { headsOf } from "../../../src/site/heads.ts";
 import { PROBLEM_MARK } from "../../../src/site/keys.ts";
 
 /** The head a page the site draws has. */
@@ -16,6 +16,9 @@ const TOOLBAR =
 const GOOD = `<!DOCTYPE html><html><head><title>Desk</title>${TOOLBAR}</head><body>Desk</body></html>`;
 const PROBLEM =
   '<!doctype html><html lang="en"><title>Content problem</title><pre>No such saw</pre></html>';
+
+/** What marks a page as failing. */
+const MARK = `<meta name="${PROBLEM_MARK}">`;
 
 /** An answer as the dev server's would take it: headers, a status, and what is written. */
 class Answer {
@@ -68,8 +71,9 @@ class Answer {
 /** The middleware in front of a site that answers each address its own way. */
 const serve = (
   answers: Record<string, (res: ServerResponse) => void>,
+  inline = "held()",
 ): ((path: string, method?: string) => [number, string, string | undefined]) => {
-  const heads = headsOf("held()");
+  const heads = headsOf(inline);
   return (path, method = "GET") => {
     const res = new Answer();
     const req = { url: path, method } as IncomingMessage;
@@ -82,26 +86,64 @@ const serve = (
   };
 };
 
+/** Answers with a page of HTML. */
+const html =
+  (page: string, status = 200) =>
+  (res: ServerResponse): void => {
+    res.setHeader("content-type", "text/html");
+    res.statusCode = status;
+    res.end(page);
+  };
+
 describe("the toolbar on a page the site can't draw", { tags: ["sanity"] }, () => {
   test("takes the toolbar's head whole from a page, or none", () => {
-    expect(headOf(GOOD, "held()")).toBe(`<script>held()</script>${TOOLBAR}`);
-    expect(headOf(GOOD)).toBe(TOOLBAR);
-    expect(headOf(PROBLEM)).toBeUndefined();
-    expect(
-      headOf(GOOD.replace('<script type="module" src="/@vite/client"></script>', "")),
-    ).toBeUndefined();
+    const answers = {
+      "/part/": html(GOOD.replace('<script type="module" src="/@vite/client"></script>', "")),
+      "/good/": html(GOOD),
+      "/bad/": html("Internal error", 500),
+    };
+    const ask = serve(answers);
+    // One with a part of it missing gives none.
+    ask("/part/");
+    expect(ask("/bad/")[1]).toBe("Internal error");
+    ask("/good/");
+    const head = `<script>held()</script>${TOOLBAR}`;
+    expect(ask("/bad/")[1]).toBe(`${MARK}${head}Internal error`);
+    // With no script of the integration's own, the toolbar's alone.
+    const plain = serve(answers, "");
+    plain("/good/");
+    expect(plain("/bad/")[1]).toBe(`${MARK}${TOOLBAR}Internal error`);
   });
 
   test("puts it into a failing page's head, its html, or its start, marked; never twice", () => {
-    const mark = `<meta name="${PROBLEM_MARK}">`;
-    expect(withHead("<html><head><title>x</title></head></html>", "H")).toBe(
-      `<html><head><title>x</title>${mark}H</head></html>`,
+    const pages = {
+      "/head/": "<html><head><title>x</title></head></html>",
+      "/html/": PROBLEM,
+      "/has/": GOOD,
+    };
+    const ask = serve({
+      "/good/": (res) => {
+        res.setHeader("content-type", "text/html");
+        res.end(GOOD);
+      },
+      ...Object.fromEntries(
+        Object.entries(pages).map(([path, page]) => [
+          path,
+          (res: ServerResponse) => {
+            res.setHeader("content-type", "text/html");
+            res.statusCode = 500;
+            res.end(page);
+          },
+        ]),
+      ),
+    });
+    ask("/good/");
+    const head = `${MARK}<script>held()</script>${TOOLBAR}`;
+    expect(ask("/head/")[1]).toBe(`<html><head><title>x</title>${head}</head></html>`);
+    expect(ask("/html/")[1]).toBe(
+      PROBLEM.replace('<html lang="en">', `<html lang="en"><head>${head}</head>`),
     );
-    expect(withHead(PROBLEM, "H")).toBe(
-      PROBLEM.replace('<html lang="en">', `<html lang="en"><head>${mark}H</head>`),
-    );
-    expect(withHead("Internal error", "H")).toBe(`${mark}HInternal error`);
-    expect(withHead(GOOD, "H")).toBe(GOOD);
+    expect(ask("/has/")[1]).toBe(GOOD);
   });
 
   test("keeps the head of each page drawn and gives it to a failing page after", async () => {
@@ -180,9 +222,6 @@ describe("the toolbar on a page the site can't draw", { tags: ["sanity"] }, () =
     expect(page).toContain(TOOLBAR);
     expect(page).not.toContain("/moved/");
     expect(page).not.toContain(PROBLEM_MARK);
-    expect(withHead(PROBLEM, "H", false)).toBe(
-      PROBLEM.replace('<html lang="en">', '<html lang="en"><head>H</head>'),
-    );
   });
 
   test("the final length replaces one set before, with headers given as lists, and the caller's are left as given", () => {

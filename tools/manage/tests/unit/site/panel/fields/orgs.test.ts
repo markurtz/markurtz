@@ -2,12 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The names of site.yaml's orgs, as the Experience entries give them.
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  forgetOrgWords,
-  orgWords,
-  siteWithOrgs,
-} from "../../../../../src/site/panel/fields/orgs.ts";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
 import * as entries from "../../../../../src/site/panel/structure/api.ts";
 
 vi.mock("../../../../../src/site/panel/structure/api.ts", async (real) => ({
@@ -30,9 +26,9 @@ const roles = (...list: readonly (readonly [string, string])[]): Read =>
 /** Settings with a list of orgs. */
 const RAW = { labels: { orgs: ["personal", "acme", "burst", "draft"] } };
 
-beforeEach(() => {
-  forgetOrgWords();
-});
+/** The orgs' names, as a form's settings give them. */
+const orgWords = async (): Promise<Readonly<Record<string, string>>> =>
+  (await siteWithOrgs(RAW)).labels.get("orgs")?.words ?? {};
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -43,10 +39,7 @@ describe("the orgs' names", { tags: ["sanity"] }, () => {
     vi.mocked(entries.readEntries).mockResolvedValue(
       roles(["acme", "Acme Corp"], ["draft", ""], ["blank", "  "]),
     );
-    expect([...(await orgWords())]).toEqual([
-      ["personal", "Personal"],
-      ["acme", "Acme Corp"],
-    ]);
+    expect(await orgWords()).toEqual({ personal: "Personal", acme: "Acme Corp" });
   });
 
   test("are read once for the forms that ask together, and afresh for the next form", async () => {
@@ -55,34 +48,18 @@ describe("the orgs' names", { tags: ["sanity"] }, () => {
     const both = [orgWords(), orgWords()];
     expect(entries.readEntries).toHaveBeenCalledOnce();
     first.resolve(roles(["acme", "Acme"]));
-    expect((await both[1])?.get("acme")).toBe("Acme");
+    expect((await both[1])?.["acme"]).toBe("Acme");
     // A role renamed since: the next form reads it as it is now.
     vi.mocked(entries.readEntries).mockResolvedValue(roles(["acme", "Acme Corp"]));
-    expect((await orgWords()).get("acme")).toBe("Acme Corp");
+    expect((await orgWords())["acme"]).toBe("Acme Corp");
     expect(entries.readEntries).toHaveBeenCalledTimes(2);
   });
 
   test("are none when the roles can't be read, and read again the next time", async () => {
     vi.mocked(entries.readEntries).mockRejectedValueOnce(new Error("offline"));
-    expect((await orgWords()).size).toBe(0);
+    expect(await orgWords()).toEqual({});
     vi.mocked(entries.readEntries).mockResolvedValue(roles(["acme", "Acme"]));
-    expect((await orgWords()).get("acme")).toBe("Acme");
-  });
-
-  test("a read forgotten while on its way doesn't forget the one after it", async () => {
-    const slow = Promise.withResolvers<Read>();
-    vi.mocked(entries.readEntries).mockReturnValueOnce(slow.promise);
-    const old = orgWords();
-    forgetOrgWords();
-    const held = Promise.withResolvers<Read>();
-    vi.mocked(entries.readEntries).mockReturnValueOnce(held.promise);
-    const next = orgWords();
-    slow.resolve(roles());
-    await old;
-    // The newer read is still the one shared.
-    expect(orgWords()).toBe(next);
-    held.resolve(roles());
-    await next;
+    expect((await orgWords())["acme"]).toBe("Acme");
   });
 });
 

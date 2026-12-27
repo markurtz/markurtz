@@ -24,7 +24,7 @@ let asked: Promise<ReadonlyMap<string, string>> | undefined;
  * Each org's name, by its id; none when the roles can't be read. A role with no title yet has no
  * name to give, so its id stands.
  */
-export const orgWords = (): Promise<ReadonlyMap<string, string>> => {
+const orgWords = (): Promise<ReadonlyMap<string, string>> => {
   if (asked) return asked;
   const mine = readEntries(["experience"], {})
     .then(
@@ -38,15 +38,10 @@ export const orgWords = (): Promise<ReadonlyMap<string, string>> => {
     )
     .catch(() => new Map<string, string>())
     .finally(() => {
-      if (asked === mine) asked = undefined;
+      asked = undefined;
     });
   asked = mine;
   return mine;
-};
-
-/** Forgets a read on its way, for a test. */
-export const forgetOrgWords = (): void => {
-  asked = undefined;
 };
 
 /** The settings as read, with each org's name as its words (a word site.yaml gives kept). */

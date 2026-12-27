@@ -13,7 +13,7 @@ import { $$ } from "./dom";
  * Fades the stops whose target is hidden, and takes them out of the tab order, since they lead
  * nowhere. Every stop has its data-jump (the selector needs it).
  */
-export const syncJumps = (): void => {
+const syncJumps = (): void => {
   for (const a of $$("[data-jump]")) {
     const target = document.getElementById(a.dataset["jump"] as string);
     const off = !target || Boolean(target.closest("[hidden]"));

@@ -17,7 +17,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 
 /** How many pictures a page holds at most. */
-export const PAGE = 40;
+const PAGE = 40;
 
 /** How far from the screen a page still draws, in px. */
 const NEAR = "1200px 0px";

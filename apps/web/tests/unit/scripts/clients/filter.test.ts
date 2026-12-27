@@ -4,44 +4,65 @@
 // Filters: tags in one facet widen, facets narrow, and only a facet with a choice is offered; then
 // the Filter menu on the page, with Share and Download following what is showing.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
-import {
-  facetValues,
-  labelPhotos,
-  matches,
-  noFilters,
-} from "../../../../src/scripts/clients/filter";
 import { fakeWorker, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
+import { pressKey } from "../../../helpers/stand-ins";
 
-describe("matches", { tags: ["sanity"] }, () => {
-  test("tags in one facet widen, different facets narrow, search matches every word", () => {
-    labelPhotos(GALLERY, (d) => `Added ${d}`);
-    const f = noFilters();
-    const ids = (words = ""): string[] =>
-      GALLERY.photos.filter((p) => matches(p, f, words)).map((p) => p.id);
-    expect(ids()).toEqual(["p1", "p2", "p3", "p4"]);
+const chip = (f: string, v: string): HTMLElement =>
+  q(`.cg-pop .chip[data-f="${f}"][data-v="${v}"]`);
+
+/** Searches the gallery, and waits until the typing rests. */
+const searchFor = (words: string): void => {
+  const search = q<HTMLInputElement>("#cg-q");
+  search.value = words;
+  search.dispatchEvent(new Event("input"));
+  vi.advanceTimersByTime(400);
+};
+
+/** A facet's tags in the Filter menu, by value, with how many photos have each. */
+const tagsIn = (f: string): [string, number][] =>
+  [...document.querySelectorAll<HTMLElement>(`.cg-pop .chip[data-f="${f}"]`)].map((b) => [
+    b.dataset["v"] as string,
+    Number(b.querySelector("i")?.textContent),
+  ]);
+
+describe("what a filter leaves", { tags: ["sanity"] }, () => {
+  test("tags in one facet widen, different facets narrow, search matches every word", async () => {
+    await openPortal(fakeWorker());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
     // A parent keyword holds what is under it.
-    f.who.add("Alex").add("Family");
-    expect(ids()).toEqual(["p1", "p3", "p4"]);
-    f.what.add("Candid");
-    expect(ids()).toEqual(["p1", "p3"]);
-    expect(ids("vows")).toEqual(["p3"]);
-    expect(ids("garden")).toEqual(["p3"]);
-    expect(ids("ceremony alex")).toEqual(["p3"]);
-    expect(ids("nowhere")).toEqual([]);
+    chip("who", "Alex").click();
+    chip("who", "Family").click();
+    expect(visible()).toEqual(["p1", "p3", "p4"]);
+    chip("what", "Candid").click();
+    expect(visible()).toEqual(["p1", "p3"]);
+    searchFor("vows");
+    expect(visible()).toEqual(["p3"]);
+    searchFor("garden");
+    expect(visible()).toEqual(["p3"]);
+    searchFor("ceremony alex");
+    expect(visible()).toEqual(["p3"]);
+    searchFor("nowhere");
+    expect(visible()).toEqual([]);
   });
-});
 
-describe("facetValues", { tags: ["sanity"] }, () => {
-  test("a facet is offered only with two or more values, with how many photos have each", () => {
-    const values = facetValues(GALLERY);
-    expect([...values.keys()]).toEqual(["who", "what", "scene", "delivery"]);
-    expect([...(values.get("who") ?? [])]).toEqual([
+  test("a facet is offered only with two or more values, with how many photos have each", async () => {
+    await openPortal(fakeWorker());
+    const facets = [...document.querySelectorAll<HTMLElement>("[data-tb-filter] [data-facet]")];
+    expect(facets.filter((f) => !f.hidden).map((f) => f.dataset["facet"])).toEqual([
+      "who",
+      "what",
+      "scene",
+      "delivery",
+    ]);
+    expect(tagsIn("who")).toEqual([
       ["Alex", 2],
       ["Sam", 2],
       ["Family", 1],
       ["Family|Alex's parents", 1],
     ]);
-    expect([...(values.get("scene") ?? [])]).toEqual([
+    expect(tagsIn("scene")).toEqual([
       ["Getting ready", 2],
       ["Getting ready|Rings", 1],
       ["Ceremony", 2],
@@ -49,9 +70,6 @@ describe("facetValues", { tags: ["sanity"] }, () => {
     ]);
   });
 });
-
-const chip = (f: string, v: string): HTMLElement =>
-  q(`.cg-pop .chip[data-f="${f}"][data-v="${v}"]`);
 
 describe("the Filter menu", { tags: ["regression"] }, () => {
   test("narrows the photos, and Share and Download follow what is showing", async () => {
@@ -146,8 +164,7 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
   test("Escape closes the menu and goes back to its button; another key doesn't", async () => {
     await openPortal(fakeWorker());
     const menu = q<HTMLDetailsElement>("[data-tb-filter]");
-    const press = (key: string) =>
-      menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    const press = (key: string) => pressKey(menu, key);
     press("Escape");
     menu.open = true;
     press("a");

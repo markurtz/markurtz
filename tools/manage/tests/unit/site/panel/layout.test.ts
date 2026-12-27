@@ -10,25 +10,19 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { draftsFile, keepDraft } from "../../../../src/app/page/drafts.ts";
 import { appOf, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import type { GalleryLayout } from "../../../../src/site/clients/layout.ts";
-import {
-  carriedOf,
-  GalleryPage,
-  readLayout,
-  unmatchedOf,
-  yamlTurn,
-} from "../../../../src/site/panel/layout.tsx";
+import { GalleryPage, readLayout, yamlTurn } from "../../../../src/site/panel/layout.tsx";
 import type { Picture } from "../../../../src/app/albums/types.ts";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../helpers/settings.ts";
 
 registerStructure();
 
@@ -43,6 +37,8 @@ let folder = "";
 let file = "";
 /** Routes that answer with a failure, by method and path. */
 let failing = new Set<string>();
+/** The gallery's photos as the tool reads them, when a test says; else its folder's. */
+let photos: Picture[] | undefined;
 
 const LONG =
   "title: Lee wedding # theirs\nintro: Welcome!\nblocks:\n  - {id: hi, type: note, text: Hi., at: {after: p1}}\n";
@@ -57,6 +53,7 @@ beforeEach(() => {
   mkdirSync(folder);
   saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder }] } }, local);
   failing = new Set();
+  photos = undefined;
   const app = appOf({
     key: KEY,
     port: PORT,
@@ -69,6 +66,8 @@ beforeEach(() => {
     const path = url.replace("/_manage/api", "");
     if (failing.has(`${init?.method ?? "GET"} ${path.split("?")[0]}`))
       return Promise.resolve(new Response("oops", { status: 502, statusText: "Bad Gateway" }));
+    if (photos && path.startsWith("/albums/media"))
+      return Promise.resolve(Response.json({ pictures: photos, offline: [] }));
     return app.request(`/api${path}`, {
       ...init,
       headers: {
@@ -405,26 +404,53 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
 });
 
 /** A picture with these facts. */
-const pic = (facts: Partial<Picture["facts"]>): Picture =>
-  ({ facts: { who: [], what: [], scene: [], keywords: [], ...facts } }) as unknown as Picture;
+const pic = (id: string, given: Partial<Picture["facts"]>): Picture => {
+  const facts = { who: [], what: [], scene: [], keywords: [], ...given };
+  return {
+    id,
+    where: "local",
+    standing: { state: "up", ticked: true },
+    facts,
+    stack: { files: [{ file: id, name: id }], standings: [], sources: [], facts },
+  } as unknown as Picture;
+};
 
 describe("what Send would stop on", { tags: ["smoke"] }, () => {
-  test("a tag at any level, a town, never a camera", () => {
-    const carried = carriedOf([pic({ scene: ["Party|Cake"], town: "Lyon" }), pic({})]);
-    const needs = [
-      { section: "A", group: "scene", value: "Party" },
-      { section: "A", group: "scene", value: "Party|Cake" },
-      { section: "A", group: "scene", value: "Cake" },
-      { section: "B", group: "who", value: "Party" },
-      { section: "C", group: "places", value: "Lyon" },
-      { section: "C", group: "places", value: "Paris" },
-      { section: "D", group: "camera", value: "EOS R8" },
-    ] as const;
-    expect(unmatchedOf(needs, carried).map((n) => `${n.section} ${n.value}`)).toEqual([
-      "A Cake",
-      "B Party",
-      "C Paris",
-      "D EOS R8",
+  test("a rule is met by a tag at any level or a town, never a camera", async () => {
+    // jsdom has no ResizeObserver, which a card's strip of pictures measures itself with.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    photos = [pic("/f/a.jpg", { scene: ["Party|Cake"], town: "Lyon" }), pic("/f/b.jpg", {})];
+    writeFileSync(
+      file,
+      `body:
+  - section: A
+    scene: [Party, "Party|Cake", Cake]
+  - section: B
+    who: [Party]
+  - section: C
+    places: [Lyon, Paris]
+  - section: D
+    camera: [EOS R8]
+`,
+    );
+    await draw();
+    const list = (await screen.findByText("Send stops until a photo matches each of these:"))
+      .parentElement as HTMLElement;
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent?.split(/ yet|, so/)[0]),
+    ).toEqual([
+      "A: no photo has the scene tag “Cake”",
+      "B: no photo has the who tag “Party”",
+      "C: no photo was taken in Paris",
+      "D: a client gallery's photos name no camera",
     ]);
   });
 

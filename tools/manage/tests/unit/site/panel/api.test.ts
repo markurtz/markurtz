@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   changeLabel,
-  KEEPALIVE_MOST,
   checkPage,
   readAlbumGear,
   readCook,
@@ -105,7 +104,7 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
     await writePage("/a/", "s1", [{ path: ["title"], value: "A" }]);
     expect(calls[0]?.[1]?.keepalive).toBe(true);
     // Past the browser's limit for such a request it would be refused outright: sent plainly.
-    await writeCook("/a/", "s", "é".repeat(KEEPALIVE_MOST / 2));
+    await writeCook("/a/", "s", "é".repeat(30_000));
     expect(calls[1]?.[1]?.keepalive).toBeUndefined();
     expect(JSON.parse(String(calls[1]?.[1]?.body))).toMatchObject({ address: "/a/" });
   });

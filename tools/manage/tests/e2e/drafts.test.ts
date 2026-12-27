@@ -7,11 +7,15 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { KINDS } from "@markurtz/content/kinds";
 import { afterAll, describe, expect, test } from "vitest";
-import { ENTRY_KINDS, newEntry, newForm } from "../../src/site/life.ts";
+import { newEntry, newForm } from "../../src/site/life.ts";
 import { siteToRun } from "../helpers/site.ts";
 
 const BUILD_MS = 300_000;
+
+/** Every kind whose entries each have a folder of their own, which + New makes. */
+const ENTRY_KINDS = KINDS.filter((k) => k.folder.endsWith("/<slug>")).map((k) => k.name);
 
 /** A value for a key New asks that is no choice: the words it needs, or plain words. */
 const WRITTEN: Readonly<Record<string, unknown>> = {
@@ -36,7 +40,7 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
     "leaves the build passing, with no page, card or list item for any draft",
     { timeout: BUILD_MS },
     () => {
-      const made = ENTRY_KINDS.map(({ name: kind }) => {
+      const made = ENTRY_KINDS.map((kind) => {
         const form = newForm(content, kind);
         const facts: Record<string, unknown> = { ...form.suggests };
         for (const key of form.asks) {

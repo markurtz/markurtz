@@ -5,18 +5,17 @@
 // Needs you's pictures: each page with a folder here says how many pictures are blocked and why,
 // judged with its held edits, and how many best guesses wait; galleries and pages with no folder
 // are left out.
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../src/app/albums/types.ts";
 import type { Need } from "../../../../src/site/needs.ts";
-import {
-  allNeeds,
-  NEEDS_PAUSE_MS,
-  pagesToRead,
-  pictureNeedsOf,
-  usePictureNeeds,
-} from "../../../../src/site/panel/needed.ts";
-import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+import { pageLoad } from "../../../helpers/page-load.ts";
+
+const modules = () => import("../../../../src/site/panel/needed.ts");
+/** The panel's code as the page has it. */
+let panel: Awaited<ReturnType<typeof modules>>;
+
+const NEEDS_PAUSE_MS = 1500;
 
 const ALBUM = "studio/albums/drake";
 const PAGE = { album: ALBUM, address: "/studio/albums/drake/", title: "Drake" };
@@ -35,6 +34,8 @@ const picture = (id: string, given: Record<string, unknown> = {}): Picture => {
 
 const FULL = { alt: "Ice", taken: "2024:12:24 10:18:00", zone: "-03:00", town: "Ushuaia" };
 
+/** The albums, each with how many folders it has here. */
+let albums = [{ id: ALBUM, folders: 1 }];
 let held: unknown[] = [];
 let fills: unknown[] = [];
 /** The pages with pictures, as the site lists them. */
@@ -46,7 +47,9 @@ let fillsDown = false;
 /** The paths asked for, in order. */
 let asked: string[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  panel = await pageLoad(modules);
+  albums = [{ id: ALBUM, folders: 1 }];
   held = [];
   fills = [];
   asked = [];
@@ -57,7 +60,7 @@ beforeEach(() => {
     const path = url.replace(/^.*\/_manage\/api/, "");
     asked.push(path);
     if (path.startsWith("/site/needs/pages")) return Response.json(served);
-    if (path === "/albums") return Response.json({ albums: [{ id: ALBUM, folders: 1 }] });
+    if (path === "/albums") return Response.json({ albums });
     if (path.startsWith("/held")) return Response.json({ held, carried: [], version: 1 });
     if (path.startsWith("/albums/media")) {
       // Over a wire, each album's answer comes in its own time.
@@ -84,13 +87,19 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  forgetKept();
 });
+
+/** What Needs you finds as it opens, once it has read every page's pictures. */
+const found = async () => {
+  const hook = renderHook(() => panel.usePictureNeeds(0));
+  await waitFor(() => expect(hook.result.current.reading).toBe(false));
+  return hook.result.current.needs ?? [];
+};
 
 describe("what the pictures need", { tags: ["smoke"] }, () => {
   test("blocked pictures by what they need, judged with the edits held for them", async () => {
     held = [{ title: "Words of c.jpg", edit: { files: ["/f/c.jpg"], set: { alt: "Seals" } } }];
-    expect((await pictureNeedsOf(PAGE)).map((n) => [n.kind, n.message, n.row])).toEqual([
+    expect((await found()).map((n) => [n.kind, n.message, n.row])).toEqual([
       ["blocked", "1 picture · Needs words", "pictures"],
       ["blocked", "1 picture · Needs a time", "pictures"],
     ]);
@@ -112,7 +121,7 @@ describe("what the pictures need", { tags: ["smoke"] }, () => {
         notes: [{ reason: "from the track at its time", facts: ["country"], sure: true }],
       },
     ];
-    const needs = await pictureNeedsOf(PAGE);
+    const needs = await found();
     expect(needs.filter((n) => n.kind === "guess").map((n) => n.message)).toEqual([
       "1 best guess to check",
     ]);
@@ -120,26 +129,23 @@ describe("what the pictures need", { tags: ["smoke"] }, () => {
 
   test("pictures held back are still said when the guesses can't be read", async () => {
     fillsDown = true;
-    const needs = await pictureNeedsOf(PAGE);
+    const needs = await found();
     expect(needs.map((n) => n.kind)).toContain("blocked");
     expect(needs.map((n) => n.kind)).not.toContain("guess");
   });
 
-  test("only pages with a folder here, never a client gallery", () => {
-    const pages = [
-      PAGE,
-      { ...PAGE, album: "studio/albums/away" },
-      { ...PAGE, album: "studio/clients/x" },
+  test("only pages with a folder here, never a client gallery", async () => {
+    const [away, client] = ["studio/albums/away", "studio/clients/x"];
+    served = [PAGE, { ...PAGE, album: away }, { ...PAGE, album: client }];
+    albums = [
+      { id: ALBUM, folders: 1 },
+      { id: away, folders: 0 },
+      { id: client, folders: 2 },
     ];
-    const list = {
-      albums: [
-        { id: ALBUM, folders: 1 },
-        { id: "studio/albums/away", folders: 0 },
-        { id: "studio/clients/x", folders: 2 },
-      ],
-      problems: [],
-    } as never;
-    expect(pagesToRead(pages, list).map((p) => p.album)).toEqual([ALBUM]);
+    await found();
+    expect(asked.filter((path) => path.startsWith("/albums/media"))).toEqual([
+      `/albums/media?${new URLSearchParams({ id: ALBUM })}`,
+    ]);
   });
 
   test("the server's needs and the pictures', page by page, Home first", () => {
@@ -163,7 +169,7 @@ describe("what the pictures need", { tags: ["smoke"] }, () => {
         kind: "guess",
       },
     ] as const;
-    expect(allNeeds(site, pictures).map((n) => [n.address, n.kind])).toEqual([
+    expect(panel.allNeeds(site, pictures).map((n) => [n.address, n.kind])).toEqual([
       ["/", "held"],
       ["/a/", "blocked"],
       ["/b/", "failed"],
@@ -185,7 +191,7 @@ const drawn = async (): Promise<void> => {
 describe("the pictures' needs as the site changes", { tags: ["sanity"] }, () => {
   test("are read at once as the screen opens, then only once the changes have rested", async () => {
     vi.useFakeTimers();
-    const hook = renderHook(({ changed }) => usePictureNeeds(changed), {
+    const hook = renderHook(({ changed }) => panel.usePictureNeeds(changed), {
       initialProps: { changed: 0 },
     });
     expect(hook.result.current.reading).toBe(true);
@@ -217,7 +223,7 @@ describe("the pictures' needs as the site changes", { tags: ["sanity"] }, () => 
     const shown: number[] = [];
     const hook = renderHook(
       ({ changed }) => {
-        const got = usePictureNeeds(changed);
+        const got = panel.usePictureNeeds(changed);
         shown.push(got.needs?.length ?? 0);
         return got;
       },
@@ -249,7 +255,7 @@ describe("the pictures' needs as the site changes", { tags: ["sanity"] }, () => 
 
   test("with the tool stopped there are none, and reading is over", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
-    const hook = renderHook(() => usePictureNeeds(0));
+    const hook = renderHook(() => panel.usePictureNeeds(0));
     await act(async () => {
       await Promise.resolve();
     });

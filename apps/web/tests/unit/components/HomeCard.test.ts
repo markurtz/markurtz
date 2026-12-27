@@ -40,12 +40,23 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
     );
   });
 
+  test.each([
+    [{ text: "Talk", lead: "mic" }, 1],
+    [{ text: "Talk", trail: "arrow-right" }, 1],
+    [{ text: "Talk" }, 0],
+  ])("the pill %o has %i icon", async (tag, icons) => {
+    const card = { href: "x/", media: { cover: "speaking" }, eye: "E", title: "T", tag };
+    const pill = (await mountSample("HomeCard.astro", { card })).querySelector(".hm-tag");
+    expect(pill?.querySelectorAll("svg")).toHaveLength(icons);
+    expect(pill?.textContent?.trim()).toBe("Talk");
+  });
+
   test("a logo with colors brings them for hover", async () => {
     const field = (
       await mountSample("HomeCard.astro", {
         card: {
           href: "x/",
-          media: { cover: "software-1", logo: "speculators" },
+          media: { logo: "speculators" },
           eye: "E",
           title: "T",
         },
@@ -61,7 +72,7 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
       await mountSample("HomeCard.astro", {
         card: {
           href: "x/",
-          media: { cover: "software-1", logo: "sparseml" },
+          media: { logo: "sparseml" },
           eye: "E",
           title: "T",
         },
@@ -83,7 +94,7 @@ describe("HomeCard", { tags: ["sanity"] }, () => {
       await mountSample("HomeCard.astro", {
         card: {
           href: "x/",
-          media: { cover: "software-1", logo: "guidellm" },
+          media: { logo: "guidellm" },
           eye: "E",
           title: "T",
         },

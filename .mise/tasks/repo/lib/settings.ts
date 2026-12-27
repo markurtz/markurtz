@@ -56,7 +56,7 @@ interface Label {
   description: string;
 }
 /** The file. Only `repo` is needed: a section left out is not managed. */
-export interface Settings {
+interface Settings {
   repo: string;
   repository?: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
   security?: Record<string, boolean>;
@@ -527,7 +527,7 @@ const sections = async (s: Settings): Promise<Section[]> => {
  * The fields `want` sets that GitHub left out of `live`. GitHub omits a field the token may not
  * read (a repository's merge settings, a ruleset's bypass list) rather than refusing the call.
  */
-export const hidden = (want: Json, live: Json | undefined, at = ""): string[] => {
+const hidden = (want: Json, live: Json | undefined, at = ""): string[] => {
   if (want === null || typeof want !== "object") return [];
   if (live === null || typeof live !== "object") return [];
   // A list's entries that have a type, such as a ruleset's rules, are matched by it, since
@@ -555,7 +555,7 @@ export const hidden = (want: Json, live: Json | undefined, at = ""): string[] =>
  * The places where `live` differs from `want`, comparing only what `want` sets. A field GitHub
  * left out is not a difference: `hidden` lists those.
  */
-export const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
+const differences = (want: Json, live: Json | undefined, at = ""): string[] => {
   const changed = (): string[] => [
     `${at ? `${at}: ` : ""}${JSON.stringify(live)} → ${JSON.stringify(want)}`,
   ];

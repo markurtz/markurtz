@@ -28,7 +28,7 @@ import { PICK_WORDS as W } from "./words.ts";
 setWorkerUrl(workerUrl);
 
 /** How near the map opens on a point, and with none, on the whole world. */
-export const NEAR_ZOOM = 9;
+const NEAR_ZOOM = 9;
 const WORLD_ZOOM = 0.6;
 
 /** A point. */

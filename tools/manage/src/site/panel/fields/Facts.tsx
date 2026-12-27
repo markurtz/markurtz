@@ -202,13 +202,13 @@ const WIDE = new Set<FieldSpec["type"]>([
 ]);
 
 /** Whether a field takes a whole line when the fields sit two to a line. */
-export const isWide = (spec: FieldSpec): boolean => WIDE.has(spec.type);
+const isWide = (spec: FieldSpec): boolean => WIDE.has(spec.type);
 
 /**
  * Which group a field sits in: its dates and priority on the card, links and pictures with the files, tags in
  * the page's settings, and the kind's own facts as its details.
  */
-export const groupOf = (spec: FieldSpec): FactGroupId =>
+const groupOf = (spec: FieldSpec): FactGroupId =>
   spec.id === "date" || spec.id === "until" || spec.id === "priority"
     ? "card"
     : spec.id === "tags"

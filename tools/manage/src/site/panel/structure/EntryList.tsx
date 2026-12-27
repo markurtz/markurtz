@@ -54,7 +54,7 @@ const kindOrNone = (name: string): Kind | undefined => {
 };
 
 /** What a list is called, for a screen reader: its kinds' own words ("Blog posts"), not their ids. */
-export const listLabel = (kinds: readonly string[]): string =>
+const listLabel = (kinds: readonly string[]): string =>
   [...new Set(kinds.map((k) => kindOrNone(k)?.nouns?.label ?? k))].join(", ");
 
 /** The screen of a card-only entry's details, by its folder. */
@@ -122,7 +122,7 @@ export const useSite = (): Site | undefined => {
 };
 
 /** Marks beside an entry's title: how it stands, Draft, pinned. */
-export const Marks = ({ entry }: { readonly entry: Entry }) => (
+const Marks = ({ entry }: { readonly entry: Entry }) => (
   <>
     <StateMark entry={entry} />
     {entry.draft ? <span className="tag draft">{STRUCTURE.draft}</span> : null}
@@ -139,13 +139,13 @@ export const Marks = ({ entry }: { readonly entry: Entry }) => (
 export type ListSort = "site" | "newest" | "oldest" | "title";
 
 /** A list's sorts, the site's own first. */
-export const SORTS: readonly ListSort[] = ["site", "newest", "oldest", "title"];
+const SORTS: readonly ListSort[] = ["site", "newest", "oldest", "title"];
 
 /**
  * The entries in a sort: the site's order as read; by date, newest or oldest first (an entry with
  * no date last); or by title.
  */
-export const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => {
+const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => {
   if (sort === "site") return [...list];
   if (sort === "title") return list.toSorted((a, b) => a.title.localeCompare(b.title));
   const way = sort === "newest" ? -1 : 1;
@@ -167,7 +167,7 @@ const STATES: readonly State[] = ["no pictures", "to check", "ready"];
 export type ListFilter = "" | "pinned" | "draft" | `state:${State}` | `${string}=${string}`;
 
 /** The entries a filter keeps. */
-export const filterEntries = (
+const filterEntries = (
   list: readonly Entry[],
   filter: ListFilter,
   columns: readonly FieldSpec[],
@@ -185,7 +185,7 @@ export const filterEntries = (
 };
 
 /** The entries a search keeps: those whose title, summary or year holds every word typed. */
-export const searchEntries = (list: readonly Entry[], query: string): Entry[] => {
+const searchEntries = (list: readonly Entry[], query: string): Entry[] => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...list];
   return list.filter((e) => {
@@ -195,7 +195,7 @@ export const searchEntries = (list: readonly Entry[], query: string): Entry[] =>
 };
 
 /** What a row says of an entry, after its title: its years, its pictures and its first labels. */
-export const entryLine = (entry: Entry, columns: readonly FieldSpec[], n = 2): string =>
+const entryLine = (entry: Entry, columns: readonly FieldSpec[], n = 2): string =>
   [
     yearsOf(entry.date, entry.until),
     entry.pictures ? ENTRY.pictures(entry.pictures) : undefined,

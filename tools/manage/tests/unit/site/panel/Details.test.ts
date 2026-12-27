@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { KINDS } from "@markurtz/content/kinds";
-import { Details, PAUSE_MS, summaryHelpOf } from "../../../../src/site/panel/Details.tsx";
+import { Details, PAUSE_MS } from "../../../../src/site/panel/Details.tsx";
 import { UnsavedContext } from "../../../../src/site/panel/unsaved.ts";
 import { SUMMARY_SHOWN, WORDS } from "../../../../src/site/panel/words.ts";
 import type { PageView } from "../../../../src/site/panel/api.ts";
@@ -179,14 +179,24 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
   });
 });
 
+/** The help of the Summary field on a page of this kind, or nothing when it has no field. */
+const helpOf = (kind: string | undefined, summary: string): string | null | undefined => {
+  cleanup();
+  const { kind: _, ...page } = PAGE;
+  render(createElement(Details, props({ page: { ...page, summary, ...(kind ? { kind } : {}) } })));
+  const field = screen.queryByLabelText("Summary");
+  if (!field) return undefined;
+  return document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent;
+};
+
 describe("the Summary field, by where the site shows a summary", { tags: ["sanity"] }, () => {
   test("says where each kind's summary shows, and is left out where it shows nowhere", () => {
-    expect(summaryHelpOf(undefined, "")).toBe(WORDS.summaryHelp);
-    expect(summaryHelpOf("about", "")).toBe(WORDS.summaryHelp);
-    expect(summaryHelpOf("software", "")).toBe(SUMMARY_SHOWN["software"]);
-    expect(summaryHelpOf("recipe", "")).toBeUndefined();
+    expect(helpOf(undefined, "")).toBe(WORDS.summaryHelp);
+    expect(helpOf("about", "")).toBe(WORDS.summaryHelp);
+    expect(helpOf("software", "")).toBe(SUMMARY_SHOWN["software"]);
+    expect(helpOf("recipe", "")).toBeUndefined();
     // One written by hand stays in reach, saying the site doesn't show it.
-    expect(summaryHelpOf("talk", "Words.")).toBe(WORDS.summaryNowhere);
+    expect(helpOf("talk", "Words.")).toBe(WORDS.summaryNowhere);
   });
 
   test("names only kinds the site has", () => {

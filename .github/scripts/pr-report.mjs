@@ -95,7 +95,7 @@ const BLOCK_LABEL = "block:";
  * @param {string} text The file's text.
  * @returns {Map<string, string[]>}
  */
-export const readFilters = (text) => {
+const readFilters = (text) => {
   /** @type {Map<string, string[]>} */
   const filters = new Map();
   let block = "";
@@ -146,7 +146,7 @@ const matchesFilter = (path, pattern) => {
  * @param {string[]} files The paths the PR changes.
  * @returns {string[]}
  */
-export const blockLabels = (filters, files) =>
+const blockLabels = (filters, files) =>
   [...filters]
     .filter(
       ([block, patterns]) =>

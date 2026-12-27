@@ -5,20 +5,35 @@
 // count are written, and how the keyboard moves through them. Over the header as the site writes
 // it, with a stand-in for Pagefind's script.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeDialogs, fakeScrollIntoView } from "../../helpers/stand-ins";
-import { initDialog, type Hit } from "../../../src/scripts/search-dialog";
+import { fakeDialogs, fakeScrollIntoView, pressKey } from "../../helpers/stand-ins";
+import { initDialog } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
-import { resetStrings } from "../../../src/scripts/strings";
 import { mountSample } from "../../helpers/components";
 
 /** The site header's markup, with its search button and dialog, as SiteHeader writes them. */
 let HEADER = "";
 
+/** A result as Pagefind gives it. */
+interface Hit {
+  url: string;
+  excerpt: string;
+  meta: { title?: string; section?: string };
+  content?: string;
+  locations?: number[];
+}
+
 /** A result. */
-const hit = (url: string, title: string, section: string): Hit => ({
+const hit = (url: string, title: string, section?: string): Hit => ({
   url,
   excerpt: `<mark>${title}</mark>`,
-  meta: { title, section },
+  meta: section === undefined ? { title } : { title, section },
+});
+
+/** A result with its words and where the query matched them. */
+const page = (content: string, locations: number[]): Hit => ({
+  ...hit("/x/", "X", "site"),
+  content,
+  locations,
 });
 
 /** What Pagefind's search gives back. */
@@ -58,11 +73,6 @@ const type = async (q: string): Promise<void> => {
   input().dispatchEvent(new Event("input"));
   await settle();
 };
-const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}): KeyboardEvent => {
-  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more });
-  el.dispatchEvent(e);
-  return e;
-};
 
 beforeAll(async () => {
   HEADER = (await mountSample("SiteHeader.astro")).innerHTML;
@@ -71,7 +81,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  resetStrings();
   document.body.innerHTML = HEADER;
 });
 
@@ -87,7 +96,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     const load = vi.fn<() => Promise<never>>();
     initSearch(load);
     expect(button().hidden).toBe(true);
-    press(window, "k", { ctrlKey: true });
+    pressKey(window, "k", { ctrlKey: true });
     expect(load).not.toHaveBeenCalled();
   });
 
@@ -321,13 +330,13 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     button().click();
     await settle();
     await type("table");
-    press(input(), "ArrowDown");
+    pressKey(input(), "ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe("sr-1");
-    press(input(), "ArrowDown");
+    pressKey(input(), "ArrowDown");
     expect(input().getAttribute("aria-activedescendant")).toBe("sr-0");
-    press(input(), "ArrowUp");
+    pressKey(input(), "ArrowUp");
     expect(options()[1]?.getAttribute("aria-selected")).toBe("true");
-    press(input(), "x");
+    pressKey(input(), "x");
     const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
     options()[1]?.addEventListener("click", opened);
     $("[data-search-form]").dispatchEvent(new Event("submit", { cancelable: true }));
@@ -349,15 +358,15 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     start(load);
     const theme = $<HTMLButtonElement>(".theme-btn");
     theme.focus();
-    expect(press(window, "k").defaultPrevented).toBe(false);
+    expect(pressKey(window, "k").defaultPrevented).toBe(false);
     expect(dialog().open).toBe(false);
-    expect(press(window, "k", { metaKey: true }).defaultPrevented).toBe(true);
+    expect(pressKey(window, "k", { metaKey: true }).defaultPrevented).toBe(true);
     await settle();
     expect(dialog().open).toBe(true);
     // Pressed again while open, it stays open and keeps what opened it.
-    press(window, "K", { ctrlKey: true });
+    pressKey(window, "K", { ctrlKey: true });
     await settle();
-    press(input(), "Escape");
+    pressKey(input(), "Escape");
     expect(dialog().open).toBe(false);
     expect(document.activeElement).toBe(theme);
   });
@@ -366,7 +375,7 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     const { load } = fakeIndex({});
     start(load);
     (document.activeElement as HTMLElement | null)?.blur();
-    press(window, "k", { ctrlKey: true });
+    pressKey(window, "k", { ctrlKey: true });
     await settle();
     $<HTMLButtonElement>("[data-search-close]").click();
     expect(dialog().open).toBe(false);
@@ -479,5 +488,154 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     await settle();
     expect(load).toHaveBeenCalledWith("/markurtz/pagefind/pagefind.js");
     delete document.body.dataset["root"];
+  });
+});
+
+/** The addresses the dialog shows for a query, when Pagefind answers it with these results. */
+const search = async (q: string, hits: Hit[]): Promise<(string | null)[]> => {
+  start(fakeIndex({ [q]: hits }).load);
+  button().click();
+  await settle();
+  await type(q);
+  return options().map((a) => a.getAttribute("href"));
+};
+
+/** Whether the dialog keeps a result whose matched word is `found`. */
+const answers = async (q: string, found: string): Promise<boolean> =>
+  (await search(q, [page(found, [0])])).length === 1;
+
+describe("which results answer a search", { tags: ["sanity"] }, () => {
+  test.each([
+    ["creme", "Crème"],
+    ["brulee", "Brûlée,"],
+    ["reykjavik", "Reykjavík!"],
+    ["make", "make-ahead"],
+    ["ahead", "make-ahead"],
+    ["3d", "3D"],
+    ["printing", "printing"],
+  ])(
+    "case, accents, punctuation and hyphens are forgiven, and numbers kept: %s finds %s",
+    async (q, found) => {
+      expect(await answers(q, found)).toBe(true);
+    },
+  );
+
+  test.each([
+    ["running", "runs"],
+    ["cookies", "cookie"],
+    ["berries", "berry"],
+    ["baking", "bake"],
+    ["tables", "table"],
+  ])("%s and %s answer each other", async (a, b) => {
+    expect(await answers(a, b)).toBe(true);
+    dialog().close();
+    document.body.innerHTML = HEADER;
+    expect(await answers(b, a)).toBe(true);
+  });
+
+  test("a word still being typed matches the words it starts", async () => {
+    expect(await answers("antarc", "antarctica")).toBe(true);
+  });
+
+  test.each([
+    ["vegetarian", "ive"],
+    ["xqzvw", "x"],
+    ["pottery", "pot"],
+    // A short word keeps its ending.
+    ["the", "th"],
+    ["bus", "bu"],
+  ])("%s does not answer to %s", async (q, found) => {
+    expect(await answers(q, found)).toBe(false);
+  });
+
+  test.each([
+    ["the matched word answers the query", "cookie", page("Brown butter cookies. Chewy.", [2])],
+    ["the page has an accent", "reykjavik", page("Photos from Reykjavík.", [2])],
+    ["the query has an accent", "reykjavík", page("Photos from Reykjavik.", [2])],
+    ["any one matched word does", "oak table", page("A dark kitchen table.", [1, 3])],
+    ["it has no words to check", "anything", hit("/x/", "X")],
+    ["it says nowhere it matched", "anything", page("words", [])],
+  ])("a result stays when %s", async (_, q, found) => {
+    expect(await search(q, [found])).toEqual(["/x/"]);
+  });
+
+  test.each([
+    ["its match points past the page's words", "cookie", page("Chewy cookies", [9])],
+    ["Pagefind matched a shortened query", "vegetarian", page("Photos and films I've taken", [3])],
+    ["Pagefind matched one letter", "xqzvw", page("Scholar (goes to another site). X (goes", [5])],
+  ])("a result goes when %s", async (_, q, found) => {
+    expect(await search(q, [found])).toEqual([]);
+  });
+});
+
+/** Each group's heading and its results' addresses. */
+const groups = (): [string | null | undefined, (string | null)[]][] =>
+  [...document.querySelectorAll("[role=group]")].map((g) => [
+    g.querySelector("p")?.textContent,
+    [...g.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+  ]);
+
+describe("the order of the results", { tags: ["sanity"] }, () => {
+  test.each([
+    ["Buttermilk pancakes", "pancake", 1],
+    ["Brown butter cookies", "brown cookies", 2],
+    ["Chichén Itzá", "chichen", 1],
+    ["Kitchen table", "chair", 0],
+  ])("%s holds %s %i times", async (title, q, n) => {
+    // Rivals holding none, one, and so on up to all of the query's words. The title comes last of
+    // those that hold as many, and before those that hold fewer.
+    const asked = q.split(" ");
+    const rivals = [...asked.keys(), asked.length].map((k) =>
+      hit(`/${k}/`, ["Other", ...asked.slice(0, k)].join(" "), "lab"),
+    );
+    const order = await search(q, [...rivals, hit("/title/", title, "lab")]);
+    const ahead = Array.from({ length: asked.length + 1 - n }, (_, i) => `/${asked.length - i}/`);
+    expect(order.slice(0, order.indexOf("/title/"))).toEqual(ahead);
+  });
+
+  test("groups by section in the site's order, posts and other pages last", async () => {
+    await search("x", [
+      hit("/about/", "About", "site"),
+      hit("/blog/", "Posts", "blog"),
+      hit("/studio/", "Studio", "studio"),
+      hit("/lab/", "Lab", "lab"),
+      hit("/professional/", "Professional", "professional"),
+    ]);
+    expect(groups()).toEqual([
+      ["Professional", ["/professional/"]],
+      ["Lab", ["/lab/"]],
+      ["Studio", ["/studio/"]],
+      ["Posts", ["/blog/"]],
+      ["About this site", ["/about/"]],
+    ]);
+  });
+
+  test("leaves out the sections with no result", async () => {
+    await search("x", [hit("/about/", "About", "site"), hit("/lab/", "Lab", "lab")]);
+    expect(groups().map(([g]) => g)).toEqual(["Lab", "About this site"]);
+  });
+
+  test("in a section, title matches come first, otherwise Pagefind's order stays", async () => {
+    expect(
+      await search("chilis", [
+        hit("/lab/a/", "Weeknight chili", "lab"),
+        hit("/lab/b/", "Sheet-pan chicken", "lab"),
+        hit("/lab/c/", "Chili crisp noodles", "lab"),
+        hit("/lab/d/", "Garlic green beans", "lab"),
+      ]),
+    ).toEqual(["/lab/a/", "/lab/c/", "/lab/b/", "/lab/d/"]);
+  });
+
+  test("a result with no section, or one it doesn't know, goes under the site's pages", async () => {
+    await search("q", [hit("/x/", "X"), hit("/y/", "Y", "elsewhere"), hit("/lab/", "Lab", "lab")]);
+    expect(groups()).toEqual([
+      ["Lab", ["/lab/"]],
+      ["About this site", ["/x/", "/y/"]],
+    ]);
+  });
+
+  test("no results make no groups", async () => {
+    await search("q", []);
+    expect(groups()).toEqual([]);
   });
 });

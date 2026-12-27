@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { tempDir } from "@markurtz/testing/fs";
 import { describe, expect, test } from "vitest";
-import { StaleError, stampOf } from "../../../src/site/document.ts";
-import { gearSaid, placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
+import { StaleError } from "../../../src/site/document.ts";
+import { stampOf } from "../../../src/site/files.ts";
+import { gearSaid, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
 import { readTicked, writeTicked } from "../../../src/sync/ticked.ts";
 
 const pic = (n: number, more: Record<string, unknown> = {}) => ({
@@ -27,6 +28,19 @@ const pic = (n: number, more: Record<string, unknown> = {}) => ({
 });
 
 const record = (files: unknown[]) => ({ kind: "album", next: 9, files });
+
+/** What is said of a picture given this place. */
+const named = (place: unknown): unknown =>
+  recordSaid(record([pic(1)]), record([pic(1, { place })]))[0];
+
+/** The place of a picture changed, to these words when it can be said in some. */
+const said = (to?: string) => ({
+  kind: "aspect",
+  aspect: "place",
+  ns: [1],
+  names: ["IMG_1.JPG"],
+  ...(to === undefined ? {} : { to }),
+});
 
 describe("a record's changes, said", { tags: ["smoke"] }, () => {
   test("pictures added and taken off, then each part changed, in order", () => {
@@ -66,12 +80,12 @@ describe("a record's changes, said", { tags: ["smoke"] }, () => {
   });
 
   test("a place by its town, its country, or its point", () => {
-    expect(placeWords({ town: "Ushuaia", code: "AR" })).toBe("Ushuaia, AR");
-    expect(placeWords({ country: "Antarctica" })).toBe("Antarctica");
-    expect(placeWords({ pin: [-62.97, -60.65] })).toBe("62.97°S 60.65°W");
-    expect(placeWords({ pin: [40.5, 2.25] })).toBe("40.50°N 2.25°E");
-    expect(placeWords("odd")).toBeUndefined();
-    expect(placeWords({ pin: ["a", 2] })).toBeUndefined();
+    expect(named({ town: "Ushuaia", code: "AR" })).toEqual(said("Ushuaia, AR"));
+    expect(named({ country: "Antarctica" })).toEqual(said("Antarctica"));
+    expect(named({ pin: [-62.97, -60.65] })).toEqual(said("62.97°S 60.65°W"));
+    expect(named({ pin: [40.5, 2.25] })).toEqual(said("40.50°N 2.25°E"));
+    expect(named("odd")).toEqual(said());
+    expect(named({ pin: ["a", 2] })).toEqual(said());
   });
 });
 

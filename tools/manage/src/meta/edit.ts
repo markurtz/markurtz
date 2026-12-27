@@ -27,7 +27,6 @@ import {
   type Plan,
   type Planned,
   readFiles,
-  type WriteOptions,
   writePlan,
 } from "./engine.ts";
 import {
@@ -42,12 +41,12 @@ import {
   RELEASES,
   setFact,
 } from "./facts.ts";
-import type { FixResult } from "./fix.ts";
-import { resultOf } from "./fix.ts";
+import { type FixResult, resultOf } from "./fix.ts";
 import { ordered, pairUp } from "./pairs.ts";
 import { Gazetteer } from "./places.ts";
 import { addTags, parseTags, type TagSpec } from "./tags.ts";
 import { isReal, normalZone, parseStamp } from "./times.ts";
+import { PLACE_FACTS, PLACE_NAMES, TIME_FACTS } from "./fields.ts";
 
 /** One picture's edit. */
 export interface FileEdit {
@@ -95,7 +94,7 @@ export interface EditResult extends FixResult {
 }
 
 /** A typed value as a fact's value; an error names what it should be. */
-export const valueOf = (fact: Fact, raw: string): { value: Facts[Fact]; zone?: string } => {
+const valueOf = (fact: Fact, raw: string): { value: Facts[Fact]; zone?: string } => {
   const v = raw.trim();
   if (fact === "taken") {
     // A camera's odd time is read as it is; a typed one must be a real time, and its zone a zone.
@@ -152,7 +151,7 @@ interface Checked {
  * @param where Names an edit in an error, such as `row 3`.
  * @throws InputError naming every bad value.
  */
-export const checkEdits = (
+const checkEdits = (
   edits: readonly FileEdit[],
   where: (n: number, edit: FileEdit) => string = (n) => `picture ${n + 1}`,
 ): Checked[] => {
@@ -240,7 +239,7 @@ export const factsWith = (
 };
 
 /** A file's size and modified time, or nothing for one that's gone. */
-export const stampOf = (file: string): Stamp | undefined => {
+const stampOf = (file: string): Stamp | undefined => {
   const s = statSync(file, { throwIfNoEntry: false });
   return s && { size: s.size, mtimeMs: s.mtimeMs };
 };
@@ -260,9 +259,6 @@ export const unchangedSince = (stamps: ReadonlyMap<string, Stamp>): void => {
       `changed since the preview, so nothing was written: ${moved.map(([f]) => f).join(", ")}`,
     );
 };
-
-/** The facts that name a place. */
-const PLACE_NAMES = ["location", "town", "state", "country", "countryCode"] as const;
 
 /** Whether an edit moves a picture without naming where it now is. */
 const movedOnly = (w: Checked): boolean =>
@@ -388,7 +384,7 @@ export const planEdits = async (
  * read with its Lightroom sidecar, so an undo puts back what Lightroom showed, even where the
  * RAW's own embedded value differed from its sidecar's.
  */
-export const undoOf = (plan: Plan): FileEdit[] => {
+const undoOf = (plan: Plan): FileEdit[] => {
   const written = new Set(plan.writes.map((w) => w.file));
   return plan.planned.flatMap((p) =>
     p.unit.members.flatMap((m) => {
@@ -417,17 +413,7 @@ export const undoOf = (plan: Plan): FileEdit[] => {
 };
 
 /** The facts read back after a write to see that they landed: times and places. */
-const LANDED: ReadonlySet<string> = new Set([
-  "taken",
-  "zone",
-  "lat",
-  "lon",
-  "location",
-  "town",
-  "state",
-  "country",
-  "countryCode",
-]);
+const LANDED: ReadonlySet<string> = new Set([...TIME_FACTS, ...PLACE_FACTS]);
 
 /** How far a point read back may be from the one written, in degrees: a file keeps fractions. */
 const POINT_SLACK = 0.000_01;
@@ -478,7 +464,6 @@ export const writeEdits = async (
   edit: EditPlan,
   job: Job = {},
   before?: (undo: readonly FileEdit[]) => void,
-  options: WriteOptions = {},
 ): Promise<EditResult> => {
   unchangedSince(edit.stamps);
   const { plan } = edit;
@@ -490,13 +475,7 @@ export const writeEdits = async (
     stopped,
   } = dryRun
     ? { written: 0, failed: [], done: [], stopped: undefined }
-    : await writePlan(
-        tool,
-        plan,
-        job,
-        before && ((w) => before(undoOf({ ...plan, writes: [w] }))),
-        options,
-      );
+    : await writePlan(tool, plan, job, before && ((w) => before(undoOf({ ...plan, writes: [w] }))));
   const whole = new Set(wroteFiles);
   const done = plan.writes.filter((w) => whole.has(w.file));
   if (!dryRun && whole.size) failed.push(...(await missedOf(tool, plan.changes, whole)));

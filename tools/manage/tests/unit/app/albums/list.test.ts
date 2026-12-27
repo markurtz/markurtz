@@ -8,12 +8,13 @@ import { type ItemKind, itemPath } from "@markurtz/media-contract/records";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type Cloud, listAlbums, titleOf } from "../../../../src/app/albums/list.ts";
-import { checkLocal, EMPTY } from "../../../../src/app/albums/local.ts";
+import { type Cloud, albumTitleOf, listAlbums } from "../../../../src/app/albums/list.ts";
+import { checkLocal } from "../../../../src/app/albums/local.ts";
 import { editFacts } from "../../../../src/catalog/items.ts";
 import { allRecords } from "../../../../src/catalog/records.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { EMPTY } from "../../../helpers/settings.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee-party";
@@ -309,8 +310,8 @@ describe("the albums", { tags: ["smoke"] }, () => {
   });
 
   test("an item's title is its own file's, else its short name", () => {
-    expect(titleOf(ANT)).toBe("Silence at the Bottom of the World");
-    expect(titleOf("studio/albums/no-such-album")).toBe("no-such-album");
-    expect(titleOf("blog/posts/nothing")).toBe("nothing");
+    expect(albumTitleOf(ANT)).toBe("Silence at the Bottom of the World");
+    expect(albumTitleOf("studio/albums/no-such-album")).toBe("no-such-album");
+    expect(albumTitleOf("blog/posts/nothing")).toBe("nothing");
   });
 });

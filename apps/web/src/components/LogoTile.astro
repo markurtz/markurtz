@@ -18,17 +18,15 @@ interface Props {
   logo: string;
   /** The site icon for a project with no logo to show. */
   icon?: IconName;
-  /** The tile's size: `md` (44px, 36px on a phone) or `lg` (56px, for compact cards). */
-  size?: "md" | "lg";
   cls?: string;
 }
 
-const { logo, icon = "book", size = "md", cls = "" } = Astro.props;
+const { logo, icon = "book", cls = "" } = Astro.props;
 const image = logoImage(logo);
 ---
 
 <span
-  class={`ltile ltile--${size}${image ? (image.color ? (image.accent ? " ltile--accent" : "") : " ltile--mono") : " ltile--icon"}${cls ? ` ${cls}` : ""}`}
+  class={`ltile${image ? (image.color ? (image.accent ? " ltile--accent" : "") : " ltile--mono") : " ltile--icon"}${cls ? ` ${cls}` : ""}`}
 >
   {image ? (
     <>

@@ -7,11 +7,9 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
-import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
+import { filmFile } from "@markurtz/media-contract/files";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
-import { tickedDir } from "../../../../src/sync/ticked.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -20,6 +18,8 @@ import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 import { heldCounts } from "../../../../src/app/albums/held.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
+import { tickedDir } from "../../../helpers/sync.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -388,17 +388,30 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+const none = (): Storage => {
+  throw new Error("PUBLIC_MEDIA_BASE is not set");
+};
+
 describe("a film's address", { tags: ["smoke"] }, () => {
-  test("from the media host, or none where this machine names no host", () => {
-    const host = { url: (key: string) => `https://media.test/${key}` } as Storage;
-    expect(filmUrlOf({ media: () => host })?.("a/b.mp4")).toBe("https://media.test/a/b.mp4");
-    expect(
-      filmUrlOf({
-        media: () => {
-          throw new Error("PUBLIC_MEDIA_BASE is not set");
-        },
-      }),
-    ).toBeUndefined();
+  test("from the media host, or none where this machine names no host", async () => {
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 2,
+      files: [{ ...imageEntry(1, { draft: true }), kind: "video", name: "M.mp4", copies: [1080] }],
+      runs: [],
+    });
+    type Media = { pictures: { cloud?: { film?: string } }[] };
+    const film = async () =>
+      (await json<Media>(`/albums/media?id=${ANT}`)).pictures[0]?.cloud?.film;
+    const host = {
+      name: "media",
+      bytes: async () => undefined,
+      url: (key: string) => `https://media.test/${key}`,
+    } as unknown as Storage;
+    ctx = { ...ctx, thumbs: { media: () => host, dir: scratch() } };
+    expect(await film()).toBe(`https://media.test/${filmFile(`${ANT}/01`, "0123abcd", 1080)}`);
+    ctx = { ...ctx, thumbs: { media: none, dir: scratch() } };
+    expect(await film()).toBeUndefined();
   });
 });
 

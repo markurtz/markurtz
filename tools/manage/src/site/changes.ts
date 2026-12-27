@@ -30,12 +30,12 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, posix } from "node:path";
-import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
 import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
-import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
+import { StaleError, writePage } from "./document.ts";
+import { factsIn, pageAt, pageFolders, shownAt, stampOf, titleIn } from "./files.ts";
 import { must, type Runner } from "./git.ts";
 import { fieldName, rowNames } from "./names.ts";
 import {
@@ -131,7 +131,7 @@ const unshared = (
 };
 
 /** How a body's rows differ, by the longest run of rows the two share in order. */
-export const rowsDiffer = (
+const rowsDiffer = (
   was: readonly unknown[],
   now: readonly unknown[],
 ): { added: number; changed: number; removed: number } => {
@@ -179,7 +179,7 @@ const howMoved = (x: unknown, y: unknown): FieldChange["how"] =>
  *
  * @param kind The page's kind, for its fields' names in its forms.
  */
-export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldChange[] => {
+const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldChange[] => {
   const a = isRecord(was) ? was : {};
   const b = isRecord(now) ? now : {};
   const out: FieldChange[] = [];
@@ -237,10 +237,6 @@ const folderOfFile = (file: string, folders: ReadonlySet<string>, gone: Readonly
     if (folders.has(at) || gone.has(at)) return at;
   return undefined;
 };
-
-/** A page document's title, or its folder. */
-const titleOf = (doc: unknown, folder: string): string =>
-  isRecord(doc) && typeof doc["title"] === "string" ? doc["title"] : folder || "Home";
 
 /** A commit's files under the content folder, each with its blob. */
 const treeOf = async (ctx: ChangesContext, rev: string): Promise<Map<string, string>> => {
@@ -335,16 +331,13 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
     if (posix.basename(file) === "page.yaml" && folder !== undefined) {
       // oxlint-disable-next-line no-await-in-loop -- one git show per changed page, in turn
       const was = how === "added" ? undefined : await liveText(ctx, file);
-      docs.set(folder, readYaml(text) ?? readYaml(was));
-      const doc = readYaml(text) ?? readYaml(was);
-      const facts = isRecord(doc) && isRecord(doc["facts"]) ? doc["facts"] : {};
-      const kind = kindAt(folder, facts)?.name;
-      const differ =
-        how === "changed" ? fieldsDiffer(readYaml(was), readYaml(text), kind) : undefined;
+      const [then, now] = [readYaml(was), readYaml(text)];
+      const doc = now ?? then;
+      docs.set(folder, doc);
+      const kind = kindAt(folder, factsIn(doc))?.name;
+      const differ = how === "changed" ? fieldsDiffer(then, now, kind) : undefined;
       // Gear named or dropped, as Toolkit takes a lens a picture names, says which.
-      const gear = differ?.some((f) => f.path[0] === "body")
-        ? gearSaid(readYaml(was), readYaml(text))
-        : undefined;
+      const gear = differ?.some((f) => f.path[0] === "body") ? gearSaid(then, now) : undefined;
       const fields = gear
         ? differ?.map((f) => (f.path[0] === "body" ? { ...f, gear } : f))
         : differ;
@@ -363,7 +356,7 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
         : {
             folder,
             address: shownAt(folder),
-            title: titleOf(
+            title: titleIn(
               docs.get(folder) ?? readYaml(readIf(join(ctx.content, folder, "page.yaml"))),
               folder,
             ),
@@ -544,18 +537,7 @@ export const heldPages = (
     const held = counts[pathOfFolder(folder)] ?? 0;
     if (held === 0) return [];
     // A page whose file can't be read just now is still listed, by its folder.
-    let data: unknown;
-    try {
-      data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8"));
-    } catch {
-      data = undefined;
-    }
-    const title =
-      typeof data === "object" &&
-      data !== null &&
-      typeof (data as { title?: unknown }).title === "string"
-        ? (data as { title: string }).title
-        : folder;
+    const title = pageAt(content, folder)?.title ?? titleIn(undefined, folder);
     return [{ folder, address: shownAt(folder), title, held }];
   });
 };

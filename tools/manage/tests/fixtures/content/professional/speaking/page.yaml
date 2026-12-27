@@ -1,0 +1,5 @@
+title: Speaking
+summary: Conference talks, lectures, webinars and podcast appearances.
+body:
+  - cards: talk
+    filters: [role, kind, slides]

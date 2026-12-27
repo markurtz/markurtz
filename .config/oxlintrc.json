@@ -43,6 +43,38 @@
       }
     },
     {
+      "files": [
+        "**/tools/manage/src/site/panel/**",
+        "**/tools/manage/src/meta/fields.ts",
+        "**/tools/manage/src/meta/geo.ts",
+        "**/tools/manage/src/meta/times.ts",
+        "**/tools/manage/src/shared/words.ts"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "process",
+          "Buffer",
+          "global",
+          "require",
+          "setImmediate",
+          "__dirname",
+          "__filename"
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "The panel runs in the browser, which has no Node."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/src/scripts/art/**/*.js"],
       "rules": {
         "no-shadow": "off",

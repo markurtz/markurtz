@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 import { describe, expect, test } from "vitest";
 import type { PageItem } from "../../../src/lib/page-items";
 import { blockPlaces } from "../../../src/lib/page-places";

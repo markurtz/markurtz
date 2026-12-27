@@ -94,7 +94,7 @@ export const daysOf = (pictures: readonly Picture[]): Counted[] =>
   ).toSorted((a, b) => a.value.localeCompare(b.value));
 
 /** The named spots, towns, states and countries the pictures were taken in. */
-export const placesOf = (pictures: readonly Picture[]): Counted[] =>
+export const placesIn = (pictures: readonly Picture[]): Counted[] =>
   counted(
     pictures.flatMap((p) => {
       const f = viewOf(p);
@@ -119,7 +119,7 @@ export const tagsOf = (pictures: readonly Picture[]): Counted[] =>
   );
 
 /** The rule with one chip's part taken off. */
-export const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {
+const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {
   if (chip.key === "from") {
     const { from: _f, to: _t, ...rest } = rule;
     return rest;
@@ -146,7 +146,7 @@ const ruleEdits = (n: number, was: Rule, now: Record<string, unknown>) =>
  * (`2024-12-24`, or a month or a year) or a local time (`2024-12-24T18:00`), as the site's own
  * check reads them, and the span doesn't end before it starts.
  */
-export const spanProblem = (from: string, to: string): string | undefined => {
+const spanProblem = (from: string, to: string): string | undefined => {
   const ends = [from, to].filter(Boolean);
   if (!ends.every((v) => (DAY.test(v) || LOCAL_TIME.test(v)) && realDay(v))) return W.badWhen;
   if (from && to) {
@@ -159,7 +159,7 @@ export const spanProblem = (from: string, to: string): string | undefined => {
 };
 
 /** A value to pick, with its count, as a small button. */
-const Pick = ({ c, onPick }: { readonly c: Counted; readonly onPick: () => void }) => (
+const PickButton = ({ c, onPick }: { readonly c: Counted; readonly onPick: () => void }) => (
   <button type="button" className="k-pick" onClick={onPick} title={c.value}>
     <span>{c.words}</span>
     <span className="k-pick-n">{c.count}</span>
@@ -191,7 +191,7 @@ const AddRule = ({
   // pictures there, a day from every picture going on the page.
   const onSite = useMemo(() => pictures.filter((p) => refOf(p) !== undefined), [pictures]);
   const values =
-    adding === "day" ? daysOf(pictures) : adding === "place" ? placesOf(onSite) : tagsOf(onSite);
+    adding === "day" ? daysOf(pictures) : adding === "place" ? placesIn(onSite) : tagsOf(onSite);
   return (
     <fieldset className="k-add-rule" ref={box} aria-label={W.addRule}>
       <div className="k-add-rule-head">
@@ -218,7 +218,7 @@ const AddRule = ({
       {values.length ? (
         <div className="k-picks">
           {values.map((c) => (
-            <Pick
+            <PickButton
               key={c.value}
               c={c}
               onPick={() => {
@@ -489,7 +489,7 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
  * The edits that keep the rows naming a section (a map inside it) on it as its title, and with it
  * its id, changes: each such row is written with the id the section takes under its new title.
  */
-export const renamedRefs = (now: PageView, n: number, title: string): Edit[] => {
+const renamedRefs = (now: PageView, n: number, title: string): Edit[] => {
   const was = sectionsOf(now).find((s) => s.n === n)?.id;
   const body = bodyOf(now);
   const row = body[n];

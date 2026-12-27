@@ -78,7 +78,7 @@ export const lineData = (points: readonly (readonly [number, number, number])[])
 };
 
 /** How far from the middle of the pins a pin is still in the main group, in km. */
-export const MAIN_KM = 500;
+const MAIN_KM = 500;
 
 /** The middle of some numbers: the one halfway when sorted. */
 const middle = (ns: readonly number[]): number => {

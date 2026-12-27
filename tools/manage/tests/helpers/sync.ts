@@ -7,6 +7,7 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect } from "vitest";
 import { InputError, type Job } from "../../src/shared/job.ts";
+import { localDir } from "../../src/catalog/records.ts";
 import { planSync, sendSync, type SyncInput } from "../../src/sync/send.ts";
 import { readTicked, writeTicked } from "../../src/sync/ticked.ts";
 
@@ -68,3 +69,6 @@ export const tickAll = (item: string, folder: string): void =>
       .filter((f) => f.isFile())
       .map((f) => join(f.parentPath, f.name)),
   );
+
+/** The folder the ticked lists are kept in, a file for each item. */
+export const tickedDir = (): string => join(localDir(), "ticked");

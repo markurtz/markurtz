@@ -1,0 +1,22 @@
+# The accessibility statement. Update reviewed whenever the statement is checked.
+
+title: Accessibility
+summary: I want everyone to be able to read and use this site, however they browse.
+facts:
+  reviewed: December 2026
+  target: I build and test this site to the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. That's my own target, not a third-party certification.
+  testing:
+    - The axe accessibility checker runs on every page, in light and dark, in Chrome on each change and in Chrome, Firefox and Safari every night.
+    - Menus, galleries, filters and search work with a keyboard alone, with a visible focus outline.
+    - Every public page reads fine with JavaScript turned off.
+    - Text meets AA contrast, and motion stops when your system asks for reduced motion.
+  limitations:
+    - The drawing at the top of each page is decoration, so screen readers skip it.
+    - Private client galleries need JavaScript.
+  report: If something gets in your way, tell me what you were trying to do, what stopped you, and your browser and any assistive technology. The problem is all I need, and I treat every report as a bug.
+  issue: Open a public report on GitHub
+body:
+  - section: The target
+  - section: How the site is tested
+  - section: Known limitations
+  - section: Report a barrier

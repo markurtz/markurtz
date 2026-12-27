@@ -112,28 +112,22 @@ export const makeSheet = (p: Portal): Sheet => {
  * Starts one download per photo, a little apart, so the browser asks once and keeps up: each
  * photo's download `d` (its full-size JPEG where it has no such file), and each film as it is.
  */
-export const downloadEach = (
-  p: Portal,
-  s: Session,
-  ids: readonly string[],
-  d: Download = "screen",
-): void => {
-  p.toast(ids.length === 1 ? p.t("startDownload") : p.t("startDownloads", { n: ids.length }));
+const downloadEach = (p: Portal, s: Session, photos: readonly Photo[], d: Download): void => {
+  const n = photos.length;
+  p.toast(n === 1 ? p.t("startDownload") : p.t("startDownloads", { n }));
   void downloadInTurn(
-    ids.map((id) => () => {
-      const photo = s.gallery.photos.find((x) => x.id === id);
-      if (!photo) return;
+    photos.map((photo) => () => {
       if (photo.film) {
-        startDownload(photoUrl(s, id, "original"), photo.file);
+        startDownload(photoUrl(s, photo.id, "original"), photo.file);
         return;
       }
       const as = downloadsOf(photo).includes(d) ? d : "screen";
-      startDownload(photoUrl(s, id, as), downloadName(photo, as));
+      startDownload(photoUrl(s, photo.id, as), downloadName(photo, as));
     }),
   );
 };
 
-/** The photos of some ids, in their order. */
+/** The photos of some ids, in their order; an id the gallery no longer has is left out. */
 const photosOf = (s: Session, ids: readonly string[]): Photo[] =>
   ids.flatMap((id) => s.gallery.photos.filter((x) => x.id === id));
 
@@ -143,8 +137,10 @@ export const downloadSelected = (
   s: Session,
   button: HTMLElement,
   ids: readonly string[],
-): void =>
-  openSetDownloads(p, button, photosOf(s, ids), { print: true }, (d) => downloadEach(p, s, ids, d));
+): void => {
+  const photos = photosOf(s, ids);
+  openSetDownloads(p, button, photos, { print: true }, (d) => downloadEach(p, s, photos, d));
+};
 
 /**
  * Downloads what is showing, as Share or Screen, picked from the menu beside the button: the zip
@@ -152,14 +148,19 @@ export const downloadSelected = (
  * about first: opening an address that has none would leave the gallery.
  */
 export const downloadShown = (p: Portal, s: Session, button: HTMLElement): void => {
-  const ids = shown(p).map((x) => x.id);
-  openSetDownloads(p, button, photosOf(s, ids), { print: false }, (d) => {
-    void zipOrEach(p, s, ids, d as Zip);
+  const photos = shown(p);
+  openSetDownloads(p, button, photos, { print: false }, (d) => {
+    void zipOrEach(p, s, photos, d as Zip);
   });
 };
 
 /** Downloads a whole gallery's zip of one kind where it has one, else photo by photo. */
-const zipOrEach = async (p: Portal, s: Session, ids: readonly string[], z: Zip): Promise<void> => {
+const zipOrEach = async (
+  p: Portal,
+  s: Session,
+  photos: readonly Photo[],
+  z: Zip,
+): Promise<void> => {
   if (s.link.whole && !anyOn(p)) {
     const res = await ask(`${s.base}zip/${z}`, { method: "HEAD" });
     if (res?.ok) {
@@ -171,5 +172,5 @@ const zipOrEach = async (p: Portal, s: Session, ids: readonly string[], z: Zip):
       return;
     }
   }
-  downloadEach(p, s, ids, z);
+  downloadEach(p, s, photos, z);
 };

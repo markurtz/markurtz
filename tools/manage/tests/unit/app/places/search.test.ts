@@ -7,9 +7,15 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fold, PlaceSearch, REMEMBER_MAX } from "../../../../src/app/places/search.ts";
+import { PlaceSearch } from "../../../../src/app/places/search.ts";
 import type { GeoNamesService, Named, NotNow } from "../../../../src/meta/online.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
+
+const REMEMBER_MAX = 500;
+
+/** A typed name with its accents and case taken off, as the service matches it. */
+const plain = (text: string): string =>
+  text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase().trim();
 
 /** Big cities, as the service answers a name with no country. */
 const CITIES: Record<string, Named[]> = {
@@ -68,7 +74,7 @@ let asked: string[];
 const service = {
   search: vi.fn<(q: string, n?: number) => Promise<Named[] | NotNow>>(async (q) => {
     asked.push(q);
-    return answer ?? CITIES[fold(q.split(",")[0] ?? "")] ?? [];
+    return answer ?? CITIES[plain(q.split(",")[0] ?? "")] ?? [];
   }),
 } as unknown as GeoNamesService;
 
@@ -104,7 +110,6 @@ describe("finding a place", { tags: ["smoke"] }, () => {
     expect((await search.search("london", true)).places[0]?.country).toBe("United Kingdom");
     // No accents typed: the same place.
     expect((await search.search("Sao Paulo", true)).places[0]?.name).toBe("São Paulo");
-    expect(fold("  São-Paulo!  ")).toBe("sao paulo");
   });
 
   test("a named place is a place, with no town", async () => {

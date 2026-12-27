@@ -5,7 +5,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { fixable, gather, ignored, kindOf, stemOf } from "../../../src/meta/files.ts";
+import { fixable, gather, kindOf, stemOf } from "../../../src/meta/files.ts";
 import { scratch } from "../../helpers/media.ts";
 
 describe("files", { tags: ["sanity"] }, () => {
@@ -19,8 +19,6 @@ describe("files", { tags: ["sanity"] }, () => {
     expect(kindOf("a.3mf")).toBe("other");
     expect(kindOf("VID_1.INSV")).toBe("source");
     expect(fixable("source")).toBe(false);
-    expect(ignored("LRV_1.LRV")).toBe(true);
-    expect(ignored("VID_1.insv")).toBe(false);
     expect(kindOf("README")).toBe("other");
     expect(stemOf("/x/IMG_1.CR3")).toBe("IMG_1");
     expect(fixable("raw")).toBe(true);
@@ -40,10 +38,12 @@ describe("files", { tags: ["sanity"] }, () => {
       "a/2.jpg_original",
       "top.pdf",
       "a/LRV_1.lrv",
+      "a/LRV_2.LRV",
+      "a/VID_1.insv",
     ])
       writeFileSync(join(d, f), "");
     expect(gather([d, join(d, "top.pdf")])).toEqual(
-      ["a/2.jpg", "a/b/1.jpg", "top.pdf"].map((f) => join(d, f)),
+      ["a/2.jpg", "a/VID_1.insv", "a/b/1.jpg", "top.pdf"].map((f) => join(d, f)),
     );
   });
 

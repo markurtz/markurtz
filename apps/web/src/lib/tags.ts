@@ -41,8 +41,7 @@ export interface PhotoTag {
  * A tag as it sits in an address and an element id: lower case, accents dropped, every run of
  * other characters a single hyphen, as the list's own filters write theirs.
  */
-export const tagValue = (name: string): string =>
-  slug(name.normalize("NFKD").replace(/\p{M}/gu, ""));
+const tagValue = (name: string): string => slug(name.normalize("NFKD").replace(/\p{M}/gu, ""));
 
 /**
  * Every tag on a public album photo, with its photos.

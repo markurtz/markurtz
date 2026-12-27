@@ -23,11 +23,11 @@ import type {
 } from "maplibre-gl";
 
 /** OpenFreeMap's vector tiles and fonts: free, no key. */
-export const TILES = "https://tiles.openfreemap.org/planet";
-export const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const TILES = "https://tiles.openfreemap.org/planet";
+const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /** The zoom past which street detail shows, faded in over two levels. */
-export const STREETS_FROM = 10;
+const STREETS_FROM = 10;
 
 /** The brand's colors, for one theme (from the tokens: slate, navy, teal, amber). */
 export interface MapColors {
@@ -42,7 +42,7 @@ export interface MapColors {
 }
 
 /** The light theme's colors. */
-export const LIGHT: MapColors = {
+const LIGHT: MapColors = {
   bg: "#f8fafc",
   ink: "#121b30",
   muted: "#64748b",
@@ -53,7 +53,7 @@ export const LIGHT: MapColors = {
 };
 
 /** The dark theme's colors. */
-export const DARK: MapColors = {
+const DARK: MapColors = {
   bg: "#0b1220",
   ink: "#edeef1",
   muted: "#94a3b8",
@@ -64,7 +64,7 @@ export const DARK: MapColors = {
 };
 
 /** The colors for the theme shown now: the site's own switch, else the system's. */
-export const colorsNow = (): MapColors => {
+const colorsNow = (): MapColors => {
   const set = globalThis.document?.documentElement.dataset["theme"];
   if (set) return set === "dark" ? DARK : LIGHT;
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;

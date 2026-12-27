@@ -1,0 +1,6 @@
+title: Notes
+summary: Short things I learned and want to remember.
+body:
+  - cards: post
+    where:
+      list: notes

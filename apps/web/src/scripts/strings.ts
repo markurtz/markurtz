@@ -11,13 +11,10 @@
 import { CLIENT_STRINGS_ID, type ClientKey } from "../i18n/ui";
 import { fillSlots } from "../lib/fill";
 
-/** Each script string by key, read once from the page. */
-let strings: Partial<Record<ClientKey, string>> | undefined;
-
-/** Forgets the strings read, so the next call reads the page again (for tests). */
-export const resetStrings = (): void => {
-  strings = undefined;
-};
+/** The page's block the strings were read from; a page a tab band brings in has its own. */
+let block: HTMLElement | null = null;
+/** Each script string by key, read once from the block. */
+let strings: Partial<Record<ClientKey, string>> = {};
 
 /**
  * One string, with its `{name}` slots filled.
@@ -30,8 +27,10 @@ export const uiText = (
   key: ClientKey,
   vars: Readonly<Record<string, string | number>> = {},
 ): string => {
-  strings ??= JSON.parse(
-    document.getElementById(CLIENT_STRINGS_ID)?.textContent || "{}",
-  ) as Partial<Record<ClientKey, string>>;
+  const here = document.getElementById(CLIENT_STRINGS_ID);
+  if (here !== block) {
+    block = here;
+    strings = JSON.parse(here?.textContent || "{}") as typeof strings;
+  }
   return fillSlots(strings[key] ?? key, vars, true);
 };

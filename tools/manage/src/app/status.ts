@@ -42,17 +42,10 @@ const STATUSES = {
 } as const;
 
 /** A status's group. */
-export type Group = keyof typeof STATUSES;
+type Group = keyof typeof STATUSES;
 
 /** One status. */
 export type Status = (typeof STATUSES)[Group][number];
-
-/** The groups, most urgent first. */
-const URGENCY: readonly Group[] = ["out", "local", "online"];
-
-/** A status's group. */
-export const groupOf = (status: Status): Group =>
-  URGENCY.find((g) => (STATUSES[g] as readonly Status[]).includes(status)) as Group;
 
 /** A file's status with one place it goes, and why, for a file that can't go. */
 export interface Standing {
@@ -89,12 +82,6 @@ export interface Unchecked {
   /** Whether it is because the item has no record yet, which its first Sync starts. */
   readonly noRecord?: true;
 }
-
-/** The most urgent of a file's standings. */
-export const mostUrgent = (standings: readonly Standing[]): Standing | undefined =>
-  standings.toSorted(
-    (a, b) => URGENCY.indexOf(groupOf(a.status)) - URGENCY.indexOf(groupOf(b.status)),
-  )[0];
 
 /** What a standing is worked out from: the records, and a gallery's gallery.json. */
 export interface Sources {

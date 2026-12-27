@@ -15,11 +15,7 @@ import { byOf, confirmed, InputError, type Job } from "../shared/job.ts";
 import { removePhotos, type RemoveBy } from "./gallery.ts";
 
 /** The files the words name: by number (`3`, `03`) or by file name, in any case. */
-export const named = (
-  record: MediaRecord,
-  words: readonly string[],
-  path: string,
-): RecordFile[] => {
+const named = (record: MediaRecord, words: readonly string[], path: string): RecordFile[] => {
   if (!words.length)
     throw new InputError("name the files to remove, by number or file name: nothing goes unnamed");
   const files = words.map((w) => {
@@ -36,7 +32,7 @@ export const named = (
 };
 
 /** A record without some files: its list loses them too. */
-export const without = (record: MediaRecord, gone: readonly RecordFile[]): MediaRecord => {
+const without = (record: MediaRecord, gone: readonly RecordFile[]): MediaRecord => {
   const out = new Set(gone.map((f) => f.n));
   const { list, ...rest } = record;
   return {

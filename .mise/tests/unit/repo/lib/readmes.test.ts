@@ -5,7 +5,7 @@
 // The folder READMEs' file tables: rows follow the files, generated cells are
 // rewritten every time, hand-written cells are kept, and a new row is seeded from the file.
 import { describe, expect, test } from "vitest";
-import { cells, fill, main, triggers } from "../../../../tasks/repo/lib/readmes";
+import { fill, main } from "../../../../tasks/repo/lib/readmes";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, tempRepo, writeIn } from "@markurtz/testing/fs";
 
@@ -31,6 +31,13 @@ const written = (files: Record<string, string>): { config: string; workflows: st
     workflows: readIn(".", ".github/WORKFLOWS.md"),
   };
 };
+
+/** A table row's cells, split where a pipe isn't escaped. */
+const cells = (line: string): string[] =>
+  line
+    .slice(1, -1)
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
 
 /** A table row's cells after its key, or undefined when the table has no such row. */
 const rowOf = (text: string, key: string): string[] | undefined =>
@@ -109,7 +116,7 @@ describe("who reads a config file", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("triggers", { tags: ["sanity"] }, () => {
+describe("a workflow's triggers", { tags: ["sanity"] }, () => {
   test.each([
     ["on:\n  push:\n    branches: [main, next]\n", "Push to `main`, `next`"],
     ["on:\n  push:\n    branches:\n      - main\n", "Push to `main`"],
@@ -127,14 +134,8 @@ describe("triggers", { tags: ["sanity"] }, () => {
     ["on:\n  release:\n", "Release"],
     ["name: x\n", "TODO: no trigger found"],
   ])("%j reads as %j", (body, want) => {
-    tempRepo({ "w.yml": body });
-    expect(triggers("w.yml")).toBe(want);
-  });
-});
-
-describe("cells", { tags: ["sanity"] }, () => {
-  test("splits a row on unescaped pipes", () => {
-    expect(cells("| `a` | b \\| c | d |")).toEqual(["`a`", "b \\| c", "d"]);
+    const { workflows } = written({ ".github/workflows/w.yml": body });
+    expect(rowOf(workflows, "w.yml")?.[0]).toBe(want);
   });
 });
 
@@ -154,6 +155,14 @@ describe("the tables", { tags: ["sanity"] }, () => {
         "| `kept.toml` | Hand words | `repo:lint` |\n" +
         `| \`new.toml\` | ${TODO} | TODO: no task names it; say which reads it |\n\n<!-- /table -->\n`,
     );
+  });
+
+  test("a hand-written cell keeps the escaped pipe in it", () => {
+    const { config } = written({
+      ".config/README.md": CONFIG.replace("Hand words", "b \\| c"),
+      ".config/kept.toml": "",
+    });
+    expect(rowOf(config, "kept.toml")).toEqual(["b \\| c", "stale"]);
   });
 
   test("seeds workflow and action rows from their files", () => {

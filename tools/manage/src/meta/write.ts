@@ -10,8 +10,17 @@
  */
 
 import { tagLeaf } from "@markurtz/media-contract/records";
-import { type Fact, type Facts, type FileInfo, RELEASE_CODES, TAG_GROUPS } from "./facts.ts";
+import {
+  type Fact,
+  type Facts,
+  type FileInfo,
+  RELEASE_CODES,
+  TAG_GROUPS,
+  type TagGroup,
+  groupOf,
+} from "./facts.ts";
 import { exifDate, hundredthsOf, instant, wallText } from "./times.ts";
+import { FIELD_ROWS } from "./fields.ts";
 
 /** One assignment. */
 const set = (tag: string, value: string | number | undefined): string => `-${tag}=${value ?? ""}`;
@@ -28,10 +37,7 @@ const topOf = (tree: readonly string[], group: string): string =>
   `${group[0]?.toUpperCase()}${group.slice(1)}`;
 
 /** The tag group a tree path is under, if any. */
-const groupOf = (path: string): string | undefined => {
-  const top = path.split("|")[0]?.trim().toLowerCase();
-  return TAG_GROUPS.find((g) => g === top);
-};
+const topGroup = (path: string): TagGroup | undefined => groupOf(path.split("|")[0] ?? "");
 
 /** The path of a tree path under its group, in lower case: `What|Animals|Penguin` is `animals|penguin`. */
 const underOf = (path: string): string =>
@@ -45,10 +51,10 @@ const underOf = (path: string): string =>
  * Lightroom's keyword tree with these tags: each tag is its path under its group, written under
  * the group as the file spells it, and paths outside the three groups are left alone.
  */
-export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
+const treeFor = (tree: readonly string[], facts: Facts): string[] => {
   // A parent's own path, as Lightroom writes it beside its child's, stays while the child does.
   const parent = (p: string): boolean => {
-    const group = groupOf(p) as (typeof TAG_GROUPS)[number] | undefined;
+    const group = topGroup(p);
     const under = underOf(p);
     return (
       group !== undefined &&
@@ -56,23 +62,21 @@ export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
       facts[group].some((t) => t.toLowerCase().startsWith(`${under}|`))
     );
   };
-  const out = tree.filter((p) => !groupOf(p) || parent(p));
+  const out = tree.filter((p) => !topGroup(p) || parent(p));
   for (const group of TAG_GROUPS)
     for (const tag of facts[group]) {
-      const kept = tree.find((p) => groupOf(p) === group && underOf(p) === tag.toLowerCase());
+      const kept = tree.find((p) => topGroup(p) === group && underOf(p) === tag.toLowerCase());
       out.push(kept ?? `${topOf(tree, group)}|${tag}`);
     }
   return out;
 };
 
 /** The flat keyword list: every tag, the other keywords, and the leaves of other trees. */
-export const flatFor = (tree: readonly string[], facts: Facts): string[] => {
+const flatFor = (tree: readonly string[], facts: Facts): string[] => {
   const items = [
     ...TAG_GROUPS.flatMap((g) => facts[g].map(tagLeaf)),
     ...facts.keywords,
-    ...tree
-      .filter((p) => !TAG_GROUPS.some((g) => p.split("|")[0]?.trim().toLowerCase() === g))
-      .map((p) => p.split("|").at(-1)?.trim() ?? ""),
+    ...tree.filter((p) => !topGroup(p)).map((p) => p.split("|").at(-1)?.trim() ?? ""),
   ].filter((i) => i !== "");
   return items.filter((i, n) => items.findIndex((j) => j.toLowerCase() === i.toLowerCase()) === n);
 };
@@ -146,54 +150,16 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
     side.push(set("XMP-exif:GPSLatitude", xmpLat), set("XMP-exif:GPSLongitude", xmpLon));
   }
 
-  const place: [Fact, string, string][] = [
-    ["location", "XMP-iptcCore:Location", "IPTC:Sub-location"],
-    ["town", "XMP-photoshop:City", "IPTC:City"],
-    ["state", "XMP-photoshop:State", "IPTC:Province-State"],
-    ["country", "XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"],
-    ["countryCode", "XMP-iptcCore:CountryCode", "IPTC:Country-PrimaryLocationCode"],
-  ];
-  for (const [fact, xmp, iptc] of place)
-    if (!pdf && changed.has(fact)) {
-      const v = facts[fact] as string | undefined;
-      file.push(set(xmp, v));
-      also(iptc, v);
-      side.push(set(xmp, v));
-    }
+  for (const field of FIELD_ROWS) {
+    if (!changed.has(field.fact) || (pdf && field.place)) continue;
+    const v = facts[field.fact];
+    file.push(set(field.xmp, v));
+    side.push(set(field.xmp, v));
+    for (const tag of field.older) also(tag, v);
+    if (video && field.film) file.push(set(field.film, v));
+    if (pdf && field.pdf) file.push(set(field.pdf, v));
+  }
 
-  if (changed.has("title")) {
-    file.push(set("XMP-dc:Title", facts.title));
-    side.push(set("XMP-dc:Title", facts.title));
-    also("IPTC:ObjectName", facts.title);
-    if (video) file.push(set("ItemList:Title", facts.title));
-    if (pdf) file.push(set("PDF:Title", facts.title));
-  }
-  if (changed.has("caption")) {
-    file.push(set("XMP-dc:Description", facts.caption));
-    side.push(set("XMP-dc:Description", facts.caption));
-    also("IPTC:Caption-Abstract", facts.caption);
-    also("IFD0:ImageDescription", facts.caption);
-    if (video) file.push(set("ItemList:Description", facts.caption));
-    if (pdf) file.push(set("PDF:Subject", facts.caption));
-  }
-  if (changed.has("alt")) {
-    file.push(set("XMP-iptcCore:AltTextAccessibility", facts.alt));
-    side.push(set("XMP-iptcCore:AltTextAccessibility", facts.alt));
-  }
-  // The rest of IPTC's words, in XMP (and the file's IPTC or EXIF copy, where it has one).
-  const words: [Fact, string, ...string[]][] = [
-    ["headline", "XMP-photoshop:Headline", "IPTC:Headline"],
-    ["creator", "XMP-dc:Creator", "IPTC:By-line", "IFD0:Artist"],
-    ["credit", "XMP-photoshop:Credit", "IPTC:Credit"],
-    ["copyright", "XMP-dc:Rights", "IPTC:CopyrightNotice", "IFD0:Copyright"],
-  ];
-  for (const [fact, xmp, ...others] of words)
-    if (changed.has(fact)) {
-      const v = facts[fact] as string | undefined;
-      file.push(set(xmp, v));
-      side.push(set(xmp, v));
-      for (const tag of others) also(tag, v);
-    }
   if (changed.has("release")) {
     const code = facts.release && RELEASE_CODES[facts.release];
     file.push(set("XMP-plus:ModelReleaseStatus#", code));
@@ -212,10 +178,6 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
   if (changed.has("rating")) {
     file.push(set("XMP-xmp:Rating", facts.rating));
     side.push(set("XMP-xmp:Rating", facts.rating));
-  }
-  if (changed.has("label")) {
-    file.push(set("XMP-xmp:Label", facts.label));
-    side.push(set("XMP-xmp:Label", facts.label));
   }
   return { file, sidecar: side };
 };

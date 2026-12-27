@@ -3,7 +3,7 @@
 
 /**
  * What a planned fix or edit of the facts inside files comes to: the field-by-field changes, the
- * guesses with their reasons, the gaps left and any conflicts.
+ * guesses with their reasons, and the gaps left.
  *
  * @module
  */
@@ -21,7 +21,6 @@ export interface FixResult {
   readonly changes: Plan["changes"];
   readonly guesses: Plan["guesses"];
   readonly gaps: Plan["gaps"];
-  readonly conflicts: Plan["conflicts"];
   readonly rounds: number;
   readonly unsure: readonly string[];
   /** Files it doesn't read. */
@@ -54,7 +53,6 @@ export const resultOf = (
   changes: plan.changes,
   guesses: plan.guesses,
   gaps: plan.gaps,
-  conflicts: plan.conflicts,
   rounds: plan.rounds,
   unsure: plan.unsure,
   skipped: extra.skipped,

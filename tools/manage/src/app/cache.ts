@@ -50,7 +50,7 @@ export interface AnswerCache {
 const NO_CACHE: AnswerCache = { get: () => undefined, put: () => {}, close: () => {} };
 
 /** One folder's cache. */
-export class FolderCache implements AnswerCache {
+class FolderCache implements AnswerCache {
   readonly dir: string;
   private readonly db: DatabaseSync;
 

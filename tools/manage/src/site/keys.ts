@@ -14,7 +14,7 @@
 export const FIELD_KEY = "manage:field";
 
 /** Where keys held on a page that went again before the panel took them wait (sessionStorage). */
-export const CARRY_KEY = "manage:keys";
+const CARRY_KEY = "manage:keys";
 
 /** The page's global the held keys wait in, and how to stop holding them. */
 export const HELD_KEYS = "__manageKeys";

@@ -21,7 +21,7 @@ import { content } from "./content";
 type PlaceholderKind = "album" | "film" | "build" | "design" | "recipe";
 
 /** Each drawing, imported so it gets a hashed name and a missing file fails the build. */
-export const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {
+const PLACEHOLDERS: Readonly<Record<PlaceholderKind, ImageMetadata>> = {
   album,
   film,
   build,
@@ -36,7 +36,7 @@ const DIR = "src/assets/placeholders";
  * Which drawing a key shows. A film or its poster shows the film; a recipe's photo shows the wok; a Lab project's photo shows the build,
  * or the design for a project with only a design; anything else is an album photo.
  */
-export const placeholderKind = (key: string): PlaceholderKind => {
+const placeholderKind = (key: string): PlaceholderKind => {
   // A film's key is its file's number in its record, like a photo's, so the films list says.
   if (content.media.films.some((f) => f.key === key || `${f.key}-poster` === key)) return "film";
   if (key.startsWith("lab/recipes/")) return "recipe";
@@ -48,9 +48,6 @@ export const placeholderKind = (key: string): PlaceholderKind => {
 
 /** The drawing a key shows, as an image. */
 export const placeholderImage = (key: string): ImageMetadata => PLACEHOLDERS[placeholderKind(key)];
-
-/** The album drawing's file: what a preview shows when nothing says which drawing fits. */
-export const ALBUM_PLACEHOLDER_FILE = `${DIR}/album.svg`;
 
 /** The drawing a key shows, as a file from the repo root. */
 export const placeholderFile = (key: string): string => `${DIR}/${placeholderKind(key)}.svg`;

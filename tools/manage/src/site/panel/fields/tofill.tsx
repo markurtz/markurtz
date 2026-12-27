@@ -19,7 +19,7 @@ import { TO_FILL } from "./words.ts";
 const MARK = /^\s*\[confirm the [^\]\n]+\]\s*$/;
 
 /** Whether a value is a held mark alone (or a list of them): nothing written there yet. */
-export const isMark = (value: unknown): boolean =>
+const isMark = (value: unknown): boolean =>
   typeof value === "string"
     ? MARK.test(value)
     : Array.isArray(value) && value.length > 0 && value.every((v) => isMark(v));

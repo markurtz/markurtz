@@ -5,8 +5,8 @@
 // tapped or pressed; Zoom back out returns; the pins take one Tab stop and the arrows move between them.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { initMaps, MAP_REDRAW, teardownMap } from "../../../src/scripts/map";
-import { resetStrings } from "../../../src/scripts/strings";
 import { addClientStrings } from "../../helpers/page";
+import { fakeResizeObserver, pressKey } from "../../helpers/stand-ins";
 
 const pin = (x: number, y: number, albums: string): string =>
   `<a class="smap-pin" href="#" data-x="${x}" data-y="${y}" data-albums="${albums}"><circle r="10"/><text>1</text></a>`;
@@ -16,7 +16,6 @@ let reduce = true;
 beforeEach(() => {
   reduce = true;
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduce && q.includes("reduce") }));
-  resetStrings();
   addClientStrings();
   document.body.innerHTML = `<figure data-map data-view="0 0 1000 500">
   <svg viewBox="0 0 1000 500"><g data-map-marker><use data-t="1.5"/></g>
@@ -67,12 +66,12 @@ describe("the map", { tags: ["sanity"] }, () => {
   });
 
   test("Enter or Space on a shared pin zooms in; other keys don't", () => {
-    group()?.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    pressKey(group(), "a");
     expect(out().hidden).toBe(true);
-    group()?.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+    pressKey(group(), " ");
     expect(out().hidden).toBe(false);
     out().click();
-    group()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    pressKey(group(), "Enter");
     expect(out().hidden).toBe(false);
   });
 
@@ -94,21 +93,21 @@ describe("the map", { tags: ["sanity"] }, () => {
     const [first, second] = stops() as [SVGElement, SVGElement];
     expect(stops().map((p) => p.getAttribute("tabindex"))).toEqual(["0", "-1"]);
     const layer = document.querySelector(".smap-pins") as SVGGElement;
-    layer.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    pressKey(layer, "ArrowRight");
     expect(document.activeElement).not.toBe(second);
     first.focus();
-    layer.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-    layer.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    pressKey(layer, "Tab");
+    pressKey(layer, "ArrowRight");
     expect(document.activeElement).toBe(second);
     expect(second.getAttribute("tabindex")).toBe("0");
-    layer.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    pressKey(layer, "ArrowUp");
     expect(document.activeElement).toBe(first);
   });
 
   test("the focus stays on the map through a zoom in and back out", () => {
     const g = group() as SVGGElement;
     g.focus();
-    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    pressKey(g, "Enter");
     // The shared pin is gone; the focus is on the nearest of the pins it split into.
     expect(stops()).toContain(document.activeElement);
     expect((document.activeElement as SVGElement).getAttribute("tabindex")).toBe("0");
@@ -121,7 +120,7 @@ describe("the map", { tags: ["sanity"] }, () => {
   test("from Zoom back out, the focus returns to the pin nearest the one last focused", () => {
     const g = group() as SVGGElement;
     g.focus();
-    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    pressKey(g, "Enter");
     const near = [...stops()].find((p) => p.dataset["x"] === "115") as SVGElement;
     near.focus();
     out().focus();
@@ -133,7 +132,7 @@ describe("the map", { tags: ["sanity"] }, () => {
   test("a redraw while Zoom back out still shows leaves the focus on it", () => {
     const g = group() as SVGGElement;
     g.focus();
-    g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    pressKey(g, "Enter");
     out().focus();
     // A new size redraws the map at the same view.
     dispatchEvent(new Event("resize"));
@@ -153,37 +152,19 @@ describe("the map", { tags: ["sanity"] }, () => {
   });
 
   test("a map a tab band takes away stops listening for new sizes", () => {
-    let seen: (() => void) | undefined;
-    const disconnect = vi.fn<() => void>();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(fn: () => void) {
-          seen = fn;
-        }
-        observe(): void {}
-        disconnect = disconnect;
-      },
-    );
+    const { resize, disconnect } = fakeResizeObserver();
     document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(0, 0, "a")}</g></svg></figure>`;
     initMaps();
     // Wiring the same page again leaves its map wired once.
     initMaps();
     document.body.innerHTML = "";
-    seen?.();
+    resize();
     expect(disconnect).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });
 
   test("a map torn down stops its zoom, its size watcher and its page listener", () => {
-    const disconnect = vi.fn<() => void>();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe(): void {}
-        disconnect = disconnect;
-      },
-    );
+    const { disconnect } = fakeResizeObserver();
     reduce = false;
     const cancel = vi.fn<(id: number) => void>();
     vi.stubGlobal("requestAnimationFrame", () => 7);
@@ -213,7 +194,7 @@ describe("the map", { tags: ["sanity"] }, () => {
     expect(a?.hasAttribute("display")).toBe(false);
     expect([a, c].map((p) => p?.getAttribute("tabindex"))).toEqual(["0", "-1"]);
     a?.focus();
-    a?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    pressKey(a, "ArrowRight");
     expect(document.activeElement).toBe(c);
   });
 
@@ -234,20 +215,11 @@ describe("the map", { tags: ["sanity"] }, () => {
   });
 
   test("a map that changes size, as when its hidden tab shows, is drawn again", () => {
-    let seen: (() => void) | undefined;
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(fn: () => void) {
-          seen = fn;
-        }
-        observe(): void {}
-      },
-    );
+    const { resize } = fakeResizeObserver();
     document.body.innerHTML = `<figure data-map data-view="0 0 1000 500"><svg><g class="smap-pins">${pin(0, 0, "a")}</g></svg></figure>`;
     initMaps();
     svg().setAttribute("viewBox", "1 2 3 4");
-    seen?.();
+    resize();
     expect(svg().getAttribute("viewBox")).toBe("0 0 1000 500");
     vi.unstubAllGlobals();
   });

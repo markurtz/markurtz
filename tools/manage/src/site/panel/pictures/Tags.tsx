@@ -48,7 +48,7 @@ export const tagKey = (o: { readonly group: TagGroup; readonly tag: string }): s
   `${o.group}|${o.tag}`;
 
 /** A tag's path in words: `What › Animals › Penguin`. */
-export const pathWords = (key: string): string => {
+const pathWords = (key: string): string => {
   const [group = "", ...path] = key.split("|");
   return [W[group as TagGroup], ...path].join(" › ");
 };
@@ -57,7 +57,7 @@ export const pathWords = (key: string): string => {
 export const leafOf = (key: string): string => key.split("|").at(-1) as string;
 
 /** Every tag in use on some pictures, the most used first. */
-export const optionsOf = (pictures: readonly Picture[]): TagOption[] => {
+const optionsOf = (pictures: readonly Picture[]): TagOption[] => {
   const counts = new Map<string, number>();
   for (const p of pictures)
     for (const t of tagsOf(p)) counts.set(tagKey(t), (counts.get(tagKey(t)) ?? 0) + 1);
@@ -76,7 +76,7 @@ export type Root = TagGroup | "any";
  * The tags in use that match what was typed, in a root: those whose last name starts with it
  * first, then those with it anywhere in their path; the most used first within each.
  */
-export const matchTags = (
+const matchTags = (
   options: readonly TagOption[],
   typed: string,
   root: Root,
@@ -105,7 +105,7 @@ export const matchTags = (
  * A tag typed: its root in front (`Who: Ana`) or the one given, and its levels split by `>`, `›`
  * or `|` (`Animals > Penguin`).
  */
-export const parseTag = (typed: string, group: TagGroup): string | undefined => {
+const parseTag = (typed: string, group: TagGroup): string | undefined => {
   const at = /^(who|what|scene)\s*:\s*(.*)$/i.exec(typed.trim());
   const root = at ? ((at[1] as string).toLowerCase() as TagGroup) : group;
   const path = (at ? (at[2] as string) : typed)
@@ -121,7 +121,7 @@ const RECENT_KEY = "manage:recent-tags";
 const RECENT = 6;
 
 /** The tags used last, the newest first. */
-export const readRecent = (): readonly string[] => {
+const readRecent = (): readonly string[] => {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     // Only tags under one of the three roots: anything else kept there has no words to show.
@@ -134,7 +134,7 @@ export const readRecent = (): readonly string[] => {
 };
 
 /** The tags used last, with one more in front. */
-export const withRecent = (recent: readonly string[], tag: string): readonly string[] =>
+const withRecent = (recent: readonly string[], tag: string): readonly string[] =>
   [tag, ...recent.filter((t) => t !== tag)].slice(0, RECENT);
 
 /** What the picker reads from the workspace. */

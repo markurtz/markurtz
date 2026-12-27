@@ -8,12 +8,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import {
-  degreesOf,
-  lineOf,
-  namesOf,
-  placeLine,
-} from "../../../../../src/site/panel/places/line.ts";
+import { degreesOf, lineOf, placeLine } from "../../../../../src/site/panel/places/line.ts";
 import { PlaceLabel } from "../../../../../src/site/panel/places/PlaceLabel.tsx";
 
 const pic = (facts: Record<string, unknown>): Picture => ({ id: "a", facts }) as unknown as Picture;
@@ -31,22 +26,22 @@ describe("a place's line", { tags: ["smoke"] }, () => {
   test("names and point, short and whole", () => {
     expect(degreesOf({ lat: -54.79, lon: 68.3 })).toBe("54.79°S 68.30°E");
     expect(
-      namesOf({
+      lineOf({
         town: "Ushuaia",
         state: "Tierra del Fuego",
         country: "Argentina",
         countryCode: "AR",
-      }),
+      }).names,
     ).toEqual({
       short: "Ushuaia, AR",
       whole: "Ushuaia, Tierra del Fuego, Argentina",
     });
-    expect(namesOf({ state: "Antarctica", country: "Antarctica" }).whole).toBe("Antarctica");
+    expect(lineOf({ state: "Antarctica", country: "Antarctica" }).names.whole).toBe("Antarctica");
     // A region alone is a place: its line says it, with no guess in its stead.
     const guess = { how: "guess", text: "Ushuaia", name: "Ushuaia", reasons: [] } as never;
     expect(placeLine(pic({ state: "Tierra del Fuego" }), { guess }).short).toBe("Tierra del Fuego");
     // With no town, the region alone, once.
-    expect(namesOf({ state: "Antarctica", country: "Antarctica" }).short).toBe("Antarctica");
+    expect(lineOf({ state: "Antarctica", country: "Antarctica" }).names.short).toBe("Antarctica");
     expect(lineOf(NEKO, "file")).toEqual({
       short: "Neko Harbor, AQ · 64.8°S 62.5°W",
       whole: "Neko Harbor, Antarctica · 64.84°S 62.53°W",

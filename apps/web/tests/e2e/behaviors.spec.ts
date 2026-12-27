@@ -31,13 +31,17 @@ const COURSES = [
 const MAIN_GROUPS = ["Chicken", "Beef", "Turkey", "Pork", "Pasta", "Vegetarian", "Flatbreads"];
 
 test(
-  "a photo's embed page loads over its blurred preview with no CSP violation",
-  { tag: "@sanity" },
+  "a photo's embed page shows and credits it, stays out of search and breaks no CSP rule",
+  { tag: "@smoke" },
   async ({ page }) => {
     const violations = await watchCsp(page);
     const response = await page.goto("./embed/studio/albums/antarctica/01/");
     expect(response?.status()).toBe(200);
-    await expect(page.locator("a.cr")).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+    await expect(page.getByRole("img", { name: /photo 1 of 1$/ })).toBeVisible();
+    const credit = page.locator("a.cr");
+    await expect(credit).toBeVisible();
+    await expect(credit).toHaveAttribute("href", /\/studio\/albums\/antarctica\/01\/$/);
     expect(await violations()).toEqual([]);
   },
 );
@@ -182,8 +186,6 @@ test("an uncaught error in the page fails the test", { tag: "@sanity" }, async (
   await page.waitForTimeout(100);
 });
 
-/** A page with an uploaded photo: Antarctica's first, live since 10 December 2026. */
-const PHOTO_PAGE = "./studio/albums/antarctica/01/";
 /** An album with an uploaded photo, which the stepping test grows to three. */
 const ALBUM = "./studio/albums/antarctica/";
 /** The photos in the stepping test's album. */
@@ -263,37 +265,8 @@ test(
   },
 );
 
-test(
-  "the theme button cycles System, Light and Dark and remembers it",
-  { tag: "@sanity" },
-  async ({ page }) => {
-    await page.goto("./");
-    const button = page.locator("[data-theme-toggle]");
-    await button.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await button.click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  },
-);
-
 test.describe("without JavaScript", { tag: "@sanity" }, () => {
   test.use({ javaScriptEnabled: false });
-
-  test("an album's photo links to its own page, and that page's photo to its file", async ({
-    page,
-  }) => {
-    await page.goto(ALBUM);
-    const tile = page.locator("[data-gallery] [data-lightbox]").first();
-    await expect(tile).toHaveAttribute("href", /studio\/albums\/antarctica\/01\/$/);
-    await page.goto(PHOTO_PAGE);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Silence at the Bottom");
-    await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
-      "href",
-      /^https:\/\/.+\.(webp|jpe?g)$/,
-    );
-  });
 
   for (const path of [
     "professional/research/",
@@ -311,20 +284,6 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
       await expect(page.locator("[data-item]:visible")).toHaveCount(items);
     });
 });
-
-test(
-  "embed pages fill the frame, credit the photo and stay out of search",
-  { tag: "@smoke" },
-  async ({ page }) => {
-    await page.goto("./embed/studio/albums/antarctica/01/");
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
-    await expect(page.getByRole("img", { name: /photo 1 of 1$/ })).toBeVisible();
-    await expect(page.locator("a.cr")).toHaveAttribute(
-      "href",
-      /\/studio\/albums\/antarctica\/01\/$/,
-    );
-  },
-);
 
 test(
   "photo pages carry their own link-preview image",

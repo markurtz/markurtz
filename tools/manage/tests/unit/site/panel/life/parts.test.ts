@@ -9,7 +9,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  GOING_MS,
   goingTo,
   goOn,
   goTo,
@@ -20,9 +19,7 @@ import {
 import {
   CopyRow,
   DetailsLife,
-  EntryLife,
   NEW_TITLE_KEY,
-  listsMake,
   openMade,
   PageLife,
   UsedIn,
@@ -33,6 +30,8 @@ import { registerLife } from "../../../../../src/site/panel/life/index.ts";
 import { LIFE, ONE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
 import { menuOf, type ToolProps } from "../../../../../src/site/panel/registry.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
+
+const GOING_MS = 60_000;
 
 const LIFE_OF: Life = {
   pictures: [],
@@ -112,20 +111,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const entry = (over: Partial<Parameters<typeof EntryLife>[0]> = {}) => {
-  const save = vi.fn<(edits: unknown) => void>();
-  render(
-    createElement(EntryLife, {
-      address: LIFE_OF.address,
-      title: "Guacamole",
-      stamp: "s1",
-      save,
-      ...over,
-    }),
-  );
-  return save;
-};
-
 const PAGE: PageView = {
   address: "/lab/recipes/",
   folder: "lab/recipes",
@@ -135,6 +120,20 @@ const PAGE: PageView = {
   title: "Recipes",
   summary: "",
   rows: [],
+};
+
+/** Draws the life under a page's Details. */
+const details = (page: Partial<PageView> = {}) => {
+  const save = vi.fn<(edits: unknown) => void>();
+  const view = render(
+    createElement(DetailsLife, {
+      page: { ...PAGE, address: LIFE_OF.address, title: "Guacamole", ...page },
+      row: { id: "details", kind: "details", text: "" } as Row,
+      save,
+      failed: [],
+    } as unknown as Parameters<typeof DetailsLife>[0]),
+  );
+  return { save, view };
 };
 
 describe("words", { tags: ["sanity"] }, () => {
@@ -147,9 +146,9 @@ describe("words", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("EntryLife", { tags: ["sanity"] }, () => {
+describe("a page's own life, under Details", { tags: ["sanity"] }, () => {
   test("reads the page's life by its address and its file's stamp", async () => {
-    entry();
+    details();
     await screen.findByRole("switch", { name: LIFE.draft });
     expect(calls[0]?.path).toBe("/life?address=%2Flab%2Frecipes%2Fguacamole%2F&version=s1");
   });
@@ -168,34 +167,20 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
 
   test("shows nothing while its life is read, or when it can't be", async () => {
     answers = { "/life": { status: 500, body: { error: "no" } } };
-    const { container } = render(
-      createElement(EntryLife, {
-        address: "/x/",
-        title: "X",
-        stamp: "s",
-        save: vi.fn<(edits: unknown) => void>(),
-      }),
-    );
+    const { container } = details().view;
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(container.innerHTML).toBe("");
   });
 
   test("shows nothing when the tool can't be reached either", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
-    const { container } = render(
-      createElement(EntryLife, {
-        address: "/x/",
-        title: "X",
-        stamp: "s",
-        save: vi.fn<(edits: unknown) => void>(),
-      }),
-    );
+    const { container } = details().view;
     await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(container.innerHTML).toBe("");
   });
 
   test("the Draft switch writes draft: true, and takes the key away when switched off", async () => {
-    const save = entry();
+    const { save } = details();
     const sw = await screen.findByRole("switch", { name: LIFE.draft });
     expect(sw.getAttribute("aria-checked")).toBe("false");
     expect(sw.getAttribute("aria-describedby")).toBeTruthy();
@@ -203,7 +188,7 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     expect(save).toHaveBeenLastCalledWith([{ path: ["draft"], value: true }]);
     cleanup();
     answers = { "/life": { body: { ...LIFE_OF, draft: true } } };
-    const again = entry();
+    const { save: again } = details();
     const on = await screen.findByRole("switch", { name: LIFE.draft });
     expect(on.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(on);
@@ -211,7 +196,7 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
   });
 
   test("Used by lists each page that names it, as a link", async () => {
-    entry();
+    details();
     const used = await screen.findByRole("region", { name: LIFE.usedBy });
     const links = within(used).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/lab/recipes/chili/", "/"]);
@@ -225,25 +210,25 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
         body: { ...LIFE_OF, usedBy: [{ ...LIFE_OF.usedBy[0], address: LIFE_OF.address }] },
       },
     };
-    entry();
+    details();
     const used = await screen.findByRole("region", { name: LIFE.usedBy });
     expect(within(used).getByRole("link").textContent).toContain(LIFE.page);
     cleanup();
     answers = { "/life": { body: { ...LIFE_OF, usedBy: [] } } };
-    entry();
+    details();
     expect(await screen.findByText(LIFE.usedByNone)).toBeTruthy();
   });
 
   test("a page of the site's own shows only what uses it", async () => {
     answers = { "/life": { body: { ...LIFE_OF, kind: undefined, slug: undefined } } };
-    entry();
+    details();
     await screen.findByRole("region", { name: LIFE.usedBy });
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: LIFE.rename })).toBeNull();
   });
 
   test("each step opens its part below the row of steps, one at a time, and closes", async () => {
-    entry();
+    details();
     const dup = await screen.findByRole("button", { name: LIFE.duplicate });
     const ren = screen.getByRole("button", { name: LIFE.rename });
     expect(dup.getAttribute("aria-expanded")).toBe("false");
@@ -261,7 +246,7 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
   });
 
   test("Escape in an open step closes the step only, and its button takes the focus", async () => {
-    entry();
+    details();
     const del = await screen.findByRole("button", { name: LIFE.delete });
     fireEvent.click(del);
     const part = document.getElementById(
@@ -289,7 +274,7 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
 });
 
 const openDuplicate = async () => {
-  entry();
+  details();
   fireEvent.click(await screen.findByRole("button", { name: LIFE.duplicate }));
   return screen.getByLabelText(LIFE.duplicateTitle) as HTMLInputElement;
 };
@@ -359,7 +344,7 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
 });
 
 const openRename = async () => {
-  entry();
+  details();
   fireEvent.click(await screen.findByRole("button", { name: LIFE.rename }));
   return screen.getByLabelText(LIFE.slug) as HTMLInputElement;
 };
@@ -376,7 +361,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 
   test("an entry that keeps its slug says why", async () => {
     answers = { "/life": { body: { ...LIFE_OF, fixed: "its files are on the media host" } } };
-    entry();
+    details();
     // Its Rename is off, with the reason as its hint: pressing it opens nothing.
     const ren = await screen.findByRole<HTMLButtonElement>("button", { name: LIFE.rename });
     expect(ren.disabled).toBe(true);
@@ -475,7 +460,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 });
 
 const openDelete = async () => {
-  entry();
+  details();
   fireEvent.click(await screen.findByRole("button", { name: LIFE.delete }));
 };
 
@@ -571,18 +556,6 @@ const list = (life: Partial<Life>) => {
 };
 
 describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
-  test("Details shows the page's own life", async () => {
-    render(
-      createElement(DetailsLife, {
-        page: { ...PAGE, address: LIFE_OF.address, title: "Guacamole" },
-        row: { id: "details", kind: "details", text: "" } as Row,
-        save: vi.fn<(edits: unknown) => void>(),
-        failed: [],
-      } as unknown as Parameters<typeof DetailsLife>[0]),
-    );
-    expect(await screen.findByRole("switch", { name: LIFE.draft })).toBeTruthy();
-  });
-
   test("a list page offers + New for each kind it lists, with no title carried", async () => {
     sessionStorage.setItem(NEW_TITLE_KEY, "Old");
     const { go } = list({ makes: ["post", "external"], kind: undefined });
@@ -609,7 +582,6 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
     );
     expect(await screen.findByRole("button", { name: "+ New post elsewhere" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "+ New post" })).toBeNull();
-    expect(listsMake(undefined).size).toBe(0);
   });
 
   test("a draft is marked; a kind with no words of its own goes by its name", async () => {

@@ -42,15 +42,15 @@ export const keepDock = (dock: Dock, store: Storage = localStorage): void =>
   store.setItem(DOCK_KEY, JSON.stringify(dock));
 
 /** The class the page's root takes while the panel is docked, and the panel's width on it. */
-export const DOCKED = "manage-docked";
-export const DOCK_VAR = "--manage-dock";
+const DOCKED = "manage-docked";
+const DOCK_VAR = "--manage-dock";
 
 /**
  * Where Astro's toolbar sits while the panel is docked: in the middle of the site's room, clear of
  * the panel's foot, and gone at Full or wherever the panel covers the whole window, where the
  * panel's own Close and ⌥E close it.
  */
-export const toolbarCss = (dock: Dock, covered = false): string =>
+const toolbarCss = (dock: Dock, covered = false): string =>
   dock === "full" || covered
     ? "#dev-toolbar-root { display: none !important; }"
     : `#dev-toolbar-root {

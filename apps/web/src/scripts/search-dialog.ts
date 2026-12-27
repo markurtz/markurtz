@@ -26,7 +26,7 @@ interface Pagefind {
 }
 
 /** One result's data. */
-export interface Hit {
+interface Hit {
   url: string;
   excerpt: string;
   meta: { title?: string; section?: string };
@@ -39,7 +39,7 @@ export interface Hit {
 const MAX = 24;
 
 /** Text without case or accents, split into words: "Crème Brûlée" → ["creme", "brulee"]. */
-export const words = (text: string): string[] =>
+const words = (text: string): string[] =>
   text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -51,7 +51,7 @@ export const words = (text: string): string[] =>
  * A word without its usual English ending, so "running", "runs" and "run", "cookies" and "cookie"
  * or "berries" and "berry" come out alike.
  */
-export const stem = (word: string): string => {
+const stem = (word: string): string => {
   const w = word
     .replace(/(?<=.{3})(?:ing|ed|es|er|s)$/, "")
     .replace(/(?<=.{3})e$/, "")
@@ -62,7 +62,7 @@ export const stem = (word: string): string => {
 };
 
 /** Whether a word in a page answers a query word: it starts with it, or they share a stem. */
-export const related = (query: string, found: string): boolean =>
+const related = (query: string, found: string): boolean =>
   found.startsWith(query) || stem(found) === stem(query);
 
 /**
@@ -71,7 +71,7 @@ export const related = (query: string, found: string): boolean =>
  * starting with its first letter; such a result is dropped, so a search that finds nothing says so.
  * A result without its words to check is kept.
  */
-export const relevant = (hit: Hit, q: string): boolean => {
+const relevant = (hit: Hit, q: string): boolean => {
   const { content, locations } = hit;
   if (content === undefined || !locations?.length) return true;
   const asked = words(q);
@@ -82,7 +82,7 @@ export const relevant = (hit: Hit, q: string): boolean => {
 };
 
 /** How many of a query's words a title holds, forgiving accents and word endings. */
-export const titleMatches = (title: string, q: string): number => {
+const titleMatches = (title: string, q: string): number => {
   const have = words(title);
   return words(q).filter((w) => have.some((h) => related(w, h))).length;
 };
@@ -92,7 +92,7 @@ export const titleMatches = (title: string, q: string): number => {
  * known section goes under the site's other pages), and in each group the results whose title
  * matches more of the query first, otherwise in Pagefind's order.
  */
-export const arrange = (hits: readonly Hit[], q: string): [SearchGroup, Hit[]][] => {
+const arrange = (hits: readonly Hit[], q: string): [SearchGroup, Hit[]][] => {
   const groupOf = (h: Hit): SearchGroup =>
     (SEARCH_GROUPS as readonly string[]).includes(h.meta.section ?? "")
       ? (h.meta.section as SearchGroup)

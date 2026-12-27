@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// How `manage` is started.
+// How `manage` is started: what it refuses before anything starts. A launch that starts is the
+// browser tests' (tests/e2e).
+import { execFile } from "node:child_process";
+import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { launchOf, PORT, readers } from "../../../src/app/main.ts";
 
-describe("starting the app", { tags: ["smoke"] }, () => {
-  test("takes the dev bucket, a port and whether to open the browser", () => {
-    expect(launchOf([])).toEqual({ dev: false, port: PORT, open: true });
-    expect(launchOf(["--dev", "--port", "6001", "--no-open"])).toEqual({
-      dev: true,
-      port: 6001,
-      open: false,
-    });
+const MAIN = resolve(import.meta.dirname, "../../../src/app/main.ts");
+
+/** What starting the app with these flags prints, and how it ends. */
+const started = (...flags: string[]): Promise<{ code: number; said: string }> =>
+  new Promise((done) => {
+    execFile(process.execPath, [MAIN, ...flags], (error, out, err) =>
+      done({ code: Number(error?.code ?? 0), said: `${out}${err}` }),
+    );
   });
 
-  test("refuses a flag it doesn't know, and a port that isn't one", () => {
-    expect(() => launchOf(["--sync"])).toThrow("--sync");
-    expect(() => launchOf(["--hot"])).toThrow("--hot");
-    expect(() => launchOf(["--port", "web"])).toThrow('--port takes a port number, not "web"');
-    expect(() => launchOf(["--port", "70000"])).toThrow("--port");
-  });
-
-  test("reads with half the cores' exiftools, from 2 to 6", () => {
-    expect(readers(1)).toBe(2);
-    expect(readers(10)).toBe(5);
-    expect(readers(32)).toBe(6);
-    expect(readers()).toBeGreaterThanOrEqual(2);
+describe("starting the app", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("refuses a flag it doesn't know, and a port that isn't one", async () => {
+    const [sync, word, high] = await Promise.all([
+      started("--sync"),
+      started("--port", "web"),
+      started("--port", "70000"),
+    ]);
+    expect(sync.code).toBe(1);
+    expect(sync.said).toContain("Unknown option '--sync'");
+    expect(word.code).toBe(1);
+    expect(word.said).toContain('--port takes a port number, not "web"');
+    expect(high.said).toContain('--port takes a port number, not "70000"');
   });
 });

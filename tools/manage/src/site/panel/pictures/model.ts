@@ -205,6 +205,8 @@ interface Disk {
   writing: Promise<unknown>;
   /** A read of the machine's copy on its way: everything that asks meanwhile waits on this one. */
   reading?: Promise<void>;
+  /** How many of the edits the machine passed over at the last write. */
+  passed?: number;
   /** A write failed: it is tried again at the next change or read, and as the tab is left. */
   unsaved: boolean;
 }
@@ -253,7 +255,7 @@ const countsIn = (list: readonly unknown[]): Map<string, number> => {
  * twice (words changed and then changed back are two edits, and the last one must stay last), so
  * each is told apart by how many of it there are, not only by what it is.
  */
-export const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
+const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
   const was = countsIn(base);
   const kept = countsIn(mine);
   // As many of each as this tab took away go, from the front.
@@ -328,7 +330,10 @@ class Moved extends Error {
   }
 }
 
-/** Writes this tab's edits over the copy it last saw; another tab's write since is refused. */
+/**
+ * Writes this tab's edits over the copy it last saw; another tab's write since is refused. Answers
+ * the copy's new version, and how many of the edits the machine couldn't read and so passed over.
+ */
 const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: string) => {
   const text = JSON.stringify({ album, ...body, over });
   const res = await fetch(`${MANAGE_API}/held`, {
@@ -341,7 +346,7 @@ const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: strin
   });
   if (res.status === 409) throw new Moved(onDiskOf((await res.json()) as Partial<OnDisk>));
   if (!res.ok) throw new Error(await reasonOf(res));
-  return ((await res.json()) as { version: string }).version;
+  return (await res.json()) as { version: string; passed?: number };
 };
 
 /** The most a write may hold for the browser to finish it after its page is gone (64 KiB in all). */
@@ -372,11 +377,16 @@ const writeDisk = (album: string): void => {
       const body = { held: keptOf(album).held, carried: d.carried };
       try {
         // oxlint-disable-next-line no-await-in-loop -- tried again only once refused
-        const version = await putHeld(album, body, d.base.version);
+        const { version, passed = 0 } = await putHeld(album, body, d.base.version);
         d.base = { ...body, version };
         d.writes += 1;
         d.unsaved = false;
         if (d.changes === at) setPending(album);
+        // Said when their number changes, not again at every write after.
+        if (passed && passed !== d.passed)
+          // oxlint-disable-next-line no-use-before-define -- the row's own store, set below
+          keep(album, (k) => ({ ...k, said: W.passedOver(passed) }), false);
+        d.passed = passed;
         for (const hear of keptHearers) hear();
         return;
       } catch (error) {
@@ -454,7 +464,7 @@ export const loadHeld = (album: string): Promise<void> => {
   return d.reading;
 };
 
-/** What the row kept for an album, or a fresh grid. Read only: see {@link useKept} for the load. */
+/** What the row kept for an album, or a fresh grid. Read only: see {@link useAlbumKept} for the load. */
 const keptOf = (album: string): Kept => {
   const cached = keptCache.get(album);
   if (cached) return cached;
@@ -535,21 +545,6 @@ if (typeof document !== "undefined") {
   globalThis.addEventListener("pagehide", again);
 }
 
-/**
- * Forgets what every album's workspace kept, as a test starts afresh; `reload` keeps the stored part,
- * as a page load does.
- */
-export const forgetKept = (reload = false): void => {
-  keptCache.clear();
-  disks.clear();
-  if (reload) return;
-  try {
-    sessionStorage.clear();
-  } catch {
-    // Nothing kept there.
-  }
-};
-
 /** The edits waiting in an album's workspace for Publish, as this machine keeps them. */
 export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
 
@@ -557,7 +552,7 @@ export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
  * What the row keeps for an album, followed as it changes. Following it is what first reads the
  * album's edits from this machine: once the row is on the page, never while it is being drawn.
  */
-export const useKept = (album: string): Kept => {
+export const useAlbumKept = (album: string): Kept => {
   const follow = useCallback(
     (listener: () => void) => {
       keptListeners.add(listener);
@@ -570,7 +565,7 @@ export const useKept = (album: string): Kept => {
 };
 
 /** Whether an album's views show, rather than one of its screens (a picture, Folders). */
-export const useOnGrid = (album: string): boolean => useKept(album).view.name === "work";
+export const useOnGrid = (album: string): boolean => useAlbumKept(album).view.name === "work";
 
 /** A picture's facts with the edits waiting applied, as its details show them. */
 export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
@@ -622,7 +617,7 @@ export interface TickRef {
 }
 
 /** The pictures' refs for the ticked list: each file of a picture's own here, or its name on the site. */
-export const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
+const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
   pictures.flatMap((p) => {
     const fp = p.fingerprint ? { fingerprint: p.fingerprint } : {};
     const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
@@ -682,7 +677,7 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
 
 /** How long the page waits after a library folder changes before it reads its pictures again,
  * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
-export const NEWS_SETTLE_MS = 500;
+const NEWS_SETTLE_MS = 500;
 
 /** No picture waits. */
 const NONE_WAIT: ReadonlySet<number> = new Set();
@@ -774,11 +769,6 @@ export interface Previewed {
     readonly from?: unknown;
     readonly to?: unknown;
   }[];
-  readonly conflicts?: readonly {
-    readonly file: string;
-    readonly fact: string;
-    readonly values: readonly string[];
-  }[];
 }
 
 /** A Save edits write's answer: the files written, and each one exiftool couldn't write. */
@@ -797,11 +787,7 @@ const failedFor = (file: string, failed: ReadonlySet<string>): boolean =>
  * The held edits still waiting after a write: of each, the files that failed, and its pictures on
  * the site unless their edit ran. One with nothing left goes.
  */
-export const heldAfter = (
-  held: readonly Held[],
-  failed: ReadonlySet<string>,
-  cloudRan: boolean,
-): Held[] =>
+const heldAfter = (held: readonly Held[], failed: ReadonlySet<string>, cloudRan: boolean): Held[] =>
   held.flatMap((h) => {
     const files = h.edit.files.filter((f) => failedFor(f, failed));
     const cloud = cloudRan ? [] : (h.edit.cloud ?? []);
@@ -847,7 +833,7 @@ export interface CloudPreviewed {
 }
 
 /** The held edits to pictures the site alone has, as the cloud-edit routes take them. */
-export const cloudChanges = (held: readonly Held[]) =>
+const cloudChanges = (held: readonly Held[]) =>
   held.flatMap((h, i) =>
     h.edit.cloud?.length
       ? [
@@ -931,7 +917,7 @@ export const writeHeld = async (
   };
   let site: readonly string[] = [];
   if (shown.files) {
-    answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
+    answer = (await media<{ done: WriteAnswer }>(`/previews/${shown.files.id}/run`, {})).done;
     // What went into the files waits no more, whatever happens on the site next: it comes off
     // here and off the site's waiting list at once, so a later failure can't bring it back.
     const before = mine;
@@ -943,11 +929,11 @@ export const writeHeld = async (
     );
   }
   if (shown.cloud) {
-    const ran = await media<{ failed?: readonly string[] }>(
-      `/cloud-edit/${shown.cloud.id}/run`,
+    const { done } = await media<{ done: { failed: readonly string[] } }>(
+      `/previews/${shown.cloud.id}/run`,
       {},
     );
-    site = ran.failed ?? [];
+    site = done.failed;
     // Each edit left waits for its files alone: those are all that failed.
     took(heldAfter(mine, new Set(mine.flatMap((h) => h.edit.files)), true));
   }

@@ -60,6 +60,8 @@ export interface TimeViewProps {
 interface PathAnswer {
   readonly timeline: boolean;
   readonly points: readonly (readonly [number, number, number])[];
+  /** Why each location history file that couldn't be read wasn't used. */
+  readonly unread?: readonly string[];
 }
 
 /** The Location column's key in the Panel's switch. */
@@ -372,7 +374,7 @@ const GROUP_NAMES = 6;
 
 /** The columns: a row an hour, each camera's pictures in its column, and where you were. */
 /** The most columns the table fits at their least width before it scrolls sideways. */
-export const COLUMNS_FIT = 4;
+const COLUMNS_FIT = 4;
 
 const Columns = ({
   streams,
@@ -647,14 +649,11 @@ const Columns = ({
  */
 const setAside = new Set<string>();
 
-/** Forgets the fixes set aside, for the tests. */
-export const forgetAside = (): void => setAside.clear();
-
 /** Time and place. */
 export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeViewProps) => {
   const dock = useDock();
   const spots = useMemo(() => pictures.map(spotOf), [pictures]);
-  const guesses = useGuesses(pictures);
+  const { guesses } = useGuesses(pictures);
   const path = usePath(spots);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set(setAside));
   const found = useMemo(() => streamsOf(spots, W.noCamera, path?.points ?? []), [spots, path]);
@@ -838,6 +837,11 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
           </Chip>
         </button>
       </div>
+      {path?.unread?.map((why) => (
+        <p key={why} className="tp-quiet">
+          {W.historyUnread(why)}
+        </p>
+      ))}
       {dock === "panel" ? (
         map ? (
           mapPart

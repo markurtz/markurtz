@@ -9,8 +9,8 @@
  * @module
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   Document,
   isCollection,
@@ -36,7 +36,6 @@ import { factKeys, type Kind, kindAt } from "@markurtz/content/kinds";
 import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/content/short";
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
-import { InputError } from "../shared/job.ts";
 import { contentDir } from "../shared/site.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { isRecord } from "@markurtz/content/guards";
@@ -51,13 +50,6 @@ const PLACES: Partial<Record<ItemKind, string>> = Object.fromEntries(
 
 /** Where posts' folders are, hosted or published elsewhere: `<yyyy-mm>-<slug>/page.yaml`. */
 const POSTS_DIR = ITEMS.post.folder;
-
-/**
- * The key an item's page keeps its one-line summary in, for kinds whose pages show one: albums,
- * projects and posts.
- */
-export const summaryField = (kind: ItemKind, _file?: string): string | undefined =>
-  kind === "album" || kind === "project" || kind === "post" ? "summary" : undefined;
 
 /** A post's short name from its folder's name (`<yyyy-mm>-<slug>`). */
 const postSlug = (name: string): string => name.replace(/^\d{4}-\d{2}-/, "");
@@ -247,7 +239,7 @@ const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
  * @param at The map the path starts in: the document itself, or a map inside it.
  * @param path The keys down to the value.
  */
-export const setFact = (
+const setFact = (
   doc: Document,
   at: Document | YAMLMap,
   path: readonly string[],
@@ -373,41 +365,6 @@ export const keepCover = (
   if (covers.length || shown === undefined || coverFile(after)?.n === shown) return undefined;
   editFacts(file, { "top.covers": [shown] });
   return shown;
-};
-
-/**
- * The folder an item's page is in.
- *
- * @throws InputError for an item that has no page of its own to move.
- */
-const pageFolderOf = (item: Item): string => {
-  const file = itemFileOf(item);
-  if (file === undefined) throw new InputError(`${item.path} has no page of its own to rename`);
-  return dirname(file);
-};
-
-/** The folder an item's page moves to under a new short name. */
-export const renamedFolder = (item: Item, slug: string): string => {
-  const at = pageFolderOf(item);
-  // A post keeps its month in front of the new name.
-  const name = basename(at);
-  return join(
-    dirname(at),
-    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
-  );
-};
-
-/**
- * Moves an item's page folder, with everything in it, to its new short name.
- *
- * @returns The new page document.
- */
-export const renameItemFile = (item: Item, slug: string): string => {
-  const at = pageFolderOf(item);
-  const moveTo = renamedFolder(item, slug);
-  if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
-  renameSync(at, moveTo);
-  return join(moveTo, PAGE_NAME);
 };
 
 /**

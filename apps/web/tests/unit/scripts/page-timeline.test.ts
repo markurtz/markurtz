@@ -15,9 +15,8 @@ import {
   SAMPLE_RECORD,
   withSampleMedia,
 } from "../../helpers/page-sample";
-import { initPageTimeline, initPageTimelines } from "../../../src/scripts/page-timeline";
+import { initPageTimelines } from "../../../src/scripts/page-timeline";
 import { MAP_REDRAW } from "../../../src/scripts/map";
-import type { ToolbarState } from "../../../src/scripts/toolbar";
 
 const PLACES = { "Ushuaia, Argentina": [1, 2], "Port Lockroy, Antarctica": [3, 4, 5] };
 
@@ -62,18 +61,20 @@ const rows = (): string[][] =>
       [...r.querySelectorAll<HTMLElement>("[data-cell]")].map((c) => c.dataset["cell"] as string),
     ),
   );
-const state = (s: Partial<ToolbarState> = {}): ToolbarState => ({
-  words: "",
-  filters: { place: new Set() },
-  sort: "oldest",
-  ...s,
-});
-
-let layOut: (s: ToolbarState) => void;
+/** Picks a sort in the toolbar. */
+const sortBy = (value: string): void => {
+  const select = q<HTMLSelectElement>("[data-tb-sort-box] select");
+  select.value = value;
+  expect(select.value).toBe(value);
+  select.dispatchEvent(new Event("change"));
+};
+/** Presses a place in the toolbar's Filter menu: on, or off again. */
+const pressPlace = (name: string): void =>
+  q<HTMLButtonElement>(`.cg-pop .chip[data-v="${name}"]`).click();
 
 beforeEach(async () => {
   await mountPanel();
-  layOut = initPageTimeline(q("[data-page-timeline]"));
+  initPageTimelines();
 });
 
 describe("page timeline", { tags: ["sanity"] }, () => {
@@ -89,14 +90,14 @@ describe("page timeline", { tags: ["sanity"] }, () => {
   });
 
   test("newest first turns the rows and the photos in them around", () => {
-    layOut(state({ sort: "newest" }));
+    sortBy("newest");
     expect(rows().map((r) => r[0])).toEqual(["kayaking", "day-1"]);
     expect(rows()[1]).toContain("i:2");
     expect(rows()[1]?.indexOf("i:2")).toBeLessThan(rows()[1]?.indexOf("i:1") as number);
   });
 
   test("A to Z is one grid with no rail labels and no jump line", () => {
-    layOut(state({ sort: "az" }));
+    sortBy("az");
     const ptl = q(".ptl");
     expect(ptl.classList.contains("ptl--flat")).toBe(true);
     const all = [...ptl.querySelectorAll<HTMLElement>("section[data-moment]")];
@@ -139,7 +140,7 @@ describe("page timeline", { tags: ["sanity"] }, () => {
     const other = built.includes("pg-3") ? "pg-1" : "pg-3";
     cell.className = built.replace(/pg-[1-3]/, other);
     // The build's own order gives the build's own widths, and leaves the cell's other classes.
-    layOut(state());
+    sortBy("oldest");
     expect(cell.className).toBe(built);
   });
 
@@ -154,7 +155,7 @@ describe("page timeline", { tags: ["sanity"] }, () => {
         disconnect(): void {}
       },
     );
-    layOut(state({ sort: "newest" }));
+    sortBy("newest");
     expect(watched).toEqual(["kayaking", "day-1"]);
     vi.unstubAllGlobals();
   });
@@ -162,8 +163,8 @@ describe("page timeline", { tags: ["sanity"] }, () => {
   test("a written page, whose rows have no rail label, lays out without one", async () => {
     await mountPanel(false, SAMPLE_RECORD, { ...SAMPLE_LAYOUT, flow: "written" });
     expect(document.querySelector(".ptl h2.rail-y")).toBeNull();
-    const again = initPageTimeline(q("[data-page-timeline]"));
-    expect(() => again(state({ sort: "newest" }))).not.toThrow();
+    initPageTimelines();
+    expect(() => sortBy("newest")).not.toThrow();
     expect(rows().flat()).toContain("i:1");
   });
 
@@ -179,11 +180,14 @@ describe("page timeline", { tags: ["sanity"] }, () => {
   });
 
   test("a row the build did not draw is made like the build's", () => {
-    // Sorted newest first with only Ushuaia on, then back: rows are reused, never doubled.
-    layOut(state({ sort: "newest", filters: { place: new Set(["Port Lockroy"]) } }));
-    layOut(state());
+    // Sorted newest first with only Port Lockroy on, then back: rows are reused, never doubled.
+    pressPlace("Port Lockroy");
+    sortBy("newest");
+    expect(rows().map((r) => r[0])).toEqual(["kayaking"]);
+    pressPlace("Port Lockroy");
+    sortBy("oldest");
     expect(document.querySelectorAll("#day-1")).toHaveLength(1);
-    layOut(state({ sort: "az" }));
+    sortBy("az");
     const flat = q(".ptl section[data-moment]");
     expect(flat.querySelector(".pg-box ul.pgrid")).not.toBeNull();
     expect(flat.getAttribute("aria-label")).not.toBeNull();

@@ -32,7 +32,7 @@ import { PlaceSearch } from "./search.ts";
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
 
 /** The site's country outlines as map data, each ring closed. */
-export const countriesOf = (outlines: readonly Outline[]) => ({
+const countriesOf = (outlines: readonly Outline[]) => ({
   type: "FeatureCollection" as const,
   features: outlines.map((o) => ({
     type: "Feature" as const,
@@ -50,7 +50,7 @@ export const countriesOf = (outlines: readonly Outline[]) => ({
 });
 
 /** The country outlines' file in the site. */
-export const COUNTRIES = "src/assets/map/countries.json";
+const COUNTRIES = "src/assets/map/countries.json";
 
 /** A time as a picture keeps it, `YYYY-MM-DD HH:MM:SS`. */
 const local = z.string().regex(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/);

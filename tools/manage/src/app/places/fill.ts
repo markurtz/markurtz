@@ -20,18 +20,7 @@ import { type FixKind, type FixOptions, planFix, readFiles } from "../../meta/en
 import { type Gazetteer, NEAR_DEFAULT } from "../../meta/places.ts";
 import type { Facts, Read } from "../../meta/facts.ts";
 import type { Track } from "../../meta/timeline.ts";
-
-/** The facts a place or a time is, as one. */
-export const PLACE_FACTS = [
-  "lat",
-  "lon",
-  "location",
-  "town",
-  "state",
-  "country",
-  "countryCode",
-] as const;
-export const TIME_FACTS = ["taken", "zone"] as const;
+import { PLACE_FACTS, TIME_FACTS } from "../../meta/fields.ts";
 
 /** The missing facts each fill looks for, as the fixer names its gaps. */
 const GAP_FACTS: Readonly<Record<FillKind, readonly string[]>> = {
@@ -89,8 +78,6 @@ export interface Filled {
   readonly suggestions: readonly Suggestion[];
   /** Pictures left with no place (or no time), by their place in the list asked. */
   readonly gaps: readonly number[];
-  /** Pictures whose facts the rounds couldn't settle. */
-  readonly conflicts: readonly number[];
   readonly rounds: number;
 }
 
@@ -169,7 +156,6 @@ export const fill = async (
       })),
     // Only what this fill looks for: a place (or its town), and for Fill in a time and zone.
     gaps: indexes(plan.gaps.filter((g) => g.facts.some((f) => GAP_FACTS[input.kind].includes(f)))),
-    conflicts: indexes(plan.conflicts),
     rounds: plan.rounds,
   };
 };

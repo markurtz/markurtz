@@ -58,10 +58,11 @@ import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
 import { UndoEdit, usePictureEdits } from "./undo.tsx";
 import { CHANGED_WORDS as CW, LIVE_WORDS as W } from "./words.ts";
+import { useBusy } from "./kit/parts.tsx";
 
 /** How long Publish's run is asked after, and its pull request's checks. */
-export const RUN_MS = 1000;
-export const CHECKS_MS = 5000;
+const RUN_MS = 1000;
+const CHECKS_MS = 5000;
 
 /** Changes as the foot and its screens share it: read once for each write or change heard. */
 interface Shared {
@@ -74,13 +75,13 @@ const KEPT_KEY = "manage:changes";
 const KEPT_MS = 60_000;
 
 /** The last Changes read in this tab, while fresh: a page load shows it while it reads again. */
-export const keptView = (now: number = Date.now()): Shared => {
+const keptView = (): Shared => {
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEPT_KEY) ?? "null") as {
       view?: ChangesView;
       at?: number;
     } | null;
-    return kept?.view && typeof kept.at === "number" && now - kept.at < KEPT_MS
+    return kept?.view && typeof kept.at === "number" && Date.now() - kept.at < KEPT_MS
       ? { view: kept.view }
       : {};
   } catch {
@@ -104,7 +105,7 @@ let asking: { key: number; done: Promise<void> } | undefined;
 let asks = 0;
 
 /** Reads Changes again, once for each key however many parts ask. */
-export const askChanges = (key: number): Promise<void> => {
+const askChanges = (key: number): Promise<void> => {
   if (asking?.key === key) return asking.done;
   asks += 1;
   const mine = asks;
@@ -133,31 +134,25 @@ export const askChanges = (key: number): Promise<void> => {
 const LAND_KEY = "manage:undo-land";
 
 /** Keeps, or forgets, which Undo focus lands on once an undo is done. */
-const landAfter = (at: number | undefined, now: number = Date.now()): void => {
+const landAfter = (at: number | undefined): void => {
   if (at === undefined) sessionStorage.removeItem(LAND_KEY);
-  else sessionStorage.setItem(LAND_KEY, JSON.stringify({ at, t: now }));
+  else sessionStorage.setItem(LAND_KEY, JSON.stringify({ at, t: Date.now() }));
 };
 
 /** The Undo an undo before this page load left focus for, while fresh; taken once. */
-const landingNow = (now: number = Date.now()): number | undefined => {
+const landingNow = (): number | undefined => {
   const text = sessionStorage.getItem(LAND_KEY);
   sessionStorage.removeItem(LAND_KEY);
   try {
     const kept = JSON.parse(text ?? "null") as { at?: number; t?: number } | null;
-    return typeof kept?.at === "number" && typeof kept.t === "number" && now - kept.t < KEPT_MS
+    return typeof kept?.at === "number" &&
+      typeof kept.t === "number" &&
+      Date.now() - kept.t < KEPT_MS
       ? kept.at
       : undefined;
   } catch {
     return undefined;
   }
-};
-
-/** Forgets what was read, as a test starts afresh. */
-export const forgetChanges = (): void => {
-  sessionStorage.removeItem(KEPT_KEY);
-  shared = {};
-  asking = undefined;
-  asks += 1;
 };
 
 /** Each read asked after held picture edits were kept: its own key, so it is read again. */
@@ -192,20 +187,8 @@ const keyOf = (folder: string | null | undefined): string => folder ?? SETTINGS_
 /** A part's key, in a list, in a tie and among the parts unticked. */
 const partKey = (p: PageChanges): string => keyOf(p.folder);
 
-/**
- * The one count of changes waiting, as the foot, the Changes screen and any stage bar say it:
- * the whole site's, or one page's card's by its folder ("" for Home). None until read.
- */
-export const useChangeCount = (changed: number, folder?: string): number | undefined => {
-  const { view } = useChanges(changed);
-  if (!view) return undefined;
-  if (folder === undefined) return countOf(view.changes);
-  const page = view.changes.find((p) => partKey(p) === keyOf(folder));
-  return page ? countOf([page]) : 0;
-};
-
 /** How many changes wait: the lines Changes shows, each page's as its card counts them. */
-export const countOf = (changes: readonly PageChanges[]): number =>
+const countOf = (changes: readonly PageChanges[]): number =>
   changes.reduce((n, p) => n + linesIn(p), 0);
 
 /**
@@ -256,11 +239,6 @@ const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
   return [...out];
 };
 
-/** Forgets the parts unticked, as a test starts afresh. */
-export const forgetChoice = (): void => {
-  skipped = new Set();
-};
-
 /** What Publish takes, and why each part it doesn't take, or takes anyway, is so. */
 interface Choice {
   /** Every part going, those ticked and those they need. */
@@ -276,7 +254,7 @@ interface Choice {
 }
 
 /** What Publish takes from what Changes lists and the parts unticked. */
-export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
+const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
   const unfilled = new Set((view.unfilled ?? []).map(keyOf));
   const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
   // What can't go, as the tool has it: each draft still to fill in, and every part that needs
@@ -382,19 +360,12 @@ const askFollowed = async (n: number): Promise<void> => {
 };
 
 /** Follows a pull request, in place of any followed before. */
-export const follow = (number: number): void => {
+const follow = (number: number): void => {
   if (following?.number === number) return;
   clearTimeout(followTimer);
   following = { number };
   for (const f of followers) f();
   void askFollowed(number);
-};
-
-/** Forgets the pull request followed, as a test starts afresh. */
-export const forgetFollowing = (): void => {
-  clearTimeout(followTimer);
-  following = undefined;
-  lookedForRun = false;
 };
 
 /** The pull request followed; at first, the one the tool's last Publish made, if it has one. */
@@ -1181,7 +1152,7 @@ const PublishScreen = (props: ToolProps) => {
  * The failing checks in the way of what goes: those on a page going, and, when the settings or a
  * page that comes or goes is among them, any page's (another page may point at it).
  */
-export const inTheWay = (view: ChangesView, going: readonly PageChanges[]): PageCheck[] => {
+const inTheWay = (view: ChangesView, going: readonly PageChanges[]): PageCheck[] => {
   const folders = new Set(going.flatMap((p) => (p.folder === undefined ? [] : [p.folder])));
   const every = going.some(
     (p) =>
@@ -1291,22 +1262,16 @@ const useRead = <T,>(path: string, changed: number | string) => {
 
 /** A deleted page's Put back: its files come back from the trash, then the list reads again. */
 const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [busy, run] = useBusy(setFailed);
   if (!h.trash) return null;
   const trash = h.trash;
-  const back = async (): Promise<void> => {
-    setBusy(true);
-    try {
+  const back = () =>
+    run(async () => {
       await putBack(trash);
-      setFailed(undefined);
       await askChanges(-Date.now());
       onDone();
-    } catch (e) {
-      setFailed((e as Error).message);
-    }
-    setBusy(false);
-  };
+    });
   return (
     <span className="live-actions">
       <button
@@ -1329,8 +1294,8 @@ const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => 
 
 /** A live Publish's Take back: opens the pull request that puts its pages back, for Mark to merge. */
 const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [busy, run] = useBusy(setFailed);
   /** What goes back, read first: the question waits on it. */
   const [plan, setPlan] = useState<TakeBackPlan>();
   const [opened, setOpened] = useState<{ number: number; url: string }>();
@@ -1341,16 +1306,6 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
   }, [plan]);
   const number = h.kind === "publish" && h.url ? Number(/\/pull\/(\d+)$/.exec(h.url)?.[1]) : NaN;
   if (!Number.isInteger(number)) return null;
-  const run = async (step: () => Promise<void>): Promise<void> => {
-    setBusy(true);
-    try {
-      await step();
-      setFailed(undefined);
-    } catch (e) {
-      setFailed((e as Error).message);
-    }
-    setBusy(false);
-  };
   const ask = (): Promise<void> => run(async () => setPlan(await takeBackPlan(number)));
   const back = (): Promise<void> =>
     run(async () => {

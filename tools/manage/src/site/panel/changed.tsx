@@ -25,7 +25,7 @@ import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 export type Group = "pictures" | "page" | "files" | "settings";
 
 /** The groups in the order a page shows them. */
-export const GROUPS: readonly Group[] = ["pictures", "page", "files", "settings"];
+const GROUPS: readonly Group[] = ["pictures", "page", "files", "settings"];
 
 const ICONS: Readonly<Record<Group, IconName>> = {
   pictures: "image",
@@ -154,7 +154,7 @@ const groupOf = (page: PageChanges, file: FileChange): Group =>
   page.folder === undefined ? "settings" : baseOf(file.file) === "media.yaml" ? "pictures" : "page";
 
 /** A page's changes in their groups, in order, each group's lines in the order they came. */
-export const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] => {
+const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] => {
   const by = new Map<Group, Line[]>();
   for (const file of page.files) {
     const group = groupOf(page, file);
@@ -181,7 +181,7 @@ const tiedId = (page: PageChanges): string =>
   `ch-tied-${page.folder ?? "settings"}`.replaceAll("/", "-");
 
 /** Whether a page is new here: live has never had its page.yaml. */
-export const isNewPage = (page: PageChanges): boolean =>
+const isNewPage = (page: PageChanges): boolean =>
   page.folder !== undefined &&
   page.folder !== "" &&
   page.files.some((f) => f.file === `${page.folder}/page.yaml` && f.how === "added");

@@ -31,7 +31,7 @@ const u32 = (icc: Buffer, at: number): number | undefined =>
  * An ICC profile's `desc` tag, in either form: ICC 2's ASCII or ICC 4's Unicode. A profile that
  * is cut short, or whose tag points outside it, has no name.
  */
-export const profileName = (icc: Buffer): string | undefined => {
+const profileName = (icc: Buffer): string | undefined => {
   const count = u32(icc, 128) ?? 0;
   for (let i = 0; i < count; i += 1) {
     const at = 132 + i * 12;
@@ -68,7 +68,7 @@ const isGray = (icc: Buffer): boolean =>
   icc.length >= 20 && icc.toString("latin1", 16, 20) === "GRAY";
 
 /** How the site treats a profile, by its name: sRGB and Display P3 by name, any other as wide. */
-export const spaceOf = (profile: string | undefined): Space => {
+const spaceOf = (profile: string | undefined): Space => {
   if (profile === undefined) return "none";
   if (/srgb/i.test(profile)) return "srgb";
   if (/\bp3\b|sP3C/i.test(profile)) return "p3";

@@ -24,17 +24,7 @@ import type { CloudRef, FileEdit, Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 import { degrees } from "./names.ts";
 import { TIME_FIELD_WORDS } from "./words.ts";
-
-/** The facts a place is, as one. */
-export const PLACE_FACTS = [
-  "lat",
-  "lon",
-  "location",
-  "town",
-  "state",
-  "country",
-  "countryCode",
-] as const;
+import { PLACE_FACTS, PLACE_NAMES } from "../../../meta/fields.ts";
 
 /** A place as the picker sets it: a named place or a town, a region, and its point. */
 export interface Town {
@@ -79,7 +69,7 @@ const numberOf = (value: unknown): number | undefined => {
 };
 
 /** A picture's file name, short. */
-export const fileName = (p: Picture): string => {
+const fileName = (p: Picture): string => {
   const path = p.stack?.files[0]?.file ?? p.cloud?.name ?? p.id;
   return path.slice(path.lastIndexOf("/") + 1);
 };
@@ -151,7 +141,7 @@ export const parsePoint = (text: string): { lat: number; lon: number } | "off" |
 };
 
 /** A town's facts, as an edit sets them: each one it names, the rest cleared. */
-export const townSet = (town: Town): { set: Record<string, string>; clear: string[] } => {
+const townSet = (town: Town): { set: Record<string, string>; clear: string[] } => {
   const set: Record<string, string> = {};
   const clear: string[] = [];
   for (const fact of PLACE_FACTS) {
@@ -183,11 +173,11 @@ export const reachable = (spots: readonly Spot[]): Spot[] =>
   spots.filter((s) => s.files.length || s.cloud);
 
 /** Where one picture's edit goes: its files, or its copy on the site. */
-export const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
+const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
   s.files.length ? { files: s.files } : { files: [], cloud: s.cloud ? [s.cloud] : [] };
 
 /** The facts of a place the site keeps without the file: all but the exact point. */
-const SITE_PLACE = new Set(["location", "town", "state", "country", "countryCode"]);
+const SITE_PLACE: ReadonlySet<string> = new Set(PLACE_NAMES);
 
 /**
  * The edits that put some pictures at a place: one for them all. A picture with its own GPS point
@@ -285,11 +275,11 @@ export const movedOf = (
 };
 
 /** Which of a picture's moment and clock reading a zone keeps, in words. */
-export const keepWords = (keep: "moment" | "clock"): string =>
+const keepWords = (keep: "moment" | "clock"): string =>
   keep === "moment" ? W.keepMoment : W.keepClock;
 
 /** The op in words, for an edit's title. */
-export const opText = (op: TimeOp): string =>
+const opText = (op: TimeOp): string =>
   op.kind === "shift"
     ? W.shifted(shiftText(op.ms))
     : op.kind === "clock"
