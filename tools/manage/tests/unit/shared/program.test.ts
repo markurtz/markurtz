@@ -102,8 +102,9 @@ describe("a program that fails", { tags: ["sanity"] }, () => {
     process.on("uncaughtException", hear);
     try {
       // More than the pipe holds, so the rest is written to a closed input.
-      await expect(run("sh", ["-c", "exit 3"], { input: "x".repeat(4_000_000) })).rejects.toThrow(
-        "sh stopped with 3",
+      const quits = script("quits", "exit 3");
+      await expect(run(quits, [], { input: "x".repeat(4_000_000) })).rejects.toThrow(
+        "quits stopped with 3",
       );
       await new Promise((later) => setTimeout(later, 200));
     } finally {
