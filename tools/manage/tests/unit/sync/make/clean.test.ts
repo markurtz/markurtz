@@ -8,9 +8,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, describe, expect, test } from "vitest";
-import { noFacts } from "../../../../src/meta/facts.ts";
+import { type FileInfo, noFacts } from "../../../../src/meta/facts.ts";
+import { FIELD_ROWS } from "../../../../src/meta/fields.ts";
 import { ExifTool } from "../../../../src/shared/exiftool.ts";
-import { checkClean, cleanPicture, kept, picturesEnd } from "../../../../src/sync/make/clean.ts";
+import { checkClean, cleanOriginal, cleanPicture } from "../../../../src/sync/make/clean.ts";
 import { makeCopies } from "../../../../src/sync/make/image.ts";
 import {
   ADOBE_RGB,
@@ -45,6 +46,14 @@ const motion = (picture: string, dir: string): string => {
   return picture;
 };
 
+/** Checks a file exiftool says holds these tags. */
+const says = (...tags: string[]) =>
+  checkClean(
+    { json: async () => [Object.fromEntries(tags.map((t) => [t, 1]))] } as unknown as ExifTool,
+    "it",
+    "/f/it.jpg",
+  );
+
 describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
   test("a motion photo loses the film after its end, and keeps its picture", async () => {
     const d = scratch();
@@ -55,6 +64,28 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
     expect(readFileSync(file).includes("ftyp")).toBe(true);
     expect(readFileSync(out).includes("ftyp")).toBe(false);
     expect(await sharp(out).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
+  });
+
+  test("a motion photo whose picture has fill bytes before its restart markers loses its film too", async () => {
+    const d = scratch();
+    const plain = join(d, "plain.jpg");
+    // Slices give a JPEG restart markers in its coded data; each may have fill bytes before it.
+    execFileSync(
+      "ffmpeg",
+      `-v error -f lavfi -i testsrc=s=256x256 -frames:v 1 -threads 4 -thread_type slice -slices 4 ${plain}`.split(
+        " ",
+      ),
+    );
+    const bytes = readFileSync(plain).toString("latin1");
+    const filled = bytes.replaceAll(/\u00ff[\u00d0-\u00d7]/g, (marker) => `\u00ff${marker}`);
+    expect(filled.length).toBeGreaterThan(bytes.length);
+    const file = join(d, "filled.jpg");
+    writeFileSync(file, Buffer.from(filled, "latin1"));
+    motion(file, d);
+    const out = join(d, "out.jpg");
+    await cleanPicture(tool, source(file), file, out);
+    expect(readFileSync(out).includes("ftyp")).toBe(false);
+    expect(await sharp(out).raw().toBuffer()).toEqual(await sharp(plain).raw().toBuffer());
   });
 
   test("an HDR motion photo keeps its gain map and loses its film", async () => {
@@ -157,9 +188,7 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
     exif(["-q", "-overwrite_original", "-Ducky:Copyright=Studio", "-Ducky:Comment=draft", file]);
     const out = join(d, "out.jpg");
     await cleanPicture(tool, source(file), file, out);
-    expect(
-      Object.keys(tagsOf(out, "-a", "-G1", "-s", "-ee3", "-all:all")).filter((t) => !kept(t)),
-    ).toEqual([]);
+    await expect(checkClean(tool, "the export", out)).resolves.toBeUndefined();
     expect(JSON.stringify(tagsOf(out, "-Ducky:all"))).not.toContain("Studio");
     // A field the site doesn't show, even a harmless one, isn't sent.
     exif(["-q", "-overwrite_original", "-XMP-xmpMM:DocumentID=xmp.did:1234", out]);
@@ -168,23 +197,53 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("a layout group is kept for its layout, never for a place, a serial or an owner", () => {
-    expect(
-      ["Track1:ImageWidth", "QuickTime:Duration", "IFD1:ImageWidth", "MPImage2:MPImageLength"].map(
-        kept,
-      ),
-    ).toEqual([true, true, true, true]);
-    expect(
-      [
-        "Track3:GPSLatitude",
-        "QuickTime:GPSCoordinates",
-        "QuickTime:LocationInformation",
-        "Track1:CameraSerialNumber",
-        "MPImage2:OwnerName",
-        "IFD1:ImageDescription",
-      ].map(kept),
-    ).toEqual([false, false, false, false, false, false]);
+  test("a layout group is kept for its layout, never for a place, a serial or an owner", async () => {
+    await expect(
+      says("Track1:ImageWidth", "QuickTime:Duration", "IFD1:ImageWidth", "MPImage2:MPImageLength"),
+    ).resolves.toBeUndefined();
+    for (const tag of [
+      "Track3:GPSLatitude",
+      "QuickTime:GPSCoordinates",
+      "QuickTime:LocationInformation",
+      "Track1:CameraSerialNumber",
+      "MPImage2:OwnerName",
+      "IFD1:ImageDescription",
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one tag after another
+      await expect(says(tag)).rejects.toThrow(`its copy for the client still says ${tag},`);
   });
+
+  test.each([
+    ["image", "all.jpg"],
+    ["video", "all.mp4"],
+  ] as const)(
+    "a client's %s is given every fact the site shows, and no other",
+    async (kind, name) => {
+      const d = scratch();
+      const file = kind === "video" ? video(d, name) : await photo(d, name);
+      const facts = {
+        ...noFacts(),
+        ...Object.fromEntries(FIELD_ROWS.map((row) => [row.fact, `the ${row.fact}`])),
+        taken: "2026-06-14 15:00:00.25",
+        zone: "+02:00",
+        lat: 44.8,
+        lon: 20.4,
+        rating: 5,
+        release: "none" as const,
+        who: ["Ana", "Pets|Rex"],
+        what: ["Animals|Seal"],
+        scene: ["Night"],
+      };
+      const info = { make: "Canon", model: "EOS R8", lens: "RF 50mm" } as FileInfo;
+      const out = join(d, `out-${name}`);
+      // One the site doesn't show would stop it: every part of the copy is checked.
+      await cleanOriginal(tool, { file, kind, facts, info }, out);
+      const said = tagsOf(out, "-XMP:all");
+      expect(Object.keys(said).length).toBeGreaterThan(10);
+      expect(said).toMatchObject({ "XMP-dc:Title": "the title", "XMP-photoshop:City": "the town" });
+      expect(JSON.stringify(said)).not.toMatch(/44\.8|20\.4|Rating/);
+    },
+  );
 
   test("a TIFF with more pages keeps them, without their text", async () => {
     const d = scratch();
@@ -221,12 +280,21 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
       { hdr: true },
     );
     for (const c of [...made.files, ...(made.hdr ?? [])])
-      expect(
-        Object.keys(tagsOf(c.file, "-a", "-G1", "-s", "-ee3", "-all:all")).filter((t) => !kept(t)),
-      ).toEqual([]);
+      // oxlint-disable-next-line no-await-in-loop -- a few small reads, in turn
+      await expect(checkClean(tool, "the copy", c.file)).resolves.toBeUndefined();
   });
 
-  test("where a JPEG's pictures end, marker by marker", () => {
+  test("where a JPEG's pictures end, marker by marker", async () => {
+    const d = scratch();
+    /** How much of a file of these bytes its copy keeps: nothing opens it, so nothing else is cleared. */
+    const kept = async (data: number[]): Promise<number> => {
+      const file = join(d, "bytes.jpg");
+      const out = join(d, "bytes-out.jpg");
+      writeFileSync(file, Uint8Array.from(data));
+      const idle = { run: async () => ({ out: "", err: "" }), json: async () => [] };
+      await cleanPicture(idle as unknown as ExifTool, source(file), file, out);
+      return readFileSync(out).length;
+    };
     // A segment, fill bytes, a scan with a stuffed 0xff and a restart, then the end.
     const one = jpeg(
       0xff,
@@ -251,10 +319,10 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
       0x56,
     );
     const two = [...one, ...jpeg(0xff, 0xd0)];
-    expect(picturesEnd(Uint8Array.from([...two, 0x00, 0x00, 0x00, 0x18]))).toBe(two.length);
+    expect(await kept([...two, 0x00, 0x00, 0x00, 0x18])).toBe(two.length);
     // Not a JPEG, or one cut short, ends where the file does.
-    expect(picturesEnd(Uint8Array.from([1, 2, 3]))).toBe(3);
-    expect(picturesEnd(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]))).toBe(6);
-    expect(picturesEnd(Uint8Array.from([0xff, 0xd8, 0x00, 0x00]))).toBe(4);
+    expect(await kept([1, 2, 3])).toBe(3);
+    expect(await kept([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])).toBe(6);
+    expect(await kept([0xff, 0xd8, 0x00, 0x00])).toBe(4);
   });
 });

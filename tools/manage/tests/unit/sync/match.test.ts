@@ -9,7 +9,6 @@ import {
   copiesOf,
   diffItem,
   matchItem,
-  stable,
   uploads,
   type Candidate,
 } from "../../../src/sync/match.ts";
@@ -214,7 +213,18 @@ describe("outcomes and matching", { tags: ["sanity"] }, () => {
   });
 
   test("records compare whatever their keys' order", () => {
-    expect(stable({ b: 1, a: { d: [2, 1], c: 0 } })).toBe(stable({ a: { c: 0, d: [2, 1] }, b: 1 }));
+    const kept = file(1, "a.jpg", "1", { place: { town: "Ushuaia", code: "AR" } });
+    const outcomeOf = (entry: RecordFile) =>
+      diffItem(PATH, { ...record, files: [kept] }, [pic("a.jpg", "1")], {
+        version: () => kept.version,
+        entry: () => entry,
+        hosted: () => true,
+      }).steps[0]?.outcome;
+    const turned = Object.fromEntries(Object.entries(kept).toReversed()) as typeof kept;
+    expect(outcomeOf({ ...turned, place: { code: "AR", town: "Ushuaia" } })).toBe("same");
+    expect(outcomeOf({ ...turned, place: { code: "AR", town: "Lapataia" } })).toBe(
+      "details changed",
+    );
     expect(copiesOf(PATH, { ...file(1, "a.jpg", "1"), widths: undefined } as never)).toEqual([]);
   });
 

@@ -72,7 +72,7 @@ export interface Diff<C extends Candidate = Candidate> {
 }
 
 /** A value as text with its keys sorted, so two records' files compare whatever their order. */
-export const stable = (value: unknown): string =>
+const stable = (value: unknown): string =>
   JSON.stringify(value, (_key, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))

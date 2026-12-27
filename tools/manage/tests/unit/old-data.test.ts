@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { downloadKey, type Gallery, keys } from "@markurtz/media-contract/gallery";
-import { newLinkId, toBase64Url } from "@markurtz/media-contract/token";
+import { newLinkId } from "@markurtz/media-contract/token";
 import type { Local } from "../../src/app/albums/local.ts";
 import { linkGallery } from "../../src/catalog/links.ts";
 import { oldData } from "../../src/old-data.ts";
@@ -120,7 +120,7 @@ describe("what is left from before v0.5.0", { tags: ["sanity"], timeout: 60_000 
     // As a link was made before: no word of what it shares.
     const before = (id: string, more: Partial<LedgerEntry> = {}): LedgerEntry => ({
       id,
-      token: `${toBase64Url(new TextEncoder().encode(JSON.stringify({ v: 1, i: id, g: ID, k: "c", d: 1 })))}.sig`,
+      token: `${Buffer.from(JSON.stringify({ v: 1, i: id, g: ID, k: "c", d: 1 })).toString("base64url")}.sig`,
       download: true,
       made: "2026-01-02T03:04:05.000Z",
       ...more,

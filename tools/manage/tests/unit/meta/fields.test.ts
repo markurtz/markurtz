@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest";
 import { type FileInfo, noFacts, READ_TAGS, readRow } from "../../../src/meta/facts.ts";
 import { FIELD_ROWS, tagsRead } from "../../../src/meta/fields.ts";
 import { writesFor } from "../../../src/meta/write.ts";
-import { factArgs, SHOWN } from "../../../src/sync/make/clean.ts";
 
 /** What exiftool would read back of these assignments, by tag. */
 const rowOf = (file: string, args: readonly string[]) => ({
@@ -60,30 +59,6 @@ describe("the facts that are plain words", { tags: ["smoke"] }, () => {
       const facts = { ...noFacts(), [row.fact]: "new" };
       const written = rowOf("/a.jpg", writesFor(info, facts, new Set([row.fact])).file);
       for (const tag of [row.xmp, ...row.older]) expect(written).toHaveProperty([tag], "new");
-    }
-  });
-
-  test("a client's file is given no fact but those the site shows", () => {
-    const facts = {
-      ...noFacts(),
-      ...words,
-      taken: "2026-06-14 15:00:00.25",
-      zone: "+02:00",
-      lat: 44.8,
-      lon: 20.4,
-      rating: 5,
-      release: "none" as const,
-      who: ["Ana", "Pets|Rex"],
-      what: ["Animals|Seal"],
-      scene: ["Night"],
-    };
-    const camera = { make: "Canon", model: "EOS R8", lens: "RF 50mm" };
-    for (const [kind, file] of KINDS.slice(0, 3)) {
-      const info: FileInfo = { file, kind, present: new Set(), tree: [], ...camera };
-      const args = factArgs({ file, kind, info, facts } as Parameters<typeof factArgs>[0]);
-      const tags = args.filter((a) => a.startsWith("-") && !a.startsWith("-tagsFromFile"));
-      expect(tags.length).toBeGreaterThan(10);
-      for (const tag of tags) expect(SHOWN).toContain(tag.slice(1).split("=")[0]);
     }
   });
 });

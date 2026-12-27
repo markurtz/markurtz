@@ -63,7 +63,7 @@ const secondsOf = (duration: unknown): number => {
 };
 
 /** Reads a film's size, length and range from ffprobe's JSON. */
-export const probeOf = (json: string): Probe => {
+const probeOf = (json: string): Probe => {
   const answer = JSON.parse(json) as ProbeJson;
   const v = answer.streams?.[0];
   if (!v?.width || !v.height) throw new Error("it has no picture");
@@ -119,13 +119,13 @@ export const filmArgs = (
 };
 
 /** A length as the record keeps it: m:ss, at least a second. */
-export const durationText = (seconds: number): string => {
+const durationText = (seconds: number): string => {
   const s = Math.max(1, Math.round(secondsOf(seconds)));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 /** The copies a film gets: 1080p always (never made larger than the film), and 4K when it is. */
-export const copiesFor = (p: Pick<Probe, "width" | "height">): (typeof FILM_COPIES)[number][] => {
+const copiesFor = (p: Pick<Probe, "width" | "height">): (typeof FILM_COPIES)[number][] => {
   const short = Math.min(p.width, p.height);
   return FILM_COPIES.filter((c) => c === FILM_COPIES[0] || c <= short);
 };
@@ -134,7 +134,7 @@ export const copiesFor = (p: Pick<Probe, "width" | "height">): (typeof FILM_COPI
 const even = (n: number): number => Math.max(2, 2 * Math.round(n / 2));
 
 /** One copy's size: its short side at the copy's size (or the film's, if smaller). */
-export const sizeFor = (
+const sizeFor = (
   p: Pick<Probe, "width" | "height">,
   copy: number,
 ): { width: number; height: number } => {
@@ -193,7 +193,7 @@ const copyArgs = (
 ];
 
 /** The ffmpeg arguments that take the poster: one frame, a second in, at the 1080p copy's size. */
-export const posterArgs = (
+const posterArgs = (
   input: string,
   output: string,
   size: { width: number; height: number },

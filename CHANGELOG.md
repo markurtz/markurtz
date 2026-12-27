@@ -25,6 +25,8 @@ Site manager:
 - the panel says when a location history file can't be read, when a waiting edit wasn't kept, and when a list of ticked pictures couldn't be read and started again; one location history file that can't be read no longer stops Fill in
 - the Site manager goes on answering while it reads a gallery's links or looks for leftover files, and a broken film or picture can no longer hold a thumbnail for good
 - a film or zip over 300 MB goes up to the media host: the time it was given wasn't a whole number, so every try was refused before it started
+- a client's downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue or a home; the next Send of a gallery sends such photos again, once
+- a motion photo's film no longer goes to a client with the photo when its JPEG pads its restart markers, and a film that names an author or a point is refused
 
 ## [0.6.0] - 2026-12-26
 

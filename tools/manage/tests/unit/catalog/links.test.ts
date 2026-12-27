@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
-import { importSecret, newLinkId, toBase64Url, verifyToken } from "@markurtz/media-contract/token";
+import { importSecret, newLinkId, verifyToken } from "@markurtz/media-contract/token";
 import { linkGallery, linksOf, listLinks, revokeLink } from "../../../src/catalog/links.ts";
 import { removeItem } from "../../../src/catalog/remove.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -182,15 +182,15 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     await gallery();
     const id = newLinkId();
     // Signed as links were before they said what they share: version 1, with no marks.
-    const body = toBase64Url(
-      new TextEncoder().encode(JSON.stringify({ v: 1, i: id, g: "lee-party", k: "c", d: 0 })),
-    );
+    const body = Buffer.from(
+      JSON.stringify({ v: 1, i: id, g: "lee-party", k: "c", d: 0 }),
+    ).toString("base64url");
     const sig = await crypto.subtle.sign(
       "HMAC",
       await importSecret(LOCAL_SECRET),
       new TextEncoder().encode(body),
     );
-    const token = `${body}.${toBase64Url(new Uint8Array(sig))}`;
+    const token = `${body}.${Buffer.from(sig).toString("base64url")}`;
     const at = join(bucket, "galleries/lee-party/links.json");
     writeFileSync(
       at,

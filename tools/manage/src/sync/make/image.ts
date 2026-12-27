@@ -116,7 +116,7 @@ export const forcedFrom = (kept: string, made: string): boolean => {
 };
 
 /** The widths a picture gets: the site's, never wider than the picture itself. */
-export const widthsFor = (width: number): number[] => {
+const widthsFor = (width: number): number[] => {
   const fit = WIDTHS.filter((w) => w <= width);
   return fit.length ? fit : [width];
 };
@@ -133,11 +133,8 @@ const PREVIEW_QUALITIES = [50, 30, 10] as const;
  *
  * @throws When even the smallest preview is too big.
  */
-export const makePreview = async (
-  input: string,
-  sizes: readonly number[] = PREVIEW_QUALITIES,
-): Promise<string> => {
-  for (const quality of sizes) {
+export const makePreview = async (input: string): Promise<string> => {
+  for (const quality of PREVIEW_QUALITIES) {
     // oxlint-disable-next-line no-await-in-loop -- the next quality is tried only when this one is too big
     const webp = await sharp(input)
       .autoOrient()
@@ -241,7 +238,7 @@ const GROUP_KEYWORDS = { who: "Who", what: "What", scene: "Scene" } as const;
  * The exiftool arguments for the tags: each path under its group's keyword, as Lightroom reads
  * them back; each name once as a plain keyword; and the people named (pets aside).
  */
-export const tagArgs = (tags: Tags | undefined): string[] => {
+const tagArgs = (tags: Tags | undefined): string[] => {
   const paths = TAG_GROUPS.flatMap((g) => (tags?.[g] ?? []).map((path) => ({ g, path })));
   const names = [...new Set(paths.map((t) => tagLeaf(t.path)))];
   const people = [
@@ -375,11 +372,11 @@ export const webCopies = async (input: string, dir: string, how: How = {}): Prom
  *
  * @throws When the picture has no gain map to keep.
  */
-export const hdrCopies = async (
+const hdrCopies = async (
   input: string,
   dir: string,
   widths: readonly number[],
-  space: Space = "srgb",
+  space: Space,
 ): Promise<Copy[]> =>
   Promise.all(
     widths.map(async (w) => {

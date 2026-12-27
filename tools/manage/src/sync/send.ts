@@ -110,7 +110,7 @@ import { notePrints, printsOf, tickedTest } from "./ticked.ts";
 export const UPLOADS = 4;
 
 /** How each kind of file's web copies are made, which its version comes from. */
-export const MADE_BY: Readonly<Record<FileKind, string>> = {
+const MADE_BY: Readonly<Record<FileKind, string>> = {
   image: MADE,
   video: MADE_VIDEO,
   pdf: MADE_PDF,
@@ -118,7 +118,7 @@ export const MADE_BY: Readonly<Record<FileKind, string>> = {
 };
 
 /** How a file's web copies are made: an HDR picture's its own way, as it gets HDR copies too. */
-export const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
+const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
   if (u.kind !== "image") return MADE_BY[u.kind];
   const made = u.hdr === true ? MADE_HDR : MADE;
   return u.wide === true ? `${made}${MADE_P3}` : made;
@@ -143,10 +143,9 @@ export { withFile } from "../catalog/records.ts";
 
 /**
  * How often a sync writes the record while it sends: after this many files, or this many ms,
- * whichever comes first. Between writes each file's entry is kept in the record's journal. The
- * tests set it lower.
+ * whichever comes first. Between writes each file's entry is kept in the record's journal.
  */
-export const WRITE_EVERY: { files: number; ms: number } = { files: 200, ms: 30_000 };
+const WRITE_EVERY = { files: 200, ms: 30_000 } as const;
 
 /** A picture's or PDF cover's copies as the record keeps them. */
 const madeFromCopies = (version: string, c: Copies): Made => ({
@@ -238,7 +237,7 @@ export const publishedMore = (entry: RecordFile): Published => ({
  * @param over The version it has now, on a run forced over the same copies.
  * @returns Its web copies as the record keeps them.
  */
-export const sendFile = async (
+const sendFile = async (
   tool: ExifTool,
   storage: Storage,
   key: string,
@@ -569,7 +568,7 @@ const fieldsOf = (e: FileEdit): string[] => {
  * @returns The record, and the files whose alt text went with an edit (`altUndone`): each goes as
  *   a draft, off the site, without counting as a picture that lacks its alt text.
  */
-export const withoutDropped = (
+const withoutDropped = (
   record: MediaRecord,
   read: readonly Upload[],
   dropped: readonly FileEdit[] | undefined,
@@ -910,7 +909,7 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
  * copies yet. Pages are checked against it before anything goes. A plan that sends nothing
  * leaves the record as it is.
  */
-export const recordAfter = (plan: ItemPlan): MediaRecord => {
+const recordAfter = (plan: ItemPlan): MediaRecord => {
   if (plan.blocked) return plan.record;
   let record = plan.record;
   for (const s of plan.diff.steps)

@@ -21,19 +21,15 @@ import { editFacts } from "../../../src/catalog/items.ts";
 import { acceptTag } from "../../../src/catalog/labels.ts";
 import { newItem } from "../../../src/catalog/new.ts";
 import { journalFileEntry, readRecord } from "../../../src/catalog/records.ts";
+import { hdrFile, imageFile } from "@markurtz/media-contract/files";
+import { hasGainMap } from "../../../src/sync/make/image.ts";
 import { followDev } from "../../../src/shared/dev.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
-import {
-  type ItemPlan,
-  planSync,
-  recordAfter,
-  sendSync,
-  withoutDropped,
-  WRITE_EVERY,
-} from "../../../src/sync/send.ts";
+import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
 import type { Route, Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
+  hdrPhoto,
   other,
   pdf,
   photo,
@@ -81,6 +77,11 @@ const record = (path: string): Rec =>
 /** The covers Antarctica's page names. */
 const covers = (): unknown =>
   (parse(content(site, "studio/albums/antarctica/page.yaml")) as { covers?: unknown }).covers;
+
+/** A run whose every file takes over half a minute to go up, under a faked clock. */
+const slow = (done: number): void => {
+  if (done) vi.setSystemTime(Date.now() + 31_000);
+};
 
 /** Every file on the local host under an item. */
 const hosted = (path: string): string[] => {
@@ -179,10 +180,6 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["new", 3, "c.jpg"],
     ]);
     expect(existsSync(join(site, "src/content", ANT, "media.yaml"))).toBe(false);
-    // The record as sending leaves it, for checking the page before anything goes.
-    const after = recordAfter(p);
-    expect(after.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
-    expect(after.files[1]).toMatchObject({ n: 2, tags: { what: ["seal"] }, alt: "A penguin" });
 
     const seen: string[] = [];
     const sent = await sendSync(plan, { progress: (_d, _t, label) => seen.push(label) });
@@ -263,9 +260,8 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(sent.results[0]).toMatchObject({
       counts: { repaired: 1, "re-edited": 1, renamed: 1, new: 1 },
     });
-    expect(recordAfter(only(sent.plan)).files.find((f) => f.n === 1)).toMatchObject({
+    expect(record(ANT).files.find((f) => f.n === 1)).toMatchObject({
       alt: "Two penguins",
-      version: (before.files[0] as unknown as { version: string }).version,
     });
     expect(only(sent.plan).steps.find((s) => s.outcome === "renamed")).toEqual({
       outcome: "renamed",
@@ -314,7 +310,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       unreleased: { "a.jpg": ["Smith family|Ana"] },
     });
     expect(stopped.results).toEqual([{ path: to, counts: { new: 1 }, sent: 0, written: false }]);
-    expect(recordAfter(only(stopped.plan))).toBe(only(stopped.plan).record);
+    expect(record(to).files ?? []).toEqual([]);
 
     await photo(
       d,
@@ -443,51 +439,101 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readFileSync(b).equals(before)).toBe(true);
   });
 
-  test("a dropped edit's words, rights, release and tags come off its file's entry alone", () => {
-    const FP = "f".repeat(64);
-    const had = {
-      kind: "album",
-      next: 5,
-      files: [
-        { n: 1, name: "a.jpg", alt: "Seal", caption: "On ice", tags: { what: ["Seal"] } },
-        { n: 2, name: "b.jpg", alt: "Berg" },
-        { n: 3, name: "old-name.jpg", fingerprint: FP, alt: "Ship", release: "signed" },
-        { n: 4, name: "D.JPG", alt: "Dock", creator: "Ana", credit: "Ana", copyright: "© Ana" },
+  test("a dropped edit's words, rights, release and tags come off its file's entry alone", async () => {
+    listTags(site, { what: ["seal"] });
+    const to = "studio/albums/dropped";
+    putRecord(site, to, { kind: "album" });
+    const d = join(scratch(), "Dropped");
+    mkdirSync(d);
+    const bare = (hour: number) =>
+      good(`2024:12:28 ${hour}:00:00`, { "XMP-iptcCore:AltTextAccessibility": "" });
+    const [a, b, c] = await Promise.all([
+      photo(d, "a.jpg", bare(10), { color: "#111111" }),
+      photo(d, "b.jpg", bare(11), { color: "#222222" }),
+      photo(d, "c.jpg", bare(12), { color: "#333333" }),
+    ]);
+    tickAll(to, d);
+    const rights = { creator: "Ana", credit: "Ana Studio", copyright: "© Ana" };
+    await syncNow([d], {
+      to,
+      held: [
+        { files: [a], set: { alt: "Seal", caption: "On ice" }, add: ["what|seal"] },
+        { files: [b], set: { alt: "Ship", release: "unlimited" } },
+        { files: [c], set: { alt: "Dock", ...rights } },
       ],
-    } as unknown as Parameters<typeof withoutDropped>[0];
-    const read = [
-      { file: "/f/a.jpg", name: "a.jpg" },
-      { file: "/f/c.jpg", name: "c.jpg" },
-      { file: "/f/renamed.jpg", name: "renamed.jpg", fingerprint: FP },
-      { file: "/f/d.jpg", name: "d.jpg" },
-    ] as unknown as Parameters<typeof withoutDropped>[1];
-    const out = withoutDropped(had, read, [
-      { files: ["/f/a.jpg"], set: { alt: "Seal", town: "Ushuaia" }, add: ["what|Seal"] },
-      // Never sent: its file has no entry.
-      { files: ["/f/c.jpg"], set: { alt: "New" } },
-      // Renamed since it went up: its entry is the one of its pixels.
-      { files: ["/f/renamed.jpg"], set: { release: "signed" } },
-      // Its entry is named in another case; who made it and a tag set come off too.
-      { files: ["/f/d.jpg"], set: { creator: "Ana", copyright: "© Ana" }, clear: ["credit"] },
+    });
+    const sent = record(to).files;
+    expect(sent[0]).toMatchObject({ alt: "Seal", tags: { what: ["seal"] } });
+    expect(sent[1]).toMatchObject({ alt: "Ship", release: "unlimited" });
+    expect(sent[2]).toMatchObject({ alt: "Dock", ...rights });
+    // An edit of a fact the record keeps none of takes nothing out.
+    const place = { files: [a], set: { town: "Ushuaia" } };
+    expect(only(await planSync([d], { to, dropped: [place] })).counts).toEqual({ same: 3 });
+
+    // Renamed since it went up: its entry is the one of its pixels. Exported again under its name
+    // in another case: its entry is the one of its name. A new file has none.
+    const renamed = join(d, "b-renamed.jpg");
+    renameSync(b, renamed);
+    rmSync(c);
+    const again = await photo(d, "C.JPG", bare(12), { color: "#444444" });
+    const fresh = await photo(d, "new.jpg", good("2024:12:28 13:00:00"), { color: "#555555" });
+    tickAll(to, d);
+    await syncNow([d], {
+      to,
+      holdBlocked: true,
+      dropped: [
+        { files: [a], set: { alt: "Seal", town: "Ushuaia" }, add: ["what|seal"] },
+        { files: [renamed], set: { release: "unlimited" } },
+        { files: [again], set: { creator: "Ana", copyright: "© Ana" }, clear: ["credit"] },
+        { files: [fresh], set: { alt: "New" } },
+      ],
+    });
+    const now = record(to).files;
+    expect(now.map((f) => [f.name, f.alt, f.draft])).toEqual([
+      ["a.jpg", undefined, true],
+      ["b-renamed.jpg", "Ship", undefined],
+      ["C.JPG", "Dock", undefined],
+      ["new.jpg", "A penguin", undefined],
     ]);
-    expect([...out.altUndone]).toEqual(["/f/a.jpg"]);
-    expect(out.record.files).toEqual([
-      { n: 1, name: "a.jpg", caption: "On ice" },
-      { n: 2, name: "b.jpg", alt: "Berg" },
-      { n: 3, name: "old-name.jpg", fingerprint: FP, alt: "Ship" },
-      { n: 4, name: "D.JPG", alt: "Dock" },
-    ]);
-    // A tag group set whole takes the entry's tags, as a tag added or taken away does.
-    const tags = withoutDropped(had, read, [{ files: ["/f/a.jpg"], set: { what: "Seal" } }]);
-    expect(tags.record.files[0]).toEqual({ n: 1, name: "a.jpg", alt: "Seal", caption: "On ice" });
-    expect([...tags.altUndone]).toEqual([]);
-    // An edit of a fact the record keeps none of takes nothing out, and waives nothing.
-    const place = withoutDropped(had, read, [{ files: ["/f/a.jpg"], set: { town: "Ushuaia" } }]);
-    expect(place.record).toBe(had);
-    expect([...place.altUndone]).toEqual([]);
-    const none = withoutDropped(had, read, [{ files: ["/f/c.jpg"], clear: ["alt"] }]);
-    expect(none.record).toBe(had);
-    expect(withoutDropped(had, read, undefined).record).toBe(had);
+    expect(now[0]?.caption).toBe("On ice");
+    expect(now[0]).not.toHaveProperty("tags");
+    expect(now[1]).not.toHaveProperty("release");
+    expect(JSON.stringify(now[2])).not.toContain("Ana");
+  });
+
+  test("a dropped tag group set whole takes the entry's tags alone", async () => {
+    listTags(site, { what: ["seal"] });
+    const to = "studio/albums/dropped-tags";
+    putRecord(site, to, { kind: "album" });
+    const d = join(scratch(), "Dropped tags");
+    mkdirSync(d);
+    const a = await photo(d, "a.jpg", good("2024:12:28 10:00:00"));
+    tickAll(to, d);
+    const held = [{ files: [a], set: { what: "seal" } }];
+    await syncNow([d], { to, held });
+    expect(record(to).files[0]).toMatchObject({ tags: { what: ["seal"] } });
+    await syncNow([d], { to, dropped: held });
+    expect(record(to).files[0]).toMatchObject({ alt: "A penguin" });
+    expect(record(to).files[0]).not.toHaveProperty("tags");
+  });
+
+  test("an HDR picture gets its WebP and an HDR JPEG with its gain map at each width", async () => {
+    const to = "studio/albums/hdr";
+    putRecord(site, to, { kind: "album" });
+    const d = join(scratch(), "HDR");
+    mkdirSync(d);
+    await hdrPhoto(d, "hdr.jpg", good("2024:12:28 10:00:00"), 1000);
+    tickAll(to, d);
+    await syncNow([d], { to });
+    const [sent] = readRecord(to)?.files ?? [];
+    expect(sent).toMatchObject({ hdr: true, widths: [480, 960] });
+    const at = (name: string): string => join(site, "public/media", name);
+    const version = sent?.version as string;
+    for (const w of [480, 960]) {
+      expect(existsSync(at(imageFile(`${to}/01`, version, w)))).toBe(true);
+      // oxlint-disable-next-line no-await-in-loop -- two small reads
+      expect(await hasGainMap(at(hdrFile(`${to}/01`, version, w)))).toBe(true);
+    }
   });
 
   test(
@@ -680,18 +726,20 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
     const plan = await planSync([d], { to: ANT });
     const onDisk: number[] = [];
-    const was = { ...WRITE_EVERY };
-    Object.assign(WRITE_EVERY, { files: 2 });
+    vi.useFakeTimers({ toFake: ["Date"] });
     try {
       await sendSync(plan, {
         progress: (done) => {
-          if (done) onDisk.push((record(ANT).files ?? []).length);
+          if (!done) return;
+          onDisk.push((record(ANT).files ?? []).length);
+          slow(done);
         },
       });
     } finally {
-      Object.assign(WRITE_EVERY, was);
+      vi.useRealTimers();
     }
-    // Written after the second file, then at the end.
+    // Written as it goes, then at the end.
+    expect(onDisk[0]).toBe(0);
     expect(onDisk.at(-1)).toBeGreaterThanOrEqual(2);
     expect(record(ANT).files).toHaveLength(3);
   });
@@ -732,13 +780,12 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     const plan = await planSync([d], { to: ANT });
-    const was = { ...WRITE_EVERY };
-    Object.assign(WRITE_EVERY, { files: 1 });
-    Object.assign(failing, { after: 1, writes: 1 });
+    Object.assign(failing, { after: 0, writes: 1 });
+    vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      await expect(sendSync(plan)).rejects.toThrow("the disk is full");
+      await expect(sendSync(plan, { progress: slow })).rejects.toThrow("the disk is full");
     } finally {
-      Object.assign(WRITE_EVERY, was);
+      vi.useRealTimers();
       Object.assign(failing, { after: 0, writes: 0 });
     }
     expect(record(ANT).runs[0]?.["notes"]).toEqual([

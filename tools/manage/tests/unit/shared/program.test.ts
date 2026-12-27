@@ -96,6 +96,22 @@ describe("a program that fails", { tags: ["sanity"] }, () => {
     }
   });
 
+  test("one that ends before it has read its input is said by how it ended, and nothing is thrown", async () => {
+    const loud: unknown[] = [];
+    const hear = (error: unknown): void => void loud.push(error);
+    process.on("uncaughtException", hear);
+    try {
+      // More than the pipe holds, so the rest is written to a closed input.
+      await expect(run("sh", ["-c", "exit 3"], { input: "x".repeat(4_000_000) })).rejects.toThrow(
+        "sh stopped with 3",
+      );
+      await new Promise((later) => setTimeout(later, 200));
+    } finally {
+      process.off("uncaughtException", hear);
+    }
+    expect(loud).toEqual([]);
+  });
+
   test("one that can't start for another reason says what the system said", async () => {
     const locked = join(scratch(), "locked");
     writeFileSync(locked, "#!/bin/sh\n", { mode: 0o644 });

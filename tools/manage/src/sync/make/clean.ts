@@ -62,14 +62,16 @@ export type Source = Pick<Upload, "file" | "kind" | "facts" | "info">;
 const CLIENT_TERMS = `${ORIGINS.production}/studio/clients/terms/`;
 
 /** A client's photos' license, in a line, as each file carries it. */
-export const CLIENT_USAGE =
+const CLIENT_USAGE =
   "Personal use only: keep, print and share with credit. No commercial use. Terms: markurtz.com/studio/clients/terms";
 
 /**
  * The exiftool arguments that write a gallery file's facts: a picture's as its site copies have
- * them, a film's in XMP, with the personal-use terms. Only public tags go, as the gallery shows them.
+ * them, a film's in XMP, with the personal-use terms. Only public tags go, as the gallery shows
+ * them, and no named spot inside the town: a client's can be a venue or a home.
  */
 export const factArgs = (u: Source): string[] => {
+  const { location: _, ...facts } = u.facts;
   const more = {
     license: CLIENT_TERMS,
     usage: CLIENT_USAGE,
@@ -79,9 +81,7 @@ export const factArgs = (u: Source): string[] => {
       scene: publicPaths(u.facts.scene),
     },
   };
-  return u.kind === "video"
-    ? filmArgs(u.info, u.facts, more)
-    : publishedArgs(u.file, u.facts, more);
+  return u.kind === "video" ? filmArgs(u.info, facts, more) : publishedArgs(u.file, facts, more);
 };
 
 /**
@@ -157,7 +157,7 @@ const mainFolderArgs = async (tool: ExifTool, file: string): Promise<string[]> =
  * map), from its start marker to its end marker. What follows, such as a motion photo's film, is
  * not a picture. A file that doesn't start as a JPEG ends where it ends.
  */
-export const picturesEnd = (data: Uint8Array): number => {
+const picturesEnd = (data: Uint8Array): number => {
   let at = 0;
   for (;;) {
     const end = data[at] === 0xff && data[at + 1] === 0xd8 ? jpegEnd(data, at) : undefined;
@@ -184,10 +184,11 @@ const jpegEnd = (data: Uint8Array, start: number): number | undefined => {
     }
     i += 2 + (((data[i + 2] ?? 0) << 8) | (data[i + 3] ?? 0));
     if (marker !== 0xda) continue;
-    // After a scan's header comes its coded data, where a 0xff is followed by 0 or a restart.
+    // After a scan's header comes its coded data, where a 0xff is followed by 0 or a restart,
+    // or by more of itself, as fill.
     while (i + 1 < data.length) {
       const next = data[i + 1] as number;
-      if (data[i] === 0xff && next !== 0 && (next < 0xd0 || next > 0xd7)) break;
+      if (data[i] === 0xff && next !== 0 && next !== 0xff && (next < 0xd0 || next > 0xd7)) break;
       i += 1;
     }
   }
@@ -202,7 +203,7 @@ export class Refused extends Error {}
  * gets may keep. The camera, lens and exposure, the time and its zone, the town, state and
  * country, the words, who made it, the credit, rights and license, the software, and the tags.
  */
-export const SHOWN = new Set([
+const SHOWN = new Set([
   "IFD0:Make",
   "IFD0:Model",
   "IFD0:Artist",
@@ -221,7 +222,8 @@ export const SHOWN = new Set([
   "XMP-tiff:Model",
   "XMP-exifEX:LensModel",
   "XMP-exif:DateTimeOriginal",
-  ...SHARED_TAGS,
+  // An album's copies may name a spot in the town; a client's never do.
+  ...SHARED_TAGS.filter((tag) => tag !== "XMP-iptcCore:Location"),
 ]);
 
 /**
@@ -257,8 +259,9 @@ const LAYOUT = new Set([
   ].map((t) => `PNG:${t}`),
 ]);
 
-/** Names that say where a file was taken, or whose camera or computer: never kept. */
-const NEVER = /GPS|Serial|Owner|HostComputer|Location/i;
+/** Names that say where a file was taken, whose it is, or whose camera or computer: never kept. */
+const NEVER =
+  /GPS|Serial|Owner|HostComputer|Location|Latitude|Longitude|Coordinates|Author|ContentIdentifier/i;
 
 /** A TIFF's other pages (a pyramid's smaller sizes, a thumbnail page), laid out as its first. */
 const OTHER_PAGES = /^(IFD[1-9]\d*|SubIFD\d*)$/;
@@ -267,7 +270,7 @@ const OTHER_PAGES = /^(IFD[1-9]\d*|SubIFD\d*)$/;
 const OWN = /^(SourceFile|System|File|ExifTool|Composite)(:|$)/;
 
 /** Whether a file a client gets may hold this tag (exiftool's `group:tag`). */
-export const kept = (tag: string): boolean => {
+const kept = (tag: string): boolean => {
   if (OWN.test(tag) || SHOWN.has(tag)) return true;
   const [group = "", name = ""] = tag.split(":");
   // A layout group is trusted for its layout, never for a place, a serial or an owner.
