@@ -132,7 +132,7 @@ describe("what is left from before", { tags: ["sanity"], timeout: 60_000 }, () =
     const runs = (await readJson<Record<string, unknown>[]>(storage, runsKey(ID))) ?? [];
     await store(
       runsKey(ID),
-      runs.map((run) => ({ ...run, noSpot: undefined })),
+      runs.map((run) => Object.assign(run, { noSpot: undefined })),
     );
     expect(await listed()).toBe(NONE);
     const bucket = process.env["MANAGE_CLIENT_DIR"] as string;
