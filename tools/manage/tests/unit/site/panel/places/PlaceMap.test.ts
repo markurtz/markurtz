@@ -9,8 +9,10 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Pin } from "../../../../../src/site/panel/map/pins.ts";
 import { DARK, LIGHT } from "../../../../../src/site/panel/map/style.ts";
-import { FIT_PADDING, PlaceMap } from "../../../../../src/site/panel/places/PlaceMap.tsx";
+import { PlaceMap } from "../../../../../src/site/panel/places/PlaceMap.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+const FIT_PADDING = 40;
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 

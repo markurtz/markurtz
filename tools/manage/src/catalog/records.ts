@@ -449,7 +449,7 @@ export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
 });
 
 /** How many runs a record keeps: the newest. Each sync's full run is in the run log. */
-export const RUNS_KEPT = 10;
+const RUNS_KEPT = 10;
 
 /**
  * A record with one more run in its history, newest first, keeping the last {@link RUNS_KEPT}.

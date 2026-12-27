@@ -7,8 +7,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { GUESS_WAIT, guessedOf, useGuesses } from "../../../../../src/site/panel/places/guesses.ts";
+import { guessedOf, useGuesses } from "../../../../../src/site/panel/places/guesses.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
+
+const GUESS_WAIT = 400;
 
 /** A picture with files here: its facts, and its files' own (before any edit waiting). */
 const pic = (

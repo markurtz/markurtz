@@ -7,7 +7,6 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { KEEP_PREVIEWS } from "../../../src/app/previews.ts";
 import { Jobs, type News } from "../../../src/app/jobs.ts";
 import { filledOf } from "../../../src/app/cloud.ts";
 import { keeperOf } from "../../../src/app/sync/keep.ts";
@@ -19,6 +18,8 @@ import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
 import { photo, scratch, type Tags } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { tickAll } from "../../helpers/sync.ts";
+
+const KEEP_PREVIEWS = 50;
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";

@@ -15,7 +15,7 @@ import type { ExifTool } from "../../shared/exiftool.ts";
 import { readLocal } from "../albums/local.ts";
 
 /** How long the account name read from the settings is trusted: Settings may change it. */
-export const ACCOUNT_MS = 3000;
+const ACCOUNT_MS = 3000;
 
 /** Each settings file's readers, to tell when a save changed the account. */
 const forgets = new Map<string, Set<() => void>>();

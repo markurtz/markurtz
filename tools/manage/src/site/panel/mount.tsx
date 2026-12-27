@@ -96,7 +96,7 @@ export interface Mounted {
 }
 
 /** How long typing must pause before the panel lets the site reload, in ms. */
-export const IDLE_MS = 1000;
+const IDLE_MS = 1000;
 
 /** The tokens, set on the panel's own root rather than the page's, which the shadow root can't see. */
 export const scoped = (css: string): string => css.replaceAll(":root", ".manage");

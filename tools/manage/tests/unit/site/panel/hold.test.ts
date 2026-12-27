@@ -4,13 +4,11 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 import { FIELD_KEY } from "../../../../src/site/keys.ts";
-import {
-  HELD_PATH,
-  HOLD_HOOK,
-  holdReloads,
-  OWED,
-  takeOwed,
-} from "../../../../src/site/panel/hold.ts";
+import { HOLD_HOOK, holdReloads, takeOwed } from "../../../../src/site/panel/hold.ts";
+
+const OWED = "__manageOwed";
+
+const HELD_PATH = "/_manage/held.html";
 
 /** Vite's channel in the page, with the one listener the hold adds. */
 const channel = () => {

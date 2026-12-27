@@ -40,7 +40,7 @@ import { previewOf, readingOf } from "../site/clients/preview.ts";
 import { programOf } from "../shared/program.ts";
 
 /** The port the app takes unless told another. */
-export const PORT = 5180;
+const PORT = 5180;
 
 /** How many exiftools read side by side: half the cores, from 2 to 6. */
 export const readers = (cores: number = availableParallelism()): number =>

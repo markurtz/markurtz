@@ -7,13 +7,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import {
-  type FolderView,
-  scanFolder,
-  type Scanner,
-  SOURCE_OF_EXPORT,
-  TIFF_ALONE,
-} from "../../../src/app/scan.ts";
+import { type FolderView, scanFolder, type Scanner } from "../../../src/app/scan.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
@@ -34,6 +28,10 @@ import {
 import { siteCopy } from "../../helpers/site.ts";
 import { syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 import { tickedDir } from "../../../src/sync/ticked.ts";
+
+const TIFF_ALONE = "a print file with no export";
+
+const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
 
 /** An album the site has no file for. */
 const NEW = "studio/albums/not-made";

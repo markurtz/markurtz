@@ -7,8 +7,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { MiniMap, NEAR_ZOOM } from "../../../../../src/site/panel/places/MiniMap.tsx";
+import { MiniMap } from "../../../../../src/site/panel/places/MiniMap.tsx";
 import { forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+const NEAR_ZOOM = 9;
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 

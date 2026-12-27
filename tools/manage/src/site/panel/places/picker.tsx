@@ -61,7 +61,7 @@ export interface Found {
 type Offline = "off" | "limit" | "unreachable";
 
 /** How long typing must pause before the place service is asked, and how many letters it needs. */
-export const ONLINE_PAUSE_MS = 450;
+const ONLINE_PAUSE_MS = 450;
 const ONLINE_LETTERS = 3;
 
 /** How many of the album's places and those used before are offered. */

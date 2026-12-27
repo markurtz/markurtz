@@ -18,10 +18,10 @@ import { addFoot } from "./registry.ts";
 import { JOB_WORDS as W } from "./words.ts";
 
 /** How long a job runs before it shows, in ms. */
-export const SHOW_AFTER = 1000;
+const SHOW_AFTER = 1000;
 
 /** How long after a refused read of the jobs it is asked again, in ms, and how many times. */
-export const READ_AGAIN_MS = 2000;
+const READ_AGAIN_MS = 2000;
 const READ_TRIES = 3;
 
 /** The jobs to show at a time: those running for a while, oldest first. */

@@ -10,8 +10,9 @@ import {
   keepPlace,
   readOpen,
   readPlace,
-  RELOAD_MS,
 } from "../../../../src/site/panel/state.ts";
+
+const RELOAD_MS = 10_000;
 
 /** Keeps a place as it is written, whole or not. */
 const keep = (v: unknown): void => sessionStorage.setItem("manage:place", JSON.stringify(v));

@@ -18,11 +18,11 @@ import { readOpen } from "./state.ts";
  * A page no browser shows: Vite reloads only a page its reload names, so the reload the panel takes
  * over is sent here instead.
  */
-export const HELD_PATH = "/_manage/held.html";
+const HELD_PATH = "/_manage/held.html";
 
 /** The page's globals: the panel's hold, once it has started, and a reload owed to it before. */
 export const HOLD_HOOK = "__manageHold";
-export const OWED = "__manageOwed";
+const OWED = "__manageOwed";
 
 /** Vite's channel in the page, as far as the hold uses it. */
 export interface Hot {

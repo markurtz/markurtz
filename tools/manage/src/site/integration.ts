@@ -31,7 +31,7 @@ import { headsOf } from "./heads.ts";
 import { HOLD_SCRIPT } from "./keys.ts";
 
 /** The toolbar app's id, and the channel's event names. */
-export const APP_ID = "site-manager";
+const APP_ID = "site-manager";
 
 /** Sent to the panel when a file in the content folder changes, adds or goes. */
 export const CHANGED = "manage:changed";

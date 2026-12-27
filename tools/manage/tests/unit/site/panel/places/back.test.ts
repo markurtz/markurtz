@@ -6,13 +6,10 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement, useRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  BACK_MS,
-  backFrom,
-  giveBack,
-  usePlaceBack,
-} from "../../../../../src/site/panel/places/back.ts";
+import { backFrom, giveBack, usePlaceBack } from "../../../../../src/site/panel/places/back.ts";
 import { focusHeld } from "../../../../../src/site/panel/structure/kept.ts";
+
+const BACK_MS = 10_000;
 
 afterEach(() => {
   cleanup();

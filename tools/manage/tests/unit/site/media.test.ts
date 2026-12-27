@@ -7,16 +7,11 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { Hono } from "hono";
-import {
-  hostOf,
-  pointAtLocal,
-  localBase,
-  MEDIA_HOST,
-  mediaApiOf,
-  partsOf,
-} from "../../../src/site/media.ts";
+import { hostOf, pointAtLocal, localBase, mediaApiOf, partsOf } from "../../../src/site/media.ts";
 import { KEY_COOKIE } from "../../../src/shared/key.ts";
 import { scratch } from "../../helpers/media.ts";
+
+const MEDIA_HOST = "https://media.markurtz.com/";
 
 const PORT = 5196;
 const KEY = "k".repeat(32);

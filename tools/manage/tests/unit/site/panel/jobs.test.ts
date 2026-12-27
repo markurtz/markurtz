@@ -8,15 +8,12 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { JobView } from "../../../../src/app/jobs.ts";
-import {
-  addJobs,
-  howFar,
-  JobsPart,
-  READ_AGAIN_MS,
-  SHOW_AFTER,
-  showing,
-} from "../../../../src/site/panel/jobs.tsx";
+import { addJobs, howFar, JobsPart, showing } from "../../../../src/site/panel/jobs.tsx";
 import { footOf } from "../../../../src/site/panel/registry.ts";
+
+const READ_AGAIN_MS = 2000;
+
+const SHOW_AFTER = 1000;
 
 /** A job as the tool tells it. */
 const job = (id: number, more: Partial<JobView> = {}): JobView => ({

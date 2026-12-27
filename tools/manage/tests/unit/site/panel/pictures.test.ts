@@ -17,7 +17,6 @@ import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
-import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Add } from "../../../../src/site/panel/pictures/Add.tsx";
 import { Send } from "../../../../src/site/panel/pictures/Send.tsx";
 import {
@@ -32,6 +31,8 @@ import {
   heldOfWaiting,
   withHeld,
 } from "../../../../src/site/panel/pictures/model.ts";
+
+const COPIES_WAIT = 800;
 
 const ALBUM = "studio/albums/drake";
 

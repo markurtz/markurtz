@@ -6,13 +6,14 @@
 import { describe, expect, test } from "vitest";
 import {
   imageName,
-  PIN_KINDS,
   pinImage,
   pinImages,
   PIXEL_RATIO,
   rgbOf,
 } from "../../../../../src/site/panel/map/images.ts";
 import { LIGHT } from "../../../../../src/site/panel/map/style.ts";
+
+const PIN_KINDS = ["known", "moved", "guess"];
 
 /** A pixel's red, green, blue and alpha. */
 const pixel = (image: ReturnType<typeof pinImage>, x: number, y: number): number[] => {

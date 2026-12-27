@@ -26,7 +26,7 @@ export type Holder = "free" | "manage" | "other";
 const MANAGE_ANSWER = /Site manager/;
 
 /** How long an earlier launch has to answer the keyless call, in ms. */
-export const ANSWER_MS = 2000;
+const ANSWER_MS = 2000;
 
 /** Whether the port takes a listener on 127.0.0.1. */
 export const isFree = (port: number): Promise<boolean> =>

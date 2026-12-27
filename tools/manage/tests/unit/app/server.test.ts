@@ -13,11 +13,9 @@ import {
   inFolders,
   KEY_COOKIE,
   MANAGE_HEADER,
-  MOST_STREAMS,
   ownPage,
   PICK_SCRIPT,
   pickFolders,
-  UNREADABLE_HEADER,
   UNREADABLE_THUMB,
   workerOf,
 } from "../../../src/app/server.ts";
@@ -30,6 +28,10 @@ import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { hdrPhoto, photo, scratch } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
+
+const UNREADABLE_HEADER = "X-Thumb-Unreadable";
+
+const MOST_STREAMS = 8;
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";

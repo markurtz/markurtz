@@ -75,7 +75,7 @@ interface Kept extends Seen {
 }
 
 /** No track: nothing to place by. */
-export const NO_TRACK: Track = { points: [], zones: [] };
+const NO_TRACK: Track = { points: [], zones: [] };
 
 /** Whole megabytes, for a message. */
 const mb = (n: number): number => Math.floor(n / 1_000_000);

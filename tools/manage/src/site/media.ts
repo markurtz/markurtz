@@ -23,7 +23,7 @@ import { KEY_COOKIE, sameSecret } from "../shared/key.ts";
 import { REAL_BASE } from "../shared/site.ts";
 
 /** The media host when PUBLIC_MEDIA_BASE doesn't name one: the site's own (siteConfig.media). */
-export const MEDIA_HOST = "https://media.markurtz.com/";
+const MEDIA_HOST = "https://media.markurtz.com/";
 
 /** Where the dev site asks for its media: the tool's own address. */
 export const localBase = (port: number): string => `http://127.0.0.1:${port}/_manage/media/`;

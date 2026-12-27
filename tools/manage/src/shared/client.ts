@@ -245,7 +245,7 @@ export const writeJsonIf = async (
 };
 
 /** How many times a JSON file's change is tried again when another writer changed it first. */
-export const UPDATE_TRIES = 5;
+const UPDATE_TRIES = 5;
 
 /**
  * Changes a JSON file in the bucket: reads it, changes it, and writes it only if no one else

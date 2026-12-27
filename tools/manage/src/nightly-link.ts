@@ -16,10 +16,10 @@
 import { GALLERY_ID, importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
 
 /** Dev's address, and the sample gallery's id. */
-export const DEV_ORIGIN = "https://dev.markurtz.com";
+const DEV_ORIGIN = "https://dev.markurtz.com";
 export const SAMPLE = "sample";
 /** How long the link works, in seconds. */
-export const LIFETIME_S = 2 * 60 * 60;
+const LIFETIME_S = 2 * 60 * 60;
 
 /** A view-only client link to a dev gallery that stops working after LIFETIME_S. */
 export const nightlyLink = async (

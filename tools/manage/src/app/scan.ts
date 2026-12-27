@@ -326,7 +326,7 @@ const standingOf = (
 };
 
 /** Why a camera's own file is in its export's stack. */
-export const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
+const SOURCE_OF_EXPORT = "the camera's own file this was exported from";
 
 /** A stack with the camera's own files it was exported from, which go with it, never sent. */
 const withSources = (
@@ -350,7 +350,7 @@ export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
 
 /** What a print file (a TIFF) with no export of the same name lacks. */
-export const TIFF_ALONE = "a print file with no export";
+const TIFF_ALONE = "a print file with no export";
 
 /** What a RAW with no export lacks. */
 const RAW_ALONE = "a RAW with no export";

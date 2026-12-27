@@ -74,7 +74,7 @@ export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): Needs
  * How long `changed` must rest before the pictures are read again, in ms: it moves with every
  * write and every file heard changing, and a read goes through every attached album.
  */
-export const NEEDS_PAUSE_MS = 1500;
+const NEEDS_PAUSE_MS = 1500;
 
 /**
  * What the pictures need across the site: read at once as the screen opens, and again once

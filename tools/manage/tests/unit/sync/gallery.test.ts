@@ -37,7 +37,6 @@ import {
   plainProblem,
   sendPhoto,
   sendZip,
-  SHARE_EDGE,
   zipBytes,
   zipFiles,
   zipStale,
@@ -76,6 +75,8 @@ import { readTicked, tickedDir } from "../../../src/sync/ticked.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { planSync, sendSync } from "../../../src/sync/send.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
+
+const SHARE_EDGE = 2048;
 
 let bucket = "";
 

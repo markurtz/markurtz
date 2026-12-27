@@ -15,7 +15,6 @@ import {
   Fill,
   Group,
   Hint,
-  HINT_LINGER_MS,
   hintAt,
   Lock,
   Menu,
@@ -27,6 +26,8 @@ import {
   Tip,
   useBusy,
 } from "../../../../../src/site/panel/kit/parts.tsx";
+
+const HINT_LINGER_MS = 150;
 
 afterEach(cleanup);
 

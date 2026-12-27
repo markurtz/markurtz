@@ -15,7 +15,7 @@ import { existsSync, type FSWatcher, watch } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
 /** How long a folder must be quiet before its change is news, in ms. */
-export const SETTLE_MS = 300;
+const SETTLE_MS = 300;
 
 /** How often a folder that can't be watched is looked for again, in ms. */
 export const RETRY_MS = 5000;

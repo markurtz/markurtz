@@ -19,10 +19,11 @@ import {
   Galleries,
   GalleriesDoor,
   linkLine,
-  SHOWN_KEY,
   shownGallery,
   site,
 } from "../../../../src/site/panel/clients.tsx";
+
+const SHOWN_KEY = "manage:gallery";
 
 const ROW = (id: string, more: Partial<AlbumRow> = {}): AlbumRow => ({
   id: `studio/clients/${id}`,

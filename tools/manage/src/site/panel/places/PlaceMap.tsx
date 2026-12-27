@@ -31,7 +31,7 @@ import { PLACE_WORDS as W } from "../words.ts";
 setWorkerUrl(workerUrl);
 
 /** Room kept around the pins when the map fits them. */
-export const FIT_PADDING = 40;
+const FIT_PADDING = 40;
 
 /** What the map shows. */
 export interface PlaceMapProps {

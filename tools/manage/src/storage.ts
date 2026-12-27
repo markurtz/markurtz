@@ -25,9 +25,9 @@ import { WRITING, writeWhole } from "./shared/yaml.ts";
 export type Body = Uint8Array | { readonly path: string };
 
 /** How many times a request to R2 is tried before the run stops. */
-export const ATTEMPTS = 3;
+const ATTEMPTS = 3;
 /** How long one request may take, in ms, whatever its size. */
-export const TIMEOUT_MS = 10 * 60_000;
+const TIMEOUT_MS = 10 * 60_000;
 /** The slowest upload worth waiting for, in bytes per ms (4 Mbit/s): a large file gets longer. */
 const SLOWEST_UPLOAD = 500;
 /** How long a request with a body this big may take, in ms. */

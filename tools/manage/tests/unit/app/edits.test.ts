@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { undoNow } from "../../../src/app/edits.ts";
-import { KEEP_PREVIEWS } from "../../../src/app/previews.ts";
 import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
@@ -20,6 +19,8 @@ import { followDev } from "../../../src/shared/dev.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+
+const KEEP_PREVIEWS = 50;
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";

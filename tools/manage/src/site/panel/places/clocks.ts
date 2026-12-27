@@ -86,7 +86,7 @@ const SITTING_GAP_MS = 45 * 60_000;
 const OTHER_ANSWER_MS = 30 * 60_000;
 
 /** The fewest shared moments a fix stands on. */
-export const FEWEST_MOMENTS = 3;
+const FEWEST_MOMENTS = 3;
 
 /** The shifts tried: quarter hours, out to 14 hours either way. */
 const SHIFTS = Array.from({ length: 113 }, (_, i) => (i - 56) * 15 * 60_000);

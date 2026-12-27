@@ -55,7 +55,7 @@ export interface Remembered extends NamedRow {
 }
 
 /** How many places set by hand the machine remembers: the oldest used go first. */
-export const REMEMBER_MAX = 500;
+const REMEMBER_MAX = 500;
 
 /** How many results a search gives. */
 const RESULTS = 8;

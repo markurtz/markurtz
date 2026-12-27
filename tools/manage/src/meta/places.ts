@@ -276,7 +276,7 @@ export interface PlaceAt extends Named {
 export type Locate = (name: string) => Promise<Point | undefined>;
 
 /** How many answers the gazetteer keeps: the least recently asked go first. */
-export const GAZETTEER_KEEP = 20_000;
+const GAZETTEER_KEEP = 20_000;
 
 /** How long after an answer the kept answers are written, so a burst writes once. */
 const SAVE_MS = 2000;

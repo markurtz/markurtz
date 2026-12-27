@@ -6,15 +6,12 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
-import {
-  ACCOUNT_MS,
-  accountOf,
-  accountSaved,
-  placesOf,
-} from "../../../../src/app/places/service.ts";
+import { accountOf, accountSaved, placesOf } from "../../../../src/app/places/service.ts";
 import { GeoNamesService } from "../../../../src/meta/online.ts";
 import type { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
+
+const ACCOUNT_MS = 3000;
 
 let dir: string;
 let file: string;

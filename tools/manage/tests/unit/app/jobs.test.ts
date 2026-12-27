@@ -3,8 +3,10 @@
 
 // The app's jobs: the tray, each job's news, and stopping one.
 import { describe, expect, test, vi } from "vitest";
-import { Jobs, KEEP_FINISHED, type News } from "../../../src/app/jobs.ts";
+import { Jobs, type News } from "../../../src/app/jobs.ts";
 import { InputError, type Job } from "../../../src/shared/job.ts";
+
+const KEEP_FINISHED = 20;
 
 /** Waits a turn, so a job started can begin. */
 const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));

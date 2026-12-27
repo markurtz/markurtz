@@ -13,7 +13,6 @@ import {
   fileNumberOf,
   type FixOptions,
   inRounds,
-  MAX_ROUNDS,
   type Plan,
   planFix,
   readFiles,
@@ -36,6 +35,8 @@ import {
   tagsOf,
   video,
 } from "../../helpers/media.ts";
+
+const MAX_ROUNDS = 5;
 
 const tool = new ExifTool();
 afterAll(() => tool.close());

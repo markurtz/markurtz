@@ -9,12 +9,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
-import { COUNTRIES, countriesOf } from "../../../../src/app/places/routes.ts";
+import { countriesOf } from "../../../../src/app/places/routes.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { CAMERA, FIXTURES, photo, scratch } from "../../../helpers/media.ts";
+
+const COUNTRIES = "src/assets/map/countries.json";
 
 const KEY = "launch-key";
 const PORT = 5199;

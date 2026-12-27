@@ -10,7 +10,6 @@ import {
   CHANGED_EVENT,
   type Host,
   isSearchKey,
-  IDLE_MS,
   isToggleKey,
   mount,
   scoped,
@@ -18,7 +17,10 @@ import {
 } from "../../../../src/site/panel/mount.tsx";
 import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
-import { OWED } from "../../../../src/site/panel/hold.ts";
+
+const IDLE_MS = 1000;
+
+const OWED = "__manageOwed";
 
 const PAGE = {
   address: "/",

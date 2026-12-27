@@ -116,7 +116,7 @@ const scratchOf = (folder: string): string =>
   join(scratchRoot(), createHash("sha256").update(folder).digest("hex").slice(0, 16));
 
 /** How long thumbnails in the scratch folder are kept after the last was made there, in ms. */
-export const SCRATCH_KEPT_MS = 30 * 24 * 60 * 60_000;
+const SCRATCH_KEPT_MS = 30 * 24 * 60 * 60_000;
 
 /**
  * Deletes the scratch folder's thumbnails of folders nothing was made for in a while: a card read

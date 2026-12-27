@@ -126,7 +126,7 @@ export const copyRow = (address: string, stamp: string, row: number): Promise<An
 const GOING_KEY = "manage:going";
 
 /** How long a step's way on is kept: a reload it sets off comes well inside it. */
-export const GOING_MS = 60_000;
+const GOING_MS = 60_000;
 
 /**
  * Notes where a step will take the site, before it changes any file: the dev site reloads as the

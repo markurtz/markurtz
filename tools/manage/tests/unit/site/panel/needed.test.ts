@@ -11,12 +11,13 @@ import type { Picture } from "../../../../src/app/albums/types.ts";
 import type { Need } from "../../../../src/site/needs.ts";
 import {
   allNeeds,
-  NEEDS_PAUSE_MS,
   pagesToRead,
   pictureNeedsOf,
   usePictureNeeds,
 } from "../../../../src/site/panel/needed.ts";
 import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+
+const NEEDS_PAUSE_MS = 1500;
 
 const ALBUM = "studio/albums/drake";
 const PAGE = { album: ALBUM, address: "/studio/albums/drake/", title: "Drake" };

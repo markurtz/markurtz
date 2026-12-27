@@ -8,9 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import {
-  ATTEMPTS,
   localStorage,
-  TIMEOUT_MS,
   timeoutFor,
   unescapeXml,
   r2Storage,
@@ -22,6 +20,10 @@ import {
   type Storage,
 } from "../../src/storage.ts";
 import { tempFolder } from "../helpers/temp.ts";
+
+const TIMEOUT_MS = 10 * 60_000;
+
+const ATTEMPTS = 3;
 
 /** Text as bytes. */
 const bytes = (t: string): Uint8Array => new TextEncoder().encode(t);

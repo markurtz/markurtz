@@ -13,7 +13,6 @@ import {
   logRun,
   readRecord,
   recordPath,
-  RUNS_KEPT,
   runLogFile,
   setJournalAside,
   withRun,
@@ -21,6 +20,8 @@ import {
   writeRecordAsync,
 } from "../../../src/catalog/records.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+
+const RUNS_KEPT = 10;
 
 const ANT = "studio/albums/antarctica";
 let site = "";

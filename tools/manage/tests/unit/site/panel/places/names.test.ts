@@ -9,12 +9,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   degrees,
   forgetNames,
-  NAMES_AT_ONCE,
   nameOf,
   placeName,
   spotKey,
   usePlaceNames,
 } from "../../../../../src/site/panel/places/names.ts";
+
+const NAMES_AT_ONCE = 4;
 
 describe("a point's name", { tags: ["smoke"] }, () => {
   const p = { lat: -64.8234, lon: -63.4912 };

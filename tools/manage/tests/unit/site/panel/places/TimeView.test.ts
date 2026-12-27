@@ -11,14 +11,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
-import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
 import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
-import {
-  COLUMNS_FIT,
-  forgetAside,
-  TimeView,
-} from "../../../../../src/site/panel/places/TimeView.tsx";
+import { forgetAside, TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+const GUESS_WAIT = 400;
+
+const COLUMNS_FIT = 4;
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 

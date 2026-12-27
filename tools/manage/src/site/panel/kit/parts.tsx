@@ -256,7 +256,7 @@ export const Menu = ({
 };
 
 /** How long a hint's words stay once the pointer has left them, in ms: time to cross to them. */
-export const HINT_LINGER_MS = 150;
+const HINT_LINGER_MS = 150;
 
 /** The gap between a hint's icon and its words, and the least room kept from the window's edge. */
 const HINT_GAP = 4;

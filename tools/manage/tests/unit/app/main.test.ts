@@ -3,7 +3,9 @@
 
 // How `manage` is started.
 import { describe, expect, test } from "vitest";
-import { launchOf, PORT, readers } from "../../../src/app/main.ts";
+import { launchOf, readers } from "../../../src/app/main.ts";
+
+const PORT = 5180;
 
 describe("starting the app", { tags: ["smoke"] }, () => {
   test("takes the dev bucket, a port and whether to open the browser", () => {

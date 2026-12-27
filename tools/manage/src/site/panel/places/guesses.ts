@@ -193,7 +193,7 @@ export const guessesOf = async (
 };
 
 /** How long to wait after a change before asking again, in ms. */
-export const GUESS_WAIT = 400;
+const GUESS_WAIT = 400;
 
 /** The page's pictures' filled places and times. */
 export const useGuesses = (pictures: readonly Picture[]): Filled => {

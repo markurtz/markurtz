@@ -6,7 +6,6 @@
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
 import {
-  ANSWER_MS,
   busyWords,
   claimPort,
   holderOf,
@@ -17,6 +16,8 @@ import {
   type Machine,
 } from "../../../src/app/busy.ts";
 import { MANAGE_HEADER } from "../../../src/app/server.ts";
+
+const ANSWER_MS = 2000;
 
 const servers: Server[] = [];
 afterEach(() => {

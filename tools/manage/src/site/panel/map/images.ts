@@ -16,7 +16,7 @@ import type { MapColors } from "./style.ts";
 export type PinKind = "known" | "moved" | "guess";
 
 /** The pin kinds, in the legend's order. */
-export const PIN_KINDS: readonly PinKind[] = ["known", "moved", "guess"];
+const PIN_KINDS: readonly PinKind[] = ["known", "moved", "guess"];
 
 /** How many dashes a guess's ring has, and gaps between them. */
 const DASHES = 8;

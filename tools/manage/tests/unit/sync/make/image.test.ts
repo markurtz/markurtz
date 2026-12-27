@@ -27,7 +27,6 @@ import {
   versionFor,
   againOf,
   forcedFrom,
-  MOST_FORCES,
   widthsFor,
 } from "../../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
@@ -46,6 +45,8 @@ import {
   scratch,
   tagsOf,
 } from "../../../helpers/media.ts";
+
+const MOST_FORCES = 256;
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
   test("a version comes from the pixels and the way copies are made", () => {

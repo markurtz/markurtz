@@ -51,7 +51,7 @@ type View =
 export const pathOf = (id: string): string => `studio/clients/${id}`;
 
 /** The gallery the panel last showed on the site, kept while this tab is open. */
-export const SHOWN_KEY = "manage:gallery";
+const SHOWN_KEY = "manage:gallery";
 
 /** The client page's address on the site. */
 export const CLIENT_PAGE = "/studio/clients/";

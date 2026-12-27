@@ -4,15 +4,11 @@
 // A client gallery's JSON files (gallery.json, its link ledger and runs) are changed only over the
 // version read, so two writers never lose each other's change.
 import { describe, expect, test } from "vitest";
-import {
-  readTaggedJson,
-  updateJson,
-  UPDATE_TRIES,
-  writeJson,
-  writeJsonIf,
-} from "../../../src/shared/client.ts";
+import { readTaggedJson, updateJson, writeJson, writeJsonIf } from "../../../src/shared/client.ts";
 import { localStorage, type Storage } from "../../../src/storage.ts";
 import { scratch } from "../../helpers/media.ts";
+
+const UPDATE_TRIES = 5;
 
 const KEY = "galleries/lee/links.json";
 

@@ -4,7 +4,11 @@
 // The nightly run's dev link: view only, dev's address, and gone in two hours.
 import { describe, expect, test } from "vitest";
 import { importSecret, verifyToken } from "@markurtz/media-contract/token";
-import { DEV_ORIGIN, LIFETIME_S, nightlyLink } from "../../src/nightly-link.ts";
+import { nightlyLink } from "../../src/nightly-link.ts";
+
+const LIFETIME_S = 2 * 60 * 60;
+
+const DEV_ORIGIN = "https://dev.markurtz.com";
 
 const SECRET = "a-dev-secret-that-is-long-enough-000000";
 

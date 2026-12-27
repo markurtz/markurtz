@@ -7,13 +7,14 @@ import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
   clockFix,
-  FEWEST_MOMENTS,
   momentOf,
   oddTimes,
   streamsOf,
 } from "../../../../../src/site/panel/places/clocks.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
 import { dayText, pointIn, rowsOf, rowsZone } from "../../../../../src/site/panel/places/rows.ts";
+
+const FEWEST_MOMENTS = 3;
 
 /** A picture of a camera, with these facts. */
 const pic = (name: string, camera: string | undefined, facts: Record<string, unknown>): Picture =>

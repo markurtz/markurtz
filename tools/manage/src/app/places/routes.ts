@@ -50,7 +50,7 @@ export const countriesOf = (outlines: readonly Outline[]) => ({
 });
 
 /** The country outlines' file in the site. */
-export const COUNTRIES = "src/assets/map/countries.json";
+const COUNTRIES = "src/assets/map/countries.json";
 
 /** A time as a picture keeps it, `YYYY-MM-DD HH:MM:SS`. */
 const local = z.string().regex(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/);

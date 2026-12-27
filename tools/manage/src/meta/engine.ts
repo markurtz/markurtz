@@ -401,7 +401,7 @@ const zoneFromTimeline = (track: Track, local: string): string | undefined => {
 };
 
 /** The most rounds a run works through before it stops and reports what still moves. */
-export const MAX_ROUNDS = 5;
+const MAX_ROUNDS = 5;
 
 /** The facts the rounds fill or change, one value each. */
 type RoundFact = "taken" | "zone" | "lat" | "lon";

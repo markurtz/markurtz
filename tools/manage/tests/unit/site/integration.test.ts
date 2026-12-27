@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { HOLD_SCRIPT } from "../../../src/site/keys.ts";
 import {
-  APP_ID,
   BASE,
   type Channel,
   CHANGED,
@@ -25,6 +24,8 @@ import {
   type Manager,
   siteManager,
 } from "../../../src/site/integration.ts";
+
+const APP_ID = "site-manager";
 
 const CONTENT = "/repo/apps/web/src/content";
 

@@ -44,7 +44,7 @@ export interface Typing {
  * How long unsaved words carry over, in ms: across the site's reload after a write, not to a later
  * visit (leaving the page writes them, or they are given up).
  */
-export const RELOAD_MS = 10_000;
+const RELOAD_MS = 10_000;
 
 /** Where the panel was on a page, kept while the same page is shown. */
 export interface Place {

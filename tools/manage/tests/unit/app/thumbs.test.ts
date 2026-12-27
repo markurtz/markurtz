@@ -8,13 +8,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import {
-  clearScratchThumbs,
-  pruneThumbs,
-  SCRATCH_KEPT_MS,
-  SIZES,
-  thumbOf,
-} from "../../../src/app/thumbs.ts";
+import { clearScratchThumbs, pruneThumbs, SIZES, thumbOf } from "../../../src/app/thumbs.ts";
 import { hasGainMap } from "../../../src/sync/make/image.ts";
 import {
   exif,
@@ -26,6 +20,8 @@ import {
   scratch,
   video,
 } from "../../helpers/media.ts";
+
+const SCRATCH_KEPT_MS = 30 * 24 * 60 * 60_000;
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);

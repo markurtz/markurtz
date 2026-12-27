@@ -38,7 +38,7 @@ type FileEditAsked = Omit<Held["edit"], "cloud">;
 const NONE: readonly Held[] = [];
 
 /** How long a page's copies wait after the last change before they are made. */
-export const COPIES_WAIT = 800;
+const COPIES_WAIT = 800;
 
 /**
  * Makes the copies once: looks at what a sync would do, and runs it when it does something.

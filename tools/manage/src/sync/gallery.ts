@@ -114,7 +114,7 @@ const THUMB_QUALITY = 76;
 const WEB_QUALITY = 82;
 const CROP_QUALITY = 78;
 /** The small download's longest edge, in pixels. */
-export const SHARE_EDGE = 2048;
+const SHARE_EDGE = 2048;
 const SHARE_QUALITY = 90;
 /** The full-size download's JPEG quality: high, for prints from a print shop too. */
 const SCREEN_QUALITY = 95;

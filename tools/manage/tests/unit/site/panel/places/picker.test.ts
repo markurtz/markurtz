@@ -12,13 +12,10 @@ import type { Picture } from "../../../../../src/app/albums/types.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import type { Guesses } from "../../../../../src/site/panel/places/guesses.ts";
 import { spotsOf } from "../../../../../src/site/panel/places/actions.tsx";
-import {
-  ONLINE_PAUSE_MS,
-  PlacePicker,
-  placesAround,
-  townOf,
-} from "../../../../../src/site/panel/places/picker.tsx";
+import { PlacePicker, placesAround, townOf } from "../../../../../src/site/panel/places/picker.tsx";
 import { forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+const ONLINE_PAUSE_MS = 450;
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 

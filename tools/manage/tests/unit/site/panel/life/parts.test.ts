@@ -9,7 +9,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  GOING_MS,
   goingTo,
   goOn,
   goTo,
@@ -33,6 +32,8 @@ import { registerLife } from "../../../../../src/site/panel/life/index.ts";
 import { LIFE, ONE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
 import { menuOf, type ToolProps } from "../../../../../src/site/panel/registry.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
+
+const GOING_MS = 60_000;
 
 const LIFE_OF: Life = {
   pictures: [],

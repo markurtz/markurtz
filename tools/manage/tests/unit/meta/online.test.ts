@@ -5,17 +5,18 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import {
-  bestOf,
-  DAY_LIMIT,
-  GeoNamesService,
-  HOUR_LIMIT,
-  IN_FLIGHT,
-  SEARCHES_KEPT,
-  SPOTS_KEPT,
-  spotOf,
-} from "../../../src/meta/online.ts";
+import { bestOf, GeoNamesService, spotOf } from "../../../src/meta/online.ts";
 import { tempFolder } from "../../helpers/temp.ts";
+
+const SEARCHES_KEPT = 200;
+
+const SPOTS_KEPT = 20_000;
+
+const IN_FLIGHT = 2;
+
+const DAY_LIMIT = 9000;
+
+const HOUR_LIMIT = 900;
 
 const scratch = (): string => tempFolder("online-");
 

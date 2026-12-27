@@ -374,7 +374,7 @@ const GROUP_NAMES = 6;
 
 /** The columns: a row an hour, each camera's pictures in its column, and where you were. */
 /** The most columns the table fits at their least width before it scrolls sideways. */
-export const COLUMNS_FIT = 4;
+const COLUMNS_FIT = 4;
 
 const Columns = ({
   streams,

@@ -23,7 +23,7 @@ import type {
 } from "maplibre-gl";
 
 /** OpenFreeMap's vector tiles and fonts: free, no key. */
-export const TILES = "https://tiles.openfreemap.org/planet";
+const TILES = "https://tiles.openfreemap.org/planet";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /** The zoom past which street detail shows, faded in over two levels. */

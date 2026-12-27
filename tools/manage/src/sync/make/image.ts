@@ -103,7 +103,7 @@ export const againOf = (version: string): string => versionFor(version, "sent ag
  * forgotten: the file shows as changed and its next send starts again from the made version, an
  * address used 257 forces before, which no cache keeps that long in practice.
  */
-export const MOST_FORCES = 256;
+const MOST_FORCES = 256;
 
 /** Whether a kept version is the made one, or that sent again by force up to {@link MOST_FORCES} times. */
 export const forcedFrom = (kept: string, made: string): boolean => {

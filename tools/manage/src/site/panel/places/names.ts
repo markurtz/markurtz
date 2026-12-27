@@ -46,7 +46,7 @@ export const nameOf = (name: NearName | null | undefined, p: LatLon): string =>
 const asked = new Map<string, Promise<string>>();
 
 /** How many names are asked for at once: a long trip's hundreds of spots take their turn. */
-export const NAMES_AT_ONCE = 4;
+const NAMES_AT_ONCE = 4;
 
 /** The asks on their way now, and those waiting for a turn. */
 let running = 0;

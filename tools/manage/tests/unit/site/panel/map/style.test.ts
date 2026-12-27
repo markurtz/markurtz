@@ -11,8 +11,9 @@ import {
   mapStyle,
   STREETS,
   streetLayers,
-  TILES,
 } from "../../../../../src/site/panel/map/style.ts";
+
+const TILES = "https://tiles.openfreemap.org/planet";
 
 afterEach(() => {
   vi.unstubAllGlobals();

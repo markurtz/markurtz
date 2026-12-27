@@ -7,9 +7,11 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fold, PlaceSearch, REMEMBER_MAX } from "../../../../src/app/places/search.ts";
+import { fold, PlaceSearch } from "../../../../src/app/places/search.ts";
 import type { GeoNamesService, Named, NotNow } from "../../../../src/meta/online.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
+
+const REMEMBER_MAX = 500;
 
 /** Big cities, as the service answers a name with no country. */
 const CITIES: Record<string, Named[]> = {

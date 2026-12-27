@@ -19,7 +19,6 @@ import {
   waitingFile,
   waitingOf,
 } from "../../../../src/app/cloud-edit/waiting.ts";
-import { KEEP_PREVIEWS } from "../../../../src/app/previews.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
@@ -30,6 +29,8 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+
+const KEEP_PREVIEWS = 50;
 
 const KEY = "launch-key";
 const PORT = 5197;

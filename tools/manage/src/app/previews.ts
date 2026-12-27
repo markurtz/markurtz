@@ -14,10 +14,10 @@
 import { InputError } from "../shared/job.ts";
 
 /** How many previews a keeper holds; older ones must be previewed again. */
-export const KEEP_PREVIEWS = 50;
+const KEEP_PREVIEWS = 50;
 
 /** How long a preview is kept: one older than this shows a world that may have moved on. */
-export const PREVIEW_MS = 60 * 60_000;
+const PREVIEW_MS = 60 * 60_000;
 
 /** Kept previews of one kind, each under an id that starts with the keeper's prefix. */
 export class Previews<T> {

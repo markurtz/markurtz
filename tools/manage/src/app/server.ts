@@ -238,7 +238,7 @@ export const guard =
   };
 
 /** How many event streams one app keeps open at once. */
-export const MOST_STREAMS = 8;
+const MOST_STREAMS = 8;
 
 /** How often a quiet event stream says it is still there. */
 const HEARTBEAT_MS = 20_000;
@@ -247,7 +247,7 @@ const HEARTBEAT_MS = 20_000;
 const UNREADABLE_REASON = "This file can't be read";
 
 /** The answer's header that carries the reason, on a stand-in thumbnail. */
-export const UNREADABLE_HEADER = "X-Thumb-Unreadable";
+const UNREADABLE_HEADER = "X-Thumb-Unreadable";
 
 /** The stand-in for a file that can't be drawn: a grey tile with a struck-through picture. */
 export const UNREADABLE_THUMB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="${UNREADABLE_REASON}"><rect width="480" height="320" fill="#2a2f3a"/><g fill="none" stroke="#8b93a5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="170" y="100" width="140" height="120" rx="10"/><path d="M150 250 330 70"/></g></svg>`;

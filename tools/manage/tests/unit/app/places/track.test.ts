@@ -6,9 +6,11 @@
 import { existsSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { NO_TRACK, Tracks } from "../../../../src/app/places/track.ts";
+import { Tracks } from "../../../../src/app/places/track.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { FIXTURES, scratch } from "../../../helpers/media.ts";
+
+const NO_TRACK = { points: [], zones: [] };
 
 /** A small on-device Timeline export: one visit with its offset. */
 const timeline = (lat: number) =>
