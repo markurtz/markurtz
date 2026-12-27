@@ -3,23 +3,21 @@
 
 // Media records: their run history kept short, a sync's journal folded in, and one parse while a
 // record's file is unchanged.
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import {
-  journalFile,
   journalFileEntry,
   logRun,
   readRecord,
   recordPath,
-  runLogFile,
   setJournalAside,
   withRun,
   writeRecord,
   writeRecordAsync,
 } from "../../../src/catalog/records.ts";
-import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { imageEntry, putRecord, runLog, siteCopy, syncNotes } from "../../helpers/site.ts";
 
 const RUNS_KEPT = 10;
 
@@ -90,12 +88,11 @@ describe("media records", { tags: ["smoke"] }, () => {
   test("the run log keeps each run in full, one line each, on this machine", () => {
     logRun(ANT, { ...oldRun(0) });
     logRun(ANT, { ...oldRun(1) });
-    const lines = readFileSync(runLogFile(ANT), "utf8").trim().split("\n");
-    expect(lines.map((l) => JSON.parse(l))).toEqual([
+    expect(runLog(ANT)).toEqual([
       { item: ANT, ...oldRun(0) },
       { item: ANT, ...oldRun(1) },
     ]);
-    expect(runLogFile(ANT).startsWith(join(site, "local"))).toBe(true);
+    expect(existsSync(join(site, "local/history/runs"))).toBe(true);
   });
 
   test("a journal's files are folded into a read until the record is written", () => {
@@ -104,18 +101,16 @@ describe("media records", { tags: ["smoke"] }, () => {
     const two = { ...readRecord(ANT)!.files[0]!, n: 2, name: "IMG_0002.jpg" };
     journalFileEntry(ANT, two);
     // A line cut short as the app stopped is passed by.
-    writeFileSync(journalFile(ANT), `${readFileSync(journalFile(ANT), "utf8")}{"n": 3, "ki`);
+    appendFileSync(syncNotes()[0] as string, `{"n": 3, "ki`);
     const read = readRecord(ANT)!;
     expect(read.files.map((f) => f.n)).toEqual([1, 2]);
     expect(read.next).toBe(3);
     writeRecord(ANT, read);
-    expect(existsSync(journalFile(ANT))).toBe(false);
+    expect(syncNotes()).toEqual([]);
     expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([1, 2]);
     // One site's journal is never another's.
     journalFileEntry(ANT, two);
-    const ours = journalFile(ANT);
     vi.stubEnv("MANAGE_SITE", siteCopy());
-    expect(journalFile(ANT)).not.toBe(ours);
     expect(readRecord(ANT)).toBeUndefined();
   });
 
@@ -135,7 +130,7 @@ describe("media records", { tags: ["smoke"] }, () => {
     expect(
       (parse(readFileSync(recordPath(ANT), "utf8")) as { files: unknown[] }).files,
     ).toHaveLength(50);
-    expect(existsSync(journalFile(ANT))).toBe(true);
+    expect(syncNotes()).toHaveLength(1);
     expect(setJournalAside(ANT)).toBeDefined();
     expect(setJournalAside(ANT)).toBeUndefined();
   });
@@ -145,14 +140,14 @@ describe("media records", { tags: ["smoke"] }, () => {
     const snapshot = readRecord(ANT)!;
     // Nothing was ever journalled on this machine: the folder isn't there.
     await writeRecordAsync(ANT, snapshot, null);
-    expect(existsSync(dirname(journalFile(ANT)))).toBe(false);
+    expect(existsSync(join(site, "local/sync"))).toBe(false);
     expect(readRecord(ANT)?.next).toBe(1);
   });
 
   test("a journal that ends leaves no note of the record it began over", async () => {
     putRecord(site, ANT, { kind: "album", files: [], next: 1 });
     journalFileEntry(ANT, entry(1));
-    const base = `${journalFile(ANT).slice(0, -".jsonl".length)}.base`;
+    const [base] = syncNotes(".base") as [string];
     const snapshot = readRecord(ANT)!;
     await writeRecordAsync(ANT, snapshot, setJournalAside(ANT) ?? null);
     expect(existsSync(base)).toBe(false);

@@ -6,7 +6,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Document } from "yaml";
-import type { Read } from "../../../src/meta/facts.ts";
 import {
   allItems,
   dropCovers,
@@ -19,25 +18,24 @@ import { labelValues, readTagLists, writeTagLists } from "../../../src/catalog/l
 import { andList } from "../../../src/shared/words.ts";
 import {
   albumFacts,
-  folderFacts,
+  type FolderFacts,
   folderTitle,
-  projectFacts,
-  regionOf,
+  readFolder,
   slugOf,
 } from "../../../src/catalog/new.ts";
 import {
   allRecords,
   emptyRecord,
   itemOf,
-  pageFolder,
   quoteAmbiguous,
   recordPath,
   recordText,
   withRun,
 } from "../../../src/catalog/records.ts";
-import { tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
+import { tagOf, tagText } from "../../../src/catalog/tags.ts";
 import { siteDir } from "../../../src/shared/site.ts";
-import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { picture, scratch, video } from "../../helpers/media.ts";
+import { putRecord, siteCopy } from "../../helpers/site.ts";
 
 let site = "";
 
@@ -50,12 +48,26 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** A file's read, as meta's engine gives it. */
-const read = (file: string, facts: Partial<Read["facts"]>, info: Partial<Read["info"]> = {}) =>
-  ({
-    info: { file, kind: "jpeg", ...info },
-    facts: { what: [], who: [], scene: [], keywords: [], ...facts },
-  }) as unknown as Read;
+/** What a folder of two pictures on one day says, with these facts in place of its own. */
+const folder = (extra: Partial<FolderFacts> = {}): FolderFacts => ({
+  title: "Iceland",
+  files: 2,
+  first: "2025-01-02 10:00:00",
+  last: "2025-01-02 11:00:00",
+  towns: [],
+  cameras: [],
+  lenses: [],
+  videos: 0,
+  tags: [],
+  ...extra,
+});
+
+/** A picture's place, as its tags. */
+const at = (town: string, country?: string, code?: string) => ({
+  "XMP-photoshop:City": town,
+  ...(country ? { "XMP-photoshop:Country": country } : {}),
+  ...(code ? { "XMP-iptcCore:CountryCode": code } : {}),
+});
 
 describe("names and dates", { tags: ["smoke"] }, () => {
   test("a folder's title and short name", () => {
@@ -72,57 +84,38 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       "A",
       "A, B and C",
     ]);
-    expect([
-      regionOf("AQ"),
-      regionOf("IS"),
-      regionOf("KE"),
-      regionOf("US"),
-      regionOf("JP"),
-      regionOf("NZ"),
-      regionOf("NA"),
-      // No code, or one no region lists, is no region: it is asked for, never guessed.
-      regionOf(undefined),
-      regionOf("RU"),
-    ]).toEqual([
-      "Polar",
-      "Europe",
-      "Africa and Middle East",
-      "Americas",
-      "Asia and Oceania",
-      "Asia and Oceania",
-      "Africa and Middle East",
-      undefined,
-      undefined,
-    ]);
   });
 
-  test("a folder's facts, and an album's and a project's from them", () => {
-    const f = folderFacts("/p/Iceland", [
-      read(
-        "/p/Iceland/b.jpg",
-        { taken: "2025-01-02 10:00:00", town: "Reykjavík", country: "Iceland", countryCode: "IS" },
-        { model: "R8", lens: "RF24" },
+  test.each([
+    ["AQ", "Polar"],
+    ["IS", "Europe"],
+    ["KE", "Africa and Middle East"],
+    ["US", "Americas"],
+    ["JP", "Asia and Oceania"],
+    ["NZ", "Asia and Oceania"],
+    ["NA", "Africa and Middle East"],
+    // No code, or one no region lists, is no region: it is asked for, never guessed.
+    [undefined, undefined],
+    ["RU", undefined],
+  ])("a country with code %s is in %s", (code, region) => {
+    const towns = [{ town: "Somewhere", ...(code ? { code } : {}) }];
+    expect(albumFacts("X", folder({ towns }))["region"]).toBe(region);
+  });
+
+  test("an album's facts from its folder's, with a mark on each they can't tell", () => {
+    expect(
+      albumFacts(
+        "Iceland",
+        folder({
+          files: 3,
+          videos: 1,
+          first: "2024-12-30 10:00:00",
+          towns: [{ town: "Vík" }, { town: "Reykjavík", country: "Iceland", code: "IS" }],
+          cameras: ["R8"],
+          lenses: ["RF24"],
+        }),
       ),
-      read(
-        "/p/Iceland/a.mp4",
-        { taken: "2024-12-30 10:00:00", town: "Vík", what: ["ice"] },
-        { kind: "video" },
-      ),
-      read("/p/Iceland/c.jpg", { town: "Reykjavík" }),
-    ]);
-    expect(f).toMatchObject({
-      title: "Iceland",
-      files: 3,
-      first: "2024-12-30 10:00:00",
-      last: "2025-01-02 10:00:00",
-      towns: [{ town: "Vík" }, { town: "Reykjavík", country: "Iceland", code: "IS" }],
-      cameras: ["R8"],
-      lenses: ["RF24"],
-      videos: 1,
-      cover: "b.jpg",
-      tags: [["ice", 1]],
-    });
-    expect(albumFacts("Iceland", f)).toEqual({
+    ).toEqual({
       title: "Iceland",
       summary: "[confirm moment]",
       date: "2024-12-30",
@@ -135,54 +128,68 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       editor: "⟦Adobe Lightroom⟧",
       intro: "[confirm story]",
     });
-    const bare = folderFacts("/p/x", [
-      read("/p/x/a.mp4", { taken: "2025-01-02 10:00:00" }, { kind: "video" }),
-    ]);
-    expect(albumFacts("X", bare)).toMatchObject({
+    const bare = albumFacts("X", folder({ files: 1, videos: 1 }));
+    expect(bare).toMatchObject({
       date: "2025-01-02",
       place: "[confirm place]",
       camera: "[confirm camera]",
       tags: ["video"],
     });
     // One day has no end, and no lens no lenses.
-    expect(albumFacts("X", bare)).not.toHaveProperty("until");
-    expect(albumFacts("X", bare)).not.toHaveProperty("lenses");
-    expect(folderFacts("/p/x", [read("/p/x/a.jpg", { town: "Oslo" })])).toMatchObject({
-      towns: [{ town: "Oslo" }],
-      cover: "a.jpg",
+    expect(bare).not.toHaveProperty("until");
+    expect(bare).not.toHaveProperty("lenses");
+  });
+
+  test("a folder's facts, from its files", { timeout: 60_000 }, async () => {
+    const d = join(scratch(), "Iceland");
+    mkdirSync(d);
+    const when = "ExifIFD:DateTimeOriginal";
+    await picture(d, "b.jpg", {
+      ...at("Reykjavík", "Iceland", "IS"),
+      [when]: "2025:01:02 10:00:00",
+      "IFD0:Model": "R8",
+      "ExifIFD:LensModel": "RF24",
     });
-    expect(folderFacts("/p/x", [])).toMatchObject({ cover: undefined, towns: [] });
-    const later = folderFacts("/p/x", [
-      read("/p/x/a.jpg", { town: "Vik", taken: "2025-01-01 10:00:00" }),
-      read("/p/x/b.jpg", {
-        town: "Vik",
-        country: "Iceland",
-        countryCode: "IS",
-        taken: "2025-01-01 11:00:00",
-      }),
-    ]);
-    expect(later.towns).toEqual([{ town: "Vik", country: "Iceland", code: "IS" }]);
-    expect(albumFacts("X", later)).toMatchObject({ region: "Europe" });
-    // A same-named town in another country lends neither its country nor its code.
-    const two = folderFacts("/p/x", [
-      read("/p/x/a.jpg", { town: "Cambridge", country: "United Kingdom" }),
-      read("/p/x/b.jpg", { town: "Cambridge", country: "United States", countryCode: "US" }),
-      read("/p/x/c.jpg", { town: "Cambridge", countryCode: "GB" }),
-    ]);
-    expect(two.towns).toEqual([{ town: "Cambridge", country: "United Kingdom", code: "GB" }]);
-    expect(projectFacts("Desk", f, ["plans"], "woodworking")).toEqual({
-      title: "Desk",
-      summary: "[confirm desc]",
-      date: 2024,
-      type: "woodworking",
-      tags: ["plans"],
-      build: {},
-      intro: "[confirm what I built and how]",
+    video(d, "a.mp4", {
+      ...at("Vík"),
+      "XMP-exif:DateTimeOriginal": "2024:12:30 10:00:00",
+      "XMP-lr:HierarchicalSubject": ["What|ice"],
     });
-    expect(projectFacts("Desk", undefined, [], "electronics")).toMatchObject({
-      date: new Date().getFullYear(),
+    await picture(d, "c.jpg", at("Reykjavík"));
+    expect(await readFolder(d)).toMatchObject({
+      title: "Iceland",
+      files: 3,
+      first: "2024-12-30 10:00:00",
+      last: "2025-01-02 10:00:00",
+      towns: [{ town: "Vík" }, { town: "Reykjavík", country: "Iceland", code: "IS" }],
+      cameras: ["R8"],
+      lenses: ["RF24"],
+      videos: 1,
+      cover: "b.jpg",
+      tags: [["ice", 1]],
     });
   });
+
+  test("a town takes its country and code from the files that name them", async () => {
+    // With no times, the first file is the cover; a film is none.
+    const untimed = scratch();
+    video(untimed, "a.mp4");
+    expect((await readFolder(untimed)).cover).toBeUndefined();
+    await picture(untimed, "b.jpg", at("Vik"));
+    await picture(untimed, "c.jpg", at("Vik", "Iceland", "IS"));
+    expect(await readFolder(untimed)).toMatchObject({
+      cover: "b.jpg",
+      towns: [{ town: "Vik", country: "Iceland", code: "IS" }],
+    });
+    // A same-named town in another country lends neither its country nor its code.
+    const two = scratch();
+    await picture(two, "a.jpg", at("Cambridge", "United Kingdom"));
+    await picture(two, "b.jpg", at("Cambridge", "United States", "US"));
+    await picture(two, "c.jpg", at("Cambridge", undefined, "GB"));
+    expect((await readFolder(two)).towns).toEqual([
+      { town: "Cambridge", country: "United Kingdom", code: "GB" },
+    ]);
+  }, 60_000);
 });
 
 describe("tags", { tags: ["smoke"] }, () => {
@@ -191,21 +198,6 @@ describe("tags", { tags: ["smoke"] }, () => {
     expect(tagOf("  Who | Mark Kurtz ")).toEqual({ group: "who", name: "Mark Kurtz" });
     expect(() => tagOf("what|")).toThrow("is not a tag");
     expect(tagText({ group: "scene", name: "ice" })).toBe("scene|ice");
-  });
-
-  test("counts carry the list's spelling", () => {
-    const counts = tagCounts(
-      [
-        {
-          record: {
-            ...emptyRecord("album", false),
-            files: [imageEntry(1, { tags: { what: ["Penguin"] } })],
-          } as never,
-        },
-      ],
-      { what: ["penguin"], who: [], scene: [] },
-    );
-    expect([...counts.what]).toEqual([["penguin", 1]]);
   });
 });
 
@@ -228,16 +220,14 @@ describe("items' own files", { tags: ["sanity"] }, () => {
       join(c, "blog/posts/2026-12-my-post/page.yaml"),
     );
     // Its record is in its folder, its month in front.
-    expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/2026-12-my-post");
     expect(recordPath("blog/posts/my-post")).toBe(join(c, "blog/posts/2026-12-my-post/media.yaml"));
     // A folder with no page in it is no post.
     mkdirSync(join(c, "blog/posts/2026-10-linked"));
     expect(itemFileOf({ kind: "post", slug: "linked" })).toBeUndefined();
     rmSync(join(c, "blog"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
-    expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/my-post");
+    expect(recordPath("blog/posts/my-post")).toBe(join(c, "blog/posts/my-post/media.yaml"));
     // Home's folder is the content folder itself, its record at the top.
-    expect(pageFolder("home")).toBe("");
     expect(recordPath("home")).toBe(join(c, "media.yaml"));
   });
 

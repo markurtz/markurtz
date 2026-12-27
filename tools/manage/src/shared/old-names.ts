@@ -25,8 +25,8 @@ const RENAMED = [
 ] as const;
 
 /** What to say of the old names set, each with its new one; undefined when none is. */
-export const oldNames = (env: NodeJS.ProcessEnv): string | undefined => {
-  const set = RENAMED.filter((name) => env[`MEDIA_${name}`] !== undefined);
+const oldNames = (): string | undefined => {
+  const set = RENAMED.filter((name) => process.env[`MEDIA_${name}`] !== undefined);
   if (!set.length) return undefined;
   return [
     "These settings have a new name. Rename them in .env, or wherever they are set, and start again:",
@@ -34,12 +34,10 @@ export const oldNames = (env: NodeJS.ProcessEnv): string | undefined => {
   ].join("\n");
 };
 
-/* v8 ignore start -- ends the command itself; what it says is tested on its own */
 /** Ends a command that was started with an old name set, saying which. */
 export const refuseOldNames = (): void => {
-  const said = oldNames(process.env);
+  const said = oldNames();
   if (said === undefined) return;
   console.error(said);
   process.exit(1);
 };
-/* v8 ignore stop */

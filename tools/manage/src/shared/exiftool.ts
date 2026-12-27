@@ -29,7 +29,7 @@ export interface Answer {
 }
 
 /** One argument as an argfile line: a value with a line break or a backslash goes as a C string. */
-export const argLine = (arg: string): string =>
+const argLine = (arg: string): string =>
   // An argfile reads a line that starts with # as a comment or a directive, and trims a line's
   // ends: such a value goes as a C string too, so it arrives as it was given.
   /[\n\r\\]|^#|^\s|\s$/.test(arg)

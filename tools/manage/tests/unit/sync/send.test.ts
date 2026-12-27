@@ -20,12 +20,7 @@ import { parse } from "yaml";
 import { editFacts } from "../../../src/catalog/items.ts";
 import { acceptTag } from "../../../src/catalog/labels.ts";
 import { newItem } from "../../../src/catalog/new.ts";
-import {
-  journalFile,
-  journalFileEntry,
-  readRecord,
-  runLogFile,
-} from "../../../src/catalog/records.ts";
+import { journalFileEntry, readRecord } from "../../../src/catalog/records.ts";
 import { followDev } from "../../../src/shared/dev.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import {
@@ -55,7 +50,9 @@ import {
   editRecord,
   listTags,
   putRecord,
+  runLog,
   siteCopy,
+  syncNotes,
 } from "../../helpers/site.ts";
 import { previewed, refused, syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 
@@ -145,13 +142,6 @@ const only = (plan: { items: readonly unknown[] }): ItemPlan => plan.items[0] as
 
 /** Each step's outcome, number and name. */
 const steps = (p: ItemPlan) => p.steps.map((s) => [s.outcome, s.n, s.name]);
-
-/** An item's run log, oldest first. */
-const runLog = (path: string): Record<string, unknown>[] =>
-  readFileSync(runLogFile(path), "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
 
 beforeEach(() => {
   site = siteCopy();
@@ -682,7 +672,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(seen.every((s) => s.onDisk === 0)).toBe(true);
     expect(seen.at(-1)?.read).toBe(3);
     expect(record(ANT).files).toHaveLength(3);
-    expect(existsSync(journalFile(ANT))).toBe(false);
+    expect(syncNotes()).toEqual([]);
   });
 
   test("a long run writes the record now and then as it goes", async () => {
@@ -735,7 +725,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const again = await syncNow([d], { to: ANT });
     expect(only(again.plan).counts).toMatchObject({ same: 1, new: 2 });
     expect(record(ANT).files).toHaveLength(3);
-    expect(existsSync(journalFile(ANT))).toBe(false);
+    expect(syncNotes()).toEqual([]);
   });
 
   test("a record write that fails partway still leaves the note of how far the run got", async () => {

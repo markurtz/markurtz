@@ -82,7 +82,7 @@ const cardsOf = (doc: Document): CardFacts[] =>
  *
  * @returns Toolkit's name, by gearKey.
  */
-export const toolkitNames = (doc: Document = open()): ReadonlyMap<string, string> =>
+const toolkitNames = (doc: Document): ReadonlyMap<string, string> =>
   new Map(
     cardsOf(doc).flatMap((c) =>
       c.groups.flatMap((g) =>
@@ -138,7 +138,7 @@ export const toolkitId = (raw: string): string | undefined => {
  * out (gearName) as sync would add it there, so a record says the same before and after the run
  * that adds it.
  */
-export const nameFor = (names: ReadonlyMap<string, string>, raw: string): string =>
+const nameFor = (names: ReadonlyMap<string, string>, raw: string): string =>
   names.get(gearKey(raw)) ?? gearName(raw).replace(/^Canon /, "");
 
 /** Toolkit's names, read once for each site (a run that adds gear reads them again). */
@@ -148,7 +148,7 @@ let cached: { readonly dir: string; readonly names: ReadonlyMap<string, string> 
 const siteNames = (): ReadonlyMap<string, string> => {
   const dir = contentDir();
   if (cached?.dir !== dir)
-    cached = { dir, names: existsSync(file()) ? toolkitNames() : new Map<string, string>() };
+    cached = { dir, names: existsSync(file()) ? toolkitNames(open()) : new Map<string, string>() };
   return cached.names;
 };
 
@@ -194,7 +194,7 @@ const ACTION = /^(gopro|insta360|dji|osmo)\b/i;
  * @param name Its name, spelled out, with its maker in front when it has one.
  * @returns The card and group, or undefined when it has no home there.
  */
-export const homeOf = (
+const homeOf = (
   kind: "camera" | "lens",
   name: string,
 ): { card: string; group: string } | undefined => {

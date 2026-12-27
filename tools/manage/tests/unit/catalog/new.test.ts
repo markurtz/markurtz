@@ -158,8 +158,22 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     );
     expect(dry).toMatchObject({
       made: false,
-      facts: { title: "Desk", tags: ["furniture"], type: "woodworking" },
+      facts: {
+        title: "Desk",
+        summary: "[confirm desc]",
+        date: new Date().getFullYear(),
+        tags: ["furniture"],
+        type: "woodworking",
+      },
     });
+    // From a folder, it is dated by its first picture.
+    const d = scratch();
+    await picture(d, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:30 10:00:00" });
+    const dated = await newItem(
+      { kind: "project", name: "desk", from: d, type: "woodworking" },
+      { dryRun: true },
+    );
+    expect(dated.facts).toMatchObject({ date: 2024 });
     const made = await newItem({
       kind: "project",
       name: "lab/projects/desk",

@@ -29,7 +29,6 @@ import {
   type Git,
 } from "../../../src/catalog/upkeep.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import { agedOf, type Storage } from "../../../src/storage.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 import { previewed, syncNow, tickAll } from "../../helpers/sync.ts";
@@ -586,10 +585,6 @@ describe("cleaning hosts", { tags: ["smoke"] }, () => {
     const git = fakeGit({ v1: { at: NOW - DAY, files: MAIN } });
     expect(await cleanHosts({ dryRun: true }, git, NOW, GH)).toMatchObject({ old: [long] });
     expect((await checkHosts(ANT, {}, {}, git, NOW, GH)).strays).toEqual([long]);
-    // A host that can't say when a file was written keeps them all.
-    expect(await agedOf({ list: async () => ["a"] } as unknown as Storage, "")).toEqual([
-      { key: "a", at: Number.NaN },
-    ]);
   });
 });
 

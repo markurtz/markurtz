@@ -85,7 +85,7 @@ const POSTS_DIR = ITEMS.post.folder;
  * The folder in the content folder that holds an item's page document and record: its page path,
  * but a hosted post's folder has its month in front (`blog/posts/<yyyy-mm>-<slug>`).
  */
-export const pageFolder = (path: string): string => {
+const pageFolder = (path: string): string => {
   const kind = parseItemPath(path)?.kind;
   // Home's folder is the content folder itself.
   if (kind === "home") return "";
@@ -148,7 +148,7 @@ const journalStem = (path: string): string =>
   join(localDir(), "sync", nameOfRecord(recordPath(path)));
 
 /** The journal a sync keeps of a record's files as it sends them: the part being added to. */
-export const journalFile = (path: string): string => `${journalStem(path)}.jsonl`;
+const journalFile = (path: string): string => `${journalStem(path)}.jsonl`;
 
 /**
  * What the record file held when its journal began, as a hash ("none" for no file): a journal
@@ -488,7 +488,7 @@ export const forgetRecord = (path: string): void => {
 };
 
 /** An item's run log: every run of sync that changed its record, in full, on this machine. */
-export const runLogFile = (path: string): string =>
+const runLogFile = (path: string): string =>
   join(localDir(), "history", "runs", `${encodeURIComponent(path)}.jsonl`);
 
 /** Keeps a run, in full, in its item's run log. */

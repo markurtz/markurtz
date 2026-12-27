@@ -24,6 +24,7 @@ Site manager:
 - a client gallery changed while its preview is made is refused before any photo goes up
 - the panel says when a location history file can't be read, when a waiting edit wasn't kept, and when a list of ticked pictures couldn't be read and started again; one location history file that can't be read no longer stops Fill in
 - the Site manager goes on answering while it reads a gallery's links or looks for leftover files, and a broken film or picture can no longer hold a thumbnail for good
+- a film or zip over 300 MB goes up to the media host again: the time it was given wasn't a whole number, so every try was refused before it started
 
 ## [0.6.0] - 2026-12-26
 

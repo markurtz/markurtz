@@ -44,7 +44,7 @@ import { byOf, confirmed, InputError, type Job, noDevHost, stepper } from "../sh
 import { pool } from "../shared/pool.ts";
 import { withExifTool, withScratch } from "../shared/run.ts";
 import { siteDir } from "../shared/site.ts";
-import { agedOf, storageFromEnv, type Storage } from "../storage.ts";
+import { storageFromEnv, type Storage } from "../storage.ts";
 import { makePreview } from "../sync/make/image.ts";
 import { copiesOf } from "../sync/match.ts";
 import { licenseFor } from "../sync/record.ts";
@@ -356,8 +356,8 @@ const publicFiles = async (
   path?: string,
 ): Promise<{ readonly key: string; readonly at: number }[]> =>
   path === undefined
-    ? (await Promise.all(PUBLIC_FOLDERS.map((f) => agedOf(storage, f)))).flat()
-    : agedOf(storage, `${path}/`);
+    ? (await Promise.all(PUBLIC_FOLDERS.map((f) => storage.listAged(f)))).flat()
+    : storage.listAged(`${path}/`);
 
 /**
  * Whether a file on the host is old enough to take away when nothing here uses it: written over

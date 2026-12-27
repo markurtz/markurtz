@@ -5,6 +5,7 @@
 // the Site manager at it.
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -15,7 +16,7 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Document, parse, parseDocument } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
-import { quoteAmbiguous } from "../../src/catalog/records.ts";
+import { localDir, quoteAmbiguous } from "../../src/catalog/records.ts";
 import { tempFolder } from "./temp.ts";
 
 /** The real site: its code. */
@@ -174,4 +175,23 @@ export const content = (site: string, file: string): string =>
  */
 export const OFFLINE: { args: string[] } = {
   args: ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost"],
+};
+
+/** What this machine keeps of syncs under way, by its files' ending: their journals, by default. */
+export const syncNotes = (end = ".jsonl"): string[] => {
+  const dir = join(localDir(), "sync");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(end))
+    .map((f) => join(dir, f));
+};
+
+/** An item's run log on this machine, oldest first. */
+export const runLog = (path: string): Record<string, unknown>[] => {
+  const dir = join(localDir(), "history", "runs");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n"))
+    .map((l) => JSON.parse(l) as Record<string, unknown>)
+    .filter((run) => run["item"] === path);
 };
