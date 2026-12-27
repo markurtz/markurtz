@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What is left from before v0.5.0, listed so the code that still reads it can be taken out once
+ * What is left from before, listed so the code that still reads it can be taken out once
  * the list is empty. It reads only, and changes nothing:
  *
  * - client galleries whose gallery.yaml still holds its page in the long form;
  * - galleries sent before photos had their Screen download or their HDR grid copy, which the
  *   client Worker stands in for until they are sent again;
+ * - photos whose files on the host name the spot inside the town they were taken at, as every send
+ *   up to 0.6.0 left it; the next Send of their gallery takes it out;
  * - client links still working that were made before a link said what it shares.
  *
  * Run it from the repository with the tool's settings loaded, for Production, and again with
@@ -37,10 +39,12 @@ import {
   type LedgerEntry,
   ledgerKey,
   readJson,
+  runsKey,
 } from "./shared/client.ts";
+import { withExifTool, withScratch } from "./shared/run.ts";
 import { refuseOldNames } from "./shared/old-names.ts";
 import { isLong } from "./sync/gallery-page.ts";
-import { GALLERY_YAML } from "./sync/gallery.ts";
+import { GALLERY_YAML, type GalleryRun, mayNameSpot } from "./sync/gallery.ts";
 
 /** What is left from before, each as a line to read. */
 interface OldData {
@@ -48,6 +52,8 @@ interface OldData {
   readonly long: readonly string[];
   /** Galleries sent before downloads or HDR grid copies, with how many photos lack each. */
   readonly sends: readonly string[];
+  /** Galleries with photos whose hosted files name a spot inside their town, with their names. */
+  readonly spots: readonly string[];
   /** Links still working that were made before links said what they share. */
   readonly links: readonly string[];
   /** What couldn't be read, so nothing can be said of it. */
@@ -105,6 +111,45 @@ const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | "unread
   return { sends, unread };
 };
 
+/**
+ * The galleries a client holds with photos whose files there name the spot inside the town they
+ * were taken at. Read from the files themselves, so a photo no longer in its folder counts too.
+ */
+const spotsIn = (client: Client): Promise<string[]> =>
+  withExifTool(async (tool) => {
+    const { storage } = client;
+    /** Whether a photo's smallest download that is there, or a film as it went up, names one. */
+    const named = (id: string, p: Gallery["photos"][number]): Promise<boolean> =>
+      withScratch("manage-old-data", async (dir) => {
+        const file = join(dir, "copy");
+        const original = keys.original(id, p.id);
+        const from = p.film ? [original] : [keys.share(id, p.id), keys.screen(id, p.id), original];
+        for (const key of from) {
+          // oxlint-disable-next-line no-await-in-loop -- the next is read only when this one isn't there
+          if (!(await storage.save(key, file))) continue;
+          // oxlint-disable-next-line no-await-in-loop -- one file, and no other after it
+          const [tags] = await tool.json<{ Location?: unknown }>(["-XMP-iptcCore:Location", file]);
+          return tags?.Location !== undefined;
+        }
+        return false;
+      });
+    const spots: string[] = [];
+    /* oxlint-disable no-await-in-loop -- one photo at a time: a film can be gigabytes */
+    for (const id of await galleriesIn(client)) {
+      const gallery = await readJson<Gallery>(storage, keys.gallery(id)).catch(() => undefined);
+      const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+      const photos = (gallery?.photos ?? []).filter((p) => mayNameSpot(runs, p.file));
+      const found: string[] = [];
+      for (const p of photos) if (await named(id, p)) found.push(p.file);
+      if (found.length)
+        spots.push(
+          `${id}: ${found.length} of ${gallery?.photos.length} name one (${found.join(", ")})`,
+        );
+    }
+    /* oxlint-enable no-await-in-loop */
+    return spots;
+  });
+
 /** The links of a client's galleries that still work and say nothing of what they share. */
 const oldLinks = async (client: Client): Promise<string[]> => {
   const now = Date.now();
@@ -142,13 +187,17 @@ const report = (found: OldData, where: string): string => {
     ],
     ["Galleries sent before Screen downloads or HDR grid copies (Send each again):", found.sends],
     [
+      "Galleries whose photos' files name the spot in the town they were taken at (Send each again):",
+      found.spots,
+    ],
+    [
       "Links still working from before links said what they share (make a new link, then revoke):",
       found.links,
     ],
     ["Not read, so nothing is known of these:", found.unread],
   ];
   const listed = parts.filter(([, lines]) => lines.length);
-  if (!listed.length) return `${where}: nothing from before v0.5.0 is left.\n`;
+  if (!listed.length) return `${where}: nothing from before is left.\n`;
   return `${where}:\n${listed.map(([title, lines]) => `\n${title}\n${lines.map((l) => `  ${l}`).join("\n")}\n`).join("")}`;
 };
 
@@ -167,6 +216,7 @@ export const oldData = async (
   const found = {
     long: folders.long,
     sends: sent.sends,
+    spots: await spotsIn(client),
     links: await oldLinks(client),
     unread: [...folders.unread, ...sent.unread],
   };

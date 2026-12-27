@@ -1088,7 +1088,7 @@ export interface GalleryRun {
    * gallery's photos change.
    */
   readonly tooBig?: readonly Zip[];
-  /** Its photos' files name no spot inside their town; a run from before that rule may have. */
+  /** The files it sent or cleaned name no spot inside a town; a run from before that rule may have. */
   readonly noSpot?: true;
 }
 
@@ -1097,19 +1097,33 @@ const retiredOf = (runs: readonly GalleryRun[]): Set<string> =>
   new Set(runs.flatMap((r) => r.retired ?? []));
 
 /**
- * The gallery as a run compares the folder with it: a photo whose file names a spot inside its
- * town, last sent before runs left that out, isn't clean, so it goes again.
+ * Whether a photo's hosted files may name a spot inside its town: they were last made, by a send
+ * or by cleaning them on the host once its file was gone, before runs left the spot out.
+ *
+ * @param runs The gallery's runs, newest first.
+ */
+export const mayNameSpot = (runs: readonly GalleryRun[], file: string): boolean =>
+  runs.find((r) => {
+    const did = r.files[file];
+    return did !== undefined && (sends(did) || (did === "missing" && r.noSpot === true));
+  })?.noSpot !== true;
+
+/**
+ * The gallery as a run compares the folder with it: a photo whose hosted files may name a spot
+ * inside its town isn't clean when its own file names one, so it goes again, or when its file is
+ * gone, so it is cleaned on the host.
  */
 const withSpotsUnclean = (
   previous: Gallery | undefined,
   uploads: readonly Upload[],
   runs: readonly GalleryRun[],
 ): Gallery | undefined => {
-  const named = new Set(uploads.filter((u) => u.facts.location).map((u) => u.name.toLowerCase()));
-  if (!previous || !named.size) return previous;
-  const spotted = (p: Photo): boolean =>
-    named.has(p.file.toLowerCase()) &&
-    runs.find((r) => sends(r.files[p.file] ?? "same"))?.noSpot !== true;
+  if (!previous) return previous;
+  const here = new Map(uploads.map((u) => [u.name.toLowerCase(), u]));
+  const spotted = (p: Photo): boolean => {
+    const u = here.get(p.file.toLowerCase());
+    return (!u || Boolean(u.facts.location)) && mayNameSpot(runs, p.file);
+  };
   return {
     ...previous,
     photos: previous.photos.map((p) => {

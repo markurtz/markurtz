@@ -986,6 +986,23 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await plan(d)).todo).toBe(false);
   });
 
+  test("a photo gone from the folder, sent when files still named a spot, is cleaned on the host, once", async () => {
+    const d = await party();
+    await send(d);
+    const file = join(bucket, "galleries/lee-party/runs.json");
+    const [{ noSpot: _, ...run }] = runNotes() as [Record<string, unknown>];
+    writeFileSync(file, JSON.stringify([run]));
+    const copies = [keys.share, keys.screen, keys.original].map((key) =>
+      join(bucket, key("lee-party", "p1")),
+    );
+    for (const copy of copies) tag(copy, { "XMP-iptcCore:Location": "12 Main St" });
+    rmSync(join(d, "p1.jpg"));
+    expect((await send(d)).results[0]).toMatchObject({ written: true, sent: 0 });
+    for (const copy of copies)
+      expect(JSON.stringify(tagsOf(copy, "-all:all"))).not.toContain("Main St");
+    expect((await plan(d)).todo).toBe(false);
+  });
+
   test("Lightroom keywords make the parts and tags, and only ticked photos go", async () => {
     const d = await party();
     const tagged = (time: string, keywords: string[], extra = {}) => ({

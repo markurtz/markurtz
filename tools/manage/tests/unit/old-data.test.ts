@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// What is left from before v0.5.0, as the command lists it: long-form gallery.yaml files,
-// galleries sent before downloads and HDR grid copies, and links made before a link said what it
-// shares.
-import { mkdirSync, writeFileSync } from "node:fs";
+// What is left from before, as the command lists it: long-form gallery.yaml files,
+// galleries sent before downloads and HDR grid copies, photos sent with the spot in their town, and
+// links made before a link said what it shares.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { downloadKey, type Gallery, keys } from "@markurtz/media-contract/gallery";
@@ -12,20 +12,28 @@ import { newLinkId } from "@markurtz/media-contract/token";
 import type { Local } from "../../src/app/albums/local.ts";
 import { linkGallery } from "../../src/catalog/links.ts";
 import { oldData } from "../../src/old-data.ts";
-import { clientFromEnv, type LedgerEntry, ledgerKey, readJson } from "../../src/shared/client.ts";
-import { photo, scratch } from "../helpers/media.ts";
+import {
+  clientFromEnv,
+  type LedgerEntry,
+  ledgerKey,
+  readJson,
+  runsKey,
+} from "../../src/shared/client.ts";
+import { photo, scratch, tag, video } from "../helpers/media.ts";
 import { EMPTY, saveLocal } from "../helpers/settings.ts";
 import { siteCopy } from "../helpers/site.ts";
 import { syncNow, tickAll } from "../helpers/sync.ts";
 
 const G = "studio/clients/lee-party";
 const ID = "lee-party";
-const NONE = "Production: nothing from before v0.5.0 is left.\n";
+const NONE = "Production: nothing from before is left.\n";
 const LONG =
   "Galleries whose gallery.yaml is in the long form (open each in the Site manager and Convert):";
 const SENDS = "Galleries sent before Screen downloads or HDR grid copies (Send each again):";
 const LINKS =
   "Links still working from before links said what they share (make a new link, then revoke):";
+const SPOTS =
+  "Galleries whose photos' files name the spot in the town they were taken at (Send each again):";
 const UNREAD = "Not read, so nothing is known of these:";
 let folder = "";
 let settings = "";
@@ -68,7 +76,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("what is left from before v0.5.0", { tags: ["sanity"], timeout: 60_000 }, () => {
+describe("what is left from before", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("a gallery.yaml in the long form is listed; the short form, none, and an album are not", async () => {
     const yaml = join(folder, "gallery.yaml");
     expect(await listed()).toBe(NONE);
@@ -111,6 +119,37 @@ describe("what is left from before v0.5.0", { tags: ["sanity"], timeout: 60_000 
     // A gallery whose list can't be read is said.
     await storage.put(keys.gallery(ID), Buffer.from("{ not json"), "application/json");
     expect(await listed()).toBe(under(UNREAD, `${ID}: its gallery.json can't be read`));
+  });
+
+  test("a photo whose files on the host name a spot in its town is listed, its own file there or not, until the next send", async () => {
+    await sent();
+    video(folder, "clip.mp4", { "Keys:CreationDate": "2026:06:14 21:00:00-05:00" });
+    tickAll(G, folder);
+    await syncNow([folder], { to: G });
+    const { storage } = clientFromEnv(false);
+    const gallery = (await readJson<Gallery>(storage, keys.gallery(ID))) as Gallery;
+    // As a gallery sent before runs left the spot out.
+    const runs = (await readJson<Record<string, unknown>[]>(storage, runsKey(ID))) ?? [];
+    await store(
+      runsKey(ID),
+      runs.map((run) => ({ ...run, noSpot: undefined })),
+    );
+    expect(await listed()).toBe(NONE);
+    const bucket = process.env["MANAGE_CLIENT_DIR"] as string;
+    const [p1, p2, clip] = gallery.photos.map((p) => p.id) as [string, string, string];
+    for (const key of [keys.screen(ID, p1), keys.share(ID, p2), keys.original(ID, clip)])
+      tag(join(bucket, key), { "XMP-iptcCore:Location": "12 Main St" });
+    // One with no Share download is read by its next one, and one with no file there names nothing.
+    await storage.delete(keys.share(ID, p1));
+    expect(await listed()).toBe(under(SPOTS, `${ID}: 3 of 3 name one (p1.jpg, p2.jpg, clip.mp4)`));
+    await storage.delete(keys.screen(ID, p1));
+    await storage.delete(keys.original(ID, p1));
+    expect(await listed()).toContain(`${ID}: 2 of 3 name one (p2.jpg, clip.mp4)`);
+    // The second's own file is gone, so it is cleaned on the host.
+    rmSync(join(folder, "p2.jpg"));
+    rmSync(join(folder, "clip.mp4"));
+    await syncNow([folder], { to: G });
+    expect(await listed()).toBe(NONE);
   });
 
   test("a working link made before links said what they share is listed; a new, expired or revoked one is not", async () => {
