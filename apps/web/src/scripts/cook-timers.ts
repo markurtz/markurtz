@@ -32,7 +32,7 @@ export const amountFrom = (el: HTMLElement): Amount => ({
 });
 
 /** Milliseconds in a timer's amount, from the end of its range. */
-export const timerMs = (a: Amount): number => {
+const timerMs = (a: Amount): number => {
   const n = a.to ?? a.from;
   const minutes = /^h/i.test(a.unit) ? n * 60 : /^s/i.test(a.unit) ? n / 60 : n;
   return Math.round(minutes * 60_000);
@@ -265,13 +265,4 @@ export const keepAwake = (): (() => void) => {
     void lock?.release();
     lock = undefined;
   };
-};
-
-/** Forgets the page's timers: who shows them, which have rung and the clock (for tests). */
-export const resetTimers = (): void => {
-  painters.clear();
-  rang.clear();
-  clearInterval(ticking);
-  ticking = 0;
-  timerHooks.announce = noop;
 };

@@ -201,9 +201,3 @@ export const choicesOf = (slug: string): Choices => {
         : {},
   };
 };
-
-/** Forgets what this visit kept for a browser that stores nothing (for tests). */
-export const resetStore = (): void => {
-  kept.clear();
-  unsaved.clear();
-};

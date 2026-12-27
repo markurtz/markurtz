@@ -5,20 +5,22 @@
 // their copies, steps and timers, and a store that is broken, full or refuses.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BEANS, RECIPE } from "../../helpers/cook";
-import {
-  addToDock,
-  choicesOf,
-  clearDock,
-  dockRecipes,
-  readSet,
-  readTimers,
-  removeFromDock,
-  resetStore,
-} from "../../../src/scripts/cook-store";
 
-beforeEach(() => {
+type Store = typeof import("../../../src/scripts/cook-store");
+let addToDock: Store["addToDock"];
+let choicesOf: Store["choicesOf"];
+let clearDock: Store["clearDock"];
+let dockRecipes: Store["dockRecipes"];
+let readSet: Store["readSet"];
+let readTimers: Store["readTimers"];
+let removeFromDock: Store["removeFromDock"];
+
+// A fresh copy of the script, as each page load has, which keeps nothing from the visit before.
+beforeEach(async () => {
   localStorage.clear();
-  resetStore();
+  vi.resetModules();
+  ({ addToDock, choicesOf, clearDock, dockRecipes, readSet, readTimers, removeFromDock } =
+    await import("../../../src/scripts/cook-store"));
 });
 
 afterEach(() => {
