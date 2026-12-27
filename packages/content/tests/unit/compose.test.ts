@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // compose(): every sort, filter, section, anchor and width rule of the page layout.
+import type { z } from "zod";
 import { describe, expect, test } from "vitest";
 import {
   compose,
@@ -12,10 +13,9 @@ import {
   sectionOf,
   unmatched,
   wallTime,
-  type Composed,
   type ComposeItem,
 } from "../../src/compose";
-import { galleryPageSchema, type BlockInput, type GalleryPage } from "../../src/schema";
+import { galleryPageSchema, type GalleryPage } from "../../src/schema";
 
 /** A layout as written, checked. */
 const layout = (doc: Record<string, unknown> = {}): GalleryPage => galleryPageSchema.parse(doc);
@@ -63,11 +63,14 @@ const ITEMS: ComposeItem[] = [
 ];
 
 /** A laid-out page as lines: each row's id, then its cells by item id or block id. */
-const shape = (c: Composed): string[] =>
+const shape = (c: ReturnType<typeof compose>): string[] =>
   c.rows.map(
     (r) =>
       `${r.id}: ${r.cells.map((x) => (x.kind === "item" ? String(x.item.id) : `[${x.block.id}]`)).join(" ")}`,
   );
+
+/** A block as a page document writes it. */
+type BlockInput = NonNullable<z.input<typeof galleryPageSchema>["blocks"]>[number];
 
 const text = (id: string, at: BlockInput["at"], width?: 1 | 2 | 3): BlockInput => ({
   id,

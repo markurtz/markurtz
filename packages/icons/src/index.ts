@@ -33,10 +33,10 @@ export const CATEGORIES: readonly Category[] = [
 ];
 
 /** Every glyph's own name. */
-export const GLYPH_NAMES: readonly GlyphName[] = (Object.keys(SOURCES) as GlyphName[]).toSorted();
+const GLYPH_NAMES: readonly GlyphName[] = (Object.keys(SOURCES) as GlyphName[]).toSorted();
 
 /** Every name an icon answers to: the glyphs' own and their aliases. */
-export const ICON_NAMES: readonly IconName[] = [
+const ICON_NAMES: readonly IconName[] = [
   ...GLYPH_NAMES,
   ...(Object.keys(ALIASES) as (keyof typeof ALIASES)[]),
 ].toSorted();

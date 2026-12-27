@@ -122,7 +122,7 @@ export type Row =
     };
 
 /** A page laid out for one view. */
-export interface Composed {
+interface Composed {
   /** The rows, in order; none on the map. */
   readonly rows: readonly Row[];
   /** The pictures and films the filters and search leave, in the view's order. */

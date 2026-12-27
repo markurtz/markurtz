@@ -3,6 +3,7 @@
 
 // Items' media records: page paths, addresses, the schema both sides check, and page order.
 import { describe, expect, test } from "vitest";
+import type { z } from "zod";
 import { PREVIEW_MAX_BYTES } from "../../src/files";
 import {
   coverFile,
@@ -19,7 +20,6 @@ import {
   shownFiles,
   tagLeaf,
   type MediaRecord,
-  type MediaRecordInput,
 } from "../../src/records";
 
 const picture = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -305,9 +305,10 @@ describe("page order", { tags: ["sanity"] }, () => {
     { ...picture(5, { name: "d.jpg" }), draft: true as const },
     film(6),
   ];
-  const record = (extra: Partial<MediaRecordInput>) =>
+  const record = (extra: Partial<z.input<typeof recordSchema>>) =>
     recordSchema.parse({ kind: "album", next: 7, files, ...extra });
-  const order = (extra: Partial<MediaRecordInput>) => shownFiles(record(extra)).map((f) => f.n);
+  const order = (extra: Partial<z.input<typeof recordSchema>>) =>
+    shownFiles(record(extra)).map((f) => f.n);
 
   test("by time, name or list, drafts left out", () => {
     expect(order({})).toEqual([3, 4, 1, 2, 6]);

@@ -6,34 +6,23 @@
 // folder, the page document's keys, the body rows, every kind's facts with their kind in words and
 // what they mean from the registry's comments, and the settings.
 import { describe, expect, test } from "vitest";
-import {
-  fieldRows,
-  KIND_WORDS,
-  kindOf,
-  repoGuide,
-  ROWS,
-  SHARED,
-} from "../../../../tasks/repo/lib/content-guide";
+import { repoGuide } from "../../../../tasks/repo/lib/content-guide";
 import { readSiteFile } from "../../../../../apps/web/src/lib/content/short";
 import { KINDS } from "../../../../../packages/content/src/kinds";
-import {
-  PAGE_KEYS,
-  ROW_WORDS,
-  SHARED_KEYS,
-  TOP_WORDS,
-} from "../../../../../packages/content/src/short";
+import { LAYOUTS } from "../../../../../packages/content/src/schema";
+import { PAGE_KEYS, ROW_WORDS, SHARED_KEYS } from "../../../../../packages/content/src/short";
 import { repoFile, tempDir } from "@markurtz/testing/fs";
 
 /** The site's settings, read from the root. */
 const SITE = readSiteFile("apps/web/src/content");
 
-/** Key comments, as kindDocs finds them. */
-const DOCS = {
-  byVariable: new Map([
-    ["thing.name", "Its name."],
-    ["other.name", "Another name."],
-  ]),
-};
+/** What the guide's table row of this name says in its last column. */
+const meaningOf = (guide: string, name: string): string | undefined =>
+  guide
+    .split("\n")
+    .find((line) => line.startsWith(`| \`${name}\` |`))
+    ?.split(/(?<!\\) \| ?/)
+    .at(-2);
 
 const REGISTRY = `
 const own = (name, folder, facts) => kind({ name, folder, facts });
@@ -60,10 +49,18 @@ export const KINDS = [
 
 describe("the guide's words on the shared keys", { tags: ["sanity"] }, () => {
   test("top names the words page.yaml takes for it, and no other", () => {
-    const named = [...(SHARED["top"] ?? "").matchAll(/`([a-z]+)`/g)].map((m) => m[1]);
-    expect(named.toSorted()).toEqual([...TOP_WORDS].toSorted());
+    const named = [...(meaningOf(repoGuide(SITE), "top") ?? "").matchAll(/`([a-z]+)`/g)].map(
+      (m) => m[1],
+    );
+    expect(named.toSorted()).toEqual([...LAYOUTS].toSorted());
   });
 });
+
+/** A kind's folder as its row in the guide starts. */
+const rowFolder = (k: (typeof KINDS)[number]): string =>
+  k.folder
+    ? `${k.folder.replace(/^blog\/posts\/<slug>/, "blog/posts/<yyyy-mm>-<slug>")}/page.yaml`
+    : "page.yaml";
 
 /** The guide written from a registry with this source text, in place of the repo's own. */
 const guideFrom = (registry: string): string =>
@@ -89,71 +86,6 @@ describe("the key comments", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("kindOf", { tags: ["sanity"] }, () => {
-  test.each([
-    [{ type: "string", "x-labels": "org" }, "one of the org labels"],
-    [{ type: "string", pattern: "^\\d{4}$", "x-takes": "a year" }, "a year"],
-    [
-      { anyOf: [{ const: "soon" }, { type: "string", format: "uri" }] },
-      "`soon` or an https address",
-    ],
-    [{ anyOf: [{ type: "string" }, { type: "string" }] }, "text"],
-    [{ enum: ["f", "s"] }, "`f`, `s`"],
-    [{ type: "array", items: { type: "integer" } }, "a list of a whole number"],
-    [{ type: "array" }, "a list of values"],
-    [{ type: "object", properties: { a: {}, b: {} } }, "fields: `a`, `b`"],
-    [{ type: "object" }, "named values"],
-    [{ type: "string", pattern: "^\\d+$" }, "text matching `^\\d+$`"],
-    [{ type: "number" }, "a number"],
-    [{ type: "boolean" }, "`true` or `false`"],
-    [{ type: "null" }, "nothing (`null`)"],
-    [{ anyOf: [{ type: "string" }, { type: "null" }] }, "text or nothing (`null`)"],
-    [{}, "any value"],
-    [{ oneOf: [{ type: "string" }, { type: "number" }] }, "text or a number"],
-    [
-      {
-        oneOf: [
-          { type: "object", properties: { type: { const: "text" } } },
-          { type: "object", properties: { type: { const: "place" } } },
-        ],
-      },
-      "fields by `type`: `text`, `place`",
-    ],
-  ])("%j is %j", (node, want) => {
-    expect(kindOf(node)).toBe(want);
-  });
-});
-
-describe("fieldRows", { tags: ["sanity"] }, () => {
-  const docs = DOCS;
-
-  test("one row per field: required, its kind, and its comment, else the shared meaning", () => {
-    const node = {
-      type: "object",
-      required: ["name"],
-      properties: { name: { type: "string" }, order: { type: "integer" }, odd: {} },
-    };
-    expect(fieldRows(node, docs, ["nothing", "thing"])).toEqual([
-      "| `name` | yes | text | Its name. |",
-      `| \`order\` | no | a whole number | ${SHARED["order"]} |`,
-      "| `odd` | no | any value |  |",
-    ]);
-  });
-
-  test("a field that must be left out has no row", () => {
-    expect(fieldRows({ properties: { a: { type: "string" }, b: { not: {} } } }, docs, [])).toEqual([
-      "| `a` | no | text |  |",
-    ]);
-  });
-
-  test("an object with no fields has no rows, and pipes in a cell are escaped", () => {
-    expect(fieldRows({}, docs, [])).toEqual([]);
-    expect(fieldRows({ properties: { a: { const: "x|y" } } }, docs, [])).toEqual([
-      "| `a` | no | `x\\|y` |  |",
-    ]);
-  });
-});
-
 describe("the guide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(SITE);
 
@@ -163,7 +95,15 @@ describe("the guide", { tags: ["sanity"] }, () => {
 
   test("has a folder row for Home and every kind of entry, and names every page of its own", () => {
     const folders = KINDS.filter((k) => k.folder.endsWith("<slug>") || k.name === "home");
-    for (const k of folders) expect(guide).toContain(cellOf(KIND_WORDS[k.name] ?? "missing"));
+    for (const k of folders) {
+      const row = guide
+        .split("\n")
+        .find((line) => line.startsWith(`| \`src/content/${rowFolder(k)}`));
+      expect([k.name, row?.split(" | ").at(-1)]).toEqual([
+        k.name,
+        expect.stringMatching(/^\w.+ \|$/),
+      ]);
+    }
     for (const k of KINDS.filter((kind) => !folders.includes(kind)))
       expect(guide).toContain(`\`${k.folder}\``);
     expect(guide).toContain("| `src/content/page.yaml` | `/` | `media.yaml` |");
@@ -179,12 +119,14 @@ describe("the guide", { tags: ["sanity"] }, () => {
   });
 
   test("explains every key of a page document and every body row", () => {
-    for (const key of [...SHARED_KEYS, ...PAGE_KEYS]) {
-      expect(SHARED[key]).toBeTruthy();
-      expect(guide).toContain(`| \`${key}\` | ${cellOf(SHARED[key] as string)} |`);
-    }
-    for (const word of ROW_WORDS) expect(guide).toContain(`| \`${word}\` |`);
-    expect(Object.keys(ROWS)).toEqual([...ROW_WORDS]);
+    const keys = guide.slice(guide.indexOf("| Key | What it is |"));
+    for (const key of [...SHARED_KEYS, ...PAGE_KEYS])
+      expect([key, meaningOf(keys, key)]).toEqual([key, expect.stringMatching(/\w/)]);
+    const rows = guide.slice(guide.indexOf("| Row | Its other keys |"));
+    for (const word of ROW_WORDS)
+      expect([word, meaningOf(rows, word)]).toEqual([word, expect.stringMatching(/\w/)]);
+    const listed = [...rows.slice(0, rows.indexOf("\n\n")).matchAll(/^\| `(\w+)` \|/gm)];
+    expect(listed.map((m) => m[1])).toEqual([...ROW_WORDS]);
     expect(guide).toContain("| `cards` | `more`, `filters`, `where`, `limit` |");
   });
 
@@ -223,7 +165,9 @@ describe("the guide", { tags: ["sanity"] }, () => {
 
   test("works from sources with no comments at all", () => {
     const bare = guideFrom("");
-    expect(bare).toContain(`| \`stars\` | no | a whole number | ${SHARED["stars"]} |`);
+    expect(bare).toContain(
+      "| `stars` | no | a whole number | Its GitHub stars, saved for builds that don't fetch them. |",
+    );
     expect(bare).toContain("| `updated` | yes | text |  |");
   });
 
@@ -253,6 +197,3 @@ describe("the guide", { tags: ["sanity"] }, () => {
       expect(guide.toLowerCase()).not.toContain(gone);
   });
 });
-
-/** Text as a table cell writes it. */
-const cellOf = (text: string): string => text.replace(/\|/g, "\\|");

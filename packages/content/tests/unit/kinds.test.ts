@@ -15,7 +15,13 @@ import {
   kindSchema,
   labelsFrom,
 } from "../../src/kinds";
-import { ITEMS, PAGE_KINDS, type ItemKind } from "@markurtz/media-contract/records";
+import {
+  hasCovers,
+  ITEM_KINDS,
+  itemPath,
+  ITEMS,
+  type ItemKind,
+} from "@markurtz/media-contract/records";
 import { problemsOf, readPage } from "../../src/short";
 import { readSite } from "../../src/site";
 
@@ -56,12 +62,14 @@ describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
 describe("which kinds have a page document with covers", { tags: ["sanity"] }, () => {
   test("the media records name the kinds whose entries are pages with media of their own", () => {
     const items = KINDS.filter((k) => k.name in ITEMS);
-    expect(
-      items
-        .filter((k) => k.page && k.media)
-        .map((k) => k.name)
-        .toSorted(),
-    ).toEqual(PAGE_KINDS.toSorted());
+    for (const k of items)
+      expect([k.name, hasCovers(itemPath(k.name as ItemKind, "one"))]).toEqual([
+        k.name,
+        Boolean(k.page && k.media),
+      ]);
+    // An item of any other kind, such as a client gallery, has none.
+    for (const kind of ITEM_KINDS.filter((k) => !items.some((x) => x.name === k)))
+      expect([kind, hasCovers(itemPath(kind, "one"))]).toEqual([kind, false]);
   });
 });
 

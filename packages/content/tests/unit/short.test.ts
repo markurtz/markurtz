@@ -10,7 +10,6 @@ import {
   problemsOf,
   readPage,
   rowWord,
-  safeId,
   writePage,
   type ModelPage,
   type PageShape,
@@ -524,6 +523,16 @@ const ids = (body: unknown[], shape = written) => {
 };
 
 describe("ids the reader makes", { tags: ["smoke"] }, () => {
+  test.each([
+    ["Day 1", "section-day-1"],
+    ["Lead", "section-lead"],
+    ["Rest", "section-rest"],
+    ["Part one", "section-part-one"],
+    ["What's next", "whats-next"],
+  ])("a section titled %s is %s: one the layout keeps takes section- in front", (title, id) => {
+    expect(ids([{ section: title }])).toEqual([id]);
+  });
+
   test("never repeat one, never take the layout's own, and always fit the id rule", () => {
     // Two sections titled Day: day-1 is the layout's, so the second takes a word in front.
     expect(ids([{ section: "Day" }, { section: "Day" }])).toEqual(["day", "section-day-1"]);
@@ -746,16 +755,6 @@ describe("the reader's small parts", { tags: ["smoke"] }, () => {
     expect(rowWord({ id: "a" })).toBeUndefined();
     expect(rowWord({ text: "a", cook: "recipe" })).toBeUndefined();
     expect(rowWord(["text"])).toBeUndefined();
-  });
-
-  test("an id the layout keeps for its own rows takes section- in front, as a heading's anchor does", () => {
-    expect(["day-1", "lead", "rest", "part-one"].map((id) => safeId(headingId(id)))).toEqual([
-      "section-day-1",
-      "section-lead",
-      "section-rest",
-      "section-part-one",
-    ]);
-    expect(safeId(headingId("What's next"))).toBe("whats-next");
   });
 
   test("a problem in a block the page doesn't have is placed by its number, without throwing", () => {

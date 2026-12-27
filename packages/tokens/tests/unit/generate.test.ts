@@ -5,9 +5,13 @@
 // The token generator: tokens.json becomes tokens.css and index.ts, and `--check` fails when
 // either is stale. Every test runs the generator as its command does, on a token file of its own.
 import { describe, expect, test } from "vitest";
-import { main, OUTPUT, OUTPUT_TS, SOURCE } from "../../src/generate";
+import { main, SOURCE } from "../../src/generate";
 import { captureConsole } from "@markurtz/testing/console";
 import { readIn, repoFile, tempDir } from "@markurtz/testing/fs";
+
+/** The two files the generator writes, relative to the repo. */
+const OUTPUT = "packages/tokens/src/tokens.css";
+const OUTPUT_TS = "packages/tokens/src/index.ts";
 
 /** A group of tokens, or of groups. */
 type Group = Record<string, unknown>;

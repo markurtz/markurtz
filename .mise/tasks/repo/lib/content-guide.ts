@@ -31,7 +31,8 @@ import {
   type RowWord,
   SHARED_KEYS,
 } from "../../../../packages/content/src/short.ts";
-import { escaped, fill } from "./readmes.ts";
+import { fill } from "./readmes.ts";
+import { cell, fieldRows, type Node } from "./schema-words.ts";
 import type { Site } from "../../../../packages/content/src/site.ts";
 
 /** The guide, relative to the repo. */
@@ -39,26 +40,6 @@ export const GUIDE = "apps/web/src/content/README.md";
 
 /** Where the key comments are read from. */
 const KINDS_FILE = "packages/content/src/kinds.ts";
-
-/** A JSON Schema node, as much of it as the guide reads. */
-interface Node {
-  readonly type?: string | readonly string[];
-  readonly items?: Node;
-  readonly properties?: Readonly<Record<string, Node>>;
-  readonly required?: readonly string[];
-  readonly anyOf?: readonly Node[];
-  readonly oneOf?: readonly Node[];
-  /** A field the schema refuses whatever its value (z.undefined): the guide leaves it out. */
-  readonly not?: Node;
-  readonly const?: unknown;
-  readonly enum?: readonly unknown[];
-  readonly format?: string;
-  readonly pattern?: string;
-  readonly additionalProperties?: Node | boolean;
-  readonly "x-labels"?: string;
-  /** What the value is, in words, where its pattern would only puzzle a reader. */
-  readonly "x-takes"?: string;
-}
 
 /** What each key means: `kind.key` → its comment. */
 interface FieldDocs {
@@ -118,7 +99,7 @@ const kindDocs = (source: string): FieldDocs => {
  * What the keys mean, where the registry has no comment of its own: the shared keys, a page's
  * short form, and the facts more than one kind has. A comment in the registry wins.
  */
-export const SHARED: Readonly<Record<string, string>> = {
+const SHARED: Readonly<Record<string, string>> = {
   title: "Its title, as shown. The only key every page needs.",
   summary: "One line on it, under its title, on its card and in its link preview.",
   date: "When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.",
@@ -171,7 +152,7 @@ export const SHARED: Readonly<Record<string, string>> = {
 };
 
 /** What each kind's folders hold. */
-export const KIND_WORDS: Readonly<Record<string, string>> = {
+const KIND_WORDS: Readonly<Record<string, string>> = {
   home: "Home: its top and its sections of cards.",
   experience: "A job or a school, on the Professional page: a card only.",
   software: "An open-source project I lead or work on, on the Software page: a card only.",
@@ -187,7 +168,7 @@ export const KIND_WORDS: Readonly<Record<string, string>> = {
 };
 
 /** What each kind of body row is. */
-export const ROWS: Readonly<Record<RowWord, string>> = {
+const ROWS: Readonly<Record<RowWord, string>> = {
   section:
     "Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`; every part given must match), and `items` picks pictures by hand on top of them. A picture goes to the first section that takes it. On a written page it takes only `items`. Its `look` lays its pictures out: `grid` (the default), `row`, `wide` or `map`.",
   text: "Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top.",
@@ -200,36 +181,6 @@ export const ROWS: Readonly<Record<RowWord, string>> = {
     "A run of other pages as cards: addresses picked by hand, each with its own line when it's worded differently from that page's summary, or a kind's name for every entry of it, narrowed by `where`, cut by `limit` and filtered by the `filters` groups named in site.yaml. `more` is a link under them, in Markdown.",
   gear: "A list of gear, by group, with a `summary` and what I used to have (`past`); `hidden` names gear kept off the page.",
   cook: "Where the Cooklang file beside page.yaml shows (`recipe` or `guide`); without a cook row it shows first.",
-};
-
-/** A cell's text, with pipes escaped. */
-const cell = (text: string): string => escaped(text).replace(/\n/g, " ");
-
-/** What kind of value a field takes, in words. */
-export const kindOf = (node: Node): string => {
-  if (node["x-labels"]) return `one of the ${node["x-labels"]} labels`;
-  if (node["x-takes"]) return node["x-takes"];
-  const options = node.anyOf ?? node.oneOf;
-  // Objects told apart by their `type`, such as a page's blocks, are named by it.
-  const types = options?.map((o) => o.properties?.["type"]?.const);
-  if (types?.length && types.every((t) => typeof t === "string"))
-    return `fields by \`type\`: ${types.map((t) => `\`${String(t)}\``).join(", ")}`;
-  if (options) return [...new Set(options.map(kindOf))].join(" or ");
-  if (node.const !== undefined) return `\`${String(node.const)}\``;
-  if (node.enum) return node.enum.map((v) => `\`${String(v)}\``).join(", ");
-  if (node.type === "array") return `a list of ${node.items ? kindOf(node.items) : "values"}`;
-  if (node.type === "object") {
-    const fields = Object.keys(node.properties ?? {});
-    return fields.length ? `fields: ${fields.map((f) => `\`${f}\``).join(", ")}` : "named values";
-  }
-  if (node.format === "uri") return "an https address";
-  if (node.pattern) return `text matching \`${node.pattern}\``;
-  if (node.type === "integer") return "a whole number";
-  if (node.type === "number") return "a number";
-  if (node.type === "boolean") return "`true` or `false`";
-  if (node.type === "string") return "text";
-  if (node.type === "null") return "nothing (`null`)";
-  return "any value";
 };
 
 /** A schema's JSON Schema: the shape a YAML file is written in. */
@@ -246,21 +197,6 @@ const jsonOf = (schema: z.ZodType): Node =>
         Object.assign(ctx.jsonSchema, jsonOf(zod.out as z.ZodType));
     },
   }) as Node;
-
-/** The fields of an object node, as table rows. */
-export const fieldRows = (node: Node, docs: FieldDocs, variables: readonly string[]): string[] => {
-  const required = new Set(node.required ?? []);
-  return Object.entries(node.properties ?? {}).flatMap(([field, value]) => {
-    if (value.not) return [];
-    const doc =
-      variables.map((v) => docs.byVariable.get(`${v}.${field}`)).find(Boolean) ??
-      SHARED[field] ??
-      "";
-    return [
-      `| \`${field}\` | ${required.has(field) ? "yes" : "no"} | ${cell(kindOf(value))} | ${cell(doc)} |`,
-    ];
-  });
-};
 
 /** One field table. */
 const table = (rows: readonly string[]): string =>
@@ -333,7 +269,10 @@ const guideBlocks = (kinds: string, site: Site): Record<string, string> => {
     facts: apart([
       KINDS.filter((kind) => isEntry(kind) || factKeys(kind, label).length)
         .map((k) => {
-          const rows = fieldRows(jsonOf(z.object(k.facts(label))), docs, [k.name]);
+          const rows = fieldRows(
+            jsonOf(z.object(k.facts(label))),
+            (key) => docs.byVariable.get(`${k.name}.${key}`) ?? SHARED[key] ?? "",
+          );
           return `### ${k.name}\n\n${rows.length ? table(rows) : "No keys of its own."}`;
         })
         .join("\n\n"),

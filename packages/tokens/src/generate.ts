@@ -21,13 +21,13 @@ import { fileURLToPath } from "node:url";
 import { format } from "oxfmt";
 
 /** The repo's root, found from this file so the generator runs the same from any folder. */
-export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** The token file, relative to the repo. */
 export const SOURCE = "packages/tokens/tokens.json";
 /** The generated CSS, relative to the repo. */
-export const OUTPUT = "packages/tokens/src/tokens.css";
+const OUTPUT = "packages/tokens/src/tokens.css";
 /** The generated TypeScript module, relative to the repo. */
-export const OUTPUT_TS = "packages/tokens/src/index.ts";
+const OUTPUT_TS = "packages/tokens/src/index.ts";
 /** The browser's root font size, for px to rem. */
 const ROOT_PX = 16;
 

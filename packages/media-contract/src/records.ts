@@ -143,7 +143,7 @@ export const recordFile = (folder: string): string => inFolder(folder, RECORD_NA
 export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
 
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
-export const PAGE_KINDS: readonly ItemKind[] = [
+const PAGE_KINDS: readonly ItemKind[] = [
   "home",
   "album",
   "project",
@@ -394,8 +394,6 @@ export const recordSchema = z
       ctx.addIssue({ code: "custom", path: ["list"], message: "order: list needs a list" });
   });
 
-/** One item's media record, as written. */
-export type MediaRecordInput = z.input<typeof recordSchema>;
 /** One item's media record, checked. */
 export type MediaRecord = z.output<typeof recordSchema>;
 /** One file in a record. */

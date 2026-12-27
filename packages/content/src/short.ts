@@ -31,7 +31,6 @@
  * @module
  */
 
-import { COOK_FILES, LAYOUTS } from "./constants.ts";
 import type { Block, Flow, GearItem, Section } from "./schema.ts";
 import { isRecord } from "./guards.ts";
 
@@ -149,7 +148,7 @@ export const headingId = (title: string): string =>
  * {@link headingId} it is the anchor the site gives a section's heading (before any number a
  * second of the same words takes).
  */
-export const safeId = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
+const safeId = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
 
 /** A path's parts, numbers kept as numbers. */
 const plain = (p: readonly PropertyKey[]): (string | number)[] =>
@@ -753,9 +752,3 @@ export const problemsOf = (read: ReadPage, issues: readonly SchemaIssue[] = []):
     ),
   ];
 };
-
-/** The ways a page's top may be written, for a check that names them. */
-export const TOP_WORDS: readonly string[] = LAYOUTS;
-
-/** The Cooklang files a cook row may name. */
-export const COOK_WORDS: readonly string[] = COOK_FILES;
