@@ -327,7 +327,7 @@ The deploy passes the token to the build, and only the release's build uses it, 
 - **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`. Besides the tools, `lint` checks:
   - the tool lockfile: every tool and platform has an entry in the root `mise.lock`, and there is no `actions.lock` (the workflows pin actions by SHA);
   - the shape of `.github/settings.toml` (`.mise/tasks/repo/lib/settings.ts`);
-  - the CHANGELOG: `## [Unreleased]` first, then each release newest first;
+  - the CHANGELOG: `## [Unreleased]` first, then each release newest first, and no list line under `[Unreleased]` over 240 characters (a `**Breaking:**` line aside);
   - the folder READMEs' file tables: no row may still say `TODO`;
   - colors: every color in the site comes from `packages/tokens/tokens.json`, as a `var()` or `color-mix()` of one in CSS, or the same hex elsewhere (`@markurtz/tokens` has them for scripts).
 - **After the build:** `web:build` fails on a class in `apps/web/src/styles` that nothing renders.

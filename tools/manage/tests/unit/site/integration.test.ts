@@ -132,7 +132,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     uses[0]?.({ url: "/studio/" }, res, next);
     expect(next).toHaveBeenCalledOnce();
     // The client Worker's addresses go first of all, ahead of the site's.
-    const workers = stack[0]?.handle;
+    const workers = stack[1]?.handle;
     workers?.({ url: "/clients/api/session" }, res, next);
     expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
     workers?.({ url: "/s/abc" }, res, next);
@@ -213,9 +213,10 @@ describe("the integration", { tags: ["smoke"] }, () => {
     // The Worker's addresses go in front only once Astro has put its own there.
     expect(stack).toEqual(["astro"]);
     heard["listening"]?.();
-    // Then the failing pages' toolbar (heads.ts), also ahead of Astro's.
-    expect(stack).toHaveLength(3);
-    expect(stack[2]).toBe("astro");
+    // With them the count of pages being drawn, and the failing pages' toolbar (heads.ts), also
+    // ahead of Astro's.
+    expect(stack).toHaveLength(4);
+    expect(stack[3]).toBe("astro");
     // With no HTTP server, they go first at once.
     const bare = {
       ...server,
@@ -225,8 +226,8 @@ describe("the integration", { tags: ["smoke"] }, () => {
       server: { ...bare, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
-    expect(bare.middlewares.stack).toHaveLength(3);
-    expect(bare.middlewares.stack[2]).toBe("astro");
+    expect(bare.middlewares.stack).toHaveLength(4);
+    expect(bare.middlewares.stack[3]).toBe("astro");
   });
 
   test("knows its own addresses", async () => {
@@ -318,6 +319,155 @@ const pages = (send: (payload: unknown) => void) => {
 
 /** An error as Vite sends one for its overlay. */
 const error = (message: string) => ({ type: "error", err: { message } });
+
+/** An environment of the dev server, as far as the drop reads it: its modules by name. */
+const environment = (has: readonly string[], runs: readonly string[] | undefined) => {
+  const invalidated: unknown[][] = [];
+  const ranDropped: string[] = [];
+  const sent: unknown[][] = [];
+  return {
+    invalidated,
+    ranDropped,
+    sent,
+    env: {
+      moduleGraph: {
+        getModuleById: (id: string) => (has.includes(id) ? { id } : undefined),
+        invalidateModule: (...args: unknown[]) => invalidated.push(args),
+      },
+      hot: { send: (...args: unknown[]) => sent.push(args) },
+      ...(runs && {
+        runner: {
+          evaluatedModules: {
+            getModuleById: (id: string) => (runs.includes(id) ? { id } : undefined),
+            invalidateModule: (mod: { id: string }) => ranDropped.push(mod.id),
+          },
+        },
+      }),
+    },
+  };
+};
+
+/** The modules Astro keeps the collections' content in, as far as these tests name them. */
+const STORE = "\0astro:data-layer-content";
+const METADATA = "\0astro:collections-metadata";
+
+/** A dev server the integration has set up, drawing pages: its environments and its browser. */
+const drawing = async (environments?: Readonly<Record<string, unknown>>) => {
+  type Res = { once: (event: string, f: () => void) => void };
+  type Use = (req: { url?: string }, res: Res, next: () => void) => void;
+  const stack: { route: string; handle: Use }[] = [];
+  const browser = vi.fn<(...args: unknown[]) => void>();
+  const ws = { send: (...args: unknown[]): void => browser(...args) };
+  const watcher = { on: () => watcher };
+  const setup = run("dev").integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
+  await setup({
+    server: {
+      middlewares: { use: () => undefined, stack },
+      watcher,
+      ws,
+      ...(environments && { environments }),
+    },
+    toolbar: { send: () => undefined },
+  });
+  const next = vi.fn<() => void>();
+  /** Starts an answer; the call it gives back ends it, for whatever listens for that. */
+  const begin = (url: string): (() => void) => {
+    const closes: (() => void)[] = [];
+    stack[0]?.handle({ url }, { once: (event, f) => event === "close" && closes.push(f) }, next);
+    return () => {
+      for (const close of closes) close();
+    };
+  };
+  const reloads = (): number =>
+    browser.mock.calls.filter(([p]) => (p as { type?: string } | null)?.type === "full-reload")
+      .length;
+  return { begin, next, ws, browser, reloads };
+};
+
+describe("a change that reaches the dev server while it draws a page", { tags: ["smoke"] }, () => {
+  const RELOAD = { type: "full-reload", path: "*" };
+
+  test("is read again once the page is drawn, with one more reload", async () => {
+    const ssr = environment([STORE], [STORE]);
+    const { begin, ws, browser } = await drawing({ ssr: ssr.env });
+    const ended = begin("/studio/");
+    ws.send(RELOAD);
+    // The page is still being drawn, on what the server read before.
+    expect(ssr.ranDropped).toEqual([]);
+    expect(browser.mock.calls).toEqual([[RELOAD]]);
+    ended();
+    expect(ssr.ranDropped).toEqual([STORE]);
+    expect(browser.mock.calls).toEqual([[RELOAD], [RELOAD]]);
+    // A page's end is heard once, and the reload it owed is paid once.
+    ended();
+    begin("/studio/")();
+    expect(ssr.ranDropped).toEqual([STORE]);
+    expect(browser).toHaveBeenCalledTimes(2);
+  });
+
+  test("waits for every page being drawn, and a reload between pages owes nothing", async () => {
+    const ssr = environment([STORE], [STORE]);
+    const { begin, ws, reloads } = await drawing({ ssr: ssr.env });
+    // No page is being drawn: the server reads the content anew for the next one by itself.
+    ws.send(RELOAD);
+    begin("/a/")();
+    expect(ssr.ranDropped).toEqual([]);
+    const first = begin("/a/");
+    const second = begin("/b/");
+    // Only a reload is the server dropping what it read.
+    ws.send({ type: "error", err: { message: "x" } });
+    ws.send("manage:changed", { file: "a" });
+    ws.send(null);
+    first();
+    second();
+    expect(ssr.ranDropped).toEqual([]);
+    const third = begin("/a/");
+    const fourth = begin("/b/");
+    ws.send(RELOAD);
+    third();
+    expect(ssr.ranDropped).toEqual([]);
+    fourth();
+    expect(ssr.ranDropped).toEqual([STORE]);
+    expect(reloads()).toBe(3);
+  });
+
+  test("drops only the content the server read: its modules, what ran them, and the paths", async () => {
+    const ssr = environment([STORE, METADATA, "/src/pages/a.astro"], [STORE]);
+    const client = environment([], undefined);
+    const { begin, ws } = await drawing({ ssr: ssr.env, client: client.env });
+    const ended = begin("/studio/");
+    ws.send(RELOAD);
+    ended();
+    expect(ssr.invalidated.map(([mod, seen, , hmr]) => [mod, seen, hmr])).toEqual([
+      [{ id: STORE }, undefined, true],
+      [{ id: METADATA }, undefined, true],
+    ]);
+    expect(ssr.ranDropped).toEqual([STORE]);
+    expect(ssr.sent).toEqual([["astro:content-changed", {}]]);
+    // An environment with none of them, which runs nothing here, is only told.
+    expect(client.invalidated).toEqual([]);
+    expect(client.sent).toEqual([["astro:content-changed", {}]]);
+    // A dev server with no environments has nothing to drop, and still reloads.
+    const bare = await drawing();
+    const over = bare.begin("/studio/");
+    bare.ws.send(RELOAD);
+    over();
+    expect(bare.reloads()).toBe(2);
+  });
+
+  test("counts the site's own pages, not the tool's addresses or the client Worker's", async () => {
+    const ssr = environment([STORE], [STORE]);
+    const { begin, next, ws, reloads } = await drawing({ ssr: ssr.env });
+    const tool = begin(`${BASE}/api/site/changes`);
+    const worker = begin("/clients/api/session");
+    ws.send(RELOAD);
+    tool();
+    worker();
+    expect(ssr.ranDropped).toEqual([]);
+    expect(reloads()).toBe(1);
+    expect(next).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("the page check", { tags: ["smoke"] }, () => {
   afterEach(() => {

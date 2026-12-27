@@ -8,9 +8,13 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 All notable changes to markurtz are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 > [!NOTE]
-> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
+> Released sections are never edited. `[Unreleased]` may be written by hand, in any grouping. Write one line for each change a reader would notice, say it once, and put work inside the code in a line of its own: a list line over 240 characters fails the changelog check, a `**Breaking:**` line aside. The release pull request (`release.yml`) moves it into `## [X.Y.Z] - YYYY-MM-DD`; when it is empty, the release writes the section from the [Conventional Commit](https://www.conventionalcommits.org/) subjects since the last tag, under Added (`feat`), Changed (`perf`, `refactor`, `revert`) and Fixed (`fix`), with breaking changes marked **Breaking:**. See [DEVELOPING.md](DEVELOPING.md#releasing).
 
 ## [Unreleased]
+
+### Changed
+
+- a line of release notes under Unreleased over 240 characters now fails the changelog check, a Breaking line aside, so the release pull request's text stays short
 
 ### Fixed
 
@@ -28,6 +32,7 @@ Site manager:
 - a client's downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue or a home; the next Send of a gallery sends such photos again, once
 - a motion photo's film no longer goes to a client with the photo when its JPEG pads its restart markers, and a film that names an author or a point is refused
 - picking a place of the album that has no point no longer gives its pictures the point of the place picked before it
+- the page now follows every pause in typing; a save that reached the dev server while it drew a page left the page showing the save before, until the next change
 
 ## [0.6.0] - 2026-12-26
 
