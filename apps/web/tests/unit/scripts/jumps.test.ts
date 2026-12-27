@@ -5,7 +5,7 @@
 // missing, and the stop for the part in view is current.
 import { describe, expect, test } from "vitest";
 import JumpBar from "../../../src/components/JumpBar.astro";
-import { initJumps, syncJumps } from "../../../src/scripts/jumps";
+import { initJumps } from "../../../src/scripts/jumps";
 import { fakeIntersectionObserver } from "../../helpers/observer";
 import { mount } from "../../helpers/render";
 
@@ -27,30 +27,32 @@ const page = async (): Promise<HTMLElement> => {
 
 const stop = (id: string): HTMLElement | null => document.querySelector(`[data-jump="${id}"]`);
 
-describe("syncJumps", { tags: ["sanity"] }, () => {
+describe("a stop whose part is filtered away", { tags: ["sanity"] }, () => {
   test("a stop fades when its part is hidden or missing", async () => {
+    fakeIntersectionObserver();
     await page();
-    syncJumps();
+    initJumps();
     expect(
       ["y-2024", "y-2022", "y-2020"].map((id) => stop(id)?.classList.contains("is-off")),
     ).toEqual([false, true, true]);
   });
 
   test("a faded stop leaves the tab order and says it is unavailable; it comes back with its part", async () => {
+    fakeIntersectionObserver();
     await page();
-    syncJumps();
+    initJumps();
     expect(stop("y-2022")?.getAttribute("tabindex")).toBe("-1");
     expect(stop("y-2022")?.getAttribute("aria-disabled")).toBe("true");
     expect(stop("y-2024")?.hasAttribute("tabindex")).toBe(false);
     expect(stop("y-2024")?.hasAttribute("aria-disabled")).toBe(false);
     document.querySelector("div[hidden]")?.toggleAttribute("hidden", false);
-    syncJumps();
+    initJumps();
     expect(stop("y-2022")?.hasAttribute("tabindex")).toBe(false);
     expect(stop("y-2022")?.hasAttribute("aria-disabled")).toBe(false);
   });
 });
 
-describe("initJumps", { tags: ["sanity"] }, () => {
+describe("the part in view", { tags: ["sanity"] }, () => {
   test("the stop for the part in view is current, and only that one", async () => {
     const view = fakeIntersectionObserver();
     await page();

@@ -55,9 +55,8 @@ const newRow = (id: string): HTMLElement => {
  * Wires one page's timeline to its toolbar.
  *
  * @param ptl The timeline (`[data-page-timeline]`), with its data inside.
- * @returns Lays the page out for a state, for tests.
  */
-export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => void) => {
+const initPageTimeline = (ptl: HTMLElement): void => {
   const data = JSON.parse(
     ($("script[data-page-data]", ptl) as HTMLElement).textContent ?? "{}",
   ) as PageData;
@@ -149,7 +148,6 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
   new MutationObserver(tabs).observe(map ?? ptl, { attributes: true, attributeFilter: ["hidden"] });
   tabs();
   layOut(toolbar.state);
-  return layOut;
 };
 
 /** Wires every page timeline that has a toolbar. */

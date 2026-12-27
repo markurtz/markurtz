@@ -5,7 +5,6 @@
 // tapped or pressed; Zoom back out returns; the pins take one Tab stop and the arrows move between them.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { initMaps, MAP_REDRAW, teardownMap } from "../../../src/scripts/map";
-import { resetStrings } from "../../../src/scripts/strings";
 import { addClientStrings } from "../../helpers/page";
 import { fakeResizeObserver, pressKey } from "../../helpers/stand-ins";
 
@@ -17,7 +16,6 @@ let reduce = true;
 beforeEach(() => {
   reduce = true;
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduce && q.includes("reduce") }));
-  resetStrings();
   addClientStrings();
   document.body.innerHTML = `<figure data-map data-view="0 0 1000 500">
   <svg viewBox="0 0 1000 500"><g data-map-marker><use data-t="1.5"/></g>

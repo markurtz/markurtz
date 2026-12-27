@@ -8,9 +8,7 @@
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { galleryPageSchema } from "@markurtz/content/schema";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { drawBlockMaps, resetOutlines } from "../../../../src/scripts/clients/map";
 import { initDetailTabs } from "../../../../src/scripts/detail-tabs";
-import { sizeBlocks } from "../../../../src/scripts/page-grid";
 import type { Portal } from "../../../../src/scripts/clients/page";
 import { loadSaved } from "../../../../src/scripts/clients/store";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
@@ -566,7 +564,8 @@ const PLACES = {
 };
 
 describe("places", { tags: ["sanity"] }, () => {
-  beforeEach(resetOutlines);
+  // A fresh copy of the portal's scripts, which has asked for no outlines yet.
+  beforeEach(() => void vi.resetModules());
 
   test("a place block names its towns as a line, a route, or on a small map", async () => {
     // The gallery lists its photos last taken first: a route still runs in the order taken.
@@ -659,6 +658,7 @@ describe("places", { tags: ["sanity"] }, () => {
         },
       ],
     };
+    const { sizeBlocks } = await import("../../../../src/scripts/page-grid");
     // Whether each sizing of the portal's blocks came with the small map drawn.
     const withMap: boolean[] = [];
     vi.mocked(sizeBlocks).mockImplementation((_, blocks) => {
@@ -683,6 +683,7 @@ describe("places", { tags: ["sanity"] }, () => {
       "fetch",
       vi.fn(async () => ({ ok: true, json: async () => COUNTRIES })),
     );
+    const { drawBlockMaps } = await import("../../../../src/scripts/clients/map");
     try {
       const p = { root: document.createElement("div") } as unknown as Portal;
       p.root.dataset["countries"] = "/countries.json";

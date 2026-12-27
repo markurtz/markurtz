@@ -6,7 +6,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeDialogs, pressKey } from "../../helpers/stand-ins";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
-import { initViewer, markPictures, stripStart } from "../../../src/scripts/viewer";
+import { initViewer, markPictures } from "../../../src/scripts/viewer";
 
 const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
@@ -76,7 +76,7 @@ describe("the viewer after a tab band's switch", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("stripStart", { tags: ["sanity"] }, () => {
+describe("a long gallery's filmstrip", { tags: ["sanity"] }, () => {
   test.each([
     [0, 3, 0],
     [2, 11, 0],
@@ -84,11 +84,17 @@ describe("stripStart", { tags: ["sanity"] }, () => {
     [20, 40, 15],
     [39, 40, 29],
   ])("photo %i of %i starts the strip at %i", (at, total, first) => {
-    expect(stripStart(at, total)).toBe(first);
+    const list = document.createElement("ul");
+    list.dataset["gallery"] = "";
+    list.dataset["caption"] = "Wedding";
+    list.innerHTML = Array.from({ length: total }, (_, i) => photo(i + 1)).join("");
+    document.body.append(list);
+    press(list.querySelectorAll("a")[at]);
+    const thumbs = [...dlg.querySelectorAll<HTMLElement>(".pv-strip li")];
+    expect(thumbs).toHaveLength(total);
+    expect(thumbs.findIndex((li) => !li.hidden)).toBe(first);
   });
-});
 
-describe("a long gallery's filmstrip", { tags: ["sanity"] }, () => {
   test("shows the photos around the current one, and keeps the keyboard in the strip", () => {
     const long = document.createElement("ul");
     long.dataset["gallery"] = "";

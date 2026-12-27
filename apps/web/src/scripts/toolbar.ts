@@ -23,7 +23,7 @@ export interface ToolbarState {
 }
 
 /** What a change was: the search, a tag, Sort or Clear. */
-export type ToolbarChange = "words" | "filter" | "sort" | "clear";
+type ToolbarChange = "words" | "filter" | "sort" | "clear";
 
 /** One tag of a facet in the Filter menu, with how many photos have it. */
 interface ToolbarValue {

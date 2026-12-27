@@ -8,7 +8,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vi
 import { fakeDialogs, fakeScrollIntoView, pressKey } from "../../helpers/stand-ins";
 import { initDialog } from "../../../src/scripts/search-dialog";
 import { initSearch } from "../../../src/scripts/search";
-import { resetStrings } from "../../../src/scripts/strings";
 import { mountSample } from "../../helpers/components";
 
 /** The site header's markup, with its search button and dialog, as SiteHeader writes them. */
@@ -82,7 +81,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  resetStrings();
   document.body.innerHTML = HEADER;
 });
 

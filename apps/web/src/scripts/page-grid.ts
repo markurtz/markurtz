@@ -25,7 +25,7 @@ const BLOCKS = ".pg-b";
  * @param columns How many columns it has.
  * @param gap The gap between its rows and columns.
  */
-export const rowHeight = (width: number, columns: number, gap: number): number => {
+const rowHeight = (width: number, columns: number, gap: number): number => {
   const photo = ((width - (columns - 1) * gap) / columns) * (2 / 3);
   return (photo - (ROWS_PER_PHOTO - 1) * gap) / ROWS_PER_PHOTO;
 };
@@ -37,7 +37,7 @@ export const rowHeight = (width: number, columns: number, gap: number): number =
  * @param row One row's height.
  * @param gap The gap between rows.
  */
-export const rowsFor = (need: number, row: number, gap: number): number =>
+const rowsFor = (need: number, row: number, gap: number): number =>
   Math.max(1, Math.ceil((need + gap) / (row + gap)));
 
 /**

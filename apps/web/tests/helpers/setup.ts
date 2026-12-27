@@ -5,7 +5,6 @@
 // DOM matchers, the page's interface strings, the sample recipes, and an empty page after each test.
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, vi } from "vitest";
-import { resetStrings } from "../../src/scripts/strings";
 import { addClientStrings } from "./page";
 export { server } from "@markurtz/testing/setup-node";
 
@@ -32,7 +31,6 @@ vi.mock("../../src/lib/content/recipes", async (load) => {
 });
 
 beforeEach(() => {
-  resetStrings();
   if (globalThis.document) addClientStrings();
 });
 afterEach(() => {

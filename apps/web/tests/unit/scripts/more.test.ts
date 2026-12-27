@@ -8,7 +8,6 @@ import { fakeClipboard, pressKey, type WriteText } from "../../helpers/stand-ins
 import { CLIENT_STRINGS_ID } from "../../../src/i18n/ui";
 import { initMore } from "../../../src/scripts/more";
 import { VIEWER_STEP } from "../../../src/scripts/dom";
-import { resetStrings } from "../../../src/scripts/strings";
 import { clientStrings } from "../../helpers/page";
 
 const writeText: WriteText = vi.fn<(text: string) => Promise<void>>();
@@ -181,12 +180,14 @@ describe("the More menu by keyboard and on screen", { tags: ["sanity"] }, () => 
   });
 
   test("its words are escaped, and it has a name", () => {
-    const block = document.getElementById(CLIENT_STRINGS_ID) as HTMLElement;
+    const block = document.createElement("script");
+    block.type = "application/json";
+    block.id = CLIENT_STRINGS_ID;
+    document.getElementById(CLIENT_STRINGS_ID)?.replaceWith(block);
     block.textContent = JSON.stringify({
       ...clientStrings(),
       "more.credit": 'Copy <b>"credit"</b>',
     });
-    resetStrings();
     press(more());
     expect(menu().querySelector("b")).toBeNull();
     expect(entries()).toContain('Copy <b>"credit"</b>');

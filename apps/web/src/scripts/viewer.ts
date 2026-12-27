@@ -56,7 +56,7 @@ const svg = (d: string, size = 20, fill = "none"): string =>
 const STRIP = 11;
 
 /** The first of the thumbnails to show: the current photo in the middle, or as near as the ends allow. */
-export const stripStart = (at: number, total: number): number =>
+const stripStart = (at: number, total: number): number =>
   Math.max(0, Math.min(at - Math.floor(STRIP / 2), total - STRIP));
 
 /** How far a finger moves sideways, in px, before a swipe steps the photos. */

@@ -53,7 +53,7 @@ export const matches = (p: Photo, f: Filters, words: string): boolean =>
   (words === "" || words.split(/\s+/).every((w) => searchText(p).includes(w)));
 
 /** Writes each photo's search text from its tags and the gallery's names for them. */
-export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string): void => {
+const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string): void => {
   const parts = new Map(g.parts.map((p) => [p.id, p.title]));
   const deliveries = new Map(g.deliveries.map((d) => [d.id, deliveryLabel(d.date)]));
   for (const p of g.photos) {
@@ -72,7 +72,7 @@ export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string)
  * the gallery's order, a keyword's levels from the top). A facet with fewer than two values is left
  * out: there is nothing to choose. A gallery with a map keeps even one town, which its map can choose.
  */
-export const facetValues = (g: Gallery): Map<Facet, Map<string, number>> => {
+const facetValues = (g: Gallery): Map<Facet, Map<string, number>> => {
   const out = new Map<Facet, Map<string, number>>();
   for (const facet of FACETS) {
     const counts = new Map<string, number>();

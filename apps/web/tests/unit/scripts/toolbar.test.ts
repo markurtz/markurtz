@@ -6,23 +6,18 @@
 // match" line and the jump line, and takes tags filled in by a page laid out in the browser.
 import { beforeEach, describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
-import {
-  initToolbar,
-  type Toolbar,
-  type ToolbarChange,
-  type ToolbarState,
-} from "../../../src/scripts/toolbar";
+import { initToolbar, type Toolbar, type ToolbarState } from "../../../src/scripts/toolbar";
 import { pressKey } from "../../helpers/stand-ins";
 
 let bar: HTMLElement;
 let toolbar: Toolbar;
-let calls: [ToolbarChange, string, Record<string, string[]>, string][];
+let calls: [string, string, Record<string, string[]>, string][];
 
 const q = <T extends HTMLElement = HTMLElement>(sel: string): T => bar.querySelector(sel) as T;
 const chip = (v: string): HTMLButtonElement => q(`.cg-pop .chip[data-v="${v}"]`);
 /** What the page does on a change, when a test needs it to. */
 let after: (() => void) | undefined;
-const record = (s: ToolbarState, what: ToolbarChange): void => {
+const record = (s: ToolbarState, what: string): void => {
   after?.();
   calls.push([
     what,
