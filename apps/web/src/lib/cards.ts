@@ -114,7 +114,7 @@ export const researchLink = (p: {
 };
 
 /** A file's size as people read it: 840 KB, 4.5 MB, 1.2 GB. */
-export const sizeText = (bytes: number): string => {
+const sizeText = (bytes: number): string => {
   const units = ["KB", "MB", "GB"] as const;
   let size = bytes / 1000;
   let unit = 0;
@@ -207,22 +207,19 @@ export interface Tag {
   readonly trail?: IconName;
 }
 
-/** What a compact card shows: a thumbnail or an icon tile, then eyebrow and title. */
-export interface CompactCard {
+/** One of a role's highlights: where it goes, its words, and its icon or logo. */
+interface BuiltCard {
   readonly href: string;
   readonly eye: string;
   readonly title: string;
-  readonly thumb?: string;
-  readonly iconName?: IconName;
+  readonly iconName: IconName;
   /** A project's own logo, shown in place of the icon. */
   readonly logo?: string | undefined;
-  readonly external?: boolean;
 }
 
 /** What a small card shows: no image, a one-line eyebrow and a two-line title. */
 export interface SmallCard {
-  /** Where it links; a card with no link (a coming-soon placeholder) is text only. */
-  readonly href?: string;
+  readonly href: string;
   readonly eye: string;
   readonly title: string;
 }
@@ -259,7 +256,7 @@ export interface HomeCard {
 }
 
 /** How high a record ranks on Home: its priority, or 3 when it's pinned on a list with none, else 1. */
-export const homeLevel = (r: {
+const homeLevel = (r: {
   readonly priority?: 1 | 2 | 3 | undefined;
   readonly pin?: boolean | undefined;
 }): number => r.priority ?? (r.pin ? 3 : 1);
@@ -334,7 +331,7 @@ export const homePicks = (
  * @param p The post.
  * @param i Its place in the row.
  */
-export const postCover = (p: Pick<Post, "list">, i = 0): string =>
+const postCover = (p: Pick<Post, "list">, i = 0): string =>
   placeholder(p.list === "explainers" ? "explainer" : p.list === "notes" ? "note" : "post", i);
 
 /**
@@ -346,7 +343,6 @@ export const postCover = (p: Pick<Post, "list">, i = 0): string =>
  * @param i Its place in the row, which picks a cover where it has no photo.
  */
 export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: number): HomeCard => {
-  const cover = (name: string): { cover: string } => ({ cover: `${name}-${(i % 3) + 1}` });
   switch (kind) {
     case "software": {
       const r = repoById(key);
@@ -354,8 +350,7 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
       const { owner, name } = repoName(r);
       return {
         href: ctx.href(entryPath.software(r.id)),
-        media:
-          logo === "none" ? { cover: placeholder("software", i) } : { ...cover("software"), logo },
+        media: logo === "none" ? { cover: placeholder("software", i) } : { logo },
         tag: r.lang ? { text: r.lang } : undefined,
         eye: `${owner} · ${r.role}`,
         title: name,
@@ -441,8 +436,8 @@ export const stripPosts = (section: string, sub = ""): string[] => {
     .map(postKey);
 };
 
-/** A role's or school's highlights as compact cards, from its `built` list: six at most. */
-export const builtCards = (ctx: PageContext, addresses: readonly string[] = []): CompactCard[] =>
+/** A role's or school's highlights, from its `built` list: six at most. */
+export const builtCards = (ctx: PageContext, addresses: readonly string[] = []): BuiltCard[] =>
   builtOf(addresses)
     .slice(0, 6)
     .map(({ kind, id }) => {

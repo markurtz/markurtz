@@ -20,12 +20,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** The addresses a plan may change or destroy: the file, wherever the command runs. */
-export const EXPECTED_FILE = fileURLToPath(
+const EXPECTED_FILE = fileURLToPath(
   new URL("../../tests/fixtures/expected-changes.json", import.meta.url),
 );
 
 /** The same file as a message names it, from the repo's root. */
-export const EXPECTED_NAME = "infra/tests/fixtures/expected-changes.json";
+const EXPECTED_NAME = "infra/tests/fixtures/expected-changes.json";
 
 /**
  * Addresses that may change, and those that may go. A replacement goes (OpenTofu plans it as a

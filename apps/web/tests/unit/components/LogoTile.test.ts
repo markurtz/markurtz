@@ -9,7 +9,7 @@ import { mountSample } from "../../helpers/components";
 describe("LogoTile", { tags: ["sanity"] }, () => {
   test("a logo draws its shape in the text color, with the color logo hidden beside it", async () => {
     const tile = (await mountSample("LogoTile.astro")).querySelector(".ltile") as HTMLElement;
-    expect(tile.className).toBe("ltile ltile--md");
+    expect(tile.className).toBe("ltile");
     const mask = tile.querySelector("mask") as Element;
     expect(mask.getAttribute("mask-type")).toBe("alpha");
     expect(mask.id).toMatch(/^logo-mask-speculators-\d+$/);
@@ -24,7 +24,7 @@ describe("LogoTile", { tags: ["sanity"] }, () => {
     const tile = (await mountSample("LogoTile.astro", { logo: "sparseml" })).querySelector(
       ".ltile",
     ) as HTMLElement;
-    expect(tile.className).toBe("ltile ltile--md ltile--mono");
+    expect(tile.className).toBe("ltile ltile--mono");
     expect(tile.querySelector("mask")).not.toBeNull();
     expect(tile.querySelector(".logo")).toBeNull();
   });
@@ -33,27 +33,24 @@ describe("LogoTile", { tags: ["sanity"] }, () => {
     const tile = (await mountSample("LogoTile.astro", { logo: "guidellm" })).querySelector(
       ".ltile",
     ) as HTMLElement;
-    expect(tile.className).toBe("ltile ltile--md ltile--accent");
+    expect(tile.className).toBe("ltile ltile--accent");
     expect(tile.querySelector("mask")).not.toBeNull();
     expect(tile.querySelector(".logo")?.classList.contains("logo--accent")).toBe(true);
     expect(tile.querySelector(".logo image")?.getAttribute("href")).toMatch(/guidellm-accent/);
   });
 
-  test("two tiles on one page get masks of their own", async () => {
-    const one = (await mountSample("LogoTile.astro")).querySelector("mask")?.id;
-    const two = (await mountSample("LogoTile.astro", { size: "lg", cls: "x" })).querySelector(
-      ".ltile",
-    ) as HTMLElement;
-    expect(two.className).toBe("ltile ltile--lg x");
-    expect(two.querySelector("mask")?.id).toMatch(/^logo-mask-speculators-\d+$/);
-    expect(typeof one).toBe("string");
+  test("tiles on one page get masks of their own", async () => {
+    const page = await mountSample("RoleTimeline.astro");
+    const ids = [...page.querySelectorAll(".ltile mask")].map((m) => m.id);
+    expect(ids.length).toBeGreaterThan(1);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   test("no logo shows a site icon: the book by default, or the one asked for", async () => {
     const book = (await mountSample("LogoTile.astro", { logo: "none" })).querySelector(
       ".ltile",
     ) as HTMLElement;
-    expect(book.className).toBe("ltile ltile--md ltile--icon");
+    expect(book.className).toBe("ltile ltile--icon");
     // It shows at 22 px, so it is the medium drawing, in the page and not from the small sprite.
     const drawn = book.querySelector(".icon-book");
     expect(drawn?.getAttribute("width")).toBe("28");

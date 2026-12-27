@@ -34,7 +34,7 @@ export const THEME_SCRIPT =
   '(()=>{const d=document.documentElement;try{const t=localStorage.getItem("theme");if(t==="light"||t==="dark")d.dataset.theme=t;const g=JSON.parse(localStorage.getItem("clients.galleries")||"[]");if(Array.isArray(g)&&g.length)d.dataset.galleries=String(Math.min(g.length,3))}catch{}if(!matchMedia("(prefers-reduced-motion: reduce)").matches)d.dataset.art="live"})();';
 
 /** The CSP source for one inline script. */
-export const scriptHash = (script: string): string =>
+const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
 
 /** The origin of an absolute address, or nothing for a relative one. */

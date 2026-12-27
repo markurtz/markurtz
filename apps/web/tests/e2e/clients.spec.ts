@@ -7,8 +7,7 @@
 // with every way to share hidden, and nothing breaks the CSP. The joined tests (tests/e2e/ at the root) open it against the real
 // Worker.
 import type { Page, Route } from "@playwright/test";
-import sharp from "sharp";
-import { expect, test, watchCsp } from "../helpers/e2e";
+import { expect, test, watchCsp, fixtureImages } from "../helpers/e2e";
 
 const LINK = "L".repeat(16);
 const BASE = `/clients/api/t/${LINK}/`;
@@ -43,11 +42,7 @@ const SESSION = {
 
 /** The stand-in Worker: the session, small photos, and shares kept in memory. */
 const standIn = async (page: Page, session: unknown = SESSION): Promise<{ shares: unknown[] }> => {
-  const picture = await sharp({
-    create: { width: 300, height: 200, channels: 3, background: "#2c7a78" },
-  })
-    .webp()
-    .toBuffer();
+  const { webp: picture } = await fixtureImages();
   const shares: {
     id: string;
     url: string;

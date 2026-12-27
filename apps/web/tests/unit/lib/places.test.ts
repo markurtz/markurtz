@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Studio's places, from the albums: grouped by country, a country with several places split into
 // pages, and the addresses of each.
 import { describe, expect, test } from "vitest";

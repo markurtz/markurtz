@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What a page about one thing shows in its details view: its one row of chips, its line, and what
 // its Share menu copies.
 import { describe, expect, onTestFinished, test } from "vitest";
@@ -11,8 +12,6 @@ import {
   albumChips,
   albumShare,
   itemShare,
-  listOf,
-  pageCredit,
   photoChips,
   postChips,
   postLine,
@@ -214,6 +213,9 @@ describe("posts", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The chips of a project made of these materials. */
+const chipsMadeOf = (materials?: string) => texts(projectChips(ctx, buildProject({ materials })));
+
 describe("projectChips", { tags: ["sanity"] }, () => {
   test("its year, kinds, gear (linked to Toolkit), materials and status", () => {
     const chips = projectChips(
@@ -234,9 +236,9 @@ describe("projectChips", { tags: ["sanity"] }, () => {
     expect(texts(chips)).toEqual(["2024", "WIP"]);
   });
 
-  test("listOf splits a list written as text", () => {
-    expect(listOf("a, b and c")).toEqual(["A", "B", "C"]);
-    expect(listOf(undefined)).toEqual([]);
+  test("its materials are split from the list written as text", () => {
+    expect(chipsMadeOf("a, b and c")).toEqual(["2024", "A", "B", "C", "Done"]);
+    expect(chipsMadeOf(undefined)).toEqual(["2024", "Done"]);
   });
 });
 
@@ -259,17 +261,11 @@ describe("recipeChips", { tags: ["sanity"] }, () => {
 });
 
 describe("sharing", { tags: ["sanity"] }, () => {
-  test("a page's credit names it, its maker and its address", () => {
-    expect(pageCredit("A post", "https://markurtz.com/blog/a/")).toBe(
-      "A post by Mark Kurtz. https://markurtz.com/blog/a/",
-    );
-  });
-
-  test("an album shares its page with a credit line", () => {
+  test("an album shares its page with a credit line: its name, its maker and its address", () => {
     const share = albumShare(buildWork({ slug: "hawaii", title: "Hawaii" }));
     expect(share.page).toBe("https://markurtz.com/studio/albums/hawaii/");
     expect(share.embed).toBeUndefined();
-    expect(share.credit).toBe(pageCredit("Hawaii", share.page));
+    expect(share.credit).toBe("Hawaii by Mark Kurtz. https://markurtz.com/studio/albums/hawaii/");
     expect(share.label).toBe("Hawaii");
   });
 

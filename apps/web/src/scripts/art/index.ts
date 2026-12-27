@@ -27,7 +27,7 @@ const HOSTS = "[data-page-art]";
  * @param root Where to look.
  * @returns Each subject once, in page order.
  */
-export const artSubjects = (root: ParentNode): string[] => [
+const artSubjects = (root: ParentNode): string[] => [
   ...new Set(
     [...root.querySelectorAll<HTMLElement>(HOSTS)]
       // Every host names one (the selector needs it).

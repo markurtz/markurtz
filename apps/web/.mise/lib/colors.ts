@@ -24,7 +24,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The token file. */
-export const SOURCE = "packages/tokens/tokens.json";
+const SOURCE = "packages/tokens/tokens.json";
 /** Files the tokens are written to, which hold the literals by design. */
 const GENERATED = new Set([
   SOURCE,
@@ -58,7 +58,7 @@ const COLOR_PROPERTY =
 const COLOR_ATTRIBUTE = /\b(?:fill|stroke|stop-color|flood-color|lighting-color|color)="([^"]*)"/gi;
 
 /** One problem. */
-export interface Problem {
+interface Problem {
   file: string;
   line: number;
   value: string;
@@ -66,7 +66,7 @@ export interface Problem {
 }
 
 /** The palette's colors as lowercase six-digit hex. */
-export const tokenColors = (json: string): Set<string> => {
+const tokenColors = (json: string): Set<string> => {
   const found = new Set<string>();
   const walk = (node: unknown): void => {
     if (typeof node !== "object" || node === null) return;
@@ -129,7 +129,7 @@ const lineOf = (text: string, index: number): number => text.slice(0, index).spl
  * @param tokens The palette's colors, from `tokenColors`.
  * @returns Every problem, in file order.
  */
-export const checkFile = (file: string, text: string, tokens: Set<string>): Problem[] => {
+const checkFile = (file: string, text: string, tokens: Set<string>): Problem[] => {
   if (GENERATED.has(file)) return [];
   const problems: Problem[] = [];
   const add = (index: number, value: string, reason: string, source = text): void => {
@@ -192,7 +192,7 @@ export const checkFile = (file: string, text: string, tokens: Set<string>): Prob
 };
 
 /** The files the check covers: tracked and untracked-but-not-ignored ones in scope. */
-export const files = (root = "."): string[] =>
+const files = (root = "."): string[] =>
   execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     cwd: root,
     encoding: "utf8",

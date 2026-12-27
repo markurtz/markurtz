@@ -6,22 +6,18 @@
 // match" line and the jump line, and takes tags filled in by a page laid out in the browser.
 import { beforeEach, describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
-import {
-  initToolbar,
-  type Toolbar,
-  type ToolbarChange,
-  type ToolbarState,
-} from "../../../src/scripts/toolbar";
+import { initToolbar, type Toolbar, type ToolbarState } from "../../../src/scripts/toolbar";
+import { pressKey } from "../../helpers/stand-ins";
 
 let bar: HTMLElement;
 let toolbar: Toolbar;
-let calls: [ToolbarChange, string, Record<string, string[]>, string][];
+let calls: [string, string, Record<string, string[]>, string][];
 
 const q = <T extends HTMLElement = HTMLElement>(sel: string): T => bar.querySelector(sel) as T;
 const chip = (v: string): HTMLButtonElement => q(`.cg-pop .chip[data-v="${v}"]`);
 /** What the page does on a change, when a test needs it to. */
 let after: (() => void) | undefined;
-const record = (s: ToolbarState, what: ToolbarChange): void => {
+const record = (s: ToolbarState, what: string): void => {
   after?.();
   calls.push([
     what,
@@ -51,14 +47,12 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     chip("Ali").click();
     expect(menu.open).toBe(true);
     // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    chip("Ali").dispatchEvent(esc);
+    const esc = pressKey(chip("Ali"), "Escape");
     expect(esc.defaultPrevented).toBe(true);
     expect(menu.open).toBe(false);
     expect(document.activeElement).toBe(menu.querySelector("summary"));
     // With the menu closed the key is left to the page.
-    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    chip("Ali").dispatchEvent(late);
+    const late = pressKey(chip("Ali"), "Escape");
     expect(late.defaultPrevented).toBe(false);
     menu.open = true;
     document.body.click();
@@ -97,7 +91,7 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     const active = q("[data-tb-active]");
     expect(active.hidden).toBe(false);
     const off = active.querySelector("button") as HTMLButtonElement;
-    expect(off.textContent).toBe("Sam×");
+    expect(off.textContent).toBe("Sam");
     expect(off.getAttribute("aria-label")).toBe("Remove filter Sam");
     off.click();
     expect(active.hidden).toBe(true);
@@ -113,7 +107,7 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     chip("Ali").click();
     const active = q("[data-tb-active]");
     const first = active.querySelector("button") as HTMLButtonElement;
-    const left = first.textContent === "Sam×" ? "Ali×" : "Sam×";
+    const left = first.textContent === "Sam" ? "Ali" : "Sam";
     // The first of two active tags is taken off: the one left takes the focus.
     first.focus();
     first.click();

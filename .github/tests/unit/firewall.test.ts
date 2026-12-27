@@ -9,14 +9,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import {
-  covering,
-  groupHosts,
-  readHosts,
-  SETUP_GROUPS,
-  RUNNER,
-  UNNEEDED,
-} from "../../scripts/egress.mjs";
+import { covering, groupHosts, readHosts, RUNNER, UNNEEDED } from "../../scripts/egress.mjs";
 import {
   allSteps,
   readAction,
@@ -38,6 +31,9 @@ const NETWORK_USES = "./.github/actions/network";
 
 const entries = readHosts();
 const listed = new Set(entries.map((e) => e.host));
+
+/** The groups the setup action always lets through (egress.test.ts checks the script agrees). */
+const SETUP_GROUPS = ["github", "github-files", "mise", "tools"];
 
 /** The hosts the setup action always lets through, from the list. */
 const setupHosts = (): string[] => groupHosts(entries, SETUP_GROUPS);

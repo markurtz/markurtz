@@ -3,10 +3,7 @@
 
 // Previous and next at the foot of a detail page; a missing side keeps its place.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("Pager", { tags: ["sanity"] }, () => {
   test("links both sides relatively", async () => {

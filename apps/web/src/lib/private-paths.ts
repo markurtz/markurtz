@@ -22,7 +22,7 @@ export const PRIVATE_PATHS = ["studio/clients/", "s/"] as const;
 export const QUIET_PATHS = ["link-expired/"] as const;
 
 /** The embed pages: standalone pages for other sites' frames. */
-export const EMBED_PATHS = ["embed/"] as const;
+const EMBED_PATHS = ["embed/"] as const;
 
 /** Whether a path under the site's root (`studio/clients/`) is in one of a list's folders. */
 const within = (path: string, folders: readonly string[]): boolean =>

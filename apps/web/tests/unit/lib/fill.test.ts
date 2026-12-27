@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The site's one {name} filler: a slot takes its value, and a slot with no value stays as written
 // or is left out.
 

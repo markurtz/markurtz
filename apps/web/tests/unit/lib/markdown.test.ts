@@ -3,34 +3,16 @@
 
 // The Markdown plugins: held marks shown as the rest of the site shows them, and other sites'
 // links opened with rel="noopener".
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { markHeld } from "../../../src/lib/held";
-import { externalLinks, heldMarks, MARKDOWN, tableBoxes } from "../../../src/lib/markdown";
 import { md } from "../../../src/lib/md";
 
-/** A visitor context that records what the plugins asked for. */
-const context = () => ({
-  replaceNode: vi.fn<(node: unknown, replacement: unknown) => void>(),
-  setProperty: vi.fn<(node: unknown, name: string, value: unknown) => void>(),
-  wrapNode: vi.fn<(node: unknown, parent: unknown) => void>(),
-});
-
 describe("held marks in Markdown", { tags: ["sanity"] }, () => {
-  test("text with a mark becomes the site's markers, escaped first", () => {
-    const ctx = context();
-    const node = { value: `Fish & <chips> "now" ${"⟦"}guess${"⟧"}` };
-    heldMarks.text(node, ctx);
-    expect(ctx.replaceNode).toHaveBeenCalledWith(node, {
-      raw: markHeld(`Fish &amp; &lt;chips&gt; &quot;now&quot; ${"⟦"}guess${"⟧"}`),
-      mdxExpressions: false,
-    });
-  });
-
-  test("text with no mark is left alone, however often it runs", () => {
-    const ctx = context();
-    heldMarks.text({ value: "plain" }, ctx);
-    heldMarks.text({ value: "plain" }, ctx);
-    expect(ctx.replaceNode).not.toHaveBeenCalled();
+  test("text with a mark becomes the site's markers, escaped first; other text is left alone", async () => {
+    const html = await md(`Fish & chips, "now" ${"⟦"}guess${"⟧"}`);
+    expect(html).toContain('Fish &amp; chips, "now" ');
+    expect(html).toContain(markHeld(`${"⟦"}guess${"⟧"}`));
+    expect(await md("plain")).toContain("<p>plain</p>");
   });
 });
 
@@ -40,20 +22,14 @@ describe("links to other sites", { tags: ["sanity"] }, () => {
     ["http://example.com", true],
     ["../blog/", false],
     ["mailto:me@example.com", false],
-    [undefined, false],
-  ])("%s gets noopener: %s", (href, want) => {
-    const ctx = context();
-    const node = { properties: href === undefined ? {} : { href } };
-    externalLinks.element.visit(node, ctx);
-    expect(ctx.setProperty.mock.calls).toEqual(want ? [[node, "rel", ["noopener"]]] : []);
+  ])("%s gets noopener: %s", async (href, want) => {
+    const html = await md(`[there](${href})`);
+    expect(html).toContain(`href="${href}"`);
+    expect(html.includes('rel="noopener"')).toBe(want);
   });
 
-  test("the processor uses both plugins and keeps straight quotes", () => {
-    expect(MARKDOWN).toEqual({
-      features: { smartPunctuation: false },
-      mdastPlugins: [heldMarks],
-      hastPlugins: [externalLinks, tableBoxes],
-    });
+  test("quotes stay straight", async () => {
+    expect(await md(`It's "fine"`)).not.toMatch(/[“”‘’]/);
   });
 });
 

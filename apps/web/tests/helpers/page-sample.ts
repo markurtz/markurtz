@@ -5,9 +5,8 @@
 // days in two towns, with tags, and a layout with a section, words, a note and a place, for the
 // tests of the page's timeline, its blocks and its toolbar.
 import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
-import { layoutShape, type PageLayout } from "@markurtz/content/schema";
+import { pageSchema, type PageLayout } from "@markurtz/content/schema";
 import { onTestFinished } from "vitest";
-import { z } from "zod";
 import { content } from "../../src/lib/content";
 import { buildFilm, buildImage, buildRecord, buildRecordFile, withMedia } from "./builders";
 
@@ -69,8 +68,14 @@ export const SAMPLE_FILES: RecordFile[] = [
 /** The sample's media record. */
 export const SAMPLE_RECORD: MediaRecord = buildRecord({ files: SAMPLE_FILES });
 
-/** The sample's layout: kayaking pulled out as a section, words on day 1, a note and a route. */
-export const SAMPLE_LAYOUT: PageLayout = z.strictObject(layoutShape).parse({
+/** The sample's page document: a title, a date and its layout. */
+const {
+  title: _title,
+  date: _date,
+  ...layout
+} = pageSchema({}).parse({
+  title: "Sample trip",
+  date: "2024-12-24",
   intro: "The trip *south*.",
   sections: [
     {
@@ -97,6 +102,9 @@ export const SAMPLE_LAYOUT: PageLayout = z.strictObject(layoutShape).parse({
     { id: "route", type: "place", places: "page", look: "route-line", at: { end: "kayaking" } },
   ],
 });
+
+/** The sample's layout: kayaking pulled out as a section, words on day 1, a note and a route. */
+export const SAMPLE_LAYOUT: PageLayout = layout;
 
 /**
  * Puts the sample's photos and film on the media host until the test finishes.

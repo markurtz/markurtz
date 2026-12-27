@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Photo tags as Studio shows them: a tag joins the filter at three public photos, its photos come
 // grouped by album in album order, tags follow site.yaml's labels's order, and a tag's address is URL-safe.
 // Every tag here is fixture content; the site's own photos carry none yet.
 import { describe, expect, test } from "vitest";
 import { labels, type Image, type Media, type Work } from "../../../src/lib/content";
-import { filterTags, photoTags, tagsOfPhoto, tagValue } from "../../../src/lib/tags";
+import { filterTags, photoTags, tagsOfPhoto } from "../../../src/lib/tags";
 import { buildImage, buildWork } from "../../helpers/builders";
 import { withCollections } from "../../helpers/content";
 
@@ -53,7 +54,7 @@ const withLabels = () =>
     () => import("../../../src/lib/tags"),
   );
 
-describe("tagValue", { tags: ["sanity"] }, () => {
+describe("a tag's address", { tags: ["sanity"] }, () => {
   test.each([
     ["penguin", "penguin"],
     ["Mark Kurtz", "mark-kurtz"],
@@ -61,7 +62,8 @@ describe("tagValue", { tags: ["sanity"] }, () => {
     ["Zoë & José", "zoe-jose"],
     ["rock'n'roll", "rock-n-roll"],
   ])("%s sits in an address as %s", (name, value) => {
-    expect(tagValue(name)).toBe(value);
+    const tagged = { images: [photo("studio/north/01", { what: [name] })], films: [] };
+    expect(photoTags([north], tagged).map((t) => t.value)).toEqual([value]);
   });
 });
 

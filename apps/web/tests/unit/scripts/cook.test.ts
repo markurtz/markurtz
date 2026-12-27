@@ -16,12 +16,12 @@ import {
   type Mock,
   onTestFinished,
 } from "vitest";
-import { fakeClipboard } from "../../helpers/stand-ins";
+import { fakeClipboard, pressKey } from "../../helpers/stand-ins";
 import { BARE, BEANS, RECIPE, buildCookRecipe } from "../../helpers/cook";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { fill } from "../../../src/lib/cards";
-import { dockTitle, resetCook, type CookRecipe } from "../../../src/scripts/cook";
+import type { CookRecipe } from "../../../src/scripts/cook";
 import { addToDock, clearDock, readSet, removeFromDock } from "../../../src/scripts/cook-store";
 
 /** The dock's script with the timers, which a fresh copy of it shares. */
@@ -43,17 +43,12 @@ const addListener = EventTarget.prototype.addEventListener;
  */
 const addWindowListener = window.addEventListener.bind(window);
 
-/** Each fresh copy a test loaded, whose countdown must stop with the test. */
-const loaded: Cook[] = [];
-
 /** A fresh copy of the script: no dock, no timers and nothing wired yet. */
 const load = async (): Promise<Cook> => {
   vi.resetModules();
   const dock = await import("../../../src/scripts/cook");
   const { keepAwake } = await import("../../../src/scripts/cook-timers");
-  const cook = { ...dock, keepAwake };
-  loaded.push(cook);
-  return cook;
+  return { ...dock, keepAwake };
 };
 
 /** Lets pending promises settle. */
@@ -70,11 +65,6 @@ const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = docu
 const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document): T[] => [
   ...root.querySelectorAll<T>(sel),
 ];
-const key = (target: EventTarget, k: string, init: KeyboardEventInit = {}): KeyboardEvent => {
-  const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
-  target.dispatchEvent(e);
-  return e;
-};
 const text = (el: Element): string => (el.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /** A wake lock that the test can see: every request and every lock it handed out. */
@@ -102,7 +92,8 @@ const setVisibility = (v: DocumentVisibilityState): void => {
 
 beforeEach(() => {
   localStorage.clear();
-  resetCook();
+  // A timer still counting down would tick on into the next file, after its document is gone.
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
@@ -124,9 +115,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // A timer still counting down would tick on into the next file, after its document is gone.
-  for (const cook of loaded.splice(0)) cook.resetCook();
-  resetCook();
   vi.restoreAllMocks();
   for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
   vi.useRealTimers();
@@ -283,11 +271,11 @@ describe("the dock", { tags: ["sanity"] }, () => {
     const behind = $("[data-rc-cook]").closest("article") as HTMLElement;
     expect(behind.inert).toBe(true);
     expect($<HTMLElement>("[data-dock-live]").inert).not.toBe(true);
-    expect(key(page.sheet, "a").defaultPrevented).toBe(false);
+    expect(pressKey(page.sheet, "a").defaultPrevented).toBe(false);
     // Esc in the search box over it closes the search, not the dock.
     const search = document.body.appendChild(document.createElement("dialog"));
     search.setAttribute("open", "");
-    expect(key(page.sheet, "Escape").defaultPrevented).toBe(false);
+    expect(pressKey(page.sheet, "Escape").defaultPrevented).toBe(false);
     expect(page.sheet.hidden).toBe(false);
     search.remove();
     // Esc a header list takes for itself is spent there; from a header link it closes the dock.
@@ -295,20 +283,20 @@ describe("the dock", { tags: ["sanity"] }, () => {
     head.className = "site-head";
     const link = head.appendChild(document.createElement("a"));
     head.addEventListener("keydown", (e) => e.preventDefault(), { once: true });
-    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(link, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(false);
-    expect(key(link, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(link, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     head.remove();
     page.openBtn.click();
-    expect(key(page.sheet, "Escape").defaultPrevented).toBe(true);
+    expect(pressKey(page.sheet, "Escape").defaultPrevented).toBe(true);
     expect(page.sheet.hidden).toBe(true);
     expect(behind.inert).toBe(false);
     // Closing what is closed, or with focus elsewhere, leaves focus alone.
     page.openBtn.click();
     page.openBtn.click();
     expect(page.sheet.hidden).toBe(true);
-    page.cook.initDock()?.close();
+    $<HTMLButtonElement>("[data-dock-close]").click();
     expect(page.sheet.hidden).toBe(true);
   });
 
@@ -520,7 +508,10 @@ describe("the dock", { tags: ["sanity"] }, () => {
     $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]').click();
     vi.advanceTimersByTime(130_000);
     expect(start).toHaveBeenCalledTimes(1);
-    page.cook.resetCook();
+    // Leaving the page stops its countdown and its listeners; the clock goes on.
+    const now = Date.now();
+    vi.clearAllTimers();
+    vi.setSystemTime(now);
     for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
     // The next page: the 4-minute one still runs, the 2-minute one shows done without a sound.
     page = await openRecipe();
@@ -637,7 +628,10 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.runs()).toHaveLength(1);
     window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
     expect(page.status()).toHaveLength(2);
-    expect(page.cook.initDock()).toBe(page.cook.initDock());
+    // Asked for again on the same page, the dock is left as it is.
+    const card = page.panels()[0];
+    page.cook.initCookDock();
+    expect(page.panels()[0]).toBe(card);
     // A step another tab moved to shows here once that tab's change arrives.
     localStorage.setItem("cook.at", JSON.stringify({ "garlic-green-beans": 2 }));
     window.dispatchEvent(new StorageEvent("storage", { key: "cook.ticks" }));
@@ -663,21 +657,21 @@ describe("the dock", { tags: ["sanity"] }, () => {
     page.press();
     await flush();
     expect(request).toHaveBeenCalledTimes(1);
-    const old = page.cook.initDock();
-    expect(page.cook.initDock()).toBe(old);
+    const old = page.panels()[0];
+    page.cook.initCookDock();
+    expect(page.panels()[0]).toBe(old);
+    expect(locks[0]?.release).not.toHaveBeenCalled();
     // The recipes list comes in with a dock of its own.
     document.body.innerHTML = recipePage;
     page.cook.initCookDock();
     expect(locks[0]?.release).toHaveBeenCalled();
-    const fresh = page.cook.initDock();
-    expect(fresh).not.toBe(old);
+    expect($("[data-dock-panel]")).not.toBe(old);
     expect($("[data-dock='cook']").hidden).toBe(false);
     expect(text($("[data-dock-status] li"))).toBe(`${TITLE} · step 1 of 3`);
     // A page with no dock drops it, and nothing of the dock is left on the page.
     document.documentElement.classList.add("dock-shown");
     document.body.innerHTML = "<main></main>";
     page.cook.initCookDock();
-    expect(page.cook.initDock()).toBeUndefined();
     expect(document.documentElement).not.toHaveClass("has-dock");
     expect(document.documentElement).not.toHaveClass("dock-shown");
   });
@@ -721,6 +715,18 @@ describe("the dock", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A recipe's or a guide's page with only its Cook button and its data, beside this dock. */
+const pageWith = (r: CookRecipe, dock: string): string =>
+  `<article data-recipe="${r.slug}"><button data-rc-cook>Cook</button>
+    <script type="application/json" data-cook-recipe>${JSON.stringify(r)}</script></article>${dock}`;
+
+/** Wires that page with a fresh copy of the script, and presses Cook. */
+const cookOn = async (): Promise<void> => {
+  const cook = await load();
+  cook.initRecipeCook($("[data-recipe]"), () => {});
+  $<HTMLButtonElement>("[data-rc-cook]").click();
+};
+
 describe("pages with less", { tags: ["regression"] }, () => {
   test("a page without a dock or a recipe's data still wires its timers", async () => {
     document.body.innerHTML = `<article data-recipe="x">
@@ -732,7 +738,6 @@ describe("pages with less", { tags: ["regression"] }, () => {
     cook.initRecipeCook($("[data-recipe]"), () => {});
     expect($<HTMLButtonElement>("[data-rc-cook]").hidden).toBe(true);
     expect($<HTMLButtonElement>(".rc-timer").dataset["what"]).toBe(", step 1");
-    expect(cook.initDock()).toBeUndefined();
     expect(() => cook.initCookDock()).not.toThrow();
   });
 
@@ -750,31 +755,30 @@ describe("pages with less", { tags: ["regression"] }, () => {
   });
 
   test("a dock missing its parts still holds what Cook adds", async () => {
-    document.body.innerHTML = `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
+    document.body.innerHTML = pageWith(
+      BEANS,
+      `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
       <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div></article></template>
-      </section>`;
-    addToDock(BEANS);
+      </section>`,
+    );
     localStorage.setItem("cook.at", JSON.stringify({ beans: 1 }));
-    const first = await load();
-    first.initCookDock();
-    first.initDock()?.open();
+    await cookOn();
+    expect($("[data-dock-sheet]").hidden).toBe(false);
     const b = $<HTMLButtonElement>("[data-dock-step] .rc-timer");
     expect(b.querySelector("svg")).toBeNull();
     b.click();
     expect(b).toHaveClass("rc-timer--on");
     for (const [target, type, fn] of added.splice(0)) target.removeEventListener(type, fn);
 
-    document.body.innerHTML = `<section data-dock="cook" hidden></section>`;
-    addToDock(BEANS);
-    const cook = await load();
-    cook.initCookDock();
-    const dock = cook.initDock();
+    // A dock with no sheet to open or close.
+    vi.clearAllTimers();
+    document.body.innerHTML = pageWith(BEANS, `<section data-dock="cook" hidden></section>`);
+    await expect(cookOn()).resolves.toBeUndefined();
     expect($("[data-dock]").hidden).toBe(false);
-    expect($$("[data-dock-panel], article")).toHaveLength(0);
-    expect(() => {
-      dock?.open();
-      dock?.close();
-    }).not.toThrow();
+    expect($$("[data-dock-panel], [data-dock] article")).toHaveLength(0);
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    expect($("[data-dock]").hidden).toBe(true);
   });
 });
 
@@ -829,13 +833,15 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     recipePage = (await renderRoute("lab/recipes/[slug].astro", BEANS_PAGE)).doc.body.innerHTML;
   });
 
-  test("names what the dock holds: a guide, guides, or recipes and guides together", () => {
-    expect(dockTitle([GUIDE])).toBe(fill("build.dockOne", { title: "Bench" }));
-    expect(dockTitle([GUIDE, { ...GUIDE, slug: "lab/projects/shelf" }])).toBe(
-      fill("build.dockMany", { n: 2 }),
-    );
-    expect(dockTitle([GUIDE, RECIPE])).toBe(fill("build.dockMixed", { n: 2 }));
-    expect(dockTitle([RECIPE, BEANS])).toBe(fill("recipe.dockMany", { n: 2 }));
+  test.each([
+    ["a guide", [GUIDE], fill("build.dockOne", { title: "Bench" })],
+    ["guides", [GUIDE, { ...GUIDE, slug: "lab/projects/shelf" }], fill("build.dockMany", { n: 2 })],
+    ["recipes and guides together", [GUIDE, RECIPE], fill("build.dockMixed", { n: 2 })],
+    ["recipes", [RECIPE, BEANS], fill("recipe.dockMany", { n: 2 })],
+  ])("names what the dock holds: %s", async (_, held, title) => {
+    for (const r of held) addToDock(r);
+    const page = await openRecipe();
+    expect(page.titles()).toEqual([title, title]);
   });
 
   test("a tool link the dock kept from before, written from its guide's page, lands under the site's root", async () => {
@@ -945,13 +951,13 @@ describe("Build mode", { tags: ["sanity"] }, () => {
   });
 
   test("a dock missing Build mode's parts still steps through a guide", async () => {
-    document.body.innerHTML = `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
+    document.body.innerHTML = pageWith(
+      GUIDE,
+      `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
       <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div><figure data-dock-photo></figure><button data-dock-next></button></article></template>
-      </section>`;
-    addToDock(GUIDE);
-    const cook = await load();
-    cook.initCookDock();
-    cook.initDock()?.open();
+      </section>`,
+    );
+    await cookOn();
     expect(text($("[data-dock-step]"))).toBe("Cut 2x4 boards6 on the Ryobi table saw");
     $<HTMLButtonElement>("[data-dock-next]").click();
     expect(text($("[data-dock-step]"))).toBe("Fix with screws24");

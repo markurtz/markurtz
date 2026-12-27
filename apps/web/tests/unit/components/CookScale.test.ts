@@ -3,10 +3,7 @@
 
 // The scale control: ½×, 1× (pressed) and 2×, and a box for any other number.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("CookScale", { tags: ["sanity"] }, () => {
   test("offers three scales with 1× pressed, and a box for any other", async () => {

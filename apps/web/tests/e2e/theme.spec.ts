@@ -5,19 +5,10 @@
 // under the page's CSP: for each stored setting and each system preference, the page starts in the
 // right theme before its own scripts run, and blocked storage leaves the system preference in
 // charge.
-import { expect, test, watchCsp } from "../helpers/e2e";
+import { expect, MIDDLE, pageLight, test, watchCsp } from "../helpers/e2e";
 
 /** Where the theme button keeps its choice (src/scripts/theme.ts). */
 const KEY = "theme";
-
-/** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
-const lightness = (color: string): number => {
-  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
-  return (r + g + b) / 3 / 255;
-};
-
-/** Below this a background reads as dark, above it as light. */
-const MIDDLE = 0.5;
 
 /** Each stored value, and the theme it sets on the root (nothing means the system decides). */
 const STORED: [string | null, string | null][] = [
@@ -53,9 +44,8 @@ test.describe("the theme script", { tag: "@sanity" }, () => {
         expect(await page.evaluate(() => (window as unknown as { early: unknown }).early)).toBe(
           set,
         );
-        const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         const dark = (set ?? system) === "dark";
-        expect(lightness(bg) < MIDDLE).toBe(dark);
+        expect((await pageLight(page)) < MIDDLE).toBe(dark);
         expect(await csp()).toEqual([]);
       });
 
@@ -70,8 +60,7 @@ test.describe("the theme script", { tag: "@sanity" }, () => {
     });
     await page.goto("./about/");
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
-    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(lightness(bg)).toBeLessThan(MIDDLE);
+    expect(await pageLight(page)).toBeLessThan(MIDDLE);
   });
 
   for (const reducedMotion of ["no-preference", "reduce"] as const)

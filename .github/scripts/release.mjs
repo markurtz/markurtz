@@ -51,7 +51,7 @@ const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
-export const SECTIONS = {
+const SECTIONS = {
   feat: "Added",
   fix: "Fixed",
   perf: "Changed",
@@ -446,7 +446,7 @@ const backport = (/** @type {string} */ version, /** @type {string} */ ref) => {
 /** Where a release PR's body keeps a forced version until it ships; an edited body may use CRLF. */
 const FORCED_MARK = /^<!-- release-version: (\S+) -->\r?$/m;
 /** The checks a pull request needs before it can merge; a PR the built-in token opens starts none. */
-export const REQUIRED = ["pr.yml", "pr-hygiene.yml"];
+const REQUIRED = ["pr.yml", "pr-hygiene.yml"];
 
 /** Whether this run only shows what it would do (DRY_RUN=true). */
 const dryRun = () => process.env.DRY_RUN === "true";

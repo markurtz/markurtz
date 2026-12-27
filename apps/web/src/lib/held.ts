@@ -20,7 +20,7 @@ const t = useTranslations();
  * Both marks, as a fresh pattern for each use: group 1 is a guess's text; a `[confirm …]` match has
  * no group. A shared global pattern keeps its `lastIndex` between calls and can skip a match.
  */
-export const heldPattern = (): RegExp => /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g;
+const heldPattern = (): RegExp => /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g;
 
 /** Whether text holds either mark. */
 export const hasHeld = (text: string): boolean => heldPattern().test(text);

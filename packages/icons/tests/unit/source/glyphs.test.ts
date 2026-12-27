@@ -11,8 +11,6 @@ import { describe, expect, test } from "vitest";
 import {
   ALIASES,
   CATEGORIES,
-  GLYPH_NAMES,
-  ICON_NAMES,
   ICONS,
   glyph,
   icon,
@@ -23,6 +21,11 @@ import {
   type IconName,
   type IconSize,
 } from "../../../src/index.ts";
+
+/** Every glyph's own name, in order, as the library lists its icons. */
+const GLYPH_NAMES = ICONS.map((i) => i.name).toSorted();
+/** Every name an icon answers to: the glyphs' own and the other names each lists. */
+const ICON_NAMES: readonly IconName[] = ICONS.flatMap((i) => [i.name, ...i.aliases]).toSorted();
 
 const TODAY = JSON.parse(
   readFileSync(new URL("../../helpers/today.json", import.meta.url), "utf8"),
@@ -42,6 +45,7 @@ describe("the icon set", { tags: ["smoke"] }, () => {
   test("names are unique, and no alias hides a glyph", () => {
     expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length);
     const glyphs: readonly string[] = GLYPH_NAMES;
+    expect(ICON_NAMES.length).toBe(ICONS.length + Object.keys(ALIASES).length);
     expect(Object.keys(ALIASES).filter((a) => glyphs.includes(a))).toEqual([]);
     expect(Object.values(ALIASES).filter((to) => !glyphs.includes(to))).toEqual([]);
   });
@@ -64,6 +68,7 @@ describe("the icon set", { tags: ["smoke"] }, () => {
 
   test("a name read from content is checked", () => {
     expect(iconName("studio")).toBe("studio");
+    for (const name of ICON_NAMES) expect(iconName(name)).toBe(name);
     expect(() => iconName("no-such-icon")).toThrow("Unknown icon: no-such-icon");
   });
 

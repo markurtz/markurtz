@@ -42,3 +42,46 @@ export const fakeScrollIntoView = (): Mock<(this: Element, arg?: unknown) => voi
   Element.prototype.scrollIntoView = scroll;
   return scroll;
 };
+
+/**
+ * Presses a key on an element, as a person at the keyboard does.
+ *
+ * @param target Where the key goes; a test that finds nothing there stops.
+ * @param key The key's name.
+ * @param init Its modifiers.
+ * @returns The event, to see whether the page took it (`defaultPrevented`).
+ */
+export const pressKey = (
+  target: EventTarget | null | undefined,
+  key: string,
+  init: KeyboardEventInit = {},
+): KeyboardEvent => {
+  if (!target) throw new Error(`nothing to press ${key} on`);
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+};
+
+/**
+ * Installs a ResizeObserver (jsdom has none), until the test takes its globals back.
+ *
+ * @returns A way to say that what it watches changed size, and its disconnect, to watch.
+ */
+export const fakeResizeObserver = (): {
+  readonly resize: () => void;
+  readonly disconnect: Mock<() => void>;
+} => {
+  const watching: (() => void)[] = [];
+  const disconnect = vi.fn<() => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(changed: () => void) {
+        watching.push(changed);
+      }
+      observe(): void {}
+      disconnect = disconnect;
+    },
+  );
+  return { resize: () => watching.forEach((changed) => changed()), disconnect };
+};

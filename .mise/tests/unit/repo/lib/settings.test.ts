@@ -9,7 +9,7 @@ import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "smol-toml";
 import { describe, expect, test } from "vitest";
-import { cli, differences, hidden, main, type Settings } from "../../../../tasks/repo/lib/settings";
+import { cli, main } from "../../../../tasks/repo/lib/settings";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { repoFile, tempDir } from "@markurtz/testing/fs";
@@ -18,6 +18,9 @@ import { server } from "@markurtz/testing/setup-node";
 import { fakeGitHub } from "../../../helpers/github";
 
 const FILE = ".github/settings.toml";
+
+/** The settings file, as data: a test may write anything into it. */
+type Settings = Record<string, unknown>;
 const RENOVATE_HINT =
   "Renovate is not installed: install https://github.com/apps/renovate (choose All repositories)";
 
@@ -64,44 +67,44 @@ describe("check", { tags: ["smoke"] }, () => {
   });
 
   test("names each shape error", async () => {
-    const s = settings() as unknown as Record<string, unknown> & Settings;
+    const s = settings();
     s["extra"] = {};
-    s.repo = "nope";
-    s.security = { vulnerability_alerts: "yes" as unknown as boolean };
-    s.environments = {
-      prod: { wait: 1 } as never,
-      dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" } as never,
+    s["repo"] = "nope";
+    s["security"] = { vulnerability_alerts: "yes" };
+    s["environments"] = {
+      prod: { wait: 1 },
+      dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" },
       none: { branches: [] },
       alone: { prevent_self_review: true },
     };
-    s.rulesets = {
+    s["rulesets"] = {
       bad: {
-        target: "commit" as "tag",
+        target: "commit",
         include: [],
-        bypass: ["anyone" as "admin"],
+        bypass: ["anyone"],
         rules: ["merge"],
       },
       bare: { target: "tag", include: ["v*"] },
       loose: {
         target: "tag",
         include: ["v*"],
-        exclude: "v0" as never,
-        rules: "update" as never,
-        bypass: "admin" as never,
-        required_status_checks: [1] as never,
-        strict: "no" as never,
-        pull_request: ["review"] as never,
+        exclude: "v0",
+        rules: "update",
+        bypass: "admin",
+        required_status_checks: [1],
+        strict: "no",
+        pull_request: ["review"],
       },
     };
-    s.repository = {
+    s["repository"] = {
       topics: ["Has Caps"],
-      security_and_analysis: { secret_scanning: "on" as never },
+      security_and_analysis: { secret_scanning: "on" },
     };
-    s.actions = { selected: "all" as never, retention: { days: "14" as never } };
-    s.labels = [
+    s["actions"] = { selected: "all", retention: { days: "14" } };
+    s["labels"] = [
       { name: "a", color: "FFF", description: "x" },
-      { name: "A", color: "ffffff" } as never,
-      { color: "ffffff", description: "x" } as never,
+      { name: "A", color: "ffffff" },
+      { color: "ffffff", description: "x" },
     ];
     expect(await check(s)).toEqual([
       "unknown section [extra]",
@@ -136,7 +139,7 @@ describe("check", { tags: ["smoke"] }, () => {
 
   test("a topic that is not text is refused, though it would read as a word", async () => {
     const s = settings();
-    s.repository = { topics: [2026 as never] };
+    s["repository"] = { topics: [2026] };
     expect(await check(s)).toEqual(["repository.topics must be lowercase words joined by hyphens"]);
   });
 
@@ -149,7 +152,7 @@ describe("check", { tags: ["smoke"] }, () => {
       environments: [],
       rulesets: "none",
       labels: { name: "a" },
-    } as unknown as Settings;
+    };
     expect(await check(s)).toEqual([
       "[repository] must be a table",
       "[security] must be a table",
@@ -163,12 +166,12 @@ describe("check", { tags: ["smoke"] }, () => {
         repo: "o/r",
         environments: { dev: 1 },
         rulesets: { main: [] },
-      } as unknown as Settings),
+      }),
     ).toEqual(["[environments.dev] must be a table", "[rulesets.main] must be a table"]);
   });
 
   test("an empty file has only the missing repo to name", async () => {
-    expect(await check({} as Settings)).toEqual(['repo must be "owner/name"']);
+    expect(await check({})).toEqual(['repo must be "owner/name"']);
   });
 });
 
@@ -212,12 +215,40 @@ describe("a ruleset, as it is sent", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("differences", { tags: ["sanity"] }, () => {
-  test("lists compare without order, and a missing entry is still a difference", () => {
-    expect(
-      differences([{ context: "a" }, { context: "b" }], [{ context: "b" }, { context: "a" }]),
-    ).toEqual([]);
-    expect(differences(["a", "b"], ["b", "c"])).toEqual(['[0]: "b" → "a"', '[1]: "c" → "b"']);
+/**
+ * What `drift` says of a repository's settings against GitHub's answer: each difference, and the
+ * fields it skipped because GitHub left them out.
+ */
+const compared = async (
+  want: Record<string, unknown>,
+  live: Record<string, unknown> | null,
+): Promise<{ differences: string[]; skipped: string[] }> => {
+  withEnv({ GH_TOKEN: "t" });
+  const gh = fakeGitHub();
+  gh.issues.push("Dependency Dashboard");
+  gh.store.set("/repos/o/r", live && { security_and_analysis: {}, ...live });
+  const printed = captureConsole();
+  const code = await main("drift", fileOf(stringify({ repo: "o/r", repository: want })));
+  expect(code).toBe(printed.error.length > 0 ? 1 : 0);
+  return {
+    differences: printed.error.map((line) => line.replace("drift: repository: ", "")),
+    skipped: printed.log.flatMap(
+      (line) => /^skipped repository: (.*): the token may/.exec(line)?.[1]?.split(", ") ?? [],
+    ),
+  };
+};
+
+describe("what differs", { tags: ["sanity"] }, () => {
+  test("lists compare without order, and a missing entry is still a difference", async () => {
+    const same = await compared(
+      { v: [{ context: "a" }, { context: "b" }] },
+      { v: [{ context: "b" }, { context: "a" }] },
+    );
+    expect(same.differences).toEqual([]);
+    expect((await compared({ v: ["a", "b"] }, { v: ["b", "c"] })).differences).toEqual([
+      'v[0]: "b" → "a"',
+      'v[1]: "c" → "b"',
+    ]);
   });
 
   test.each([
@@ -225,22 +256,22 @@ describe("differences", { tags: ["sanity"] }, () => {
     [{ a: { b: 1 } }, { a: { b: 2 } }, ["a.b: 2 → 1"]],
     [{ a: 1 }, null, ["it is missing"]],
     [{ a: { b: 1 } }, { a: [1] }, ["a is missing"]],
-    [[1, 2], [1], ["[1] → [1,2]"]],
-    [[1, 2], [1, 3], ["[1]: 3 → 2"]],
-    ["x", "x", []],
-    [true, undefined, ["undefined → true"]],
+    [{ v: [1, 2] }, { v: [1] }, ["v: [1] → [1,2]"]],
+    [{ v: [1, 2] }, { v: [1, 3] }, ["v[1]: 3 → 2"]],
+    [{ v: "x" }, { v: "x" }, []],
+    [{ v: true }, { v: null }, ["v: null → true"]],
     [{ a: 1, b: { c: 2 } }, { b: {} }, []],
-  ])("want %j, live %j", (want, live, found) => {
-    expect(differences(want, live as never)).toEqual(found);
+  ])("want %j, live %j", async (want, live, found) => {
+    expect((await compared(want, live)).differences).toEqual(found);
   });
 });
 
-describe("hidden", { tags: ["sanity"] }, () => {
+describe("what GitHub leaves out", { tags: ["sanity"] }, () => {
   test.each([
     [{ a: 1, b: { c: 2, d: 3 } }, { b: { d: 4 } }, ["a", "b.c"]],
     [{ a: 1 }, { a: 2 }, []],
     [{ a: 1 }, null, []],
-    [[1], [], []],
+    [{ v: [1] }, { v: [] }, []],
     [{ a: { b: 1 } }, { a: [1] }, []],
     [{ r: [{ a: 1, b: 2 }] }, { r: [{ a: 1 }] }, ["r[0].b"]],
     [{ r: [{ a: 1 }, { a: 2 }] }, { r: [{ a: 1 }] }, []],
@@ -256,8 +287,8 @@ describe("hidden", { tags: ["sanity"] }, () => {
       ["rules[1].parameters"],
     ],
     [{ rules: [{ type: "a", x: 1 }] }, { rules: [{ type: "c" }] }, []],
-  ])("want %j, live %j", (want, live, found) => {
-    expect(hidden(want, live as never)).toEqual(found);
+  ])("want %j, live %j", async (want, live, found) => {
+    expect((await compared(want, live)).skipped).toEqual(found);
   });
 });
 

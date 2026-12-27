@@ -5,7 +5,7 @@
 // firewall's log, and the merged check that fails a PR when main's firewall would block one.
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { main, USAGE } from "../../../scripts/network.mjs";
+import { main } from "../../../scripts/network.mjs";
 import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
@@ -506,7 +506,10 @@ describe("the command line", { tags: ["sanity"] }, () => {
   ])("bad usage %j exits 2", (argv) => {
     const printed = captureConsole();
     expect(main(argv, {})).toBe(2);
-    expect(printed.error[0]).toContain(USAGE);
+    expect(printed.error[0]).toContain(
+      "usage: network.mjs report --dir <egress dir> --log <connections.log> --job <label> --status <status> --out <dir>\n" +
+        "       network.mjs check --dir <dir>",
+    );
   });
 
   test("runs its command line when node runs it as a script", async () => {

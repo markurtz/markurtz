@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { VIEWER_STEP } from "../../../../src/scripts/dom";
 import { BASE, fakeWorker, GALLERY, openPortal, q } from "../../../helpers/portal";
+import { pressKey } from "../../../helpers/stand-ins";
 
 /** The menu's choices that show: each one's words, address and file name. */
 const choices = (): string[][] =>
@@ -275,8 +276,7 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     const menu = q("[data-dl-menu]");
     // jsdom keeps a popover's choices from the keyboard, as it can't show one.
     menu.removeAttribute("popover");
-    const press = (key: string) =>
-      menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const press = (key: string) => pressKey(menu, key);
     press("ArrowDown");
     expect(on()).toBe("screen");
     press("ArrowDown");
@@ -289,6 +289,6 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     press("End");
     expect(on()).toBe("print");
     // Other keys are the browser's.
-    expect(press("a")).toBe(true);
+    expect(press("a").defaultPrevented).toBe(false);
   });
 });

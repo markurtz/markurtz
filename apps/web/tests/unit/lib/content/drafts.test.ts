@@ -6,19 +6,16 @@
 // @vitest-environment node
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   DRAFTS_SHOWN,
   draftFolders,
   draftPaths,
-  forgetDrafts,
   namesDraft,
 } from "../../../../src/lib/content/drafts";
 import { readFolders, readSiteFile } from "../../../../src/lib/content/short";
 import { tempDir } from "@markurtz/testing/fs";
 import { draftsCopy } from "../../../helpers/content-copy";
-
-afterEach(forgetDrafts);
 
 /** One kind's folders, read as a build does or, shown, as the dev site does. */
 const read = (root: string, dir: string, kind: string, shown?: boolean) =>
@@ -43,13 +40,14 @@ describe("draftFolders", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("reads a content folder once, until forgotten", () => {
+  test("reads a content folder once in a build, and afresh in the next", async () => {
     const root = draftsCopy();
     expect(draftFolders(root).size).toBe(0);
     writeFileSync(join(root, "lab", "page.yaml"), "title: Lab\ndraft: true\n");
     expect(draftFolders(root).size).toBe(0);
-    forgetDrafts();
-    expect([...draftFolders(root)]).toEqual(["lab"]);
+    vi.resetModules();
+    const next = await import("../../../../src/lib/content/drafts");
+    expect([...next.draftFolders(root)]).toEqual(["lab"]);
   });
 
   test("a content folder that isn't there has no drafts", () => {

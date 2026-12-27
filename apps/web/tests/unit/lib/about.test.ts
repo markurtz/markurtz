@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A photo's or film's About: its caption, tags by group, place with its pin, how it was taken and
 // the section of its page; nothing for a file its record doesn't show or says nothing about.
 import { describe, expect, test } from "vitest";

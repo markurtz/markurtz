@@ -12,7 +12,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
-import { test as base, expect, type Page, type Route } from "@playwright/test";
+import { test as base, expect, type Locator, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 import { siteConfig } from "../../src/site.config";
 import { tagProblem } from "@markurtz/testing/tags";
@@ -78,6 +78,23 @@ export const devServer = async (): Promise<() => void> => {
 /** The themes every page is checked in. */
 export const THEMES = ["light", "dark"] as const;
 
+/** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
+export const lightness = (color: string): number => {
+  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
+  return (r + g + b) / 3 / 255;
+};
+
+/** Below this a background reads as dark, above it as light. */
+export const MIDDLE = 0.5;
+
+/** How light the page's background is. */
+export const pageLight = async (page: Page): Promise<number> =>
+  lightness(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+
+/** How light an element's words are. */
+export const inkLight = async (words: Locator): Promise<number> =>
+  lightness(await words.evaluate((el) => getComputedStyle(el).color));
+
 /** axe's WCAG 2.2 AA rule tags. */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -87,9 +104,12 @@ const IMAGE_HOSTS = new Set([new URL(siteConfig.media).host, "i.ytimg.com"]);
 /** Hosts a page may reach without the test failing (YouTube's player loads only when clicked). */
 const LOCAL = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
 
-let images: Promise<Record<string, Buffer>> | undefined;
+/** The kinds of picture a fixture stands in for. */
+type ImageKind = "webp" | "jpg";
+
+let images: Promise<Record<ImageKind, Buffer>> | undefined;
 /** One small image of each kind the media host serves. */
-const fixtureImages = (): Promise<Record<string, Buffer>> =>
+export const fixtureImages = (): Promise<Record<ImageKind, Buffer>> =>
   (images ??= (async () => {
     const picture = sharp({
       create: { width: 480, height: 320, channels: 3, background: "#2c7a78" },
@@ -100,14 +120,19 @@ const fixtureImages = (): Promise<Record<string, Buffer>> =>
     };
   })());
 
-const TYPES: Record<string, string> = { webp: "image/webp", jpg: "image/jpeg" };
+const TYPES: Record<ImageKind, string> = { webp: "image/webp", jpg: "image/jpeg" };
 
 /** Answers an image request from the fixtures, or with a 404 for anything else. */
 const answer = async (route: Route): Promise<void> => {
-  const ext = /\.(webp|jpe?g)(\?|$)/.exec(route.request().url())?.[1]?.replace("jpeg", "jpg");
-  const body = ext ? (await fixtureImages())[ext] : undefined;
-  if (!ext || !body) return route.fulfill({ status: 404, body: "" });
-  return route.fulfill({ status: 200, contentType: TYPES[ext] as string, body });
+  const ext = /\.(webp|jpe?g)(\?|$)/.exec(route.request().url())?.[1]?.replace("jpeg", "jpg") as
+    | ImageKind
+    | undefined;
+  if (!ext) return route.fulfill({ status: 404, body: "" });
+  return route.fulfill({
+    status: 200,
+    contentType: TYPES[ext],
+    body: (await fixtureImages())[ext],
+  });
 };
 
 /**

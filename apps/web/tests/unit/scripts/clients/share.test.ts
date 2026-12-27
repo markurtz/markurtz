@@ -15,7 +15,7 @@ import {
   q,
   toast,
 } from "../../../helpers/portal";
-import { downloadEach } from "../../../../src/scripts/clients/share";
+import { downloadSelected } from "../../../../src/scripts/clients/share";
 import type { Portal } from "../../../../src/scripts/clients/page";
 import type { Session } from "../../../../src/scripts/clients/session";
 
@@ -200,7 +200,7 @@ describe("downloads", { tags: ["sanity"] }, () => {
     delete HTMLElement.prototype.hidePopover;
   });
 
-  test("one by one, a film downloads as it is, and a photo gone since the press is skipped", () => {
+  test("a film selected downloads as it is, and a photo the gallery no longer has is left out", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const clicked: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
@@ -220,9 +220,9 @@ describe("downloads", { tags: ["sanity"] }, () => {
       film: { copies: [1080], duration: "0:09" },
     };
     const s = { base: BASE, gallery: { ...GALLERY, photos: [film] } } as unknown as Session;
-    downloadEach(p, s, ["f1", "gone"]);
+    downloadSelected(p, s, document.createElement("button"), ["f1", "gone"]);
     vi.runAllTimers();
-    expect(toasts).toEqual(["startDownloads"]);
+    expect(toasts).toEqual(["startDownload"]);
     expect(clicked).toEqual([`${BASE}photo/f1/original clip.mov`]);
   });
 

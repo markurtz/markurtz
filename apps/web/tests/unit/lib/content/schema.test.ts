@@ -8,8 +8,9 @@ import { describe, expect, test } from "vitest";
 import { contentCopy, errorOf } from "../../../helpers/content-copy";
 import { parse, stringify } from "yaml";
 import { content } from "../../../../src/lib/content";
-import { readContent, readPages } from "../../../../src/lib/content/files";
-import { COMING_SOON } from "../../../../src/lib/content/load";
+import { CONTENT_DIR, readContent } from "../../../../src/lib/content/files";
+import { readOwnPage } from "../../../../src/lib/content/static";
+import { COMING_SOON } from "../../../../src/lib/content/pictures";
 import * as fc from "fast-check";
 import { modelOf, readSiteFile } from "../../../../src/lib/content/short";
 import { ALBUM, POST, PROJECT } from "@markurtz/content/kinds";
@@ -192,8 +193,9 @@ describe("adding content needs no code", { tags: ["sanity"] }, () => {
 });
 
 describe("page files", { tags: ["sanity"] }, () => {
-  test("every page file is read and checked", () => {
-    expect(readPages().map((p) => p.id)).toContain("en/about");
+  test("a page file is read and checked", () => {
+    const read = readOwnPage(CONTENT_DIR, "about", readSiteFile(CONTENT_DIR));
+    expect(read.name).toBe("about");
   });
 
   test("an unknown key names the file and the key", () => {
@@ -203,7 +205,7 @@ describe("page files", { tags: ["sanity"] }, () => {
       file,
       readFileSync(file, "utf8").replace("title: About", "title: About\nheadline: Hi"),
     );
-    const error = errorOf(() => readPages(root));
+    const error = errorOf(() => readOwnPage(root, "about", readSiteFile(root)));
     expect(error.message).toContain("about/page.yaml");
     expect(error.message).toMatch(/headline: "headline" is not a page key/);
   });
@@ -211,7 +213,9 @@ describe("page files", { tags: ["sanity"] }, () => {
   test("a page without its page.yaml says so", () => {
     const root = contentCopy();
     rmSync(join(root, "about/page.yaml"));
-    expect(errorOf(() => readPages(root)).message).toMatch(/the page has no page\.yaml/);
+    expect(errorOf(() => readOwnPage(root, "about", readSiteFile(root))).message).toMatch(
+      /the page has no page\.yaml/,
+    );
   });
 });
 

@@ -6,7 +6,7 @@
 // it; on a phone every cell takes the whole width. In a real browser, because it measures.
 import { describe, expect, test } from "vitest";
 import "../../../src/styles/index.css";
-import { initPageGrids, rowHeight, rowsFor, sizeBlocks } from "../../../src/scripts/page-grid";
+import { initPageGrids, sizeBlocks } from "../../../src/scripts/page-grid";
 
 /** A photo cell: its picture far larger than its cell, as a real one is. */
 const photo = (cls: string): string =>
@@ -45,7 +45,9 @@ const check = (ul: HTMLElement): void => {
     for (const b of all.slice(i + 1)) expect(overlaps(a, b)).toBe(false);
   const gap = Number.parseFloat(getComputedStyle(ul).rowGap);
   const columns = getComputedStyle(ul).gridTemplateColumns.split(" ").length;
-  const row = rowHeight(ul.clientWidth, columns, gap);
+  // A photo row is two thirds of a column tall, and is made of four of the grid's rows.
+  const photoRow = ((ul.clientWidth - (columns - 1) * gap) / columns) * (2 / 3);
+  const row = (photoRow - 3 * gap) / 4;
   // Each block holds its words, with less than a row to spare.
   for (const li of ul.querySelectorAll<HTMLElement>(".pg-b")) {
     const inner = (li.firstElementChild as HTMLElement).getBoundingClientRect().height;
@@ -114,11 +116,17 @@ describe("page grid", { tags: ["sanity"] }, () => {
     initPageGrids()();
   });
 
-  test("rows for a height: at least one", () => {
-    expect(rowsFor(0, 40, 8)).toBe(1);
-    expect(rowsFor(40, 40, 8)).toBe(1);
-    expect(rowsFor(41, 40, 8)).toBe(2);
-    expect(rowsFor(88, 40, 8)).toBe(2);
-    expect(rowsFor(89, 40, 8)).toBe(3);
+  test.each([
+    [0, 1],
+    [40, 1],
+    [41, 2],
+    [88, 2],
+    [89, 3],
+  ])("with rows 40 tall and 8 apart, a block %i tall takes %i", (height, rows) => {
+    // One column 276 wide: a photo row is 184, four rows of 40 with three gaps of 8.
+    document.body.innerHTML = `<ul class="pgrid" style="all:unset;display:grid;grid-template-columns:276px;gap:8px;width:276px">
+      <li class="pg-b" style="all:unset;display:block;height:${height}px"></li></ul>`;
+    sizeBlocks();
+    expect(document.querySelector<HTMLElement>(".pg-b")?.style.gridRowEnd).toBe(`span ${rows}`);
   });
 });

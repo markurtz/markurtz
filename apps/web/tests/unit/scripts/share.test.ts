@@ -5,7 +5,7 @@
 // one menu at a time, and a pick copies its text and has the button say what it copied for a
 // moment.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeClipboard, type WriteText } from "../../helpers/stand-ins";
+import { fakeClipboard, pressKey, type WriteText } from "../../helpers/stand-ins";
 import { initShare } from "../../../src/scripts/share";
 
 const share = (id: string): string =>
@@ -21,9 +21,6 @@ const picks = (id: string): HTMLElement[] => [
 ];
 const isOpen = (id: string): boolean =>
   button(id).getAttribute("aria-expanded") === "true" && !menu(id).hidden;
-const key = (el: Element, k: string): void => {
-  el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
-};
 
 let writeText: WriteText;
 
@@ -52,23 +49,21 @@ describe("initShare", { tags: ["sanity"] }, () => {
 
   test("the keys move through the menu; Escape closes it to the button, Tab closes it", () => {
     button("a").click();
-    key(picks("a")[0] as HTMLElement, "ArrowDown");
+    pressKey(picks("a")[0], "ArrowDown");
     expect(document.activeElement).toBe(picks("a")[1]);
-    key(picks("a")[1] as HTMLElement, "x");
+    pressKey(picks("a")[1], "x");
     expect(document.activeElement).toBe(picks("a")[1]);
     // Escape is spent on the menu, so nothing under it (the cook dock) closes with it.
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    (picks("a")[1] as HTMLElement).dispatchEvent(esc);
+    const esc = pressKey(picks("a")[1], "Escape");
     expect(esc.defaultPrevented).toBe(true);
     expect(isOpen("a")).toBe(false);
     expect(document.activeElement).toBe(button("a"));
     // Keys on a closed menu do nothing, and are left to the page.
-    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    button("a").dispatchEvent(late);
+    const late = pressKey(button("a"), "Escape");
     expect(late.defaultPrevented).toBe(false);
     expect(isOpen("a")).toBe(false);
     button("a").click();
-    key(picks("a")[0] as HTMLElement, "Tab");
+    pressKey(picks("a")[0], "Tab");
     expect(isOpen("a")).toBe(false);
   });
 

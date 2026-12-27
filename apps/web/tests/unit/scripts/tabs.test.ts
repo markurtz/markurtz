@@ -7,9 +7,11 @@
 // tab that was used.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { Go } from "../../../src/scripts/tabs";
-
-const navigate = vi.hoisted(() => vi.fn<() => Promise<void>>(async () => undefined));
+const navigate = vi.hoisted(() =>
+  vi.fn<(href: string, options: { sourceElement: Element }) => Promise<void>>(
+    async () => undefined,
+  ),
+);
 vi.mock("astro:transitions/client", () => ({ navigate }));
 
 const BAND = `<nav class="tab-band" data-tabs><ul>
@@ -53,9 +55,14 @@ const incoming = (current: string): Document => {
   return doc;
 };
 
+/** Fires the router's event before a swap, with the page that is coming in. */
+const comeIn = (next: Document): void => {
+  document.dispatchEvent(Object.assign(new Event("astro:before-swap"), { newDocument: next }));
+};
+
 /** Fires the router's swap events, as a page comes in. */
 const swap = (next: Document): void => {
-  document.dispatchEvent(Object.assign(new Event("astro:before-swap"), { newDocument: next }));
+  comeIn(next);
   document.body.innerHTML = next.body.innerHTML;
   document.dispatchEvent(new Event("astro:after-swap"));
 };
@@ -86,33 +93,23 @@ afterEach(() => {
 });
 
 describe("the tab band's switch", { tags: ["sanity"] }, () => {
-  test("startTabs uses Astro's router", async () => {
+  test("a plain click on another tab goes through the router instead of a reload", async () => {
     const { startTabs } = await load();
     startTabs(() => undefined);
-    (
-      document.querySelector('[data-tabs] a[href="/professional/research/"]') as HTMLElement
-    ).click();
-    expect(navigate).toHaveBeenCalledOnce();
-  });
-  test("a plain click on another tab goes through the router instead of a reload", async () => {
-    const { initTabs } = await load();
-    const go = vi.fn<Go>(async () => undefined);
-    initTabs(go, () => undefined);
     const research = document.querySelector(
       '[data-tabs] a[href="/professional/research/"]',
     ) as HTMLElement;
     const event = new MouseEvent("click", { bubbles: true, cancelable: true });
     research.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    expect(go).toHaveBeenCalledWith(expect.stringMatching(/\/professional\/research\/$/), {
+    expect(navigate).toHaveBeenCalledWith(expect.stringMatching(/\/professional\/research\/$/), {
       sourceElement: research,
     });
   });
 
   test("the tab showing does nothing, and a click for a new tab is the browser's", async () => {
-    const { initTabs } = await load();
-    const go = vi.fn<Go>(async () => undefined);
-    initTabs(go, () => undefined);
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     const here = new MouseEvent("click", { bubbles: true, cancelable: true });
     (document.querySelector("[data-tabs] [aria-current=page]") as HTMLElement).dispatchEvent(here);
     expect(here.defaultPrevented).toBe(true);
@@ -128,13 +125,13 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
     const elsewhere = new MouseEvent("click", { bubbles: true, cancelable: true });
     document.body.dispatchEvent(elsewhere);
     expect(elsewhere.defaultPrevented).toBe(false);
-    expect(go).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   test("an incoming page gets the header's marks and the root's own, and is set up", async () => {
-    const { initTabs } = await load();
+    const { startTabs } = await load();
     const setUp = vi.fn<() => void>();
-    initTabs(async () => undefined, setUp);
+    startTabs(setUp);
     document.documentElement.dataset["theme"] = "dark";
     swap(incoming("research"));
     const marked = [...document.querySelectorAll(".site-head a[aria-current]")].map((a) =>
@@ -146,32 +143,35 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
   });
 
   test("the root keeps the incoming page's own value for a mark both have", async () => {
-    const { keepRootMarks } = await load();
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     document.documentElement.dataset["page"] = "old";
     document.documentElement.setAttribute("lang", "en");
     const next = incoming("research");
-    keepRootMarks(next);
+    comeIn(next);
     expect(next.documentElement.dataset["page"]).toBe("next");
     expect(next.documentElement.hasAttribute("lang")).toBe(false);
   });
 
   test("the kept header and footer take the incoming page's links, one folder deeper", async () => {
-    const { markHeader } = await load();
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     document.body.innerHTML = chrome("../");
     const next = document.implementation.createHTMLDocument("next");
     next.body.innerHTML = chrome("../../");
-    markHeader(next);
+    comeIn(next);
     const hrefs = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["../../", "../../studio/", "../blog/", "../../colophon/"]);
   });
 
   test("the footer's license line becomes the incoming page's, links and all", async () => {
-    const { markHeader } = await load();
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     document.body.innerHTML = foot("../", "Code · Photos · Writing", "");
     const next = document.implementation.createHTMLDocument("next");
     const terms = ' · <a href="../../studio/clients/terms/">Gallery</a>';
     next.body.innerHTML = foot("../../", "Code · Writing", terms);
-    markHeader(next);
+    comeIn(next);
     expect(document.querySelector("footer p")?.textContent).toBe("Code · Writing · Gallery");
     const hrefs = [...document.querySelectorAll("footer a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual([
@@ -182,31 +182,30 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
   });
 
   test("search results left in the kept header neither take nor shift the page's links", async () => {
-    const { markHeader } = await load();
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     document.body.innerHTML = chrome("../");
     document
       .querySelector("header")
       ?.insertAdjacentHTML("afterbegin", '<a class="search-hit" href="/blog/one/">One</a>');
     const next = document.implementation.createHTMLDocument("next");
     next.body.innerHTML = chrome("../../");
-    markHeader(next);
+    comeIn(next);
     const hrefs = [...document.querySelectorAll("header a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["/blog/one/", "../../", "../../studio/"]);
   });
 
   test("a header link the incoming page lacks loses its mark", async () => {
-    const { markHeader } = await load();
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     const next = document.implementation.createHTMLDocument("next");
-    markHeader(next);
+    comeIn(next);
     expect(document.querySelectorAll(".site-head a[aria-current]")).toHaveLength(0);
   });
 
   test("the tab used by keyboard keeps the focus on the incoming page; a pointer's does not", async () => {
-    const { initTabs } = await load();
-    initTabs(
-      async () => undefined,
-      () => undefined,
-    );
+    const { startTabs } = await load();
+    startTabs(() => undefined);
     const research = document.querySelector(
       '[data-tabs] a[href="/professional/research/"]',
     ) as HTMLElement;

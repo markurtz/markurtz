@@ -142,9 +142,6 @@
   position: absolute;
   inset: 0;
   z-index: -2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
 .door::after {
@@ -213,21 +210,34 @@
   font-size: 0.92rem;
   color: var(--palette-teal-400);
 }
-.door-go .icon {
-  width: 18px;
-  height: 18px;
-  transition: transform var(--duration-base) var(--ease-out);
-}
 .door:hover .door-go .icon {
   transform: translateX(4px);
 }
 
-/* Home section doors with generated art: the art on top, uncovered, the text in a navy panel */
+/* Home section doors with generated art: the art on top, uncovered, the text in a panel under it.
+   In light mode the door is a light card: surface, hairline border, ink title, muted text and a
+   link-colored Explore. Dark mode keeps the navy panel. */
 .door.door--art {
   flex-direction: column;
   align-items: stretch;
   aspect-ratio: auto;
-  background: var(--palette-navy-950);
+  background: light-dark(var(--color-surface), var(--palette-navy-950));
+  color: light-dark(var(--color-ink), var(--palette-white));
+}
+.door--art:not(:hover, :focus-within) {
+  box-shadow: inset 0 0 0 1px light-dark(var(--color-line), transparent);
+}
+.door--art :is(.door-title, .door-title a) {
+  color: inherit;
+}
+.door--art p {
+  color: light-dark(
+    var(--color-ink-muted),
+    color-mix(in srgb, var(--palette-slate-100) 86%, transparent)
+  );
+}
+.door--art .door-go {
+  color: light-dark(var(--color-link), var(--palette-teal-400));
 }
 .door--art img:not(:where(.pic img)),
 .door--art span:where(.pic),
@@ -247,48 +257,6 @@
 }
 .door--art .door-icon {
   display: none;
-}
-/* In light mode the section doors are light cards: surface, hairline border, ink title, muted text
-   and a link-colored Explore. Dark mode keeps the navy panel. */
-:root[data-theme="light"] .door.door--art {
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-  color: var(--color-ink);
-}
-:root[data-theme="light"] .door.door--art:hover,
-:root[data-theme="light"] .door.door--art:focus-within {
-  box-shadow: 0 0 0 2px var(--color-mark);
-}
-:root[data-theme="light"] .door--art .door-title,
-:root[data-theme="light"] .door--art .door-title a {
-  color: var(--color-ink);
-}
-:root[data-theme="light"] .door--art p {
-  color: var(--color-ink-muted);
-}
-:root[data-theme="light"] .door--art .door-go {
-  color: var(--color-link);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .door.door--art {
-    background: var(--color-surface);
-    box-shadow: inset 0 0 0 1px var(--color-line);
-    color: var(--color-ink);
-  }
-  :root:not([data-theme="dark"]) .door.door--art:hover,
-  :root:not([data-theme="dark"]) .door.door--art:focus-within {
-    box-shadow: 0 0 0 2px var(--color-mark);
-  }
-  :root:not([data-theme="dark"]) .door--art .door-title,
-  :root:not([data-theme="dark"]) .door--art .door-title a {
-    color: var(--color-ink);
-  }
-  :root:not([data-theme="dark"]) .door--art p {
-    color: var(--color-ink-muted);
-  }
-  :root:not([data-theme="dark"]) .door--art .door-go {
-    color: var(--color-link);
-  }
 }
 
 /* Home: one shared card for all six showcase rows (16:9 media, type pill, eyebrow, two-line title).
@@ -327,10 +295,6 @@
 .hm-m img:not(:where(.pic img)),
 .hm-m span:where(.pic),
 .hm-m .art.page-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   transition: transform var(--duration-base) var(--ease-out);
 }
 .hm-c:hover .hm-m img:not(:where(.pic img)),
@@ -434,23 +398,6 @@
   gap: 4px;
   padding: 14px 16px 16px;
 }
-.hm-b .eyebrow {
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .hm-t {
-  display: -webkit-box;
-  min-height: calc(2em * 1.35);
-  margin: 0;
-  overflow: hidden;
   font-size: 1.02rem;
-  line-height: 1.35;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.hm-t a {
-  color: var(--color-ink);
-  text-decoration: none;
 }

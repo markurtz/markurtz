@@ -5,6 +5,7 @@
 // click elsewhere or focus leaving close it.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { initMenu } from "../../../src/scripts/menu";
+import { pressKey } from "../../helpers/stand-ins";
 
 const item = (id: string): string =>
   `<li class="nav-item"><a href="/${id}/">${id}</a><button class="nav-arrow" type="button" aria-expanded="false" aria-controls="nav-${id}">More</button><ul id="nav-${id}" hidden><li><a href="/${id}/a/">A</a></li></ul></li>`;
@@ -39,16 +40,15 @@ describe("initMenu", { tags: ["sanity"] }, () => {
   test("Escape closes the open list and puts focus back on its arrow; other keys don't", () => {
     arrow("blog").click();
     const link = list("blog").querySelector("a") as HTMLAnchorElement;
-    link.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    pressKey(link, "Tab");
     expect(isOpen("blog")).toBe(true);
-    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    link.dispatchEvent(esc);
+    const esc = pressKey(link, "Escape");
     // The key is spent closing the list, so nothing under the header closes with it.
     expect(esc.defaultPrevented).toBe(true);
     expect(isOpen("blog")).toBe(false);
     expect(document.activeElement).toBe(arrow("blog"));
     // Escape with nothing open does nothing.
-    link.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    pressKey(link, "Escape");
     expect(isOpen("blog")).toBe(false);
   });
 

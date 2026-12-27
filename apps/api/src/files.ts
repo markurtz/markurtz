@@ -30,7 +30,7 @@ import { byteRange } from "./range.ts";
  * so a revoked link stops at once and an unchanged photo costs a 304. Private: no shared cache
  * ever stores one.
  */
-export const REVALIDATE = "private, no-cache";
+const REVALIDATE = "private, no-cache";
 /** Everything else, originals, zips and share previews included: never kept anywhere. */
 export const NO_STORE = "private, no-store";
 
@@ -74,7 +74,7 @@ const askedEtag = (c: Ctx): string | undefined =>
  *
  * @param extra Headers the file's answer carries beside its own.
  */
-export const copy = async (
+const copy = async (
   c: Ctx,
   key: string,
   type: string,
@@ -105,7 +105,7 @@ const SEEKS = { "accept-ranges": "bytes" } as const;
  * that can't be read, or comes with an If-Range for another copy, is no range at all. A request
  * for the whole film is one read, and a 304 when the browser's copy is still this one.
  */
-export const film = async (c: Ctx, key: string): Promise<Response | undefined> => {
+const film = async (c: Ctx, key: string): Promise<Response | undefined> => {
   const wanted = c.req.header("range");
   if (wanted === undefined) return copy(c, key, "video/mp4", SEEKS);
   // A range is read against the file's size, so the file is described first.

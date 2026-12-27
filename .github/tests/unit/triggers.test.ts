@@ -7,8 +7,9 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, expect, test } from "vitest";
-import { cells, triggers } from "../../../.mise/tasks/repo/lib/readmes";
+import { main as tables } from "../../../.mise/tasks/repo/lib/readmes";
 import { workflows } from "../helpers/workflows";
+import { captureConsole } from "@markurtz/testing/console";
 
 const README = ".github/WORKFLOWS.md";
 
@@ -21,7 +22,12 @@ const listed = (text: string): Map<string, string> => {
       .slice(start, end)
       .split("\n")
       .filter((row) => row.startsWith("| `"))
-      .map((row) => cells(row))
+      .map((row) =>
+        row
+          .slice(1, -1)
+          .split(/(?<!\\)\|/)
+          .map((cell) => cell.trim()),
+      )
       .map(([name = "", trigger = ""]) => [name.replace(/`/g, ""), trigger] as const),
   );
 };
@@ -29,12 +35,15 @@ const listed = (text: string): Map<string, string> => {
 describe("the trigger table", { tags: ["smoke"] }, () => {
   const table = listed(readFileSync(README, "utf8"));
 
-  test.each(workflows().map((w) => [basename(w.file), w.file] as const))(
-    "%s is listed with its triggers",
-    (name, file) => {
-      expect(table.get(name)).toBe(triggers(file));
-    },
-  );
+  test.each(workflows().map((w) => basename(w.file)))("%s is listed with its triggers", (name) => {
+    expect(table.get(name)).toMatch(/^[A-Z]/);
+  });
+
+  test("the triggers listed are the ones the files have", () => {
+    const printed = captureConsole();
+    expect(tables("--check")).toBe(0);
+    expect(printed.error).toEqual([]);
+  });
 
   test("the table lists no workflow that's gone", () => {
     const files = new Set(workflows().map((w) => basename(w.file)));

@@ -42,7 +42,7 @@
   width: 14px;
   height: 14px;
 }
-.cg-on-dark {
+.cg-on-dark:not(:hover) {
   color: color-mix(in srgb, var(--palette-white) 80%, transparent);
 }
 .cg-top {
@@ -87,13 +87,6 @@
   border-color: var(--color-mark);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-mark) 25%, transparent);
 }
-.cg-badge {
-  padding: 2px 7px;
-  border-radius: var(--radius-full);
-  background: var(--color-accent-fill);
-  color: var(--color-on-accent);
-  font: 500 0.72rem/1.2 var(--font-mono);
-}
 .cg-pop {
   position: absolute;
   top: calc(100% + 8px);
@@ -106,7 +99,7 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   background: var(--color-surface-raised);
-  box-shadow: 0 16px 40px color-mix(in srgb, var(--palette-navy-950) 30%, transparent);
+  box-shadow: var(--shadow-overlay);
 }
 .cg-pop fieldset {
   min-width: 0;
@@ -136,11 +129,6 @@
   margin-left: 4px;
   font: 500 0.72rem/1 var(--font-mono);
   font-style: normal;
-}
-.cg-active .chip b {
-  margin-left: 6px;
-  font-weight: 400;
-  opacity: 0.7;
 }
 .cg-pop-foot {
   display: flex;
@@ -301,33 +289,10 @@
   inset: auto;
   width: min(300px, calc(100vw - 16px));
   margin: 0;
-  padding: 6px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  color: var(--color-ink);
-  box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-navy-950) 30%, transparent);
-}
-.cg-dl a {
-  display: grid;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  color: inherit;
-  text-decoration: none;
-}
-.cg-dl a:hover,
-.cg-dl a:focus-visible {
-  background: var(--color-surface-sunken);
-}
-.cg-dl small {
-  color: var(--color-ink-muted);
-  font-size: 0.82rem;
-  line-height: 1.35;
 }
 /* A selection's line on how many of its photos have a print file, under its choices. */
 .cg-dl-note {
-  margin: 4px 10px 6px;
+  margin: 4px 12px 6px;
   padding-top: 8px;
   border-top: 1px solid var(--color-line);
   color: var(--color-ink-muted);
@@ -341,7 +306,7 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-raised);
   color: var(--color-ink);
-  box-shadow: 0 20px 60px color-mix(in srgb, var(--palette-navy-950) 40%, transparent);
+  box-shadow: var(--shadow-overlay);
 }
 .cg-sheet::backdrop {
   background: color-mix(in srgb, var(--palette-navy-950) 55%, transparent);

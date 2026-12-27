@@ -15,7 +15,7 @@ import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
-import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
+import { placeholderFile } from "./placeholders";
 import {
   downloadFile,
   filmFile,
@@ -28,7 +28,7 @@ import { fileKey, shownFiles } from "@markurtz/media-contract/records";
 import { routes } from "./routes";
 
 /** Preview size. */
-export const OG = { width: 1200, height: 630 } as const;
+const OG = { width: 1200, height: 630 } as const;
 
 /** How many requests the media check has open at once, so a big media list can't flood the host. */
 const CHECK_CONCURRENCY = 8;
@@ -65,7 +65,7 @@ const previewWidth = (widths: readonly number[]): number =>
 /**
  * Where a preview's source is: the placeholder's file in src/assets, or a file on the media host.
  */
-export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
+const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
   if (isPlaceholder(key)) return { file: placeholderFile(key) };
   const name = key.endsWith("-poster")
     ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
@@ -102,19 +102,15 @@ const missing = (rule: MissingRule, message: string): void => {
   (rule.warn ?? console.warn)(`${message}: showing the placeholder`);
 };
 
-/** The placeholder, for every build but the deploy build. */
-const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), ALBUM_PLACEHOLDER_FILE));
-
 /**
- * Reads a preview's source (builds run at the repo root). A file on the media host is read only by
- * the deploy build; any other build uses the placeholder without asking the host.
+ * Reads a preview's source (builds run at the repo root): the placeholder's file, or a file on the
+ * media host, which only the deploy build asks for.
  */
-export const loadSource = async (
+const loadSource = async (
   source: ReturnType<typeof ogSource>,
-  rule: MissingRule = DEFAULT_RULE,
+  rule: MissingRule,
 ): Promise<Buffer> => {
   if ("file" in source) return readFile(join(process.cwd(), source.file));
-  if (!rule.strict) return placeholder();
   if (!/^https?:\/\//.test(source.url))
     deployFails(`${source.url} is on the media host, and PUBLIC_MEDIA_BASE is not set`);
   const res = await (rule.fetcher ?? fetch)(source.url, {
@@ -132,7 +128,7 @@ export const loadSource = async (
  * copies), each film copy and poster, and each live item's PDFs (with their covers' sizes) and
  * other downloads.
  */
-export const remoteMediaFiles = (): string[] => [
+const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
     i.placeholder
       ? []

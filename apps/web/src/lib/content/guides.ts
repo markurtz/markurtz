@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { itemPath, type MediaRecord } from "@markurtz/media-contract/records";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { ContentError } from "./load.ts";
+import { ContentError } from "./problems.ts";
 import { readSteps, unitIssues, type RecipeIngredient, type RecipeSection } from "./recipes.ts";
 import type { Gear } from "../toolkit.ts";
 
@@ -36,7 +36,7 @@ export interface Guide {
 }
 
 /** How many steps a guide has. */
-export const stepCount = (g: Pick<Guide, "sections">): number =>
+const stepCount = (g: Pick<Guide, "sections">): number =>
   g.sections.reduce((n, s) => n + s.steps.length, 0);
 
 /**
@@ -56,7 +56,7 @@ export const hasGuide = (g: Guide | undefined): g is Guide =>
  * @param record The project's media record, which every step photo must be in; none has no items.
  * @throws {ContentError} Naming `guide.cook` or `page.yaml` and each problem.
  */
-export const readGuide = (
+const readGuide = (
   folder: string,
   text: string,
   photos: Readonly<Record<string, number>> | undefined,

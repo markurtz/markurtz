@@ -14,16 +14,6 @@
 .rc-acts .btn {
   min-height: 40px;
 }
-.rc-quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-ink-muted);
-}
-.rc-quiet:hover {
-  border-color: transparent;
-  background: var(--color-surface-sunken);
-  color: var(--color-ink);
-}
 @media (width <= 600px) {
   .rc-acts .btn {
     min-height: var(--target);

@@ -22,10 +22,9 @@ import DownloadButton from "../../../components/DownloadButton.astro";
 import Ext from "../../../components/Ext.astro";
 import Held from "../../../components/Held.astro";
 import HomeRow from "../../../components/HomeRow.astro";
-import Img from "../../../components/Img.astro";
 import CookItem from "../../../components/CookItem.astro";
 import CookScale from "../../../components/CookScale.astro";
-import CookStepWords from "../../../components/CookStepWords.astro";
+import CookSteps from "../../../components/CookSteps.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import PageTimeline from "../../../components/PageTimeline.astro";
 import PageToolbar from "../../../components/PageToolbar.astro";
@@ -33,7 +32,7 @@ import Section from "../../../components/Section.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { relatedTo } from "../../../lib/related";
-import { fill, projectField } from "../../../lib/cards";
+import { projectField } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
 import { guideCook } from "../../../lib/cook-data";
 import {
@@ -253,56 +252,14 @@ const related = relatedTo(w, labProjects(), [(o) => o.tags, (o) => [o.type]]);
                   </>
                 )}
               </section>
-              <section class="rc-steps" aria-labelledby="steps-h">
-                <h3 class="h3" id="steps-h">
-                  {t("recipe.steps")}
-                </h3>
-                {guide.sections.map((sec) => (
-                  <>
-                    {sec.name && <h4 class="rc-sub rc-part">{sec.name}</h4>}
-                    <ol class="rc-ol" role="list">
-                      {sec.steps.map((st) => {
-                        const key = stepKey(st.n);
-                        return (
-                          <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
-                            <button
-                              class="rc-n"
-                              type="button"
-                              aria-pressed="false"
-                              aria-label={fill("recipe.stepDone", { n: st.n })}
-                            >
-                              {st.n}
-                            </button>
-                            <div class="guide-step">
-                              <CookStepWords
-                                step={st}
-                                items={guide.materials}
-                                toolHref={toolHref}
-                              />
-                              {key && (
-                                <figure class="guide-photo">
-                                  <Img key={key} sizes="(min-width: 500px) 28rem, 100vw" />
-                                  <figcaption class="vh">
-                                    {fill("lab.stepPhoto", { n: st.n })}
-                                  </figcaption>
-                                </figure>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </>
-                ))}
-                {guide.notes.length > 0 && (
-                  <>
-                    <h3 class="h3 rc-notes-h">{t("recipe.notes")}</h3>
-                    {guide.notes.map((n) => (
-                      <p class="rc-note">{n}</p>
-                    ))}
-                  </>
-                )}
-              </section>
+              <CookSteps
+                sections={guide.sections}
+                notes={guide.notes}
+                items={guide.materials}
+                level={3}
+                toolHref={toolHref}
+                photo={stepKey}
+              />
             </div>
             <script type="application/json" data-cook-recipe set:html={jsonScript(cook)} />
           </section>

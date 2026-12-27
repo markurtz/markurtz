@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A page of the site's own, grouped as its page draws it: sections with what follows them, a
 // section of cards, a section of words, and a list page's list. A row a page can't show fails.
 import { describe, expect, test } from "vitest";
-import {
-  cardsSection,
-  groupParts,
-  homeSections,
-  listParts,
-  listSections,
-  textSection,
-  type PartSection,
-} from "../../../../src/lib/content/parts";
+import { homeSections, listParts, listSections } from "../../../../src/lib/content/parts";
 import type { PagePart } from "../../../../src/lib/content/schema";
 
 const heading = (title: string): PagePart => ({ row: "section", id: title.toLowerCase(), title });
@@ -25,24 +18,28 @@ const link = (label: string, to: string): PagePart => ({
 const picks: PagePart = { row: "picks", kind: "software", keys: ["a"], more: ["x/", "More"] };
 const list = (kind = "software", more: Partial<PagePart> = {}): PagePart =>
   ({ row: "list", kind, ...more }) as PagePart;
-const section = (...parts: PagePart[]): PartSection => ({ id: "s", title: "S", parts });
+/** Home with one section, "S", of these rows. */
+const onHome = (...parts: PagePart[]) => homeSections([heading("S"), ...parts], "home")[0];
+/** A list page's one section, "S", of these rows, under its list. */
+const onList = (...parts: PagePart[]) =>
+  listParts("studio", [list(), heading("S"), ...parts], "software").sections[0];
 
-describe("groupParts", { tags: ["sanity"] }, () => {
-  test("puts each row under the section before it, and rows before any section in the lead", () => {
-    const parts = [words("lead"), heading("One"), words("a"), heading("Two"), picks];
-    expect(groupParts(parts)).toEqual({
-      lead: [words("lead")],
+describe("a page's rows", { tags: ["sanity"] }, () => {
+  test("each row goes under the section before it, and rows before any section lead the page", () => {
+    const parts = [list(), heading("One"), words("a"), heading("Two"), link("All", "toolkit")];
+    expect(listParts("studio", parts, "software")).toEqual({
+      list: list(),
       sections: [
-        { id: "one", title: "One", parts: [words("a")] },
-        { id: "two", title: "Two", parts: [picks] },
+        { id: "one", title: "One", intro: "a" },
+        { id: "two", title: "Two", more: ["toolkit/", "All"] },
       ],
     });
   });
 });
 
-describe("cardsSection", { tags: ["sanity"] }, () => {
+describe("a section of cards", { tags: ["sanity"] }, () => {
   test("words before the cards are the intro; the cards' own link is the see-all", () => {
-    expect(cardsSection("home", section(words("Intro"), picks))).toEqual({
+    expect(onHome(words("Intro"), picks)).toEqual({
       id: "s",
       title: "S",
       intro: "Intro",
@@ -52,15 +49,12 @@ describe("cardsSection", { tags: ["sanity"] }, () => {
   });
 
   test("a lone link after the cards is the see-all, and pages of their own take none", () => {
-    expect(cardsSection("home", section(list(), link("All", "toolkit"))).more).toEqual([
-      "toolkit/",
-      "All",
-    ]);
+    expect(onHome(list(), link("All", "toolkit"))?.more).toEqual(["toolkit/", "All"]);
     const pages: PagePart = {
       row: "pages",
       cards: [{ name: "A", path: "a/", icon: "a", desc: "d" }],
     };
-    expect(cardsSection("home", section(pages))).toEqual({ id: "s", title: "S", cards: pages });
+    expect(onHome(pages)).toEqual({ id: "s", title: "S", cards: pages });
   });
 
   test.each([
@@ -69,30 +63,26 @@ describe("cardsSection", { tags: ["sanity"] }, () => {
     [[picks, words("after")], /holds words this page has no place for/],
     [[words("a")], /has no cards/],
   ])("%j fails, naming the page and the section", (parts, message) => {
-    expect(() => cardsSection("home", section(...(parts as PagePart[])))).toThrow(message);
-    expect(() => cardsSection("home", section(...(parts as PagePart[])))).toThrow(
-      `home: the section "S"`,
-    );
+    expect(() => onHome(...(parts as PagePart[]))).toThrow(message);
+    expect(() => onHome(...(parts as PagePart[]))).toThrow(`home: the section "S"`);
   });
 });
 
-describe("textSection", { tags: ["sanity"] }, () => {
+describe("a section of words", { tags: ["sanity"] }, () => {
   test("one line and a see-all link, either or both", () => {
-    expect(textSection("studio", section(words("Line"), link("All", "toolkit")))).toEqual({
+    expect(onList(words("Line"), link("All", "toolkit"))).toEqual({
       id: "s",
       title: "S",
       intro: "Line",
       more: ["toolkit/", "All"],
     });
-    expect(textSection("studio", section())).toEqual({ id: "s", title: "S" });
+    expect(onList()).toEqual({ id: "s", title: "S" });
   });
 
   test.each([[[words("a"), words("b")]], [[picks]], [[link("A", "a"), link("B", "b")]]])(
     "%j holds more than a list page shows",
     (parts) => {
-      expect(() => textSection("studio", section(...(parts as PagePart[])))).toThrow(
-        /holds more than this page shows/,
-      );
+      expect(() => onList(...(parts as PagePart[]))).toThrow(/holds more than this page shows/);
     },
   );
 });
@@ -131,7 +121,7 @@ describe("a second link after a section's cards", { tags: ["sanity"] }, () => {
     ["after the cards' own link", [picks, link("All", "toolkit")]],
     ["after another link", [list(), link("All", "toolkit"), link("More", "lab")]],
   ])("%s fails, where it used to replace the first without a word", (_name, parts) => {
-    expect(() => cardsSection("home", section(...parts))).toThrow(
+    expect(() => onHome(...parts)).toThrow(
       'home: the section "S" has two links after its cards; keep one',
     );
   });

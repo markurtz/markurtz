@@ -13,6 +13,7 @@
 import type { IconName } from "@markurtz/icons";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import EmptyState from "./EmptyState.astro";
 import ItemCard from "./ItemCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill } from "../lib/cards";
@@ -129,10 +130,7 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
 ---
 
 {items.length === 0 ? (
-  <div class="empty-state">
-    {icon && <Icon name={icon} />}
-    <p class="empty-state-h">{fill("list.soon", { noun })}</p>
-  </div>
+  <EmptyState title={fill("list.soon", { noun })} icon={icon} />
 ) : (
   <div
     class="list"
@@ -291,13 +289,11 @@ const total = (n: number): string => fill("list.show", { n, noun: n === 1 ? one 
       ))}
     </div>
     <slot name="results" />
-    <div class="empty-state" data-empty data-pagefind-ignore="all" hidden>
-      {icon && <Icon name={icon} />}
-      <p class="empty-state-h">{fill("list.none", { noun })}</p>
+    <EmptyState title={fill("list.none", { noun })} icon={icon} filtered>
       <button class="link-btn empty-state-a" type="button" data-clear>
         {t("list.clear")}
         <Icon name="arrow-right" />
       </button>
-    </div>
+    </EmptyState>
   </div>
 )}

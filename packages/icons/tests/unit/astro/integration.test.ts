@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test, vi } from "vitest";
-import { GALLERY_PATH, iconGallery, iconSprite } from "../../../src/astro/integration";
+import { iconGallery, iconSprite } from "../../../src/astro/integration";
 import { GET, prerender } from "../../../src/astro/sprite";
 import { SPRITE_FILE } from "../../../src/astro/sprite-file";
 import { sprite } from "../../../src/index";
@@ -24,7 +24,7 @@ describe("iconGallery", { tags: ["sanity"] }, () => {
     const injectRoute = vi.fn<(route: unknown) => void>();
     setup({ command: "dev", injectRoute });
     expect(injectRoute).toHaveBeenCalledWith(
-      expect.objectContaining({ pattern: GALLERY_PATH, prerender: false }),
+      expect.objectContaining({ pattern: "/dev/icons", prerender: false }),
     );
     const entry = entryOf(injectRoute);
     expect(entry.pathname).toMatch(/\/src\/astro\/Gallery\.astro$/);

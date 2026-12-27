@@ -5,7 +5,6 @@
 // units, swaps, crossing off, the shopping list, print and the saved choices.
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeClipboard } from "../../helpers/stand-ins";
-import { resetCook } from "../../../src/scripts/cook";
 import { choicesOf } from "../../../src/scripts/cook-store";
 import { initRecipe } from "../../../src/scripts/recipe";
 import { renderRoute } from "../../helpers/pages";
@@ -23,11 +22,12 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  // A timer's countdown would tick on after this file, once its document is gone.
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 
 afterEach(() => {
-  // A timer still counting down would tick on after this file, once its document is gone.
-  resetCook();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "wakeLock");
   Reflect.deleteProperty(navigator, "clipboard");

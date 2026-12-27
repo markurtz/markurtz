@@ -109,7 +109,7 @@ const longLines = (lines: readonly string[]): string[] => {
 };
 
 /** Everything wrong with a CHANGELOG's section headings and its unreleased lines, one line each. */
-export const changelogProblems = (text: string): string[] => {
+const changelogProblems = (text: string): string[] => {
   const lines = outsideCode(text);
   const headings = lines.filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];

@@ -7,9 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
-    "test": "vitest run",
-    "test:e2e": "playwright test"
+    "build": "astro build"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "catalog:",

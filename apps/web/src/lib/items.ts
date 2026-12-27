@@ -43,12 +43,7 @@ export const wordsOf = (filters: readonly Filter[], param: string): Record<strin
  *
  * @param rank Its place within its group.
  */
-export const byList = (
-  order: readonly string[],
-  value: string,
-  words: Words,
-  rank: number,
-): SortKey => ({
+const byList = (order: readonly string[], value: string, words: Words, rank: number): SortKey => ({
   // A value the list lacks goes under every listed one.
   group: order.includes(value) ? order.length - order.indexOf(value) : 0,
   label: words[value] ?? value,
@@ -61,12 +56,7 @@ export const byList = (
  * @param bands The bands' floors, highest first; below the last is "fewer".
  * @param band The heading of a band, with `{n}`; `few` heads the counts under every band.
  */
-export const byCount = (
-  n: number,
-  bands: readonly number[],
-  band: string,
-  few: string,
-): SortKey => {
+const byCount = (n: number, bands: readonly number[], band: string, few: string): SortKey => {
   const floor = bands.find((b) => n >= b);
   const last = bands.at(-1) ?? 0;
   return {
@@ -271,7 +261,7 @@ export const recipeItems = (
 };
 
 /** Each course's three animated drawings, which its recipe cards without a photo take turns showing. */
-export const RECIPE_ART = {
+const RECIPE_ART = {
   main: ["rec-pot", "mn-carve", "mn-burger"],
   side: ["sd-sheet", "sd-mash", "sd-col"],
   salad: ["sl-bowl", "sl-bottle", "sl-spin"],
@@ -284,7 +274,7 @@ export const RECIPE_ART = {
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 /** A course's drawings; a course with none of its own takes the mains'. */
-export const courseArt = (course: string): readonly string[] =>
+const courseArt = (course: string): readonly string[] =>
   course in RECIPE_ART ? RECIPE_ART[course as keyof typeof RECIPE_ART] : RECIPE_ART.main;
 
 /** Whether a recipe has a photo of its own (not the placeholder that stands in for one). */
@@ -341,7 +331,7 @@ export const BLOG_LISTS = ["posts", "explainers", "notes"] as const;
 export type BlogList = (typeof BLOG_LISTS)[number];
 
 /** The list a post sits in: Posts unless it says otherwise. */
-export const blogListOf = (p: Pick<Post, "list">): BlogList => p.list ?? "posts";
+const blogListOf = (p: Pick<Post, "list">): BlogList => p.list ?? "posts";
 
 /** A Blog list's address: Posts at `blog/`, the others under it. */
 export const blogListPath = (l: BlogList): string => (l === "posts" ? "blog/" : `blog/${l}/`);

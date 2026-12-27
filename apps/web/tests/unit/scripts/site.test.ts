@@ -5,6 +5,7 @@
 // inside the page run again for a page a tab band brings in.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { initPage, initSite } from "../../../src/scripts/site";
+import { fakeResizeObserver } from "../../helpers/stand-ins";
 
 describe("initSite", { tags: ["smoke"] }, () => {
   test("a page with none of the enhancements' markup throws nothing", () => {
@@ -65,14 +66,7 @@ describe("initSite", { tags: ["smoke"] }, () => {
   });
 
   test("a page brought in stops the last page's slideshows and its grids' watch", () => {
-    const ended = vi.fn<() => void>();
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe = vi.fn<() => void>();
-        disconnect = ended;
-      },
-    );
+    const { disconnect: ended } = fakeResizeObserver();
     const cleared = vi.spyOn(globalThis, "clearInterval");
     onTestFinished(() => {
       vi.unstubAllGlobals();

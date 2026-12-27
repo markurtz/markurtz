@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Where work was done: a card's role chip, and which job a post was written in.
 import { describe, expect, test } from "vitest";
 import { pageContext } from "../../../src/lib/html";

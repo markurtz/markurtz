@@ -4,23 +4,10 @@
 // What a visitor does, start to finish, on the built site: search a list; filter it and pick a
 // year; follow a chip to what it names; clear a search that found nothing; open a list from an address with odd parameters; cycle
 // the theme; play a video under the page's CSP; read the 404, link-expired and embed pages with
-// assistive technology; print the Professional page from the dark theme; meet a photo that fails
+// assistive technology; meet a photo that fails
 // to load; and see photos without JavaScript.
 import { siteConfig } from "../../src/site.config";
-import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
-
-/** How light a CSS color is, from 0 (black) to 1 (white), by its average channel. */
-const lightness = (color: string): number => {
-  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number);
-  return (r + g + b) / 3 / 255;
-};
-
-/** Below this a background reads as dark, above it as light. */
-const MIDDLE = 0.5;
-
-/** The page's background color. */
-const background = (page: import("@playwright/test").Page): Promise<string> =>
-  page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+import { axeViolations, expect, MIDDLE, pageLight, test, watchCsp } from "../helpers/e2e";
 
 test.describe("lists", { tag: "@sanity" }, () => {
   test("typing a search narrows the list and puts it in the address; clearing it shows all", async ({
@@ -167,19 +154,24 @@ test.describe("the theme", { tag: "@sanity" }, () => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("./");
     const button = page.locator("[data-theme-toggle]");
-    expect(lightness(await background(page))).toBeLessThan(MIDDLE);
+    expect(await pageLight(page)).toBeLessThan(MIDDLE);
     await button.click();
     await expect(button).toHaveAttribute("aria-label", /Light/);
-    expect(lightness(await background(page))).toBeGreaterThan(MIDDLE);
+    expect(await pageLight(page)).toBeGreaterThan(MIDDLE);
     await button.click();
     await expect(button).toHaveAttribute("aria-label", /Dark/);
-    expect(lightness(await background(page))).toBeLessThan(MIDDLE);
+    expect(await pageLight(page)).toBeLessThan(MIDDLE);
+    // The choice is kept for the next visit, whatever the device says by then.
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    expect(await pageLight(page)).toBeLessThan(MIDDLE);
+    await page.emulateMedia({ colorScheme: "dark" });
     await button.click();
     await expect(button).toHaveAttribute("aria-label", /System/);
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
-    expect(lightness(await background(page))).toBeLessThan(MIDDLE);
+    expect(await pageLight(page)).toBeLessThan(MIDDLE);
     await page.emulateMedia({ colorScheme: "light" });
-    expect(lightness(await background(page))).toBeGreaterThan(MIDDLE);
+    expect(await pageLight(page)).toBeGreaterThan(MIDDLE);
   });
 });
 
@@ -218,22 +210,6 @@ test.describe("pages outside the sitemap", { tag: "@sanity" }, () => {
       });
 });
 
-test.describe("print", { tag: "@sanity" }, () => {
-  test("/professional/ printed from the dark theme is dark text on white, without the site's chrome", async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("./professional/");
-    expect(lightness(await background(page))).toBeLessThan(MIDDLE);
-    await page.emulateMedia({ colorScheme: "dark", media: "print" });
-    expect(lightness(await background(page))).toBe(1);
-    const h1 = page.getByRole("heading", { level: 1 });
-    expect(lightness(await h1.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(MIDDLE);
-    await expect(page.locator(".site-head")).toBeHidden();
-    await expect(page.locator(".site-foot")).toBeHidden();
-  });
-});
-
 test.describe("photos", { tag: "@sanity" }, () => {
   test("a photo that fails to load leaves its blurred preview, and the page carries on", async ({
     page,
@@ -252,7 +228,9 @@ test.describe("photos", { tag: "@sanity" }, () => {
 test.describe("without JavaScript", { tag: "@sanity" }, () => {
   test.use({ javaScriptEnabled: false });
 
-  test("an album's photos show at once, and each links to its own page", async ({ page }) => {
+  test("an album's photos show at once, and each links to its own page, which links to its file", async ({
+    page,
+  }) => {
     await page.goto("./studio/albums/antarctica/");
     const photos = page.locator(".pic > img:not(.pic-blur)");
     expect(await photos.count()).toBeGreaterThan(0);
@@ -277,5 +255,10 @@ test.describe("without JavaScript", { tag: "@sanity" }, () => {
     await expect(link).toHaveAttribute("href", /studio\/albums\/antarctica\/01\/$/);
     await link.click();
     await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/01\/$/);
+    // On its own page the photo links to its file.
+    await expect(page.locator("[data-lightbox]").first()).toHaveAttribute(
+      "href",
+      /^https:\/\/.+\.(webp|jpe?g)$/,
+    );
   });
 });

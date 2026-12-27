@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The site's own pages read from their page.yaml into the words their page code reads, and
 // Toolkit's and the accessibility statement's documents from theirs.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,11 +13,11 @@ import { readSiteFile } from "../../../../src/lib/content/short";
 import {
   accessibilityOf,
   copyOf,
+  OWN_PAGES,
   keptProse,
   ownLookups,
   type OwnPageName,
   readOwnPage,
-  readOwnPages,
   toolkitOf,
 } from "../../../../src/lib/content/static";
 
@@ -47,7 +48,9 @@ const unchecked = (block: { id: string; type: string; pick?: { path: string }[] 
 
 describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("every one reads and checks", () => {
-    expect(readOwnPages(CONTENT_DIR, site).map((p) => p.name)).toContain("home");
+    const names = Object.keys(OWN_PAGES) as OwnPageName[];
+    expect(names).toContain("home");
+    for (const name of names) expect(copy(name).data.title).not.toBe("");
   });
 
   test("Home: its rows in order, each section's ids from its title, picks by their kind", () => {
@@ -144,7 +147,7 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     // A post's card is named by its title.
     expect(shown.every((key) => !/^\d{4}-\d{2}-/.test(key))).toBe(true);
     expect(projects?.row === "list" && projects.only).toContain("queen-bed");
-    expect(() => lookups.entries("nothing")).toThrow('no kind "nothing" with entries');
+    expect(() => lookups.entries("nothing")).toThrow('no kind "nothing"');
   });
 
   test("a lone link in a text row is a see-all link, inside the site or out", () => {

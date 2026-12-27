@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A list's groups, jump marks, filter counts and the data attributes its script reads.
 import {
   NAME,
   OWN,
   TIME,
   filterGroups,
-  groupId,
-  isYear,
   itemAttrs,
-  letterOf,
   sortGroups,
   sortKeys,
   sortMarks,
@@ -29,15 +27,7 @@ const item = (
   more: Partial<ListItem> = {},
 ): ListItem => ({ year, text, name: text, facets, ...more }) as unknown as ListItem;
 
-describe("isYear and viewCls", { tags: ["sanity"] }, () => {
-  test.each([
-    ["2024", true],
-    ["Pinned", false],
-    ["20245", false],
-  ])("%s is a year: %s", (label, want) => {
-    expect(isYear(label)).toBe(want);
-  });
-
+describe("viewCls", { tags: ["sanity"] }, () => {
   test("the one-column view has its own class", () => {
     expect([viewCls("rc"), viewCls("grid")]).toEqual(["view rc-one", "view view--grid"]);
   });
@@ -68,7 +58,7 @@ describe("itemAttrs", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("letterOf and groupId", { tags: ["sanity"] }, () => {
+describe("letters and anchors", { tags: ["sanity"] }, () => {
   test.each([
     ["deepsparse", "D"],
     ["Émile's table", "E"],
@@ -76,12 +66,16 @@ describe("letterOf and groupId", { tags: ["sanity"] }, () => {
     ["3D printed bin", "#"],
     ["", "#"],
   ])("%s files under %s", (name, want) => {
-    expect(letterOf(name)).toBe(want);
+    expect(sortKeys([item(2024, {}, name)])[0]?.[NAME]?.label).toBe(want);
   });
 
   test("a year's anchor is y- and the year, any other's g- and its words", () => {
-    expect([groupId("2024"), groupId("10k+ stars"), groupId("Breakfast")]).toEqual([
+    const items = ["2024", "20245", "10k+ stars", "Breakfast"].map((label, i) =>
+      item(2024, {}, label, { own: { group: 9 - i, label, rank: 0 } }),
+    );
+    expect(sortGroups(items, sortKeys(items), OWN).map((g) => g.id)).toEqual([
       "y-2024",
+      "g-20245",
       "g-10k-stars",
       "g-breakfast",
     ]);

@@ -24,7 +24,7 @@ interface Context {
  * Shows held marks in Markdown: a text node with a `⟦guess⟧` or `[confirm …]` becomes the same
  * markers the rest of the site uses. Marks inside link titles and image text stay plain.
  */
-export const heldMarks = {
+const heldMarks = {
   name: "held-marks",
   text(node: { value: string }, ctx: Context): void {
     if (hasHeld(node.value))
@@ -33,7 +33,7 @@ export const heldMarks = {
 };
 
 /** Opens links to other sites with `rel="noopener"`. */
-export const externalLinks = {
+const externalLinks = {
   name: "external-links",
   element: {
     filter: ["a"],
@@ -52,7 +52,7 @@ const TABLE_BOX = "prose-table";
  * Puts each table in a box that scrolls sideways on a narrow screen, so the table itself stays a
  * table: one drawn as a block to scroll is no longer read out as a table by some screen readers.
  */
-export const tableBoxes = {
+const tableBoxes = {
   name: "table-boxes",
   element: {
     filter: ["table"],

@@ -9,14 +9,12 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
-import { CONTENT_DIR, readCollections, readLabels } from "../../../../src/lib/content/files";
+import { CONTENT_DIR, readLabels } from "../../../../src/lib/content/files";
 import { gearIndex } from "../../../../src/lib/toolkit";
-import { ContentError } from "../../../../src/lib/content/load";
+import { content } from "../../../../src/lib/content";
+import { ContentError } from "../../../../src/lib/content/problems";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 import {
-  draftRecipes,
-  linkRecipes,
-  readRecipe,
   readRecipes,
   readWeights,
   withPhotos,
@@ -80,8 +78,19 @@ const put = (dir: string, slug: string, facts: string, body: string): void => {
 
 const FACTS = "title: Toast\ndate: 2024\ncourse: breakfast\nservings: 2";
 
-const read = (body: string, facts = FACTS): Recipe =>
-  readRecipe("lab/recipes/toast", "toast", files(facts, body), labels);
+/** The toast recipe read from a folder of its own, by its two files, with Toolkit's gear if given. */
+const readFiles = (
+  { page, cook }: { readonly page: string; readonly cook: string },
+  gear?: Parameters<typeof readRecipes>[2],
+): Recipe => {
+  const root = tempDir({
+    "lab/recipes/toast/page.yaml": page,
+    "lab/recipes/toast/recipe.cook": cook,
+  });
+  return readRecipes(root, labels, gear, [], true)[0] as Recipe;
+};
+
+const read = (body: string, facts = FACTS): Recipe => readFiles(files(facts, body));
 
 /** The parts of a recipe's first step. */
 const firstParts = (body: string) => read(body).sections[0]?.steps[0]?.parts;
@@ -97,7 +106,7 @@ const issuesOf = (body: string, facts = FACTS): readonly string[] => {
   throw new Error("the recipe read without an error");
 };
 
-describe("readRecipe: ingredients", { tags: ["sanity"] }, () => {
+describe("a recipe's ingredients", { tags: ["sanity"] }, () => {
   test("each marked ingredient has its amount and unit, or its words, and notes and optional marks", () => {
     const r = read(
       [
@@ -130,8 +139,9 @@ describe("readRecipe: ingredients", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
-  const r = read(
+/** A recipe in two named parts, with timers. */
+const kneaded = (): Recipe =>
+  read(
     [
       "== Dough ==",
       "Mix @flour{2%cups} and @water{1%cup} in a #bowl{}.",
@@ -142,12 +152,15 @@ describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
     ].join("\n\n"),
   );
 
+describe("a recipe's sections, steps and timers", { tags: ["sanity"] }, () => {
   test("named parts keep their names, and steps number through the whole recipe", () => {
+    const r = kneaded();
     expect(r.sections.map((s) => s.name)).toEqual(["Dough", "Bake"]);
     expect(r.sections.map((s) => s.steps.map((st) => st.n))).toEqual([[1, 2], [3]]);
   });
 
   test("a step's words, ingredients, tools and timers are its parts; timers never scale, and a step lists the ingredients it uses once", () => {
+    const r = kneaded();
     const [mix, rest] = r.sections[0]?.steps ?? [];
     expect(mix?.parts).toEqual([
       { kind: "text", text: "Mix " },
@@ -175,6 +188,7 @@ describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
   });
 
   test("tools are listed once, and a note between steps is kept apart from them", () => {
+    const r = kneaded();
     expect(r.tools).toEqual(["bowl", "pan"]);
     expect(r.notes).toEqual(["Any oven works."]);
   });
@@ -209,7 +223,7 @@ describe("readRecipe: sections, steps and timers", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("readRecipe: facts", { tags: ["sanity"] }, () => {
+describe("a recipe's facts", { tags: ["sanity"] }, () => {
   test("prep and cook times add up to the total, and the line says what it serves and how long", () => {
     const r = read(
       "Toast @bread{2%slices}.",
@@ -244,16 +258,14 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
       ]);
     expect(read("@bread{2}", `${FACTS}\nprep time: 1 hr 15 min`).prep).toBe(75);
     expect(issuesOf("@bread{2}", FACTS.replace("breakfast", "brunch")).join(" ")).toMatch(
-      /unknown recipe course label "brunch"/,
+      /unknown recipes\.course label "brunch"/,
     );
     expect(() =>
-      readRecipe(
-        "lab/recipes/x",
-        "x",
-        { page: shortPage("title: X\ndate: 2024\ncourse: breakfast"), cook: "@bread{2}" },
-        labels,
-      ),
-    ).toThrow(/lab\/recipes\/x\/recipe\.cook[\s\S]*--- above and below/);
+      readFiles({
+        page: shortPage("title: X\ndate: 2024\ncourse: breakfast"),
+        cook: "@bread{2}",
+      }),
+    ).toThrow(/lab\/recipes\/toast\/recipe\.cook[\s\S]*--- above and below/);
     expect(() => read("@bread{2}", FACTS.replace("date: 2024", "date: soon"))).toThrow(
       /lab\/recipes\/toast\/page\.yaml is not valid/,
     );
@@ -317,14 +329,11 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
 
   test("its gear defaults to none, and a name Toolkit doesn't list fails when Toolkit is given", () => {
     expect(read("Toast @bread{2}.").gear).toEqual([]);
-    const gear = gearIndex(readCollections().toolkit);
+    const gear = gearIndex(content.toolkit);
     const facts = `${FACTS}\ngear: [EOS R8, A spoon]`;
     const raw = files(facts, "Toast @bread{2}.");
-    expect(readRecipe("lab/recipes/toast", "toast", raw, labels).gear).toEqual([
-      "EOS R8",
-      "A spoon",
-    ]);
-    expect(() => readRecipe("lab/recipes/toast", "toast", raw, labels, gear)).toThrow(
+    expect(readFiles(raw).gear).toEqual(["EOS R8", "A spoon"]);
+    expect(() => readFiles(raw, gear)).toThrow(
       /toast\/page\.yaml[\s\S]*gear: "A spoon" isn't in Toolkit/,
     );
     const root = tempDir();
@@ -353,36 +362,39 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
   });
 });
 
-/** A recipe that uses the green sauce, with a swap for it. */
-const toast = (): Recipe =>
-  read(
-    "Spread @./sauce{2%tbsp} on @bread{2%slices}.",
+/** The toast that uses the green sauce, with a swap for it, beside these other recipes. */
+const readToast = (others: Record<string, readonly [facts: string, body: string]>): Recipe[] => {
+  const root = tempDir();
+  const dir = join(root, "lab", "recipes");
+  put(
+    dir,
+    "toast",
     `${FACTS}\nswaps:\n  sauce:\n    - use: butter\n  bread:\n    - use: crackers`,
+    "Spread @./sauce{2%tbsp} on @bread{2%slices}.",
   );
+  for (const [slug, [facts, body]] of Object.entries(others)) put(dir, slug, facts, body);
+  return readRecipes(root, labels);
+};
 
 describe("links between recipes", { tags: ["sanity"] }, () => {
-  const sauce = readRecipe(
-    "lab/recipes/sauce",
-    "sauce",
-    files("title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
-    labels,
-  );
+  const SAUCE = [
+    "title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4",
+    "Blend @parsley{1%cup}.",
+  ] as const;
+
   test("an ingredient written @./slug is that recipe, named by its title, swaps and all", () => {
-    expect(toast().ingredients[0]).toMatchObject({ name: "sauce", recipe: "sauce" });
-    const [linked] = linkRecipes([toast(), sauce], (s) => s);
+    const [sauce, linked] = readToast({ sauce: SAUCE });
     expect(linked?.ingredients.map((i) => [i.name, i.recipe])).toEqual([
       ["Green sauce", "sauce"],
       ["bread", undefined],
     ]);
     expect(Object.keys(linked?.swaps ?? {})).toEqual(["Green sauce", "bread"]);
-    // A recipe with no links comes back as it was.
-    expect(linkRecipes([sauce], (s) => s)[0]).toBe(sauce);
+    // A recipe with no links keeps its own names.
+    expect(sauce?.ingredients.map((i) => [i.name, i.recipe])).toEqual([["parsley", undefined]]);
   });
 
   test("a link to a missing recipe, or one outside the folder, stops the build", () => {
-    expect(() => linkRecipes([toast()], (s) => `recipes/${s}.cook`)).toThrow(
-      /recipes\/toast\.cook[\s\S]*no recipe "sauce"/,
-    );
+    expect(() => readToast({})).toThrow(/recipes\/toast\/recipe\.cook[\s\S]*no recipe "sauce"/);
     expect(() => read("Spread @./sauces/green{2%tbsp}.")).toThrow(
       /link another recipe as @\.\/<slug>/,
     );
@@ -486,19 +498,13 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
   test("a mistake in a file's YAML fails as a content problem that names the file", () => {
     const broken = "title: [Toast\n";
     const { cook } = files(FACTS, "@bread{2}");
+    expect(thrown(() => readFiles({ page: broken, cook })).file).toMatch(
+      /\/lab\/recipes\/toast\/page\.yaml$/,
+    );
+    const page = files(FACTS, "").page;
     expect(
-      thrown(() => readRecipe("lab/recipes/toast", "toast", { page: broken, cook }, labels)).file,
-    ).toBe("lab/recipes/toast/page.yaml");
-    expect(
-      thrown(() =>
-        readRecipe(
-          "lab/recipes/toast",
-          "toast",
-          { page: files(FACTS, "").page, cook: `---\n${broken}---\n\n@bread{2}\n` },
-          labels,
-        ),
-      ).file,
-    ).toBe("lab/recipes/toast/recipe.cook");
+      thrown(() => readFiles({ page, cook: `---\n${broken}---\n\n@bread{2}\n` })).file,
+    ).toMatch(/\/lab\/recipes\/toast\/recipe\.cook$/);
     const root = tempDir();
     writeFileSync(join(root, "site.yaml"), `weights: [flour\n`);
     expect(thrown(() => readWeights(root)).file).toBe(join(root, "site.yaml"));
@@ -630,7 +636,6 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
     expect(
       withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
     ).toHaveLength(2);
-    expect(draftRecipes("src/content", true)).toEqual(new Set());
   });
 });
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { fill } from "../../../src/lib/cards";
 import { initDownloads } from "../../../src/scripts/download";
+import { pressKey } from "../../helpers/stand-ins";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -26,19 +27,14 @@ describe("the Download button", { tags: ["sanity"] }, () => {
     const box = await wired();
     const summary = box.querySelector("summary") as HTMLElement;
     box.open = true;
-    box
-      .querySelector("a")
-      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    pressKey(box.querySelector("a"), "Escape");
     expect(box.open).toBe(false);
     expect(document.activeElement).toBe(summary);
     // Escape on a closed list is left to the page.
-    const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    box.dispatchEvent(late);
+    const late = pressKey(box, "Escape");
     expect(late.defaultPrevented).toBe(false);
     box.open = true;
-    box
-      .querySelector("a")
-      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    pressKey(box.querySelector("a"), "Enter");
     expect(box.open).toBe(true);
     box.querySelector("b")?.click();
     expect(box.open).toBe(true);

@@ -15,23 +15,18 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
-import { dirOf, kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/kinds";
+import {
+  ADDRESS_LISTS,
+  dirOf,
+  kindNamed,
+  kindSchema,
+  labelsFrom,
+  type Kind,
+} from "@markurtz/content/kinds";
 import { problemsOf, readPage } from "@markurtz/content/short";
 import { readSite, SITE_NAME, type Site } from "@markurtz/content/site";
-import { ContentError } from "./load.ts";
+import { ContentError } from "./problems.ts";
 import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
-
-/** Where each kind keeps its folders, inside the content folder. */
-export const KIND_DIRS = {
-  software: dirOf("software"),
-  research: dirOf("research"),
-  talk: dirOf("talk"),
-  experience: dirOf("experience"),
-  project: dirOf("project"),
-  recipe: dirOf("recipe"),
-  album: dirOf("album"),
-  post: dirOf("post"),
-} as const;
 
 /** One page folder, read and checked. */
 export interface ReadFolder {
@@ -144,14 +139,11 @@ const readFolder = (
   }
   const facts = (raw as { facts?: Record<string, unknown> } | null)?.facts ?? {};
   // Posts here and elsewhere share a folder: one with a source was published elsewhere.
-  const name = dir === KIND_DIRS.post ? ("source" in facts ? "external" : "post") : kinds[0];
+  const name = dir === dirOf("post") ? ("source" in facts ? "external" : "post") : kinds[0];
   if (name === undefined || !kinds.includes(name)) return [];
   const kind = kindNamed(name);
   return [{ id, file, kind, page: withoutDrafts(modelOf(file, raw, kind, site), hidden) }];
 };
-
-/** The keys whose items are addresses: a role's built list, an experiment's related list. */
-const ADDRESS_LISTS = ["built", "related"] as const;
 
 /** A page with no address in its lists that names a draft: a build skips them. */
 const withoutDrafts = (
@@ -171,20 +163,20 @@ const withoutDrafts = (
 /** The record collections that read from page folders, and the kinds and folders they read. */
 export const RECORD_FOLDERS = {
   roles: {
-    dir: KIND_DIRS.experience,
+    dir: dirOf("experience"),
     kinds: ["experience"],
     only: (p: ReadFolder) => !p.page["school"],
   },
   education: {
-    dir: KIND_DIRS.experience,
+    dir: dirOf("experience"),
     kinds: ["experience"],
     only: (p: ReadFolder) => Boolean(p.page["school"]),
   },
-  software: { dir: KIND_DIRS.software, kinds: ["software"], only: () => true },
-  research: { dir: KIND_DIRS.research, kinds: ["research"], only: () => true },
-  talks: { dir: KIND_DIRS.talk, kinds: ["talk"], only: () => true },
+  software: { dir: dirOf("software"), kinds: ["software"], only: () => true },
+  research: { dir: dirOf("research"), kinds: ["research"], only: () => true },
+  talks: { dir: dirOf("talk"), kinds: ["talk"], only: () => true },
   posts: {
-    dir: KIND_DIRS.post,
+    dir: dirOf("post"),
     kinds: ["post", "external"],
     only: (p: ReadFolder) => p.kind.name === "external",
   },

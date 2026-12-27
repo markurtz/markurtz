@@ -25,7 +25,7 @@ import { pathToFileURL } from "node:url";
 /** The host list, from the repo root. */
 export const HOSTS_FILE = ".github/egress-hosts.txt";
 /** The groups the setup action always lets through. */
-export const SETUP_GROUPS = ["github", "github-files", "mise", "tools"];
+const SETUP_GROUPS = ["github", "github-files", "mise", "tools"];
 /** Hosts jobs contact that nothing needs: never let through, never reported. */
 export const UNNEEDED = "unneeded";
 /**

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The tabbed sections: each one's tabs and counts, and which pages switch in place.
 import { describe, expect, test } from "vitest";
 import { content, labProjects, recipes } from "../../../src/lib/content";
 import { postsIn } from "../../../src/lib/items";
-import { TABBED, isTabbed, tabsOf } from "../../../src/lib/tabs";
+import { isTabbed, tabsOf } from "../../../src/lib/tabs";
 
 describe("tabsOf", { tags: ["sanity"] }, () => {
   test("Professional leads with its own page, then its three lists with their counts", () => {
@@ -39,7 +40,8 @@ describe("tabsOf", { tags: ["sanity"] }, () => {
 
 describe("isTabbed", { tags: ["sanity"] }, () => {
   test("every tab's page switches in place; other pages do not", () => {
-    for (const s of TABBED) for (const t of tabsOf(s).tabs) expect(isTabbed(t.path)).toBe(true);
+    for (const s of ["professional", "lab", "studio", "blog"] as const)
+      for (const t of tabsOf(s).tabs) expect(isTabbed(t.path)).toBe(true);
     expect(isTabbed("professional/")).toBe(true);
     expect(isTabbed("toolkit/")).toBe(false);
     expect(isTabbed("lab/projects/coffee-table/")).toBe(false);

@@ -16,9 +16,6 @@ import type {
   Accessibility,
   AlbumPage,
   DocumentCollection,
-  Download,
-  Film,
-  Image,
   Labels,
   Media,
   MediaRecord,
@@ -39,12 +36,12 @@ import type {
   TalkIn,
   Toolkit,
   Work,
-  WorkPlace,
   WorkRecord,
 } from "./schema.ts";
 import { unreleased } from "@markurtz/media-contract/tags";
 import { siteOrder } from "@markurtz/content/dates";
-import { DOCUMENTS, RECORDS, TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
+import { dirOf } from "@markurtz/content/kinds";
+import { DOCUMENTS, RECORDS, TAG_GROUPS } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
 import { builtOf } from "../entries.ts";
@@ -52,23 +49,25 @@ import {
   albumRecords,
   hostedPost,
   layoutIssues,
-  PAGE_DIRS,
   pagesOf,
   projectRecords,
   type PageOf,
 } from "./pages.ts";
+import { itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import {
-  fileKey,
-  coverFile,
-  itemPath,
-  parseItemPath,
-  shownFiles,
-  type ItemKind,
-  type RecordFile,
-} from "@markurtz/media-contract/records";
-import { downloadFile } from "@markurtz/media-contract/files";
+  downloadsOf,
+  lackedPicture,
+  mediaOf,
+  pictureKey,
+  plansIssues,
+  postPicture,
+  withCover,
+  withMedia,
+  withPlans,
+} from "./pictures.ts";
+import { ContentError, MEDIA_RECORDS, type Report } from "./problems.ts";
+import { projectProse, projectViews } from "./project-views.ts";
 import { DRAFTS_SHOWN, draftPaths } from "./drafts.ts";
-import { MEDIA_BASE } from "../env.ts";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -131,11 +130,8 @@ export interface Content {
   readonly drafts: ReadonlySet<string>;
 }
 
-/** Where the items' media records are, for error messages. */
-export const MEDIA_RECORDS = "src/content/";
-
 /** Where a collection's files are, for error messages. */
-export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
+const collectionPath = (name: RecordCollection | DocumentCollection): string =>
   name === "studio"
     ? "src/content/studio/albums/"
     : name === "projects"
@@ -143,51 +139,6 @@ export const collectionPath = (name: RecordCollection | DocumentCollection): str
       : ["posts", "roles", "education", "software", "research", "talks"].includes(name)
         ? `src/content/${name}/`
         : `src/content/${name}.yaml`;
-
-/** Content that does not hold together. The message names the file and the record. */
-export class ContentError extends Error {
-  /** The file or folder, such as `src/content/software/`. */
-  readonly file: string;
-  /** One line per problem. */
-  readonly issues: readonly string[];
-
-  /** @param file The file. @param issues One line per problem. */
-  constructor(file: string, issues: readonly string[]) {
-    super(`${file} is not valid:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
-    this.name = "ContentError";
-    this.file = file;
-    this.issues = issues;
-  }
-}
-
-/** Throws when a collection's checks found problems. */
-const fail = (name: RecordCollection | DocumentCollection, issues: string[]): void => {
-  if (issues.length) raise(new ContentError(collectionPath(name), issues), name);
-};
-
-/** Where {@link assemble} hands its problems instead of throwing them, while it is given one. */
-let reporting: Report | undefined;
-
-/** Throws a problem, or hands it on while {@link assemble} was given somewhere to report it. */
-const raise = (error: ContentError, collection?: string): void => {
-  if (!reporting) throw error;
-  reporting(error, collection);
-};
-
-/**
- * Takes the problems {@link assemble} finds, in place of throwing the first: the dev server's way.
- *
- * @param error The problem, its file and its lines.
- * @param collection The collection its lines name entries of, when they do.
- */
-export type Report = (error: ContentError, collection?: string) => void;
-
-/**
- * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
- * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml`, its words its body rows); a folder starting
- * with `_` is a template.
- */
-export const POSTS_DIR = "posts";
 
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
@@ -202,7 +153,7 @@ export const PLAIN: readonly PlainCollection[] = RECORDS.filter(
  * What a reader of the content hands over, before it is put together: Astro's collections in a
  * build, the files themselves outside one (the README's blocks, the Site manager, the tests).
  */
-export interface Sources {
+interface Sources {
   /** One record collection's entries, as its files hold them. */
   readonly records: (name: PlainCollection) => readonly Entry<unknown>[];
   /** One single-document collection's document. */
@@ -245,9 +196,9 @@ export const collectionsOf = (from: Sources): Collections => {
     ...(documents as Pick<Collections, DocumentCollection>),
     media: from.media,
     pages: [
-      ...pagesOf(PAGE_DIRS.albums, from.albums),
-      ...pagesOf(PAGE_DIRS.projects, from.projects),
-      ...pagesOf(PAGE_DIRS.posts, from.hosted),
+      ...pagesOf(dirOf("album"), from.albums),
+      ...pagesOf(dirOf("project"), from.projects),
+      ...pagesOf(dirOf("post"), from.hosted),
     ],
     drafts: draftPaths(from.root),
   };
@@ -260,7 +211,7 @@ export const collectionsOf = (from: Sources): Collections => {
  * @param external The external posts' files, by file name.
  * @param hosted The hosted posts' front matter, by folder.
  */
-export const mergePosts = (
+const mergePosts = (
   external: readonly Entry<ExternalPost>[],
   hosted: readonly Entry<HostedPost>[],
 ): Entry<Post>[] =>
@@ -282,23 +233,18 @@ export const mergePosts = (
 
 /** A list's entries in the site's order (or another), each with its place in it as its order. */
 const ordered = <T extends object>(
-  name: RecordCollection,
   entries: readonly Entry<T>[],
-  key?: (data: T) => string | undefined,
   by: (a: T, b: T) => number = (a, b) =>
     siteOrder(a as Readonly<Record<string, unknown>>, b as Readonly<Record<string, unknown>>),
-): (T & { readonly order: number })[] => {
-  fail(
-    name,
-    entries
-      .filter((e) => key && key(e.data) !== undefined && key(e.data) !== e.id)
-      .map((e) => `${e.id}.yaml: its id is "${key?.(e.data)}"; name the file after it`),
-  );
-  return entries
+): (T & { readonly order: number })[] =>
+  entries
     .map((e) => e.data)
     .toSorted(by)
     .map((data, i) => Object.assign({}, data, { order: i + 1 }));
-};
+
+/** Sorts records that already have a place of their own. */
+const byPlace = (a: { readonly order: number }, b: { readonly order: number }): number =>
+  a.order - b.order;
 
 /** The site's identity in English. */
 const site = (): Site => {
@@ -333,16 +279,16 @@ export const assemble = (
   report?: Report,
   showDrafts: boolean = DRAFTS_SHOWN,
 ): Content => {
-  reporting = report;
-  try {
-    return assembled(c, showDrafts);
-  } finally {
-    reporting = undefined;
-  }
-};
-
-/** {@link assemble}'s work. */
-const assembled = (c: Collections, showDrafts: boolean): Content => {
+  /** Throws the problems some checks found, or hands them on where `report` takes them. */
+  const raise = (file: string, issues: readonly string[], collection?: string): void => {
+    if (!issues.length) return;
+    const error = new ContentError(file, issues);
+    if (!report) throw error;
+    report(error, collection);
+  };
+  const fail = (name: RecordCollection, issues: readonly string[]): void =>
+    raise(collectionPath(name), issues, name);
+  const failMedia = (issues: readonly string[]): void => raise(MEDIA_RECORDS, issues);
   // The dev site shows drafts; a build leaves them out.
   const drafts = new Set(
     showDrafts
@@ -365,29 +311,21 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
       new Map(c.media.map((e) => [e.id, e.data])),
     ),
   );
-  const studio = ordered(
-    "studio",
-    c.studio,
-    (r) => r.slug,
-    (a, b) => a.order - b.order,
-  ).filter((w) => !drafts.has(itemPath("album", w.slug)));
-  const projects = ordered(
-    "projects",
-    c.projects,
-    (r) => r.slug,
-    (a, b) => a.order - b.order,
-  ).filter((w) => !drafts.has(itemPath("project", w.slug)));
+  const studio = ordered(c.studio, byPlace).filter((w) => !drafts.has(itemPath("album", w.slug)));
+  const projects = ordered(c.projects, byPlace).filter(
+    (w) => !drafts.has(itemPath("project", w.slug)),
+  );
   const media = mediaOf(records, projects);
   const content: Content = {
     site: site(),
-    roles: ordered("roles", c.roles, (r) => r.id),
-    education: ordered("education", c.education, (r) => r.id),
-    software: ordered("software", c.software, (r) => r.id),
-    research: ordered("research", c.research, (r) => r.id).map((p) => {
+    roles: ordered(c.roles),
+    education: ordered(c.education),
+    software: ordered(c.software),
+    research: ordered(c.research).map((p) => {
       const pdf = downloadsOf(records, "paper", p.id).find((d) => d.kind === "pdf");
       return pdf ? Object.assign({}, p, { pdf: pdf.href }) : p;
     }),
-    talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
+    talks: ordered(c.talks).map((k) => {
       const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
       // Its picture by its key, and its slides' address from its media record.
       return Object.assign({}, k, {
@@ -404,7 +342,7 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts, undefined, (a, b) => a.order - b.order)
+    posts: ordered(c.posts, byPlace)
       .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
       .map(postPicture(records)),
     toolkit: c.toolkit,
@@ -510,11 +448,6 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
   return content;
 };
 
-/** Throws when the media records' checks found problems. */
-const failMedia = (issues: string[]): void => {
-  if (issues.length) raise(new ContentError(MEDIA_RECORDS, issues));
-};
-
 /**
  * What is wrong with the records as a whole: each must sit at a page path of its own kind, for an
  * item the site has. Client galleries' records live in the private bucket, never here.
@@ -540,194 +473,6 @@ const recordIssues = (c: Collections): string[] => {
     return items && !items.has(at.slug) ? [`${id}/media.yaml: no ${at.kind} "${at.slug}"`] : [];
   });
 };
-
-/** How a picture or film looks to the pages, from its file in an item's record. */
-const imageOf = (path: string, f: RecordFile): Image => ({
-  key: fileKey(path, f.n),
-  // A picture that is not a draft has its size, widths, preview, alt text and license.
-  width: f.width as number,
-  height: f.height as number,
-  widths: f.widths as number[],
-  preview: f.preview,
-  version: f.version,
-  taken: f.taken,
-  tags: f.tags,
-  place: f.place,
-  alt: f.alt,
-  headline: f.headline,
-  creator: f.creator,
-  credit: f.credit,
-  copyright: f.copyright,
-  license: f.license,
-  software: f.software,
-  caption: f.caption,
-  camera: f.camera,
-  lens: f.lens,
-  exposure: f.exposure,
-  priority: f.priority,
-  hdr: f.hdr,
-});
-
-/** A film as the pages see it: a film that is not a draft has its size, copies and length. */
-const filmOf = (path: string, f: RecordFile): Film => {
-  const { widths: _widths, hdr: _hdr, ...rest } = imageOf(path, f);
-  return { ...rest, copies: f.copies as number[], duration: f.duration };
-};
-
-/** An item's PDFs and other downloads, in page order, each with its address on the media host. */
-const downloadsOf = (
-  records: ReadonlyMap<string, MediaRecord>,
-  kind: ItemKind,
-  slug: string,
-): Download[] => {
-  const path = itemPath(kind, slug);
-  const record = records.get(path);
-  return (record ? shownFiles(record) : []).flatMap((f) =>
-    f.kind === "pdf" || f.kind === "file"
-      ? [
-          {
-            href: new URL(downloadFile(fileKey(path, f.n), f.version, f.name), MEDIA_BASE).href,
-            name: f.name,
-            title: f.title,
-            kind: f.kind,
-            bytes: f.bytes as number,
-            pages: f.pages,
-          },
-        ]
-      : [],
-  );
-};
-
-/** The size of the drawing a project shows until it has a picture. */
-/** A placeholder picture: its key, and the size of the coming-soon drawing. */
-const placeholder = (key: string): Image => ({
-  key,
-  placeholder: true,
-  width: 800,
-  height: 534,
-  widths: [800],
-});
-
-/**
- * A picture named in facts as its key: a site picture (one of Home's) as named, or a file of the item's own by
- * number. A file still a draft (no alt text yet) is no picture yet, so the card shows its own.
- */
-const pictureKey = (
-  records: ReadonlyMap<string, MediaRecord>,
-  path: string,
-  img: number | string | undefined,
-): string | undefined => {
-  if (typeof img !== "number") return img;
-  const file = records.get(path)?.files.find((f) => f.n === img);
-  return file && !file.draft && file.kind === "image" ? fileKey(path, img) : undefined;
-};
-
-/** Why a picture named by number can't be one: its media record has no picture by it. */
-const lackedPicture = (
-  records: ReadonlyMap<string, MediaRecord>,
-  path: string,
-  img: number | string | undefined,
-): string[] =>
-  typeof img === "number" &&
-  !records.get(path)?.files.some((f) => f.n === img && f.kind === "image")
-    ? [`img ${img}: its media.yaml has no picture ${img}`]
-    : [];
-
-/** A post with its picture by its key: a hosted post's own file by number becomes its key. */
-const postPicture =
-  (records: ReadonlyMap<string, MediaRecord>) =>
-  (p: PostIn): Post =>
-    Object.assign({}, p, { img: pictureKey(records, itemPath("post", p.slug ?? ""), p.img) });
-
-/** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
-const projectImage = (
-  w: Pick<ProjectRecord, "slug" | "yt" | "covers">,
-  records: ReadonlyMap<string, MediaRecord>,
-): string => {
-  const path = itemPath("project", w.slug);
-  const record = records.get(path);
-  const cover = record && coverFile(record, w.covers);
-  if (cover) return fileKey(path, cover.n);
-  return w.yt ? `yt-${w.yt}` : fileKey(path, 1);
-};
-
-/**
- * Every picture and film the pages show: each live item's shown files (Home's are the site's own,
- * such as the portrait), the coming-soon drawing an album with nothing yet shows, and the
- * placeholder drawing of each project with no picture yet.
- */
-const mediaOf = (
-  records: ReadonlyMap<string, MediaRecord>,
-  projects: readonly ProjectRecord[],
-): Media => {
-  const files = [...records].flatMap(([path, r]) => shownFiles(r).map((f) => ({ path, f })));
-  // A project with no picture of its own: no record, or one of only downloads or films.
-  const placeholders = projects
-    .filter((w) => {
-      const record = records.get(itemPath("project", w.slug));
-      return !w.yt && !(record && coverFile(record, w.covers));
-    })
-    .map((w) => placeholder(projectImage(w, records)));
-  return {
-    images: [
-      { ...placeholder(COMING_SOON), height: 533 },
-      ...files.filter(({ f }) => f.kind === "image").map(({ path, f }) => imageOf(path, f)),
-      ...placeholders,
-    ],
-    films: files.filter(({ f }) => f.kind === "video").map(({ path, f }) => filmOf(path, f)),
-  };
-};
-
-/**
- * A file a record shows by its number, as a download's address; none when the record lacks it or
- * keeps it a draft, which may not be on the media host.
- */
-const fileHref = (
-  records: ReadonlyMap<string, MediaRecord>,
-  path: string,
-  n: number,
-): string | undefined => {
-  const record = records.get(path);
-  const f = record && shownFiles(record).find((file) => file.n === n);
-  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), MEDIA_BASE).href;
-};
-
-/** A project whose plans are a file of its own, by number: that file's address on the media host. */
-const withPlans = (w: ProjectRecord, records: ReadonlyMap<string, MediaRecord>): ProjectRecord => {
-  const plans = w.design?.plans;
-  if (typeof plans !== "number") return w;
-  const href = fileHref(records, itemPath("project", w.slug), plans);
-  return href ? { ...w, design: { ...w.design, plans: href } } : w;
-};
-
-/**
- * A project's plans that name a file its media record doesn't show: one it lacks, or a draft, as a
- * guide's step photo must be one its page shows.
- */
-const plansIssues = (
-  projects: readonly ProjectRecord[],
-  records: ReadonlyMap<string, MediaRecord>,
-): string[] =>
-  projects.flatMap((w) => {
-    const plans = w.design?.plans;
-    if (typeof plans !== "number") return [];
-    const path = itemPath("project", w.slug);
-    if (fileHref(records, path, plans)) return [];
-    const drafted = records.get(path)?.files.some((f) => f.n === plans && f.draft);
-    return [
-      `${w.slug}: design.plans: ${drafted ? `file ${plans} of its media.yaml is a draft` : `its media.yaml has no file ${plans}`}`,
-    ];
-  });
-
-/** A project with its picture. */
-const withCover = (
-  w: ProjectRecord,
-  records: ReadonlyMap<string, MediaRecord>,
-): ProjectRecord & { img: string } => ({ ...w, img: projectImage(w, records) });
-
-/** A record's video id that YouTube's thumbnail address can't be made from. */
-const badVideo = (owner: string, yt: string | undefined): string[] =>
-  yt !== undefined && !ytThumb(`yt-${yt}`) ? [`${owner}: "${yt}" is not a YouTube video id`] : [];
 
 /**
  * The posts' own checks: every post image exists, no two hosted posts share an address once their
@@ -765,137 +510,6 @@ const postIssues = (
   ];
 };
 
-/** The block for each project part, by part. */
-const VIEW_BLOCK = { builds: "build", designs: "design", code: "code" } as const;
-
-/** The parts a project has: one for each of its build, design and code blocks, in that order. */
-const viewsOf = (r: ProjectRecord): ProjectView[] => PROJECT_VIEWS.filter((v) => r[VIEW_BLOCK[v]]);
-
-/**
- * A project's words, by part: the body before any `## ` heading is its first part's, and each
- * `## How I built it`, `## The plans` or `## The code` starts a later part's. Headings inside
- * fenced code don't count.
- *
- * @param r The project's record.
- * @returns Each part's words in Markdown, and what is wrong with the body.
- */
-export const projectProse = (
-  r: ProjectRecord,
-): { texts: Partial<Record<ProjectView, string>>; issues: string[] } => {
-  const t = useTranslations("en");
-  const views = viewsOf(r);
-  const heads = new Map(PROJECT_VIEWS.map((v) => [t(`lab.about.${v}`), v]));
-  const texts: Partial<Record<ProjectView, string>> = {};
-  const issues: string[] = [];
-  let part: ProjectView | undefined = views[0];
-  let lines: string[] = [];
-  let fence: string | undefined;
-  const close = (): void => {
-    const words = lines.join("\n").trim();
-    if (part && words) texts[part] = words;
-    lines = [];
-  };
-  for (const line of (r.body ?? "").split(/\r?\n/)) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (mark && (!fence || mark.startsWith(fence))) fence = fence ? undefined : mark;
-    const head = fence || mark ? undefined : /^ {0,3}## +(.*?)(?: +#+)? *$/.exec(line)?.[1];
-    if (head === undefined) {
-      lines.push(line);
-      continue;
-    }
-    close();
-    const next = heads.get(head);
-    const at = (v: ProjectView | undefined): number => (v ? views.indexOf(v) : -1);
-    if (next === undefined || at(next) < 1 || at(next) <= at(part)) {
-      const allowed = views.slice(1).map((v) => `"## ${t(`lab.about.${v}`)}"`);
-      issues.push(
-        `${r.slug}/page.yaml: intro: "## ${head}" isn't a heading for a later part of it, in order; ${
-          allowed.length
-            ? `use ${allowed.join(" or ")}`
-            : "with one part, write its words without a ## heading"
-        }`,
-      );
-      part = undefined;
-    } else part = next;
-  }
-  close();
-  return { texts, issues };
-};
-
-/** A project's pages: one for each of its build, design and code, in that order. */
-const projectViews = (r: ProjectRecord & { readonly img: string }): Project[] => {
-  const { build, design, code, body: _body, ...shared } = r;
-  const views = viewsOf(r);
-  const { texts } = projectProse(r);
-  return views.map((sub): Project => {
-    // A project has a view only for a block it has.
-    const block = { build, design, code }[VIEW_BLOCK[sub]] as NonNullable<
-      typeof build | typeof design | typeof code
-    >;
-    const { link, status, ...rest } = block as typeof block & {
-      link?: Project["ext"];
-      status?: string;
-      plans?: string | number;
-    };
-    // Plans by number are a file's address by now (withPlans); one with no file fails its check.
-    if (typeof rest.plans === "number") delete rest.plans;
-    return Object.assign({}, shared, rest as Omit<typeof rest, "plans"> & { plans?: string }, {
-      sub,
-      views,
-      badge: status,
-      ext: link,
-      text: texts[sub],
-    });
-  });
-};
-
-/** The key of the one placeholder an album with no uploaded photos or film shows. */
-export const COMING_SOON = "site/coming-soon";
-
-/**
- * An album as its pages show it: its photos, places and film from its media record. One shown as a
- * YouTube video with no photo of its own shows the video's thumbnail; one with nothing shows a
- * single coming-soon placeholder. Only an album with a film can have no photos: its pages lead
- * with the film.
- */
-const withMedia = (w: WorkRecord, record: MediaRecord | undefined): Work => {
-  const path = itemPath("album", w.slug);
-  const shown = record ? shownFiles(record) : [];
-  const pictures = shown.filter((f) => f.kind === "image");
-  const cover = record && coverFile(record, w.covers);
-  // The cover leads; the rest follow in the record's order.
-  const lead = cover ? [cover, ...pictures.filter((f) => f !== cover)] : pictures;
-  const photos = lead.map((f) => fileKey(path, f.n));
-  const video = shown.find((f) => f.kind === "video");
-  const film = video && { key: fileKey(path, video.n), dur: video.duration ?? "0:00" };
-  return {
-    ...w,
-    ...(film ? { film } : {}),
-    ...(pictures.some((f) => f.place?.name ?? f.place?.town)
-      ? { places: placesIn(path, pictures) }
-      : {}),
-    photos: photos.length || film ? photos : w.yt ? [`yt-${w.yt}`] : [COMING_SOON],
-  };
-};
-
-/**
- * Where an album's photos were taken: one entry per named place or town, in the order the photos
- * first reach it.
- */
-const placesIn = (path: string, pictures: readonly RecordFile[]): WorkPlace[] => {
-  const byTown = new Map<string, WorkPlace & { photos: string[] }>();
-  for (const f of pictures) {
-    const town = f.place?.name ?? f.place?.town;
-    if (!town) continue;
-    const name = `${town}\u0000${f.place?.country ?? ""}`;
-    const place = byTown.get(name) ?? {
-      name: town,
-      country: f.place?.country,
-      pin: f.place?.pin,
-      photos: [],
-    };
-    byTown.set(name, place);
-    place.photos.push(fileKey(path, f.n));
-  }
-  return [...byTown.values()];
-};
+/** A record's video id that YouTube's thumbnail address can't be made from. */
+const badVideo = (owner: string, yt: string | undefined): string[] =>
+  yt !== undefined && !ytThumb(`yt-${yt}`) ? [`${owner}: "${yt}" is not a YouTube video id`] : [];

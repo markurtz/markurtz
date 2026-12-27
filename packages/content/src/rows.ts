@@ -111,7 +111,7 @@ export interface Run {
 }
 
 /** A body's runs, in order. */
-export const runsOf = (rows: readonly unknown[]): Run[] => {
+const runsOf = (rows: readonly unknown[]): Run[] => {
   const runs: Run[] = [];
   rows.forEach((row, n) => {
     const section = wordOf(row) === "section";

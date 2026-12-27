@@ -8,12 +8,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
-  draftExperiments,
   readExperiments,
   withPictures,
   type Experiment,
 } from "../../../src/lib/content/experiments";
-import { ContentError } from "../../../src/lib/content/load";
+import { draftSlugs } from "../../../src/lib/content/drafts";
+import { ContentError } from "../../../src/lib/content/problems";
 import { experimentChips, relatedCards } from "../../../src/lib/experiments";
 import { pageContext } from "../../../src/lib/html";
 import { experimentItems } from "../../../src/lib/items";
@@ -114,13 +114,13 @@ describe("withPictures", { tags: ["sanity"] }, () => {
   test("a draft experiment a build leaves out is no stray, though its record is among the drafts", () => {
     const root = withExperiments({ "draft-one": `draft: true\n${DONE}`, live: DONE });
     // A build names the draft it left out; the dev site, which shows drafts, names none.
-    expect([...draftExperiments(root, false)]).toEqual(["draft-one"]);
-    expect([...draftExperiments(root, true)]).toEqual([]);
+    expect([...draftSlugs(root, "experiment", false)]).toEqual(["draft-one"]);
+    expect([...draftSlugs(root, "experiment", true)]).toEqual([]);
     const content = { records: new Map(), drafts: new Set(["lab/experiments/draft-one"]) };
     const built = readExperiments(root).filter((e) => e.slug !== "draft-one");
-    expect(withPictures(built, content, draftExperiments(root, false)).map((e) => e.slug)).toEqual(
-      built.map((e) => e.slug),
-    );
+    expect(
+      withPictures(built, content, draftSlugs(root, "experiment", false)).map((e) => e.slug),
+    ).toEqual(built.map((e) => e.slug));
     expect(() => withPictures(built, content)).toThrow('no experiment "draft-one"');
   });
 
@@ -231,7 +231,7 @@ describe("experimentChips and relatedCards", { tags: ["sanity"] }, () => {
     );
     expect(cards[3]?.title).toBe("About");
     // Each one has a picture: a record's own, or an experiment drawing for any other page.
-    expect(cards.every((c) => c.media.img ?? c.media.cover)).toBeTruthy();
+    expect(cards.every((c) => c.media.img ?? c.media.cover ?? c.media.logo)).toBeTruthy();
     expect(cards[3]?.media.cover).toMatch(/^ex-/);
   });
 

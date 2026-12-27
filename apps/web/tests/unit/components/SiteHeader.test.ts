@@ -4,10 +4,7 @@
 // The header: the current section marked in the links and the menu, the
 // theme switch and the menu button.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
-
-const t = useTranslations();
+import { mountSample, t } from "../../helpers/components";
 
 describe("SiteHeader", { tags: ["sanity"] }, () => {
   test("marks the current section and page in both lists", async () => {

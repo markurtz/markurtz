@@ -18,7 +18,6 @@ import {
   picksOf,
   placesOf,
   rulesOf,
-  runsOf,
   spanOf,
   wordOf,
   type BodyForm,
@@ -110,14 +109,12 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
 describe("runs and moves", { tags: ["sanity"] }, () => {
   test("runs and spans", () => {
     const rows = [{ text: "lead" }, ...homeBody];
-    expect(runsOf(rows).map((r) => [r.at, r.count, r.section])).toEqual([
-      [0, 1, false],
-      [1, 4, true],
-      [5, 2, true],
-    ]);
+    // The rows before the first section are a run of their own, which no section moves into.
+    expect(placesOf(home, rows, 1)).toEqual([7]);
+    expect(placesOf(home, rows, 5)).toEqual([1]);
     expect(spanOf(rows, 1)).toBe(4);
     expect(spanOf(rows, 2)).toBe(1);
-    expect(runsOf([])).toEqual([]);
+    expect(bodyIssues(home, [])).toEqual([]);
   });
 
   test("Home: sections move between sections; a line of words goes, cards stay", () => {
@@ -259,11 +256,8 @@ describe("one reader for a row's word", { tags: ["sanity"] }, () => {
 
   test("a section written with its id first still starts a run and takes its rows with it", () => {
     const rows = [{ text: "lead" }, { id: "s", section: "A" }, { text: "under" }, { section: "B" }];
-    expect(runsOf(rows).map((r) => [r.at, r.count, r.section])).toEqual([
-      [0, 1, false],
-      [1, 2, true],
-      [3, 1, true],
-    ]);
+    expect(placesOf(home, rows, 1)).toEqual([4]);
+    expect(placesOf(home, rows, 3)).toEqual([1]);
     expect(spanOf(rows, 1)).toBe(2);
   });
 

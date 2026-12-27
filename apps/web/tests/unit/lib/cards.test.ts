@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // What each card shows, for every kind of record, including the records the site has none of yet
 // (a talk with no recording, a hosted post): those are added to the real content for the test.
 import { describe, expect, test } from "vitest";
@@ -11,9 +12,7 @@ import {
   eventLabel,
   fill,
   plural,
-  postCover,
   researchLink,
-  sizeText,
   downloadLine,
   repoUrl,
   sectionName,
@@ -29,17 +28,17 @@ import {
   talkLines,
   projectField,
   profileOf,
-  homeLevel,
   homePicks,
   type HomeKind,
 } from "../../../src/lib/cards";
 import { ownPicture } from "../../../src/lib/card-art";
-import { content as data, type Project } from "../../../src/lib/content";
+import { content as data, type Project, type Talk } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
   albumEntry,
   buildHostedEntry,
   buildPost,
+  buildPostEntry,
   buildTalk,
   buildWork,
   filmRecord,
@@ -115,18 +114,12 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
   });
 
   test("a download's line: its type, a PDF's pages and its size", () => {
-    expect([sizeText(800), sizeText(84_000), sizeText(2_449_000), sizeText(12_600_000)]).toEqual([
-      "0.8 KB",
-      "84 KB",
-      "2.4 MB",
-      "13 MB",
-    ]);
-    expect([sizeText(10), sizeText(3.2e9), sizeText(4.5e12)]).toEqual([
-      "0.1 KB",
-      "3.2 GB",
-      "4500 GB",
-    ]);
     const d = { href: "h", kind: "pdf" as const, bytes: 1_500_000 };
+    // With no type and no pages the line is the size alone.
+    const sizes = [800, 84_000, 2_449_000, 12_600_000, 10, 3.2e9, 4.5e12];
+    expect(
+      sizes.map((bytes) => downloadLine({ ...d, kind: "file", name: "README", bytes })),
+    ).toEqual(["0.8 KB", "84 KB", "2.4 MB", "13 MB", "0.1 KB", "3.2 GB", "4500 GB"]);
     expect(downloadLine({ ...d, name: "a.pdf", pages: 12 })).toBe("PDF · 12 pages · 1.5 MB");
     expect(downloadLine({ ...d, name: "a.pdf", pages: 1 })).toBe("PDF · 1 page · 1.5 MB");
     expect(downloadLine({ ...d, kind: "file", name: "README" })).toBe("1.5 MB");
@@ -320,7 +313,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       (w) => ownPicture(w.img) && !w.badge && w.sub === w.views[0],
     );
     const work = content.studio.find((s) => !s.film);
-    const post = content.posts.find((p) => !p.hosted && !p.img && p.source);
+    const post = content.posts.find((p) => !p.hosted && !p.img && p.source && !p.list);
     const card = (kind: Parameters<typeof cards.homeCard>[1], key = "") =>
       cards.homeCard(ctx, kind, key, 0);
     expect(card("software", repo?.id).tag).toEqual({ text: repo?.lang });
@@ -332,7 +325,7 @@ describe("homeCard", { tags: ["sanity"] }, () => {
     });
     expect(card("studio", work?.slug).tag).toBeUndefined();
     expect(card("post", post?.title)).toMatchObject({
-      media: { cover: cards.postCover(post as never) },
+      media: { cover: "post-text" },
       tag: { text: post?.source },
     });
     const built = cards.builtCards(ctx, [
@@ -386,11 +379,36 @@ describe("profileOf", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A talk with this id. */
+const talkNamed = (id: string, more: Partial<Talk>) => buildTalk({ id, ...more });
+
 describe("Home's picks", { tags: ["sanity"] }, () => {
-  test("a record's level is its priority, or 3 when pinned on a list with none, else 1", () => {
-    expect(homeLevel({ priority: 2, pin: true })).toBe(2);
-    expect(homeLevel({ pin: true })).toBe(3);
-    expect(homeLevel({})).toBe(1);
+  test("a record's level is its priority, or 3 when pinned on a list with none, else 1", async () => {
+    const cards = await withRecords(
+      {
+        talks: [
+          talkNamed("one", { priority: 1 }),
+          talkNamed("none", {}),
+          talkNamed("one-too", { priority: 1 }),
+          talkNamed("two-pinned", { priority: 2, pin: true }),
+          talkNamed("three-pinned", { priority: 3, pin: true }),
+          talkNamed("pinned", { pin: true }),
+          talkNamed("three", { priority: 3 }),
+        ].map((k, i) => Object.assign(k, { date: `2024-0${9 - i}` })),
+      },
+      () => import("../../../src/lib/cards"),
+    );
+    // Those on one level keep the list's order, so each sits between two of its own.
+    const names = ["one", "none", "one-too", "two-pinned", "three", "pinned", "three-pinned"];
+    expect(cards.homePicks("talk", names)).toEqual([
+      "three-pinned",
+      "pinned",
+      "three",
+      "two-pinned",
+      "one",
+      "none",
+      "one-too",
+    ]);
   });
 
   test("Home's project row leads with the projects at level 3", () => {
@@ -408,21 +426,19 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
       studio: [data.studio, (r: { slug: string }) => r.slug],
       post: [data.posts, (r: { slug?: string; title: string }) => r.slug ?? r.title],
     } as const;
+    type Ranked = { readonly priority?: 1 | 2 | 3; readonly pin?: boolean };
+    const level = (r: Ranked): number => r.priority ?? (r.pin ? 3 : 1);
     for (const [kind, [list, key]] of Object.entries(rows)) {
       const picks = homePicks(kind as HomeKind);
       expect(picks).toHaveLength(3);
       const records = picks.map((k) =>
-        (list as readonly Parameters<typeof homeLevel>[0][]).find(
-          (r) => (key as (r: unknown) => string)(r) === k,
-        ),
-      ) as Parameters<typeof homeLevel>[0][];
-      const levels = records.map(homeLevel);
+        (list as readonly Ranked[]).find((r) => (key as (r: unknown) => string)(r) === k),
+      ) as Ranked[];
+      const levels = records.map(level);
       // Never a lower level before a higher one, and nothing left out ranks above the last pick.
       expect(levels).toEqual(levels.toSorted((a, b) => b - a));
-      const left = (list as readonly Parameters<typeof homeLevel>[0][]).filter(
-        (r) => !records.includes(r),
-      );
-      expect(Math.max(...left.map(homeLevel))).toBeLessThanOrEqual(levels.at(-1) as number);
+      const left = (list as readonly Ranked[]).filter((r) => !records.includes(r));
+      expect(Math.max(...left.map(level))).toBeLessThanOrEqual(levels.at(-1) as number);
       // Within a level, in the list's own order: newest first.
       const at = records.map((r) => (list as readonly unknown[]).indexOf(r));
       const sameLevelOutOfOrder = at.filter(
@@ -452,16 +468,27 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("postCover", { tags: ["sanity"] }, () => {
-  test("each list takes its own three drawings in turn by the card's place", () => {
-    expect([0, 1, 2].map((i) => postCover({}, i))).toEqual([
+describe("a post's drawing", { tags: ["sanity"] }, () => {
+  test("each list takes its own three drawings in turn by the card's place", async () => {
+    const cards = await withRecords(
+      {
+        posts: [
+          buildPostEntry("a-post", { title: "A post" }),
+          buildPostEntry("an-explainer", { title: "An explainer", list: "explainers" }),
+          buildPostEntry("a-note", { title: "A note", list: "notes" }),
+        ],
+      },
+      () => import("../../../src/lib/cards"),
+    );
+    const cover = (title: string, i: number) => cards.homeCard(ctx, "post", title, i).media.cover;
+    expect([0, 1, 2, 3].map((i) => cover("A post", i))).toEqual([
       "post-text",
       "post-code",
       "post-photo",
+      "post-text",
     ]);
-    expect(postCover({}, 3)).toBe("post-text");
-    expect(postCover({ list: "explainers" }, 1)).toBe("xp-book");
-    expect(postCover({ list: "notes" }, 3)).toBe("nt-check");
+    expect(cover("An explainer", 1)).toBe("xp-book");
+    expect(cover("A note", 3)).toBe("nt-check");
   });
 });
 

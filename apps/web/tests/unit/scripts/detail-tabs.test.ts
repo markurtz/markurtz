@@ -5,6 +5,7 @@
 // it, and the arrow keys, Home and End move between the tabs.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { initDetailTabs } from "../../../src/scripts/detail-tabs";
+import { pressKey } from "../../helpers/stand-ins";
 
 const PAGE = `<div data-detail-tabs><ul>${["overview", "guide", "downloads"]
   .map(
@@ -94,13 +95,11 @@ describe("initDetailTabs", { tags: ["sanity"] }, () => {
 
   test("the keys move between the tabs and take focus along; other keys do nothing", () => {
     initDetailTabs();
-    tab("overview").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
-    );
+    pressKey(tab("overview"), "ArrowLeft");
     expect(shown()).toEqual(["downloads"]);
     expect(document.activeElement).toBe(tab("downloads"));
     expect(location.hash).toBe("#downloads");
-    tab("downloads").dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    pressKey(tab("downloads"), "a");
     expect(shown()).toEqual(["downloads"]);
   });
 

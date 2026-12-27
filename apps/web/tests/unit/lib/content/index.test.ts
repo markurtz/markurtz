@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // How pages read content: every lookup finds what exists and fails loudly on what doesn't, and a
 // page's words fall back to English.
 import { describe, expect, test } from "vitest";

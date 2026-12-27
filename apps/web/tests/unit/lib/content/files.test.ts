@@ -4,23 +4,16 @@
 // Reading content files outside Astro: bad YAML and bad front matter name their file (content map
 // rows 9 to 12).
 // @vitest-environment node
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { useTranslations } from "../../../../src/i18n/utils";
-import {
-  CONTENT_DIR,
-  readCollections,
-  readContent,
-  readHosted,
-  readLabels,
-  readPages,
-  readProjects,
-  readRecords,
-} from "../../../../src/lib/content/files";
-import { ContentError } from "../../../../src/lib/content/load";
+import { CONTENT_DIR, readContent, readLabels } from "../../../../src/lib/content/files";
+import { ContentError } from "../../../../src/lib/content/problems";
 import { readFolders, readSiteFile } from "../../../../src/lib/content/short";
+import { dirOf } from "@markurtz/content/kinds";
+import { SITE_NAME } from "@markurtz/content/site";
 import { tempDir } from "@markurtz/testing/fs";
 import { contentCopy } from "../../../helpers/content-copy";
 import { buildHostedEntry } from "../../../helpers/builders";
@@ -28,7 +21,7 @@ import { buildHostedEntry } from "../../../helpers/builders";
 /** A copy of src/content/ to break. */
 const copy = contentCopy;
 
-describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
+describe("readLabels and readContent", { tags: ["sanity"] }, () => {
   test("a YAML syntax error names the file", () => {
     const root = copy();
     mkdirSync(join(root, "professional", "software", "broken"));
@@ -36,8 +29,8 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
       join(root, "professional", "software", "broken", "page.yaml"),
       "title: [unclosed\n",
     );
-    expect(() => readCollections(root)).toThrow(ContentError);
-    expect(() => readCollections(root)).toThrow(
+    expect(() => readContent(root)).toThrow(ContentError);
+    expect(() => readContent(root)).toThrow(
       `${root}/professional/software/broken/page.yaml is not valid`,
     );
   });
@@ -45,9 +38,7 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   test("a document that is wrong as a whole names the file itself", () => {
     const root = copy();
     writeFileSync(join(root, "toolkit", "page.yaml"), "just text\n");
-    expect(() => readCollections(root)).toThrow(
-      /toolkit\/page\.yaml is not valid:\n {2}- the file: /,
-    );
+    expect(() => readContent(root)).toThrow(/toolkit\/page\.yaml is not valid:\n {2}- the file: /);
   });
 
   test("the labels are read and checked", () => {
@@ -55,7 +46,14 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("readHosted", { tags: ["sanity"] }, () => {
+/** A kind's page documents, by folder, as every reader of the content reads them. */
+const pagesIn = (root: string, kind: string) =>
+  readFolders(root, dirOf(kind), [kind], readSiteFile(root)).map(({ id, page }) => ({
+    id,
+    data: page,
+  }));
+
+describe("hosted posts", { tags: ["sanity"] }, () => {
   test("a hosted post's folder is read, and a template's or one with no page.yaml is not", () => {
     const root = copy();
     const posts = join(root, "blog", "posts");
@@ -67,10 +65,10 @@ describe("readHosted", { tags: ["sanity"] }, () => {
       "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\nbody:\n  - text: Hello.\n",
     );
     writeFileSync(join(posts, "_template", "page.yaml"), "{}\n");
-    const folders = readHosted(root).map((p) => p.id);
+    const folders = pagesIn(root, "post").map((p) => p.id);
     expect(folders).toContain("2026-02-a-post");
     expect(folders.filter((f) => f.startsWith("_") || f === "2026-03-empty")).toEqual([]);
-    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")).toEqual(
+    expect(pagesIn(root, "post").find((p) => p.id === "2026-02-a-post")).toEqual(
       buildHostedEntry("2026-02-a-post", {
         blocks: [{ id: "words-b1", type: "text", text: "Hello." }],
       }),
@@ -89,15 +87,29 @@ describe("readHosted", { tags: ["sanity"] }, () => {
       join(post, "page.yaml"),
       "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\n",
     );
-    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.data.blocks).toEqual([]);
+    expect(pagesIn(root, "post").find((p) => p.id === "2026-02-a-post")?.data.blocks).toEqual([]);
     rmSync(join(root, "blog"), { recursive: true });
-    expect(readHosted(root)).toEqual([]);
+    expect(pagesIn(root, "post")).toEqual([]);
   });
 });
 
-describe("readRecords", { tags: ["sanity"] }, () => {
+describe("media records", { tags: ["sanity"] }, () => {
   test("a content folder with no media records has none", () => {
-    expect(readRecords(tempDir())).toEqual([]);
+    // No entry of any kind: only what every reading needs, the site file and two pages' facts.
+    const files = [SITE_NAME, "toolkit/page.yaml", "accessibility/page.yaml"];
+    const root = tempDir(
+      Object.fromEntries(files.map((f) => [f, readFileSync(join(CONTENT_DIR, f), "utf8")])),
+    );
+    expect(readContent(root).records.size).toBe(0);
+  });
+
+  test("only a page folder's media.yaml is one: any other file, or one elsewhere, is left alone", () => {
+    const root = copy();
+    const of = (): string[] => [...readContent(root).records.keys()];
+    const before = of();
+    expect(before.length).toBeGreaterThan(0);
+    writeFileSync(join(root, "lab", "projects", "couches", "old-media.yaml"), "not: a record\n");
+    expect(of()).toEqual(before);
   });
 });
 
@@ -106,7 +118,6 @@ describe("readContent", { tags: ["smoke"] }, () => {
     const c = readContent();
     expect(c.software.length).toBeGreaterThan(0);
     expect(c.site.name).toBeTruthy();
-    expect(readPages().some((p) => p.id === "en/about")).toBe(true);
   });
 });
 
@@ -184,14 +195,13 @@ const projectFile = (facts: string, intro = ""): string =>
 describe("project files", { tags: ["sanity"] }, () => {
   const t = useTranslations();
   test("every project is a folder named after its slug, its intro its body", () => {
-    const projects = readProjects();
+    const projects = pagesIn(CONTENT_DIR, "project");
     expect(projects.length).toBeGreaterThan(0);
-    for (const p of projects) expect(p.data.intro ?? "").toBe(p.body);
     expect(readContent().projects.map((p) => p.slug)).toEqual(
       expect.arrayContaining(projects.map((p) => p.id)),
     );
     const couches = projects.find((p) => p.id === "couches");
-    expect(couches?.body.trim()).toMatch(/^I started from IKEA couches/);
+    expect(couches?.data["intro"]).toMatch(/^I started from IKEA couches/);
   });
 
   test("a project's body is its first part's words", () => {

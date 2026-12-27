@@ -8,9 +8,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { JOBS } from "../../scripts/blocks.mjs";
-import { eventsOf, EVENTS, readFixture } from "../../../.mise/tasks/repo/lib/act";
 import { allSteps, readWorkflow, type Step, where, workflows } from "../helpers/workflows";
+
+/** The recorded events. */
+const EVENTS = ".github/tests/fixtures/events";
+/** The changes job's outputs: ci.yml's stage jobs. */
+const STAGES = ["build", "e2e", "quality", "security", "test"];
 
 /** The kinds of step act skips, each with why it can't run there. */
 const SKIPPED = [
@@ -63,10 +66,21 @@ describe("act's skip list", { tags: ["smoke"] }, () => {
 });
 
 describe("the event fixtures", { tags: ["smoke"] }, () => {
-  const fixtures = fixtureFiles().map((file) =>
-    readFixture(file, readFileSync(join(EVENTS, file), "utf8")),
+  const fixtures = fixtureFiles().map((file) => {
+    const { act } = JSON.parse(readFileSync(join(EVENTS, file), "utf8")) as {
+      act?: { touch?: string[]; blocks?: Record<string, string[]> };
+    };
+    return {
+      name: file.replace(/\.json$/, ""),
+      event: file.split(".")[0] ?? "",
+      touch: act?.touch ?? [],
+      blocks: act?.blocks,
+    };
+  });
+  // A called workflow runs only from its caller: no event starts it.
+  const triggers = new Set(
+    workflows().flatMap((w) => Object.keys(w.on).filter((event) => event !== "workflow_call")),
   );
-  const triggers = new Set(workflows().flatMap((w) => eventsOf(w.text)));
 
   test("every event a workflow runs on has a fixture", () => {
     const covered = new Set(fixtures.map((f) => f.event));
@@ -86,12 +100,11 @@ describe("the event fixtures", { tags: ["smoke"] }, () => {
   });
 
   test("a fixture's stage lists name exactly the changes job's stages", () => {
-    const stages = Object.keys(JOBS).toSorted();
     expect(
       fixtures
         .filter(
           (f) =>
-            f.blocks && JSON.stringify(Object.keys(f.blocks).toSorted()) !== JSON.stringify(stages),
+            f.blocks && JSON.stringify(Object.keys(f.blocks).toSorted()) !== JSON.stringify(STAGES),
         )
         .map((f) => f.name),
     ).toEqual([]);

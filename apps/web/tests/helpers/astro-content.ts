@@ -1,22 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// astro:content for the unit tests, which run outside Astro's content layer: the same collections,
-// read from src/content/ with the same parsers and schemas (src/lib/content/files.ts), and page prose
-// rendered with the same Markdown processor and plugins (src/lib/markdown.ts).
+// astro:content for the unit tests, which run outside Astro's content layer: the same collections as
+// src/content.config.ts defines, read from src/content/ through the same functions its loaders call,
+// and page prose rendered with the same Markdown processor and plugins (src/lib/markdown.ts).
 import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";
-import { dirname, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+import { dirOf } from "@markurtz/content/kinds";
 import {
-  readCollections,
-  readHosted,
-  readPageDocs,
-  readPages,
-  readProjects,
-  readRecords,
-} from "../../src/lib/content/files";
-import { PAGE_DIRS } from "../../src/lib/content/pages";
+  pathOfFolder,
+  RECORD_NAME,
+  recordSchema,
+  type MediaRecord,
+} from "@markurtz/media-contract/records";
+import { readLabels } from "../../src/lib/content/files";
+import { PLAIN, type Entry, type PlainCollection } from "../../src/lib/content/load";
+import { readFolders, readSiteFile, RECORD_FOLDERS, recordOf } from "../../src/lib/content/short";
+import {
+  accessibilityOf,
+  copyOf,
+  OWN_PAGES,
+  ownLookups,
+  readOwnPage,
+  toolkitOf,
+  type OwnPageName,
+} from "../../src/lib/content/static";
 import { MARKDOWN } from "../../src/lib/markdown";
 
 /** The site's content, wherever the tests run from (the repo's README tests run from the root). */
@@ -25,35 +37,75 @@ const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/cont
 /** The sample media records the tests read with the real ones (tests/fixtures/<page path>/media.yaml). */
 const SAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 
-/** The repo's collections, with the sample media records joined to its own. */
-export const withSamples = (
-  c: ReturnType<typeof readCollections>,
-): ReturnType<typeof readCollections> => ({
-  ...c,
-  media: [...c.media, ...readRecords(SAMPLES)],
-});
+/** Every media record under a folder, by its page path, its times read as Astro reads them. */
+export const mediaRecords = (root: string): Entry<MediaRecord>[] =>
+  readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((f) => f.name === RECORD_NAME)
+    .map((f) => join(f.parentPath, f.name))
+    .toSorted()
+    .map((file) => ({
+      id: pathOfFolder(relative(root, dirname(file))),
+      data: recordSchema.parse(
+        parse(readFileSync(file, "utf8"), { customTags: ["timestamp"] }),
+      ) as MediaRecord,
+    }));
+
+/** A kind's page documents, by folder, each with its intro as its body. */
+const documents = (kind: string) =>
+  readFolders(CONTENT, dirOf(kind), [kind], readSiteFile(CONTENT)).map(({ id, page }) => ({
+    id,
+    data: page,
+    body: typeof page["intro"] === "string" ? page["intro"] : "",
+  }));
+
+/** One of the site's own pages, read. */
+const own = (name: OwnPageName) => readOwnPage(CONTENT, name, readSiteFile(CONTENT));
+
+/** How each collection that isn't one record a folder is read. */
+const READ = {
+  labels: () => [{ id: "labels", data: readLabels(CONTENT) }],
+  toolkit: () => [{ id: "toolkit", data: toolkitOf(own("toolkit")) }],
+  accessibility: () => [{ id: "accessibility", data: accessibilityOf(own("accessibility")) }],
+  // The sample media records are joined to the site's own.
+  media: () => [...mediaRecords(CONTENT), ...mediaRecords(SAMPLES)],
+  projects: () => documents("project"),
+  studio: () => documents("album"),
+  hosted: () => documents("post"),
+  pages: () => {
+    const site = readSiteFile(CONTENT);
+    const lookups = ownLookups(CONTENT, site);
+    return (Object.keys(OWN_PAGES) as OwnPageName[]).map((name) => {
+      const { data, body } = copyOf(own(name), site, lookups);
+      return { id: `en/${name}`, data, body };
+    });
+  },
+};
+
+type Name = PlainCollection | keyof typeof READ;
+
+const isPlain = (name: Name): name is PlainCollection =>
+  (PLAIN as readonly string[]).includes(name);
 
 /**
- * What every fresh import of this module shares: the repo's collections, read once, and the ones a
- * test put in their place (tests/helpers/content.ts sets them). They live on globalThis because
- * tests that re-import modules re-import this one too.
+ * What every fresh import of this module shares: the repo's collections, each read the first time
+ * it is asked for, and the ones a test put in their place (tests/helpers/content.ts sets them). They
+ * live on globalThis because tests that re-import modules re-import this one too.
  */
-const shared = ((globalThis as { astroContentForTests?: Shared }).astroContentForTests ??= {
-  collections: withSamples(readCollections(CONTENT)),
-  pages: readPages(CONTENT),
-  docs: {},
-  overrides: {},
-});
 interface Shared {
-  /** The collections that are page documents, each read the first time it is asked for. */
-  readonly docs: { hosted?: unknown[]; projects?: unknown[]; studio?: unknown[] };
-  readonly collections: ReturnType<typeof readCollections>;
-  readonly pages: ReturnType<typeof readPages>;
+  readonly read: Map<Name, Entry<unknown>[]>;
   readonly overrides: Record<string, unknown>;
 }
-const { collections, pages, docs, overrides } = shared;
+const { read, overrides } = ((
+  globalThis as { astroContentForTests?: Shared }
+).astroContentForTests ??= { read: new Map(), overrides: {} });
 
-type Name = keyof typeof collections | "pages" | "hosted";
+/** A collection of one record a folder: each its page's model. */
+const plainCollection = (name: PlainCollection): Entry<unknown>[] => {
+  const { dir, kinds, only } = RECORD_FOLDERS[name];
+  return readFolders(CONTENT, dir, kinds, readSiteFile(CONTENT))
+    .filter(only)
+    .map((folder) => ({ id: folder.id, data: recordOf(folder) }));
+};
 
 /** Collections a test put in place of the repo's own. */
 export { overrides };
@@ -65,16 +117,12 @@ export const getCollection = async (name: Name) => {
   return realCollection(name);
 };
 
-const realCollection = (name: Name) => {
-  if (name === "pages") return pages;
-  // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
-  if (name === "hosted") return (docs.hosted ??= readHosted(CONTENT));
-  if (name === "projects") return (docs.projects ??= readProjects(CONTENT));
-  if (name === "studio") return (docs.studio ??= readPageDocs(CONTENT, PAGE_DIRS.albums));
-  // The site's posts collection is the external posts; the content module adds the hosted ones.
-  if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
-  const value = collections[name];
-  return Array.isArray(value) ? value : [{ id: name, data: value }];
+const realCollection = (name: Name): Entry<unknown>[] => {
+  const held = read.get(name);
+  if (held) return held;
+  const found = isPlain(name) ? plainCollection(name) : (READ[name]() as Entry<unknown>[]);
+  read.set(name, found);
+  return found;
 };
 
 /** One entry by id. */

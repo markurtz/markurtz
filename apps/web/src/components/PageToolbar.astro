@@ -78,7 +78,7 @@ const { id, facets, words, sort = true, line = true } = Astro.props;
       <summary>
         <Icon name="filter" />
         <span>{words.filter}</span>
-        <span class="cg-badge" data-tb-badge hidden></span>
+        <span class="tb-n" data-tb-badge hidden></span>
       </summary>
       <div class="cg-pop" role="group" aria-label={words.filterLabel}>
         {facets.map((f) => (

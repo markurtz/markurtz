@@ -14,25 +14,35 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
-- a line of release notes under Unreleased over 240 characters now fails the changelog check, a Breaking line aside, so the release pull request's text stays short
+- filters look the same on a list, an album and a client gallery, and the menus for More, Share and downloads share one look, with a shadow that shows on the dark theme
+- repeated code and styles are written once, unused code is gone, and the tests call only what the site, the Site manager and the tasks use themselves
+- a line under Unreleased over 240 characters fails the changelog check, and pnpm no longer warns about the version catalog
 
 ### Fixed
 
+Site:
+
+- a section of an album set to show as a row scrolls sideways on one line, where its photos wrapped onto the next
+- a link to an album that holds only a film previews the film's poster, where it showed Studio's banner
+
+Client galleries:
+
+- downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue; **Send again each gallery that `node tools/manage/src/old-data.ts` lists**
+- a motion photo's film no longer goes out hidden in its JPEG
+- a gallery changed while its preview is made is refused before any photo goes up
+
 Site manager:
 
-- renaming or merging a label keeps the old name in the site's settings until every page has the new one, so a rename cut short leaves no page with a label the site doesn't know
-- a draft whose only mark left to confirm is in its recipe or guide steps is held back from Publish, like one with a mark in its facts
-- a drive that is plugged back in shows what changed on it while it was away
-- thumbnails kept in the system's scratch folder, for a folder that can't be written, are cleared with their pictures or after 30 days unused
-- a file on the local media host is written whole or not at all, and two writes of one file at a time no longer lose one
-- a client gallery changed while its preview is made is refused before any photo goes up
-- the panel says when a location history file can't be read, when a waiting edit wasn't kept, and when a list of ticked pictures couldn't be read and started again; one location history file that can't be read no longer stops Fill in
-- the Site manager goes on answering while it reads a gallery's links or looks for leftover files, and a broken film or picture can no longer hold a thumbnail for good
-- a film or zip over 300 MB goes up to the media host: the time it was given wasn't a whole number, so every try was refused before it started
-- a client's downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue; the next Send of a gallery replaces them once, and `old-data.ts` lists the galleries that need it
-- a motion photo's film no longer goes to a client with the photo when its JPEG pads its restart markers, and a film that names an author or a point is refused
-- picking a place of the album that has no point no longer gives its pictures the point of the place picked before it
-- the page now follows every pause in typing; a save that reached the dev server while it drew a page left the page showing the save before, until the next change
+- a film or zip over 300 MB goes up, where every try was refused
+- the page follows every pause in typing, where it could stay one save behind
+- picking a place of the album with no point no longer gives its pictures the point of the place picked before it
+- a label rename cut short leaves no page with a label the site doesn't know, and a draft with a mark left in its steps is held back from Publish
+- a drive plugged back in shows what changed while it was away, and local media files are written whole
+- the panel says what it couldn't read or keep: a waiting edit, a list of ticked pictures, a location history file
+
+Tooling:
+
+- the local run of the workflows says when its network proxy stopped partway
 
 ## [0.6.0] - 2026-12-26
 

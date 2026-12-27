@@ -15,12 +15,19 @@ interface Props {
   icon?: IconName | undefined;
   /** A link onward: where it goes and its words. */
   link?: readonly [href: string, label: string] | undefined;
+  /** Set for a list's own, which its script shows when a filter leaves nothing. */
+  filtered?: boolean;
 }
 
-const { title, icon, link } = Astro.props;
+const { title, icon, link, filtered } = Astro.props;
 ---
 
-<div class="empty-state">
+<div
+  class="empty-state"
+  data-empty={filtered}
+  data-pagefind-ignore={filtered ? "all" : undefined}
+  hidden={filtered}
+>
   {icon && <Icon name={icon} size="lg" />}
   <p class="empty-state-h">{title}</p>
   {link && (
@@ -29,4 +36,5 @@ const { title, icon, link } = Astro.props;
       <Icon name="arrow-right" />
     </a>
   )}
+  <slot />
 </div>

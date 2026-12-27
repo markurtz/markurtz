@@ -336,6 +336,26 @@ export const TALK = kind({
   }),
 });
 
+/** A recipe: what the list needs of it; its steps are in the Cooklang file beside it. */
+export const RECIPE = kind({
+  name: "recipe",
+  folder: `${ITEMS.recipe.folder}/<slug>`,
+  shape: story,
+  top: "side",
+  cook: "recipe",
+  media: true,
+  page: true,
+  nouns: { noun: "recipes", one: "recipe" },
+  facts: (label) => ({
+    course: label("recipes.course"),
+    group: label("recipes.group").optional(),
+    tags: z.array(label("recipes.tag")).default([]),
+    /** Its video on YouTube, by id. */
+    video: video.optional(),
+    gear: z.array(gearName).default([]),
+  }),
+});
+
 /** A Lab project: how I built it, its plans or its code. */
 export const PROJECT = kind({
   name: "project",
@@ -541,24 +561,7 @@ export const KINDS: readonly Kind[] = [
   RESEARCH,
   TALK,
   PROJECT,
-  kind({
-    name: "recipe",
-    folder: `${ITEMS.recipe.folder}/<slug>`,
-    shape: story,
-    top: "side",
-    cook: "recipe",
-    media: true,
-    page: true,
-    nouns: { noun: "recipes", one: "recipe" },
-    facts: (label) => ({
-      course: label("recipes.course"),
-      group: label("recipes.group").optional(),
-      tags: z.array(label("recipes.tag")).default([]),
-      /** Its video on YouTube, by id. */
-      video: video.optional(),
-      gear: z.array(gearName).default([]),
-    }),
-  }),
+  RECIPE,
   kind({
     name: "experiment",
     folder: `${ITEMS.experiment.folder}/<slug>`,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Studio's addresses and lines, its trip days, and an album's tags from its photos.
 import { describe, expect, test } from "vitest";
 import type { Media } from "../../../src/lib/content";
@@ -16,7 +17,6 @@ import {
   itemName,
   itemPath,
   itemRecord,
-  itemSlug,
   itemTitle,
   photoAlt,
   photoCount,
@@ -77,14 +77,14 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
   test("every item of every work has a path, addressed by its album and its own part", () => {
     const paths = studioItemPaths();
     const expected = content.studio.flatMap((s) =>
-      studioItemsOf(s).map((which) => `${s.slug}/${itemSlug(s, which)}`),
+      studioItemsOf(s).map((which) => itemPath(s, which)),
     );
     expect(expected.length).toBeGreaterThan(0);
-    expect(paths.map((p) => `${p.params.slug}/${p.params.which}`)).toEqual(expected);
+    expect(paths.map((p) => `studio/albums/${p.params.slug}/${p.params.which}/`)).toEqual(expected);
     expect(new Set(expected).size).toBe(expected.length);
     for (const { params, props } of paths) {
       expect(props.s.slug).toBe(params.slug);
-      expect(itemSlug(props.s, props.which)).toBe(params.which);
+      expect(itemPath(props.s, props.which)).toBe(`${workPath(props.s)}${params.which}/`);
     }
   });
 
@@ -92,7 +92,7 @@ describe("a work's items and addresses", { tags: ["sanity"] }, () => {
     const kept = buildWork({ photos: ["studio/albums/an-album/07", "studio/albums/an-album/02"] });
     expect(itemPath(kept, 1)).toBe(`${workPath(kept)}07/`);
     expect(itemPath(kept, 2)).toBe(`${workPath(kept)}02/`);
-    expect(itemSlug(kept, "film")).toBe("film");
+    expect(itemPath(kept, "film")).toBe(`${workPath(kept)}film/`);
   });
 });
 

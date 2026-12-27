@@ -73,6 +73,10 @@
 }
 .post-note {
   margin-block: 1.5em;
+}
+/* The note box, in a post and beside an album's photos */
+.post-note,
+.pg-note .prose {
   padding: 12px 16px;
   border-left: 2px solid var(--color-mark);
   background: var(--color-surface-sunken);

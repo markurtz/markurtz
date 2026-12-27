@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // A page document's Markdown as HTML, with the site's plugins.
 import { describe, expect, test } from "vitest";
 import { md } from "../../../src/lib/md";

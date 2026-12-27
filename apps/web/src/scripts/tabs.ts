@@ -31,9 +31,6 @@ const LINE = "[data-licenses]";
 /** The name Astro keeps a part by. */
 const keptName = (el: Element): string | null => el.getAttribute("data-astro-transition-persist");
 
-/** How the page changes: Astro's router, or a stand-in in tests. */
-export type Go = (href: string, options: { sourceElement: Element }) => Promise<void>;
-
 /**
  * Makes the header and footer, which stay on the page, link and mark as the incoming page's do.
  * Their links are relative to the page, so a tab one folder deeper or shallower needs each link
@@ -42,7 +39,7 @@ export type Go = (href: string, options: { sourceElement: Element }) => Promise<
  *
  * @param next The incoming page.
  */
-export const markHeader = (next: Document): void => {
+const markHeader = (next: Document): void => {
   const twins = $$(KEPT, next);
   for (const kept of $$(KEPT)) {
     const twin = twins.find((el) => keptName(el) === keptName(kept));
@@ -68,19 +65,18 @@ export const markHeader = (next: Document): void => {
  *
  * @param next The incoming page.
  */
-export const keepRootMarks = (next: Document): void => {
+const keepRootMarks = (next: Document): void => {
   const root = next.documentElement;
   for (const { name, value } of document.documentElement.attributes)
     if (name.startsWith("data-") && !root.hasAttribute(name)) root.setAttribute(name, value);
 };
 
 /**
- * Wires the tab bands on this page and every page they bring in.
+ * Wires the tab bands on this page and every page they bring in, with Astro's router.
  *
- * @param go How the page changes.
  * @param pageInit What each incoming page needs set up, as on a first load.
  */
-export const initTabs = (go: Go, pageInit: () => void): void => {
+export const startTabs = (pageInit: () => void): void => {
   let fromTab = false;
   document.addEventListener("click", (e) => {
     const tab = closest<HTMLAnchorElement>(e, TAB);
@@ -88,7 +84,7 @@ export const initTabs = (go: Go, pageInit: () => void): void => {
     e.preventDefault();
     if (tab.getAttribute("aria-current") === "page") return;
     fromTab = document.activeElement === tab;
-    void go(tab.href, { sourceElement: tab });
+    void navigate(tab.href, { sourceElement: tab });
   });
   document.addEventListener("astro:before-swap", (e) => {
     const next = (e as Event & { newDocument: Document }).newDocument;
@@ -101,10 +97,3 @@ export const initTabs = (go: Go, pageInit: () => void): void => {
     fromTab = false;
   });
 };
-
-/**
- * Starts the switch with Astro's router.
- *
- * @param pageInit What each incoming page needs set up.
- */
-export const startTabs = (pageInit: () => void): void => initTabs(navigate, pageInit);

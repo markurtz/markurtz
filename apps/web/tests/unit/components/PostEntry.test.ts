@@ -4,10 +4,8 @@
 // A post card: hosted posts say so and give a read time; external
 // posts name where they go and mark an archived copy; an archived post has no link.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
-import { useTranslations } from "../../../src/i18n/utils";
+import { mountSample, t } from "../../helpers/components";
 
-const t = useTranslations();
 import { buildPost } from "../../helpers/builders";
 import { postLinkText } from "../../../src/lib/cards";
 import { fill } from "../../../src/lib/cards";

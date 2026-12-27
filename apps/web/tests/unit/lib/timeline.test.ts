@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // The priority timeline's fitter: rows, widths, order, empty space, joined years and sub-groups.
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
-import {
-  fitGroup,
-  fitTimeline,
-  spanLabel,
-  type Priority,
-  type Row,
-} from "../../../src/lib/timeline";
+import { fitTimeline, spanLabel, type Priority, type Row } from "../../../src/lib/timeline";
 
 /** The widths each priority may take. */
 const ALLOWED: Record<Priority, number[]> = { 1: [2, 3], 2: [3, 4], 3: [6] };
@@ -38,9 +33,16 @@ const seeded = (n: number, seed: number): Priority[] => {
   });
 };
 
+/** The rows of one year with items of these priorities, newest first. */
+const fitYear = (ps: readonly Priority[]): readonly Row[] => {
+  const groups = fitTimeline(ps.map((priority) => ({ year: 2024, priority })));
+  expect(groups).toHaveLength(1);
+  return (groups[0] as (typeof groups)[number]).rows;
+};
+
 /** The checks every fitted group passes; true once they all have. */
 const check = (ps: readonly Priority[]): boolean => {
-  const rows = fitGroup(ps);
+  const rows = fitYear(ps);
   const seen = rows.flatMap((r) => r.ids);
   expect(seen.toSorted((a, b) => a - b)).toEqual(ps.map((_, i) => i));
   rows.forEach((r, k) => {
@@ -57,7 +59,7 @@ const check = (ps: readonly Priority[]): boolean => {
   return true;
 };
 
-describe("fitGroup", { tags: ["sanity"] }, () => {
+describe("one group's rows", { tags: ["sanity"] }, () => {
   test("every mix of one to seven items fits into allowed rows, each item once", () => {
     for (let n = 1; n <= 7; n++) for (const ps of mixes(n)) expect(check(ps)).toBe(true);
   });
@@ -73,7 +75,7 @@ describe("fitGroup", { tags: ["sanity"] }, () => {
     // group size never finishes at all, so half a second still catches it.
     const times = [0, 1, 2, 3, 4].map(() => {
       const start = performance.now();
-      fitGroup(ps);
+      fitYear(ps);
       return performance.now() - start;
     });
     expect(Math.min(...times)).toBeLessThan(500);
@@ -81,14 +83,14 @@ describe("fitGroup", { tags: ["sanity"] }, () => {
 
   test("a group fitted again, as each key typed in a search does, gives the same rows of its own", () => {
     const ps = seeded(20, 3);
-    const first = fitGroup(ps);
-    const again = fitGroup(ps);
+    const first = fitYear(ps);
+    const again = fitYear(ps);
     expect(again).toEqual(first);
     expect(again).not.toBe(first);
   });
 
   test("equal priorities in a row keep their date order", () => {
-    for (const r of fitGroup([1, 1, 1])) expect(r.ids).toEqual(r.ids.toSorted((a, b) => a - b));
+    for (const r of fitYear([1, 1, 1])) expect(r.ids).toEqual(r.ids.toSorted((a, b) => a - b));
   });
 });
 

@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME, pathOfFolder } from "@markurtz/media-contract/records";
+import { dirOf } from "@markurtz/content/kinds";
 import { pointedAt } from "@markurtz/content/pointers";
 import { DEV_SERVER } from "../env.ts";
 
@@ -60,8 +61,16 @@ export const draftFolders = (root: string): ReadonlySet<string> => {
 export const draftPaths = (root: string, shown: boolean = DRAFTS_SHOWN): string[] =>
   shown ? [] : [...draftFolders(root)].map(pathOfFolder);
 
-/** Forgets the drafts read, for a test that changes its content folder. */
-export const forgetDrafts = (): void => read.clear();
+/** The drafts of one kind a build leaves out (none on the dev site), by their folders' names. */
+export const draftSlugs = (
+  root: string,
+  kind: string,
+  shown: boolean = DRAFTS_SHOWN,
+): ReadonlySet<string> => {
+  const at = `${dirOf(kind)}/`;
+  const folders = shown ? [] : [...draftFolders(root)];
+  return new Set(folders.filter((f) => f.startsWith(at)).map((f) => f.slice(at.length)));
+};
 
 /** Whether an address names one of the drafts. */
 export const namesDraft = (address: string, drafts: ReadonlySet<string>): boolean =>

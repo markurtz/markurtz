@@ -9,9 +9,10 @@
  * @module
  */
 
-import { pageIssues } from "@markurtz/content/checks";
+import { linkIssues as linksIn } from "@markurtz/content/checks";
 import type { PageLayout } from "@markurtz/content/schema";
 import { fill } from "./cards";
+import { posterKey } from "./html";
 import {
   content,
   ContentError,
@@ -23,7 +24,7 @@ import {
   type PageCopy,
 } from "./content";
 import { reportByPage } from "./content/dev-issues";
-import type { Report } from "./content/load";
+import type { Report } from "./content/problems";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {
@@ -151,7 +152,8 @@ export const routes: readonly PageMeta[] = [
     title: s.title,
     description: workDescription(s),
     current: "studio/",
-    image: s.photos[0] ?? "",
+    // An album of a film alone previews the film's poster, as its card shows it.
+    image: s.photos[0] ?? (s.film ? posterKey(s.film.key) : ""),
   })),
   ...content.studio.flatMap((s) =>
     studioItemsOf(s).map((which): PageMeta => ({
@@ -216,19 +218,15 @@ const BY_PATH = new Map(routes.map((r) => [r.path, r]));
  * @param layouts The pages' layouts, by page path.
  * @param have The site's pages, by path inside the site (`studio/`).
  */
-export const linkIssues = (
-  layouts: Iterable<readonly [string, Pick<PageLayout, "top" | "intro" | "sections" | "blocks">]>,
+const linkIssues = (
+  layouts: Iterable<readonly [string, Pick<PageLayout, "intro" | "sections" | "blocks">]>,
   have: Iterable<string> = routes.map((r) => r.path),
 ): string[] => {
   const pages = new Set([...have].map((p) => p.replace(/^\/+|\/+$/g, "")));
   return [...layouts].flatMap(([path, layout]) =>
-    pageIssues(
-      { top: undefined, intro: layout.intro, sections: layout.sections, blocks: layout.blocks },
-      // Only links: what the document names in its record was checked as the content loaded.
-      { items: [], pageExists: (to) => pages.has(to) },
-    )
-      .filter((line) => line.includes("goes to no page"))
-      .map((line) => `${path}/page.yaml: ${line}`),
+    linksIn(layout, { pageExists: (to) => pages.has(to) })
+      .filter((link) => link.kind === "missing")
+      .map(({ line }) => `${path}/page.yaml: ${line}`),
   );
 };
 
@@ -242,7 +240,7 @@ export const linkIssues = (
  * @param report Where to hand the links on to, in place of stopping.
  * @throws ContentError, one line per link, when there is no `report`.
  */
-export const checkLinks = (
+const checkLinks = (
   layouts: Parameters<typeof linkIssues>[0],
   have?: Parameters<typeof linkIssues>[1],
   report?: Report,

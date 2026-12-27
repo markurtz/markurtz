@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+// @vitest-environment node
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -14,13 +15,8 @@ import {
 } from "../../../src/lib/content";
 import {
   BLOG_LISTS,
-  blogListOf,
   blogListPath,
   postsIn,
-  RECIPE_ART,
-  courseArt,
-  byCount,
-  byList,
   roleFilters,
   wordsOf,
   hasRecipePhoto,
@@ -36,8 +32,8 @@ import {
   projectArt,
   talkArt,
 } from "../../../src/lib/items";
-import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
-import { buildPost, buildProject } from "../../helpers/builders";
+import { ownPicture, placeholder, projectSet } from "../../../src/lib/card-art";
+import { buildPost, buildProject, buildRepo } from "../../helpers/builders";
 import { repoName, yearOf } from "../../../src/lib/entries";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
@@ -54,32 +50,35 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("byCount, byList, wordsOf and roleFilters", { tags: ["sanity"] }, () => {
-  test("a count falls in the highest band it reaches, most first; under every band it is fewer", () => {
-    expect(byCount(12_400, [10_000, 1000], "{n}+ stars", "Under {n} stars")).toEqual({
-      group: 10_000,
-      label: "10k+ stars",
-      rank: -12_400,
-    });
-    expect(byCount(3, [10_000, 1000], "{n}+ stars", "Under {n} stars")).toEqual({
-      group: 0,
-      label: "Under 1k stars",
-      rank: -3,
-    });
+/** A repository with this many stars, as its page file reads. */
+const starred = (id: string, stars: number) => {
+  const { id: _, ...data } = buildRepo({ title: id, repo: `someone/${id}`, stars });
+  return { id, data };
+};
+
+describe("places under a list's own sort, wordsOf and roleFilters", { tags: ["sanity"] }, () => {
+  test("a count falls in the highest band it reaches, most first; under every band it is fewer", async () => {
+    const { withRecords } = await import("../../helpers/content");
+    const items = await withRecords(
+      { software: [starred("many", 12_400), starred("some", 1000), starred("few", 3)] },
+      () => import("../../../src/lib/items"),
+    );
+    const own = (name: string) => items.softwareItems().find((i) => i.name === name)?.own;
+    expect(own("many")).toEqual({ group: 10_000, label: "10k+ stars", rank: -12_400 });
+    expect(own("some")).toEqual({ group: 1000, label: "1k+ stars", rank: -1000 });
+    expect(own("few")).toEqual({ group: 0, label: "Under 100 stars", rank: -3 });
   });
 
   test("a fixed list puts its first value highest; a value it lacks goes last, under its own name", () => {
-    const words = { talk: "Talks", podcast: "Podcasts" };
-    expect(byList(["talk", "podcast"], "talk", words, 4)).toEqual({
-      group: 2,
-      label: "Talks",
-      rank: 4,
-    });
-    expect(byList(["talk", "podcast"], "podcast", words, 0)).toMatchObject({ group: 1 });
-    expect(byList(["talk", "podcast"], "panel", words, 0)).toMatchObject({
-      group: 0,
-      label: "panel",
-    });
+    const own = postItems(
+      ["podcast", "panel", "talk"].map((sub) => buildPost({ sub } as Partial<Post>)),
+      { talk: "Talks", podcast: "Podcasts" },
+    ).map((i) => i.own);
+    expect(own).toEqual([
+      { group: 1, label: "Podcasts", rank: 0 },
+      { group: 0, label: "panel", rank: 1 },
+      { group: 2, label: "Talks", rank: 2 },
+    ]);
   });
 
   test("a param's words come from the filter rows; roles name their organization, or my own work", () => {
@@ -203,6 +202,20 @@ describe("postItems", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A course's drawings in turn, on this many of its recipes with no photo. */
+const drawn = (course: string, n: number): (string | undefined)[] => {
+  const [some] = recipes as [Recipe];
+  const list = Array.from({ length: n }, (_, i) => ({
+    ...some,
+    slug: `r${i}`,
+    course,
+    group: undefined,
+    image: undefined,
+  }));
+  const art = recipeArt(list, [course]);
+  return list.map((r) => art.get(r.slug));
+};
+
 describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
   const courses = labels.recipes.course;
   const groups = labels.recipes.group;
@@ -227,19 +240,26 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
       order.map((r) => {
         const n = turn.get(r.course) ?? 0;
         turn.set(r.course, n + 1);
-        return RECIPE_ART[r.course as keyof typeof RECIPE_ART][n % 3];
+        return drawn(r.course, 3)[n % 3];
       }),
     );
   });
 
   test("every course has three drawings that ship; a course with none takes the mains'", () => {
-    expect(Object.keys(RECIPE_ART).toSorted()).toEqual([...courses].toSorted());
-    for (const k of Object.values(RECIPE_ART).flat())
+    for (const course of courses) {
+      const four = drawn(course, 4);
+      expect(new Set(four).size).toBe(3);
+      expect(four[3]).toBe(four[0]);
+    }
+    const all = courses.flatMap((course) => drawn(course, 3));
+    // No two courses share one.
+    expect(new Set(all).size).toBe(courses.length * 3);
+    for (const k of all)
       expect([
         existsSync(`src/scripts/art/subj/art-${k}.js`),
         existsSync(`src/assets/art/covers/${k}.svg`),
       ]).toEqual([true, true]);
-    expect(courseArt("brunch")).toEqual(RECIPE_ART.main);
+    expect(drawn("brunch", 3)).toEqual(drawn("main", 3));
   });
 
   test("a recipe with its own photo shows it, and the next card takes its turn", () => {
@@ -261,7 +281,7 @@ const works = (w: { badge?: string | undefined }): number =>
 describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
   test("talks with no recording or picture take the talk drawings in turn", () => {
     const bare = content.talks.filter((k) => !k.yt && !k.img);
-    expect(bare.map((k) => talkArt(k.id))).toEqual(bare.map((_, i) => CARD_ART.talk[i % 3]));
+    expect(bare.map((k) => talkArt(k.id))).toEqual(bare.map((_, i) => placeholder("talk", i)));
     expect(talkArt("not-a-talk")).toBe("talk-podium");
   });
 
@@ -271,7 +291,7 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
         .filter((w) => !ownPicture(w.img) && w.type === type)
         .toSorted((a, b) => works(b) - works(a) || b.year - a.year);
       expect(bare.map((w) => projectArt(w))).toEqual(
-        bare.map((_, i) => CARD_ART[projectSet(type)][i % 3]),
+        bare.map((_, i) => placeholder(projectSet(type), i)),
       );
     }
     expect(projectArt({ slug: "not-a-project", type: "electronics" })).toBe("el-board");
@@ -279,15 +299,13 @@ describe("card drawings for talks and projects", { tags: ["sanity"] }, () => {
 
   test("project pages with no photo take the plan drawings in turn, in the order Lab lists them", () => {
     const bare = labProjects().filter((w) => !ownPicture(w.img));
-    expect(bare.map((w) => planArt(w.slug))).toEqual(bare.map((_, i) => CARD_ART.plan[i % 3]));
+    expect(bare.map((w) => planArt(w.slug))).toEqual(bare.map((_, i) => placeholder("plan", i)));
     expect(planArt("not-a-project")).toBe("proj-plan");
   });
 });
 
 describe("Blog's lists", { tags: ["sanity"] }, () => {
   test("a post is in Posts unless it names another list", () => {
-    expect(blogListOf({})).toBe("posts");
-    expect(blogListOf({ list: "notes" })).toBe("notes");
     const posts = [
       { title: "a", list: "explainers" },
       { title: "b" },

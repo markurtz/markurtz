@@ -4,7 +4,7 @@
 import * as fc from "fast-check";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { esc } from "../../../src/lib/html";
-import { hasHeld, heldPattern, markHeld, unmark } from "../../../src/lib/held";
+import { hasHeld, markHeld, unmark } from "../../../src/lib/held";
 
 describe("held marks, shown in PR and dev builds", { tags: ["sanity"] }, () => {
   test("unmark keeps a guess's words and drops a missing fact", () => {
@@ -43,12 +43,8 @@ describe("held marks, shown in PR and dev builds", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("heldPattern and hasHeld", { tags: ["regression"] }, () => {
+describe("hasHeld and the marker's label", { tags: ["regression"] }, () => {
   test("each use gets its own pattern, so a second search starts at the start", () => {
-    const a = heldPattern();
-    expect(a.test("⟦x⟧")).toBe(true);
-    expect(heldPattern()).not.toBe(a);
-    expect(heldPattern().lastIndex).toBe(0);
     expect([hasHeld("⟦x⟧"), hasHeld("⟦x⟧"), hasHeld("plain")]).toEqual([true, true, false]);
   });
 
