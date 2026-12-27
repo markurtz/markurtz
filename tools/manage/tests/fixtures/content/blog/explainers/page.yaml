@@ -1,0 +1,6 @@
+title: Explainers
+summary: How things work, with pictures.
+body:
+  - cards: post
+    where:
+      list: explainers

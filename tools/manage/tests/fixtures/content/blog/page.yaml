@@ -1,0 +1,5 @@
+title: Blog
+summary: Machine learning and open source, and now and then the lab. Newest first.
+body:
+  - cards: post
+    filters: [role, section, sub]

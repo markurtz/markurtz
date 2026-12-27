@@ -57,10 +57,7 @@ const role = (folder: string, title: string) => ({
 });
 
 const RAW = parse(
-  readFileSync(
-    resolve(import.meta.dirname, "../../../../../../../apps/web/src/content/site.yaml"),
-    "utf8",
-  ),
+  readFileSync(resolve(import.meta.dirname, "../../../../fixtures/content/site.yaml"), "utf8"),
 );
 
 const DOC = {
@@ -707,7 +704,7 @@ const ANTARCTICA: api.PageView = {
     readFileSync(
       resolve(
         import.meta.dirname,
-        "../../../../../../../apps/web/src/content/studio/albums/antarctica/page.yaml",
+        "../../../../fixtures/content/studio/albums/antarctica/page.yaml",
       ),
       "utf8",
     ),

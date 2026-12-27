@@ -1,0 +1,18 @@
+title: Queen-sized bed
+summary: A queen bed with wide side rails and a lit headboard, built with only a circular saw, a drill and a sander.
+date: 2019
+tags:
+  - furniture
+priority: 3
+facts:
+  type: woodworking
+  gear:
+    - Ryobi circular saw
+    - Ryobi drills
+    - Ryobi sanders
+  build:
+    materials: SPF lumber and common stock
+  design:
+    plans: soon
+body:
+  - text: This was my first big build, made when all I owned was a circular saw, a drill and a sander.

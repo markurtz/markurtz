@@ -1,0 +1,5 @@
+title: Research
+summary: Peer-reviewed papers, patents and patent applications.
+body:
+  - cards: research
+    filters: [role, kind, topic]

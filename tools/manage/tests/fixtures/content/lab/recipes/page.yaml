@@ -1,0 +1,5 @@
+title: Recipes
+summary: What I cook, written down so I can make it again.
+body:
+  - cards: recipe
+    filters: [course, tag, diet]

@@ -1,0 +1,5 @@
+title: Page not found
+summary: The address may be mistyped, or I've moved the page. Try one of these, or search the site.
+body:
+  - section: This page isn't here
+  - cards: [/, /professional, /lab/projects, /studio]

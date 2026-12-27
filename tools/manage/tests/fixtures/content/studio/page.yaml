@@ -1,0 +1,8 @@
+title: Studio
+summary: Photos and films from the places I've been lucky enough to reach, Antarctica to Black Rock City.
+body:
+  - cards: album
+    filters: [region]
+  - section: My camera gear
+  - text: Today I shoot a Canon EOS R5 Mark II, backed by an R8 Mark II and an R50 V for travel.
+  - text: "[See my toolkit](/toolkit#photography)"

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checksOf, pageCheck, rowAt } from "../../../src/site/checks.ts";
 import { readPage } from "../../../src/site/document.ts";
 import { scratch } from "../../helpers/media.ts";
-import { SITE } from "../../helpers/site.ts";
+import { CONTENT } from "../../helpers/site.ts";
 
 let site: string;
 let content: string;
@@ -35,7 +35,7 @@ beforeEach(() => {
   site = scratch();
   content = join(site, "src/content");
   mkdirSync(content, { recursive: true });
-  cpSync(join(SITE, "src/content/site.yaml"), join(content, "site.yaml"));
+  cpSync(join(CONTENT, "site.yaml"), join(content, "site.yaml"));
   vi.stubEnv("MANAGE_SITE", site);
 });
 
@@ -203,7 +203,7 @@ describe("checks", { tags: ["smoke"] }, () => {
     // No Toolkit page here: nothing to read the names against.
     expect(gear()).toEqual([]);
     mkdirSync(join(content, "toolkit"));
-    cpSync(join(SITE, "src/content/toolkit/page.yaml"), join(content, "toolkit/page.yaml"));
+    cpSync(join(CONTENT, "toolkit/page.yaml"), join(content, "toolkit/page.yaml"));
     expect(gear()).toEqual([
       {
         row: rowAt(["facts", "gear", 1]),

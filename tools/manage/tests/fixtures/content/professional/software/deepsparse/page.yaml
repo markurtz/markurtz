@@ -1,0 +1,14 @@
+title: deepsparse
+summary: An inference runtime for sparse models on CPUs.
+date: 2021-02-04
+tags:
+  - sparsity
+  - inference
+facts:
+  repo: neuralmagic/deepsparse
+  kind: library
+  role: Co-creator
+  lang: Python
+  status: Archived
+  stars: 3152
+  org: neural-magic

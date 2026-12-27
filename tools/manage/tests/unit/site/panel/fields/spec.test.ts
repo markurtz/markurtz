@@ -19,12 +19,7 @@ import {
 import { keyName } from "../../../../../src/site/panel/fields/hints.ts";
 
 const SITE = readSite(
-  parse(
-    readFileSync(
-      new URL("../../../../../../../apps/web/src/content/site.yaml", import.meta.url),
-      "utf8",
-    ),
-  ),
+  parse(readFileSync(new URL("../../../../fixtures/content/site.yaml", import.meta.url), "utf8")),
 );
 
 /** What a kind's date field says it takes. */
