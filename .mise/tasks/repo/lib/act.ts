@@ -51,6 +51,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
@@ -563,6 +564,9 @@ export const main = async (
           limitMs: job.limitMs,
         },
       );
+      // The run held this process up: one turn of its event loop, and a proxy that died is named.
+      // oxlint-disable-next-line no-await-in-loop -- between two runs, never beside one
+      await setImmediate();
       // A run stopped at its limit may have been killed before act took its containers down.
       if (result.timedOut) removeContainers(run, actEnv, label);
       const seen = readFileSync(refusedLog, "utf8");

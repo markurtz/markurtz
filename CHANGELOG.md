@@ -22,6 +22,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - a section of an album set to show as a row scrolls sideways on one line, where its photos wrapped onto the next
 - a link to an album that holds only a film previews the film's poster, where it showed Studio's banner
+- the local run of the workflows says when its network proxy stopped partway, where every job after it failed to connect with no cause given
 
 ## [0.6.0] - 2026-12-26
 
