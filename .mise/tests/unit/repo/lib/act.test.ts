@@ -8,20 +8,14 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
-import {
-  eventsOf,
-  EVENTS,
-  main,
-  readFixture,
-  type Result,
-  type Run,
-  shell,
-  startProxy,
-} from "../../../../tasks/repo/lib/act";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { main } from "../../../../tasks/repo/lib/act";
+import { type Result, type Run, shell } from "../../../../tasks/repo/lib/shell";
 
 const ACTRC = ".config/act/actrc";
 const LOGS = ".cache/act";
+/** The recorded events. */
+const EVENTS = ".github/tests/fixtures/events";
 const WORKFLOWS = ".github/workflows";
 /** Where the proxy logs each host it refused, in the logs folder. */
 const REFUSED = "egress-refused.log";
@@ -70,9 +64,6 @@ const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 /** Docker's bridge, here on the loopback, so a run's cache port can be taken for real. */
 const BRIDGE = { "docker network inspect bridge": { status: 0, stdout: "127.0.0.1\n" } };
 
-/** The status for a command stopped at its limit. */
-const TIMED_OUT = 124;
-
 /** Makes a folder a git repo, and gives the folder. */
 const inGit = (root: string): string => {
   execFileSync("git", ["init", "-q"], { cwd: root });
@@ -98,33 +89,6 @@ const fake = (answers: Readonly<Record<string, Result>> = {}): Run & { calls: st
 /** A git that cannot list the repo's files. */
 const unlisted: Run = (cmd, args, opts) =>
   args[0] === "ls-files" ? { status: 128, stdout: "fatal: no" } : shell(cmd, args, opts);
-
-describe("shell", { tags: ["sanity"] }, () => {
-  test("returns the status and output, or writes the output to a log", () => {
-    expect(shell("sh", ["-c", "echo hi; exit 3"])).toEqual({ status: 3, stdout: "hi\n" });
-    const log = join(tempDir(), "out.log");
-    expect(shell("sh", ["-c", "echo hi"], { log })).toEqual({ status: 0, stdout: "" });
-    expect(readFileSync(log, "utf8")).toBe("hi\n");
-  });
-
-  test("stops a command at its time limit and says so", () => {
-    expect(shell("sh", ["-c", "sleep 5"], { limitMs: 100 })).toEqual({
-      status: TIMED_OUT,
-      stdout: "",
-      timedOut: true,
-    });
-    expect(shell("sh", ["-c", "echo hi; exit 3"], { limitMs: 5000 })).toEqual({
-      status: 3,
-      stdout: "hi\n",
-    });
-    // A command that ends with the stop's own status by itself was not stopped.
-    expect(shell("sh", ["-c", "exit 124"], { limitMs: 5000 })).toEqual({ status: 124, stdout: "" });
-  });
-
-  test("a command that can't start fails", () => {
-    expect(shell("no-such-command-here", []).status).toBe(1);
-  });
-});
 
 /** The act calls a fake saw. */
 const actsOf = (run: { calls: string[] }): string[] =>
@@ -159,30 +123,6 @@ describe("the actrc's flags", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("readFixture and eventsOf", { tags: ["sanity"] }, () => {
-  test("the event is the name up to the first dot; act's keys are optional", () => {
-    expect(
-      readFixture("x/pull_request.src.json", event({ touch: ["a"], blocks: BLOCKS })),
-    ).toMatchObject({
-      name: "pull_request.src",
-      event: "pull_request",
-      touch: ["a"],
-      blocks: BLOCKS,
-    });
-    expect(readFixture("push.json", "{}")).toMatchObject({
-      event: "push",
-      touch: [],
-    });
-  });
-
-  test("reads every form of on:, less workflow_call", () => {
-    expect(eventsOf("on: push\n")).toEqual(["push"]);
-    expect(eventsOf("on: [push, workflow_call]\n")).toEqual(["push"]);
-    expect(eventsOf("on:\n  schedule: []\n  workflow_call:\n")).toEqual(["schedule"]);
-    expect(eventsOf("")).toEqual([]);
-  });
-});
-
 /** Runs the repo's jobs with a fake, and gives each job's name and act's arguments before the shared flags. */
 const planned = async (root: string, args: string[] = []): Promise<[string, string][]> => {
   const printed = captureConsole();
@@ -200,6 +140,25 @@ describe("the plan", { tags: ["sanity"] }, () => {
       ["plan pr.yml on pull_request.src", `pull_request -n -W ${WORKFLOWS}/pr.yml`],
       ["plan pr.yml on workflow_dispatch", `workflow_dispatch -n -W ${WORKFLOWS}/pr.yml`],
       ["run ci.yml changes on pull_request.src", `workflow_call -W ${WORKFLOWS}/ci.yml -j changes`],
+    ]);
+  });
+
+  test("reads every form of on:, less workflow_call, and a fixture with nothing for act", async () => {
+    const root = tempDir({
+      [`${WORKFLOWS}/a.yml`]: "on: push\n",
+      [`${WORKFLOWS}/b.yml`]: "on: [push, workflow_call]\n",
+      [`${WORKFLOWS}/c.yml`]: "on:\n  schedule: []\n  workflow_call:\n",
+      [`${WORKFLOWS}/d.yml`]: "",
+      [ACTRC]: "--pull=false\n",
+      ".github/egress-hosts.txt": "[github]\ngithub.com  Checkout\n",
+      [`${EVENTS}/push.json`]: "{}",
+      [`${EVENTS}/schedule.json`]: "{}",
+      [`${EVENTS}/workflow_call.json`]: "{}",
+    });
+    expect(await planned(inGit(root))).toEqual([
+      ["plan a.yml on push", `push -n -W ${WORKFLOWS}/a.yml`],
+      ["plan b.yml on push", `push -n -W ${WORKFLOWS}/b.yml`],
+      ["plan c.yml on schedule", `schedule -n -W ${WORKFLOWS}/c.yml`],
     ]);
   });
 
@@ -608,16 +567,23 @@ describe("the real proxy", { tags: ["sanity"] }, () => {
   });
 
   test("a proxy that dies under a run is named", async () => {
-    // Started by itself: the command's jobs run one after another without a pause in which the
-    // proxy's end could be heard, where a real run waits minutes on act.
     const printed = captureConsole();
-    const dir = tempDir({ hosts: "[github]\ngithub.com  Checkout\n", log: "" });
-    await startProxy(join(dir, "hosts"), join(dir, "log"), "127.0.0.1");
-    const pid = execFileSync("pgrep", ["-n", "-f", `egress-proxy.ts ${join(dir, "hosts")}`], {
-      encoding: "utf8",
-    });
-    process.kill(Number(pid.trim()));
-    await vi.waitFor(() => expect(printed.error).toHaveLength(1));
+    const root = inGit(hostsRepo());
+    const hosts = join(root, ".github/egress-hosts.txt");
+    let killed = false;
+    const base = fake();
+    const run: Run = (cmd, args, opts = {}) => {
+      if (cmd === "act" && !args.includes("-n") && !killed) {
+        killed = true;
+        execFileSync("pkill", ["-f", `egress-proxy.ts ${hosts}`]);
+        // Long enough for it to be gone when the run ends.
+        execFileSync("sleep", ["0.3"]);
+      }
+      return base(cmd, args, opts);
+    };
+    await main([], root, run, {});
+    expect(killed).toBe(true);
+    expect(printed.error).toHaveLength(1);
     expect(printed.error[0]).toMatch(/^The egress proxy stopped \(exit .*\) while act was running/);
   });
 });

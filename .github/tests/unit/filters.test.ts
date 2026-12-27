@@ -12,7 +12,8 @@ import { matchesGlob } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseToml } from "smol-toml";
 import { parse } from "yaml";
-import { blockLabels, readFilters } from "../../scripts/pr-report.mjs";
+import { syncLabels } from "../../scripts/pr-report.mjs";
+import { fakeScript } from "../helpers/github-script";
 import { jobSteps } from "../helpers/workflows";
 
 const FILTERS = ".github/filters.yml";
@@ -124,9 +125,15 @@ describe("the block labels", { tags: ["smoke"] }, () => {
     expect(made.toSorted()).toEqual(blocks.map((b) => `block:${b}`).toSorted());
   });
 
-  test("the report script reads the list as YAML does, and labels each block from its own paths", () => {
-    const read = readFilters(text);
-    expect(Object.fromEntries(read)).toEqual(parse(text));
+  test("the report script reads the list as YAML does, and labels each block from its own paths", async () => {
+    const patterns = parse(text) as Record<string, string[]>;
+    const lists: Record<string, unknown[]> = {};
+    const { api } = fakeScript({ lists });
+    /** The labels a PR that changes one file gets. */
+    const labels = async (filename: string): Promise<string[]> => {
+      lists["pulls.listFiles"] = [{ filename }];
+      return (await syncLabels(api, { number: 4, filters: text })).added;
+    };
     const files = execFileSync("git", ["ls-files"], { encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
@@ -134,13 +141,14 @@ describe("the block labels", { tags: ["smoke"] }, () => {
     // glob leaves out of `**`, are checked apart.
     const node = (file: string): string[] =>
       blocks
-        .filter((b) => (read.get(b) ?? []).some((p) => matchesGlob(file, p)))
+        .filter((b) => (patterns[b] ?? []).some((p) => matchesGlob(file, p)))
         .map((b) => `block:${b}`);
     const plain = files.filter((file) => !/(^|\/)\./.test(file));
     expect(plain.length).toBeGreaterThan(500);
-    expect(plain.filter((f) => blockLabels(read, [f]).join() !== node(f).join())).toEqual([]);
-    expect(blockLabels(read, ["apps/web/.mise/config.toml"])).toContain("block:web");
-    expect(blockLabels(read, ["README.md"])).toEqual([]);
+    const given = await Promise.all(plain.map(async (f) => (await labels(f)).join()));
+    expect(plain.filter((f, i) => given[i] !== node(f).join())).toEqual([]);
+    expect(await labels("apps/web/.mise/config.toml")).toContain("block:web");
+    expect(await labels("README.md")).toEqual([]);
   });
 
   test("no workflow labels by another list", () => {

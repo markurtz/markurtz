@@ -8,8 +8,10 @@
 import { readFileSync } from "node:fs";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
-import { REQUIRED } from "../../scripts/release.mjs";
 import { workflows } from "../helpers/workflows";
+
+/** The workflows the release script starts for its pull request (release.test.ts checks it does). */
+const STARTED = ["pr.yml", "pr-hygiene.yml"];
 
 /** Every required status check the rulesets name. */
 const requiredChecks = (): string[] => {
@@ -40,10 +42,10 @@ describe("bot pull requests start every required check", { tags: ["smoke"] }, ()
       .filter((w) => w.jobs.some((j) => j.name === check))
       .map((w) => w.file.split("/").pop());
     expect(from.length).toBeGreaterThan(0);
-    expect(from.filter((file) => !REQUIRED.includes(file as string))).toEqual([]);
+    expect(from.filter((file) => !STARTED.includes(file as string))).toEqual([]);
   });
 
-  test.each([...REQUIRED])("%s can be dispatched", (file) => {
+  test.each(STARTED)("%s can be dispatched", (file) => {
     const w = all.find((x) => x.file.endsWith(`/${file}`));
     expect(w && "workflow_dispatch" in w.on).toBe(true);
   });

@@ -6,13 +6,15 @@
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
 import { repoFile } from "@markurtz/testing/fs";
-import { SECTIONS } from "../../scripts/release.mjs";
 import { jobSteps } from "../helpers/workflows";
 
 const CROSS = ["deps", "ci", "docs", "release"];
 // content: content goes live without a release, so release.mjs lists it under its own Content
 // heading and never bumps the version for it.
 const UNLISTED = ["docs", "test", "build", "ci", "chore", "release", "content"];
+
+// The types release.mjs files under a CHANGELOG section (release.test.ts checks each one).
+const LISTED = ["feat", "fix", "perf", "refactor", "revert"];
 
 const semantic = () => {
   const step = jobSteps().find((s) => s.uses?.startsWith("amannn/action-semantic-pull-request@"));
@@ -32,6 +34,6 @@ describe("the pull request title rules", { tags: ["smoke"] }, () => {
   });
 
   test("allow only types the release notes file or skip on purpose", () => {
-    expect(semantic().types.toSorted()).toEqual([...Object.keys(SECTIONS), ...UNLISTED].toSorted());
+    expect(semantic().types.toSorted()).toEqual([...LISTED, ...UNLISTED].toSorted());
   });
 });

@@ -31,7 +31,7 @@ const PRODUCTION = "cloudflare-production";
  *
  * @param {string} content The content commit, in full.
  */
-export const liveNote = (content) => `Live content ${content}`;
+const liveNote = (content) => `Live content ${content}`;
 
 /**
  * The content commit a status's description says went live, or undefined.

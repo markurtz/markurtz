@@ -88,7 +88,7 @@ const laterPatch = (here: Version, above: Version): boolean =>
   (here.core[2] ?? 0) > 0 && (here.core[0] !== above.core[0] || here.core[1] !== above.core[1]);
 
 /** Everything wrong with a CHANGELOG's section headings, one line each. */
-export const changelogProblems = (text: string): string[] => {
+const changelogProblems = (text: string): string[] => {
   const headings = outsideCode(text).filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];
   const problems: string[] = [];

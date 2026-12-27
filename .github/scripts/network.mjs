@@ -34,7 +34,7 @@ import { HOSTS_FILE, lineFor, lookup, matches, readHosts, RUNNER, UNNEEDED } fro
 import { addSummary } from "./summary.mjs";
 
 /** The command lines this script takes. */
-export const USAGE = [
+const USAGE = [
   "usage: network.mjs report --dir <egress dir> --log <connections.log> --job <label> --status <status> --out <dir>",
   "       network.mjs check --dir <dir>",
 ].join("\n");

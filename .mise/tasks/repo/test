@@ -45,7 +45,7 @@ if is "$INT"; then
 fi
 
 if is "$INT" && ! is "${usage_smoke:-false}" && [ "${CI:-}" != "true" ]; then
-	select_files '^(\.github/|\.config/act/|\.mise/tasks/repo/lib/(act|egress-proxy|time-limit)\.ts$)'
+	select_files '^(\.github/|\.config/act/|\.mise/tasks/repo/lib/(act|egress-proxy|shell|time-limit)\.ts$)'
 	if ! is "$CHANGED" || [ -n "${FILES[*]:-}" ]; then
 		act=()
 		if is "${usage_regression:-false}" || is "${usage_nightly:-false}" || is "${usage_weekly:-false}"; then act+=(--full); fi

@@ -8,7 +8,7 @@ import { chmodSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { ALLOWED, main, problems } from "../../../tasks/node/scan";
+import { main } from "../../../tasks/node/scan";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { readIn, tempDir } from "@markurtz/testing/fs";
@@ -16,11 +16,19 @@ import { readIn, tempDir } from "@markurtz/testing/fs";
 const allowed = fc.constantFrom("MIT", "Apache-2.0", "ISC", "BSD-3-Clause");
 const refused = fc.constantFrom("GPL-3.0-only", "AGPL-3.0", "SSPL-1.0", "Proprietary");
 
-const ok = (x: string): boolean => ALLOWED.has(x.toLowerCase());
+/** Whether an id is one of the allowed ones above. */
+const ok = (x: string): boolean => ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause"].includes(x);
+
+/** The check on a license report: its exit code, and what it said of the refused packages. */
+const scan = (report: object): { code: number; refused: string[]; said: string[] } => {
+  const printed = captureConsole();
+  const code = main({}, () => JSON.stringify(report));
+  return { code, refused: printed.error, said: printed.log };
+};
 
 /** Whether a license expression passes: a package with it brings no message. */
 const satisfies = (expression: string): boolean =>
-  problems({ [expression]: [{ name: "a" }] }).messages.length === 0;
+  scan({ [expression]: [{ name: "a" }] }).code === 0;
 
 describe("a license expression", { tags: ["sanity"] }, () => {
   test.each([
@@ -58,20 +66,21 @@ describe("a license expression", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("problems", { tags: ["sanity"] }, () => {
+describe("a refused package", { tags: ["sanity"] }, () => {
   test("names each package outside the allowlist, and lets a listed exception through", () => {
     expect(
-      problems({
+      scan({
         MIT: [{ name: "a", versions: ["1.0.0"] }],
         "GPL-3.0": [{ name: "b", versions: ["2.0.0", "2.1.0"] }, { name: "c" }],
         "LGPL-3.0-or-later": [{ name: "@img/sharp-libvips-darwin-arm64", versions: ["1.0.0"] }],
       }),
     ).toEqual({
-      checked: 4,
-      messages: [
-        'node:scan: b@2.0.0,2.1.0 uses "GPL-3.0", which is not on the allowlist',
-        'node:scan: c@ uses "GPL-3.0", which is not on the allowlist',
+      code: 1,
+      refused: [
+        'error: node:scan: b@2.0.0,2.1.0 uses "GPL-3.0", which is not on the allowlist',
+        'error: node:scan: c@ uses "GPL-3.0", which is not on the allowlist',
       ],
+      said: ["-- node: checked 4 runtime packages (2 outside the allowlist)"],
     });
   });
 });

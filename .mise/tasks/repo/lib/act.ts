@@ -33,15 +33,13 @@
  * @module
  */
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   appendFileSync,
-  closeSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -56,12 +54,12 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
 import { unneededHosts } from "./egress-proxy.ts";
-import { MARK } from "./time-limit.ts";
+import { type Run, shell } from "./shell.ts";
 
 /** act's flags, one per line. */
 const ACTRC = ".config/act/actrc";
 /** The recorded events, `<event>[.<case>].json`. */
-export const EVENTS = ".github/tests/fixtures/events";
+const EVENTS = ".github/tests/fixtures/events";
 /** Where each run's output goes. */
 const LOGS = ".cache/act";
 /** The repo's own store for act's cache server, apart from any other act use on the machine. */
@@ -94,58 +92,6 @@ const REFUSED = "egress-refused.log";
 const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
 /** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
 const HOST_ALIAS = "host.docker.internal";
-
-/** A command's exit status and output; `timedOut` when it was stopped at its time limit. */
-export type Result = {
-  readonly status: number;
-  readonly stdout: string;
-  readonly timedOut?: boolean;
-};
-/** Runs a command: in `cwd`, with `env`, its output to `log`, stopped after `limitMs`. */
-export type Run = (
-  cmd: string,
-  args: readonly string[],
-  opts?: {
-    readonly cwd?: string;
-    readonly env?: NodeJS.ProcessEnv;
-    readonly log?: string;
-    readonly limitMs?: number;
-  },
-) => Result;
-
-/** The command that runs another with a time limit. */
-const TIME_LIMIT = fileURLToPath(new URL("time-limit.ts", import.meta.url));
-
-/** How long a command stopped at its limit has to end (act stops its containers) before SIGKILL. */
-const GRACE_MS = 60_000;
-
-/** Runs a command for real; one with `limitMs` runs through time-limit.ts. */
-export const shell: Run = (cmd, args, opts = {}) => {
-  const fd = opts.log === undefined ? undefined : openSync(opts.log, "w");
-  const out = fd ?? "pipe";
-  const [file, argv] =
-    opts.limitMs === undefined
-      ? [cmd, args]
-      : [process.execPath, [TIME_LIMIT, String(opts.limitMs), String(GRACE_MS), cmd, ...args]];
-  // Written by time-limit.ts when it stops the command: the status alone can't say, since a
-  // command may end with the same number by itself.
-  const mark = join(tmpdir(), `time-limit-${randomUUID()}`);
-  const result = spawnSync(file, argv, {
-    cwd: opts.cwd,
-    env: opts.limitMs === undefined ? opts.env : { ...(opts.env ?? process.env), [MARK]: mark },
-    encoding: "utf8",
-    maxBuffer: 2 ** 28,
-    stdio: ["ignore", out, out],
-  });
-  if (fd !== undefined) closeSync(fd);
-  const timedOut = existsSync(mark);
-  rmSync(mark, { force: true });
-  return {
-    status: result.status ?? 1,
-    stdout: result.stdout ?? "",
-    ...(timedOut ? { timedOut } : {}),
-  };
-};
 
 /** act's flags from an .actrc: a line is one flag, or a flag, a space and its value. */
 const readActrc = (text: string): string[] =>
@@ -208,7 +154,7 @@ const bindAddress = (
 };
 
 /** Starts egress-proxy.ts as a child process; it exits when its stdin closes, so with act.ts. */
-export const startProxy: StartProxy = (hosts, log, address) =>
+const startProxy: StartProxy = (hosts, log, address) =>
   new Promise((done, fail) => {
     const child = spawn(process.execPath, [PROXY, hosts, log, address], {
       stdio: ["pipe", "pipe", "inherit"],
@@ -315,7 +261,7 @@ type Fixture = {
 };
 
 /** Reads a fixture: its event is the file name up to the first dot. */
-export const readFixture = (file: string, text: string): Fixture => {
+const readFixture = (file: string, text: string): Fixture => {
   const name = basename(file, ".json");
   const act = (JSON.parse(text) as { act?: { touch?: string[]; blocks?: Fixture["blocks"] } }).act;
   return {
@@ -339,7 +285,7 @@ export const eventSettings = (text: string): Record<string, unknown> => {
 };
 
 /** The events a workflow runs on, less workflow_call. */
-export const eventsOf = (text: string): string[] =>
+const eventsOf = (text: string): string[] =>
   Object.keys(eventSettings(text)).filter((name) => name !== CALLED);
 
 /** One act run: its label, the fixture it starts from, and act's arguments before the shared flags. */

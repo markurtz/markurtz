@@ -18,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 
 /** SPDX license ids (lowercase) a runtime dependency may use. */
-export const ALLOWED = new Set([
+const ALLOWED = new Set([
   "0bsd",
   "apache-2.0",
   "apache-2.0 with llvm-exception",
@@ -42,7 +42,7 @@ export const ALLOWED = new Set([
  * Packages allowed despite their license, each with why. Matched by name prefix
  * and exact license, so a new license or another package still fails.
  */
-export const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
+const EXCEPTIONS: readonly { prefix: string; license: string; reason: string }[] = [
   {
     prefix: "@img/sharp-libvips-",
     license: "LGPL-3.0-or-later",
@@ -127,10 +127,7 @@ const excepted = (name: string, license: string): boolean =>
   EXCEPTIONS.some((e) => name.startsWith(e.prefix) && e.license === license);
 
 /** The packages outside the allowlist in a pnpm license report, one message each, naming `block`. */
-export const problems = (
-  report: Report,
-  block = "node",
-): { checked: number; messages: string[] } => {
+const problems = (report: Report, block = "node"): { checked: number; messages: string[] } => {
   let checked = 0;
   const messages: string[] = [];
   for (const [license, packages] of Object.entries(report))

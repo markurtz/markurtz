@@ -9,8 +9,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
-import { ALLOWED, EXCEPTIONS as SCAN_EXCEPTIONS } from "../../../.mise/tasks/node/scan.ts";
+import { main as scan } from "../../../.mise/tasks/node/scan.ts";
 import { allSteps, where } from "../helpers/workflows";
+import { captureConsole } from "@markurtz/testing/console";
 
 const require = createRequire(import.meta.url);
 const LICENSES = new Set((require("spdx-license-ids") as string[]).map((id) => id.toLowerCase()));
@@ -121,6 +122,27 @@ const reviewEntries = (key: string): string[] =>
     .map((entry) => entry.trim())
     .filter(Boolean);
 
+/** Of the packages in a license report, the names node:scan refuses. */
+const refusedBy = (report: Record<string, { name: string }[]>): Set<string> => {
+  const printed = captureConsole();
+  scan({}, () => JSON.stringify(report));
+  return new Set(
+    printed.error.map((line) => /^error: node:scan: (.+)@ uses /.exec(line)?.[1] ?? line),
+  );
+};
+
+/** The licenses of sharp's builds, which node:scan excuses for those packages alone. */
+const SHARP = [
+  "LGPL-3.0-or-later",
+  "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+  "Apache-2.0 AND LGPL-3.0-or-later",
+];
+/** The packages of these node:scan excuses under one of those licenses. */
+const excusedByScan = (names: readonly string[]): string[] => {
+  const refused = SHARP.map((license) => refusedBy({ [license]: names.map((name) => ({ name })) }));
+  return names.filter((name) => refused.some((set) => !set.has(name)));
+};
+
 /** The npm packages the review excuses, by name. */
 const excused = (): string[] =>
   reviewEntries("allow-dependencies-licenses")
@@ -136,26 +158,28 @@ const locked = (): Set<string> =>
 
 describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
   test("allow the same licenses", () => {
+    // Every license SPDX lists, alone and with each exception, each as a package of its own.
+    const every = [...LICENSES].flatMap((id) => [
+      id,
+      ...[...EXCEPTIONS].map((exception) => `${id} with ${exception}`),
+    ]);
+    const refused = refusedBy(Object.fromEntries(every.map((id) => [id, [{ name: id }]])));
     expect(
       reviewEntries("allow-licenses")
         .map((id) => id.toLowerCase())
         .toSorted(),
-    ).toEqual([...ALLOWED].toSorted());
+    ).toEqual(every.filter((id) => !refused.has(id)).toSorted());
   });
 
   test("node:scan excuses every sharp package the review allows", () => {
     const npm = excused().filter((name) => name.startsWith("@img/sharp-"));
     expect(npm.length).toBeGreaterThan(0);
-    expect(npm.filter((name) => !SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)))).toEqual(
-      [],
-    );
+    expect(excusedByScan(npm)).toEqual(npm);
   });
 
   test("the review allows every locked package node:scan excuses", () => {
-    const names = [...locked()].filter((name) =>
-      SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)),
-    );
-    expect(names.length).toBeGreaterThan(SCAN_EXCEPTIONS.length);
+    const names = excusedByScan([...locked()]);
+    expect(names.length).toBeGreaterThan(SHARP.length);
     expect(names.filter((name) => !excused().includes(name))).toEqual([]);
   });
 

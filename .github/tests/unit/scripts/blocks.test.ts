@@ -7,11 +7,14 @@ import { execFileSync } from "node:child_process";
 import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { CONTENT_SKIPS, E2E_BUILDS, JOBS, main } from "../../../scripts/blocks.mjs";
+import { main } from "../../../scripts/blocks.mjs";
 import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { inDir, repoFile, tempDir } from "@markurtz/testing/fs";
+
+/** The stage jobs, in the order ci.yml runs them. */
+const STAGES = ["quality", "security", "test", "build", "e2e"];
 
 /** A task list as `mise tasks ls --json --all --hidden` gives it. */
 const TASKS = [
@@ -61,6 +64,8 @@ const FILES: Record<string, string> = {
   "apps/web/tests/e2e/.keep": "",
   "infra/tests/e2e/.keep": "",
   "tests/e2e/.keep": "",
+  "tools/manage/.mise/tasks/test": "",
+  "tools/manage/tests/e2e/.keep": "",
 };
 
 /** A repo holding those files, and a `mise` that lists the tasks given; the test runs inside it. */
@@ -95,7 +100,7 @@ const lines = (args: string[]): Record<string, string[]> => {
 
 describe("the stage lines", { tags: ["sanity"] }, () => {
   test("one line per stage job, in order", () => {
-    expect(Object.keys(lines([]))).toEqual(Object.keys(JOBS));
+    expect(Object.keys(lines([]))).toEqual(STAGES);
   });
 
   test("a changed block runs in each stage it has every verb for", () => {
@@ -126,10 +131,8 @@ describe("the stage lines", { tags: ["sanity"] }, () => {
     const ci = repoFile(".github/workflows/ci.yml");
     const download =
       /download-artifact@[^\n]+\n\s+if: \$\{\{ ([^\n]+) \}\}\n\s+with:\n\s+name: (\S+)/.exec(ci);
-    for (const [block, build] of Object.entries(E2E_BUILDS)) {
-      expect(download?.[1]).toContain(`matrix.block == '${block}'`);
-      expect(download?.[2]).toBe(`${build}-out`);
-    }
+    expect(download?.[1]).toContain("matrix.block == 'tests'");
+    expect(download?.[2]).toBe("web-out");
   });
 
   test("content alone leaves out the joined tests, unless the client pages' content changed", () => {
@@ -151,11 +154,19 @@ describe("the stage lines", { tags: ["sanity"] }, () => {
   });
 
   test("content alone keeps the Site manager's checks and leaves out its browser tests", () => {
-    expect(CONTENT_SKIPS["manage"]?.({ job: "e2e", clients: true })).toBe(true);
-    expect(CONTENT_SKIPS["manage"]?.({ job: "test", clients: false })).toBe(false);
-    // Each block it names is one the filters list knows.
+    const manage = (...args: string[]): Record<string, string[]> => {
+      repoOf([
+        { name: "//tools/manage:test", hide: false, source: "tools/manage/.mise/tasks/test" },
+        { name: "//tools/manage:lint", hide: false, source: "repo/lint" },
+      ]);
+      return printedBy(['["manage"]', ...args]);
+    };
+    expect(manage()).toMatchObject({ quality: ["manage"], test: ["manage"], e2e: ["manage"] });
+    for (const args of [["--content-only"], ["--content-only", "--clients"]])
+      expect(manage(...args)).toMatchObject({ quality: ["manage"], test: ["manage"], e2e: [] });
+    // Each block content alone leaves something out of is one the filters list knows.
     const filters = repoFile(".github/filters.yml");
-    for (const block of Object.keys(CONTENT_SKIPS)) expect(filters).toContain(`\n${block}:\n`);
+    for (const block of ["tests", "manage"]) expect(filters).toContain(`\n${block}:\n`);
   });
 
   test("all, or --all, marks every app block changed, sorted", () => {
@@ -224,7 +235,7 @@ describe("the command line", { tags: ["sanity"] }, () => {
   test("prints each stage's line for this repo's tasks", () => {
     const printed = captureConsole();
     main(["--all"]);
-    expect(printed.log.map((l) => l.split("=")[0])).toEqual(Object.keys(JOBS));
+    expect(printed.log.map((l) => l.split("=")[0])).toEqual(STAGES);
     expect(printed.log[0]).toMatch(/^quality=\[.*"repo".*\]$/);
   });
   test("every end-to-end folder in the repo has an e2e job by the nightly run", () => {
@@ -247,6 +258,6 @@ describe("the command line", { tags: ["sanity"] }, () => {
 
   test("runs its command line when node runs it as a script", async () => {
     const { log } = await asCommand("blocks.mjs", ["--all"]);
-    expect(log).toHaveLength(Object.keys(JOBS).length);
+    expect(log).toHaveLength(STAGES.length);
   });
 });

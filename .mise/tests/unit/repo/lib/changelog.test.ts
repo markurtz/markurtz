@@ -4,18 +4,27 @@
 // @vitest-environment node
 // The CHANGELOG headings check: [Unreleased] first, then releases newest first, pre-releases
 // below their release.
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { changelogProblems, main } from "../../../../tasks/repo/lib/changelog";
+import { main } from "../../../../tasks/repo/lib/changelog";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir, writeIn } from "@markurtz/testing/fs";
 
 const LOG = (...headings: string[]): string =>
   `# Changelog\n\n${headings.map((h) => `${h}\n\n- a\n`).join("\n")}`;
 
-describe("changelogProblems", { tags: ["sanity"] }, () => {
+/** What the check says of a CHANGELOG with this text, without the file's name. */
+const problemsIn = (text: string): string[] => {
+  const file = join(tempDir({ "C.md": text }), "C.md");
+  const printed = captureConsole();
+  expect(main(file)).toBe(printed.error.length > 0 ? 1 : 0);
+  return printed.error.map((line) => line.slice(`${file}: `.length));
+};
+
+describe("a CHANGELOG's headings", { tags: ["sanity"] }, () => {
   test("accepts releases and pre-releases newest first", () => {
     expect(
-      changelogProblems(
+      problemsIn(
         LOG(
           "## [Unreleased]",
           "## [0.3.0] - 2026-03-01",
@@ -37,13 +46,13 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
       "## [0.1.0-01] - 2026-01-01",
       "## [0.1.0-] - 2026-01-01",
     ];
-    expect(changelogProblems(LOG("## [Unreleased]", ...bad))).toEqual([
+    expect(problemsIn(LOG("## [Unreleased]", ...bad))).toEqual([
       `"${bad[0]}" is dated a day the calendar doesn't have`,
       `"${bad[1]}" is dated a day the calendar doesn't have`,
       ...bad.slice(2).map((line) => `"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`),
     ]);
     expect(
-      changelogProblems(
+      problemsIn(
         LOG("## [Unreleased]", "## [1.0.0-rc-1.0a] - 2028-02-29", "## [0.10.0] - 2026-01-01"),
       ),
     ).toEqual([]);
@@ -69,22 +78,22 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
       "## [0.1.0] - 2026-01-01",
       "",
     ].join("\n");
-    expect(changelogProblems(text)).toEqual([]);
+    expect(problemsIn(text)).toEqual([]);
     expect(
-      changelogProblems(text.replace("~~~~\n\n## [0.1.0]", "~~~~\n\n## Loose\n\n## [0.1.0]")),
+      problemsIn(text.replace("~~~~\n\n## [0.1.0]", "~~~~\n\n## Loose\n\n## [0.1.0]")),
     ).toEqual(['"## Loose" is not "## [X.Y.Z] - YYYY-MM-DD"']);
   });
 
   test("[Unreleased] must come first", () => {
-    expect(changelogProblems("# C\n")).toEqual(['the first section must be "## [Unreleased]"']);
-    expect(changelogProblems(LOG("## [0.1.0] - 2026-01-01"))).toEqual([
+    expect(problemsIn("# C\n")).toEqual(['the first section must be "## [Unreleased]"']);
+    expect(problemsIn(LOG("## [0.1.0] - 2026-01-01"))).toEqual([
       'the first section must be "## [Unreleased]"',
     ]);
   });
 
   test("names a bad heading, an older version above a newer one, and a later date below", () => {
     expect(
-      changelogProblems(
+      problemsIn(
         LOG(
           "## [Unreleased]",
           "## [0.3.0-rc.1] - 2026-02-10",
@@ -102,7 +111,7 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
 
   test("a patch on an older line may be dated after the newer release above it, and nothing else may", () => {
     expect(
-      changelogProblems(
+      problemsIn(
         LOG(
           "## [Unreleased]",
           "## [0.6.0] - 2026-02-01",
@@ -112,22 +121,16 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
       ),
     ).toEqual([]);
     expect(
-      changelogProblems(
-        LOG("## [Unreleased]", "## [1.0.0] - 2026-02-01", "## [0.9.3] - 2026-03-01"),
-      ),
+      problemsIn(LOG("## [Unreleased]", "## [1.0.0] - 2026-02-01", "## [0.9.3] - 2026-03-01")),
     ).toEqual([]);
     // A line's first release, and a patch on the same line, still come no later than the one above.
     expect(
-      changelogProblems(
-        LOG("## [Unreleased]", "## [0.6.0] - 2026-02-01", "## [0.5.0] - 2026-02-10"),
-      ),
+      problemsIn(LOG("## [Unreleased]", "## [0.6.0] - 2026-02-01", "## [0.5.0] - 2026-02-10")),
     ).toEqual([
       '"## [0.5.0] - 2026-02-10" is dated after "## [0.6.0] - 2026-02-01", the newer release above it',
     ]);
     expect(
-      changelogProblems(
-        LOG("## [Unreleased]", "## [0.6.2] - 2026-02-01", "## [0.6.1] - 2026-02-10"),
-      ),
+      problemsIn(LOG("## [Unreleased]", "## [0.6.2] - 2026-02-01", "## [0.6.1] - 2026-02-10")),
     ).toEqual([
       '"## [0.6.1] - 2026-02-10" is dated after "## [0.6.2] - 2026-02-01", the newer release above it',
     ]);
@@ -135,7 +138,7 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
 
   test("orders pre-releases part by part, numbers as numbers", () => {
     expect(
-      changelogProblems(
+      problemsIn(
         LOG(
           "## [Unreleased]",
           "## [0.5.0] - 2027-01-03",
@@ -153,7 +156,7 @@ describe("changelogProblems", { tags: ["sanity"] }, () => {
       ),
     ).toEqual([]);
     expect(
-      changelogProblems(
+      problemsIn(
         LOG("## [Unreleased]", "## [0.5.0-rc.9] - 2027-01-01", "## [0.5.0-rc.10] - 2027-01-02"),
       ),
     ).toEqual([

@@ -14,7 +14,6 @@ import {
   main,
   matches,
   readHosts,
-  SETUP_GROUPS,
 } from "../../../scripts/egress.mjs";
 import { asCommand } from "../../helpers/script";
 import { captureConsole } from "@markurtz/testing/console";
@@ -56,8 +55,14 @@ describe("readHosts", { tags: ["sanity"] }, () => {
   });
 
   test("the repo's own list reads, and holds the setup groups", () => {
-    const groups = new Set(readHosts().map((e) => e.group));
-    for (const group of SETUP_GROUPS) expect(groups).toContain(group);
+    const entries = readHosts();
+    const setup = ["github", "github-files", "mise", "tools"];
+    for (const group of setup) expect(entries.map((e) => e.group)).toContain(group);
+    // A job that names no group gets exactly theirs.
+    captureConsole();
+    const dir = tempDir();
+    expect(main(["job", dir, "block", "false", ""])).toBe(0);
+    expect(readIn(dir, "allowed")).toBe(`${groupHosts(entries, setup).join("\n")}\n`);
   });
 });
 

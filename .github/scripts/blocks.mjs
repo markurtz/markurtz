@@ -37,7 +37,7 @@ import { pathToFileURL } from "node:url";
  * Each stage job, and the verbs a block needs a task for to take part. `e2e` is no verb: a block
  * has it when its project has end-to-end tests.
  */
-export const JOBS = {
+const JOBS = {
   quality: ["lint"],
   security: ["scan"],
   test: ["test"],
@@ -63,7 +63,7 @@ const SKIPS = {
  *
  * @type {Record<string, (at: { job: string, clients: boolean }) => boolean>}
  */
-export const CONTENT_SKIPS = {
+const CONTENT_SKIPS = {
   tests: ({ clients }) => !clients,
   manage: ({ job }) => job === "e2e",
 };
@@ -73,7 +73,7 @@ export const CONTENT_SKIPS = {
  * the site's. A run that tests such a block builds that one too, changed or not, so the
  * download always has its artifact.
  */
-export const E2E_BUILDS = { tests: "web" };
+const E2E_BUILDS = { tests: "web" };
 
 /** The groups CI runs as one job, though each of their projects has its own tasks. */
 const GROUPS = new Set(["packages"]);
