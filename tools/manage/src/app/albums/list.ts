@@ -46,7 +46,7 @@ const factsIn = (file: string | undefined): Record<string, unknown> | undefined 
 };
 
 /** An item's title, from its own file (the one given, else where it would be); its short name when it has none. */
-export const titleOf = (path: string, own?: string): string => {
+const titleOf = (path: string, own?: string): string => {
   const item = itemOf(path);
   const title = factsIn(own ?? itemFileOf(item))?.["title"];
   return typeof title === "string" && title.trim() ? title.trim() : item.slug;

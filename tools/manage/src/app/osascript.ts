@@ -9,8 +9,6 @@
 
 import { run } from "../shared/program.ts";
 
-/* v8 ignore start -- macOS only */
 /** Runs an AppleScript and gives back what it returns. */
 export const osascript = async (script: string): Promise<string> =>
   (await run("osascript", ["-e", script])).stdout;
-/* v8 ignore stop */

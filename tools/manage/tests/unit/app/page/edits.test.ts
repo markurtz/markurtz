@@ -3,7 +3,7 @@
 
 // Page edits: each edit to a layout, and laying a list of them again over a page that changed.
 import { describe, expect, test } from "vitest";
-import { applyEdit, EMPTY, type Editable, replay } from "../../../../src/app/page/edits.ts";
+import { EMPTY, type Editable, type PageEdit, replay } from "../../../../src/app/page/edits.ts";
 
 /** A page with one section and three blocks, one of them tied to the section. */
 const PAGE: Editable = {
@@ -29,6 +29,17 @@ const PAGE: Editable = {
 
 /** A layout's blocks, by id in order. */
 const ids = (l: Editable): string[] => l.blocks.map((b) => b.id);
+
+/** The layout with one edit made. */
+const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
+  const done = replay(layout, [edit]);
+  expect(done.skipped).toEqual([]);
+  return done.layout;
+};
+
+/** Why an edit no longer fits a layout. */
+const whyNot = (layout: Editable, edit: PageEdit): string | undefined =>
+  replay(layout, [edit]).skipped[0]?.why;
 
 describe("page edits", { tags: ["smoke"] }, () => {
   test("change the top, its layout and covers, and take them away", () => {
@@ -64,9 +75,9 @@ describe("page edits", { tags: ["smoke"] }, () => {
       section: { id: "land", rule: { places: ["Ushuaia"] } },
     });
     expect(last.sections.map((s) => s.id)).toEqual(["sea", "ice", "land"]);
-    expect(() =>
-      applyEdit(PAGE, { op: "add-section", title: "Again", section: { id: "note-1" } }),
-    ).toThrow('the page has a "note-1" already');
+    expect(whyNot(PAGE, { op: "add-section", title: "Again", section: { id: "note-1" } })).toBe(
+      'the page has a "note-1" already',
+    );
     const changed = applyEdit(PAGE, {
       op: "section",
       title: "Rename",
@@ -74,7 +85,7 @@ describe("page edits", { tags: ["smoke"] }, () => {
       set: { title: null, text: "Two days." },
     });
     expect(changed.sections[0]).toEqual({ id: "sea", text: "Two days.", rule: { scene: ["Sea"] } });
-    expect(() => applyEdit(PAGE, { op: "section", title: "X", id: "nope", set: {} })).toThrow(
+    expect(whyNot(PAGE, { op: "section", title: "X", id: "nope", set: {} })).toBe(
       'the page has no "nope" now',
     );
     const moved = applyEdit(PAGE, { op: "move-section", title: "Move", id: "ice", index: 0 });

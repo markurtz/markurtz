@@ -153,7 +153,7 @@ export type Written = ReturnType<typeof writtenOf>;
  * An undo's edits without the fields changed since the write: each field whose value now is not
  * what the write left there stays as it is.
  */
-export const undoNow = (
+const undoNow = (
   undo: readonly FileEdit[],
   now: readonly Change[],
   wrote: readonly Wrote[],

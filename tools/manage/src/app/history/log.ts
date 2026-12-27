@@ -99,7 +99,7 @@ export const historyFile = (localFile: string, album: AlbumId): string =>
  * to. None for a file in no folder of the settings. Both are compared where they really are, as a
  * write names its file with links followed and a folder may be added through a link.
  */
-export const albumsOf = (local: Local, file: string): AlbumId[] => {
+const albumsOf = (local: Local, file: string): AlbumId[] => {
   const at = realOf(file);
   const nearest = Object.values(local.albums)
     .flat()
@@ -135,7 +135,7 @@ export const readHistory = (localFile: string, album: AlbumId): LogEntry[] =>
   readFile(historyFile(localFile, album)).toReversed();
 
 /** Every album's history in one, each entry once, newest first. */
-export const readAll = (localFile: string): LogEntry[] => {
+const readAll = (localFile: string): LogEntry[] => {
   const seen = new Map<string, LogEntry>();
   for (const e of filesOf(localFile).flatMap(readFile)) seen.set(e.id, e);
   return [...seen.values()].toSorted((a, b) => b.id.localeCompare(a.id));

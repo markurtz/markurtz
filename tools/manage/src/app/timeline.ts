@@ -36,7 +36,7 @@ export type TimelineFile = {
 );
 
 /** The picker's script: one file, as a POSIX path. */
-export const PICK_FILE_SCRIPT =
+const PICK_FILE_SCRIPT =
   'POSIX path of (choose file with prompt "Choose a Google Maps Timeline export or GPX file")';
 
 /**
@@ -44,13 +44,10 @@ export const PICK_FILE_SCRIPT =
  *
  * @returns The file, none when the picker was cancelled or there is no picker (off macOS).
  */
-export const pickFile = async (
-  platform: string = process.platform,
-  ask: (script: string) => Promise<string> = osascript,
-): Promise<string | undefined> => {
+const pickFile = async (platform: string = process.platform): Promise<string | undefined> => {
   if (platform !== "darwin") return undefined;
   try {
-    return (await ask(PICK_FILE_SCRIPT)).trim() || undefined;
+    return (await osascript(PICK_FILE_SCRIPT)).trim() || undefined;
   } catch {
     return undefined;
   }

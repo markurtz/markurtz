@@ -54,7 +54,7 @@ export interface TickedFile {
 }
 
 /** The folder the lists are kept in, beside the local settings. */
-export const tickedDir = (): string => join(localDir(), "ticked");
+const tickedDir = (): string => join(localDir(), "ticked");
 
 /** An item's list's file: its page path made safe as a file name. */
 const tickedFile = (item: string): string =>

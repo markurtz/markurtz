@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
-import { countriesOf } from "../../../../src/app/places/routes.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -381,15 +380,26 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(await read()).toEqual([{ name: "First" }]);
   });
 
-  test("outlines keep a ring that is already closed as it is", () => {
+  test("outlines keep a ring that is already closed as it is", async () => {
     const ring = [
       [0, 0],
       [1, 0],
       [0, 0],
-    ] as [number, number][];
-    expect(countriesOf([{ n: "A", p: [ring] }]).features[0]?.geometry.coordinates).toEqual([
-      [ring],
-    ]);
-    expect(countriesOf([{ n: "B", p: [[]] }]).features[0]?.geometry.coordinates).toEqual([[[]]]);
+    ];
+    mkdirSync(join(site, "src/assets/map"), { recursive: true });
+    writeFileSync(
+      join(site, COUNTRIES),
+      JSON.stringify([
+        { n: "A", p: [ring] },
+        { n: "B", p: [[]] },
+      ]),
+    );
+    const res = await appOf(ctx).request("/api/places/countries", {
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+    });
+    const { features } = (await res.json()) as {
+      features: { geometry: { coordinates: unknown } }[];
+    };
+    expect(features.map((f) => f.geometry.coordinates)).toEqual([[[ring]], [[[]]]]);
   });
 });

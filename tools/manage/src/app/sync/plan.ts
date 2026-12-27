@@ -267,7 +267,7 @@ const heldFiles = (pictures: readonly Picture[], line: SyncLine): string[] =>
 const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
 
 /** What an album's page names that a Sync takes away, if anything. */
-export const pagePart = (
+const pagePart = (
   album: AlbumId,
   gone: ReadonlySet<string>,
   folder?: string,

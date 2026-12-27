@@ -4,7 +4,7 @@
 // The local settings file as a test needs it: written as it would stand on disk, with nothing
 // checked, so it can name a folder that is gone.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { stringify } from "yaml";
 import type { Local } from "../../src/app/albums/local.ts";
 
@@ -16,3 +16,6 @@ export const saveLocal = (local: Local, file: string): void => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, stringify(local));
 };
+
+/** The folder an app with these settings keeps the edits held for Publish in. */
+export const heldDir = (localFile: string): string => join(dirname(localFile), "held");

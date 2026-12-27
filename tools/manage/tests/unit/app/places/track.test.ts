@@ -3,10 +3,10 @@
 
 // The Timeline files' cache: read once, kept on disk by size and time, read again only once the
 // file changes; a file that isn't there or isn't a track is said plainly.
-import { existsSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
-import { Tracks } from "../../../../src/app/places/track.ts";
+import { describe, expect, test, vi } from "vitest";
+import { tracksBeside } from "../../../../src/app/places/track.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { FIXTURES, scratch } from "../../../helpers/media.ts";
 
@@ -25,13 +25,16 @@ const timeline = (lat: number) =>
     ],
   });
 
+/** The cache of an app whose settings are in this folder. */
+const cacheIn = (dir: string) => tracksBeside(join(dir, "settings.yaml"));
+
 describe("the Timeline cache", { tags: ["smoke"] }, () => {
   test("reads a file once, keeps it on disk, and reads it again once it changes", async () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
     const cache = join(d, "tracks");
-    const tracks = new Tracks(cache);
+    const tracks = cacheIn(d);
     expect(tracks.ready(file)).toBe(false);
     // Asked twice at once, the file is read once, and both are given the same track.
     const both = [tracks.one(file), tracks.one(file)];
@@ -47,7 +50,9 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     expect(readdirSync(cache)).toHaveLength(1);
 
     // A second launch reads the kept copy, not the file.
-    const again = new Tracks(cache);
+    vi.resetModules();
+    const launch = await import("../../../../src/app/places/track.ts");
+    const again = launch.tracksBeside(join(d, "settings.yaml"));
     expect(await again.one(file)).toEqual(first);
 
     // The file changes: read afresh.
@@ -61,7 +66,7 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
-    const tracks = new Tracks(join(d, "tracks"));
+    const tracks = cacheIn(d);
     expect(await tracks.readable([])).toEqual({ track: NO_TRACK, unread: [] });
     const both = await tracks.readable([file, join(FIXTURES, "track.gpx")]);
     expect(both.track.points.length).toBeGreaterThan(4);
@@ -79,7 +84,7 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, timeline(-54.8));
-    const tracks = new Tracks(join(d, "tracks"));
+    const tracks = cacheIn(d);
     const first = tracks.one(file);
     writeFileSync(file, timeline(-55));
     utimesSync(file, new Date(2030, 0, 1), new Date(2030, 0, 1));
@@ -93,24 +98,25 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
   test("says when a file is missing or no track, and lives without a cache it can't write", async () => {
     const d = scratch();
     // The cache's folder is a file: nothing is kept, but the track still reads.
-    const blocked = join(d, "blocked");
-    writeFileSync(blocked, "");
-    const tracks = new Tracks(blocked);
+    writeFileSync(join(d, "tracks"), "");
+    const tracks = cacheIn(d);
     expect((await tracks.one(join(FIXTURES, "track.gpx"))).points).toHaveLength(4);
     await expect(tracks.one(join(d, "gone.json"))).rejects.toThrow(/is its drive connected/);
     expect(tracks.ready(join(d, "gone.json"))).toBe(false);
     const bad = join(d, "bad.json");
     writeFileSync(bad, "not a track");
     await expect(tracks.one(bad)).rejects.toThrow(InputError);
-    expect(existsSync(join(d, "tracks"))).toBe(false);
+    expect(statSync(join(d, "tracks")).isFile()).toBe(true);
   });
 
   test("says plainly when a file is too large to read at once", async () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
-    writeFileSync(file, timeline(-54.8));
-    await expect(new Tracks(join(d, "tracks"), 10).one(file)).rejects.toThrow(
-      /is 0 MB, more than the 0 MB this app can read at once/,
+    writeFileSync(file, "");
+    // Its size alone is read: the file has a hole for its text, and takes no room.
+    truncateSync(file, 600_000_000);
+    await expect(cacheIn(d).one(file)).rejects.toThrow(
+      /is 600 MB, more than the 536 MB this app can read at once/,
     );
   });
 });

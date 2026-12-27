@@ -32,7 +32,7 @@ import { PlaceSearch } from "./search.ts";
 const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
 
 /** The site's country outlines as map data, each ring closed. */
-export const countriesOf = (outlines: readonly Outline[]) => ({
+const countriesOf = (outlines: readonly Outline[]) => ({
   type: "FeatureCollection" as const,
   features: outlines.map((o) => ({
     type: "Feature" as const,

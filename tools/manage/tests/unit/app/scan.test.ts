@@ -26,8 +26,7 @@ import {
   type Tags,
 } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
-import { syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
-import { tickedDir } from "../../../src/sync/ticked.ts";
+import { syncNow, tick, tickAll, untick, tickedDir } from "../../helpers/sync.ts";
 
 const TIFF_ALONE = "a print file with no export";
 

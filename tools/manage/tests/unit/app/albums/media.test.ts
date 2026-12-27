@@ -16,8 +16,8 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { pdf, photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
-import { readTicked, tickedDir } from "../../../../src/sync/ticked.ts";
-import { syncNow, tick, tickAll } from "../../../helpers/sync.ts";
+import { readTicked } from "../../../../src/sync/ticked.ts";
+import { syncNow, tick, tickAll, tickedDir } from "../../../helpers/sync.ts";
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);

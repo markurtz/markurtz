@@ -5,7 +5,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { accountOf, accountSaved, placesOf } from "../../../../src/app/places/service.ts";
+import { accountSaved, placesOf } from "../../../../src/app/places/service.ts";
 import { GeoNamesService } from "../../../../src/meta/online.ts";
 import type { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
@@ -21,33 +21,45 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
 });
 
 describe("the place service's account", { tags: ["sanity"] }, () => {
-  test("the settings' name, else MANAGE_GEONAMES; none while lookups are off; read again after a few seconds", () => {
+  test("the settings' name, else MANAGE_GEONAMES; none while lookups are off; read again after a few seconds", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const net = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}));
     vi.stubEnv("MANAGE_GEONAMES", "from-env");
-    let now = 0;
-    const account = accountOf(file, () => now);
+    const { online } = placesOf({} as ExifTool, file);
+    let n = 0;
+    /** The account name a lookup asks with, if it asks. */
+    const account = async (): Promise<string | undefined> => {
+      net.mockClear();
+      n += 1;
+      if ((await online?.search(`town ${n}`)) === "off") return undefined;
+      const [url] = net.mock.calls[0] as [string];
+      return new URL(url).searchParams.get("username") ?? undefined;
+    };
     saveLocal(EMPTY, file);
-    expect(account()).toBe("from-env");
+    expect(await account()).toBe("from-env");
     saveLocal({ ...EMPTY, places: { account: "mark" } }, file);
     // Within a few seconds the name read last stands.
-    expect(account()).toBe("from-env");
-    now += ACCOUNT_MS + 1;
-    expect(account()).toBe("mark");
+    expect(await account()).toBe("from-env");
+    vi.advanceTimersByTime(ACCOUNT_MS + 1);
+    expect(await account()).toBe("mark");
     saveLocal({ ...EMPTY, places: { account: "mark", off: true } }, file);
-    now += ACCOUNT_MS + 1;
-    expect(account()).toBeUndefined();
+    vi.advanceTimersByTime(ACCOUNT_MS + 1);
+    expect(await account()).toBeUndefined();
     vi.stubEnv("MANAGE_GEONAMES", "");
     saveLocal(EMPTY, file);
-    now += ACCOUNT_MS + 1;
-    expect(account()).toBeUndefined();
+    vi.advanceTimersByTime(ACCOUNT_MS + 1);
+    expect(await account()).toBeUndefined();
     // A save says so, and the name is read again at once.
     saveLocal({ ...EMPTY, places: { account: "saved" } }, file);
-    expect(account()).toBeUndefined();
+    expect(await account()).toBeUndefined();
     accountSaved(file);
-    expect(account()).toBe("saved");
+    expect(await account()).toBe("saved");
   });
 
   test("the gazetteer asks the service first, and keeps its answers beside the settings", () => {

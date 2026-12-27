@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { Tracks } from "../../../../src/app/places/track.ts";
+import { tracksBeside } from "../../../../src/app/places/track.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { scratch } from "../../../helpers/media.ts";
 
@@ -28,7 +28,7 @@ describe("the Timeline file's reader", { tags: ["smoke"] }, () => {
     const d = scratch();
     const file = join(d, "Timeline.json");
     writeFileSync(file, "[]");
-    const read = new Tracks(join(d, "tracks")).one(file);
+    const read = tracksBeside(join(d, "settings.yaml")).one(file);
     await expect(read).rejects.toThrow(InputError);
     await expect(read).rejects.toThrow(
       /couldn't read the location history file .*: Worker terminated/,

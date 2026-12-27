@@ -7,10 +7,11 @@ import { EventEmitter } from "node:events";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { RETRY_MS, watchFolders } from "../../../src/app/watch.ts";
+import { watchFolders } from "../../../src/app/watch.ts";
 import { scratch } from "../../helpers/media.ts";
 
 const SETTLE_MS = 300;
+const RETRY_MS = 5000;
 
 type Heard = (event: string, name: string | null) => void;
 

@@ -18,7 +18,7 @@ import { dirname, join, sep } from "node:path";
 const SETTLE_MS = 300;
 
 /** How often a folder that can't be watched is looked for again, in ms. */
-export const RETRY_MS = 5000;
+const RETRY_MS = 5000;
 
 /**
  * Watches folders and everything beneath them.

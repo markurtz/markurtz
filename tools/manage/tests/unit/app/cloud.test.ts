@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../src/app/jobs.ts";
-import { filledOf } from "../../../src/app/cloud.ts";
 import { keeperOf } from "../../../src/app/sync/keep.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -167,15 +166,6 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
 });
 
 describe("previews", { tags: ["smoke"] }, () => {
-  test("of a fill list each note to confirm", () => {
-    expect(
-      filledOf({
-        items: [{ path: ANT, added: ["01 a.jpg: pin", "02 b.jpg: license"] }],
-        written: false,
-      }),
-    ).toEqual([`${ANT} 01 a.jpg: pin`, `${ANT} 02 b.jpg: license`]);
-  });
-
   test("are kept until there are too many, oldest going first", async () => {
     const app = appOf(ctx);
     const ask = () => call<Preview>(app, "/hosts/clean", {});

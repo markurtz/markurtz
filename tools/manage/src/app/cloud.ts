@@ -15,7 +15,7 @@ import { type AppContext, checked } from "./server.ts";
 import { keeperOf } from "./sync/keep.ts";
 
 /** What a fill adds, as its preview lists it for the run to confirm: `<path> <note>`. */
-export const filledOf = (f: Filled): string[] =>
+const filledOf = (f: Filled): string[] =>
   f.items.flatMap((i) => i.added.map((n) => `${i.path} ${n}`));
 
 /** The API's cloud jobs, mounted beside the rest of it. */

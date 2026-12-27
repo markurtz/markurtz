@@ -29,7 +29,7 @@ const MANAGE_ANSWER = /Site manager/;
 const ANSWER_MS = 2000;
 
 /** Whether the port takes a listener on 127.0.0.1. */
-export const isFree = (port: number): Promise<boolean> =>
+const isFree = (port: number): Promise<boolean> =>
   new Promise((done) => {
     const probe = createServer();
     probe.once("error", () => done(false));
@@ -37,15 +37,11 @@ export const isFree = (port: number): Promise<boolean> =>
   });
 
 /** Who holds the port: an earlier launch answers a keyless call with its own words. */
-export const holderOf = async (
-  port: number,
-  free: (port: number) => Promise<boolean> = isFree,
-  get: typeof fetch = fetch,
-): Promise<Holder> => {
-  if (await free(port)) return "free";
+const holderOf = async (port: number): Promise<Holder> => {
+  if (await isFree(port)) return "free";
   try {
     // A program that takes the call and never answers is another program, not a wait.
-    const answer = await get(`http://127.0.0.1:${port}${BASE}/`, {
+    const answer = await fetch(`http://127.0.0.1:${port}${BASE}/`, {
       redirect: "manual",
       signal: AbortSignal.timeout(ANSWER_MS),
     });
@@ -57,7 +53,7 @@ export const holderOf = async (
 };
 
 /** The process ids listening on the port at 127.0.0.1, from lsof; none where lsof can't tell. */
-export const listenersOn = (port: number): Promise<number[]> =>
+const listenersOn = (port: number): Promise<number[]> =>
   new Promise((done) => {
     execFile("lsof", ["-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:LISTEN", "-t"], (_error, out) =>
       done(
@@ -70,7 +66,7 @@ export const listenersOn = (port: number): Promise<number[]> =>
   });
 
 /** The words for a taken port, with a free one to start on instead. */
-export const busyWords = (port: number, holder: Exclude<Holder, "free">, next: number): string =>
+const busyWords = (port: number, holder: Exclude<Holder, "free">, next: number): string =>
   holder === "manage"
     ? `The Site manager is already running on port ${port}. Its open tab still works, or stop it with Ctrl-C where it started.`
     : `Port ${port} is in use. Start on another port: manage --port ${next}`;
@@ -79,7 +75,7 @@ export const busyWords = (port: number, holder: Exclude<Holder, "free">, next: n
 const NEXT_TRIES = 20;
 
 /** The first free port after this one, of the next few; the next one when none is. */
-export const nextFree = async (
+const nextFree = async (
   port: number,
   free: (port: number) => Promise<boolean>,
 ): Promise<number> => {
@@ -165,11 +161,11 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
   return false;
 };
 
-/* v8 ignore start -- the real terminal and processes; claimPort is tested with stand-ins */
 /** This machine: its terminal, lsof and signals, and the local settings its writes are kept beside. */
 export const thisMachine = (localFile: string): Machine => ({
-  holder: (port) => holderOf(port),
+  holder: holderOf,
   asking: process.stdin.isTTY === true && process.stdout.isTTY === true,
+  /* v8 ignore next 8 -- the real terminal */
   ask: async (question) => {
     const terminal = createInterface({ input: process.stdin, output: process.stdout });
     try {
@@ -185,4 +181,3 @@ export const thisMachine = (localFile: string): Machine => ({
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   say: (line) => console.log(line),
 });
-/* v8 ignore stop */

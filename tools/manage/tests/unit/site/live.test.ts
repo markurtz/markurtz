@@ -17,14 +17,14 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
 import { stampOf } from "../../../src/site/files.ts";
-import { heldDir } from "../../../src/app/albums/held.ts";
 import { localDir } from "../../../src/catalog/records.ts";
-import { tickedDir } from "../../../src/sync/ticked.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { git, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
 import { tempFolder } from "../../helpers/temp.ts";
+import { heldDir } from "../../helpers/settings.ts";
+import { tickedDir } from "../../helpers/sync.ts";
 
 /** Two commits, by their whole ids, as a deploy's note names them. */
 const ABC = `abc1234${"0".repeat(33)}`;

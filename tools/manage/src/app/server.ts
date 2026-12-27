@@ -156,7 +156,7 @@ export const checked = <K extends "json" | "query", T extends z.ZodType>(target:
   });
 
 /** The picker's script: any number of folders, one POSIX path to a line. */
-export const PICK_SCRIPT = [
+const PICK_SCRIPT = [
   'set picked to (choose folder with prompt "Add folders" with multiple selections allowed)',
   'set out to ""',
   "repeat with f in picked",
@@ -171,13 +171,10 @@ export const PICK_SCRIPT = [
  * @returns The folders, none when the picker was cancelled.
  * @throws InputError on another system, where a path is pasted instead.
  */
-export const pickFolders = async (
-  platform: string = process.platform,
-  ask: (script: string) => Promise<string> = osascript,
-): Promise<string[]> => {
+const pickFolders = async (platform: string = process.platform): Promise<string[]> => {
   if (platform !== "darwin") throw new InputError("choosing a folder needs macOS: paste its path");
   try {
-    return (await ask(PICK_SCRIPT))
+    return (await osascript(PICK_SCRIPT))
       .split("\n")
       .filter((line) => line.trim())
       .map((line) => line.replace(/(.)\/$/, "$1"));
@@ -250,7 +247,7 @@ const UNREADABLE_REASON = "This file can't be read";
 const UNREADABLE_HEADER = "X-Thumb-Unreadable";
 
 /** The stand-in for a file that can't be drawn: a grey tile with a struck-through picture. */
-export const UNREADABLE_THUMB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="${UNREADABLE_REASON}"><rect width="480" height="320" fill="#2a2f3a"/><g fill="none" stroke="#8b93a5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="170" y="100" width="140" height="120" rx="10"/><path d="M150 250 330 70"/></g></svg>`;
+const UNREADABLE_THUMB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="${UNREADABLE_REASON}"><rect width="480" height="320" fill="#2a2f3a"/><g fill="none" stroke="#8b93a5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="170" y="100" width="140" height="120" rx="10"/><path d="M150 250 330 70"/></g></svg>`;
 
 /** The event streams open, by the app's jobs. */
 const streams = new WeakMap<Jobs, number>();
@@ -271,7 +268,9 @@ const apiOf = (ctx: AppContext) => {
       ctx.mode.dev = c.req.valid("json").dev;
       return c.json({ dev: ctx.mode.dev });
     })
-    .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
+    .post("/pick-folders", async (c) =>
+      c.json({ paths: await (ctx.pickFolders ?? (() => pickFolders(ctx.platform)))() }),
+    )
     .get(
       "/thumb",
       checked(

@@ -7,7 +7,6 @@ import { appendFileSync, mkdirSync, readdirSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { undoNow } from "../../../src/app/edits.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -433,48 +432,47 @@ describe.each(["linux", "darwin"] as const)(
 );
 
 describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("an undo's edits leave out the fields changed since", () => {
-    const undo = [
-      { files: ["a.jpg"], set: { title: "Old" }, clear: ["alt" as const] },
-      { files: ["b.jpg"], set: { title: "B" } },
-    ];
-    const wrote = [
-      { file: "a.jpg", field: "title", to: "New" },
-      { file: "a.jpg", field: "alt", to: "A" },
-      { file: "b.jpg", field: "title", to: "Bee" },
-    ];
-    const now = [
-      { file: "a.jpg", field: "title", from: "New", to: "Old" },
-      { file: "a.jpg", field: "alt", from: "Later", to: "" },
-      { file: "b.jpg", field: "title", from: "Changed", to: "B" },
-      { file: "c.jpg", field: "title", from: "x", to: "y" },
-    ];
-    expect(undoNow(undo, now, wrote)).toEqual({
-      edits: [{ files: ["a.jpg"], set: { title: "Old" } }],
-      held: [
-        { file: "a.jpg", field: "alt" },
-        { file: "b.jpg", field: "title" },
+  test("holds a time changed since with its zone, and puts the rest back", async () => {
+    const [a, b] = await pictures();
+    const words = await ask("/api/edits", {
+      title: "Time and place",
+      edits: [
+        {
+          files: [a],
+          set: { taken: "2024-12-24 09:00:00", zone: "-02:00", lat: "-60", lon: "-140" },
+        },
+        { files: [b], set: { title: "B" } },
       ],
     });
-    expect(undoNow([{ files: ["a.jpg"], clear: ["alt"] }], [], wrote).edits).toEqual([
-      { files: ["a.jpg"], clear: ["alt"] },
+    const wrote = await ran(words.json.id);
+    const later = await ask("/api/edits", {
+      title: "Later",
+      edits: [{ files: [a], set: { taken: "2024-12-24 08:00:00" } }],
+    });
+    await ran(later.json.id);
+    const undo = await ask(`/api/log/${wrote.json.log}/undo`, {});
+    expect(undo.json.held).toEqual([
+      { file: a, field: "taken" },
+      { file: a, field: "zone" },
     ]);
-    // A time changed since holds its zone too, and a place's names stay with its point.
-    const linked = undoNow(
-      [{ files: ["a.jpg"], set: { taken: "2024:12:28 09:00:00", zone: "-03:00", lat: "1" } }],
-      [{ file: "a.jpg", field: "taken", from: "2024:12:28 11:00:00", to: "2024:12:28 09:00:00" }],
-      [
-        { file: "a.jpg", field: "taken", to: "2024:12:28 10:00:00" },
-        { file: "a.jpg", field: "zone", to: "-02:00" },
-      ],
-    );
-    expect(linked).toEqual({
-      edits: [{ files: ["a.jpg"], set: { lat: "1" } }],
-      held: [
-        { file: "a.jpg", field: "taken" },
-        { file: "a.jpg", field: "zone" },
-      ],
+    const changed = undo.json.changes.map((c: { file: string; field: string }) => [
+      c.file,
+      c.field,
+    ]);
+    expect(changed).toContainEqual([a, "lat"]);
+    expect(changed).toContainEqual([a, "lon"]);
+    expect(changed).toContainEqual([b, "title"]);
+    expect(changed).not.toContainEqual([a, "taken"]);
+    expect(changed).not.toContainEqual([a, "zone"]);
+    // One whose every field changed since has nothing to put back.
+    const again = await ask("/api/edits", {
+      title: "B again",
+      edits: [{ files: [b], set: { title: "Bee" } }],
     });
+    await ran(again.json.id);
+    const left = await ask(`/api/log/${wrote.json.log}/undo`, {});
+    expect(left.json.held).toContainEqual({ file: b, field: "title" });
+    expect(left.json.changes.map((c: { file: string }) => c.file)).not.toContain(b);
   });
 });
 
