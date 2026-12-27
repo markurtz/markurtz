@@ -3,21 +3,7 @@
 
 // Reading facts from exiftool's answer, and comparing them.
 import { describe, expect, test } from "vitest";
-import {
-  shownSize,
-  factText,
-  fromUtc,
-  has,
-  list,
-  noFacts,
-  opt,
-  bitsOf,
-  rangeOf,
-  makerOf,
-  readRow,
-  startOf,
-  same,
-} from "../../../src/meta/facts.ts";
+import { factText, fromUtc, has, noFacts, readRow, same } from "../../../src/meta/facts.ts";
 
 /** The facts of a photo whose GPS reads this point. */
 const at = (lat: number, lon: number) =>
@@ -27,6 +13,18 @@ const at = (lat: number, lon: number) =>
     "Composite:GPSLatitude": lat,
     "Composite:GPSLongitude": lon,
   }).facts;
+
+/** What a file says about itself, from exiftool's answer. */
+const infoOf = (file: string, row: Record<string, unknown> = {}) =>
+  readRow({ SourceFile: file, ...row }).info;
+
+/** When a film says it started, from its name and its container's time. */
+const utcOf = (file: string, created: string) =>
+  infoOf(file, { "QuickTime:CreateDate": created }).utc;
+
+/** The keywords read from this value of the flat list. */
+const keywords = (subject: unknown) =>
+  readRow({ SourceFile: "/a.jpg", "XMP-dc:Subject": subject }).facts.keywords;
 
 describe("facts", { tags: ["sanity"] }, () => {
   test("one Lightroom keyword is one tag: its parents' paths and its flat copy are no tags of their own", () => {
@@ -168,15 +166,14 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(
       readRow({ SourceFile: "/v.mp4", "IFD0:Model": "EOS R8", "Keys:Model": "Other" }).info.model,
     ).toBe("EOS R8");
-    expect(makerOf("Pixel 8 Pro")).toBe("Google");
     // A name's time after the container's, or far before it, is not the start: a renamed file.
-    expect(startOf("/v/PXL_20241222_210841882.mp4", "2024-12-22 21:08:00")).toBe(
+    expect(utcOf("/v/PXL_20241222_210841882.mp4", "2024:12:22 21:08:00")).toBe(
       "2024-12-22 21:08:00",
     );
-    expect(startOf("/v/PXL_20241220_210841882.mp4", "2024-12-22 21:08:50")).toBe(
+    expect(utcOf("/v/PXL_20241220_210841882.mp4", "2024:12:22 21:08:50")).toBe(
       "2024-12-22 21:08:50",
     );
-    expect(startOf("/v/clip.mp4", "2024-12-22 21:08:50")).toBe("2024-12-22 21:08:50");
+    expect(utcOf("/v/clip.mp4", "2024:12:22 21:08:50")).toBe("2024-12-22 21:08:50");
   });
 
   test("an XMP time keeps its zone over a bad EXIF offset", () => {
@@ -208,12 +205,13 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(r.info.author).toBe("Mark Kurtz");
   });
 
-  test("helpers", () => {
-    expect(list(null)).toEqual([]);
-    expect(list(" a ")).toEqual(["a"]);
-    expect(list([1, "", "b"])).toEqual(["1", "b"]);
-    expect(opt("a", undefined)).toEqual({});
-    expect(opt("a", 1)).toEqual({ a: 1 });
+  test("a list comes as one value, several or none, blanks left out", () => {
+    expect(keywords(null)).toEqual([]);
+    expect(keywords(" a ")).toEqual(["a"]);
+    expect(keywords([1, "", "b"])).toEqual(["1", "b"]);
+  });
+
+  test("facts compared, and as words", () => {
     const f = { ...noFacts(), title: "T", what: ["a", "B"] };
     expect(has(f, "title")).toBe(true);
     expect(has(f, "who")).toBe(false);
@@ -232,21 +230,35 @@ describe("facts", { tags: ["sanity"] }, () => {
 });
 
 describe("a picture's shown size", { tags: ["smoke"] }, () => {
-  test("turned a quarter by an orientation of 5 to 8; none without a size", () => {
-    expect(shownSize("6000 4000", 1)).toEqual({ width: 6000, height: 4000 });
-    expect(shownSize("6000x4000", undefined)).toEqual({ width: 6000, height: 4000 });
-    expect(shownSize("6000 4000", 6)).toEqual({ width: 4000, height: 6000 });
+  test.each([
+    ["6000 4000", { "IFD0:Orientation": 1 }, 6000, 4000],
+    ["6000x4000", {}, 6000, 4000],
+    ["6000 4000", { "IFD0:Orientation": 6 }, 4000, 6000],
     // A film shot upright keeps its turn in its track.
-    expect(shownSize("1920 1080", undefined, 90)).toEqual({ width: 1080, height: 1920 });
-    expect(shownSize("1920 1080", undefined, 270)).toEqual({ width: 1080, height: 1920 });
-    expect(shownSize("1920 1080", undefined, 180)).toEqual({ width: 1920, height: 1080 });
-    expect(shownSize(undefined, 6)).toEqual({});
-    expect(shownSize("0 0", 1)).toEqual({});
+    ["1920 1080", { "Composite:Rotation": 90 }, 1080, 1920],
+    ["1920 1080", { "Composite:Rotation": 270 }, 1080, 1920],
+    ["1920 1080", { "Composite:Rotation": 180 }, 1920, 1080],
+  ])("%s with %o is %i by %i", (size, turn, width, height) => {
+    expect(infoOf("/a.jpg", { "Composite:ImageSize": size, ...turn })).toMatchObject({
+      width,
+      height,
+    });
+  });
+
+  test("none without a size", () => {
+    expect(infoOf("/a.jpg", { "IFD0:Orientation": 6 })).not.toHaveProperty("width");
+    expect(infoOf("/a.jpg", { "Composite:ImageSize": "0 0" })).not.toHaveProperty("width");
   });
 });
 
+/** The mark of an ISO gain map. */
+const ISO = { "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1" };
+
+/** The dynamic range read of a picture of this type. */
+const rangeOf = (row: Record<string, unknown>, type: string) =>
+  infoOf("/a.jpg", { "File:FileType": type, ...row }).range;
+
 describe("a picture's dynamic range", { tags: ["sanity"] }, () => {
-  const ISO = { "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1" };
   test("a JPEG with a gain map keeps its HDR; other HDR pictures lose it; the rest are SDR", () => {
     expect(rangeOf({ ...ISO, "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
     expect(rangeOf({ "XMP-hdrgm:Version": "1.0", "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
@@ -270,12 +282,10 @@ describe("a picture's dynamic range", { tags: ["sanity"] }, () => {
 
 describe("a picture's bits", { tags: ["sanity"] }, () => {
   test("a TIFF's from its first channel, a JPEG's from the file, none when unsaid", () => {
-    expect(bitsOf({ "IFD0:BitsPerSample": "16 16 16", "File:BitsPerSample": 8 })).toBe(16);
-    expect(bitsOf({ "File:BitsPerSample": 8 })).toBe(8);
-    expect(bitsOf({})).toBeUndefined();
-    expect(readRow({ SourceFile: "/p/a.tif", "IFD0:BitsPerSample": "16 16 16" }).info.bits).toBe(
-      16,
-    );
-    expect(readRow({ SourceFile: "/p/a.mov", "File:BitsPerSample": 8 }).info.bits).toBeUndefined();
+    const both = { "IFD0:BitsPerSample": "16 16 16", "File:BitsPerSample": 8 };
+    expect(infoOf("/p/a.tif", both).bits).toBe(16);
+    expect(infoOf("/p/a.jpg", { "File:BitsPerSample": 8 }).bits).toBe(8);
+    expect(infoOf("/p/a.jpg")).not.toHaveProperty("bits");
+    expect(infoOf("/p/a.mov", { "File:BitsPerSample": 8 })).not.toHaveProperty("bits");
   });
 });

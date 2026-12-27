@@ -6,16 +6,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test, vi } from "vitest";
-import {
-  checkEdits,
-  factsWith,
-  planEdits,
-  undoOf,
-  valueOf,
-  writeEdits,
-} from "../../../src/meta/edit.ts";
-import { overwriteFlag, writePlan } from "../../../src/meta/engine.ts";
-import { noFacts } from "../../../src/meta/facts.ts";
+import { factsWith, planEdits, writeEdits } from "../../../src/meta/edit.ts";
+import { writePlan } from "../../../src/meta/engine.ts";
+import { type Fact, noFacts } from "../../../src/meta/facts.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { picture, raw, scratch, sidecar, tagsOf } from "../../helpers/media.ts";
@@ -34,35 +27,44 @@ const rows = (r: {
   changes: readonly { file: string; field: string; from: string; to: string }[];
 }) => r.changes.map((c) => [c.file.split("/").at(-1), c.field, c.from, c.to]);
 
-describe("valueOf", { tags: ["sanity"] }, () => {
-  test("reads each kind of fact as typed, and says what a bad one should be", () => {
-    expect(valueOf("taken", "2024-12-24 10:00:00-03:00")).toEqual({
-      value: "2024-12-24 10:00:00",
+/** A picture's facts once one of them is typed in. */
+const typed = (fact: Fact, value: string) =>
+  factsWith(noFacts(), ["a.jpg"], [{ files: ["a.jpg"], set: { [fact]: value } }]);
+
+describe("a fact as typed", { tags: ["sanity"] }, () => {
+  test("reads each kind, and says what a bad one should be", () => {
+    expect(typed("taken", "2024-12-24 10:00:00-03:00")).toMatchObject({
+      taken: "2024-12-24 10:00:00",
       zone: "-03:00",
     });
-    expect(valueOf("zone", "+01:00")).toEqual({ value: "+01:00" });
-    expect(valueOf("rating", "4")).toEqual({ value: 4 });
-    expect(valueOf("lat", "-54.8")).toEqual({ value: -54.8 });
-    expect(valueOf("release", "Not needed")).toEqual({ value: "not needed" });
-    expect(valueOf("what", "Animals|Seal; Ice")).toEqual({ value: ["Animals|Seal", "Ice"] });
-    expect(valueOf("keywords", "a;b")).toEqual({ value: ["a", "b"] });
-    expect(valueOf("title", " Harbor ")).toEqual({ value: "Harbor" });
-    expect(() => valueOf("taken", "soon")).toThrow("is not a time");
-    // A typed time is one the calendar has, and a zone after it is a zone.
-    expect(() => valueOf("taken", "2024-02-31 10:00:00")).toThrow("is not a time");
-    expect(() => valueOf("taken", "2024-02-28 25:61:61")).toThrow("is not a time");
-    expect(valueOf("taken", "2024-02-29 23:59:59")).toEqual({ value: "2024-02-29 23:59:59" });
-    expect(() => valueOf("taken", "2024-12-24 10:00:00+15:00")).toThrow("a zone that isn't one");
-    expect(() => valueOf("zone", "+99")).toThrow("is not a zone");
-    expect(() => valueOf("rating", "9")).toThrow("0 to 5 stars");
-    expect(() => valueOf("lat", "91")).toThrow("from -90 to 90");
-    expect(() => valueOf("lon", "")).toThrow("from -180 to 180");
-    expect(() => valueOf("release", "maybe")).toThrow("is not one of");
+    expect(typed("zone", "+01:00").zone).toBe("+01:00");
+    expect(typed("rating", "4").rating).toBe(4);
+    expect(typed("lat", "-54.8").lat).toBe(-54.8);
+    expect(typed("release", "Not needed").release).toBe("not needed");
+    expect(typed("what", "Animals|Seal; Ice").what).toEqual(["Animals|Seal", "Ice"]);
+    expect(typed("keywords", "a;b").keywords).toEqual(["a", "b"]);
+    expect(typed("title", " Harbor ").title).toBe("Harbor");
+    expect(typed("taken", "2024-02-29 23:59:59")).toMatchObject({ taken: "2024-02-29 23:59:59" });
   });
 
-  test("checks every edit before anything is read", () => {
-    expect(() =>
-      checkEdits([
+  test.each<[Fact, string, string]>([
+    ["taken", "soon", "is not a time"],
+    // A typed time is one the calendar has, and a zone after it is a zone.
+    ["taken", "2024-02-31 10:00:00", "is not a time"],
+    ["taken", "2024-02-28 25:61:61", "is not a time"],
+    ["taken", "2024-12-24 10:00:00+15:00", "a zone that isn't one"],
+    ["zone", "+99", "is not a zone"],
+    ["rating", "9", "0 to 5 stars"],
+    ["lat", "91", "from -90 to 90"],
+    ["lon", "x", "from -180 to 180"],
+    ["release", "maybe", "is not one of"],
+  ])("refuses a %s of %s", (fact, value, why) => {
+    expect(() => typed(fact, value)).toThrow(why);
+  });
+
+  test("checks every edit before anything is read", async () => {
+    await expect(
+      planEdits(tool, [
         { files: [] },
         {
           files: ["a.jpg"],
@@ -71,7 +73,7 @@ describe("valueOf", { tags: ["sanity"] }, () => {
           add: ["who|"],
         },
       ]),
-    ).toThrow(
+    ).rejects.toThrow(
       new InputError(
         [
           "picture 1: no file",
@@ -195,8 +197,6 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     const cr3 = raw(d, "IMG_0003.CR3");
     const xmp = sidecar(d, "IMG_0003.xmp");
     const bytes = readFileSync(cr3);
-    expect(overwriteFlag("darwin")).toBe("-overwrite_original_in_place");
-    expect(overwriteFlag("linux")).toBe("-overwrite_original");
     const plan = await planEdits(tool, [{ files: [cr3], set: { title: "Gentoo" } }]);
     const run = tool.run.bind(tool);
     const ran: string[][] = [];
@@ -204,15 +204,22 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       ran.push([...args]);
       return args.at(-1) === xmp ? { out: "", err: "Error: Can't write the sidecar" } : run(args);
     });
-    const done = await writePlan(tool, plan.plan, {}, undefined, { platform: "darwin" });
+    const system = vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+    const done = await writePlan(tool, plan.plan);
+    system.mockReturnValue("linux");
+    await writePlan(tool, plan.plan);
+    system.mockRestore();
     said.mockRestore();
     expect(done).toMatchObject({
       written: 0,
       done: [],
       failed: [{ file: xmp, error: "Can't write the sidecar" }],
     });
-    // Only the sidecar was tried, in place; the RAW is byte for byte as it was.
-    expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([["-overwrite_original_in_place", xmp]]);
+    // Only the sidecar was tried, on a Mac in place; the RAW is byte for byte as it was.
+    expect(ran.map((a) => [a[0], a.at(-1)])).toEqual([
+      ["-overwrite_original_in_place", xmp],
+      ["-overwrite_original", xmp],
+    ]);
     expect(readFileSync(cr3).equals(bytes)).toBe(true);
   });
 
@@ -529,7 +536,6 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     const done = await writeEdits(tool, { ...plan, stamps: new Map([[a, plan.stamps.get(a)!]]) });
     expect(done.failed.map((f) => f.file)).toEqual([b]);
     expect(done.undo.map((u) => u.files)).toEqual([[a]]);
-    expect(undoOf({ ...plan.plan, writes: [] })).toEqual([]);
   });
 });
 

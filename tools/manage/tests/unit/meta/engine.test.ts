@@ -10,14 +10,10 @@ import type { Outline } from "../../../src/meta/geo.ts";
 import { GeoNamesService } from "../../../src/meta/online.ts";
 import { siteDir } from "../../../src/shared/site.ts";
 import {
-  fileNumberOf,
   type FixOptions,
-  inRounds,
   type Plan,
   planFix,
   readFiles,
-  Settle,
-  sidecarOf,
   writePlan,
 } from "../../../src/meta/engine.ts";
 import { Gazetteer, NEAR_DEFAULT, parseGpx } from "../../../src/meta/places.ts";
@@ -35,8 +31,6 @@ import {
   tagsOf,
   video,
 } from "../../helpers/media.ts";
-
-const MAX_ROUNDS = 5;
 
 const tool = new ExifTool();
 afterAll(() => tool.close());
@@ -88,12 +82,11 @@ describe("engine", { tags: ["sanity"] }, () => {
     const xmp = sidecar(d, "IMG_0001.xmp");
     const lone = raw(d, "IMG_0009.CR3");
     const print = other(d, "part.3mf");
-    expect(sidecarOf(cr3)).toBe(xmp);
-    expect(sidecarOf(lone)).toBeUndefined();
     const { reads, skipped } = await readFiles(tool, [cr3, xmp, lone, print]);
     expect(skipped).toEqual([print]);
     const r = reads.find((x) => x.info.file === cr3);
     expect(r?.info.sidecar).toBe(xmp);
+    expect(reads.find((x) => x.info.file === lone)?.info).not.toHaveProperty("sidecar");
     expect(r?.facts).toMatchObject({
       rating: 4,
       label: "Green",
@@ -163,7 +156,6 @@ describe("engine", { tags: ["sanity"] }, () => {
     ]);
     expect(plan.guesses.filter((g) => g.facts.includes("zone") && !g.round)).toHaveLength(2);
     expect(plan.rounds).toBe(2);
-    expect(plan.conflicts).toEqual([]);
     expect(plan.gaps.map((g) => g.facts)).toEqual([["alt"], ["alt"], ["alt"], ["alt"]]);
 
     const { written, failed } = await writePlan(tool, plan);
@@ -479,7 +471,6 @@ describe("rounds", { tags: ["sanity"] }, () => {
     // 0109 is 9 files from 0100, so it takes its place; 0118 is 9 from 0109 alone, a guess.
     expect(changesOf(plan, "IMG_0109.jpg").lat).toBe("-54.8");
     expect(changesOf(plan, "IMG_0118.jpg").lat).toBeUndefined();
-    expect(plan.conflicts).toEqual([]);
   });
 
   test("a neighbor lends its place only on the same day and within hours", async () => {
@@ -592,33 +583,6 @@ describe("rounds", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("a value coming back is a conflict, and rounds that never settle stop", async () => {
-    const settle = new Settle();
-    const facts: { zone?: string } = { zone: "-03:00" };
-    const owner = {};
-    expect(settle.set(owner, "a.jpg", facts, { zone: "-04:00" })).toBe(true);
-    expect(settle.set(owner, "a.jpg", facts, { zone: "-04:00" })).toBe(false);
-    expect(settle.set(owner, "a.jpg", facts, { zone: "-03:00" })).toBe(false);
-    expect(settle.set(owner, "a.jpg", facts, { zone: "-03:00" })).toBe(false);
-    expect(settle.conflicts).toEqual([
-      { file: "a.jpg", fact: "zone", values: ["-03:00", "-04:00"] },
-    ]);
-    expect(facts.zone).toBe("-04:00");
-
-    const never = new Settle();
-    let ran = 0;
-    expect(await inRounds(async () => ((ran += 1), true), never)).toBe(MAX_ROUNDS);
-    expect(ran).toBe(MAX_ROUNDS);
-    expect(never.conflicts.map((c) => c.fact)).toEqual(["rounds"]);
-    // Settling on the last round is no conflict.
-    const late = new Settle();
-    expect(await inRounds(async (n) => n < MAX_ROUNDS, late)).toBe(MAX_ROUNDS);
-    expect(late.conflicts).toEqual([]);
-    const calm = new Settle();
-    expect(await inRounds(async () => false, calm)).toBe(1);
-    expect(calm.conflicts).toEqual([]);
-  });
-
   test("a phone's video that kept only UTC takes its camera from its own keys, its start from its name, and its zone from that phone's nearest photo", async () => {
     const d = scratch();
     // At sea, with no place and no track: nothing but the other files says which zone it was.
@@ -660,10 +624,26 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(changesOf(await fix([film]), ".mp4")).toEqual({});
   });
 
-  test("file numbers and cameras", () => {
-    expect(fileNumberOf("/a/IMG_0412.CR3")).toBe(412);
-    expect(fileNumberOf("/a/2024-12-24 trip 7.jpg")).toBe(7);
-    expect(fileNumberOf("/a/sunset.jpg")).toBeUndefined();
+  test("a camera's number is the last one in a name, so a dated name lends by its own count", async () => {
+    const d = scratch();
+    const placed = await picture(d, "2024-12-24 trip 6.jpg", {
+      ...CAMERA,
+      ...placedAt(-54.8, -68.3),
+    });
+    // The next by number, though it was taken an hour on; one with no number has no neighbor.
+    const next = await picture(d, "2024-12-24 trip 7.jpg", {
+      ...CAMERA,
+      ...time("2024:12:24 11:00:00"),
+    });
+    const unnumbered = await picture(d, "sunset.jpg", {
+      ...CAMERA,
+      ...time("2024:12:24 11:00:00"),
+    });
+    const plan = await fix([placed, next, unnumbered]);
+    const reasonsOf = (file: string) =>
+      plan.guesses.filter((g) => g.file === file && g.facts.includes("place")).map((g) => g.reason);
+    expect(reasonsOf(next)).toEqual([expect.stringMatching(/^the same camera's /)]);
+    expect(reasonsOf(unnumbered).join()).not.toContain("the same camera's");
   });
 });
 

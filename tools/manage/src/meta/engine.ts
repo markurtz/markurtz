@@ -89,13 +89,6 @@ export interface Guess {
   readonly round?: number;
 }
 
-/** A fact the rounds would set back to a value it had, so it stays: the values it went through. */
-export interface Conflict {
-  readonly file: string;
-  readonly fact: string;
-  readonly values: readonly string[];
-}
-
 /** Facts still missing after the fixes. A town is missing where no town is within 250 km. */
 export interface Gap {
   readonly file: string;
@@ -120,8 +113,6 @@ export interface Plan {
   readonly guesses: Guess[];
   readonly gaps: Gap[];
   readonly unsure: string[];
-  /** Facts the rounds couldn't settle. */
-  readonly conflicts: Conflict[];
   /** How many rounds the fixes took. */
   readonly rounds: number;
   /** The writes for each file that changes. */
@@ -143,7 +134,7 @@ export interface ReadResult {
 }
 
 /** A Lightroom sidecar beside a RAW file: `IMG_1.xmp` or `IMG_1.CR3.xmp`. */
-export const sidecarOf = (file: string): string | undefined =>
+const sidecarOf = (file: string): string | undefined =>
   [
     join(dirname(file), `${stemOf(file)}.xmp`),
     join(dirname(file), `${stemOf(file)}.XMP`),
@@ -352,7 +343,7 @@ const cameraKey = (p: Planned): string | undefined => {
 };
 
 /** The number a camera gave a file, from its name: `IMG_0412.CR3` is 412. */
-export const fileNumberOf = (file: string): number | undefined => {
+const fileNumberOf = (file: string): number | undefined => {
   const digits = /(\d+)(?!.*\d)/.exec(stemOf(basename(file)))?.[1];
   return digits === undefined ? undefined : Number(digits);
 };
@@ -400,89 +391,17 @@ const zoneFromTimeline = (track: Track, local: string): string | undefined => {
   return found ? zoneOf(found.minutes) : undefined;
 };
 
-/** The most rounds a run works through before it stops and reports what still moves. */
-const MAX_ROUNDS = 5;
-
-/** The facts the rounds fill or change, one value each. */
+/** The facts the rounds fill, each once. */
 type RoundFact = "taken" | "zone" | "lat" | "lon";
-
-/**
- * Keeps the values the rounds give facts: a value a fact had before, coming back, is a conflict,
- * so the fact stays as it is and the run reports it, instead of going round for ever.
- */
-export class Settle {
-  readonly conflicts: Conflict[] = [];
-  /** Whether anything changed since this was last set false. */
-  changed = false;
-  private readonly seen = new Map<object, Map<string, unknown[]>>();
-
-  /**
-   * Sets facts of one thing, unless one would go back to an earlier value.
-   *
-   * @returns Whether they changed.
-   */
-  set(
-    owner: object,
-    file: string,
-    facts: object,
-    values: Readonly<Record<string, unknown>>,
-  ): boolean {
-    const now = facts as Record<string, unknown>;
-    const mine = this.seen.get(owner) ?? new Map<string, unknown[]>();
-    this.seen.set(owner, mine);
-    const fresh = Object.entries(values).filter(([f, v]) => now[f] !== v);
-    if (!fresh.length) return false;
-    const back = fresh.find(([f, v]) => mine.get(f)?.includes(v));
-    if (back) {
-      const [fact] = back;
-      if (!this.conflicts.some((c) => c.file === file && c.fact === fact))
-        this.conflicts.push({
-          file,
-          fact,
-          values: [...(mine.get(fact) ?? []), now[fact]].map(String),
-        });
-      return false;
-    }
-    for (const [f, v] of fresh) {
-      mine.set(f, [...(mine.get(f) ?? []), now[f]]);
-      now[f] = v;
-    }
-    this.changed = true;
-    return true;
-  }
-}
-
-/**
- * Runs rounds until one changes nothing, up to {@link MAX_ROUNDS}; rounds still changing then
- * are a conflict.
- *
- * @param round Runs one round and says whether it changed anything.
- * @returns How many rounds ran.
- */
-export const inRounds = async (
-  round: (n: number) => Promise<boolean>,
-  settle: Settle,
-): Promise<number> => {
-  for (let n = 1; n <= MAX_ROUNDS; n += 1)
-    // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
-    if (!(await round(n))) return n;
-  settle.conflicts.push({
-    file: "",
-    fact: "rounds",
-    values: [`still changing after ${MAX_ROUNDS} rounds`],
-  });
-  return MAX_ROUNDS;
-};
 
 /**
  * Works out what a fill changes, guesses and can't fill, writing nothing.
  *
  * What a track says of the clocks comes first. Then the facts that depend on each other are
- * filled in rounds until a round changes nothing, up to {@link MAX_ROUNDS}: places from the
+ * filled in rounds until a round fills nothing: places from the
  * track, places from the same camera's neighbors by file number and then from the files nearest
  * in time, zones from places (and from the Timeline's offsets) for files with none, and local
- * times from zones. A fact that would go back to a value it had is a conflict: it stays as it is,
- * and the run reports it.
+ * times from zones. A round fills only facts that are still empty, so the rounds come to an end.
  */
 export const planFix = async (
   reads: readonly Read[],
@@ -508,9 +427,12 @@ export const planFix = async (
   const places = options.only.has("places");
   const track = options.track.points;
 
-  const settle = new Settle();
-  const set = (p: Planned, values: Partial<Record<RoundFact, string | number>>): boolean =>
-    settle.set(p, lead(p), p.facts, values);
+  /** Whether this round filled anything. */
+  let moved = false;
+  const fill = (p: Planned, values: Partial<Record<RoundFact, string | number>>): void => {
+    Object.assign(p.facts, values);
+    moved = true;
+  };
 
   if (times) {
     // A film that kept UTC and a zone but no local time gets it now, so the track fit below can
@@ -574,7 +496,8 @@ export const planFix = async (
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
       const point = at === undefined ? undefined : trackAt(track, at);
-      if (point && set(p, { lat: point.lat, lon: point.lon })) {
+      if (point) {
+        fill(p, { lat: point.lat, lon: point.lon });
         known.add(p);
         guess(p, ["place"], "from the track at its time", true);
       }
@@ -611,8 +534,10 @@ export const planFix = async (
         n === undefined || !list || !moment
           ? undefined
           : fromNumbers(n, list, options.near, moment);
-      if (lent && set(p, { lat: lent.lat, lon: lent.lon }))
+      if (lent) {
+        fill(p, { lat: lent.lat, lon: lent.lon });
         guess(p, ["place"], `the same camera's ${lent.reason}`);
+      }
     }
     const placed: Placed[] = timed
       .filter((p) => known.has(p) && momentOf(p) !== undefined)
@@ -633,7 +558,10 @@ export const planFix = async (
         at === undefined
           ? undefined
           : fromNeighbors(at, placed, options.near, p.facts.taken?.slice(0, 10));
-      if (lent && set(p, { lat: lent.lat, lon: lent.lon })) guess(p, ["place"], lent.reason);
+      if (lent) {
+        fill(p, { lat: lent.lat, lon: lent.lon });
+        guess(p, ["place"], lent.reason);
+      }
     }
   };
 
@@ -662,7 +590,10 @@ export const planFix = async (
           zone = zoneFromTimeline(options.track, p.facts.taken);
           why = "the phone's time zone in the Timeline then";
         }
-        if (zone && set(p, { zone })) guess(p, ["zone"], why, true);
+        if (zone) {
+          fill(p, { zone });
+          guess(p, ["zone"], why, true);
+        }
       }),
     );
     // A video that kept only a UTC time, with no place to read a zone from, is shown in the zone
@@ -674,25 +605,28 @@ export const planFix = async (
       const cam = cameraKey(p);
       const own = cam === undefined ? [] : zoned.filter((z) => cameraKey(z) === cam);
       const near = nearestTo(own.length ? own : zoned, at);
-      if (near?.facts.zone && set(p, { zone: near.facts.zone }))
+      if (near?.facts.zone) {
+        fill(p, { zone: near.facts.zone });
         guess(p, ["zone"], `the time zone of ${basename(lead(near))}, taken nearest it`);
+      }
     }
     for (const p of timed) {
       const utc = utcOf(p.unit);
-      if (!p.facts.taken && utc && p.facts.zone) set(p, { taken: fromUtc(utc, p.facts.zone) });
+      if (!p.facts.taken && utc && p.facts.zone) fill(p, { taken: fromUtc(utc, p.facts.zone) });
     }
   };
 
-  // The rounds, until one changes nothing.
-  const rounds = await inRounds(async (n) => {
-    round = n;
-    settle.changed = false;
+  // The rounds, until one fills nothing.
+  let rounds = 0;
+  do {
+    rounds += 1;
+    round = rounds;
+    moved = false;
     if (places) placeRound();
+    // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
     if (times) await zoneRound();
-    return settle.changed;
-  }, settle);
+  } while (moved);
   round = 0;
-  const { conflicts } = settle;
 
   if (places)
     await Promise.all(
@@ -731,7 +665,7 @@ export const planFix = async (
         }),
     );
 
-  return { ...finish(planned, unsure, scope), conflicts, rounds };
+  return { ...finish(planned, unsure, scope), rounds };
 };
 
 /** The facts a unit still lacks: a PDF its title; a picture or film its time, place and alt text. */
@@ -796,7 +730,6 @@ export const finish = (planned: Planned[], unsure: string[], scope: ReadonlySet<
     guesses: planned.flatMap((p) => p.guesses),
     gaps,
     unsure,
-    conflicts: [],
     rounds: 0,
     writes,
   };
@@ -822,14 +755,8 @@ export interface Written {
  * How exiftool replaces a file it writes. On a Mac, in place: the file keeps its creation date,
  * its Finder tags and its other attributes, which a new file moved over it would lose.
  */
-export const overwriteFlag = (platform: string = process.platform): string =>
-  platform === "darwin" ? "-overwrite_original_in_place" : "-overwrite_original";
-
-/** How a plan is written. */
-export interface WriteOptions {
-  /** The system written on, in place of the real one (for tests). */
-  readonly platform?: string;
-}
+const overwriteFlag = (): string =>
+  process.platform === "darwin" ? "-overwrite_original_in_place" : "-overwrite_original";
 
 /**
  * Writes a plan's changes, a file at a time; a stopped job stops between files, and says what it
@@ -845,9 +772,8 @@ export const writePlan = async (
   plan: Plan,
   job: Job = {},
   before?: (write: Plan["writes"][number]) => void,
-  options: WriteOptions = {},
 ): Promise<Written> => {
-  const flag = overwriteFlag(options.platform);
+  const flag = overwriteFlag();
   const step = stepper(job, plan.writes.length);
   let written = 0;
   const failed: Failure[] = [];

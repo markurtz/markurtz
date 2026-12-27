@@ -150,22 +150,6 @@ export const Save = ({
               </li>
             ))}
           </ul>
-          {shown.files.conflicts?.length ? (
-            <>
-              <p>{W.conflictsHead}</p>
-              <ul className="checks" aria-label={W.conflictsHead}>
-                {shown.files.conflicts.map((c) => (
-                  <li key={`${c.file}\u0000${c.fact}`}>
-                    {W.conflictOf(
-                      factWords(c.fact),
-                      c.file.split("/").at(-1) as string,
-                      c.values.map((v) => shownValue(v)),
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
           <p className="quiet">{W.saveThen}</p>
         </>
       ) : null}

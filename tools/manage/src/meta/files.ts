@@ -56,7 +56,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
 const IGNORED: ReadonlySet<string> = new Set(["lrv"]);
 
 /** Whether the toolkit leaves a file out everywhere. */
-export const ignored = (file: string): boolean => IGNORED.has(extname(file).slice(1).toLowerCase());
+const ignored = (file: string): boolean => IGNORED.has(extname(file).slice(1).toLowerCase());
 
 /** Why a camera's own file isn't sent, as the app and sync say it. */
 export const NEEDS_EXPORT = "needs an export (360 camera file)";

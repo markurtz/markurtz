@@ -125,7 +125,6 @@ const shownOf = (
   })),
   guesses: r.guesses,
   gaps: r.gaps,
-  conflicts: r.conflicts,
   rounds: r.rounds,
   skipped: r.skipped,
   held: more.held ?? [],

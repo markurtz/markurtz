@@ -53,7 +53,6 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
       },
     ]);
     expect(filled.gaps).toEqual([0, 2]);
-    expect(filled.conflicts).toEqual([]);
     // Nothing written.
     expect(tagsOf(near, "-GPSLatitude")).not.toHaveProperty("GPS:GPSLatitude");
   });

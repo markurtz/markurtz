@@ -51,7 +51,7 @@ const underOf = (path: string): string =>
  * Lightroom's keyword tree with these tags: each tag is its path under its group, written under
  * the group as the file spells it, and paths outside the three groups are left alone.
  */
-export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
+const treeFor = (tree: readonly string[], facts: Facts): string[] => {
   // A parent's own path, as Lightroom writes it beside its child's, stays while the child does.
   const parent = (p: string): boolean => {
     const group = topGroup(p);
@@ -72,7 +72,7 @@ export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
 };
 
 /** The flat keyword list: every tag, the other keywords, and the leaves of other trees. */
-export const flatFor = (tree: readonly string[], facts: Facts): string[] => {
+const flatFor = (tree: readonly string[], facts: Facts): string[] => {
   const items = [
     ...TAG_GROUPS.flatMap((g) => facts[g].map(tagLeaf)),
     ...facts.keywords,

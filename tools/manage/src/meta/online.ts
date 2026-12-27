@@ -151,7 +151,7 @@ const NEAR_CLASSES = ["P", "H", "T", "L", "S"] as const;
  * landmark names only what is within a km or two of it, so a wider grid would give its name, or
  * its "nothing here", to pictures several km away.
  */
-export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
+const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
   `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
 
 /** A GeoNames row, as its JSON calls give one. */
@@ -192,7 +192,7 @@ const namedOf = (row: Row, from?: { lat: number; lon: number }): Named | undefin
  * The best name for a point among nearby places: the one nearest for its kind (its distance over
  * the distance its kind may name from), only kinds that name places.
  */
-export const bestOf = (rows: readonly Row[], at: { lat: number; lon: number }): Named | undefined =>
+const bestOf = (rows: readonly Row[], at: { lat: number; lon: number }): Named | undefined =>
   rows
     .flatMap((r) => {
       const limit = r.fcode ? NAME_KM[r.fcode] : undefined;

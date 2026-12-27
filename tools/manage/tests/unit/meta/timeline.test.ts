@@ -5,17 +5,39 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { joinTracks, parseLatLng, readTrack } from "../../../src/meta/timeline.ts";
+import { joinTracks, readTrack } from "../../../src/meta/timeline.ts";
 import { FIXTURES } from "../../helpers/media.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 
+const point = (latLng: unknown, minute: number) => ({
+  point: latLng,
+  time: `2024-12-24T13:0${minute}:00Z`,
+});
+
 describe("timeline", { tags: ["sanity"] }, () => {
-  test("coordinates in every spelling", () => {
-    expect(parseLatLng("-54.8°, -68.3°")).toEqual({ lat: -54.8, lon: -68.3 });
-    expect(parseLatLng("geo:-54.8,-68.3")).toEqual({ lat: -54.8, lon: -68.3 });
-    expect(parseLatLng("north")).toBeUndefined();
-    expect(parseLatLng(4)).toBeUndefined();
+  test("coordinates in every spelling, and none from what isn't one", () => {
+    const track = readTrack(
+      JSON.stringify({
+        semanticSegments: [
+          {
+            startTime: "2024-12-24T13:00:00Z",
+            endTime: "2024-12-24T14:00:00Z",
+            timelinePath: [
+              point("-54.8°, -68.3°", 1),
+              point("geo:-54.9,-68.4", 2),
+              point("north", 3),
+              point(4, 4),
+            ],
+          },
+        ],
+      }),
+      "Timeline.json",
+    );
+    expect(track.points.map(({ lat, lon }) => [lat, lon])).toEqual([
+      [-54.8, -68.3],
+      [-54.9, -68.4],
+    ]);
   });
 
   test("GPX", () => {

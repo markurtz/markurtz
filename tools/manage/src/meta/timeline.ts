@@ -33,7 +33,7 @@ export interface Track {
 }
 
 /** A Timeline coordinate: `52.37°, 4.89°`, `geo:52.37,4.89`, or `52.37,4.89`. */
-export const parseLatLng = (text: unknown): Point | undefined => {
+const parseLatLng = (text: unknown): Point | undefined => {
   if (typeof text !== "string") return undefined;
   const m = /^(?:geo:)?\s*(-?\d+(?:\.\d+)?)°?\s*,\s*(-?\d+(?:\.\d+)?)°?\s*$/.exec(text.trim());
   return m ? { lat: Number(m[1]), lon: Number(m[2]) } : undefined;

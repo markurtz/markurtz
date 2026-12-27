@@ -159,7 +159,6 @@ interface Tool {
   staged: number[];
   local: Local;
   wrote: unknown;
-  conflicts: unknown[];
   fill: unknown[];
   /** Why each location history file the fill couldn't read wasn't used. */
   unread?: string[];
@@ -200,7 +199,6 @@ beforeEach(() => {
     staged: [],
     local: LOCAL,
     wrote: { written: 1, failed: [] },
-    conflicts: [],
     fill: [],
     tickConflict: 0,
     disk: { held: [], carried: [] },
@@ -238,8 +236,7 @@ beforeEach(() => {
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
     if (path === "/local") return Response.json({ local: tool.local, stamp: "s" });
-    if (path === "/edits")
-      return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
+    if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
     if (path === "/previews/e1/run") return Response.json({ done: tool.wrote });
     if (path.endsWith("/life"))
       return Response.json({
@@ -1222,23 +1219,6 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear these edits" }));
     expect(await screen.findByText("Edits that changed nothing cleared.")).toBeTruthy();
     await waitFor(() => expect(kept()).toEqual([]));
-  });
-
-  test("edits that set a fact back and forth are named before the write", async () => {
-    drawIn("fill");
-    await grid();
-    wordsOf("a.jpg", "Glacier");
-    tool.conflicts = [
-      { file: "/f/a.jpg", fact: "town", values: ["Ushuaia", "Puerto Williams"] },
-      { file: "", fact: "rounds", values: ["still changing after 8 rounds"] },
-    ];
-    toStage("Check");
-    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
-    const list = await screen.findByRole("list", {
-      name: "These stay as they are, since the edits set them back and forth:",
-    });
-    expect(within(list).getByText("Town of a.jpg: Ushuaia, Puerto Williams")).toBeTruthy();
-    expect(within(list).getByText("still changing after 8 rounds")).toBeTruthy();
   });
 
   test("of each held edit, the files that failed, and its site pictures unless they ran", () => {

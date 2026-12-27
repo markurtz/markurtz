@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { bestOf, GeoNamesService, spotOf } from "../../../src/meta/online.ts";
+import { GeoNamesService } from "../../../src/meta/online.ts";
 import { tempFolder } from "../../helpers/temp.ts";
 
 const SEARCHES_KEPT = 200;
@@ -61,6 +61,10 @@ const row = (fcode: string, fcl: string, lat: number, name = fcode) => ({
   fcl,
 });
 
+/** What names a point off Ushuaia when the service knows these places near it. */
+const nameOf = (...geonames: unknown[]) =>
+  service(stub(() => ({ geonames })).fetcher).nameAt({ lat: -54.8, lon: -68.3 });
+
 describe("online place names", { tags: ["sanity"] }, () => {
   test("a spot's name is asked once, over https, with only the rounded point", async () => {
     const { asked, fetcher } = stub(() => ({ geonames: [NEKO] }));
@@ -91,20 +95,19 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(again.asked).toHaveLength(0);
   });
 
-  test("only place-like kinds name a point, each within its distance", () => {
-    const at = { lat: -54.8, lon: -68.3 };
+  test("only place-like kinds name a point, each within its distance", async () => {
     // A hotel next door never names it; a town 30 km off doesn't either; a bay 20 km off does.
     expect(
-      bestOf([row("HTL", "S", -54.8001), row("PPL", "P", -55.07), row("BAY", "H", -54.98)], at),
+      await nameOf(row("HTL", "S", -54.8001), row("PPL", "P", -55.07), row("BAY", "H", -54.98)),
     ).toMatchObject({ location: "BAY", code: "BAY" });
     // The nearest for its kind wins: a harbour 1 km off over a town 10 km off.
     expect(
-      bestOf([row("PPLA", "P", -54.89, "Town"), row("HBR", "H", -54.809, "Harbour")], at),
+      await nameOf(row("PPLA", "P", -54.89, "Town"), row("HBR", "H", -54.809, "Harbour")),
     ).toMatchObject({ location: "Harbour" });
     // A town names a point as its town, with no named place.
-    expect(bestOf([row("PPLA", "P", -54.81, "Ushuaia")], at)).toMatchObject({ town: "Ushuaia" });
-    expect(bestOf([row("PPLA", "P", -54.81, "Ushuaia")], at)?.location).toBeUndefined();
-    expect(bestOf([], at)).toBeUndefined();
+    const town = await nameOf(row("PPLA", "P", -54.81, "Ushuaia"));
+    expect(town).toMatchObject({ town: "Ushuaia" });
+    expect(town).not.toHaveProperty("location");
   });
 
   test("at sea, nothing near: the ocean or sea it is in, for one credit more", async () => {
@@ -245,7 +248,7 @@ describe("online place names", { tags: ["sanity"] }, () => {
     const kept = JSON.parse(readFileSync(file, "utf8")).spots as [string, unknown][];
     expect(kept).toHaveLength(SPOTS_KEPT);
     expect(kept[0]?.[0]).toBe("s1");
-    expect(kept.at(-1)?.[0]).toBe(spotOf({ lat: 1, lon: 1 }));
+    expect(kept.at(-1)?.[0]).toBe("1.00,1.00");
   });
 
   test("searches are asked once a session, and never kept on disk", async () => {
@@ -304,8 +307,15 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(most).toBe(IN_FLIGHT);
   });
 
-  test("spots are a grid about 1 km across, the point a lookup sends", () => {
-    expect(spotOf({ lat: -64.8401, lon: -62.5307 })).toBe("-64.84,-62.53");
-    expect(spotOf({ lat: 0.004, lon: 0.026 })).toBe("0.00,0.03");
+  test("spots are a grid about 1 km across, the point a lookup sends", async () => {
+    const { asked, fetcher } = stub(() => ({ geonames: [NEKO] }));
+    const s = service(fetcher);
+    await s.nameAt({ lat: -64.8401, lon: -62.5307 });
+    await s.nameAt({ lat: 0.004, lon: 0.026 });
+    // A few hundred meters on is the same spot, asked already.
+    await s.nameAt({ lat: -64.8399, lon: -62.5312 });
+    const sent = asked.map((u) => `${u.searchParams.get("lat")},${u.searchParams.get("lng")}`);
+    expect([...new Set(sent)]).toEqual(["-64.84,-62.53", "0,0.03"]);
+    expect(sent.filter((spot) => spot === "-64.84,-62.53")).toHaveLength(1);
   });
 });

@@ -176,7 +176,7 @@ const MAKE_TAGS = ["IFD0:Make", "Keys:Make", "Keys:AndroidMake", "UserData:Make"
  * The maker of a model that a video names alone, as that maker's photos name it, so a phone's
  * videos join its photos: a Pixel's videos keep only "Pixel 8 Pro", a GoPro's only "HERO12 Black".
  */
-export const makerOf = (model: string): string | undefined =>
+const makerOf = (model: string): string | undefined =>
   /^Pixel\b/.test(model) ? "Google" : /^HERO\d/.test(model) ? "GoPro" : undefined;
 
 /** How long before a video's end, as its container kept it, its name may put its start. */
@@ -187,7 +187,7 @@ const NAME_START_MS = 12 * 3_600_000;
  * while the time its container keeps is the recording's end. The name's time is taken only when
  * it is at or a little before the container's; any other file keeps the container's.
  */
-export const startOf = (file: string, utc: string): string => {
+const startOf = (file: string, utc: string): string => {
   const m = /^PXL_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\d{3}/.exec(basename(file));
   if (!m) return utc;
   const named = `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}`;
@@ -274,7 +274,7 @@ const HDR_CURVES = new Set([16, 18]);
  * A picture's dynamic range from what exiftool read of it: a JPEG with a gain map keeps its HDR;
  * any other picture with a gain map or an HDR curve loses it; anything else is SDR (none).
  */
-export const rangeOf = (row: Row, type: string | undefined): DynamicRange | undefined => {
+const rangeOf = (row: Row, type: string | undefined): DynamicRange | undefined => {
   const iso = /21496/.test(String(row["APP2:UniformResourceName"] ?? ""));
   const adobe = row["XMP-hdrgm:Version"] !== undefined;
   const map = iso || adobe || row["XMP-HDRGainMap:HDRGainMapVersion"] !== undefined;
@@ -285,7 +285,7 @@ export const rangeOf = (row: Row, type: string | undefined): DynamicRange | unde
 };
 
 /** A picture's bits a channel: its first channel's, as a TIFF lists one per channel. */
-export const bitsOf = (row: Row): number | undefined => {
+const bitsOf = (row: Row): number | undefined => {
   const n = Number(
     String(row["IFD0:BitsPerSample"] ?? row["File:BitsPerSample"] ?? "").split(" ")[0],
   );
@@ -300,7 +300,7 @@ const text = (v: unknown): string | undefined => {
 };
 
 /** A list value: exiftool gives one item as a plain value. */
-export const list = (v: unknown): string[] =>
+const list = (v: unknown): string[] =>
   (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v])
     .map((x) => String(x).trim())
     .filter((x) => x !== "");
@@ -478,7 +478,7 @@ export const readRow = (row: Row): Read => {
  * orientation of 5 to 8, or a film's track turned 90 or 270 degrees, turns it a quarter, so its
  * sides swap. None for a file with no size.
  */
-export const shownSize = (
+const shownSize = (
   size: string | undefined,
   orientation: number | undefined,
   rotation?: number | undefined,
@@ -511,7 +511,7 @@ const facesOf = (row: Row): string[] | undefined => {
 };
 
 /** `{ key: value }`, or nothing when the value is missing (for optional fields). */
-export const opt = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
+const opt = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
   value === undefined ? {} : ({ [key]: value } as { [P in K]: V });
 
 /** Sets one fact, whichever it is. */

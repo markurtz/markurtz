@@ -784,11 +784,6 @@ export interface Previewed {
     readonly from?: unknown;
     readonly to?: unknown;
   }[];
-  readonly conflicts?: readonly {
-    readonly file: string;
-    readonly fact: string;
-    readonly values: readonly string[];
-  }[];
 }
 
 /** A Save edits write's answer: the files written, and each one exiftool couldn't write. */
