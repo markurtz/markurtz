@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { afterEach, describe, expect, test, vi, type Mock } from "vitest";
-import { artSubjects, initArt } from "../../../../src/scripts/art";
+import { initArt } from "../../../../src/scripts/art";
 import { withScript } from "../../../../src/scripts/art/art-subjects";
 
 const page = (html: string): HTMLElement => {
@@ -29,11 +29,26 @@ const loaded = (subjects?: Record<string, string>): Mock<(root?: ParentNode) => 
 };
 
 describe("the art loader", { tags: ["sanity"] }, () => {
-  test("finds each subject a page shows once, in page order", () => {
-    const root = page(
-      '<div data-page-art="blog"></div><div data-page-art="studio"></div><div data-page-art="blog"></div>',
-    );
-    expect(artSubjects(root)).toEqual(["blog", "studio"]);
+  test("asks for each subject a page shows once, in page order", async () => {
+    vi.resetModules();
+    const asked: string[][] = [];
+    vi.doMock("../../../../src/scripts/art/art-subjects", () => ({
+      withScript: (subjects: string[]) => subjects,
+      loadSubjects: async (subjects: string[]) => void asked.push(subjects),
+    }));
+    try {
+      const fresh = await import("../../../../src/scripts/art");
+      loaded({});
+      await fresh.initArt(
+        page(
+          '<div data-page-art="blog"></div><div data-page-art="studio"></div><div data-page-art="blog"></div>',
+        ),
+      );
+      expect(asked).toEqual([["blog", "studio"]]);
+    } finally {
+      vi.doUnmock("../../../../src/scripts/art/art-subjects");
+      vi.resetModules();
+    }
   });
 
   test("keeps only subjects with a script, and loads nothing when none has one", async () => {
