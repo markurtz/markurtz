@@ -275,7 +275,7 @@ export const movedOf = (
 };
 
 /** Which of a picture's moment and clock reading a zone keeps, in words. */
-export const keepWords = (keep: "moment" | "clock"): string =>
+const keepWords = (keep: "moment" | "clock"): string =>
   keep === "moment" ? W.keepMoment : W.keepClock;
 
 /** The op in words, for an edit's title. */

@@ -28,7 +28,7 @@ interface TextField {
 }
 
 /** Every fact that is plain words, with its tags. */
-export const TEXT_FIELDS = [
+const TEXT_FIELDS = [
   {
     fact: "location",
     xmp: "XMP-iptcCore:Location",

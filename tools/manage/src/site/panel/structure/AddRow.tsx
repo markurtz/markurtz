@@ -109,7 +109,7 @@ const ready = (choice: Choice, title: string, words: string): boolean =>
     (choice.asks === "title" || choice.id === "section" || words.trim() !== ""));
 
 /** When the first of the pictures was taken, as a page's time writes it: `2024-12-23T08:00`. */
-export const firstTaken = (pictures: readonly Picture[]): string | undefined =>
+const firstTaken = (pictures: readonly Picture[]): string | undefined =>
   pictures
     .map((p) => viewOf(p).taken?.slice(0, 16).replace(" ", "T"))
     .filter((t): t is string => t !== undefined && t.length === 16)

@@ -101,7 +101,7 @@ export const Stages = ({
  * A button that opens a small panel under it: lists to pick from. It closes on Escape (the focus
  * back on its button), a press outside it, or a pick.
  */
-export const Pop = ({
+const Pop = ({
   icon,
   label,
   words,

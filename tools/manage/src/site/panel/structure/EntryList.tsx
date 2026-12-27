@@ -185,7 +185,7 @@ export const filterEntries = (
 };
 
 /** The entries a search keeps: those whose title, summary or year holds every word typed. */
-export const searchEntries = (list: readonly Entry[], query: string): Entry[] => {
+const searchEntries = (list: readonly Entry[], query: string): Entry[] => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...list];
   return list.filter((e) => {
@@ -195,7 +195,7 @@ export const searchEntries = (list: readonly Entry[], query: string): Entry[] =>
 };
 
 /** What a row says of an entry, after its title: its years, its pictures and its first labels. */
-export const entryLine = (entry: Entry, columns: readonly FieldSpec[], n = 2): string =>
+const entryLine = (entry: Entry, columns: readonly FieldSpec[], n = 2): string =>
   [
     yearsOf(entry.date, entry.until),
     entry.pictures ? ENTRY.pictures(entry.pictures) : undefined,

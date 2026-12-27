@@ -181,7 +181,7 @@ const tiedId = (page: PageChanges): string =>
   `ch-tied-${page.folder ?? "settings"}`.replaceAll("/", "-");
 
 /** Whether a page is new here: live has never had its page.yaml. */
-export const isNewPage = (page: PageChanges): boolean =>
+const isNewPage = (page: PageChanges): boolean =>
   page.folder !== undefined &&
   page.folder !== "" &&
   page.files.some((f) => f.file === `${page.folder}/page.yaml` && f.how === "added");

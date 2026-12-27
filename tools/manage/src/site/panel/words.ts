@@ -956,7 +956,7 @@ export const UNDO_WORDS = {
 } as const;
 
 /** A picture's facts as Save edits and Undo name them. */
-export const FACT_WORDS: Readonly<Record<string, string>> = {
+const FACT_WORDS: Readonly<Record<string, string>> = {
   taken: "Time taken",
   zone: "Time zone",
   lat: "Latitude",

@@ -62,7 +62,7 @@ type Offline = "off" | "limit" | "unreachable";
 
 /** How long typing must pause before the place service is asked, and how many letters it needs. */
 export const ONLINE_PAUSE_MS = 450;
-export const ONLINE_LETTERS = 3;
+const ONLINE_LETTERS = 3;
 
 /** How many of the album's places and those used before are offered. */
 const OFFERED = 6;
@@ -155,7 +155,7 @@ const same = (a: Found | undefined, b: Found): boolean =>
 type NearName = Omit<Found, "kind" | "name"> & { readonly location?: string };
 
 /** A pasted point as a result: at that point, with the names it has. */
-export const pointFound = (p: { lat: number; lon: number }, n: NearName | null): Found => ({
+const pointFound = (p: { lat: number; lon: number }, n: NearName | null): Found => ({
   kind: "point",
   name: n?.location ?? n?.town ?? n?.country ?? "",
   ...p,
@@ -662,4 +662,4 @@ export const PlacePicker = ({
 };
 
 /** The place service's credit, as its terms ask. */
-export const CREDIT = "Place names from GeoNames (CC BY 4.0)";
+const CREDIT = "Place names from GeoNames (CC BY 4.0)";

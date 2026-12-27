@@ -632,7 +632,7 @@ export interface TickRef {
 }
 
 /** The pictures' refs for the ticked list: each file of a picture's own here, or its name on the site. */
-export const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
+const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
   pictures.flatMap((p) => {
     const fp = p.fingerprint ? { fingerprint: p.fingerprint } : {};
     const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");

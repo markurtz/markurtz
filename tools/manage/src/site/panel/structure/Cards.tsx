@@ -76,7 +76,7 @@ export const moreProblem = (half: "words" | "address", typed: string): string | 
 };
 
 /** The kinds a hand-picked run may add from: the kind its cards are, or any Home shows. */
-export const kindsFor = (picks: readonly HandPick[]): readonly string[] => {
+const kindsFor = (picks: readonly HandPick[]): readonly string[] => {
   const first = picks.find((p) => !isDoor(p.path));
   const group = first ? pickedOf(first.path) : undefined;
   return group ? group.kinds : PICKED.flatMap((p) => p.kinds);
@@ -467,7 +467,7 @@ const nounsOf = (kindName: string): string => {
  * The cards a rule shows now, as a hand-picked run starts from them: the kind's entries that
  * aren't drafts, the highest priority first and then in the site's order, as many as it shows.
  */
-export const shownByRule = (list: readonly Entry[], limit: number): string[] =>
+const shownByRule = (list: readonly Entry[], limit: number): string[] =>
   list
     .filter((e) => !e.draft)
     .map((e, i) => ({ e, i }))

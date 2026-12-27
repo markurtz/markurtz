@@ -24,10 +24,10 @@ import type {
 
 /** OpenFreeMap's vector tiles and fonts: free, no key. */
 export const TILES = "https://tiles.openfreemap.org/planet";
-export const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /** The zoom past which street detail shows, faded in over two levels. */
-export const STREETS_FROM = 10;
+const STREETS_FROM = 10;
 
 /** The brand's colors, for one theme (from the tokens: slate, navy, teal, amber). */
 export interface MapColors {

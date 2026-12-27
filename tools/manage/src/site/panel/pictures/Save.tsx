@@ -25,9 +25,7 @@ import { WORKSPACE_WORDS as SAVE } from "./words.ts";
 import { useBusy } from "../kit/parts.tsx";
 
 /** A preview's changes by the fact they change, in the order each first comes. */
-export const byField = <T extends { readonly field: string }>(
-  changes: readonly T[],
-): [string, T[]][] => {
+const byField = <T extends { readonly field: string }>(changes: readonly T[]): [string, T[]][] => {
   const out = new Map<string, T[]>();
   for (const c of changes) {
     const into = out.get(c.field);

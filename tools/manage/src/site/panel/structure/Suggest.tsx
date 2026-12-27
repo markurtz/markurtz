@@ -50,10 +50,7 @@ export interface TagOffer {
  * site's lists lack, each once, with how many pictures carry it. Their records go without them
  * until they are added, so the site still builds.
  */
-export const tagsToSuggest = (
-  pictures: readonly Picture[],
-  lists: Suggested["lists"],
-): TagOffer[] => {
+const tagsToSuggest = (pictures: readonly Picture[], lists: Suggested["lists"]): TagOffer[] => {
   const counts = new Map<string, number>();
   for (const group of TAG_GROUPS) {
     const listed = lists[group] ?? [];
@@ -78,7 +75,7 @@ const SAID_MS = 60_000;
  * An album's suggestions, read again with each version of its page; none for a page that holds no
  * pictures, or while they are read.
  */
-export const useSuggestions = (
+const useSuggestions = (
   page: PageView,
 ):
   | { tags: TagOffer[]; gear: readonly GearOffer[]; accept: Accept; added?: string | undefined }
@@ -178,7 +175,7 @@ const Offer = ({
 };
 
 /** The gear suggestions, as lines: each camera or lens Toolkit lacks, with Add to Toolkit. */
-export const GearOffers = ({
+const GearOffers = ({
   gear,
   accept,
 }: {
@@ -199,7 +196,7 @@ export const GearOffers = ({
   ) : null;
 
 /** The tag suggestions, as lines: each tag the site's lists lack, with Add to the site's list. */
-export const TagOffers = ({
+const TagOffers = ({
   tags,
   accept,
 }: {

@@ -244,7 +244,7 @@ const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
 const THUMB = 40;
 
 /** A strip of thumbnails as wide as its box, the last place saying "+N" for the rest. */
-export const Strip = ({
+const Strip = ({
   pictures,
   blocked,
 }: {

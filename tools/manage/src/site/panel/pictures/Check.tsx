@@ -93,7 +93,7 @@ export const heldCounts = (held: readonly Held[]): { edits: number; files: numbe
 });
 
 /** The edits waiting by what they do, as their titles say it, each with how many. */
-export const heldKinds = (held: readonly Held[]): [string, number][] => {
+const heldKinds = (held: readonly Held[]): [string, number][] => {
   const out = new Map<string, number>();
   for (const h of held) {
     const kind = W.editKind(h);

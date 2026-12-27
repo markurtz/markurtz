@@ -1156,7 +1156,7 @@ const SHORT_WORDS = 36;
  * Whether a choice is short enough to show every option at once, as a segmented control: one the
  * page must make (there is no "none" to pick), of at most four options of few words.
  */
-export const isShortChoice = (spec: FieldSpec): boolean =>
+const isShortChoice = (spec: FieldSpec): boolean =>
   spec.required &&
   (spec.choices?.length ?? 0) >= 2 &&
   (spec.choices?.length ?? 0) <= 4 &&

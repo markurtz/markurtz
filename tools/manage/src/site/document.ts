@@ -288,7 +288,7 @@ export const topRow = (doc: Readonly<Record<string, unknown>>, fallback = ""): R
 });
 
 /** The Clients page's folder, which lists the client galleries. */
-export const CLIENTS = ITEMS.gallery.folder;
+const CLIENTS = ITEMS.gallery.folder;
 
 const rowsIn = (content: string, folder: string, doc: Readonly<Record<string, unknown>>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";

@@ -492,7 +492,7 @@ const CardOpen = ({
 };
 
 /** The word a best guess shows beside its value, so it reads at a glance. */
-export const GUESS_WORD = KIT_WORDS.guess;
+const GUESS_WORD = KIT_WORDS.guess;
 
 /** How a value was filled. */
 export type How = "file" | "typed" | "auto" | "guess" | "need";

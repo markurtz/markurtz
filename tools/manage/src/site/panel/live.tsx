@@ -61,8 +61,8 @@ import { CHANGED_WORDS as CW, LIVE_WORDS as W } from "./words.ts";
 import { useBusy } from "./kit/parts.tsx";
 
 /** How long Publish's run is asked after, and its pull request's checks. */
-export const RUN_MS = 1000;
-export const CHECKS_MS = 5000;
+const RUN_MS = 1000;
+const CHECKS_MS = 5000;
 
 /** Changes as the foot and its screens share it: read once for each write or change heard. */
 interface Shared {
@@ -1170,7 +1170,7 @@ const PublishScreen = (props: ToolProps) => {
  * The failing checks in the way of what goes: those on a page going, and, when the settings or a
  * page that comes or goes is among them, any page's (another page may point at it).
  */
-export const inTheWay = (view: ChangesView, going: readonly PageChanges[]): PageCheck[] => {
+const inTheWay = (view: ChangesView, going: readonly PageChanges[]): PageCheck[] => {
   const folders = new Set(going.flatMap((p) => (p.folder === undefined ? [] : [p.folder])));
   const every = going.some(
     (p) =>

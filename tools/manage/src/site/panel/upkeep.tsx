@@ -202,7 +202,7 @@ interface Filled {
 }
 
 /** Verify uploads: every album's files on the host, and what the host has that none uses. */
-export const lookCheck = async (): Promise<Found> => {
+const lookCheck = async (): Promise<Found> => {
   const { id, check: c } = await media<Checked>("/hosts/check", {});
   const deletes = c.strays.length > 0 && !c.unknown;
   return {
@@ -222,7 +222,7 @@ export const lookCheck = async (): Promise<Found> => {
 };
 
 /** Delete old copies: picture copies the live site hasn't used in 30 days. */
-export const lookClean = async (): Promise<Found> => {
+const lookClean = async (): Promise<Found> => {
   const { id, cleaned: c } = await media<Cleaned>("/hosts/clean", {});
   return {
     id,
@@ -238,7 +238,7 @@ export const lookClean = async (): Promise<Found> => {
 };
 
 /** Repair site data: the previews, map pins and licenses records lack. */
-export const lookFill = async (): Promise<Found> => {
+const lookFill = async (): Promise<Found> => {
   const { id, filled } = await media<Filled>("/hosts/fill", {});
   const lines = filled.items.flatMap((i) => i.added.map((a) => `${i.path}: ${a}`));
   return {

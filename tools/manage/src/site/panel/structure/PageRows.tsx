@@ -206,7 +206,7 @@ export const stepsOf = (
  * The body's runs as the panel lists them: a section with the rows under it, or the rows before
  * the first section. Each holds the body places of its rows, the first a section's own.
  */
-export const runsOfRows = (
+const runsOfRows = (
   byBody: ReadonlyMap<number, Row>,
 ): { readonly at: number; readonly section: boolean; readonly rows: number[] }[] => {
   const runs: { at: number; section: boolean; rows: number[] }[] = [];

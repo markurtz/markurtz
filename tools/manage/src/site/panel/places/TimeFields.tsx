@@ -19,7 +19,7 @@ import { reachable, type Spot, timeSetEdits } from "./model.ts";
 import { TIME_FIELD_WORDS as W } from "./words.ts";
 
 /** The nudges, in order: a label and how far each moves the time. */
-export const NUDGES: readonly (readonly [label: string, ms: number])[] = [
+const NUDGES: readonly (readonly [label: string, ms: number])[] = [
   ["−1 h", -3_600_000],
   ["−1 m", -60_000],
   ["+1 m", 60_000],

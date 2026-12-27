@@ -45,7 +45,7 @@ export interface ActionProps {
 const ANY_TIME = "2000-01-01 12:00:00";
 
 /** How many pictures the preview lists before "+N more". */
-export const PREVIEW_ROWS = 3;
+const PREVIEW_ROWS = 3;
 
 /** The form's head: an icon, its name, and how many pictures it acts on. */
 const Head = ({ icon, name, n }: { icon: "clock" | "pin"; name: string; n: number }) => (

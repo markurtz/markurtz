@@ -47,7 +47,7 @@ export const metaOf = (
 ];
 
 /** The entry's card, as the site's list draws it: its short facts, title and summary. */
-export const CardPreview = ({
+const CardPreview = ({
   page,
   fields,
   heading,
