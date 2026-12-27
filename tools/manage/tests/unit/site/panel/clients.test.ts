@@ -15,13 +15,7 @@ import type { GalleryDetails } from "../../../../src/site/clients/routes.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import { usePublishAs } from "../../../../src/site/panel/publishAs.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
-import {
-  Galleries,
-  GalleriesDoor,
-  linkLine,
-  shownGallery,
-  site,
-} from "../../../../src/site/panel/clients.tsx";
+import { Galleries, GalleriesDoor } from "../../../../src/site/panel/clients.tsx";
 
 const SHOWN_KEY = "manage:gallery";
 
@@ -287,6 +281,13 @@ const openGallery = async (name = "Alex and Sam") => {
   return screen.findByRole("region", { name: `Client gallery ${name}` });
 };
 
+/** Where the site is taken: jsdom goes nowhere itself. */
+const leaving = () => {
+  const assign = vi.fn<(url: string) => void>();
+  vi.stubGlobal("location", { ...globalThis.location, pathname: location.pathname, assign });
+  return assign;
+};
+
 /** Draws the menu's Client galleries on a page; gives the panel's step it may take. */
 const door = (address: string) => {
   const go = vi.fn<(screen: unknown) => void>();
@@ -296,14 +297,14 @@ const door = (address: string) => {
 
 describe("the menu's Client galleries", { tags: ["smoke"] }, () => {
   test("on the client page, steps to the galleries' list", () => {
-    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const show = leaving();
     const go = door("/studio/clients/");
     expect(go).toHaveBeenCalledWith({ name: "row", row: "galleries" });
     expect(show).not.toHaveBeenCalled();
   });
 
   test("from any other page, goes to the client page with the panel kept on the list", () => {
-    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const show = leaving();
     const go = door("/about/");
     expect(screen.getByRole("status").textContent).toBe("Opening the client galleries…");
     expect(show).toHaveBeenCalledWith("/studio/clients/");
@@ -347,7 +348,7 @@ describe("the list", { tags: ["smoke"] }, () => {
 
 describe("one gallery", { tags: ["smoke"] }, () => {
   test("Show on the site takes the site to its preview link and keeps it as the one shown", async () => {
-    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const show = leaving();
     draw();
     await openGallery();
     fireEvent.click(await freed(screen.getByRole("button", { name: "Show on the site" })));
@@ -360,7 +361,7 @@ describe("one gallery", { tags: ["smoke"] }, () => {
   });
 
   test("a live link shows the site as its client sees it", async () => {
-    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    const show = leaving();
     draw();
     await openGallery();
     await screen.findByRole("list", { name: "Links" });
@@ -397,17 +398,21 @@ describe("one gallery", { tags: ["smoke"] }, () => {
   test("the gallery the site shows opens first on the client page; Back forgets it", async () => {
     history.replaceState(null, "", "/studio/clients/");
     sessionStorage.setItem(SHOWN_KEY, "alex-sam");
-    expect(shownGallery()).toBe("alex-sam");
     draw();
     expect(await screen.findByRole("region", { name: "Client gallery Alex and Sam" })).toBeTruthy();
     // Pressed in the turn it is drawn: the gallery is drawn again once its details are read.
     fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
     expect(sessionStorage.getItem(SHOWN_KEY)).toBeNull();
-    expect(shownGallery()).toBeUndefined();
+    cleanup();
+    draw();
+    expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
+    // On any other page, the one shown last is not opened.
+    cleanup();
     history.replaceState(null, "", "/studio/");
     sessionStorage.setItem(SHOWN_KEY, "alex-sam");
-    expect(shownGallery()).toBeUndefined();
+    draw();
+    expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
   });
 
   test("a gallery that has gone says so", async () => {
@@ -752,20 +757,28 @@ describe("its links", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("GET /links refused")).toBeTruthy();
   });
 
-  test("a line says when it was made, and what it allows", () => {
-    expect(linkLine({ ...(LINKS[1] as LinkRow) })).toBe(
+  test("a line says when it was made, and what it allows", async () => {
+    const [, revoked, live] = LINKS as [LinkRow, LinkRow, LinkRow];
+    tool.links = [
+      revoked,
+      live,
+      { ...live, id: "L4", ends: "2026-11-09", state: "expired" },
+      { ...live, id: "L5", shareOne: false, shareSets: true },
+      { ...live, id: "L6", shareOne: false },
+    ];
+    draw();
+    await openGallery();
+    const rows = within(await screen.findByRole("list", { name: "Links" })).getAllByRole(
+      "listitem",
+    );
+    const lines = rows.map((row) => row.querySelector(".k-link-line")?.lastChild?.textContent);
+    expect(lines.slice(0, 3)).toEqual([
       "made 2026-11-01 · view only · shares photos and collections",
-    );
-    expect(linkLine({ ...(LINKS[2] as LinkRow) })).toBe(
       "made 2026-11-02 · no end · view only · shares single photos · never opened",
-    );
-    expect(linkLine({ ...(LINKS[2] as LinkRow), ends: "2026-11-09", state: "expired" })).toBe(
       "made 2026-11-02 · ended 2026-11-09 · view only · shares single photos",
-    );
-    expect(linkLine({ ...(LINKS[2] as LinkRow), shareOne: false, shareSets: true })).toContain(
-      "shares collections",
-    );
-    expect(linkLine({ ...(LINKS[2] as LinkRow), shareOne: false })).toContain("no sharing");
+    ]);
+    expect(lines[3]).toContain("shares collections");
+    expect(lines[4]).toContain("no sharing");
   });
 });
 

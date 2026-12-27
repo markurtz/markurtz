@@ -75,13 +75,13 @@ const KEPT_KEY = "manage:changes";
 const KEPT_MS = 60_000;
 
 /** The last Changes read in this tab, while fresh: a page load shows it while it reads again. */
-export const keptView = (now: number = Date.now()): Shared => {
+const keptView = (): Shared => {
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEPT_KEY) ?? "null") as {
       view?: ChangesView;
       at?: number;
     } | null;
-    return kept?.view && typeof kept.at === "number" && now - kept.at < KEPT_MS
+    return kept?.view && typeof kept.at === "number" && Date.now() - kept.at < KEPT_MS
       ? { view: kept.view }
       : {};
   } catch {
@@ -105,7 +105,7 @@ let asking: { key: number; done: Promise<void> } | undefined;
 let asks = 0;
 
 /** Reads Changes again, once for each key however many parts ask. */
-export const askChanges = (key: number): Promise<void> => {
+const askChanges = (key: number): Promise<void> => {
   if (asking?.key === key) return asking.done;
   asks += 1;
   const mine = asks;
@@ -134,31 +134,25 @@ export const askChanges = (key: number): Promise<void> => {
 const LAND_KEY = "manage:undo-land";
 
 /** Keeps, or forgets, which Undo focus lands on once an undo is done. */
-const landAfter = (at: number | undefined, now: number = Date.now()): void => {
+const landAfter = (at: number | undefined): void => {
   if (at === undefined) sessionStorage.removeItem(LAND_KEY);
-  else sessionStorage.setItem(LAND_KEY, JSON.stringify({ at, t: now }));
+  else sessionStorage.setItem(LAND_KEY, JSON.stringify({ at, t: Date.now() }));
 };
 
 /** The Undo an undo before this page load left focus for, while fresh; taken once. */
-const landingNow = (now: number = Date.now()): number | undefined => {
+const landingNow = (): number | undefined => {
   const text = sessionStorage.getItem(LAND_KEY);
   sessionStorage.removeItem(LAND_KEY);
   try {
     const kept = JSON.parse(text ?? "null") as { at?: number; t?: number } | null;
-    return typeof kept?.at === "number" && typeof kept.t === "number" && now - kept.t < KEPT_MS
+    return typeof kept?.at === "number" &&
+      typeof kept.t === "number" &&
+      Date.now() - kept.t < KEPT_MS
       ? kept.at
       : undefined;
   } catch {
     return undefined;
   }
-};
-
-/** Forgets what was read, as a test starts afresh. */
-export const forgetChanges = (): void => {
-  sessionStorage.removeItem(KEPT_KEY);
-  shared = {};
-  asking = undefined;
-  asks += 1;
 };
 
 /** Each read asked after held picture edits were kept: its own key, so it is read again. */
@@ -194,7 +188,7 @@ const keyOf = (folder: string | null | undefined): string => folder ?? SETTINGS_
 const partKey = (p: PageChanges): string => keyOf(p.folder);
 
 /** How many changes wait: the lines Changes shows, each page's as its card counts them. */
-export const countOf = (changes: readonly PageChanges[]): number =>
+const countOf = (changes: readonly PageChanges[]): number =>
   changes.reduce((n, p) => n + linesIn(p), 0);
 
 /**
@@ -245,11 +239,6 @@ const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
   return [...out];
 };
 
-/** Forgets the parts unticked, as a test starts afresh. */
-export const forgetChoice = (): void => {
-  skipped = new Set();
-};
-
 /** What Publish takes, and why each part it doesn't take, or takes anyway, is so. */
 interface Choice {
   /** Every part going, those ticked and those they need. */
@@ -265,7 +254,7 @@ interface Choice {
 }
 
 /** What Publish takes from what Changes lists and the parts unticked. */
-export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
+const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
   const unfilled = new Set((view.unfilled ?? []).map(keyOf));
   const byTie = new Map(view.changes.map((p) => [partKey(p), p]));
   // What can't go, as the tool has it: each draft still to fill in, and every part that needs
@@ -371,19 +360,12 @@ const askFollowed = async (n: number): Promise<void> => {
 };
 
 /** Follows a pull request, in place of any followed before. */
-export const follow = (number: number): void => {
+const follow = (number: number): void => {
   if (following?.number === number) return;
   clearTimeout(followTimer);
   following = { number };
   for (const f of followers) f();
   void askFollowed(number);
-};
-
-/** Forgets the pull request followed, as a test starts afresh. */
-export const forgetFollowing = (): void => {
-  clearTimeout(followTimer);
-  following = undefined;
-  lookedForRun = false;
 };
 
 /** The pull request followed; at first, the one the tool's last Publish made, if it has one. */

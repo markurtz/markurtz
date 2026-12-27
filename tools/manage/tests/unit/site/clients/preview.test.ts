@@ -7,18 +7,16 @@ import { createHash } from "node:crypto";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
 import { tempDir } from "@markurtz/testing/fs";
-import { describe, expect, test, vi } from "vitest";
+import worker, { type WorkerEnv } from "@markurtz/api";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
-  bucketOf,
-  KEPT_MS,
   isWorkers,
-  loadWorker,
-  memoryKv,
   NotSent,
+  type Preview,
   previewOf,
   readingOf,
 } from "../../../../src/site/clients/preview.ts";
-import { localStorage } from "../../../../src/storage.ts";
+import { localStorage, type Storage } from "../../../../src/storage.ts";
 
 const GALLERY: Gallery = {
   id: "alex-sam",
@@ -48,12 +46,40 @@ const sent = async () => {
   return storage;
 };
 
-const SECRET = "a-preview-secret-long-enough-to-sign-with";
+/** How long the preview keeps a file it read, in ms. */
+const KEPT_MS = 30_000;
+
+// The Worker is its own real code; a test can stand in for one request, to see what it is handed.
+vi.mock("@markurtz/api", async (load) => {
+  const { default: real } = await load<typeof import("@markurtz/api")>();
+  return {
+    default: { fetch: vi.fn<typeof real.fetch>((request, env) => real.fetch(request, env)) },
+  };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** What the preview hands its Worker with the next request. */
+const handed = async (p: Preview): Promise<WorkerEnv> => {
+  const envs: WorkerEnv[] = [];
+  vi.mocked(worker.fetch).mockImplementationOnce(async (_, env) => {
+    envs.push(env);
+    return new Response("");
+  });
+  await p.answer(new Request("http://127.0.0.1:5180/clients/api/session"));
+  return envs[0] as WorkerEnv;
+};
+
+/** A preview over a storage, with a site that answers nothing. */
+const over = (storage: Storage): Preview =>
+  previewOf({ storage: () => readingOf(storage), site: async () => new Response("") });
 
 describe("the Worker's bucket", { tags: ["smoke"] }, () => {
   test("reads a file whole, in part, or not when its etag is the one asked about", async () => {
-    const storage = await sent();
-    const bucket = bucketOf(readingOf(storage), () => new Date(0));
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
+    const { PHOTOS: bucket } = await handed(over(await sent()));
     const key = keys.size(GALLERY.id, "thumb", "p1");
     const whole = await bucket.get(key);
     expect(whole?.size).toBe(11);
@@ -92,13 +118,9 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
     await storage.put("galleries/lee/films/f1.mp4", Buffer.from("0123456789"), "");
     const whole = vi.spyOn(storage, "bytes");
     const saves = vi.spyOn(storage, "save");
-    let at = 0;
-    const removals: (() => void)[] = [];
-    const bucket = bucketOf(
-      readingOf(storage),
-      () => new Date(at),
-      (remove) => void removals.push(remove),
-    );
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+    const p = over(storage);
+    let { PHOTOS: bucket } = await handed(p);
     const film = "galleries/lee/films/f1.mp4";
     const head = await bucket.head(film);
     expect(head).toMatchObject({ size: 10, httpMetadata: { contentType: "video/mp4" } });
@@ -119,16 +141,23 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
     // An answer made from the kept file before it is let go still reads its body after: the
     // file leaves the disk a while later, not at once.
     const unread = await bucket.get(film);
-    at = KEPT_MS;
+    vi.setSystemTime(Date.now() + KEPT_MS);
     await storage.put(film, Buffer.from("new"), "");
     expect((await bucket.head(film))?.size).toBe(3);
     expect(saves).toHaveBeenCalledTimes(2);
-    await vi.waitFor(() => expect(removals).toHaveLength(1));
+    expect(vi.getTimerCount()).toBe(1);
     expect(await new Response(unread?.body).text()).toBe("0123456789");
-    removals[0]?.();
+    const late = await bucket.get(film);
+    vi.advanceTimersByTime(KEPT_MS - 1);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await late?.text?.()).toBe("new");
+    vi.setSystemTime(Date.now() - KEPT_MS);
     await storage.put(film, Buffer.from("newer"), "");
     expect((await bucket.head(film))?.size).toBe(3);
-    bucket.forget();
+    p.forget();
+    ({ PHOTOS: bucket } = await handed(p));
     expect((await bucket.head(film))?.size).toBe(5);
     // A file that isn't there is asked for again, and one whose read fails says so each time.
     expect(await bucket.head("galleries/lee/none.jpg")).toBeNull();
@@ -139,15 +168,15 @@ describe("the Worker's bucket", { tags: ["smoke"] }, () => {
     saves.mockRejectedValueOnce(new Error("the drive went away"));
     const failing = bucket.head("galleries/lee/gone.jpg");
     // Forgotten while it is still being read, a read that fails leaves nothing to take away.
-    bucket.forget();
+    p.forget();
     await expect(failing).rejects.toThrow("the drive went away");
     expect(await bucket.head("galleries/lee/gone.jpg")).toBeNull();
   });
 });
 
 describe("the preview's KV", { tags: ["smoke"] }, () => {
-  test("keeps values with their metadata, lists by prefix in order, and deletes", async () => {
-    const kv = memoryKv();
+  test("keeps values with their metadata, and lists by prefix in order", async () => {
+    const { LINKS: kv } = await handed(over(localStorage(tempDir())));
     await kv.put("share:b", "2", { metadata: { n: 2 } });
     await kv.put("share:a", "1");
     await kv.put("other", "3");
@@ -158,12 +187,10 @@ describe("the preview's KV", { tags: ["smoke"] }, () => {
       { name: "share:b", metadata: { n: 2 } },
     ]);
     expect((await kv.list()).keys).toHaveLength(3);
-    await kv.delete("share:a");
-    expect(await kv.get("share:a")).toBeNull();
   });
 
   test("gives a value parsed when it is asked for as JSON, with its metadata", async () => {
-    const kv = memoryKv();
+    const { LINKS: kv } = await handed(over(localStorage(tempDir())));
     await kv.put("s", JSON.stringify({ photos: ["p1"] }), { metadata: { n: 1 } });
     expect(await kv.get("s")).toBe('{"photos":["p1"]}');
     expect(await kv.get("s", "json")).toEqual({ photos: ["p1"] });
@@ -188,7 +215,7 @@ const preview = async () => {
   const site = vi.fn<(path: string) => Promise<Response>>(async () =>
     Response.json({}, { status: 404 }),
   );
-  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  const p = previewOf({ storage: () => readingOf(storage), site });
   return { p, writes, deletes, site, storage };
 };
 const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Response> =>
@@ -295,11 +322,10 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   test("a preview link lasts a day", async () => {
     const storage = await sent();
     const now = Date.UTC(2026, 11, 23);
+    vi.useFakeTimers({ toFake: ["Date"], now });
     const p = previewOf({
       storage: () => readingOf(storage),
       site: async () => new Response(""),
-      secret: SECRET,
-      now: () => now,
     });
     const url = await p.link(GALLERY.id);
     const [body = ""] = url.slice(url.indexOf("#") + 1).split(".");
@@ -319,7 +345,7 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
     const draft = vi.fn<NonNullable<Parameters<typeof previewOf>[0]["draft"]>>(async () =>
       readingOf(draftStore),
     );
-    const p = previewOf({ storage: () => readingOf(storage), site: blank, secret: SECRET, draft });
+    const p = previewOf({ storage: () => readingOf(storage), site: blank, draft });
     const url = await p.link(GALLERY.id, undefined, { by: "test" });
     expect(draft).toHaveBeenCalledWith(GALLERY.id, { by: "test" });
     const res = await session(p, url.slice(url.indexOf("#") + 1));
@@ -353,20 +379,6 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
     expect(res.status).toBe(302);
     expect(site).not.toHaveBeenCalled();
   });
-
-  test("the Worker is loaded once, from its package", async () => {
-    const worker = vi.fn<typeof loadWorker>(loadWorker);
-    const storage = await sent();
-    const p = previewOf({
-      storage: () => readingOf(storage),
-      site: async () => new Response(""),
-      secret: SECRET,
-      worker,
-    });
-    await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
-    await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
-    expect(worker).toHaveBeenCalledTimes(1);
-  });
 });
 
 /** The site's empty share page, as the dev server answers it. */
@@ -386,7 +398,7 @@ const shared = async () => {
   const site = vi.fn<(path: string) => Promise<Response>>(
     async () => new Response(SHELL, { headers: { "content-type": "text/html" } }),
   );
-  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  const p = previewOf({ storage: () => readingOf(storage), site });
   const url = await p.link(GALLERY.id);
   const client = url.slice(url.indexOf("#") + 1);
   const opened = (await (await session(p, client)).json()) as { link: { id: string } };

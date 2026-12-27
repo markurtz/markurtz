@@ -6,32 +6,33 @@
 // and Undo all, Publish from what goes live to its pull request being live, and Needs you,
 // History and Activity, each opening its place.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { type ComponentType, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  type CatchUp,
-  type ChangesView,
-  type Publishing,
-  type Standing,
-  withHeld,
-} from "../../../../src/site/panel/api.ts";
-import {
-  addLive,
-  askChanges,
-  choiceOf,
-  countOf,
-  follow,
-  forgetChanges,
-  forgetChoice,
-  forgetFollowing,
-  keptView,
-} from "../../../../src/site/panel/live.tsx";
-import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
-import { heldFor, keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
-import { setPublishAs } from "../../../../src/site/panel/publishAs.ts";
+import type { CatchUp, ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
+import type { ToolProps } from "../../../../src/site/panel/registry.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
+import { pageLoad } from "../../../helpers/page-load.ts";
 
-addLive();
+/** The panel's modules, as this page loaded them. */
+const modules = async () => ({
+  ...(await import("../../../../src/site/panel/live.tsx")),
+  ...(await import("../../../../src/site/panel/registry.ts")),
+  ...(await import("../../../../src/site/panel/pictures/model.ts")),
+  ...(await import("../../../../src/site/panel/publishAs.ts")),
+});
+let panel: Awaited<ReturnType<typeof modules>>;
+
+/** The page loads: what the tab stored is still there. */
+const reload = async (): Promise<void> => {
+  panel = await pageLoad(modules);
+  panel.addLive();
+};
+
+/** The page opens in a new tab: nothing of the one before is left. */
+const newTab = async (): Promise<void> => {
+  sessionStorage.clear();
+  await reload();
+};
 
 const TALK = "/professional/speaking/a-talk/";
 
@@ -113,10 +114,8 @@ interface Tool {
 let tool: Tool;
 const assigned: string[] = [];
 
-beforeEach(() => {
-  forgetChanges();
-  forgetFollowing();
-  forgetChoice();
+beforeEach(async () => {
+  await newTab();
   tool = {
     changes: VIEW,
     undo: 200,
@@ -273,16 +272,39 @@ afterEach(() => {
 /** Waits until an undo is done: its buttons answer again. */
 const idle = () => waitFor(() => expect(screen.queryByText("Putting it back…")).toBeNull());
 
+/** A registered screen, or a part of the foot. */
+const shownAs = (id: string, foot = false): ComponentType<ToolProps> =>
+  (foot
+    ? panel.footOf().find((p) => p.id === id)?.Part
+    : panel.screenOf(id)?.Screen) as ComponentType<ToolProps>;
+
 /** Draws a registered screen or foot part as the panel would, at /about/. */
-const draw = (id: string, foot = false) => {
+const draw = (id: string, foot = false, changed = 0) => {
   const go = vi.fn<ToolProps["go"]>();
-  const Shown = foot
-    ? (footOf().find((p) => p.id === id)?.Part as NonNullable<ReturnType<typeof footOf>[0]>["Part"])
-    : (screenOf(id)?.Screen as NonNullable<ReturnType<typeof screenOf>>["Screen"]);
-  const props = { address: "/about/", page: undefined, go, changed: 0 };
-  const view = render(createElement(Shown, props));
+  const props = { address: "/about/", page: undefined, go, changed };
+  const view = render(createElement(shownAs(id, foot), props));
   return { go, view, props };
 };
+
+/** The tool's last run, done, with its pull request's number. */
+const ranTo = (number: number): Publishing => ({
+  state: "done",
+  published: {
+    branch: "content/2026-12-23",
+    number,
+    url: `https://x/pull/${number}`,
+    title: "t",
+    folders: [],
+    opened: true,
+    uploaded: { sent: [], dropped: [], lost: [] },
+    files: [],
+    blobs: {},
+  },
+});
+
+/** A part's tick in Changes. */
+const box = (name: string) =>
+  screen.getByRole("checkbox", { name: `Publish ${name}` }) as HTMLInputElement;
 
 /** The pages of the Changes view kept for the next page load. */
 const kept = (): unknown =>
@@ -302,45 +324,58 @@ const added = (folder: string, title: string) => ({
 });
 
 describe("the foot", { tags: ["smoke"] }, () => {
-  test("held picture edits count on their page's card, and a page with only those is listed", () => {
-    const view = withHeld({
+  test("held picture edits count on their page's card, and a page with only those is listed", async () => {
+    tool.changes = {
       ...VIEW,
+      failed: [],
       held: [
         { folder: "about", address: "/about/", title: "About me", held: 3 },
         { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice", held: 2 },
       ],
-    });
-    expect(view.changes.map((p) => [p.folder, p.held])).toEqual([
-      ["about", 3],
-      ["studio/albums/ice", 2],
-      [undefined, undefined],
+    };
+    draw("changes", true);
+    // One line each for the edits waiting, however many, over the five of the files.
+    expect(await screen.findByRole("button", { name: "Changes: 7" })).toBeTruthy();
+    draw("changes");
+    const cards = ["About me", "Ice", "Site settings"].map((name) =>
+      screen.getByRole("region", { name }),
+    );
+    expect(cards.map((c) => c.querySelector(".ch-count")?.textContent)).toEqual([
+      "5 changes",
+      "1 change",
+      "1 change",
     ]);
-    // One line each for the edits waiting, however many.
-    expect(countOf(view.changes)).toBe(countOf(VIEW.changes) + 2);
-    expect(withHeld(VIEW)).toBe(VIEW);
+    expect(within(cards[0] as HTMLElement).getByText(/^3 edits to write/)).toBeTruthy();
+    expect(within(cards[1] as HTMLElement).getByText(/^2 edits to write/)).toBeTruthy();
+    await act(async () => undefined);
   });
 
-  test("a part unticked before a page that goes came to need it goes all the same", () => {
-    const view: ChangesView = {
+  test("a part unticked before a page that goes came to need it goes all the same", async () => {
+    const { view, props } = draw("changes");
+    await screen.findByRole("checkbox", { name: "Publish Site settings" });
+    fireEvent.click(box("Site settings"));
+    expect([box("About me").checked, box("Site settings").checked]).toEqual([true, false]);
+    tool.changes = {
       ...VIEW,
       ties: [
         { page: "about", needs: null, why: "settings" },
         { page: null, needs: "about", why: "drops" },
       ],
     };
+    view.rerender(createElement(shownAs("changes"), { ...props, changed: 1 }));
     // Settings were unticked, then a page that goes came to need them: they go, and say why.
-    const choice = choiceOf(view, new Set(["\u0000settings"]));
-    expect(choice.going.map((p) => p.folder)).toEqual(["about", undefined]);
-    expect(choice.staying).toEqual([]);
-    expect([...choice.neededBy]).toEqual([
-      ["\u0000settings", "About me"],
-      ["about", "Site settings"],
-    ]);
+    await waitFor(() => expect(box("Site settings").checked).toBe(true));
+    expect(box("Site settings").title).toContain("About me needs it");
+    expect(box("About me").checked).toBe(true);
+    expect(box("About me").title).toContain("Site settings needs it");
+    draw("publish");
+    const going = await screen.findByRole("list", { name: "These go live:" });
+    expect(going.querySelectorAll("li")).toHaveLength(2);
+    await act(async () => undefined);
   });
 
   test("Changes says how many and how many checks fail; Publish opens its screen", async () => {
-    expect(menuOf().map((s) => s.name)).toEqual(["Needs you", "History", "Activity"]);
-    expect(countOf(VIEW.changes)).toBe(5);
+    expect(panel.menuOf().map((s) => s.name)).toEqual(["Needs you", "History", "Activity"]);
     const { go } = draw("changes", true);
     // Until Changes is read, the foot says so rather than 0.
     const reading = screen.getByRole("button", { name: "Changes: Reading…" });
@@ -351,7 +386,7 @@ describe("the foot", { tags: ["smoke"] }, () => {
     expect(go).toHaveBeenCalledWith({ name: "tool", tool: "changes" });
     cleanup();
     tool.changes = { ...VIEW, failed: [] };
-    forgetChanges();
+    await newTab();
     draw("changes", true);
     expect(await screen.findByRole("button", { name: "Changes: 5" })).toBeTruthy();
     const publish = draw("publish", true);
@@ -365,8 +400,8 @@ describe("the foot", { tags: ["smoke"] }, () => {
     draw("changes", true);
     await screen.findByRole("button", { name: /^Changes: \d/ });
     const asked = tool.calls.filter((c) => c === "GET /changes").length;
-    await loadHeld("studio/albums/ice");
-    keep("studio/albums/ice", (k) => ({
+    await panel.loadHeld("studio/albums/ice");
+    panel.keep("studio/albums/ice", (k) => ({
       ...k,
       held: [{ title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } }],
     }));
@@ -377,22 +412,22 @@ describe("the foot", { tags: ["smoke"] }, () => {
 
   test("a client gallery open: Publish is its Send, until the gallery closes", async () => {
     const send = vi.fn<() => void>();
-    act(() => setPublishAs({ label: "Send", go: send }));
+    act(() => panel.setPublishAs({ label: "Send", go: send }));
     const { go } = draw("publish", true);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(send).toHaveBeenCalledOnce();
     expect(go).not.toHaveBeenCalled();
-    act(() => setPublishAs(undefined));
+    act(() => panel.setPublishAs(undefined));
     expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     await act(async () => undefined);
   });
 
   test("a client gallery open: the site's Changes count is hidden, until the gallery closes", async () => {
-    act(() => setPublishAs({ label: "Send", go: vi.fn<() => void>() }));
+    act(() => panel.setPublishAs({ label: "Send", go: vi.fn<() => void>() }));
     draw("changes", true);
     await act(async () => undefined);
     expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
-    act(() => setPublishAs(undefined));
+    act(() => panel.setPublishAs(undefined));
     expect(await screen.findByRole("button", { name: /^Changes: \d/ })).toBeTruthy();
   });
 
@@ -447,24 +482,25 @@ describe("the foot", { tags: ["smoke"] }, () => {
   });
 
   test("a pull request followed shows reading until gh answers; a new one takes its place", async () => {
-    tool.publishing = [{ state: "idle" }];
-    follow(3);
-    follow(3);
+    const answer = globalThis.fetch;
+    const slow = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.endsWith("/published/3") ? slow.promise : answer(url, init),
+    );
+    tool.publishing = [ranTo(3)];
     draw("publish", true);
     expect(
       await screen.findByRole("button", { name: `${SENDS}, pull request #3 reading` }),
     ).toBeTruthy();
+    // Another Publish since: its screen follows that one.
+    tool.publishing = [ranTo(4)];
     tool.standing = [{ state: "closed" }];
-    act(() => follow(4));
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    draw("publish");
     expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     // An answer for one followed no more is let go.
-    act(() => {
-      follow(5);
-      follow(6);
-    });
+    slow.resolve(Response.json({ state: "checking", passed: 1, running: 1 }));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
+    expect(screen.getByRole("button", { name: SENDS })).toBeTruthy();
   });
 
   test("the tool can't say what it last published: nothing is followed", async () => {
@@ -632,7 +668,9 @@ describe("the foot", { tags: ["smoke"] }, () => {
   });
 
   test("two parts asking at once read Changes once", async () => {
-    await Promise.all([askChanges(7), askChanges(7)]);
+    draw("changes", true);
+    draw("publish", true);
+    await screen.findByRole("button", { name: /^Changes: \d/ });
     expect(tool.calls.filter((c) => c === "GET /changes")).toHaveLength(1);
   });
 
@@ -646,19 +684,17 @@ describe("the foot", { tags: ["smoke"] }, () => {
       // The first read is slow and holds one page; the second is quick and holds none.
       return reads === 1 ? slow.promise : Promise.resolve(Response.json({ ...VIEW, changes: [] }));
     });
-    const heard = vi.fn<() => void>();
-    const first = askChanges(101);
-    const second = askChanges(102);
-    void first.then(heard);
-    await second;
-    expect(kept()).toEqual([]);
+    const { view, props } = draw("changes", true, 101);
+    view.rerender(createElement(shownAs("changes", true), { ...props, changed: 102 }));
+    await waitFor(() => expect(kept()).toEqual([]));
     slow.resolve(Response.json(VIEW));
-    await first;
-    expect(heard).toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(kept()).toEqual([]);
+    expect(reads).toBe(2);
     // The older read's end doesn't mark the newest key as still being read: asked again, it reads.
-    await askChanges(102);
-    expect(reads).toBe(3);
+    draw("publish", true, 102);
+    await waitFor(() => expect(reads).toBe(3));
+    await act(async () => undefined);
   });
 
   test("an older read that fails late says nothing over the newest answer", async () => {
@@ -670,13 +706,16 @@ describe("the foot", { tags: ["smoke"] }, () => {
       reads += 1;
       return reads === 1 ? slow.promise : Promise.resolve(Response.json(VIEW));
     });
-    const first = askChanges(201);
-    await askChanges(202);
+    const { view, props } = draw("changes", false, 201);
+    view.rerender(createElement(shownAs("changes"), { ...props, changed: 202 }));
+    await waitFor(() => expect(kept()).toHaveLength(VIEW.changes.length));
     slow.reject(new Error("offline"));
-    await first;
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(reads).toBe(2);
-    // The newest answer is still the one kept.
+    // The newest answer is still the one kept, and shown.
     expect(kept()).toHaveLength(VIEW.changes.length);
+    expect(screen.getByRole("region", { name: "About me" })).toBeTruthy();
+    expect(screen.queryByText(/offline/)).toBeNull();
   });
 });
 
@@ -792,7 +831,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
   test("by keyboard: Changes read again while an undo runs keeps focus on the Undo in its place", async () => {
     const { promise, resolve: settle } = Promise.withResolvers<void>();
     tool.hold = promise;
-    draw("changes");
+    const { view, props } = draw("changes");
     const title = await screen.findByRole("button", { name: "Undo Title on About me" });
     title.focus();
     fireEvent.click(title);
@@ -808,7 +847,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
         : p,
     );
     tool.changes = { ...VIEW, changes: about };
-    await act(() => askChanges(-1));
+    view.rerender(createElement(shownAs("changes"), { ...props, changed: 1 }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Undo Title on About me" })).toBeNull(),
     );
@@ -838,10 +877,24 @@ describe("Changes", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(document.activeElement).toBe(undos[1]));
     expect(sessionStorage.getItem("manage:undo-land")).toBeNull();
     // What was read waits for the next page load while fresh, never once old or unreadable.
-    expect(keptView()).toMatchObject({ view: { staged: 2 } });
-    expect(keptView(Date.now() + 120_000)).toEqual({});
-    sessionStorage.setItem("manage:changes", "{");
-    expect(keptView()).toEqual({});
+    const left = sessionStorage.getItem("manage:changes") as string;
+    const { at } = JSON.parse(left) as { at: number };
+    for (const [stored, serves] of [
+      [left, true],
+      [left.replace(String(at), String(at - 120_000)), false],
+      ["{", false],
+    ] as const) {
+      cleanup();
+      sessionStorage.setItem("manage:changes", stored);
+      // oxlint-disable-next-line no-await-in-loop -- one page load after another
+      await reload();
+      draw("changes");
+      expect(screen.queryByText("Reading…") === null).toBe(serves);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await act(async () => undefined);
+    }
+    sessionStorage.setItem("manage:changes", left);
+    await reload();
     // Where focus was to land, unreadable, lands nowhere and is taken all the same.
     cleanup();
     sessionStorage.setItem("manage:undo-land", "{");
@@ -1023,12 +1076,12 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = {} as ChangesView;
     draw("changes");
     expect(await screen.findByText("Couldn't read it: Changes gave no list")).toBeTruthy();
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = { error: "git broke" };
     draw("changes");
     expect(await screen.findByText("Couldn't read it: git broke")).toBeTruthy();
@@ -1045,7 +1098,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = {
       changes: [],
       failed: [],
@@ -1061,7 +1114,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
       true,
     );
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = {
       changes: [VIEW.changes[1] as ChangesView["changes"][0]],
       failed: [],
@@ -1079,7 +1132,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     ).toBe(false);
     // A file main changed too waits for this copy to be brought up to date.
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = { ...(tool.changes as ChangesView), clashes: ["site.yaml"] };
     draw("publish");
     const clash = await screen.findByRole("list", { name: "Changed on main too" });
@@ -1091,7 +1144,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     ).toBe(true);
     // A copy whose code isn't live's: content from it would go onto code it wasn't written for.
     cleanup();
-    forgetChanges();
+    await newTab();
     const code = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
     tool.changes = { ...(tool.changes as ChangesView), clashes: [], code };
     draw("publish");
@@ -1107,7 +1160,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     ).toBe(true);
     // Dev on: the live site has no dev copy, so Publish waits for it to be off.
     cleanup();
-    forgetChanges();
+    await newTab();
     tool.changes = { ...(tool.changes as ChangesView), code: [], dev: true };
     draw("publish");
     expect(await screen.findByRole("heading", { name: "Dev is on" })).toBeTruthy();
@@ -1172,7 +1225,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(tool.calls).toContain("POST /publish/clear");
     // The run is put aside: Publish opens on what differs now, ready for the next.
     cleanup();
-    forgetChanges();
+    await newTab();
     draw("publish");
     expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Pull request #42/ })).toBeNull();
@@ -1201,13 +1254,13 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(await screen.findByText(/These checks failed: Site, Links/)).toBeTruthy();
     cleanup();
     tool.standing = [{ state: "closed" }];
-    forgetFollowing();
+    await newTab();
     draw("publish");
     expect(await screen.findByText(/closed without merging/)).toBeTruthy();
     cleanup();
     // gh can't say: asked again later.
     tool.standing = [];
-    forgetFollowing();
+    await newTab();
     const { go } = draw("publish");
     expect(await screen.findByText("Reading…")).toBeTruthy();
     // The tool can't be reached to put the run aside: Done still goes back to the page.
@@ -1524,7 +1577,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
     );
     // An edit joins the list after the look, from another window: it isn't written, and stays.
     const late = HELD("/photos/ice/IMG_2.jpg");
-    act(() => keep(album, (k) => ({ ...k, held: [...k.held, late] })));
+    act(() => panel.keep(album, (k) => ({ ...k, held: [...k.held, late] })));
     fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Publish stopped: nothing was published, as the site couldn't take an edit: IMG_9.jpg: the site is away",
@@ -1536,7 +1589,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
       `POST /cloud-edit/waiting/drop ${JSON.stringify({ album, ids: ["w1"] })}`,
       "POST /previews/c1/run {}",
     ]);
-    expect(heldFor(album)).toEqual([late]);
+    expect(panel.heldFor(album)).toEqual([late]);
     // With both failing, both are said.
     cleanup();
     siteFails = ["IMG_9.jpg: no"];
@@ -1552,7 +1605,7 @@ describe("Publish with picture edits waiting", { tags: ["smoke"] }, () => {
       if (path === "/previews/c2/run") return Response.json({ done: { failed: siteFails } });
       return again(url, init);
     });
-    act(() => keep(album, (k) => ({ ...k, held: [HELD("/photos/ice/IMG_1.jpg"), onSite] })));
+    act(() => panel.keep(album, (k) => ({ ...k, held: [HELD("/photos/ice/IMG_1.jpg"), onSite] })));
     draw("publish");
     await screen.findByText(/Publish first writes 2 edits/);
     fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));

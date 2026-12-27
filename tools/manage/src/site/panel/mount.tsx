@@ -517,7 +517,7 @@ ${changedStyles}`;
       if (readOpen() && back) putBackWhenDrawn(back);
       else takeHeld(globalThis);
       // A write that landed as the page came back: its reload waits for the panel too.
-      if (takeOwed(globalThis)) holdReload();
+      if (takeOwed()) holdReload();
       // A page the site can't draw: the panel says why, and putting it right brings the page.
       else if (failed(doc))
         void checkPage(location.pathname).then((check) => tell(check.ok ? problem : check.problem));

@@ -10,7 +10,6 @@ import {
   fillAt,
   FillLine,
   FillMark,
-  isMark,
   shownValue,
 } from "../../../../../src/site/panel/fields/tofill.tsx";
 import { TO_FILL } from "../../../../../src/site/panel/fields/words.ts";
@@ -19,13 +18,11 @@ afterEach(cleanup);
 
 describe("to fill", { tags: ["sanity"] }, () => {
   test("a mark, or a list of them, reads as nothing written yet", () => {
-    expect(isMark("[confirm the place]")).toBe(true);
-    expect(isMark(["[confirm the titles]"])).toBe(true);
-    expect(isMark([])).toBe(false);
-    expect(isMark("Ushuaia [confirm the place]")).toBe(false);
     expect(shownValue("[confirm the place]")).toBe("");
     expect(shownValue(["[confirm the titles]"])).toEqual([]);
     expect(shownValue("Ushuaia")).toBe("Ushuaia");
+    expect(shownValue("Ushuaia [confirm the place]")).toBe("Ushuaia [confirm the place]");
+    expect(shownValue(["Lead", "[confirm the titles]"])).toEqual(["Lead", "[confirm the titles]"]);
     expect(fillAt([{ path: ["facts", "place"] }], ["facts", "place"])).toEqual({
       path: ["facts", "place"],
     });

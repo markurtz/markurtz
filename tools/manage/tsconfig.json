@@ -7,6 +7,7 @@
     "tests/unit/site/panel",
     "tests/unit/site/keys.test.ts",
     "tests/helpers/maps.ts",
+    "tests/helpers/page-load.ts",
     "tests/helpers/press.ts"
   ]
 }

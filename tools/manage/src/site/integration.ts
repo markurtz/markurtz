@@ -34,16 +34,16 @@ import { HOLD_SCRIPT } from "./keys.ts";
 const APP_ID = "site-manager";
 
 /** Sent to the panel when a file in the content folder changes, adds or goes. */
-export const CHANGED = "manage:changed";
+const CHANGED = "manage:changed";
 
 /** Where the tool's own addresses start. */
 export const BASE = "/_manage";
 
 /** The toolbar button's icon: the brand's pen. */
-export const ICON = icon("pen");
+const ICON = icon("pen");
 
 /** The panel's folder: the toolbar app and everything it draws. */
-export const PANEL_DIR = new URL("./panel/", import.meta.url).pathname;
+const PANEL_DIR = new URL("./panel/", import.meta.url).pathname;
 
 /** Whether the site draws a page, with the site's own words when it doesn't. */
 export type PageCheck = { readonly ok: true } | { readonly ok: false; readonly problem: string };
@@ -58,7 +58,7 @@ const ERROR_WAIT_MS = 2000;
 const PROBLEM_CHARS = 400;
 
 /** The site's message as words: Vite escapes it for its overlay's HTML; one line, cut short. */
-export const problemOf = (message: string): string =>
+const problemOf = (message: string): string =>
   message
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
@@ -82,7 +82,7 @@ export interface Manager {
 }
 
 /** The dev server's channel to the browser: Vite's own, whose sends can be held. */
-export interface Channel {
+interface Channel {
   send(...args: unknown[]): void;
 }
 
@@ -99,12 +99,12 @@ const isError = (v: unknown): v is { type: "error"; err: { message: string } } =
 };
 
 /** Takes the errors the channel sends while it's catching, and sends the rest on. */
-export interface Catcher {
+interface Catcher {
   /** Hands each error to `heard` instead of the browser, until the call it gives back. */
   readonly catch: (heard: (message: string) => void) => () => void;
 }
 
-export const catcherOf = (channel: Channel): Catcher => {
+const catcherOf = (channel: Channel): Catcher => {
   let heard: ((message: string) => void) | undefined;
   const send = channel.send.bind(channel);
   channel.send = (...args: unknown[]): void => {
@@ -123,7 +123,7 @@ export const catcherOf = (channel: Channel): Catcher => {
 };
 
 /** The address on the dev server, or none when it would lead anywhere else. */
-export const pageUrl = (address: string, origin: string): URL | undefined => {
+const pageUrl = (address: string, origin: string): URL | undefined => {
   if (!address.startsWith("/")) return undefined;
   const url = new URL(address, origin);
   return url.origin === new URL(origin).origin ? url : undefined;
@@ -137,12 +137,7 @@ const PROBLEM_SHOWN = /<pre[^>]*>([\s\S]*?)<\/pre>/u;
  * can't draw answers 500, and its error comes on the channel just after; it's caught, so no overlay
  * opens, and its words are the problem. One check at a time.
  */
-export const checkerOf = (
-  catcher: Catcher,
-  origin: () => string,
-  waitMs: number = ERROR_WAIT_MS,
-  ask: typeof fetch = fetch,
-): Check => {
+const checkerOf = (catcher: Catcher, origin: () => string): Check => {
   const one = async (address: string): Promise<PageCheck> => {
     let problem: string | undefined;
     const caught = Promise.withResolvers<void>();
@@ -153,13 +148,13 @@ export const checkerOf = (
     try {
       const url = pageUrl(address, origin());
       if (!url) return { ok: false, problem: `${address} is no page of the site` };
-      const res = await ask(url, { headers: { accept: "text/html" } });
+      const res = await fetch(url, { headers: { accept: "text/html" } });
       const body = await res.text();
       if (res.status < 500) return { ok: true };
       // A page that says its own problem, before the site's routes run.
       const shown = PROBLEM_SHOWN.exec(body)?.[1];
       if (shown) return { ok: false, problem: problemOf(shown) };
-      await Promise.race([caught.promise, new Promise((done) => setTimeout(done, waitMs))]);
+      await Promise.race([caught.promise, new Promise((done) => setTimeout(done, ERROR_WAIT_MS))]);
       return { ok: false, problem: problem ?? `${address} answered ${res.status}` };
     } finally {
       stop();
@@ -174,13 +169,13 @@ export const checkerOf = (
 };
 
 /** The dev server's own address, for a check to ask it. */
-export const originOf = (http: Server | null | undefined): string => {
+const originOf = (http: Server | null | undefined): string => {
   const at = http?.address();
   return typeof at === "object" && at ? `http://127.0.0.1:${at.port}` : "http://127.0.0.1";
 };
 
 /** Whether a request is for one of the tool's own addresses. */
-export const isOwn = (url: string | undefined): boolean =>
+const isOwn = (url: string | undefined): boolean =>
   url === BASE || (url ?? "").startsWith(`${BASE}/`) || (url ?? "").startsWith(`${BASE}?`);
 
 /**
@@ -188,11 +183,11 @@ export const isOwn = (url: string | undefined): boolean =>
  * as written (for Astro), so the site's Vite would otherwise refuse it; only the panel's own files
  * are touched.
  */
-export const panelJsx = (dir: string = PANEL_DIR): Plugin => ({
+const panelJsx = (): Plugin => ({
   name: "@markurtz/manage:panel-jsx",
   enforce: "pre",
   async transform(code, id) {
-    if (!id.startsWith(dir) || !id.endsWith(".tsx")) return null;
+    if (!id.startsWith(PANEL_DIR) || !id.endsWith(".tsx")) return null;
     const out = await transformWithOxc(code, id, {
       lang: "tsx",
       jsx: { runtime: "automatic", importSource: "react" },
@@ -206,7 +201,7 @@ export const panelJsx = (dir: string = PANEL_DIR): Plugin => ({
  * which narrows beside the panel, rather than the window (docked.ts). The panel's own styles, and
  * any a package brings, are left as they are.
  */
-export const dockedCss = (panel: string = PANEL_DIR): Plugin => ({
+const dockedCss = (): Plugin => ({
   name: "@markurtz/manage:docked-css",
   apply: "serve",
   transform(code, id) {
@@ -214,7 +209,7 @@ export const dockedCss = (panel: string = PANEL_DIR): Plugin => ({
     const css = path.endsWith(".css") || /(?:^|&)lang\.css(?:&|$)/.test(query);
     if (!css || /(?:^|&)inline(?:&|$)/.test(query)) return null;
     if (
-      path.startsWith(panel) ||
+      path.startsWith(PANEL_DIR) ||
       path.includes(`${sep}node_modules${sep}`) ||
       path.includes("/node_modules/")
     )
@@ -225,7 +220,8 @@ export const dockedCss = (panel: string = PANEL_DIR): Plugin => ({
 });
 
 /** The page's own script that holds the site's reloads for the panel, from before it starts. */
-const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
+const HOLD_RELOADS = `import { holdReloads } from ${JSON.stringify(`${PANEL_DIR}hold.ts`)};
+holdReloads(import.meta.hot);`;
 
 /** The recipes' folders, under the content folder: the site reads them itself. */
 const RECIPES = join("lab", "recipes");

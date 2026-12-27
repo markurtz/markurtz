@@ -154,7 +154,7 @@ const groupOf = (page: PageChanges, file: FileChange): Group =>
   page.folder === undefined ? "settings" : baseOf(file.file) === "media.yaml" ? "pictures" : "page";
 
 /** A page's changes in their groups, in order, each group's lines in the order they came. */
-export const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] => {
+const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] => {
   const by = new Map<Group, Line[]>();
   for (const file of page.files) {
     const group = groupOf(page, file);

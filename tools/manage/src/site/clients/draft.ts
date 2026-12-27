@@ -46,13 +46,12 @@ export interface DraftOptions {
   readonly localFile: string;
   /** Whether the tool works on Dev now, so a gallery is checked against Dev's storage. */
   readonly dev?: () => boolean;
-  /** The drafts' folder; else one made for this launch, taken away when the tool stops. */
-  readonly dir?: string;
 }
 
 /** Makes a gallery's draft, as the preview's `draft` option asks. */
 export const drafter = (options: DraftOptions) => {
-  let dir = options.dir;
+  // Made for this launch, and taken away when the tool stops.
+  let dir: string | undefined;
   const root = (): string => {
     if (dir) return dir;
     const made = mkdtempSync(join(tmpdir(), "manage-preview-"));

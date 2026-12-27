@@ -78,7 +78,7 @@ const TopField = ({
  * What the Summary field says of where the summary shows, by the page's kind; `undefined` when the
  * site shows a summary nowhere on that kind and the page has none, so the field is left out.
  */
-export const summaryHelpOf = (kind: string | undefined, summary: string): string | undefined => {
+const summaryHelpOf = (kind: string | undefined, summary: string): string | undefined => {
   const shown = kind === undefined ? undefined : SUMMARY_SHOWN[kind];
   if (shown !== null) return shown ?? WORDS.summaryHelp;
   // One written by hand stays in reach, to be taken out.

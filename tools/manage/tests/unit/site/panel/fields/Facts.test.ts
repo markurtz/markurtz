@@ -28,7 +28,6 @@ import { kindNamed } from "@markurtz/content/kinds";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
 import { UnsavedContext } from "../../../../../src/site/panel/unsaved.ts";
 import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
-import { forgetOrgWords } from "../../../../../src/site/panel/fields/orgs.ts";
 import * as entries from "../../../../../src/site/panel/structure/api.ts";
 
 vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
@@ -89,7 +88,6 @@ const props = (page: api.PageView = TALK): EditorProps => ({
 });
 
 beforeEach(() => {
-  forgetOrgWords();
   vi.mocked(entries.readEntries).mockResolvedValue({
     kinds: ["experience"],
     entries: [role("washu", "Washington University in St. Louis")],
@@ -131,7 +129,6 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
   });
 
   test("a role's names that can't be read leave its ids as words, and are asked for again", async () => {
-    forgetOrgWords();
     vi.mocked(entries.readEntries).mockClear().mockRejectedValueOnce(new Error("offline"));
     render(createElement(Facts, props()));
     const org = await screen.findByLabelText<HTMLSelectElement>("Organization");

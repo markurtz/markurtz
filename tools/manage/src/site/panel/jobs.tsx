@@ -25,7 +25,7 @@ const READ_AGAIN_MS = 2000;
 const READ_TRIES = 3;
 
 /** The jobs to show at a time: those running for a while, oldest first. */
-export const showing = (jobs: Iterable<JobView>, now: number): JobView[] =>
+const showing = (jobs: Iterable<JobView>, now: number): JobView[] =>
   [...jobs]
     .filter((j) => j.state === "running" && now - j.started >= SHOW_AFTER)
     .toSorted((a, b) => a.id - b.id);
@@ -125,11 +125,11 @@ const useJobs = (): {
 };
 
 /** How far a job has got, in words. */
-export const howFar = (job: JobView): string =>
+const howFar = (job: JobView): string =>
   [job.total > 0 ? W.of(job.done, job.total) : W.working, job.label].filter(Boolean).join(" · ");
 
 /** The foot's running jobs. */
-export const JobsPart = () => {
+const JobsPart = () => {
   const { jobs, stop, refused } = useJobs();
   if (!jobs.length) return null;
   return (

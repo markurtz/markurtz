@@ -3,7 +3,7 @@
 
 // A client gallery not sent yet, drafted from its folder for the dev site: the photos its first
 // Send would send, into a folder of the preview's own, and nothing in the client storage.
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -71,7 +71,8 @@ afterAll(async () => {
 describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("holds what its first Send would send, with no zips, and nothing in the client storage", async () => {
     const dir = scratch();
-    const draft = drafter({ scanner, localFile: local, dir });
+    vi.stubEnv("TMPDIR", dir);
+    const draft = drafter({ scanner, localFile: local });
     // A new gallery starts with nothing ticked, so a first Send would put up no page.
     expect(await draft("lee-party", {})).toBeUndefined();
     writeTicked(LEE, { on: [{ name: "a.jpg" }, { name: "b.jpg" }] }, "");
@@ -83,7 +84,9 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(
       await reading?.bytes(keys.size("lee-party", "thumb", page.photos[0]?.id as string)),
     ).toBeTruthy();
-    expect(existsSync(join(dir, "lee-party", "galleries/lee-party/all.zip"))).toBe(false);
+    const drafted = readdirSync(dir, { recursive: true, encoding: "utf8" });
+    expect(drafted.filter((f) => f.endsWith("gallery.json"))).toHaveLength(1);
+    expect(drafted.filter((f) => f.endsWith(".zip"))).toEqual([]);
     expect(readdirSync(clients)).toEqual([]);
     // Shown again, it is made again from the folder.
     expect(await (await draft("lee-party", {}))?.bytes(keys.gallery("lee-party"))).toBeTruthy();
@@ -94,7 +97,7 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
     // Neither host can be reached here: one asked for would refuse for its missing keys.
     vi.stubEnv("MANAGE_DRIVER", "r2");
     vi.stubEnv("R2_BUCKET", "");
-    const reading = await drafter({ scanner, localFile: local, dir: scratch() })("lee-party", {});
+    const reading = await drafter({ scanner, localFile: local })("lee-party", {});
     expect(await reading?.bytes(keys.gallery("lee-party"))).toBeTruthy();
   });
 

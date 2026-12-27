@@ -7,8 +7,6 @@ import { describe, expect, test } from "vitest";
 import {
   importRecipe,
   keepFacts,
-  ingredients,
-  ownWeights,
   tokens,
   unweighed,
 } from "../../../../../src/site/panel/cook/cooklang.ts";
@@ -47,16 +45,12 @@ describe("the recipe's parts", { tags: ["smoke"] }, () => {
     expect(tokens("---\na: 1\n---")).toEqual([{ part: "facts", text: "---\na: 1\n---" }]);
   });
 
-  test("give each ingredient with an amount once, and the recipe's own weights", () => {
-    expect(ingredients(RECIPE)).toEqual([
-      { name: "flour", amount: "2", unit: "cups" },
-      { name: "butter", amount: "1/2", unit: "cup" },
-      { name: "milk", amount: "1", unit: "c" },
-    ]);
-    expect(ownWeights(RECIPE)).toEqual({ flour: 125 });
-    expect(ownWeights("---\nweights:\n  a: 1\nnext: x\n---\n")).toEqual({ a: 1 });
-    expect(ownWeights("---\nservings: 2\n---\n")).toEqual({});
-    expect(ownWeights("no facts")).toEqual({});
+  test("give the recipe's own weights, up to the next fact", () => {
+    const cups = "\nMix @a{1%cup} and @b{1%cup}.";
+    const left = (facts: string): string[] => unweighed(`${facts}${cups}`, {}).map((i) => i.name);
+    expect(left("---\nweights:\n  a: 1\nnext: x\n  b: 2\n---")).toEqual(["b"]);
+    expect(left("---\nservings: 2\n---")).toEqual(["a", "b"]);
+    expect(left("no facts")).toEqual(["a", "b"]);
   });
 
   test("name the cups neither the recipe nor site.yaml weighs", () => {
@@ -73,7 +67,6 @@ describe("the recipe's parts", { tags: ["smoke"] }, () => {
   test("a weight is found whatever the case of its name, in the recipe and in site.yaml", () => {
     const text =
       "---\nweights:\n  Brown Sugar: 213\n---\nMix @brown sugar{1%cup} and @Flour{2%cups}.";
-    expect(ownWeights(text)).toEqual({ "brown sugar": 213 });
     expect(unweighed(text, {}).map((i) => i.name)).toEqual(["Flour"]);
     expect(unweighed(text, { flour: 120 })).toEqual([]);
     expect(unweighed(text, { FLOUR: 120 })).toEqual([]);
@@ -95,13 +88,9 @@ describe("the recipe's parts", { tags: ["smoke"] }, () => {
       "---",
       "",
     ].join("\n");
-    expect(ownWeights(facts)).toEqual({
-      flour: 120,
-      "rolls, warm": 120,
-      "baker's sugar": 190,
-      'a "b"': 5,
-      '"open': 3,
-    });
+    const names = ["flour", "rolls, warm", "baker's sugar", 'a "b"', '"open', "late"];
+    const text = `${facts}Mix ${names.map((name) => `@${name}{1%cup}`).join(" and ")}.`;
+    expect(unweighed(text, {}).map((i) => i.name)).toEqual(["late"]);
   });
 });
 

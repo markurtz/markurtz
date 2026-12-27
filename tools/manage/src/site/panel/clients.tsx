@@ -63,10 +63,7 @@ export const GALLERIES_PLACE = {
 } as const;
 
 /** Takes the site to an address: the preview link's, to show a gallery there. */
-export const site = {
-  /* v8 ignore next -- the browser's own navigation, which jsdom doesn't do */
-  show: (url: string): void => location.assign(url),
-};
+const show = (url: string): void => globalThis.location.assign(url);
 
 /** A media route's answer, or its reason as an error. */
 const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
@@ -87,10 +84,8 @@ const run = (id: string, typed?: string): Promise<unknown> =>
   media(`/previews/${id}/run`, typed === undefined ? {} : { typed });
 
 /** The gallery the site shows, if the panel put it there in this tab. */
-export const shownGallery = (
-  store: Pick<Storage, "getItem"> = sessionStorage,
-): string | undefined =>
-  location.pathname === CLIENT_PAGE ? (store.getItem(SHOWN_KEY) ?? undefined) : undefined;
+const shownGallery = (): string | undefined =>
+  location.pathname === CLIENT_PAGE ? (sessionStorage.getItem(SHOWN_KEY) ?? undefined) : undefined;
 
 /** Reads something once, and again when asked. */
 const useRead = <T,>(read: () => Promise<T>, key: string) => {
@@ -295,7 +290,7 @@ const Ask = ({
 };
 
 /** What a link's line says of it: its note, when it was made, and what it allows. */
-export const linkLine = (l: LinkRow): string =>
+const linkLine = (l: LinkRow): string =>
   [
     W.made(l.made),
     l.state === "revoked" ? "" : l.ends ? W.ends(l.ends, l.state === "expired") : W.endless,
@@ -413,7 +408,7 @@ const Links = ({ id }: { readonly id: string }) => {
                             },
                           });
                           sessionStorage.setItem(SHOWN_KEY, id);
-                          site.show(url);
+                          show(url);
                         })
                       }
                     >
@@ -708,7 +703,7 @@ const One = ({
             void doing(async () => {
               const { url } = await media<{ url: string }>("/clients/preview", { gallery: id });
               sessionStorage.setItem(SHOWN_KEY, id);
-              site.show(url);
+              show(url);
             })
           }
         >
@@ -996,7 +991,7 @@ export const GalleriesDoor = ({ address, go }: ToolProps) => {
   useEffect(() => {
     if (address === CLIENT_PAGE) return go(GALLERIES_PLACE.screen);
     keepPlace(GALLERIES_PLACE);
-    return site.show(CLIENT_PAGE);
+    return show(CLIENT_PAGE);
   }, [address, go]);
   return <output className="quiet">{W.opening}</output>;
 };

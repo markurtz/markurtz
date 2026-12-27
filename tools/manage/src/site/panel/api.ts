@@ -144,7 +144,7 @@ export const stagePicture = async (address: string, file: File): Promise<StagedF
  * The most a write may weigh and still be sent to outlive the page, in bytes: browsers refuse a
  * `keepalive` request once those in flight pass 64 KiB together.
  */
-export const KEEPALIVE_MOST = 60_000;
+const KEEPALIVE_MOST = 60_000;
 
 /** A write as it is sent: one small enough still lands as the browser leaves the page. */
 const sent = (body: unknown): RequestInit => {

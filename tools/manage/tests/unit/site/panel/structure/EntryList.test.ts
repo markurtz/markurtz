@@ -6,7 +6,7 @@
 import { readSite } from "@markurtz/content/site";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Entry } from "../../../../../src/site/entries.ts";
-import { forgetOrgWords, siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
+import { siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
 import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
 import * as api from "../../../../../src/site/panel/structure/api.ts";
 import {
@@ -64,7 +64,6 @@ const ORG: FieldSpec = { ...KIND, id: "org", path: ["facts", "org"], labels: "or
 
 afterEach(() => {
   vi.resetAllMocks();
-  forgetOrgWords();
 });
 
 describe("a list's entries", { tags: ["smoke"] }, () => {

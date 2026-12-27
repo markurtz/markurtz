@@ -5,15 +5,19 @@
 // The running jobs at the panel's foot, over a stand-in event stream: a job shows a second in,
 // with how far it has got and Stop, and goes once it ends; the whole list is read on each connect.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { JobView } from "../../../../src/app/jobs.ts";
-import { addJobs, howFar, JobsPart, showing } from "../../../../src/site/panel/jobs.tsx";
+import { addJobs } from "../../../../src/site/panel/jobs.tsx";
 import { footOf } from "../../../../src/site/panel/registry.ts";
 
 const READ_AGAIN_MS = 2000;
 
-const SHOW_AFTER = 1000;
+/** The jobs' part of the foot, as the frame draws it. */
+const JobsPart = (): ReactElement | null => {
+  const [first] = footOf();
+  return first ? createElement(first.Part) : null;
+};
 
 /** A job as the tool tells it. */
 const job = (id: number, more: Partial<JobView> = {}): JobView => ({
@@ -55,6 +59,7 @@ let calls: string[] = [];
 let stopFails = false;
 
 beforeEach(() => {
+  addJobs();
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.setSystemTime(10_000);
   listed = [];
@@ -85,23 +90,28 @@ const settle = () =>
   });
 
 describe("the jobs shown", { tags: ["smoke"] }, () => {
-  test("those running a second or more, oldest first; how far each has got", () => {
-    const jobs = [
-      job(2, { started: 9_000 }),
+  test("those running a second or more, oldest first; how far each has got", async () => {
+    listed = [
+      job(2, { started: 9_000, done: 1200, total: 3400, label: "a.jpg" }),
       job(1, { started: 8_000 }),
       job(3, { started: 9_500 }),
+      job(4, { state: "done" }),
     ];
-    expect(showing(jobs, 10_000).map((j) => j.id)).toEqual([1, 2]);
-    expect(showing([job(4, { state: "done" })], 99_999)).toEqual([]);
-    expect(SHOW_AFTER).toBe(1000);
-    expect(howFar(job(1))).toBe("Working");
-    expect(howFar(job(1, { done: 1200, total: 3400, label: "a.jpg" }))).toBe(
+    render(createElement(JobsPart));
+    act(() => Stream.last?.send("open"));
+    await settle();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector(".job-name")?.textContent)).toEqual([
+      "Job 1",
+      "Job 2",
+    ]);
+    expect(rows.map((row) => row.querySelector(".job-far")?.textContent)).toEqual([
+      "Working",
       "1,200 of 3,400 · a.jpg",
-    );
+    ]);
   });
 
   test("sits first in the foot", () => {
-    addJobs();
     expect(footOf()[0]?.id).toBe("jobs");
   });
 });
@@ -129,7 +139,7 @@ describe("the foot's jobs", { tags: ["sanity"] }, () => {
     expect(screen.queryByText("Stage")).toBeNull();
     act(() => {
       vi.setSystemTime(11_000);
-      vi.advanceTimersByTime(SHOW_AFTER);
+      vi.advanceTimersByTime(1000);
     });
     expect(screen.getByText("Stage")).toBeTruthy();
     expect(screen.getByText("Working")).toBeTruthy();

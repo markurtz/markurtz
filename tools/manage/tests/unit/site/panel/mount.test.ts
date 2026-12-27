@@ -15,7 +15,7 @@ import {
   scoped,
   siteHasEscape,
 } from "../../../../src/site/panel/mount.tsx";
-import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
+import type { PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
 
 const IDLE_MS = 1000;
@@ -149,7 +149,7 @@ describe("the keys", { tags: ["smoke"] }, () => {
     expect(scoped(":root { --a: 1 } :root[data-theme='dark'] {}")).toBe(
       ".manage { --a: 1 } .manage[data-theme='dark'] {}",
     );
-    expect(CHANGED_EVENT).toBe(CHANGED);
+    expect(CHANGED_EVENT).toBe("manage:changed");
   });
 });
 
