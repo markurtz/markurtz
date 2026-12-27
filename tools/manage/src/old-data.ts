@@ -12,14 +12,15 @@
  *   up to 0.6.0 left it; the next Send of their gallery takes it out;
  * - client links still working that were made before a link said what it shares.
  *
- * Run it from the repository with the tool's settings loaded, for Production, and again with
- * `--dev` for Dev:
+ * Run it from the repository's root, for Production, and again with `--dev` for Dev. `--cd` gives it
+ * the tool's own programs (exiftool), as the root's settings alone don't:
  *
  * ```sh
- * mise exec -- node tools/manage/src/old-data.ts
+ * mise exec --cd tools/manage -- node src/old-data.ts
  * ```
  *
- * It exits 0 with nothing listed, 1 with something listed or something it couldn't read.
+ * It says how many galleries it read, and exits 0 with nothing listed, 1 with something listed or
+ * something it couldn't read.
  *
  * @module
  */
@@ -42,6 +43,7 @@ import {
   runsKey,
 } from "./shared/client.ts";
 import { withExifTool, withScratch } from "./shared/run.ts";
+import { count } from "./shared/words.ts";
 import { refuseOldNames } from "./shared/old-names.ts";
 import { isLong } from "./sync/gallery-page.ts";
 import { GALLERY_YAML, type GalleryRun, mayNameSpot } from "./sync/gallery.ts";
@@ -118,6 +120,13 @@ const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | "unread
 const spotsIn = (client: Client): Promise<string[]> =>
   withExifTool(async (tool) => {
     const { storage } = client;
+    // Asked before anything is read: with no exiftool, no gallery's list means anything.
+    await tool.run(["-ver"]).catch((cause: unknown) => {
+      throw new Error(
+        "exiftool isn't here, so nothing was checked: run this with `mise exec --cd tools/manage -- node src/old-data.ts`",
+        { cause },
+      );
+    });
     /** Whether a photo's smallest download that is there, or a film as it went up, names one. */
     const named = (id: string, p: Gallery["photos"][number]): Promise<boolean> =>
       withScratch("manage-old-data", async (dir) => {
@@ -179,7 +188,7 @@ const oldLinks = async (client: Client): Promise<string[]> => {
 };
 
 /** The list as it is printed: each kind under its heading, or one line saying there is none. */
-const report = (found: OldData, where: string): string => {
+const report = (found: OldData, where: string, galleries: number): string => {
   const parts: [string, readonly string[]][] = [
     [
       "Galleries whose gallery.yaml is in the long form (open each in the Site manager and Convert):",
@@ -197,8 +206,9 @@ const report = (found: OldData, where: string): string => {
     ["Not read, so nothing is known of these:", found.unread],
   ];
   const listed = parts.filter(([, lines]) => lines.length);
-  if (!listed.length) return `${where}: nothing from before is left.\n`;
-  return `${where}:\n${listed.map(([title, lines]) => `\n${title}\n${lines.map((l) => `  ${l}`).join("\n")}\n`).join("")}`;
+  const read = `${count(galleries, "client gallery", "client galleries")} read`;
+  if (!listed.length) return `${where}: nothing from before is left (${read}).\n`;
+  return `${where} (${read}):\n${listed.map(([title, lines]) => `\n${title}\n${lines.map((l) => `  ${l}`).join("\n")}\n`).join("")}`;
 };
 
 /**
@@ -221,7 +231,7 @@ export const oldData = async (
     unread: [...folders.unread, ...sent.unread],
   };
   return {
-    text: report(found, dev ? "Dev" : "Production"),
+    text: report(found, dev ? "Dev" : "Production", (await galleriesIn(client)).length),
     none: Object.values(found).every((lines) => !lines.length),
   };
 };
@@ -229,7 +239,12 @@ export const oldData = async (
 /* v8 ignore if -- runs only as a command */
 if (import.meta.main) {
   refuseOldNames();
-  const { text, none } = await oldData(process.argv.includes("--dev"));
-  process.stdout.write(text);
-  process.exit(none ? 0 : 1);
+  try {
+    const { text, none } = await oldData(process.argv.includes("--dev"));
+    process.stdout.write(text);
+    process.exitCode = none ? 0 : 1;
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+  }
 }

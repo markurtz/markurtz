@@ -42,8 +42,10 @@ let settings = "";
 const listed = async (albums: Local["albums"] = { [G]: [{ path: folder }] }): Promise<string> => {
   saveLocal({ ...EMPTY, albums }, settings);
   const { text, none } = await oldData(false, settings);
-  expect(none).toBe(text === NONE);
-  return text;
+  // How many galleries it read is left out here: a test of its own reads that.
+  const list = text.replace(/ \(\d+ client galler(?:y|ies) read\)/, "");
+  expect(none).toBe(list === NONE);
+  return list;
 };
 
 /** The list with one heading and these lines under it. */
@@ -84,7 +86,7 @@ describe("what is left from before", { tags: ["sanity"], timeout: 60_000 }, () =
     expect(await listed()).toBe(NONE);
     writeFileSync(yaml, "title: Lee party\nintro: Hello.\n");
     expect(await listed()).toBe(under(LONG, `${G}: ${yaml}`));
-    expect((await oldData(true, settings)).text).toMatch(/^Dev:\n/);
+    expect((await oldData(true, settings)).text).toMatch(/^Dev \(0 client galleries read\):\n/);
     // An album's folder isn't a gallery's.
     expect(await listed({ "studio/albums/antarctica": [{ path: folder }] })).toBe(NONE);
     // What can't be read is said, never passed as fine.
@@ -96,6 +98,18 @@ describe("what is left from before", { tags: ["sanity"], timeout: 60_000 }, () =
     expect(await listed({ [G]: [{ path: gone }] })).toBe(
       under(UNREAD, `${G}: its folder ${gone} isn't there (a drive unplugged?)`),
     );
+  });
+
+  test("says how many galleries it read, and checks nothing without exiftool", async () => {
+    const text = async () => (await oldData(false, settings)).text;
+    saveLocal({ ...EMPTY, albums: {} }, settings);
+    expect(await text()).toBe(
+      "Production: nothing from before is left (0 client galleries read).\n",
+    );
+    await sent();
+    expect(await text()).toBe("Production: nothing from before is left (1 client gallery read).\n");
+    vi.stubEnv("MANAGE_EXIFTOOL", join(scratch(), "not-there"));
+    await expect(text()).rejects.toThrow("exiftool isn't here, so nothing was checked");
   });
 
   test("a gallery sent now has nothing old; one with no Screen download or HDR grid copy is listed", async () => {

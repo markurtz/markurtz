@@ -27,7 +27,7 @@ Site:
 
 Client galleries:
 
-- downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue; **Send again each gallery that `node tools/manage/src/old-data.ts` lists**
+- downloads, originals and print files no longer name the spot inside the town a photo was taken at, such as a venue; **send again each gallery that `mise exec --cd tools/manage -- node src/old-data.ts` lists**
 - a motion photo's film no longer goes out hidden in its JPEG
 - a gallery changed while its preview is made is refused before any photo goes up
 
