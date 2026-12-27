@@ -17,7 +17,7 @@ import { uiText } from "./strings";
 import { fitTimeline, MIN_JUMPS, spanLabel, type Priority, type Row } from "../lib/timeline";
 
 /** One sort as the template writes it: its key on each item, its name in the address, its words. */
-export interface SortInfo {
+interface SortInfo {
   readonly id: string;
   readonly name: string;
   readonly phrase: string;
@@ -31,13 +31,13 @@ export interface SortInfo {
 const TYPING_PAUSE = 400;
 
 /** An item's place under one sort: its group and its rank within it. */
-export const keyOf = (el: HTMLElement, id: string): [group: number, rank: number] => {
+const keyOf = (el: HTMLElement, id: string): [group: number, rank: number] => {
   const [g = "0", r = "0"] = (el.getAttribute(`data-k-${id}`) ?? "").split(" ");
   return [Number(g), Number(r)];
 };
 
 /** A group's anchor, as the template writes it: a year's `y-2024`, any other's `g-` and its words. */
-export const groupId = (label: string): string =>
+const groupId = (label: string): string =>
   /^\d{4}$/.test(label)
     ? `y-${label}`
     : `g-${label
@@ -49,7 +49,7 @@ export const groupId = (label: string): string =>
  * The query's filters, by param: only params of the list's filter groups, so a shared link's
  * `utm_source`, `fbclid` or `gclid` doesn't hide every item.
  */
-export const facetsOf = (
+const facetsOf = (
   params: URLSearchParams,
   keys: ReadonlySet<string>,
 ): Map<string, string[]> => {
@@ -74,7 +74,7 @@ export const matches = (
 };
 
 /** The items in a sort's order: group highest first, then sub-group when it keeps them, then rank. */
-export const sortItems = (items: readonly HTMLElement[], sort: SortInfo): HTMLElement[] => {
+const sortItems = (items: readonly HTMLElement[], sort: SortInfo): HTMLElement[] => {
   const sub = (el: HTMLElement): number => (sort.subs ? Number(el.dataset["sr"] ?? -1) : -1);
   return items.toSorted((a, b) => {
     const [ga, ra] = keyOf(a, sort.id);
@@ -103,7 +103,7 @@ const section = (label: string, cls: string): HTMLElement => {
  *
  * @param view The list's view, whose class each group's list takes.
  */
-export const regroup = (
+const regroup = (
   box: HTMLElement,
   items: readonly HTMLElement[],
   sort: SortInfo,
@@ -139,7 +139,7 @@ export const regroup = (
  * build: fresh groups, each in its fitted rows (a group with sub-groups in one block of rows under
  * its heading for each sub-group still shown), and the hidden ones in a holder outside them.
  */
-export const refitTimeline = (
+const refitTimeline = (
   box: HTMLElement,
   items: readonly HTMLElement[],
   sort: SortInfo,
@@ -206,7 +206,7 @@ export const refitTimeline = (
 };
 
 /** Rebuilds the jump row from the rail's headings, shown when there are enough of them. */
-export const rebuildJumps = (nav: HTMLElement, box: HTMLElement): void => {
+const rebuildJumps = (nav: HTMLElement, box: HTMLElement): void => {
   const groups = $$(":scope > [data-group]", box);
   const label = $(".tl-links-l", nav);
   nav.replaceChildren(

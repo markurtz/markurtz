@@ -8,18 +8,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import ListTemplate from "../../../src/components/ListTemplate.astro";
 import { TOPIC_SORT, postItems } from "../../../src/lib/items";
-import {
-  facetsOf,
-  groupId,
-  initList,
-  keyOf,
-  matches,
-  rebuildJumps,
-  refitTimeline,
-  regroup,
-  sortItems,
-  type SortInfo,
-} from "../../../src/scripts/list";
+import { initList, matches } from "../../../src/scripts/list";
 import { buildPost } from "../../helpers/builders";
 import { mount } from "../../helpers/render";
 import { pressKey } from "../../helpers/stand-ins";
@@ -30,8 +19,17 @@ const item = (attrs: Record<string, string>): HTMLElement => {
   return li;
 };
 
+const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector(s) as T;
+
 /** The facets these samples filter on. */
 const KEYS: ReadonlySet<string> = new Set(["kind", "role"]);
+
+/** What a shared link's address brings along. */
+const TRACKING = [
+  "utm_source=newsletter&utm_medium=email",
+  "fbclid=aaaaaaaaaaa",
+  "gclid=aaaaaaaaaaa",
+];
 
 afterEach(() => {
   history.replaceState(null, "", "/");
@@ -54,36 +52,99 @@ describe("list filters", { tags: ["sanity"] }, () => {
     expect(matches(item({}), new URLSearchParams("kind=paper"), KEYS)).toBe(false);
   });
 
-  test.each(["utm_source=newsletter&utm_medium=email", "fbclid=aaaaaaaaaaa", "gclid=aaaaaaaaaaa"])(
-    "a parameter that names no facet filters nothing: %s",
-    (query) => {
-      const el = item({ "data-text": "sparse", "data-f-kind": "paper" });
-      expect(matches(el, new URLSearchParams(query), KEYS)).toBe(true);
-      expect(matches(el, new URLSearchParams(`${query}&kind=patent`), KEYS)).toBe(false);
-      expect([...facetsOf(new URLSearchParams(query), KEYS)]).toEqual([]);
-    },
-  );
-
-  test("each param's values, in the order given", () => {
-    expect([...facetsOf(new URLSearchParams("kind=a&q=x&kind=b&role=c"), KEYS)]).toEqual([
-      ["kind", ["a", "b"]],
-      ["role", ["c"]],
-    ]);
+  test.each(TRACKING)("a parameter that names no facet filters nothing: %s", (query) => {
+    const el = item({ "data-text": "sparse", "data-f-kind": "paper" });
+    expect(matches(el, new URLSearchParams(query), KEYS)).toBe(true);
+    expect(matches(el, new URLSearchParams(`${query}&kind=patent`), KEYS)).toBe(false);
   });
 });
 
-/** A sort as the template writes it. */
-const sortOf = (id: string, names: Record<string, string>, more: Partial<SortInfo> = {}) =>
-  ({ id, name: id, phrase: "", subs: false, time: false, names, ...more }) as SortInfo;
+/** A sort as the template writes it, with its groups' headings. */
+const sortOf = (id: string, names: Record<string, string>, more = {}) => ({
+  id,
+  name: id,
+  phrase: "",
+  subs: false,
+  time: false,
+  names,
+  ...more,
+});
+
+/**
+ * A small list page around these items, with its script running, at an address.
+ *
+ * @param more The list's other attributes, and what stands beside its groups.
+ */
+const listOf = (
+  items: readonly HTMLElement[],
+  sorts: readonly ReturnType<typeof sortOf>[],
+  { search = "", beside = "", ...attrs }: Record<string, string> = {},
+): HTMLElement => {
+  history.replaceState(null, "", `/${search}`);
+  document.body.innerHTML = `<div data-list>${beside}<div data-groups></div></div>`;
+  const list = document.querySelector("[data-list]") as HTMLElement;
+  list.dataset["sorts"] = JSON.stringify(sorts);
+  list.dataset["first"] = sorts[0]?.id ?? "";
+  for (const [k, v] of Object.entries(attrs)) list.dataset[k] = v;
+  const box = list.querySelector("[data-groups]") as HTMLElement;
+  for (const el of items) {
+    el.dataset["item"] = "";
+    box.append(el);
+  }
+  initList();
+  return box;
+};
+
+const idsIn = (el: ParentNode): string[] => [...el.querySelectorAll("li")].map((li) => li.id);
+
+describe("a list's filters in the address", { tags: ["sanity"] }, () => {
+  const beside = ["kind=a", "kind=b", "role=c"]
+    .map((x) => x.split("="))
+    .map(([k, v]) => `<button data-param="${k}" data-value="${v}" data-chip="${v}"></button>`)
+    .join("");
+  const chips = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>("[data-drop]")].map(
+      (b) => b.dataset["drop"] as string,
+    );
+
+  test("each filter's values, in the order given", () => {
+    listOf([], [], {
+      search: "?kind=a&q=x&kind=b&role=c",
+      beside: `${beside}<ul data-chips></ul>`,
+    });
+    expect(chips()).toEqual(["kind=a", "kind=b", "role=c"]);
+  });
+
+  test.each(TRACKING)("a parameter that names no filter shows no chip: %s", (query) => {
+    listOf([], [], { search: `?${query}`, beside: `${beside}<ul data-chips></ul>` });
+    expect(chips()).toEqual([]);
+    expect($("[data-chips]").hidden).toBe(true);
+  });
+});
 
 describe("sorting in the browser", { tags: ["sanity"] }, () => {
   test("an item's place under a sort; a missing one is the lowest", () => {
-    expect(keyOf(item({ "data-k-az": "96 2" }), "az")).toEqual([96, 2]);
-    expect(keyOf(item({}), "az")).toEqual([0, 0]);
+    const box = listOf(
+      [
+        item({ id: "none" }),
+        item({ id: "second", "data-k-az": "96 2" }),
+        item({ id: "first", "data-k-az": "96 1" }),
+      ],
+      [sortOf("az", {})],
+    );
+    expect([...box.querySelectorAll("section")].map((g) => [g.id, idsIn(g)])).toEqual([
+      ["g-96", ["first", "second"]],
+      ["g-0", ["none"]],
+    ]);
   });
 
   test("anchors match the build's", () => {
-    expect([groupId("2024"), groupId("Africa and Middle East"), groupId("10k+ stars")]).toEqual([
+    const names = { "3": "2024", "2": "Africa and Middle East", "1": "10k+ stars" };
+    const box = listOf(
+      Object.keys(names).map((g) => item({ "data-k-own": `${g} 0` })),
+      [sortOf("own", names)],
+    );
+    expect([...box.querySelectorAll("section")].map((g) => g.id)).toEqual([
       "y-2024",
       "g-africa-and-middle-east",
       "g-10k-stars",
@@ -91,62 +152,71 @@ describe("sorting in the browser", { tags: ["sanity"] }, () => {
   });
 
   test("items sort by group, then sub-group when the sort keeps them, then rank", () => {
-    const els = [
-      item({ id: "c", "data-k-own": "9 0", "data-sr": "1" }),
-      item({ id: "a", "data-k-own": "9 1" }),
-      item({ id: "b", "data-k-own": "8 0" }),
-    ];
-    const ids = (s: SortInfo): string[] => sortItems(els, s).map((el) => el.id);
-    expect(ids(sortOf("own", {}))).toEqual(["c", "a", "b"]);
-    expect(ids(sortOf("own", {}, { subs: true }))).toEqual(["a", "c", "b"]);
+    const ids = (subs: boolean): string[] =>
+      idsIn(
+        listOf(
+          [
+            item({ id: "c", "data-k-own": "9 0", "data-sr": "1" }),
+            item({ id: "a", "data-k-own": "9 1" }),
+            item({ id: "b", "data-k-own": "8 0" }),
+          ],
+          [sortOf("own", {}, { subs })],
+        ),
+      );
+    expect(ids(false)).toEqual(["c", "a", "b"]);
+    expect(ids(true)).toEqual(["a", "c", "b"]);
   });
 
-  test("regroup makes one section per group in the list's view, the hidden ones held apart", () => {
-    const box = document.createElement("div");
-    const gone = item({ id: "gone", "data-k-az": "97 0" });
-    gone.hidden = true;
-    const els = [
-      item({ id: "s", "data-k-az": "83 2" }),
-      item({ id: "d", "data-k-az": "96 0" }),
-      gone,
-      item({ id: "d2", "data-k-az": "96 1" }),
+  test("a sort makes one section per group in the list's view, the hidden ones held apart", () => {
+    const items = (): HTMLElement[] => [
+      item({ id: "s", "data-k-az": "83 2", "data-text": "kept" }),
+      item({ id: "d", "data-k-az": "96 0", "data-text": "kept" }),
+      item({ id: "gone", "data-k-az": "97 0" }),
+      item({ id: "d2", "data-k-az": "96 1", "data-text": "kept" }),
     ];
-    regroup(box, els, sortOf("az", { "96": "D", "83": "S" }), "rc");
+    let box = listOf(items(), [sortOf("az", { "96": "D", "83": "S" })], {
+      search: "?q=kept",
+      view: "rc",
+    });
     const sections = [...box.querySelectorAll("section")];
     expect(sections.map((s) => [s.id, s.querySelector("h2")?.textContent])).toEqual([
       ["g-d", "D"],
       ["g-s", "S"],
     ]);
     expect(sections[0]?.querySelector("ul")?.className).toBe("view rc-one");
-    expect([...(sections[0] as HTMLElement).querySelectorAll("li")].map((li) => li.id)).toEqual([
-      "d",
-      "d2",
-    ]);
-    expect((box.lastElementChild as HTMLElement).hidden).toBe(true);
-    regroup(box, els, sortOf("az", {}), "grid");
+    expect(idsIn(sections[0] as HTMLElement)).toEqual(["d", "d2"]);
+    const holder = box.lastElementChild as HTMLElement;
+    expect(holder.hidden).toBe(true);
+    expect(idsIn(holder)).toEqual(["gone"]);
+    box = listOf(items(), [sortOf("az", {})], { search: "?q=kept", view: "grid" });
     expect(box.querySelector("section")?.getAttribute("aria-label")).toBe("96");
     expect(box.querySelector("ul")?.className).toBe("view view--grid");
   });
 
   test("the jump row follows the rail's headings and hides with fewer than three", () => {
-    const box = document.createElement("div");
-    box.innerHTML = `<section data-group id="g-a" aria-label="A"></section><section data-group id="g-b" aria-label="B"></section>`;
-    const nav = document.createElement("nav");
-    nav.innerHTML = `<span class="tl-links-l">Jump to</span><a data-jump="y-2024">2024</a>`;
-    rebuildJumps(nav, box);
+    const names = { "3": "A", "2": "B", "1": "C" };
+    const groups = (n: number): HTMLElement[] =>
+      Object.keys(names)
+        .toReversed()
+        .slice(0, n)
+        .map((g) => item({ "data-k-az": `${g} 0` }));
+    listOf(groups(2), [sortOf("az", names)], {
+      beside: `<nav data-jumps><span class="tl-links-l">Jump to</span><a data-jump="y-2024">2024</a></nav>`,
+    });
     expect(
-      [...nav.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]),
+      [...$("[data-jumps]").querySelectorAll("a")].map((a) => [
+        a.getAttribute("href"),
+        a.textContent,
+      ]),
     ).toEqual([
       ["#g-a", "A"],
       ["#g-b", "B"],
     ]);
-    expect(nav.querySelector(".tl-links-l")).not.toBeNull();
-    expect(nav.hidden).toBe(true);
-    box.insertAdjacentHTML("beforeend", `<section data-group id="g-c" aria-label="C"></section>`);
-    const bare = document.createElement("nav");
-    rebuildJumps(bare, box);
-    expect(bare.hidden).toBe(false);
-    expect(bare.children).toHaveLength(3);
+    expect($(".tl-links-l")).not.toBeNull();
+    expect($("[data-jumps]").hidden).toBe(true);
+    listOf(groups(3), [sortOf("az", names)], { beside: "<nav data-jumps hidden></nav>" });
+    expect($("[data-jumps]").hidden).toBe(false);
+    expect($("[data-jumps]").children).toHaveLength(3);
   });
 });
 
@@ -156,7 +226,6 @@ const shown = (): string[] =>
     .map((li) => (li.dataset["text"] ?? "").split(" ")[0] ?? "");
 
 const count = (): string => document.querySelector("[data-count]")?.textContent ?? "";
-const $ = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector(s) as T;
 const pick = (param: string, value: string): HTMLButtonElement =>
   $(`[data-filters] [data-param="${param}"][data-value="${value}"]`);
 
@@ -463,7 +532,7 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
   });
 });
 
-const TIME: SortInfo = { id: "new", name: "new", phrase: "", subs: false, time: true, names: {} };
+const TIME = sortOf("new", {}, { time: true });
 
 const card = (
   id: string,
@@ -478,13 +547,16 @@ const card = (
   li.setAttribute("data-k-own", `${group} 0`);
   if (p) li.dataset["p"] = String(p);
   if (sub) [li.dataset["sub"], li.dataset["sr"]] = [sub[0], String(sub[1])];
-  li.hidden = hidden;
+  li.dataset["text"] = hidden ? "gone" : "kept";
   return li;
 };
 
-describe("refitTimeline", { tags: ["sanity"] }, () => {
+/** A priority list of these cards, searched for the ones that stay. */
+const timeline = (items: readonly HTMLElement[], sort = TIME, more = {}): HTMLElement =>
+  listOf(items, [sort], { view: "priority", search: "?q=kept", ...more });
+
+describe("a priority timeline fitted again", { tags: ["sanity"] }, () => {
   test("fits the shown items into year groups and holds the hidden ones apart", () => {
-    const box = document.createElement("div");
     const items = [
       card("big", 2024, 3),
       card("a", 2024),
@@ -493,7 +565,7 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
       card("old", 2020),
       card("older", 2019, 2),
     ];
-    refitTimeline(box, items, TIME);
+    const box = timeline(items);
     const groups = [...box.querySelectorAll("section")];
     expect(groups.map((g) => [g.id, g.getAttribute("aria-label")])).toEqual([
       ["y-2024", "2024"],
@@ -519,7 +591,6 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
   });
 
   test("a group's sub-groups get their own headings and rows, in order; an emptied one goes", () => {
-    const box = document.createElement("div");
     const items = [
       card("chili", 100, 3, false, ["Beef", 1]),
       card("thighs", 100, 2, false, ["Chicken", 0]),
@@ -527,14 +598,7 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
       card("ribs", 100, 1, true, ["Pork", 2]),
       card("beans", 99),
     ];
-    refitTimeline(box, items, {
-      ...TIME,
-      id: "own",
-      name: "course",
-      time: false,
-      subs: true,
-      names: { "100": "Mains", "99": "Sides" },
-    });
+    const box = timeline(items, sortOf("own", { "100": "Mains", "99": "Sides" }, { subs: true }));
     const [mains, sides] = [...box.querySelectorAll("section")] as HTMLElement[];
     expect(mains?.className).toBe("rail rail--subs");
     expect(mains?.id).toBe("g-mains");
@@ -555,9 +619,8 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
   });
 
   test("a year with more cards than the stylesheet names gives each its place for a phone", () => {
-    const box = document.createElement("div");
     const items = Array.from({ length: 24 }, (_, i) => card(`c${i}`, 2022, i % 5 === 0 ? 3 : 1));
-    refitTimeline(box, items, TIME);
+    const box = timeline(items);
     const places = [...box.querySelectorAll<HTMLElement>("section li")].map((li) => [
       li.dataset["o"],
       li.style.getPropertyValue("--o"),
@@ -570,8 +633,9 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
   });
 
   test("an even list keeps every item a third, three to a row", () => {
-    const box = document.createElement("div");
-    refitTimeline(box, [card("a", 1, 3), card("b", 1), card("c", 1, 2), card("d", 1)], TIME, true);
+    const box = timeline([card("a", 1, 3), card("b", 1), card("c", 1, 2), card("d", 1)], TIME, {
+      even: "",
+    });
     expect([...box.querySelectorAll("li")].map((li) => li.dataset["w"])).toEqual([
       "2",
       "2",

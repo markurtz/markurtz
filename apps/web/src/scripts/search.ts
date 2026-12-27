@@ -18,7 +18,7 @@ interface DialogScript {
 }
 
 /** Whether a key press is the search shortcut: Ctrl K or Cmd K, never a bare letter. */
-export const isShortcut = (
+const isShortcut = (
   e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
 ): boolean => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
