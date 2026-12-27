@@ -50,7 +50,7 @@ const DOCK_VAR = "--manage-dock";
  * the panel's foot, and gone at Full or wherever the panel covers the whole window, where the
  * panel's own Close and ⌥E close it.
  */
-export const toolbarCss = (dock: Dock, covered = false): string =>
+const toolbarCss = (dock: Dock, covered = false): string =>
   dock === "full" || covered
     ? "#dev-toolbar-root { display: none !important; }"
     : `#dev-toolbar-root {

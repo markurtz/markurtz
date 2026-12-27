@@ -78,12 +78,11 @@ const hearForgotten = (heard: () => void): (() => void) => {
 };
 
 /**
- * Forgets the pictures read: an album's, once its ticks or files changed outside its page's file
- * (the page's version stays the same then), or every album's, for tests.
+ * Forgets an album's pictures read, once its ticks or files changed outside its page's file (the
+ * page's version stays the same then).
  */
-export const forgetRead = (album?: string): void => {
-  if (album === undefined) read.clear();
-  else read.delete(album);
+const forgetRead = (album: string): void => {
+  read.delete(album);
   forgotten += 1;
   for (const heard of hearing) heard();
 };

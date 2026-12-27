@@ -3,15 +3,17 @@
 // @vitest-environment jsdom
 
 // The panel's three widths: Panel, Wide and Full, and the site beside them.
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 import { DOCKED_SCRIPT } from "../../../../src/site/docked.ts";
 import {
+  type Dock,
   dockWidth,
   keepDock,
   MIN_PANEL,
   nextDock,
   readDock,
-  toolbarCss,
+  useDockedSite,
 } from "../../../../src/site/panel/kit/dock.ts";
 
 afterEach(() => {
@@ -58,11 +60,23 @@ describe("the panel's widths", { tags: ["smoke"] }, () => {
     expect(readDock()).toBe("panel");
   });
 
-  test("Astro's toolbar sits in the site's room, and is gone at Full", () => {
-    expect(toolbarCss("panel")).toContain("--manage-dock");
-    expect(toolbarCss("full")).toContain("display: none");
+  test("Astro's toolbar sits in the site's room, and is gone where the panel takes the window", () => {
+    const bar = document.body.appendChild(document.createElement("astro-dev-toolbar"));
+    const placed = bar.attachShadow({ mode: "open" });
+    const css = (): string | undefined => placed.querySelector("style")?.textContent;
+    const docked = renderHook(({ dock, width }) => useDockedSite(dock, width), {
+      initialProps: { dock: "panel" as Dock, width: 480 },
+    });
+    expect(css()).toContain("left: calc((100vw - var(--manage-dock, 0px)) / 2)");
+    docked.rerender({ dock: "full", width: globalThis.innerWidth });
+    expect(css()).toContain("display: none");
     // In a window the panel fills at any width, the bar has no room beside it.
-    expect(toolbarCss("panel", true)).toContain("display: none");
+    docked.rerender({ dock: "panel", width: globalThis.innerWidth });
+    expect(css()).toContain("display: none");
+    // The panel closed, the bar is Astro's again.
+    docked.unmount();
+    expect(css()).toBeUndefined();
+    bar.remove();
   });
 });
 

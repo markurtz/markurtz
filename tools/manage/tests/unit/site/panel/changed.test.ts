@@ -7,12 +7,8 @@ import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { FieldChange, PageChanges } from "../../../../src/site/panel/api.ts";
 import { type Line, linesIn, PageCard } from "../../../../src/site/panel/changed.tsx";
-import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
 
-afterEach(() => {
-  cleanup();
-  forgetKept();
-});
+afterEach(cleanup);
 
 const field = (path: string[], name: string, more: Partial<FieldChange> = {}): FieldChange =>
   ({ path, name, how: "changed", ...more }) as unknown as FieldChange;

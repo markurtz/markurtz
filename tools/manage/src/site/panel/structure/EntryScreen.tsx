@@ -36,10 +36,7 @@ const wordsOf = (spec: FieldSpec, value: unknown): string | undefined => {
  * The line over an entry's title on its card: its short facts (one of a few labels, or a
  * switch that is on), in the kind's order, then its years.
  */
-export const metaOf = (
-  doc: Readonly<Record<string, unknown>>,
-  fields: readonly FieldSpec[],
-): string[] => [
+const metaOf = (doc: Readonly<Record<string, unknown>>, fields: readonly FieldSpec[]): string[] => [
   ...fields
     .filter((f) => isShort(f) || f.type === "switch")
     .flatMap((f) => wordsOf(f, valueAt(doc, f.path)) ?? []),

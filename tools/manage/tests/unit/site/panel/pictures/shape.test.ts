@@ -5,13 +5,11 @@ import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
   barOf,
-  blockedShort,
   cameraOf,
   groupsOf,
   needsPlace,
   passes,
   placeOf,
-  sorted,
   stateOf,
   timeOf,
 } from "../../../../../src/site/panel/pictures/shape.ts";
@@ -36,6 +34,10 @@ const picture = (
 
 /** The names of some pictures, in their order. */
 const names = (xs: readonly { picture: Picture }[]) => xs.map((x) => x.picture.id.slice(3));
+
+/** The names of some pictures as the views list them, ungrouped, in a sort's order. */
+const inOrder = (items: Parameters<typeof groupsOf>[0], sort: Parameters<typeof groupsOf>[2]) =>
+  names(groupsOf(items, "none", sort)[0]?.items ?? []);
 
 const FULL = { alt: "Ice", taken: "2024:12:24 10:18:00", zone: "-03:00", town: "Ushuaia" };
 
@@ -168,36 +170,43 @@ describe("a picture whose web copies wait for Publish", { tags: ["sanity"] }, ()
   });
 });
 
+/** A picture's word at a glance, blocked with these gaps in its facts and the sync's reasons. */
+const glance = (gaps: readonly ("taken" | "zone" | "alt")[], why: readonly string[]) => {
+  const facts = Object.fromEntries(
+    Object.entries(FULL).filter(([fact]) => !(gaps as readonly string[]).includes(fact)),
+  );
+  return stateOf(
+    picture("a.jpg", facts, { standing: { state: "blocked", ticked: true, why } }),
+    JUDGE,
+  ).syncWord;
+};
+
 describe("a blocked picture's word at a glance", { tags: ["smoke"] }, () => {
   /** The longest the word may be: it has a tile's width, and the hover has the rest. */
   const LONGEST = 24;
-  const NEEDS = ["time", "zone", "place", "words"] as const;
-  const OTHERS = [
-    "no release for Ana Maria de la Cruz",
-    "needs an export from Lightroom (Sync never sends a RAW)",
-    "needs an export (360 camera file)",
-    "needs a JPEG export for the site",
-    "no rights",
-  ];
+  const GAPS = ["taken", "zone", "alt"] as const;
+  const RELEASE = "no release for Ana Maria de la Cruz";
+  const LIGHTROOM = "needs an export from Lightroom (Sync never sends a RAW)";
+  const CAMERA_360 = "needs an export (360 camera file)";
+  const JPEG = "needs a JPEG export for the site";
+  const RIGHTS = "no rights";
 
   test("is its first need, and how many more the hover names", () => {
-    expect(blockedShort(["place"], [])).toBe("Needs a place");
-    expect(blockedShort(["place", "words"], [])).toBe("Needs a place +1");
-    expect(blockedShort(["time", "zone", "place", "words"], [OTHERS[1] as string])).toBe(
-      "Needs an export +4",
-    );
-    expect(blockedShort([], [OTHERS[0] as string])).toBe("Needs a release");
-    expect(blockedShort([], [OTHERS[1] as string])).toBe("Needs an export");
-    expect(blockedShort([], [OTHERS[2] as string, OTHERS[3] as string])).toBe("Needs an export +1");
-    expect(blockedShort([], ["no rights"])).toBe("Blocked");
-    expect(blockedShort([], [])).toBe("Blocked");
+    expect(glance(["alt"], [])).toBe("Needs words");
+    expect(glance(["zone", "alt"], [])).toBe("Needs a zone +1");
+    // What typing can't fix comes first.
+    expect(glance(["taken", "alt"], [LIGHTROOM])).toBe("Needs an export +2");
+    expect(glance([], [RELEASE])).toBe("Needs a release");
+    expect(glance([], [LIGHTROOM])).toBe("Needs an export");
+    expect(glance([], [CAMERA_360, JPEG])).toBe("Needs an export +1");
+    expect(glance([], [RIGHTS])).toBe("Blocked");
   });
 
   test("stays short for every reason and every combination of them", () => {
-    // Every set of needs with every set of the sync's other reasons.
-    for (const needs of sets(NEEDS))
-      for (const others of sets(OTHERS))
-        expect(blockedShort(needs, others).length).toBeLessThanOrEqual(LONGEST);
+    // Every set of gaps with every set of the sync's other reasons.
+    for (const gaps of sets(GAPS))
+      for (const why of sets([RELEASE, LIGHTROOM, CAMERA_360, JPEG, RIGHTS]))
+        expect((glance(gaps, why) ?? "").length).toBeLessThanOrEqual(LONGEST);
   });
 
   test("goes with the reasons whole on a picture's state", () => {
@@ -252,10 +261,10 @@ describe("the views' order", { tags: ["smoke"] }, () => {
   });
 
   test("sorted by time, name, rating or state, ties as they came", () => {
-    expect(names(sorted(items, "time"))).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
-    expect(names(sorted(items, "name"))).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
-    expect(names(sorted(items, "rating"))).toEqual(["b.jpg", "a.jpg", "c.jpg"]);
-    expect(names(sorted(items, "state"))).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
+    expect(inOrder(items, "time")).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(inOrder(items, "name")).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(inOrder(items, "rating")).toEqual(["b.jpg", "a.jpg", "c.jpg"]);
+    expect(inOrder(items, "state")).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
   });
 
   test("grouped by day, its place beside it, by place, or none; what has none comes last", () => {

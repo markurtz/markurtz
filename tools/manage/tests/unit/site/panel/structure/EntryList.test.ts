@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
 
-// A list page's entries in the panel: how they sort and filter, the line over an entry's card,
-// its years and labels, and the names of the roles "Written at" offers.
+// A list page's entries in the panel: how they sort and filter, their years and labels, and the
+// names of the roles "Written at" offers.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
 import { readSite } from "@markurtz/content/site";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Entry } from "../../../../../src/site/entries.ts";
 import { siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
 import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
 import * as api from "../../../../../src/site/panel/structure/api.ts";
-import {
-  filterEntries,
-  listLabel,
-  sortEntries,
-} from "../../../../../src/site/panel/structure/EntryList.tsx";
-import { metaOf } from "../../../../../src/site/panel/structure/EntryScreen.tsx";
+import { EntryList } from "../../../../../src/site/panel/structure/EntryList.tsx";
 import { isShort, labelWords, yearsOf } from "../../../../../src/site/panel/structure/Table.tsx";
 
 vi.mock("../../../../../src/site/panel/structure/api.ts", async (real) => ({
@@ -34,8 +32,6 @@ const entry = (folder: string, more: Partial<Entry> = {}): Entry => ({
   ...more,
 });
 
-const folders = (l: readonly Entry[]): string[] => l.map((e) => e.folder);
-
 /** A spec with no choices of its own. */
 const bare = (spec: FieldSpec): FieldSpec => {
   const { choices, ...rest } = spec;
@@ -53,55 +49,62 @@ const KIND: FieldSpec = {
     { value: "tool", words: "Tools" },
   ],
 };
-const OLD: FieldSpec = {
-  id: "old",
-  path: ["facts", "old"],
-  label: "Archived",
-  type: "switch",
-  required: false,
-};
 const ORG: FieldSpec = { ...KIND, id: "org", path: ["facts", "org"], labels: "orgs" };
 
+/** The settings, as the tool reads them: the words of the projects' kinds. */
+const RAW = { labels: { software: { kind: { library: "Libraries", tool: "Tools" } } } };
+
+/** Draws a list over some entries. */
+const draw = async (list: readonly Entry[], kinds: readonly string[] = ["software"]) => {
+  cleanup();
+  sessionStorage.clear();
+  vi.stubGlobal("fetch", async () => Response.json({ raw: RAW, stamp: "s1" }));
+  vi.mocked(api.readEntries).mockResolvedValue({ kinds: [...kinds], entries: [...list] });
+  render(createElement(EntryList, { kinds, go: () => undefined }));
+  return screen.findByRole("list");
+};
+
+/** The entries it shows with a choice made in a menu, each by its title's one letter. */
+const shown = async (list: readonly Entry[], menu: "Filter" | "Sort", choice: string) => {
+  const drawn = await draw(list);
+  if (choice) await screen.findByRole("option", { name: choice });
+  const box = screen.getByRole<HTMLSelectElement>("combobox", { name: menu });
+  const value = [...box.options].find((o) => o.textContent === choice)?.value ?? "";
+  fireEvent.change(box, { target: { value } });
+  return within(drawn)
+    .queryAllByRole("listitem")
+    .map((item) => item.textContent?.[0]);
+};
+
 afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("a list's entries", { tags: ["smoke"] }, () => {
-  test("sort by date either way, an entry with no date last; by title; else as read", () => {
-    const list = [entry("a", { date: "2020" }), entry("b"), entry("c", { date: "2024-05" })];
-    expect(folders(sortEntries(list, "newest"))).toEqual(["c", "a", "b"]);
-    expect(folders(sortEntries(list, "oldest"))).toEqual(["a", "c", "b"]);
-    expect(folders(sortEntries([list[1] as Entry, list[0] as Entry], "oldest"))).toEqual([
-      "a",
-      "b",
-    ]);
-    expect(folders(sortEntries(list, "site"))).toEqual(["a", "b", "c"]);
+  test("sort by date either way, an entry with no date last; by title; else as read", async () => {
+    const [a, b] = [entry("a", { date: "2020" }), entry("b")];
+    const list = [a, b, entry("c", { date: "2024-05" })];
+    expect(await shown(list, "Sort", "Newest")).toEqual(["c", "a", "b"]);
+    expect(await shown(list, "Sort", "Oldest")).toEqual(["a", "c", "b"]);
+    expect(await shown([b, a], "Sort", "Oldest")).toEqual(["a", "b"]);
+    expect(await shown([b, a], "Sort", "A to Z")).toEqual(["a", "b"]);
+    expect(await shown([b, a], "Sort", "Pinned, then newest")).toEqual(["b", "a"]);
   });
 
-  test("filter to drafts, pinned, or one value of a column", () => {
+  test("filter to drafts, pinned, how they stand, or one value of a column", async () => {
     const list = [
       entry("a", { draft: true, facts: { kind: "tool" } }),
       entry("b", { pin: true, facts: { kind: "library" } }),
-      entry("c"),
+      entry("c", { state: "to check" }),
     ];
-    expect(filterEntries(list, "draft", [KIND]).map((e) => e.folder)).toEqual(["a"]);
-    expect(filterEntries(list, "pinned", [KIND]).map((e) => e.folder)).toEqual(["b"]);
-    expect(filterEntries(list, "kind=library", [KIND]).map((e) => e.folder)).toEqual(["b"]);
-    expect(filterEntries(list, "gone=x", [KIND])).toEqual([]);
-    const stood = [entry("d", { state: "to check" }), entry("e", { state: "ready" })];
-    expect(filterEntries(stood, "state:to check", [KIND]).map((e) => e.folder)).toEqual(["d"]);
-    expect(filterEntries(list, "", [KIND])).toHaveLength(3);
-  });
-
-  test("the card's line: short labels and switches on, in words, then its years", () => {
-    expect(
-      metaOf({ facts: { kind: "tool", old: true }, date: 2019, until: 2022 }, [KIND, OLD]),
-    ).toEqual(["Tools", "Archived", "2019 to 2022"]);
-    expect(metaOf({ facts: { kind: "other", old: false }, date: "2021-03" }, [KIND, OLD])).toEqual([
-      "other",
-      "2021",
-    ]);
-    expect(metaOf({}, [KIND])).toEqual([]);
+    expect(await shown(list, "Filter", "Draft")).toEqual(["a"]);
+    expect(await shown(list, "Filter", "Pinned")).toEqual(["b"]);
+    expect(await shown(list, "Filter", "Libraries")).toEqual(["b"]);
+    expect(await shown(list, "Filter", "To check")).toEqual(["c"]);
+    expect(await shown(list, "Filter", "Everything")).toEqual(["a", "b", "c"]);
   });
 
   test("years, labels and which facts make columns", () => {
@@ -118,25 +121,28 @@ describe("a list's entries", { tags: ["smoke"] }, () => {
 });
 
 describe("the roles' names", { tags: ["smoke"] }, () => {
-  const RAW = { labels: { orgs: ["red-hat", "personal"] } };
+  const ORGS = { labels: { orgs: ["red-hat", "personal"] } };
 
   test("words for the orgs list from each role's entry; settings with no such list as they are", async () => {
     vi.mocked(api.readEntries).mockResolvedValue({
       kinds: ["experience"],
       entries: [entry("professional/experience/red-hat", { title: "Red Hat" })],
     });
-    const site = await siteWithOrgs(RAW);
+    const site = await siteWithOrgs(ORGS);
     expect(site.labels.get("orgs")?.words).toEqual({ "red-hat": "Red Hat", personal: "Personal" });
     expect(await siteWithOrgs({ labels: {} })).toEqual(readSite({ labels: {} }));
   });
 });
 
+/** The name of the list of some kinds. */
+const named = async (...kinds: string[]) => (await draw([], kinds)).getAttribute("aria-label");
+
 describe("a list's name, for a screen reader", { tags: ["sanity"] }, () => {
-  test("is its kinds' labels, each said once, never a kind's id", () => {
-    expect(listLabel(["software"])).toBe("Projects");
-    expect(listLabel(["post", "post"])).toBe("Posts");
-    expect(listLabel(["talk", "post"])).toBe("Talks, Posts");
+  test("is its kinds' labels, each said once, never a kind's id", async () => {
+    expect(await named("software")).toBe("Projects");
+    expect(await named("post", "post")).toBe("Posts");
+    expect(await named("talk", "post")).toBe("Talks, Posts");
     // A kind the site doesn't know is named as written.
-    expect(listLabel(["mystery"])).toBe("mystery");
+    expect(await named("mystery")).toBe("mystery");
   });
 });

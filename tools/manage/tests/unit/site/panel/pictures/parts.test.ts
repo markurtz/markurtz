@@ -8,15 +8,21 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { createElement as h } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { Stars, starsOf, Thumb, Thumbnail } from "../../../../../src/site/panel/pictures/parts.tsx";
+import { Stars, Thumb, Thumbnail } from "../../../../../src/site/panel/pictures/parts.tsx";
 
 afterEach(cleanup);
 
 describe("stars", { tags: ["smoke"] }, () => {
   test("a rating a file can hold is whole stars from none to five", () => {
-    expect([undefined, -1, 0, 0.4, 2.5, 3, 5, 7, Number.NaN, Infinity].map(starsOf)).toEqual([
-      0, 0, 0, 0, 3, 3, 5, 5, 0, 0,
-    ]);
+    const drawn = [undefined, -1, 0, 0.4, 2.5, 3, 5, 7, Number.NaN, Infinity].map((n) => {
+      const { container, unmount } = render(h(Stars, { n }));
+      const said = container.querySelector(".vh")?.textContent;
+      unmount();
+      return said;
+    });
+    const [three, five] = ["3 stars", "5 stars"];
+    const none = undefined;
+    expect(drawn).toEqual([none, none, none, none, three, three, five, five, none, none]);
   });
 
   test("a rejected photo and one with no rating draw nothing; a rating past five draws five", () => {

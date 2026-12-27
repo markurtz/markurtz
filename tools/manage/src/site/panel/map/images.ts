@@ -36,7 +36,7 @@ export const imageName = (kind: PinKind, picked: boolean): string =>
   `pin-${kind}${picked ? "-picked" : ""}`;
 
 /** A color as red, green, blue from `#rrggbb`. */
-export const rgbOf = (hex: string): [number, number, number] => [
+const rgbOf = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),
   Number.parseInt(hex.slice(5, 7), 16),
@@ -49,7 +49,7 @@ export const rgbOf = (hex: string): [number, number, number] => [
  * @param picked - Whether the picture is selected.
  * @param c - The theme's colors.
  */
-export const pinImage = (kind: PinKind, picked: boolean, c: MapColors): PinImage => {
+const pinImage = (kind: PinKind, picked: boolean, c: MapColors): PinImage => {
   // Sizes in screen pixels: the disc's radius and the ring's width.
   const radius = picked ? 9 : 7;
   const ring = kind === "moved" ? 3 : 2;

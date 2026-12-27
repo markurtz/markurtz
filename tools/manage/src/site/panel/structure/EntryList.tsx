@@ -54,7 +54,7 @@ const kindOrNone = (name: string): Kind | undefined => {
 };
 
 /** What a list is called, for a screen reader: its kinds' own words ("Blog posts"), not their ids. */
-export const listLabel = (kinds: readonly string[]): string =>
+const listLabel = (kinds: readonly string[]): string =>
   [...new Set(kinds.map((k) => kindOrNone(k)?.nouns?.label ?? k))].join(", ");
 
 /** The screen of a card-only entry's details, by its folder. */
@@ -145,7 +145,7 @@ export const SORTS: readonly ListSort[] = ["site", "newest", "oldest", "title"];
  * The entries in a sort: the site's order as read; by date, newest or oldest first (an entry with
  * no date last); or by title.
  */
-export const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => {
+const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => {
   if (sort === "site") return [...list];
   if (sort === "title") return list.toSorted((a, b) => a.title.localeCompare(b.title));
   const way = sort === "newest" ? -1 : 1;
@@ -167,7 +167,7 @@ const STATES: readonly State[] = ["no pictures", "to check", "ready"];
 export type ListFilter = "" | "pinned" | "draft" | `state:${State}` | `${string}=${string}`;
 
 /** The entries a filter keeps. */
-export const filterEntries = (
+const filterEntries = (
   list: readonly Entry[],
   filter: ListFilter,
   columns: readonly FieldSpec[],

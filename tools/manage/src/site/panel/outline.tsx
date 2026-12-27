@@ -52,7 +52,7 @@ export const cardOf = (
 };
 
 /** Whether the person asked for less motion. */
-export const reducedMotion = (): boolean =>
+const reducedMotion = (): boolean =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** Scrolls the site to a row's element. */

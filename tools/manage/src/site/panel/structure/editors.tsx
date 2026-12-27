@@ -204,7 +204,7 @@ export interface Held {
 }
 
 /** The held marks in some words, in order (as the site finds them). */
-export const heldIn = (words: string): Held[] =>
+const heldIn = (words: string): Held[] =>
   [...words.matchAll(/⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
@@ -218,7 +218,7 @@ export const heldIn = (words: string): Held[] =>
  * mark taken out leaves a space on each side of it, one is kept; every other space stays as typed
  * (a line's indent, the two spaces of a hard break).
  */
-export const settle = (words: string, held: Held, keep: boolean): string => {
+const settle = (words: string, held: Held, keep: boolean): string => {
   const head = words.slice(0, held.start);
   const kept = keep ? held.kept : "";
   const tail = words.slice(held.end);
@@ -234,11 +234,11 @@ const MARKS = {
 } as const;
 
 /** A held mark's own words, for the names of its buttons: a guess's words, a note's after "confirm". */
-export const heldWords = (held: Held): string =>
+const heldWords = (held: Held): string =>
   held.guess ? held.kept : held.text.replace(/^\[confirm:?\s*|\]$/g, "") || held.text;
 
 /** Some words with a toolbar mark put on the selection. */
-export const marked = (
+const marked = (
   words: string,
   start: number,
   end: number,

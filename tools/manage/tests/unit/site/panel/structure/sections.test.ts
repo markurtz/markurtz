@@ -18,48 +18,22 @@ import { InputError } from "../../../../../src/shared/job.ts";
 import { localStorage as localHost } from "../../../../../src/storage.ts";
 import { siteApiOf } from "../../../../../src/site/routes.ts";
 import { type PageView, SITE_API } from "../../../../../src/site/panel/api.ts";
-import { Panel, type PanelProps } from "../../../../../src/site/panel/Panel.tsx";
-import { registerStructure } from "../../../../../src/site/panel/structure/index.ts";
-import {
-  focusHeld,
-  keepFocus,
-  readKept,
-  useFocusBack,
-} from "../../../../../src/site/panel/structure/kept.ts";
-import { forgetKept } from "../../../../../src/site/panel/pictures/model.ts";
 import { readPage } from "../../../../../src/app/page/file.ts";
-import { ruleRow } from "../../../../../src/site/panel/structure/AddRow.tsx";
-import { forgetRead } from "../../../../../src/site/panel/structure/SectionCards.tsx";
-import {
-  daysOf,
-  placesIn,
-  tagsOf,
-  withoutChip,
-} from "../../../../../src/site/panel/structure/SectionScreen.tsx";
-import {
-  chipsOf,
-  hasPictures,
-  itemOf,
-  keepsPlace,
-  onPage,
-  pickOf,
-  picksUnsent,
-  refOf,
-  sectionOfPicture,
-  sectionsOf,
-  shortWhen,
-  splitRows,
-  tookOf,
-  viewOf,
-} from "../../../../../src/site/panel/structure/sections.ts";
-import {
-  coversOf,
-  coversKept,
-  layoutOf,
-} from "../../../../../src/site/panel/structure/TopScreen.tsx";
 import { siteCopy } from "../../../../helpers/site.ts";
+import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
+import type { PanelProps } from "../../../../../src/site/panel/Panel.tsx";
+import { pageLoad } from "../../../../helpers/page-load.ts";
 
-registerStructure();
+const modules = async () => ({
+  ...(await import("../../../../../src/site/panel/Panel.tsx")),
+  ...(await import("../../../../../src/site/panel/structure/index.ts")),
+  ...(await import("../../../../../src/site/panel/structure/kept.ts")),
+  ...(await import("../../../../../src/site/panel/structure/SectionScreen.tsx")),
+  ...(await import("../../../../../src/site/panel/structure/sections.ts")),
+  ...(await import("../../../../../src/site/panel/structure/TopScreen.tsx")),
+});
+/** The panel's code as the page has it. */
+let panel: Awaited<ReturnType<typeof modules>>;
 
 /** The picture workspace's views and its search, by name. */
 const VIEWS = "View";
@@ -187,7 +161,7 @@ const open = (address = ADDRESS) => {
     onChanged: () => () => undefined,
     onKeys: () => undefined,
   };
-  return render(createElement(Panel, props));
+  return render(createElement(panel.Panel, props));
 };
 
 const rows = async () =>
@@ -208,7 +182,9 @@ class Watch {
   disconnect(): void {}
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  panel = await pageLoad(modules);
+  panel.registerStructure();
   vi.stubGlobal("ResizeObserver", Watch);
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("innerWidth", 1440);
@@ -216,9 +192,7 @@ beforeEach(() => {
   suggest = undefined;
   accepted = [];
   heldEdits = [];
-  forgetKept();
   served = PICTURES;
-  forgetRead();
   serve();
   put();
 });
@@ -233,13 +207,13 @@ afterEach(() => {
 
 /** A box that takes a kept focus named "probe". */
 const Probe = () => {
-  const ref = useFocusBack<HTMLDivElement>("probe");
+  const ref = panel.useFocusBack<HTMLDivElement>("probe");
   return createElement("div", { ref }, createElement("button", null, "Here"));
 };
 
 /** A picture's number or id on the site, from its cloud entry. */
 const cloud = (entry: string) =>
-  refOf({ id: "x", cloud: { ref: { album: "a", entry } } } as unknown as Picture);
+  panel.refOf({ id: "x", cloud: { ref: { album: "a", entry } } } as unknown as Picture);
 
 /** A page view over a document, for the pure helpers. */
 const view = (d: Record<string, unknown>, kind = "album"): PageView =>
@@ -257,18 +231,18 @@ const view = (d: Record<string, unknown>, kind = "album"): PageView =>
 describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
   test("each picture lands in the first section that takes it, the rest in Everything else", () => {
     const page = view(parse(PAGE) as Record<string, unknown>);
-    expect(hasPictures(page)).toBe(true);
+    expect(panel.hasPictures(page)).toBe(true);
     // Home's pictures are its portrait and art: its sections hold words and cards.
-    expect(hasPictures(view({}, "home"))).toBe(false);
-    expect(sectionsOf(page).map((s) => s.n)).toEqual([1, 3, 4, 5]);
-    const took = tookOf(page, SHOWN);
+    expect(panel.hasPictures(view({}, "home"))).toBe(false);
+    expect(panel.sectionsOf(page).map((s) => s.n)).toEqual([1, 3, 4, 5]);
+    const took = panel.tookOf(page, SHOWN);
     expect(took.sections.get(1)?.pictures.map((p) => p.id)).toEqual(["/p/a.jpg", "/p/b.jpg"]);
     // Picked by hand, a picture an earlier section took counts as taken earlier.
     expect(took.sections.get(3)).toMatchObject({ match: 2, earlier: 1 });
     expect(took.rest.map((p) => p.id)).toEqual(["/p/e.jpg", "/p/f.jpg", "/p/g.jpg"]);
     // One unticked leaves the site at the next Send: it is off the page already.
-    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, false, true, false]);
-    const of = sectionOfPicture(page);
+    expect(PICTURES.map(panel.onPage)).toEqual([true, true, true, true, true, false, true, false]);
+    const of = panel.sectionOfPicture(page);
     expect(SHOWN.map(of)).toEqual([
       "The Drake",
       "The Drake",
@@ -279,32 +253,32 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
       "Everything else",
     ]);
     // A page that can't be read has no sections; one without a kind has none either.
-    expect(sectionsOf(view({ body: "x" }, ""))).toEqual([]);
+    expect(panel.sectionsOf(view({ body: "x" }, ""))).toEqual([]);
     expect(
-      sectionOfPicture(view({ body: [{ section: "A", from: "2024" }] }))(SHOWN[4] as Picture),
+      panel.sectionOfPicture(view({ body: [{ section: "A", from: "2024" }] }))(SHOWN[4] as Picture),
     ).toBe("Everything else");
   });
 
   test("a picture as the composer sees it; its number on the site", () => {
-    expect(itemOf(PICTURES[0] as Picture)).toEqual({
+    expect(panel.itemOf(PICTURES[0] as Picture)).toEqual({
       id: 1,
       kind: "photo",
       taken: "2024-12-24T09:00:00-03:00",
       place: { town: "Ushuaia", state: undefined, country: undefined },
     });
-    expect(itemOf(PICTURES[3] as Picture)).toMatchObject({ kind: "film", who: ["Crew|Ana"] });
-    expect(itemOf(PICTURES[4] as Picture)).toEqual({
+    expect(panel.itemOf(PICTURES[3] as Picture)).toMatchObject({ kind: "film", who: ["Crew|Ana"] });
+    expect(panel.itemOf(PICTURES[4] as Picture)).toEqual({
       id: "/p/e.jpg",
       kind: "photo",
       place: { town: undefined, state: undefined, country: "Antarctica" },
     });
-    expect(refOf(PICTURES[4] as Picture)).toBeUndefined();
+    expect(panel.refOf(PICTURES[4] as Picture)).toBeUndefined();
     expect(cloud("12")).toBe(12);
     expect(cloud("not an id")).toBeUndefined();
   });
 
-  test("a rule as chips, and a chip taken off", () => {
-    expect(chipsOf(undefined)).toEqual([]);
+  test("a rule as chips", () => {
+    expect(panel.chipsOf(undefined)).toEqual([]);
     const rule = {
       from: "2024-12-24",
       to: "2024-12-25T18:00",
@@ -313,32 +287,27 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
       kind: "film" as const,
       items: [1, 2],
     };
-    expect(chipsOf(rule).map((c) => c.words)).toEqual([
+    expect(panel.chipsOf(rule).map((c) => c.words)).toEqual([
       "Dec 24 – Dec 25 18:00",
       "Port Lockroy",
       "Ice",
       "Films",
       "Picked · 2",
     ]);
-    expect(chipsOf({ from: "2024" }).map((c) => c.words)).toEqual(["From 2024"]);
-    expect(chipsOf({ to: "2024-12" }).map((c) => c.words)).toEqual(["Until Dec 2024"]);
-    expect(chipsOf({ kind: "photo" }).map((c) => c.words)).toEqual(["Photos"]);
-    const [when, place, , kind, items] = chipsOf(rule);
-    expect(withoutChip(rule, when as never)).not.toHaveProperty("from");
-    expect(withoutChip(rule, place as never)).not.toHaveProperty("places");
-    expect(withoutChip(rule, kind as never)).not.toHaveProperty("kind");
-    expect(withoutChip(rule, items as never)).not.toHaveProperty("items");
-    expect(shortWhen("2024-12-24T09:05")).toBe("Dec 24 09:05");
+    expect(panel.chipsOf({ from: "2024" }).map((c) => c.words)).toEqual(["From 2024"]);
+    expect(panel.chipsOf({ to: "2024-12" }).map((c) => c.words)).toEqual(["Until Dec 2024"]);
+    expect(panel.chipsOf({ kind: "photo" }).map((c) => c.words)).toEqual(["Photos"]);
+    expect(panel.shortWhen("2024-12-24T09:05")).toBe("Dec 24 09:05");
   });
 
   test("the values to pick a rule from, counted", () => {
-    expect(daysOf(SHOWN).map((c) => [c.value, c.count])).toEqual([
+    expect(panel.daysOf(SHOWN).map((c) => [c.value, c.count])).toEqual([
       ["2024-12-24", 2],
       ["2024-12-25", 1],
       ["2024-12-26", 1],
     ]);
-    expect(placesIn(SHOWN).map((c) => c.value)).toContain("Port Lockroy");
-    expect(tagsOf(SHOWN).map((c) => c.value)).toEqual(
+    expect(panel.placesIn(SHOWN).map((c) => c.value)).toContain("Port Lockroy");
+    expect(panel.tagsOf(SHOWN).map((c) => c.value)).toEqual(
       expect.arrayContaining(["scene:Sea", "who:Crew|Ana"]),
     );
   });
@@ -348,7 +317,7 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     box.innerHTML = "<h2 tabindex='-1'>Head</h2><input aria-label='typed'><button>Go</button>";
     document.body.append(box);
     // Kept, from a field: the field keeps it.
-    keepFocus("probe");
+    panel.keepFocus("probe");
     (box.querySelector("input") as HTMLInputElement).focus();
     const one = render(createElement(Probe));
     expect(document.activeElement?.localName).toBe("input");
@@ -359,33 +328,30 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     expect(document.activeElement?.textContent).toBe("Here");
     two.unmount();
     // Used up, it holds off a heading for a moment, then lets it be.
-    expect(focusHeld()).toBe(true);
-    expect(focusHeld(Date.now() + 5000)).toBe(false);
+    expect(panel.focusHeld()).toBe(true);
+    expect(panel.focusHeld(Date.now() + 5000)).toBe(false);
     (box.querySelector("h2") as HTMLElement).focus();
     render(createElement(Probe)).unmount();
     expect(document.activeElement?.localName).toBe("h2");
-    expect(focusHeld(Date.now() + 60_000)).toBe(false);
+    expect(panel.focusHeld(Date.now() + 60_000)).toBe(false);
     // Too old, or another's: nothing happens.
-    keepFocus("probe", Date.now() - 60_000);
+    panel.keepFocus("probe", Date.now() - 60_000);
     (box.querySelector("h2") as HTMLElement).focus();
     render(createElement(Probe));
     expect(document.activeElement?.localName).toBe("h2");
     box.remove();
   });
 
-  test("Top's layout and covers as written, else the kind's", () => {
-    expect(layoutOf({ top: "film" }, "behind")).toBe("film");
-    expect(layoutOf({}, "side")).toBe("side");
-    expect(layoutOf({}, "art")).toBe("behind");
-    expect(coversOf({ covers: [3, "p1", null] })).toEqual([3, "p1"]);
-    expect(coversOf({})).toEqual([]);
+  test("Top's covers as written, and as the workspace changes them", () => {
+    expect(panel.coversOf({ covers: [3, "p1", null] })).toEqual([3, "p1"]);
+    expect(panel.coversOf({})).toEqual([]);
     // The workspace changes covers by number: one named by its fingerprint stays where it was.
-    expect(coversKept([3, "f", 1], [1, 2])).toEqual([1, "f", 2]);
-    expect(coversKept([1, 2, "f"], [2, 1])).toEqual([2, 1, "f"]);
-    expect(coversKept(["f"], [])).toEqual(["f"]);
-    expect(readKept("missing", 1)).toBe(1);
+    expect(panel.coversKept([3, "f", 1], [1, 2])).toEqual([1, "f", 2]);
+    expect(panel.coversKept([1, 2, "f"], [2, 1])).toEqual([2, 1, "f"]);
+    expect(panel.coversKept(["f"], [])).toEqual(["f"]);
+    expect(panel.readKept("missing", 1)).toBe(1);
     sessionStorage.setItem("manage:kept:bad", "{");
-    expect(readKept("bad", 2)).toBe(2);
+    expect(panel.readKept("bad", 2)).toBe(2);
   });
 });
 
@@ -479,9 +445,9 @@ describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
       view: { who: [], what: [], scene: [], town: "Ushuaia" },
       standing: { state: "blocked", ticked: true, needs: ["words"] },
     } as unknown as Picture;
-    expect(onPage(seen)).toBe(true);
-    expect(itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
-    expect(onPage(pic("u.jpg", {}, "9", false))).toBe(false);
+    expect(panel.onPage(seen)).toBe(true);
+    expect(panel.itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
+    expect(panel.onPage(pic("u.jpg", {}, "9", false))).toBe(false);
   });
 });
 
@@ -494,15 +460,15 @@ describe("picks of pictures not on the site yet", { tags: ["smoke"] }, () => {
   const unsent = { ...pic("n.jpg", {}), fingerprint: PRINT } as Picture;
 
   test("a pick is the picture's number, else its fingerprint where the page takes one", () => {
-    expect(pickOf(PICTURES[0] as Picture, true)).toBe(1);
-    expect(pickOf(unsent, true)).toBe(PRINT);
+    expect(panel.pickOf(PICTURES[0] as Picture, true)).toBe(1);
+    expect(panel.pickOf(unsent, true)).toBe(PRINT);
     // A client gallery's page takes none, and neither does a picture whose pixels aren't read.
-    expect(pickOf(unsent, false)).toBeUndefined();
-    expect(pickOf(pic("m.jpg", {}), true)).toBeUndefined();
-    expect(pickOf({ ...unsent, fingerprint: "short" } as Picture, true)).toBeUndefined();
-    expect(itemOf(unsent).id).toBe(PRINT);
-    expect(picksUnsent(view({}))).toBe(true);
-    expect(picksUnsent(view({}, "gallery"))).toBe(false);
+    expect(panel.pickOf(unsent, false)).toBeUndefined();
+    expect(panel.pickOf(pic("m.jpg", {}), true)).toBeUndefined();
+    expect(panel.pickOf({ ...unsent, fingerprint: "short" } as Picture, true)).toBeUndefined();
+    expect(panel.itemOf(unsent).id).toBe(PRINT);
+    expect(panel.picksUnsent(view({}))).toBe(true);
+    expect(panel.picksUnsent(view({}, "gallery"))).toBe(false);
   });
 
   test("a cover not sent yet is written by its fingerprint, and marked", async () => {
@@ -583,21 +549,21 @@ describe("splitting Everything else", { tags: ["sanity"] }, () => {
   });
 
   test("by place, the most exact place each picture names; none offered for one place", () => {
-    const by = splitRows(SHOWN, "place");
+    const by = panel.splitRows(SHOWN, "place");
     expect(by).toEqual([
       { section: "Ushuaia", places: ["Ushuaia"] },
       { section: "Port Lockroy", places: ["Port Lockroy"] },
     ]);
     // A named place comes before its town.
     const named = SHOWN.map((p, i) =>
-      i === 0 ? { ...p, view: { ...viewOf(p), location: "Martial Glacier" } } : p,
+      i === 0 ? { ...p, view: { ...panel.viewOf(p), location: "Martial Glacier" } } : p,
     );
-    expect(splitRows(named, "place").map((r) => (r as { section: string }).section)).toContain(
-      "Martial Glacier",
-    );
+    expect(
+      panel.splitRows(named, "place").map((r) => (r as { section: string }).section),
+    ).toContain("Martial Glacier");
     // A picture not on the site yet, or with no place, splits nothing.
-    expect(splitRows(SHOWN.slice(0, 2), "place")).toEqual([]);
-    expect(splitRows([], "day")).toEqual([]);
+    expect(panel.splitRows(SHOWN.slice(0, 2), "place")).toEqual([]);
+    expect(panel.splitRows([], "day")).toEqual([]);
   });
 });
 
@@ -730,15 +696,6 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("a rule row for each way a section takes pictures", () => {
-    expect(ruleRow({ by: "day", value: "2024-12-24" })).toEqual({
-      from: "2024-12-24",
-      to: "2024-12-24",
-    });
-    expect(ruleRow({ by: "place", value: "Ushuaia" })).toEqual({ places: ["Ushuaia"] });
-    expect(ruleRow({ by: "tag", value: "scene:Sea" })).toEqual({ scene: ["Sea"] });
-  });
-
   test("a map is a row of its own: before the first section on a page as written", async () => {
     // A project's page is laid out as written, whatever its pictures' times.
     const folder = "lab/projects/coffee-table";
@@ -805,6 +762,12 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 });
+
+/** Takes a part off a section's rule, by its chip; the write lands. */
+const off = async (chip: string): Promise<void> => {
+  fireEvent.click(await screen.findByRole("button", { name: `Take off ${chip}` }));
+  await settle();
+};
 
 describe("a section's screen", { tags: ["sanity"] }, () => {
   test("sets its layout, adds and takes off rules, and picks by hand", async () => {
@@ -910,6 +873,34 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     expect(await screen.findByRole("textbox", { name: "Words" })).toBeTruthy();
   });
 
+  test("each part of a rule is taken off alone", async () => {
+    put(`title: Silence
+body:
+  - section: Films
+    from: 2024-12-24
+    to: 2024-12-25
+    places: [Port Lockroy, Ushuaia]
+    kind: film
+    items: [1, 2]
+`);
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: "Films" }));
+    await off("Port Lockroy");
+    await waitFor(() => expect(body()[0]?.["places"]).toEqual(["Ushuaia"]));
+    await off("Dec 24 – Dec 25");
+    await waitFor(() => expect(body()[0]).not.toHaveProperty("from"));
+    expect(body()[0]).toEqual({
+      section: "Films",
+      places: ["Ushuaia"],
+      kind: "film",
+      items: [1, 2],
+    });
+    await off("Films");
+    await waitFor(() => expect(body()[0]).not.toHaveProperty("kind"));
+    await off("Picked · 2");
+    await waitFor(() => expect(body()[0]).toEqual({ section: "Films", places: ["Ushuaia"] }));
+  });
+
   test("with no pictures on the site, picking by hand has none to pick", async () => {
     served = [];
     open();
@@ -985,6 +976,19 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
 });
 
 describe("Top's Layout and cover", { tags: ["sanity"] }, () => {
+  test.each([
+    ["as written", { top: "film" }, "album", "Film"],
+    ["as its kind has it", {}, "recipe", "Beside"],
+    ["behind, where its kind's is art of its own", {}, "home", "Behind"],
+  ])("the layout is %s", async (_as, written, kind, layout) => {
+    const props = { page: view(written, kind), row: { id: "top" }, save: vi.fn<() => void>() };
+    render(createElement(panel.TopScreen, props as unknown as EditorProps));
+    expect(
+      (await screen.findByRole<HTMLInputElement>("radio", { checked: true })).labels?.[0]
+        ?.textContent,
+    ).toBe(layout);
+  });
+
   test("covers to choose wait for the pictures, which may not come", async () => {
     mediaFails = true;
     open();
@@ -1122,8 +1126,8 @@ describe("the page's pictures, read once and again when they change", { tags: ["
 
 describe("a page laid out by time", { tags: ["sanity"] }, () => {
   test("keeps its sections where their pictures' time puts them: no Move, on a card or a screen", async () => {
-    expect(keepsPlace(view({}))).toBe(true);
-    expect(keepsPlace(view({}, "software"))).toBe(false);
+    expect(panel.keepsPlace(view({}))).toBe(true);
+    expect(panel.keepsPlace(view({}, "software"))).toBe(false);
     open();
     fireEvent.click((await rows()).getByRole("button", { name: "Lockroy: more" }));
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
@@ -1137,21 +1141,21 @@ describe("a picture's place and camera, for a section's rule", { tags: ["sanity"
     const named = {
       ...pic("n.jpg", { location: "Port Lockroy", country: "Antarctica" }, "9"),
     } as Picture;
-    expect(itemOf(named).place).toEqual({
+    expect(panel.itemOf(named).place).toEqual({
       town: undefined,
       state: undefined,
       country: "Antarctica",
       name: "Port Lockroy",
     });
     // A section by place takes it by that name.
-    expect(placesIn([named]).map((c) => c.value)).toContain("Port Lockroy");
+    expect(panel.placesIn([named]).map((c) => c.value)).toContain("Port Lockroy");
     const shot = { ...named, cloud: { ...named.cloud, camera: "Canon EOS R8" } } as Picture;
-    expect(itemOf(shot)).toMatchObject({ camera: "Canon EOS R8" });
+    expect(panel.itemOf(shot)).toMatchObject({ camera: "Canon EOS R8" });
     // An edit held on this machine is what the rule reads, not the file's facts.
     const edited = { ...named, view: { ...named.facts, location: "Jougla Point" } } as Picture;
-    expect(placesIn([edited]).map((c) => c.value)).toEqual(
+    expect(panel.placesIn([edited]).map((c) => c.value)).toEqual(
       expect.arrayContaining(["Jougla Point"]),
     );
-    expect(placesIn([edited]).map((c) => c.value)).not.toContain("Port Lockroy");
+    expect(panel.placesIn([edited]).map((c) => c.value)).not.toContain("Port Lockroy");
   });
 });

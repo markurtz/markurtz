@@ -42,7 +42,7 @@ export interface MapColors {
 }
 
 /** The light theme's colors. */
-export const LIGHT: MapColors = {
+const LIGHT: MapColors = {
   bg: "#f8fafc",
   ink: "#121b30",
   muted: "#64748b",
@@ -53,7 +53,7 @@ export const LIGHT: MapColors = {
 };
 
 /** The dark theme's colors. */
-export const DARK: MapColors = {
+const DARK: MapColors = {
   bg: "#0b1220",
   ink: "#edeef1",
   muted: "#94a3b8",
@@ -64,7 +64,7 @@ export const DARK: MapColors = {
 };
 
 /** The colors for the theme shown now: the site's own switch, else the system's. */
-export const colorsNow = (): MapColors => {
+const colorsNow = (): MapColors => {
   const set = globalThis.document?.documentElement.dataset["theme"];
   if (set) return set === "dark" ? DARK : LIGHT;
   return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;

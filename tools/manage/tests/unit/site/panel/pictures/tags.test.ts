@@ -10,15 +10,11 @@ import { afterEach, describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
   KeywordChip,
-  matchTags,
-  optionsOf,
-  parseTag,
-  pathWords,
-  readRecent,
+  type Root,
   TagChip,
   TagPicker,
   TagsProvider,
-  withRecent,
+  useTagsFrom,
 } from "../../../../../src/site/panel/pictures/Tags.tsx";
 
 afterEach(() => {
@@ -39,141 +35,162 @@ const SET = [
   picture("c", { what: ["Animals|Penguin chick"] }),
 ];
 
+/** The tag picker over some pictures, as the workspace draws it. */
+const Workspace = (props: {
+  readonly pictures: readonly Picture[];
+  readonly root: Root;
+  readonly skip: readonly string[];
+  readonly onPick: (tag: string) => void;
+}) => {
+  const { pictures, ...picker } = props;
+  return h(
+    TagsProvider,
+    { value: useTagsFrom(pictures) },
+    h(TagPicker, { label: "Add a tag", ...picker }),
+  );
+};
+
+/** Draws the picker; what it picks is heard. */
+const draw = (root: Root = "any", pictures = SET, skip: readonly string[] = []) => {
+  const picked: string[] = [];
+  const onPick = (tag: string): void => void picked.push(tag);
+  cleanup();
+  render(h(Workspace, { pictures, root, skip, onPick }));
+  return picked;
+};
+
+const box = (): HTMLElement => screen.getByRole("combobox", { name: "Add a tag" });
+
+/** What the list offers for words typed: the tags in use found, and the new one. */
+const offered = (typed: string): (string | null)[] => {
+  fireEvent.change(box(), { target: { value: typed } });
+  return screen.queryAllByRole("option").map((o) => o.textContent);
+};
+
+/** The tags in use it finds, less how many pictures have each. */
+const found = (typed: string, root: Root, pictures = SET) => {
+  draw(root, pictures);
+  return offered(typed)
+    .filter((o) => !o?.startsWith("New tag"))
+    .map((o) => o?.slice(0, -1));
+};
+
 describe("the tags in use", { tags: ["smoke"] }, () => {
   test("are counted over the pictures, the most used first, then by name", () => {
-    expect(optionsOf(SET).map((o) => `${o.group}|${o.tag} ${o.count}`)).toEqual([
-      "what|Animals|Penguin 2",
-      "scene|Penguin colony 1",
-      "what|Animals|Penguin chick 1",
-      "what|Animals|Seal 1",
-      "who|Ana 1",
+    draw();
+    expect(offered("")).toEqual([
+      "What › Animals › Penguin2",
+      "Scene › Penguin colony1",
+      "What › Animals › Penguin chick1",
+      "What › Animals › Seal1",
+      "Who › Ana1",
     ]);
-    expect(pathWords("what|Animals|Penguin")).toBe("What › Animals › Penguin");
   });
 
   test("are found by the start of their last name first, then by any part, in a root or any", () => {
-    const all = optionsOf(SET);
-    const found = (typed: string, root: "any" | "who" | "what" | "scene", limit?: number) =>
-      matchTags(all, typed, root, limit).map((o) => o.tag);
-    expect(found("pen", "any")).toEqual([
-      "Animals|Penguin",
-      "Penguin colony",
-      "Animals|Penguin chick",
-    ]);
+    const [penguin, chick] = ["What › Animals › Penguin", "What › Animals › Penguin chick"];
+    expect(found("pen", "any")).toEqual([penguin, "Scene › Penguin colony", chick]);
     // A level above matches too, after the names that start with it.
-    expect(found("ani", "what")).toEqual([
-      "Animals|Penguin",
-      "Animals|Penguin chick",
-      "Animals|Seal",
-    ]);
-    expect(found("pen", "scene")).toEqual(["Penguin colony"]);
-    expect(found("", "who")).toEqual(["Ana"]);
-    expect(found("", "any", 2)).toHaveLength(2);
+    expect(found("ani", "what")).toEqual([penguin, chick, "What › Animals › Seal"]);
+    expect(found("pen", "scene")).toEqual(["Scene › Penguin colony"]);
+    expect(found("", "who")).toEqual(["Who › Ana"]);
     expect(found("zebra", "any")).toEqual([]);
     // A root typed in front is the root looked in, wherever the picker stands.
-    expect(found("who: an", "what")).toEqual(["Ana"]);
+    expect(found("who: an", "what")).toEqual(["Who › Ana"]);
     expect(found("Who: pen", "any")).toEqual([]);
-    expect(found("scene:", "what")).toEqual(["Penguin colony"]);
+    expect(found("scene:", "what")).toEqual(["Scene › Penguin colony"]);
+    // Eight at most.
+    const many = [picture("m", { what: Array.from({ length: 12 }, (_, n) => `Tag ${n}`) })];
+    expect(found("", "any", many)).toHaveLength(8);
   });
 });
 
 describe("a tag typed", { tags: ["smoke"] }, () => {
   test("goes in the root given or the one typed in front, its levels split", () => {
-    expect(parseTag("  ", "what")).toBeUndefined();
-    expect(parseTag("who:", "what")).toBeUndefined();
-    expect(parseTag("Ice", "what")).toBe("what|Ice");
-    expect(parseTag("who: Ana", "what")).toBe("who|Ana");
-    expect(parseTag("Animals > Penguin", "what")).toBe("what|Animals|Penguin");
-    expect(parseTag("Scene: Ice › Brash | Small", "what")).toBe("scene|Ice|Brash|Small");
+    draw("what", []);
+    expect(offered("  ")).toEqual([]);
+    expect(offered("who:")).toEqual([]);
+    expect(offered("Ice")).toEqual(["New tag What › Ice"]);
+    expect(offered("who: Ana")).toEqual(["New tag Who › Ana"]);
+    expect(offered("Animals > Penguin")).toEqual(["New tag What › Animals › Penguin"]);
+    expect(offered("Scene: Ice › Brash | Small")).toEqual(["New tag Scene › Ice › Brash › Small"]);
   });
 });
 
+/** The tags offered as used last. */
+const recent = (): (string | null)[] =>
+  [...(screen.queryByText("Recent")?.parentElement?.querySelectorAll("button") ?? [])].map(
+    (b) => b.textContent,
+  );
+
+/** Types a new tag and takes it. */
+const take = (typed: string): void => {
+  fireEvent.change(box(), { target: { value: typed } });
+  fireEvent.keyDown(box(), { key: "Enter" });
+};
+
 describe("the tags used last", { tags: ["smoke"] }, () => {
-  test("are kept newest first, each once, six at most; nothing kept reads as none", () => {
-    expect(readRecent()).toEqual([]);
-    expect(withRecent(["what|a", "what|b"], "what|b")).toEqual(["what|b", "what|a"]);
-    expect(withRecent(["1", "2", "3", "4", "5", "6"], "7")).toEqual(["7", "1", "2", "3", "4", "5"]);
+  test("are kept newest first, each once, six at most", () => {
+    draw("what", []);
+    expect(recent()).toEqual([]);
+    for (const tag of ["a", "b", "a"]) take(tag);
+    expect(recent()).toEqual(["What › a", "What › b"]);
+    for (const tag of ["c", "d", "e", "f", "g"]) take(tag);
+    const six = ["g", "f", "e", "d", "c", "a"].map((tag) => `What › ${tag}`);
+    expect(recent()).toEqual(six);
+    // Kept for the next page too.
+    draw("what", []);
+    expect(recent()).toEqual(six);
+  });
+
+  test("nothing kept that is no tag is offered", () => {
     // Only tags under a root are read: anything else kept there has no words to show.
-    localStorage.setItem(
-      "manage:recent-tags",
-      JSON.stringify(["what|a", 3, "odd|b", "constructor", "who|"]),
-    );
-    expect(readRecent()).toEqual(["what|a"]);
-    localStorage.setItem("manage:recent-tags", JSON.stringify({ a: 1 }));
-    expect(readRecent()).toEqual([]);
-    localStorage.setItem("manage:recent-tags", "not json");
-    expect(readRecent()).toEqual([]);
+    const kept = JSON.stringify(["what|a", 3, "odd|b", "constructor", "who|"]);
+    for (const [was, offers] of [
+      [kept, ["What › a"]],
+      [JSON.stringify({ a: 1 }), []],
+      ["not json", []],
+    ] as const) {
+      localStorage.setItem("manage:recent-tags", was);
+      draw("any", []);
+      expect(recent()).toEqual(offers);
+    }
   });
 });
 
 describe("the picker and the chips", { tags: ["sanity"] }, () => {
   test("a press on an option picks it and keeps the box's focus; those there aren't offered", () => {
-    const picked: string[] = [];
-    const used: string[] = [];
-    render(
-      h(
-        TagsProvider,
-        {
-          value: {
-            options: optionsOf(SET),
-            recent: ["who|Ana", "scene|Ice"],
-            used: (tag: string) => used.push(tag),
-          },
-        },
-        h(TagPicker, {
-          label: "Add a tag",
-          root: "what",
-          skip: ["what|Animals|Seal"],
-          onPick: (tag: string) => picked.push(tag),
-        }),
-      ),
-    );
+    localStorage.setItem("manage:recent-tags", JSON.stringify(["who|Ana", "scene|Ice"]));
+    const picked = draw("what", SET, ["what|Animals|Seal"]);
     // Recent keeps to the root shown.
     expect(screen.queryByText("Recent")).toBeNull();
-    const options = screen.getAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual([
-      "What › Animals › Penguin2",
-      "What › Animals › Penguin chick1",
-    ]);
+    const both = ["What › Animals › Penguin2", "What › Animals › Penguin chick1"];
+    expect(offered("")).toEqual(both);
+    const chick = screen.getAllByRole("option")[1] as HTMLElement;
     const down = new Event("pointerdown", { bubbles: true, cancelable: true });
-    (options[1] as HTMLElement).dispatchEvent(down);
+    chick.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
-    fireEvent.click(options[1] as HTMLElement);
+    fireEvent.click(chick);
     expect(picked).toEqual(["what|Animals|Penguin chick"]);
-    expect(used).toEqual(picked);
+    // Used now, it is offered first the next time.
+    expect(recent()).toEqual(["What › Animals › Penguin chick"]);
     // A tag already there is neither found nor made anew; one in use isn't New, whatever its case.
-    const box = screen.getByRole("combobox", { name: "Add a tag" });
-    fireEvent.change(box, { target: { value: "animals > seal" } });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
-    fireEvent.change(box, { target: { value: "animals > penguin" } });
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "What › Animals › Penguin2",
-      "What › Animals › Penguin chick1",
-    ]);
+    expect(offered("animals > seal")).toEqual([]);
+    expect(offered("animals > penguin")).toEqual(both);
     // A tag in another root is found by its root typed in front, not offered as new.
-    fireEvent.change(box, { target: { value: "who: ana" } });
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Who › Ana1"]);
+    expect(offered("who: ana")).toEqual(["Who › Ana1"]);
     // The row marked moves down, and a switch of root starts at the top again.
-    fireEvent.change(box, { target: { value: "pen" } });
-    fireEvent.keyDown(box, { key: "ArrowDown" });
+    offered("pen");
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
     expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Any" }));
     expect(screen.getAllByRole("option")[0]?.getAttribute("aria-selected")).toBe("true");
   });
 
   test("a tag already there isn't offered as new, whatever its case", () => {
-    render(
-      h(
-        TagsProvider,
-        { value: { options: [], recent: [], used: () => undefined } },
-        h(TagPicker, { label: "Add a tag", skip: ["what|Ice"], onPick: () => undefined }),
-      ),
-    );
-    const box = screen.getByRole("combobox", { name: "Add a tag" });
-    fireEvent.change(box, { target: { value: "ice" } });
-    expect(screen.queryAllByRole("option")).toHaveLength(0);
-    fireEvent.change(box, { target: { value: "ice floe" } });
-    expect(screen.getAllByRole("option")).toHaveLength(1);
+    draw("any", [], ["what|Ice"]);
+    expect(offered("ice")).toEqual([]);
+    expect(offered("ice floe")).toHaveLength(1);
   });
 
   test("where nothing can change, a tag and a keyword are plain words with their path on hover", () => {

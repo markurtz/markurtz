@@ -63,7 +63,7 @@ const LayoutPicture = ({ layout }: { readonly layout: Layout }) => (
 );
 
 /** The layout a page has: as written, else its kind's. */
-export const layoutOf = (doc: Readonly<Record<string, unknown>>, fallback?: string): Layout => {
+const layoutOf = (doc: Readonly<Record<string, unknown>>, fallback?: string): Layout => {
   const written = doc["top"];
   const found = LAYOUTS.find((l) => l === written) ?? LAYOUTS.find((l) => l === fallback);
   return found ?? "behind";

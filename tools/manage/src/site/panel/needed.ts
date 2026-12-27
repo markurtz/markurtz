@@ -30,7 +30,7 @@ export interface PictureNeed {
 }
 
 /** What one page's pictures need: its pictures blocked by why, then its guesses to check. */
-export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
+const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> => {
   const [got] = await Promise.all([
     media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: page.album })}`, undefined, "GET"),
     loadHeld(page.album),
@@ -63,7 +63,7 @@ export const pictureNeedsOf = async (page: NeedsPage): Promise<PictureNeed[]> =>
 };
 
 /** The pages whose pictures are read: each with a folder attached here, client galleries left out. */
-export const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): NeedsPage[] => {
+const pagesToRead = (pages: readonly NeedsPage[], list: AlbumList): NeedsPage[] => {
   const attached = new Set(
     list.albums.filter((a) => a.folders > 0 && !a.id.startsWith(GALLERIES)).map((a) => a.id),
   );

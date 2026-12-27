@@ -119,7 +119,7 @@ export const tagsOf = (pictures: readonly Picture[]): Counted[] =>
   );
 
 /** The rule with one chip's part taken off. */
-export const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {
+const withoutChip = (rule: Rule, chip: RuleChip): Record<string, unknown> => {
   if (chip.key === "from") {
     const { from: _f, to: _t, ...rest } = rule;
     return rest;
@@ -146,7 +146,7 @@ const ruleEdits = (n: number, was: Rule, now: Record<string, unknown>) =>
  * (`2024-12-24`, or a month or a year) or a local time (`2024-12-24T18:00`), as the site's own
  * check reads them, and the span doesn't end before it starts.
  */
-export const spanProblem = (from: string, to: string): string | undefined => {
+const spanProblem = (from: string, to: string): string | undefined => {
   const ends = [from, to].filter(Boolean);
   if (!ends.every((v) => (DAY.test(v) || LOCAL_TIME.test(v)) && realDay(v))) return W.badWhen;
   if (from && to) {
@@ -489,7 +489,7 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
  * The edits that keep the rows naming a section (a map inside it) on it as its title, and with it
  * its id, changes: each such row is written with the id the section takes under its new title.
  */
-export const renamedRefs = (now: PageView, n: number, title: string): Edit[] => {
+const renamedRefs = (now: PageView, n: number, title: string): Edit[] => {
   const was = sectionsOf(now).find((s) => s.n === n)?.id;
   const body = bodyOf(now);
   const row = body[n];

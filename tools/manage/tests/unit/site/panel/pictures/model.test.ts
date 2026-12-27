@@ -3,11 +3,7 @@
 
 import { describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import {
-  cloudChanges,
-  joined,
-  tickPictures,
-} from "../../../../../src/site/panel/pictures/model.ts";
+import { tickPictures } from "../../../../../src/site/panel/pictures/model.ts";
 import {
   camerasOf,
   gearOf,
@@ -33,25 +29,6 @@ const shot = (id: string, camera: string, town: string): Picture =>
       ],
     },
   }) as unknown as Picture;
-
-describe("an edit as the site is told it", { tags: ["smoke"] }, () => {
-  test("an edit of a picture only the site has: a fact cleared is set empty", () => {
-    expect(
-      cloudChanges([
-        {
-          title: "t",
-          edit: {
-            files: [],
-            cloud: [{ album: "a", entry: "1" }],
-            set: { alt: "x" },
-            clear: ["caption"],
-          },
-        },
-        { title: "f", edit: { files: ["/f/a.jpg"], set: { alt: "y" } } },
-      ]),
-    ).toMatchObject([{ id: "held-0", set: { alt: "x", caption: "" }, add: [], remove: [] }]);
-  });
-});
 
 describe("cameras and gear", { tags: ["smoke"] }, () => {
   test("cameras most pictures first; gear by Toolkit's names; a day headed by its most place", () => {
@@ -124,20 +101,5 @@ describe("a tick as the list is told it", { tags: ["smoke"] }, () => {
         ],
       },
     ]);
-  });
-});
-
-describe("this tab's edits joined to another's", { tags: ["sanity"] }, () => {
-  test("what it took away goes, what it added comes in, the rest stays", () => {
-    expect(joined(["a", "b"], ["b", "c"], ["a", "b", "z"])).toEqual(["b", "z", "c"]);
-    // What the machine already has of this tab's isn't added twice.
-    expect(joined(["a"], ["a", "b"], ["a", "b"])).toEqual(["a", "b"]);
-  });
-
-  test("an edit made, changed and made again stays last, beside another tab's", () => {
-    // Words set to A, then B, then A again, while another tab adds C.
-    expect(joined(["A"], ["A", "B", "A"], ["A", "C"])).toEqual(["A", "C", "B", "A"]);
-    // One of two the same taken away takes one away.
-    expect(joined(["A", "A"], ["A"], ["A", "A", "C"])).toEqual(["A", "C"]);
   });
 });

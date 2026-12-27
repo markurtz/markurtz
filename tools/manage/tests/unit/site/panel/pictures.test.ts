@@ -549,6 +549,10 @@ const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
 /** The tab comes to the front, or is told it did. */
 const front = () => act(() => document.dispatchEvent(new Event("visibilitychange")));
 
+/** An edit of the same picture for each letter. */
+const edits = (titles: string) =>
+  [...titles].map((title) => ({ title, edit: { files: ["/f/a.jpg"], set: { alt: title } } }));
+
 describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
   test("asking what an album's web copies carry reads its edits, where they aren't read yet", async () => {
     const before = reads();
@@ -618,6 +622,23 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     expect(JSON.stringify(tool.disk.held)).toContain("Sea ice");
     expect(JSON.stringify(tool.disk.held)).toContain("Seal");
     expect(tool.calls.filter((c) => c.at === "PUT /held").length).toBeGreaterThanOrEqual(3);
+  });
+
+  test.each([
+    // What this tab took away goes, what it added comes in, the rest stays.
+    { read: "ab", mine: "bc", theirs: "abz", kept: "bzc" },
+    // What the machine already has of this tab's isn't added twice.
+    { read: "a", mine: "ab", theirs: "ab", kept: "ab" },
+    // Words set to a, then b, then a again stay last, beside another tab's c.
+    { read: "a", mine: "aba", theirs: "ac", kept: "acba" },
+    // One of two the same taken away takes one away.
+    { read: "aa", mine: "a", theirs: "aac", kept: "ac" },
+  ])("$read made $mine here and $theirs elsewhere is kept as $kept", async (tabs) => {
+    tool.disk = { held: edits(tabs.read), carried: [], version: "first" };
+    await panel.loadHeld(ALBUM);
+    tool.disk = { held: edits(tabs.theirs), carried: [], version: "theirs" };
+    panel.keep(ALBUM, (k) => ({ ...k, held: edits(tabs.mine) }));
+    await waitFor(() => expect(kept()?.join("")).toBe(tabs.kept));
   });
 
   test("a tab's edits the machine never had are joined to what it keeps now, at the next load", async () => {
@@ -1227,22 +1248,49 @@ describe("filling in", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(kept()).toEqual([]));
   });
 
-  test("of each held edit, the files that failed, and its site pictures unless they ran", () => {
+  test("of each held edit, the files that failed, and its site pictures unless they ran", async () => {
     const a = { title: "A", edit: { files: ["/f/a.CR3", "/f/b.jpg"], set: { alt: "x" } } };
     const c = {
       title: "C",
       edit: { files: [], cloud: [{ album: ALBUM, entry: "2" }], set: { alt: "y" } },
       waiting: "w1",
     };
+    const files = { id: "e1", changes: [] };
+    const both = { files, cloud: { id: "ce1", pictures: [] } };
+    /** What still waits of these edits, once written with these files refused. */
+    const left = async (
+      held: readonly (typeof a | typeof c)[],
+      looked: Parameters<typeof panel.writeHeld>[1],
+      ...refused: string[]
+    ) => {
+      tool.wrote = { written: 1, failed: refused.map((file) => ({ file, error: "locked" })) };
+      let waits: Parameters<typeof panel.writeHeld>[2] = held;
+      await panel.writeHeld(ALBUM, looked, held, (change) => {
+        waits = change(waits);
+      });
+      return waits;
+    };
     // A RAW's sidecar failing is its RAW failing, by either sidecar name.
-    expect(panel.heldAfter([a, c], new Set(["/f/a.xmp"]), false)).toEqual([
+    expect(await left([a, c], { files }, "/f/a.xmp")).toEqual([
       { title: "A", edit: { files: ["/f/a.CR3"], set: { alt: "x" } } },
       c,
     ]);
-    expect(panel.heldAfter([a], new Set(["/f/b.jpg.xmp"]), true)).toEqual([
+    expect(await left([a, c], both, "/f/b.jpg.xmp")).toEqual([
       { title: "A", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } },
     ]);
-    expect(panel.heldAfter([a, c], new Set(), true)).toEqual([]);
+    expect(await left([a, c], both)).toEqual([]);
+  });
+
+  test("a fact cleared on a picture only the site has is sent empty, its file edits apart", async () => {
+    const cloud = [{ album: ALBUM, entry: "2" }];
+    await panel.previewHeld(ALBUM, [
+      { title: "t", edit: { files: [], cloud, set: { alt: "x" }, clear: ["caption"] } },
+      { title: "f", edit: { files: ["/f/a.jpg"], set: { alt: "y" } } },
+    ]);
+    expect(heard("POST /cloud-edit/preview")[0]?.body).toMatchObject({
+      changes: [{ id: "held-0", set: { alt: "x", caption: "" }, add: [], remove: [] }],
+    });
+    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ files: ["/f/a.jpg"] }] });
   });
 
   test("an edit of other files leaves a picture as it is", () => {

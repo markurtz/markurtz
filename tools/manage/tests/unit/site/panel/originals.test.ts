@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
 
 // A page's held edits as Publish writes them: looked at first, then only what was looked at.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { filesOf, lookAt, writeLooked } from "../../../../src/site/panel/originals.ts";
-import { forgetKept, type Held, heldFor, keep } from "../../../../src/site/panel/pictures/model.ts";
+import type { Held } from "../../../../src/site/panel/pictures/model.ts";
+import { pageLoad } from "../../../helpers/page-load.ts";
+
+const modules = async () => ({
+  ...(await import("../../../../src/site/panel/originals.ts")),
+  ...(await import("../../../../src/site/panel/pictures/model.ts")),
+});
+/** The panel's code as the page has it. */
+let panel: Awaited<ReturnType<typeof modules>>;
 
 const ALBUM = "studio/albums/ice";
 
@@ -22,7 +30,8 @@ let held: Held[] = [];
 const json = (body: unknown): Response =>
   new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 
-beforeEach(() => {
+beforeEach(async () => {
+  panel = await pageLoad(modules);
   failed = [];
   calls = [];
   held = [titled("Seal", "/f/a.jpg", "/f/b.jpg")];
@@ -45,28 +54,27 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  forgetKept();
   vi.unstubAllGlobals();
 });
 
 describe("a page's held edits, written by Publish", { tags: ["sanity"] }, () => {
   test("a look writes nothing and names each file once", async () => {
-    const waiting = await lookAt(ALBUM);
+    const waiting = await panel.lookAt(ALBUM);
     expect(waiting.held.map((h) => h.title)).toEqual(["Seal"]);
-    expect(filesOf(waiting)).toEqual(["a.jpg", "b.jpg"]);
+    expect(panel.filesOf(waiting)).toEqual(["a.jpg", "b.jpg"]);
     expect(calls.filter((c) => c.path.includes("/run"))).toEqual([]);
   });
 
   test("only what was looked at is written: an edit held since stays, and so does a file that failed", async () => {
-    const waiting = await lookAt(ALBUM);
+    const waiting = await panel.lookAt(ALBUM);
     const since = titled("Whale", "/f/c.jpg");
-    keep(ALBUM, (k) => ({ ...k, held: [...k.held, since] }));
+    panel.keep(ALBUM, (k) => ({ ...k, held: [...k.held, since] }));
     failed = [{ file: "/f/b.jpg", error: "locked" }];
-    expect(await writeLooked(waiting)).toEqual({ files: ["b.jpg"], site: [] });
+    expect(await panel.writeLooked(waiting)).toEqual({ files: ["b.jpg"], site: [] });
     expect(calls.filter((c) => c.path.includes("/run")).map((c) => c.path)).toEqual([
       expect.stringContaining("/previews/p1/run"),
     ]);
-    expect(heldFor(ALBUM).map((h) => [h.title, h.edit.files])).toEqual([
+    expect(panel.heldFor(ALBUM).map((h) => [h.title, h.edit.files])).toEqual([
       ["Seal", ["/f/b.jpg"]],
       ["Whale", ["/f/c.jpg"]],
     ]);

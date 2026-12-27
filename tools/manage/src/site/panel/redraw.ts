@@ -44,7 +44,7 @@ interface Change {
  * The innermost parts that changed between the page as served before and now, or undefined when
  * the page changed shape.
  */
-export const changesOf = (was: Document, now: Document): Change[] | undefined => {
+const changesOf = (was: Document, now: Document): Change[] | undefined => {
   const before = partsOf(was.body);
   const after = partsOf(now.body);
   if (before.size !== after.size) return undefined;
@@ -80,7 +80,7 @@ const ADDED = "[data-manage-note], astro-dev-toolbar";
  * Matches the page as served to the page as shown, element by element: each served element to the
  * next shown one of its kind under the same parent, passing over elements the scripts added.
  */
-export const matchShown = (
+const matchShown = (
   served: Element,
   shown: Element,
   found: Map<Element, Element> = new Map(),
@@ -102,7 +102,7 @@ export const matchShown = (
  * Puts the changes between two servings of the page on the page as shown; false, leaving it, if
  * the page changed shape or a changed part isn't on it.
  */
-export const patch = (doc: Document, was: Document, now: Document): boolean => {
+const patch = (doc: Document, was: Document, now: Document): boolean => {
   const changes = changesOf(was, now);
   if (!changes) return false;
   const shown = matchShown(was.body, doc.body);

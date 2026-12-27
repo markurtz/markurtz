@@ -106,11 +106,11 @@ const MOVED_KEY = "manage:moved";
 const MOVED_MS = 30_000;
 
 /** Keeps where a card moved to, for its menu button to take the focus there. */
-export const keepMoved = (address: string, at: number, now = Date.now()): void =>
+const keepMoved = (address: string, at: number, now = Date.now()): void =>
   sessionStorage.setItem(MOVED_KEY, JSON.stringify({ address, at, now }));
 
 /** No move kept: the list was left, or the card's focus is no longer wanted. */
-export const dropMoved = (): void => sessionStorage.removeItem(MOVED_KEY);
+const dropMoved = (): void => sessionStorage.removeItem(MOVED_KEY);
 
 /** Where a card of this page moved to, if one did a moment ago. */
 export const takeMoved = (address: string, now = Date.now()): number | undefined => {
@@ -130,7 +130,7 @@ export const takeMoved = (address: string, now = Date.now()): number | undefined
 };
 
 /** The edit that moves body row `n` (with a section's rows) to a place. */
-export const moveEdit = (body: readonly unknown[], n: number, to: number): Edit => ({
+const moveEdit = (body: readonly unknown[], n: number, to: number): Edit => ({
   path: ["body", n],
   count: spanOf(body, n),
   moveTo: landingOf(body, n, to),
@@ -193,7 +193,7 @@ export const moveNow = (
  * The places a run can move to by one step, up and down: the nearest place before it, and the
  * nearest after it (past the run below), as {@link placesOf} allows them.
  */
-export const stepsOf = (
+const stepsOf = (
   places: readonly number[],
   n: number,
 ): { readonly up?: number; readonly down?: number } => {
@@ -250,7 +250,7 @@ const useFails = (row: string): boolean =>
 export const HOME_SHOWS = 3;
 
 /** What a run of cards holds, in words: "3 talks, picked", "Every one of the projects". */
-export const cardsWords = (data: unknown, home = false): string | undefined => {
+const cardsWords = (data: unknown, home = false): string | undefined => {
   const value = isRecord(data) ? data["cards"] : undefined;
   if (typeof value === "string") {
     // Professional's lists are each of roles or of schools, which the kind has no nouns for.

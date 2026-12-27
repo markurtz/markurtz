@@ -38,7 +38,7 @@ export const useScreen = (onBack: () => void): RefObject<HTMLHeadingElement | nu
 };
 
 /** Where the row with the focus is kept as the page goes (sessionStorage). */
-export const ROW_KEY = "manage:picture-row";
+const ROW_KEY = "manage:picture-row";
 
 /** How long a kept row is good for: a reload's time, not a later visit's. */
 const ROW_MS = 15_000;

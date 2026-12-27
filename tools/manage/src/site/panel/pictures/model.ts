@@ -255,7 +255,7 @@ const countsIn = (list: readonly unknown[]): Map<string, number> => {
  * twice (words changed and then changed back are two edits, and the last one must stay last), so
  * each is told apart by how many of it there are, not only by what it is.
  */
-export const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
+const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
   const was = countsIn(base);
   const kept = countsIn(mine);
   // As many of each as this tab took away go, from the front.
@@ -545,21 +545,6 @@ if (typeof document !== "undefined") {
   globalThis.addEventListener("pagehide", again);
 }
 
-/**
- * Forgets what every album's workspace kept, as a test starts afresh; `reload` keeps the stored part,
- * as a page load does.
- */
-export const forgetKept = (reload = false): void => {
-  keptCache.clear();
-  disks.clear();
-  if (reload) return;
-  try {
-    sessionStorage.clear();
-  } catch {
-    // Nothing kept there.
-  }
-};
-
 /** The edits waiting in an album's workspace for Publish, as this machine keeps them. */
 export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
 
@@ -692,7 +677,7 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
 
 /** How long the page waits after a library folder changes before it reads its pictures again,
  * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
-export const NEWS_SETTLE_MS = 500;
+const NEWS_SETTLE_MS = 500;
 
 /** No picture waits. */
 const NONE_WAIT: ReadonlySet<number> = new Set();
@@ -802,11 +787,7 @@ const failedFor = (file: string, failed: ReadonlySet<string>): boolean =>
  * The held edits still waiting after a write: of each, the files that failed, and its pictures on
  * the site unless their edit ran. One with nothing left goes.
  */
-export const heldAfter = (
-  held: readonly Held[],
-  failed: ReadonlySet<string>,
-  cloudRan: boolean,
-): Held[] =>
+const heldAfter = (held: readonly Held[], failed: ReadonlySet<string>, cloudRan: boolean): Held[] =>
   held.flatMap((h) => {
     const files = h.edit.files.filter((f) => failedFor(f, failed));
     const cloud = cloudRan ? [] : (h.edit.cloud ?? []);
@@ -852,7 +833,7 @@ export interface CloudPreviewed {
 }
 
 /** The held edits to pictures the site alone has, as the cloud-edit routes take them. */
-export const cloudChanges = (held: readonly Held[]) =>
+const cloudChanges = (held: readonly Held[]) =>
   held.flatMap((h, i) =>
     h.edit.cloud?.length
       ? [

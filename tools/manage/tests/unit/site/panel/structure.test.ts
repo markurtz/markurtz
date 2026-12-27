@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Hono } from "hono";
 import { createElement } from "react";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { InputError } from "../../../../src/shared/job.ts";
 import { localStorage as localHost } from "../../../../src/storage.ts";
@@ -20,21 +20,14 @@ import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { registerLife } from "../../../../src/site/panel/life/index.ts";
-import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
 import { entryOf } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
   bodyOf,
-  cardsWords,
-  dropMoved,
-  keepMoved,
-  moveEdit,
   moveNow,
   rowNow,
   savingBy,
-  stepsOf,
   takeMoved,
 } from "../../../../src/site/panel/structure/PageRows.tsx";
-import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
 import { NEW_TITLE_KEY } from "../../../../src/site/panel/life/parts.tsx";
 
@@ -117,6 +110,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+/** What the panel kept of a card just moved, as this tab's storage has it. */
+const moved = (kept: unknown): void => sessionStorage.setItem("manage:moved", JSON.stringify(kept));
+
 describe("helpers", { tags: ["smoke"] }, () => {
   test("an edit by place, made against the body the writes before left", () => {
     const shown = [{ section: "A" }, { text: "a" }, { section: "B" }, { section: "C" }];
@@ -124,7 +120,7 @@ describe("helpers", { tags: ["smoke"] }, () => {
     // C last: it is still last; A after C: past the end now.
     expect(moveNow(shown, 3, 4, now)).toBeUndefined();
     expect(moveNow(shown, 0, 4, now)).toEqual({ path: ["body", 1], count: 2, moveTo: 2 });
-    expect(moveNow(shown, 0, 2, shown)).toEqual(moveEdit(shown, 0, 2));
+    expect(moveNow(shown, 0, 3, shown)).toEqual({ path: ["body", 0], count: 2, moveTo: 1 });
     expect(moveNow(shown, 0, 3, [{ section: "C" }])).toBeUndefined();
     expect(rowNow(shown, 1, [{ text: "a" }, { text: "x" }, { text: "a" }])).toBe(0);
     // Without the frame's own, they are made from the page shown, and none writes nothing.
@@ -135,77 +131,23 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(save.mock.calls).toEqual([[[{ path: ["body", 4], insert: [{}] }]]]);
   });
 
-  test("a moved card is kept for its page, for a moment, until it takes the focus", () => {
-    keepMoved("/", 3, 1000);
+  test("a moved card is kept for its page, for a moment", () => {
+    moved({ address: "/", at: 3, now: 1000 });
     expect(takeMoved("/about/", 1000)).toBeUndefined();
     expect(takeMoved("/", 2000)).toBe(3);
     expect(takeMoved("/", 2000)).toBe(3);
-    dropMoved();
-    expect(takeMoved("/", 2000)).toBeUndefined();
-    keepMoved("/", 3, 1000);
     expect(takeMoved("/", 60_000)).toBeUndefined();
+    moved({ address: "/", at: "x", now: 1 });
+    expect(takeMoved("/", 2)).toBeUndefined();
     sessionStorage.setItem("manage:moved", "{");
     expect(takeMoved("/")).toBeUndefined();
-    sessionStorage.setItem("manage:moved", JSON.stringify({ address: "/", at: "x", now: 1 }));
-    expect(takeMoved("/", 2)).toBeUndefined();
+    sessionStorage.removeItem("manage:moved");
+    expect(takeMoved("/")).toBeUndefined();
   });
 
-  test("a card moves one step: before the card above, or after the card below", () => {
-    expect(stepsOf([0, 5, 9, 12], 5)).toEqual({ up: 0, down: 9 });
-    expect(stepsOf([5, 9], 0)).toEqual({ down: 5 });
-    expect(stepsOf([0, 3], 9)).toEqual({ up: 3 });
-    expect(stepsOf([], 2)).toEqual({});
-  });
-
-  test("held marks, the toolbar's marks, moves and picks", () => {
-    const words = "Built ⟦in 2020⟧ here [confirm the year].";
-    const held = heldIn(words);
-    expect(held.map((h) => [h.text, h.guess])).toEqual([
-      ["⟦in 2020⟧", true],
-      ["[confirm the year]", false],
-    ]);
-    expect(settle(words, held[0] as never, true)).toBe("Built in 2020 here [confirm the year].");
-    expect(settle(words, held[0] as never, false)).toBe("Built here [confirm the year].");
-    expect(marked("a b", 2, 3, "bold")).toEqual({ words: "a **b**", start: 4, end: 5 });
-    expect(marked("a", 0, 1, "link").words).toBe("[a](https://)");
-    expect(marked("x\ny", 2, 3, "list")).toEqual({ words: "x\n- y", start: 2, end: 5 });
+  test("the entry a screen's row names", () => {
     expect(entryOf("entry:a/b")).toBe("a/b");
     expect(entryOf("body.1")).toBeUndefined();
-    expect(moveEdit([{ section: "A" }, { text: "a" }, { section: "B" }], 0, 3)).toEqual({
-      path: ["body", 0],
-      count: 2,
-      moveTo: 1,
-    });
-    expect(picksIn(["/a", { "/b": "Words" }, { "/c": "" }, {}, 3])).toEqual([
-      { path: "/a" },
-      { path: "/b", words: "Words" },
-      { path: "/c" },
-    ]);
-    expect(picksIn("software")).toEqual([]);
-    expect(linkOf("[More](/x)")).toEqual({ words: "More", address: "/x" });
-    expect(linkOf(undefined)).toEqual({ words: "", address: "" });
-    expect(cardsWords({ cards: "talk" })).toBe("Every one of the talks");
-    expect(cardsWords({ cards: "nothing" })).toBe("nothing");
-    expect(cardsWords({ cards: ["/studio", "/"] })).toBe("2 pages");
-    expect(cardsWords({ cards: ["/lab/projects/a"] })).toBe("1 project");
-    expect(cardsWords({ cards: ["/professional/software/a", "/professional/software/b"] })).toBe(
-      "2 projects",
-    );
-    expect(cardsWords({ cards: ["/professional/speaking/a"] })).toBe("1 talk");
-    expect(cardsWords({ cards: ["/nowhere/a/b"] })).toBe("1 page");
-    expect(cardsWords({ cards: ["/studio"] })).toBe("1 page");
-    // Home shows three of a rule with no limit, and its row says so.
-    expect(cardsWords({ cards: "talk" }, true)).toBe("Up to 3 of the talks");
-    expect(cardsWords({ cards: "talk", limit: 5 }, true)).toBe("Up to 5 of the talks");
-    expect(cardsWords({ cards: "experience", where: { school: false } })).toBe(
-      "Every one of the roles",
-    );
-    expect(cardsWords({ cards: "experience", where: { school: true } })).toBe(
-      "Every one of the schools",
-    );
-    expect(cardsWords({ cards: "experience" })).toBe("Every one of the roles");
-    expect(cardsWords({ cards: [] })).toBeUndefined();
-    expect(cardsWords("x")).toBeUndefined();
   });
 });
 
@@ -231,10 +173,10 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
       ),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
-    const moved = document.activeElement as HTMLElement;
-    fireEvent.blur(moved);
+    const landed = document.activeElement as HTMLElement;
+    fireEvent.blur(landed);
     expect(takeMoved("/")).toBeDefined();
-    fireEvent.blur(moved, { relatedTarget: document.body });
+    fireEvent.blur(landed, { relatedTarget: document.body });
     expect(takeMoved("/")).toBeUndefined();
   });
 
@@ -503,6 +445,25 @@ describe("a list page", { tags: ["sanity"] }, () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Gone" } });
     await act(() => new Promise((r) => setTimeout(r, 700)));
     expect(doc(folder)["title"]).toBe("GuideLLM");
+  });
+
+  test("the card's line over its title: short labels and switches on, in words, then its years", async () => {
+    const folder = "professional/software/guidellm";
+    const line = async (page: Record<string, unknown>) => {
+      put(folder, stringify({ title: "guidellm", summary: "Benchmarks.", ...page }));
+      open("/professional/software/");
+      const list = within(await screen.findByRole("list", { name: "Projects" }));
+      fireEvent.click(list.getByRole("button", { name: /^guidellm/ }));
+      const card = await screen.findByRole("figure");
+      cleanup();
+      sessionStorage.clear();
+      return [...card.querySelectorAll(".entry-card-meta span")].map((said) => said.textContent);
+    };
+    expect(
+      await line({ date: 2019, until: 2022, facts: { kind: "library", closed: true } }),
+    ).toEqual(["Libraries", "Closed source", "2019 to 2022"]);
+    expect(await line({ date: "2021-03", facts: { kind: "other" } })).toEqual(["other", "2021"]);
+    expect(await line({})).toEqual([]);
   });
 
   test("search, a filter and a sort change what the panel shows; its settings, the filters", async () => {

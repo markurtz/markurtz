@@ -6,17 +6,14 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  CHANGED_EVENT,
-  type Host,
-  isSearchKey,
-  isToggleKey,
-  mount,
-  scoped,
-  siteHasEscape,
-} from "../../../../src/site/panel/mount.tsx";
+import { CHANGED_EVENT, type Host, mount } from "../../../../src/site/panel/mount.tsx";
 import type { PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
+
+// Stylesheets come empty in these tests: the tokens' are said here, to see where they are set.
+vi.mock("@markurtz/tokens/tokens.css?inline", () => ({
+  default: ":root { --a: 1 } :root[data-theme='dark'] {}",
+}));
 
 const IDLE_MS = 1000;
 
@@ -133,22 +130,25 @@ afterEach(() => {
 });
 
 describe("the keys", { tags: ["smoke"] }, () => {
-  test("⌥E by the key's place, and ⌘K or Ctrl+K", () => {
-    expect(isToggleKey(key({ altKey: true, code: "KeyE", key: "´" }))).toBe(true);
-    expect(isToggleKey(key({ altKey: true, shiftKey: true, code: "KeyE" }))).toBe(false);
-    expect(isToggleKey(key({ code: "KeyE" }))).toBe(false);
-    expect(isSearchKey(key({ metaKey: true, key: "k" }))).toBe(true);
-    expect(isSearchKey(key({ ctrlKey: true, key: "K" }))).toBe(true);
-    expect(isSearchKey(key({ metaKey: true, altKey: true, key: "k" }))).toBe(false);
-    expect(isSearchKey(key({ key: "k" }))).toBe(false);
-    // With Shift it is the browser's own (its console), not Search.
-    expect(isSearchKey(key({ metaKey: true, shiftKey: true, key: "K" }))).toBe(false);
+  test("⌥E by the key's place, and ⌘K or Ctrl+K, each with no other key held", async () => {
+    const { host: h, shadow } = host();
+    press({ altKey: true, shiftKey: true, code: "KeyE" });
+    press({ code: "KeyE", key: "e" });
+    expect(h.toggle).not.toHaveBeenCalled();
+    // On a Mac ⌥E types an accent.
+    press({ altKey: true, code: "KeyE", key: "´" });
+    expect(h.toggle).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+    // With Shift ⌘K is the browser's own (its console), not Search. A press taken answers false.
+    expect(press({ metaKey: true, altKey: true, key: "k" })).toBe(true);
+    expect(press({ metaKey: true, shiftKey: true, key: "K" })).toBe(true);
+    expect(press({ key: "k" })).toBe(true);
+    expect(press({ metaKey: true, key: "k" })).toBe(false);
+    expect(press({ ctrlKey: true, key: "K" })).toBe(false);
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
   });
 
-  test("the panel's tokens are set on its own root, and the channel's event is the integration's", () => {
-    expect(scoped(":root { --a: 1 } :root[data-theme='dark'] {}")).toBe(
-      ".manage { --a: 1 } .manage[data-theme='dark'] {}",
-    );
+  test("the channel's event is the integration's", () => {
     expect(CHANGED_EVENT).toBe("manage:changed");
   });
 });
@@ -160,7 +160,10 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
   test("brings its styles, and is light or dark as the site is", async () => {
     document.documentElement.dataset["theme"] = "dark";
     const { shadow } = host();
-    expect(shadow.querySelector("style")).toBeTruthy();
+    // The site's tokens are set on the panel's own root: the page's is out of its reach.
+    expect(shadow.querySelector("style")?.textContent).toContain(
+      ".manage { --a: 1 } .manage[data-theme='dark'] {}",
+    );
     const box = shadow.querySelector<HTMLElement>(".manage");
     expect(box?.dataset["theme"]).toBe("dark");
     delete document.documentElement.dataset["theme"];
@@ -343,6 +346,26 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     press({ key: "Escape" });
     expect(h.toggle).toHaveBeenLastCalledWith(false);
     expect(mounted.closing()).toBe(true);
+  });
+
+  test("a pop-over of the site's open has Escape; a browser that knows none has none open", async () => {
+    const { host: h, mounted, shadow } = host();
+    h.toggle(true);
+    await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+    const find = document.querySelector.bind(document);
+    let known = true;
+    vi.spyOn(document, "querySelector").mockImplementation((q: string) => {
+      if (q !== ":popover-open") return find(q);
+      if (known) return document.body;
+      throw new SyntaxError(q);
+    });
+    press({ key: "Escape" });
+    expect(mounted.closing()).toBe(false);
+    expect(h.toggle).toHaveBeenCalledExactlyOnceWith(true);
+    known = false;
+    press({ key: "Escape" });
+    expect(h.toggle).toHaveBeenLastCalledWith(false);
+    vi.mocked(document.querySelector).mockRestore();
   });
 
   test("a step back Astro never asked about is forgotten once the key is up", async () => {
@@ -896,22 +919,5 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("the site's own Escape", { tags: ["smoke"] }, () => {
-  test("a dialog or pop-over of the site's open has it; a browser with no pop-overs has none", () => {
-    expect(siteHasEscape(document)).toBe(false);
-    const dialog = document.body.appendChild(document.createElement("dialog"));
-    dialog.setAttribute("open", "");
-    expect(siteHasEscape(document)).toBe(true);
-    dialog.remove();
-    const old = {
-      querySelector: (q: string) => {
-        if (q === ":popover-open") throw new SyntaxError(q);
-        return null;
-      },
-    } as unknown as Document;
-    expect(siteHasEscape(old)).toBe(false);
   });
 });

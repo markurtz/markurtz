@@ -122,7 +122,7 @@ export interface NewRule {
 }
 
 /** A new section's rule as the page's document writes it. */
-export const ruleRow = (rule: NewRule): Record<string, unknown> => {
+const ruleRow = (rule: NewRule): Record<string, unknown> => {
   if (rule.by === "day") return { from: rule.value, to: rule.value };
   if (rule.by === "place") return { places: [rule.value] };
   const at = rule.value.indexOf(":");

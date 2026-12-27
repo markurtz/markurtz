@@ -3,12 +3,10 @@
 
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from "vitest";
-import {
-  dropRow,
-  keepRow,
-  keptRow,
-  ROW_KEY,
-} from "../../../../../src/site/panel/pictures/screen.ts";
+import { dropRow, keepRow, keptRow } from "../../../../../src/site/panel/pictures/screen.ts";
+
+/** Where the row is kept in the browser. */
+const ROW_KEY = "manage:picture-row";
 
 const ALBUM = "studio/albums/drake";
 

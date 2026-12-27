@@ -10,12 +10,10 @@ import {
   fieldIn,
   isField,
   keepField,
-  nameOf,
   placeOf,
   putBack,
   readField,
   takeHeld,
-  typeInto,
 } from "../../../../src/site/panel/reload.ts";
 
 /** A panel's root with a screen of fields: a labeled input, an aria-labeled box, a named one. */
@@ -62,9 +60,11 @@ describe("a field's place", { tags: ["smoke"] }, () => {
     expect(isField(field(root, "textarea"))).toBe(true);
     expect(isField(field(root, "[type=checkbox]"))).toBe(false);
     expect(isField(null)).toBe(false);
-    expect(nameOf(field(root, "#t"))).toBe("Title");
-    expect(nameOf(field(root, "textarea"))).toBe("Summary");
-    expect(nameOf(field(root, "[name=yt]"))).toBe("yt");
+    const named = ["#t", "textarea", "[name=yt]"].map((selector) => {
+      field(root, selector).focus();
+      return placeOf(root, "/a/", 5)?.name;
+    });
+    expect(named).toEqual(["Title", "Summary", "yt"]);
   });
 
   test("is taken from the focused field on the screen, with the caret and the scroll", () => {
@@ -120,7 +120,6 @@ describe("a field's place", { tags: ["smoke"] }, () => {
       '<span role="radiogroup" aria-label="Kind"><label><input type="radio" name="k" value="app">App</label><label><input type="radio" name="k" value="tool">Tool</label></span>',
     );
     const tool = field(root, "[value=tool]");
-    expect(nameOf(tool)).toBe("Kind: Tool");
     tool.focus();
     screen.scrollTop = 30;
     const place = placeOf(root, "/a/", 5) as FieldPlace;
@@ -164,24 +163,19 @@ describe("the held keys", { tags: ["smoke"] }, () => {
   test("type at the caret: words, Enter in a box of lines, Backspace", () => {
     const { root } = drawn();
     const box = field(root, "textarea");
-    box.setSelectionRange(3, 3);
-    typeInto(box, ["!", "Enter", "x", "Backspace"]);
-    expect(box.value).toBe("Two!\n tones.");
-    box.setSelectionRange(0, 4);
-    typeInto(box, ["Backspace"]);
-    expect(box.value).toBe("\n tones.");
-    box.setSelectionRange(0, 0);
-    typeInto(box, ["Backspace"]);
-    expect(box.value).toBe("\n tones.");
-    const line = field(root, "#t");
-    line.setSelectionRange(6, 6);
-    typeInto(line, ["Enter", "s"]);
-    expect(line.value).toBe("Coffees table");
+    /** Puts the box back as it was, and what it holds once the keys held are typed in. */
+    const typed = (value: string, start: number, end: number, keys: readonly string[]) => {
+      putBack(root, { ...PLACE, value, start, end }, keys);
+      return box.value;
+    };
+    expect(typed("Two tones.", 3, 3, ["!", "Enter", "x", "Backspace"])).toBe("Two!\n tones.");
+    expect(typed("Two!\n tones.", 0, 4, ["Backspace"])).toBe("\n tones.");
+    expect(typed("\n tones.", 0, 0, ["Backspace"])).toBe("\n tones.");
     // Backspace takes a whole character, though it is two units long.
-    line.value = "Ice 🧊";
-    line.setSelectionRange(6, 6);
-    typeInto(line, ["Backspace"]);
-    expect(line.value).toBe("Ice ");
+    expect(typed("Ice 🧊", 6, 6, ["Backspace"])).toBe("Ice ");
+    const title = { ...PLACE, name: "Title", index: 0, value: "Coffee table", lines: false };
+    putBack(root, { ...title, start: 6, end: 6 }, ["Enter", "s"]);
+    expect(field(root, "#t").value).toBe("Coffees table");
   });
 });
 

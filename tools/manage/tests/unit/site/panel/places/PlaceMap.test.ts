@@ -8,7 +8,6 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Pin } from "../../../../../src/site/panel/map/pins.ts";
-import { DARK, LIGHT } from "../../../../../src/site/panel/map/style.ts";
 import { PlaceMap } from "../../../../../src/site/panel/places/PlaceMap.tsx";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
@@ -129,19 +128,19 @@ describe("the map", { tags: ["smoke"] }, () => {
     }));
     const { view } = draw();
     const first = seen.maps[0] as FakeMap;
-    expect(paper(first)).toBe(LIGHT.bg);
+    expect(paper(first)).toBe("#f8fafc");
     // The site's own switch.
     document.documentElement.dataset["theme"] = "dark";
     await waitFor(() => expect(seen.maps).toHaveLength(2));
     expect(first.removed).toBe(true);
-    expect(paper(seen.maps[1] as FakeMap)).toBe(DARK.bg);
+    expect(paper(seen.maps[1] as FakeMap)).toBe("#0b1220");
     // With no switch set, the system's.
     delete document.documentElement.dataset["theme"];
     await waitFor(() => expect(seen.maps).toHaveLength(3));
     dark = true;
     act(() => heard.at(-1)?.());
     await waitFor(() => expect(seen.maps).toHaveLength(4));
-    expect(paper(seen.maps[3] as FakeMap)).toBe(DARK.bg);
+    expect(paper(seen.maps[3] as FakeMap)).toBe("#0b1220");
     view.unmount();
     expect(dropped.length).toBeGreaterThan(0);
   });

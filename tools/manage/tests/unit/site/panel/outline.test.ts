@@ -6,13 +6,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  cardOf,
-  Outline,
-  reducedMotion,
-  showOnSite,
-  targetOf,
-} from "../../../../src/site/panel/outline.tsx";
+import { cardOf, Outline, showOnSite, targetOf } from "../../../../src/site/panel/outline.tsx";
 
 afterEach(() => {
   cleanup();
@@ -56,7 +50,6 @@ describe("a row on the site", { tags: ["smoke"] }, () => {
   test("scrolls there smoothly, or at once for less motion", () => {
     const el = document.createElement("p");
     el.scrollIntoView = vi.fn<HTMLElement["scrollIntoView"]>();
-    expect(reducedMotion()).toBe(false);
     showOnSite(el);
     expect(el.scrollIntoView).toHaveBeenLastCalledWith({ block: "center", behavior: "smooth" });
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
