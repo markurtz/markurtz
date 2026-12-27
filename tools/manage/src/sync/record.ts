@@ -38,7 +38,7 @@ export type TagMode = (typeof TAG_MODES)[number];
  * @param mode add joins them; keep joins them only to a group the file has none in; replace
  *   makes them the file's tags.
  */
-export const joinTags = (
+const joinTags = (
   f: RecordFile,
   tags: readonly { group: TagGroup; name: string }[],
   mode: TagMode,
@@ -136,7 +136,7 @@ export interface Upload extends Candidate {
 export const isShot = (kind: FileKind): boolean => kind === "image" || kind === "video";
 
 /** A capture time as the record keeps it: `2024-12-28T09:25:01-03:00`. */
-export const takenOf = (facts: Facts): string | undefined =>
+const takenOf = (facts: Facts): string | undefined =>
   facts.taken ? `${facts.taken.slice(0, 19).replace(" ", "T")}${facts.zone ?? ""}` : undefined;
 
 /** The camera's name: its model, with the maker in front when the model lacks it. */
@@ -147,7 +147,7 @@ export const cameraOf = (info: FileInfo | undefined): string | undefined => {
 };
 
 /** A shutter time as people write it: `1/500`, `1/3`, and `0.5s` or `2s` from 0.4 s up. */
-export const shutterText = (seconds: number): string => {
+const shutterText = (seconds: number): string => {
   if (seconds >= 0.4) return `${Math.round(seconds * 10) / 10}s`;
   return `1/${Math.round(1 / seconds)}`;
 };
@@ -157,7 +157,7 @@ const tenth = (v: number | undefined): number =>
   v && Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
 
 /** The exposure as the record keeps it, or nothing when the picture has none. */
-export const exposureOf = (e: Exposure): RecordFile["exposure"] => {
+const exposureOf = (e: Exposure): RecordFile["exposure"] => {
   // Each as the record keeps it, and only one that is still above zero once rounded.
   const focal = tenth(e.focal);
   const aperture = tenth(e.aperture);
@@ -183,7 +183,7 @@ export const countryCodeOf = (code: string | undefined): string | undefined => {
 };
 
 /** Where a picture was taken, at town level or by a named place, or nothing when it doesn't say. */
-export const placeOf = (p: Upload): RecordFile["place"] => {
+const placeOf = (p: Upload): RecordFile["place"] => {
   const f = p.facts;
   const out = {
     ...(f.location ? { name: f.location } : {}),
@@ -375,7 +375,7 @@ export const entryFor = (
 };
 
 /** A copyright notice from who took it and the year it was taken: "© 2024 Mark Kurtz". */
-export const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
+const copyrightOf = (creator: string, taken: string | undefined): string | undefined =>
   taken ? `© ${taken.slice(0, 4)} ${creator}` : undefined;
 
 /** Who took a picture or film, who to credit and its copyright notice. */
@@ -390,7 +390,7 @@ export interface Rights {
  * a notice from him and the year it was taken. A credit is kept only where it says more than who
  * took it.
  */
-export const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
+const rightsOf = (facts: Facts, before?: RecordFile): Rights => {
   const creator = facts.creator ?? before?.creator ?? OWNER;
   const credit = facts.credit ?? before?.credit;
   const copyright = facts.copyright ?? before?.copyright ?? copyrightOf(creator, takenOf(facts));
