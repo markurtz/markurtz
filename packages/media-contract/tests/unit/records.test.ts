@@ -10,7 +10,6 @@ import {
   fileKey,
   itemPath,
   parseItemPath,
-  preview,
   hasCovers,
   folderOfRecord,
   pathOfFolder,
@@ -184,10 +183,12 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
   });
 
   test("a preview is a small WebP data URI, as the site checks it too", () => {
-    expect(preview.safeParse("data:image/webp;base64,UklGRg==").success).toBe(true);
-    expect(preview.safeParse("data:image/png;base64,iVBORw==").success).toBe(false);
+    const wrong = (preview: string): string[] =>
+      problems({ kind: "album", next: 2, files: [picture(1, { preview })] });
+    expect(wrong("data:image/webp;base64,UklGRg==")).toEqual([]);
+    expect(wrong("data:image/png;base64,iVBORw==")).toHaveLength(1);
     const big = `data:image/webp;base64,${"A".repeat(Math.ceil((PREVIEW_MAX_BYTES * 4) / 3) + 4)}`;
-    expect(preview.safeParse(big).success).toBe(false);
+    expect(wrong(big)).toEqual(["files.0.preview: at most 600 bytes"]);
   });
 
   test("fills defaults, and passes drafts with less", () => {
