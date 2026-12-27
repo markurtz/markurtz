@@ -218,7 +218,7 @@ const BY_PATH = new Map(routes.map((r) => [r.path, r]));
  * @param layouts The pages' layouts, by page path.
  * @param have The site's pages, by path inside the site (`studio/`).
  */
-export const linkIssues = (
+const linkIssues = (
   layouts: Iterable<readonly [string, Pick<PageLayout, "intro" | "sections" | "blocks">]>,
   have: Iterable<string> = routes.map((r) => r.path),
 ): string[] => {
@@ -240,7 +240,7 @@ export const linkIssues = (
  * @param report Where to hand the links on to, in place of stopping.
  * @throws ContentError, one line per link, when there is no `report`.
  */
-export const checkLinks = (
+const checkLinks = (
   layouts: Parameters<typeof linkIssues>[0],
   have?: Parameters<typeof linkIssues>[1],
   report?: Report,

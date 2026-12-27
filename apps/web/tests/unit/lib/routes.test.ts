@@ -7,8 +7,10 @@ import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../he
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import type { PageLayout } from "@markurtz/content/schema";
-import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
+import type { AlbumPage, ContentError } from "../../../src/lib/content";
+import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
+import { publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
 describe("routes", { tags: ["smoke"] }, () => {
@@ -104,47 +106,52 @@ describe("place pages", { tags: ["sanity"] }, () => {
   });
 });
 
-const layout = (intro: string): [string, PageLayout] => [
-  "studio/albums/x",
-  {
-    flow: "time",
-    intro,
-    sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
-    blocks: [
-      {
-        id: "b",
-        type: "text",
-        text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
-      },
-    ],
-  },
-];
+/** The site's pages worked out again with one more album, whose words are these. */
+const withAlbum = (words: Partial<AlbumPage>) =>
+  withRecords({ studio: [albumEntry("linked", words)] }, () => import("../../../src/lib/routes"));
+
+const PAGE = "studio/albums/linked/page.yaml";
 
 describe("links in pages' words", { tags: ["sanity"] }, () => {
-  test("a link to a page the site has passes, one to none is named with its page document", () => {
-    expect(
-      linkIssues([layout("[Studio](/studio/) and [elsewhere](https://example.com/x)")]),
-    ).toEqual([
-      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
-    ]);
-    expect(linkIssues([layout("[gone](/studio/gone/)")], ["studio/"])).toEqual([
-      "studio/albums/x/page.yaml: intro: the link /studio/gone/ goes to no page of the site",
-      'studio/albums/x/page.yaml: section "s": the link /studio/map/#top goes to no page of the site',
-      'studio/albums/x/page.yaml: block "b": the link https://markurtz.com/ goes to no page of the site',
-      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
+  test("a link to a page the site has, or to another site, passes", async () => {
+    const { routeMeta: metaOf } = await withAlbum({
+      intro: "[Studio](/studio/) and [elsewhere](https://example.com/x)",
+      sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
+      blocks: [{ id: "b", type: "text", text: "[Home](https://markurtz.com/)" }],
+    });
+    expect(metaOf("studio/albums/linked/").path).toBe("studio/albums/linked/");
+  });
+
+  test("links to no page stop the build, each named with its page document and where it stands", async () => {
+    const error = await withAlbum({
+      intro: "[gone](/studio/gone/)",
+      sections: [{ id: "s", text: "See [the map](/studio/no-map/#top)." }],
+      blocks: [
+        {
+          id: "b",
+          type: "text",
+          text: "[Home](https://markurtz.com/no-home/) and [Lab](/lab/nope/)",
+        },
+      ],
+    }).catch((e: unknown) => e);
+    expect((error as ContentError).name).toBe("ContentError");
+    expect((error as ContentError).issues).toEqual([
+      `${PAGE}: intro: the link /studio/gone/ goes to no page of the site`,
+      `${PAGE}: section "s": the link /studio/no-map/#top goes to no page of the site`,
+      `${PAGE}: block "b": the link https://markurtz.com/no-home/ goes to no page of the site`,
+      `${PAGE}: block "b": the link /lab/nope/ goes to no page of the site`,
     ]);
   });
 
-  test("a broken link stops the build; the site's own pages have none", () => {
-    expect(() => checkLinks([layout("")])).toThrow(/lab\/nope\/ goes to no page/);
-    expect(() => checkLinks([])).not.toThrow();
-  });
-
-  test("on the dev server a broken link is handed on, naming its page document", () => {
-    const handed: string[][] = [];
-    checkLinks([layout("")], undefined, (error) => handed.push([...error.issues]));
-    expect(handed).toEqual([
-      ['studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site'],
-    ]);
+  test("on the dev server a broken link is held for its own page, and the others draw", async () => {
+    const printed = captureConsole();
+    withEnv({ MODE: "development" });
+    const { routeMeta: metaOf } = await withAlbum({ intro: "[Lab](/lab/nope/)" });
+    const { issueAt } = await import("../../../src/lib/content/dev-issues");
+    const line = `${PAGE}: intro: the link /lab/nope/ goes to no page of the site`;
+    expect(issueAt("/studio/albums/linked/")?.issues).toEqual([line]);
+    expect(issueAt("/studio/")).toBeUndefined();
+    expect(metaOf("studio/").path).toBe("studio/");
+    expect(printed.error.join("\n")).toContain(line);
   });
 });

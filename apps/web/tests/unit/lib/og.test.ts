@@ -10,15 +10,7 @@ import sharp from "sharp";
 import { placeholderFile } from "../../../src/lib/placeholders";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import { content } from "../../../src/lib/content";
-import {
-  checkMedia,
-  loadSource,
-  OG,
-  ogImage,
-  ogKeys,
-  ogSource,
-  remoteMediaFiles,
-} from "../../../src/lib/og";
+import { checkMedia, ogImage, ogKeys } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
 import {
   albumEntry,
@@ -29,6 +21,7 @@ import {
   withMedia,
 } from "../../helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
+import { withEnv } from "@markurtz/testing/env";
 import { withRecords } from "../../helpers/content";
 import { server } from "../../helpers/setup";
 
@@ -47,7 +40,64 @@ const hang: typeof fetch = (_input, init) =>
   new Promise((_resolve, reject) =>
     init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
   );
-const PHOTO_URL = "https://media.test/studio/antarctica/02/2400-3fa9c2e1.webp";
+/** A real photo with more than one size as wide as a preview, and where its preview is cropped from. */
+const real = content.media.images.find(
+  (i) => !i.placeholder && i.widths.filter((w) => w >= 1200).length > 1,
+) as (typeof content.media.images)[number];
+const REAL_URL = `${MEDIA_BASE}${real.key}/1600-${real.version ?? ""}.webp`;
+
+/** A plain red picture. */
+const RED = await sharp({ create: { width: 20, height: 10, channels: 3, background: "#ff0000" } })
+  .png()
+  .toBuffer();
+
+/** The files a deploy build's preview of a key asks a media host for. */
+const askedFor = async (
+  key: string,
+  og: Pick<typeof import("../../../src/lib/og"), "ogImage"> = { ogImage },
+): Promise<string[]> => {
+  const urls: string[] = [];
+  await og.ogImage(key, {
+    strict: true,
+    fetcher: async (input) => {
+      urls.push(String(input));
+      return new Response(new Uint8Array(RED));
+    },
+  });
+  return urls;
+};
+
+/** Every file the check asks the site's media host for. */
+const checked = async (
+  og: Pick<typeof import("../../../src/lib/og"), "checkMedia"> = { checkMedia },
+): Promise<string[]> => {
+  const urls: string[] = [];
+  await og.checkMedia({
+    strict: true,
+    fetcher: async (input) => {
+      urls.push(String(input));
+      return new Response(null, { status: 200 });
+    },
+  });
+  expect(urls.filter((url) => !url.startsWith(MEDIA_BASE))).toEqual([]);
+  return urls.map((url) => url.slice(MEDIA_BASE.length));
+};
+
+/** A picture as small raw pixels, cropped as a preview is. */
+const pixels = (picture: Buffer | string): Promise<Buffer> =>
+  sharp(picture)
+    .resize(60, 32, { fit: "cover" })
+    .removeAlpha()
+    .toColorspace("srgb")
+    .raw()
+    .toBuffer();
+
+/** How far a preview is from a drawing, as the mean difference of a color channel. */
+const apart = async (preview: Buffer, drawing: string): Promise<number> => {
+  const [a, b] = await Promise.all([pixels(preview), pixels(drawing)]);
+  expect(a.length).toBe(b.length);
+  return a.reduce((sum, v, i) => sum + Math.abs(v - (b[i] as number)), 0) / a.length;
+};
 
 describe("a missing media file", { tags: ["sanity"] }, () => {
   test("a test build is not the deploy build", () => {
@@ -55,33 +105,39 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
   });
 
   test("the deploy build fails on a missing file, or on no answer", async () => {
-    await expect(
-      loadSource({ url: PHOTO_URL }, { strict: true, fetcher: answer(404) }),
-    ).rejects.toThrow(/missing from the media host \(404\).*this build needs every real file/);
-    await expect(
-      loadSource({ url: PHOTO_URL }, { strict: true, fetcher: offline }),
-    ).rejects.toThrow(/no answer/);
+    await expect(ogImage(real.key, { strict: true, fetcher: answer(404) })).rejects.toThrow(
+      `${REAL_URL} is missing from the media host (404) (this build needs every real file`,
+    );
+    await expect(ogImage(real.key, { strict: true, fetcher: offline })).rejects.toThrow(
+      /no answer/,
+    );
   });
 
   test("any other build shows the placeholder and never calls the media host", async () => {
     const fetcher = vi.fn<typeof fetch>(answer(200));
     const warn = vi.fn<(message: string) => void>();
-    const shown = await Promise.all(
-      [PHOTO_URL, "studio/antarctica/02/2400-3fa9c2e1.webp"].map((url) =>
-        loadSource({ url }, { strict: false, fetcher, warn }),
-      ),
-    );
-    for (const s of shown) expect(s.toString("utf8")).toContain("<svg");
+    const shown = await ogImage(real.key, { strict: false, fetcher, warn });
+    expect(await apart(shown, placeholderFile(real.key))).toBeLessThan(3);
     expect(fetcher).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
-    await expect(
-      loadSource({ url: "studio/antarctica/02/2400-3fa9c2e1.webp" }, { strict: true }),
-    ).rejects.toThrow(/PUBLIC_MEDIA_BASE/);
+  });
+
+  test("the deploy build stops at a media host that is not a web address, without asking it", async () => {
+    withEnv({ PUBLIC_MEDIA_BASE: "file:///media/" });
+    vi.resetModules();
+    const og = await import("../../../src/lib/og");
+    const fetcher = vi.fn<typeof fetch>(answer(200));
+    await expect(og.ogImage(real.key, { strict: true, fetcher })).rejects.toThrow(
+      /PUBLIC_MEDIA_BASE/,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   test("a file that is there is used", async () => {
-    const body = await loadSource({ url: PHOTO_URL }, { strict: true, fetcher: answer(200) });
-    expect([...body]).toEqual([1, 2, 3]);
+    const host: typeof fetch = async () => new Response(new Uint8Array(RED));
+    const [r, g, b] = await pixels(await ogImage(real.key, { strict: true, fetcher: host }));
+    expect(r).toBeGreaterThan(240);
+    expect([g, b].every((v) => (v as number) < 16)).toBe(true);
   });
 
   test("the deploy check names every missing file", async () => {
@@ -107,11 +163,11 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
-  test("an HDR photo's HDR copies are checked beside its WebPs", () => {
+  test("an HDR photo's HDR copies are checked beside its WebPs", async () => {
     withMedia({
       images: [buildImage({ key: "studio/hdr-album/01", widths: [480, 960], hdr: true })],
     });
-    expect(remoteMediaFiles().filter((f) => f.startsWith("studio/hdr-album/01/"))).toEqual([
+    expect((await checked()).filter((f) => f.startsWith("studio/hdr-album/01/"))).toEqual([
       "studio/hdr-album/01/480-0123abcd.webp",
       "studio/hdr-album/01/480-0123abcd-hdr.jpg",
       "studio/hdr-album/01/960-0123abcd.webp",
@@ -119,19 +175,15 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("placeholders are never checked", () => {
+  test("placeholders are never checked", async () => {
     expect(
-      remoteMediaFiles().filter((f) => /^(site\/coming-soon|studio\/antarctica\/02)\//.test(f)),
+      (await checked()).filter((f) => /^(site\/coming-soon|studio\/antarctica\/02)\//.test(f)),
     ).toEqual([]);
   });
 });
 
 describe("preview sources", { tags: ["sanity"] }, () => {
   const placeholderPhoto = content.media.images.find((i) => i.placeholder)?.key ?? "";
-  // A real photo with more than one size as wide as the preview.
-  const real = content.media.images.find(
-    (i) => !i.placeholder && i.widths.filter((w) => w >= OG.width).length > 1,
-  );
 
   test("every page's preview key is listed once, sorted", () => {
     const keys = ogKeys();
@@ -139,23 +191,28 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect(keys.length).toBeGreaterThan(0);
   });
 
-  test("a placeholder photo comes from its drawing's file", () => {
-    expect(ogSource(placeholderPhoto)).toEqual({ file: placeholderFile(placeholderPhoto) });
+  test("a placeholder photo comes from its drawing's file", async () => {
+    expect(await askedFor(placeholderPhoto)).toEqual([]);
+    const preview = await ogImage(placeholderPhoto);
+    expect(await apart(preview, placeholderFile(placeholderPhoto))).toBeLessThan(3);
   });
 
-  test("a placeholder film's poster comes from the film drawing", () => {
+  test("a placeholder film's poster comes from the film drawing", async () => {
     withMedia({ films: [buildFilm({ key: "studio/albums/an-album/film", placeholder: true })] });
-    expect(ogSource("studio/albums/an-album/film-poster")).toEqual({
-      file: "src/assets/placeholders/film.svg",
-    });
+    const poster = "studio/albums/an-album/film-poster";
+    expect(await askedFor(poster)).toEqual([]);
+    const preview = await ogImage(poster);
+    const film = "src/assets/placeholders/film.svg";
+    expect(await apart(preview, film)).toBeLessThan(3);
+    // Not just any drawing: the album's is further from it.
+    expect(await apart(preview, placeholderFile("site/coming-soon"))).toBeGreaterThan(
+      await apart(preview, film),
+    );
   });
 
-  test("a real photo's preview is cropped from its smallest size as wide as the preview", () => {
-    expect(real).toBeDefined();
-    const r = real as NonNullable<typeof real>;
-    const width = r.widths.filter((w) => w >= OG.width).toSorted((a, b) => a - b)[0];
-    expect(width).toBe(1600);
-    expect(ogSource(r.key)).toEqual({ url: `${MEDIA_BASE}${r.key}/1600-${r.version}.webp` });
+  test("a real photo's preview is cropped from its smallest size as wide as the preview", async () => {
+    expect(real.widths.filter((w) => w >= 1200).toSorted((x, y) => x - y)[0]).toBe(1600);
+    expect(await askedFor(real.key)).toEqual([REAL_URL]);
   });
 
   test("a photo with no size as wide as the preview is cropped from its largest", async () => {
@@ -171,15 +228,15 @@ describe("preview sources", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/og"),
     );
-    expect(og.ogSource("studio/albums/small/01")).toEqual({
-      url: `${MEDIA_BASE}studio/albums/small/01/960-0123abcd.webp`,
-    });
+    expect(await askedFor("studio/albums/small/01", og)).toEqual([
+      `${MEDIA_BASE}studio/albums/small/01/960-0123abcd.webp`,
+    ]);
   });
 
   test("every preview made from one drawing is encoded once and shared", async () => {
     const og = await withRecords({}, () => import("../../../src/lib/og"));
     const album = await og.ogImage("site/coming-soon", { strict: false });
-    expect(await og.ogImage(real?.key ?? "", { strict: false })).toBe(album);
+    expect(await og.ogImage(real.key, { strict: false })).toBe(album);
     const build = await og.ogImage("lab/projects/pet-shelf/01", { strict: false });
     expect(build).not.toBe(album);
     expect(await og.ogImage("lab/projects/coffee-table/01", { strict: false })).toBe(build);
@@ -193,7 +250,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect((await og.ogImage("site/coming-soon", { strict: false })).length).toBeGreaterThan(0);
   });
 
-  test("a real film's preview is its poster on the media host", () => {
+  test("a real film's preview is its poster on the media host", async () => {
     const films = content.media.films as unknown as {
       key: string;
       width: number;
@@ -204,32 +261,27 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     onTestFinished(() => {
       films.pop();
     });
-    expect(ogSource("studio/x/film-poster")).toEqual({
-      url: `${MEDIA_BASE}studio/x/film/poster-0123abcd.jpg`,
-    });
+    expect(await askedFor("studio/x/film-poster")).toEqual([
+      `${MEDIA_BASE}studio/x/film/poster-0123abcd.jpg`,
+    ]);
   });
 
-  test("a poster key with no film stops, naming it", () => {
-    expect(() => ogSource("studio/nowhere/film-poster")).toThrow(
+  test("a poster key with no film stops, naming it", async () => {
+    await expect(ogImage("studio/nowhere/film-poster")).rejects.toThrow(
       "No film for the preview studio/nowhere/film-poster in any media record",
     );
   });
 
   test("the deploy build crops a real photo's preview from the media host's file", async () => {
-    const png = await sharp({
-      create: { width: 20, height: 10, channels: 3, background: "#000000" },
-    })
-      .png()
-      .toBuffer();
-    const host: typeof fetch = async () => new Response(new Uint8Array(png));
-    const jpeg = await ogImage(real?.key ?? "", { strict: true, fetcher: host });
-    expect((await sharp(jpeg).metadata()).width).toBe(OG.width);
+    const host: typeof fetch = async () => new Response(new Uint8Array(RED));
+    const jpeg = await ogImage(real.key, { strict: true, fetcher: host });
+    expect((await sharp(jpeg).metadata()).width).toBe(1200);
   });
 
   test("a preview is a 1200×630 sRGB JPEG", async () => {
     const jpeg = await ogImage(placeholderPhoto, { strict: false });
     const meta = await sharp(jpeg).metadata();
-    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", OG.width, OG.height]);
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 1200, 630]);
     // Tagged sRGB: the profile's own name, in its description tag.
     expect(meta.icc?.toString("latin1").replaceAll("\0", "")).toMatch(/sRGB/);
   });
@@ -286,20 +338,17 @@ describe("the media check's other cases", { tags: ["sanity"] }, () => {
 describe("the media host through fetch itself", { tags: ["sanity"] }, () => {
   test("with no fetcher given, the deploy build reads the host with fetch", async () => {
     server.use(
-      http.get("https://m.example.test/a.webp", () =>
-        HttpResponse.arrayBuffer(new Uint8Array([7]).buffer),
-      ),
+      http.get(REAL_URL, () => HttpResponse.arrayBuffer(new Uint8Array(RED).buffer)),
       http.head("https://m.example.test/a.webp", () => new HttpResponse(null, { status: 200 })),
     );
-    expect([
-      ...(await loadSource({ url: "https://m.example.test/a.webp" }, { strict: true })),
-    ]).toEqual([7]);
+    const [r, g] = await pixels(await ogImage(real.key, { strict: true }));
+    expect([(r as number) > 240, (g as number) < 16]).toEqual([true, true]);
     expect(await checkMedia({ strict: true }, ["a.webp"], "https://m.example.test/")).toEqual([]);
   });
 
   test("a real film's copies and poster, and each PDF and its cover, are on the list to check", async () => {
     const og = await withRecords({}, () => import("../../../src/lib/og"));
-    expect(og.remoteMediaFiles()).toEqual(
+    expect(await checked(og)).toEqual(
       expect.arrayContaining([
         "studio/albums/antarctica/02/video-1080p-5a1c0e2f.mp4",
         "studio/albums/antarctica/02/video-2160p-5a1c0e2f.mp4",

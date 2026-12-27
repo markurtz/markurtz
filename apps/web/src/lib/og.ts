@@ -28,7 +28,7 @@ import { fileKey, shownFiles } from "@markurtz/media-contract/records";
 import { routes } from "./routes";
 
 /** Preview size. */
-export const OG = { width: 1200, height: 630 } as const;
+const OG = { width: 1200, height: 630 } as const;
 
 /** How many requests the media check has open at once, so a big media list can't flood the host. */
 const CHECK_CONCURRENCY = 8;
@@ -65,7 +65,7 @@ const previewWidth = (widths: readonly number[]): number =>
 /**
  * Where a preview's source is: the placeholder's file in src/assets, or a file on the media host.
  */
-export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
+const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
   if (isPlaceholder(key)) return { file: placeholderFile(key) };
   const name = key.endsWith("-poster")
     ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
@@ -109,7 +109,7 @@ const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), ALBUM_PL
  * Reads a preview's source (builds run at the repo root). A file on the media host is read only by
  * the deploy build; any other build uses the placeholder without asking the host.
  */
-export const loadSource = async (
+const loadSource = async (
   source: ReturnType<typeof ogSource>,
   rule: MissingRule = DEFAULT_RULE,
 ): Promise<Buffer> => {
@@ -132,7 +132,7 @@ export const loadSource = async (
  * copies), each film copy and poster, and each live item's PDFs (with their covers' sizes) and
  * other downloads.
  */
-export const remoteMediaFiles = (): string[] => [
+const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
     i.placeholder
       ? []
