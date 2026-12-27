@@ -963,6 +963,7 @@ const zipFiles = async (
   const { job } = from;
   /** The file as the send kept it, else as the host has it, under its name in the zip. */
   const ready = async (name: string, out: string, kind: Zip | "film"): Promise<boolean> => {
+    // Every file sent is a photo of the gallery by then, so it has an id.
     const id = from.ids.get(name) as string;
     const kept = from.kept === undefined ? undefined : keptFile(from.kept, id, kind);
     if (kept !== undefined && existsSync(kept)) {
