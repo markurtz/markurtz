@@ -43,12 +43,7 @@ export const wordsOf = (filters: readonly Filter[], param: string): Record<strin
  *
  * @param rank Its place within its group.
  */
-const byList = (
-  order: readonly string[],
-  value: string,
-  words: Words,
-  rank: number,
-): SortKey => ({
+const byList = (order: readonly string[], value: string, words: Words, rank: number): SortKey => ({
   // A value the list lacks goes under every listed one.
   group: order.includes(value) ? order.length - order.indexOf(value) : 0,
   label: words[value] ?? value,
@@ -61,12 +56,7 @@ const byList = (
  * @param bands The bands' floors, highest first; below the last is "fewer".
  * @param band The heading of a band, with `{n}`; `few` heads the counts under every band.
  */
-const byCount = (
-  n: number,
-  bands: readonly number[],
-  band: string,
-  few: string,
-): SortKey => {
+const byCount = (n: number, bands: readonly number[], band: string, few: string): SortKey => {
   const floor = bands.find((b) => n >= b);
   const last = bands.at(-1) ?? 0;
   return {

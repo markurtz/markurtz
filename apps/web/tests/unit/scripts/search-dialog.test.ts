@@ -568,14 +568,14 @@ describe("which results answer a search", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("the order of the results", { tags: ["sanity"] }, () => {
-  /** Each group's heading and its results' addresses. */
-  const groups = (): [string | null | undefined, (string | null)[]][] =>
-    [...document.querySelectorAll("[role=group]")].map((g) => [
-      g.querySelector("p")?.textContent,
-      [...g.querySelectorAll("a")].map((a) => a.getAttribute("href")),
-    ]);
+/** Each group's heading and its results' addresses. */
+const groups = (): [string | null | undefined, (string | null)[]][] =>
+  [...document.querySelectorAll("[role=group]")].map((g) => [
+    g.querySelector("p")?.textContent,
+    [...g.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+  ]);
 
+describe("the order of the results", { tags: ["sanity"] }, () => {
   test.each([
     ["Buttermilk pancakes", "pancake", 1],
     ["Brown butter cookies", "brown cookies", 2],

@@ -50,15 +50,17 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A repository with this many stars, as its page file reads. */
+const starred = (id: string, stars: number) => {
+  const { id: _, ...data } = buildRepo({ title: id, repo: `someone/${id}`, stars });
+  return { id, data };
+};
+
 describe("places under a list's own sort, wordsOf and roleFilters", { tags: ["sanity"] }, () => {
   test("a count falls in the highest band it reaches, most first; under every band it is fewer", async () => {
     const { withRecords } = await import("../../helpers/content");
-    const repo = (id: string, stars: number) => {
-      const { id: _, ...data } = buildRepo({ title: id, repo: `someone/${id}`, stars });
-      return { id, data };
-    };
     const items = await withRecords(
-      { software: [repo("many", 12_400), repo("some", 1000), repo("few", 3)] },
+      { software: [starred("many", 12_400), starred("some", 1000), starred("few", 3)] },
       () => import("../../../src/lib/items"),
     );
     const own = (name: string) => items.softwareItems().find((i) => i.name === name)?.own;
@@ -200,6 +202,20 @@ describe("postItems", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A course's drawings in turn, on this many of its recipes with no photo. */
+const drawn = (course: string, n: number): (string | undefined)[] => {
+  const [some] = recipes as [Recipe];
+  const list = Array.from({ length: n }, (_, i) => ({
+    ...some,
+    slug: `r${i}`,
+    course,
+    group: undefined,
+    image: undefined,
+  }));
+  const art = recipeArt(list, [course]);
+  return list.map((r) => art.get(r.slug));
+};
+
 describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
   const courses = labels.recipes.course;
   const groups = labels.recipes.group;
@@ -211,20 +227,6 @@ describe("recipe cards without a photo", { tags: ["sanity"] }, () => {
     expect(hasRecipePhoto({ image: photo })).toBe(true);
     expect(hasRecipePhoto({ image: undefined })).toBe(false);
   });
-
-  /** A course's drawings in turn, on this many of its recipes with no photo. */
-  const drawn = (course: string, n: number): (string | undefined)[] => {
-    const [some] = recipes as [Recipe];
-    const list = Array.from({ length: n }, (_, i) => ({
-      ...some,
-      slug: `r${i}`,
-      course,
-      group: undefined,
-      image: undefined,
-    }));
-    const art = recipeArt(list, [course]);
-    return list.map((r) => art.get(r.slug));
-  };
 
   test("each course takes its own three drawings in turn, in the order the cards sit", () => {
     const art = recipeArt(recipes, courses, groups);

@@ -99,6 +99,9 @@ const apart = async (preview: Buffer, drawing: string): Promise<number> => {
   return a.reduce((sum, v, i) => sum + Math.abs(v - (b[i] as number)), 0) / a.length;
 };
 
+/** A media host whose every file is one red picture. */
+const redHost: typeof fetch = async () => new Response(new Uint8Array(RED));
+
 describe("a missing media file", { tags: ["sanity"] }, () => {
   test("a test build is not the deploy build", () => {
     expect(DEPLOY_BUILD).toBe(false);
@@ -134,8 +137,7 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
   });
 
   test("a file that is there is used", async () => {
-    const host: typeof fetch = async () => new Response(new Uint8Array(RED));
-    const [r, g, b] = await pixels(await ogImage(real.key, { strict: true, fetcher: host }));
+    const [r, g, b] = await pixels(await ogImage(real.key, { strict: true, fetcher: redHost }));
     expect(r).toBeGreaterThan(240);
     expect([g, b].every((v) => (v as number) < 16)).toBe(true);
   });
@@ -273,8 +275,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
   });
 
   test("the deploy build crops a real photo's preview from the media host's file", async () => {
-    const host: typeof fetch = async () => new Response(new Uint8Array(RED));
-    const jpeg = await ogImage(real.key, { strict: true, fetcher: host });
+    const jpeg = await ogImage(real.key, { strict: true, fetcher: redHost });
     expect((await sharp(jpeg).metadata()).width).toBe(1200);
   });
 

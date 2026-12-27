@@ -170,8 +170,7 @@ interface SortGroup {
 }
 
 /** A group's anchor: a year's is `y-2024`, any other's `g-` and its heading. */
-const groupId = (label: string): string =>
-  isYear(label) ? `y-${label}` : `g-${slug(label)}`;
+const groupId = (label: string): string => (isYear(label) ? `y-${label}` : `g-${slug(label)}`);
 
 /**
  * A list's items in groups under one sort, highest group first, each in its order.

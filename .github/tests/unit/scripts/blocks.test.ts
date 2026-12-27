@@ -98,6 +98,15 @@ const lines = (args: string[]): Record<string, string[]> => {
   return printedBy(args);
 };
 
+/** The stage lists for a change to the Site manager, which has a lint, tests and browser tests. */
+const manageLines = (...args: string[]): Record<string, string[]> => {
+  repoOf([
+    { name: "//tools/manage:test", hide: false, source: "tools/manage/.mise/tasks/test" },
+    { name: "//tools/manage:lint", hide: false, source: "repo/lint" },
+  ]);
+  return printedBy(['["manage"]', ...args]);
+};
+
 describe("the stage lines", { tags: ["sanity"] }, () => {
   test("one line per stage job, in order", () => {
     expect(Object.keys(lines([]))).toEqual(STAGES);
@@ -154,16 +163,13 @@ describe("the stage lines", { tags: ["sanity"] }, () => {
   });
 
   test("content alone keeps the Site manager's checks and leaves out its browser tests", () => {
-    const manage = (...args: string[]): Record<string, string[]> => {
-      repoOf([
-        { name: "//tools/manage:test", hide: false, source: "tools/manage/.mise/tasks/test" },
-        { name: "//tools/manage:lint", hide: false, source: "repo/lint" },
-      ]);
-      return printedBy(['["manage"]', ...args]);
-    };
-    expect(manage()).toMatchObject({ quality: ["manage"], test: ["manage"], e2e: ["manage"] });
+    expect(manageLines()).toMatchObject({ quality: ["manage"], test: ["manage"], e2e: ["manage"] });
     for (const args of [["--content-only"], ["--content-only", "--clients"]])
-      expect(manage(...args)).toMatchObject({ quality: ["manage"], test: ["manage"], e2e: [] });
+      expect(manageLines(...args)).toMatchObject({
+        quality: ["manage"],
+        test: ["manage"],
+        e2e: [],
+      });
     // Each block content alone leaves something out of is one the filters list knows.
     const filters = repoFile(".github/filters.yml");
     for (const block of ["tests", "manage"]) expect(filters).toContain(`\n${block}:\n`);

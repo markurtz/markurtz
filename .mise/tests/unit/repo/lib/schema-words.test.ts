@@ -43,6 +43,10 @@ describe("what a field takes, in words", { tags: ["sanity"] }, () => {
   });
 });
 
+/** What two of the fields mean. */
+const meaning = (field: string): string =>
+  ({ name: "Its name.", order: "Where it sits." })[field] ?? "";
+
 describe("fieldRows", { tags: ["sanity"] }, () => {
   test("one row per field: required, its kind, and its meaning", () => {
     const node = {
@@ -50,8 +54,6 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
       required: ["name"],
       properties: { name: { type: "string" }, order: { type: "integer" }, odd: {} },
     };
-    const meaning = (field: string): string =>
-      ({ name: "Its name.", order: "Where it sits." })[field] ?? "";
     expect(fieldRows(node, meaning)).toEqual([
       "| `name` | yes | text | Its name. |",
       "| `order` | no | a whole number | Where it sits. |",

@@ -8,11 +8,7 @@ import film from "../../../src/assets/placeholders/film.svg";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { palette } from "@markurtz/tokens";
-import {
-  ALBUM_PLACEHOLDER_FILE,
-  placeholderFile,
-  placeholderImage,
-} from "../../../src/lib/placeholders";
+import { placeholderFile, placeholderImage } from "../../../src/lib/placeholders";
 import { buildFilm, projectEntry, withMedia } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 
@@ -58,7 +54,6 @@ describe("which drawing a key shows", { tags: ["sanity"] }, () => {
     withMedia({ films: [buildFilm({ key: "studio/x/03" })] });
     expect(placeholderImage("studio/x/03")).toBe(film);
     expect(placeholderFile("studio/x/03-poster")).toBe("src/assets/placeholders/film.svg");
-    expect(ALBUM_PLACEHOLDER_FILE).toBe(placeholderFile("site/coming-soon"));
   });
 });
 

@@ -49,10 +49,7 @@ const groupId = (label: string): string =>
  * The query's filters, by param: only params of the list's filter groups, so a shared link's
  * `utm_source`, `fbclid` or `gclid` doesn't hide every item.
  */
-const facetsOf = (
-  params: URLSearchParams,
-  keys: ReadonlySet<string>,
-): Map<string, string[]> => {
+const facetsOf = (params: URLSearchParams, keys: ReadonlySet<string>): Map<string, string[]> => {
   const out = new Map<string, string[]>();
   for (const [k, v] of params) if (keys.has(k)) out.set(k, [...(out.get(k) ?? []), v]);
   return out;

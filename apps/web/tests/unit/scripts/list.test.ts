@@ -97,15 +97,17 @@ const listOf = (
 
 const idsIn = (el: ParentNode): string[] => [...el.querySelectorAll("li")].map((li) => li.id);
 
+/** The filters the chips show, as `key=value`. */
+const chips = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>("[data-drop]")].map(
+    (b) => b.dataset["drop"] as string,
+  );
+
 describe("a list's filters in the address", { tags: ["sanity"] }, () => {
   const beside = ["kind=a", "kind=b", "role=c"]
     .map((x) => x.split("="))
     .map(([k, v]) => `<button data-param="${k}" data-value="${v}" data-chip="${v}"></button>`)
     .join("");
-  const chips = (): string[] =>
-    [...document.querySelectorAll<HTMLElement>("[data-drop]")].map(
-      (b) => b.dataset["drop"] as string,
-    );
 
   test("each filter's values, in the order given", () => {
     listOf([], [], {
@@ -121,6 +123,27 @@ describe("a list's filters in the address", { tags: ["sanity"] }, () => {
     expect($("[data-chips]").hidden).toBe(true);
   });
 });
+
+/** Three items in the order a sort gives them, with its sub-groups kept or not. */
+const ownOrder = (subs: boolean): string[] =>
+  idsIn(
+    listOf(
+      [
+        item({ id: "c", "data-k-own": "9 0", "data-sr": "1" }),
+        item({ id: "a", "data-k-own": "9 1" }),
+        item({ id: "b", "data-k-own": "8 0" }),
+      ],
+      [sortOf("own", {}, { subs })],
+    ),
+  );
+
+/** Four items under two letters, one of them hidden by a search for "kept". */
+const azItems = (): HTMLElement[] => [
+  item({ id: "s", "data-k-az": "83 2", "data-text": "kept" }),
+  item({ id: "d", "data-k-az": "96 0", "data-text": "kept" }),
+  item({ id: "gone", "data-k-az": "97 0" }),
+  item({ id: "d2", "data-k-az": "96 1", "data-text": "kept" }),
+];
 
 describe("sorting in the browser", { tags: ["sanity"] }, () => {
   test("an item's place under a sort; a missing one is the lowest", () => {
@@ -152,29 +175,12 @@ describe("sorting in the browser", { tags: ["sanity"] }, () => {
   });
 
   test("items sort by group, then sub-group when the sort keeps them, then rank", () => {
-    const ids = (subs: boolean): string[] =>
-      idsIn(
-        listOf(
-          [
-            item({ id: "c", "data-k-own": "9 0", "data-sr": "1" }),
-            item({ id: "a", "data-k-own": "9 1" }),
-            item({ id: "b", "data-k-own": "8 0" }),
-          ],
-          [sortOf("own", {}, { subs })],
-        ),
-      );
-    expect(ids(false)).toEqual(["c", "a", "b"]);
-    expect(ids(true)).toEqual(["a", "c", "b"]);
+    expect(ownOrder(false)).toEqual(["c", "a", "b"]);
+    expect(ownOrder(true)).toEqual(["a", "c", "b"]);
   });
 
   test("a sort makes one section per group in the list's view, the hidden ones held apart", () => {
-    const items = (): HTMLElement[] => [
-      item({ id: "s", "data-k-az": "83 2", "data-text": "kept" }),
-      item({ id: "d", "data-k-az": "96 0", "data-text": "kept" }),
-      item({ id: "gone", "data-k-az": "97 0" }),
-      item({ id: "d2", "data-k-az": "96 1", "data-text": "kept" }),
-    ];
-    let box = listOf(items(), [sortOf("az", { "96": "D", "83": "S" })], {
+    let box = listOf(azItems(), [sortOf("az", { "96": "D", "83": "S" })], {
       search: "?q=kept",
       view: "rc",
     });
@@ -188,7 +194,7 @@ describe("sorting in the browser", { tags: ["sanity"] }, () => {
     const holder = box.lastElementChild as HTMLElement;
     expect(holder.hidden).toBe(true);
     expect(idsIn(holder)).toEqual(["gone"]);
-    box = listOf(items(), [sortOf("az", {})], { search: "?q=kept", view: "grid" });
+    box = listOf(azItems(), [sortOf("az", {})], { search: "?q=kept", view: "grid" });
     expect(box.querySelector("section")?.getAttribute("aria-label")).toBe("96");
     expect(box.querySelector("ul")?.className).toBe("view view--grid");
   });
@@ -294,8 +300,8 @@ describe("the list template with its script", { tags: ["sanity"] }, () => {
     expect(location.search).toBe("?section=professional&sub=software");
     expect(shown()).toEqual(["serving"]);
     expect($("[data-filters-n]").textContent).toBe("2");
-    const chips = [...document.querySelectorAll<HTMLElement>("[data-chips] button")];
-    expect(chips.map((c) => [c.textContent, c.getAttribute("aria-label")])).toEqual([
+    const buttons = [...document.querySelectorAll<HTMLElement>("[data-chips] button")];
+    expect(buttons.map((c) => [c.textContent, c.getAttribute("aria-label")])).toEqual([
       ["Professional", "Remove filter Professional"],
       ["About Software", "Remove filter About Software"],
     ]);

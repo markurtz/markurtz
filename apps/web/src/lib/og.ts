@@ -15,7 +15,7 @@ import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
 import { posterFilm } from "./html";
-import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
+import { placeholderFile } from "./placeholders";
 import {
   downloadFile,
   filmFile,
@@ -102,19 +102,15 @@ const missing = (rule: MissingRule, message: string): void => {
   (rule.warn ?? console.warn)(`${message}: showing the placeholder`);
 };
 
-/** The placeholder, for every build but the deploy build. */
-const placeholder = (): Promise<Buffer> => readFile(join(process.cwd(), ALBUM_PLACEHOLDER_FILE));
-
 /**
- * Reads a preview's source (builds run at the repo root). A file on the media host is read only by
- * the deploy build; any other build uses the placeholder without asking the host.
+ * Reads a preview's source (builds run at the repo root): the placeholder's file, or a file on the
+ * media host, which only the deploy build asks for.
  */
 const loadSource = async (
   source: ReturnType<typeof ogSource>,
-  rule: MissingRule = DEFAULT_RULE,
+  rule: MissingRule,
 ): Promise<Buffer> => {
   if ("file" in source) return readFile(join(process.cwd(), source.file));
-  if (!rule.strict) return placeholder();
   if (!/^https?:\/\//.test(source.url))
     deployFails(`${source.url} is on the media host, and PUBLIC_MEDIA_BASE is not set`);
   const res = await (rule.fetcher ?? fetch)(source.url, {

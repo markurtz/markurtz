@@ -75,6 +75,9 @@ const heldOutlines = (outlines: unknown = []): (() => void) => {
 
 const maps = (): number => document.querySelectorAll("[data-map-panel] [data-map]").length;
 
+/** Where a pin sits, as its attributes say it. */
+const pinAt = (pin: readonly [number, number]): string[] => project(pin).map((v) => v.toFixed(2));
+
 describe("the Map tab's map", { tags: ["sanity"] }, () => {
   // A fresh copy of the script, which has asked for no outlines yet.
   beforeEach(async () => {
@@ -88,7 +91,6 @@ describe("the Map tab's map", { tags: ["sanity"] }, () => {
     await drawMap(portal(), GALLERY, [...GARDEN, photo("p4"), photo("p5", "Nowhere")]);
     const listed = [...document.querySelectorAll<HTMLElement>("[data-towns] [data-town]")];
     expect(listed.map((b) => b.dataset["town"])).toEqual(["Garden", "Porch"]);
-    const at = (pin: readonly [number, number]): string[] => project(pin).map((v) => v.toFixed(2));
     expect(
       [...document.querySelectorAll<SVGElement>(".smap-pin")].map((a) => [
         a.dataset["town"],
@@ -96,8 +98,8 @@ describe("the Map tab's map", { tags: ["sanity"] }, () => {
         [a.dataset["x"], a.dataset["y"]],
       ]),
     ).toEqual([
-      ["Garden", "p1 p2", at([42.36, -71.06])],
-      ["Porch", "p3", at([41.5, -70.5])],
+      ["Garden", "p1 p2", pinAt([42.36, -71.06])],
+      ["Porch", "p3", pinAt([41.5, -70.5])],
     ]);
     // The garden's country is tinted; the porch names none.
     expect(document.querySelectorAll(".smap-c--on")).toHaveLength(1);

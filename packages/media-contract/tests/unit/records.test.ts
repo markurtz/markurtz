@@ -117,6 +117,10 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
   });
 });
 
+/** What is wrong with a picture's preview. */
+const previewProblems = (preview: string): string[] =>
+  problems({ kind: "album", next: 2, files: [picture(1, { preview })] });
+
 describe("the record's schema", { tags: ["sanity"] }, () => {
   test("files are ordered by the instant each was taken: its own offset, else UTC", () => {
     // 10:00 at -03:00 is 13:00 UTC, after noon UTC, however the offset is written.
@@ -183,12 +187,10 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
   });
 
   test("a preview is a small WebP data URI, as the site checks it too", () => {
-    const wrong = (preview: string): string[] =>
-      problems({ kind: "album", next: 2, files: [picture(1, { preview })] });
-    expect(wrong("data:image/webp;base64,UklGRg==")).toEqual([]);
-    expect(wrong("data:image/png;base64,iVBORw==")).toHaveLength(1);
+    expect(previewProblems("data:image/webp;base64,UklGRg==")).toEqual([]);
+    expect(previewProblems("data:image/png;base64,iVBORw==")).toHaveLength(1);
     const big = `data:image/webp;base64,${"A".repeat(Math.ceil((PREVIEW_MAX_BYTES * 4) / 3) + 4)}`;
-    expect(wrong(big)).toEqual(["files.0.preview: at most 600 bytes"]);
+    expect(previewProblems(big)).toEqual(["files.0.preview: at most 600 bytes"]);
   });
 
   test("fills defaults, and passes drafts with less", () => {

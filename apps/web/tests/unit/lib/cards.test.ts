@@ -379,20 +379,22 @@ describe("profileOf", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A talk with this id. */
+const talkNamed = (id: string, more: Partial<Talk>) => buildTalk({ id, ...more });
+
 describe("Home's picks", { tags: ["sanity"] }, () => {
   test("a record's level is its priority, or 3 when pinned on a list with none, else 1", async () => {
-    const talk = (id: string, more: Partial<Talk>) => buildTalk({ id, ...more });
     const cards = await withRecords(
       {
         talks: [
-          talk("one", { priority: 1 }),
-          talk("none", {}),
-          talk("one-too", { priority: 1 }),
-          talk("two-pinned", { priority: 2, pin: true }),
-          talk("three-pinned", { priority: 3, pin: true }),
-          talk("pinned", { pin: true }),
-          talk("three", { priority: 3 }),
-        ].map((k, i) => ({ ...k, date: `2024-0${9 - i}` })),
+          talkNamed("one", { priority: 1 }),
+          talkNamed("none", {}),
+          talkNamed("one-too", { priority: 1 }),
+          talkNamed("two-pinned", { priority: 2, pin: true }),
+          talkNamed("three-pinned", { priority: 3, pin: true }),
+          talkNamed("pinned", { pin: true }),
+          talkNamed("three", { priority: 3 }),
+        ].map((k, i) => Object.assign(k, { date: `2024-0${9 - i}` })),
       },
       () => import("../../../src/lib/cards"),
     );

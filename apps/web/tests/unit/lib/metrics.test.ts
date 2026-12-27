@@ -21,6 +21,10 @@ const headline = (n: number): string =>
 const starsShown = (m: Metrics): string | undefined => m.homeStats()[0]?.value;
 const citationsShown = (m: Metrics): string => m.filledHandle("{citations}");
 
+/** How many research entries are of these kinds. */
+const countOf = (...kinds: string[]): number =>
+  content.research.filter((p) => kinds.includes(p.kind)).length;
+
 describe("metrics", { tags: ["smoke"] }, () => {
   test("without a fetch, stars and citations are the stored numbers", () => {
     expect(starsShown({ homeStats, filledHandle })).toBe(headline(siteConfig.metrics.stars));
@@ -36,10 +40,8 @@ describe("metrics", { tags: ["smoke"] }, () => {
   });
 
   test("papers, patents and talks are counted from the stored items", () => {
-    const of = (...kinds: string[]): number =>
-      content.research.filter((p) => kinds.includes(p.kind)).length;
     // A report counts as a paper, as it does on a role's card.
-    const [papers, patents] = [of("Paper", "Report"), of("Patent")];
+    const [papers, patents] = [countOf("Paper", "Report"), countOf("Patent")];
     expect(papers + patents).toBe(content.research.length);
     expect(homeStats().map((s) => s.value)).toEqual([
       headline(siteConfig.metrics.stars),

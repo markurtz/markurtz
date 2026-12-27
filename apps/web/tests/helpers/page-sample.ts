@@ -68,8 +68,12 @@ export const SAMPLE_FILES: RecordFile[] = [
 /** The sample's media record. */
 export const SAMPLE_RECORD: MediaRecord = buildRecord({ files: SAMPLE_FILES });
 
-/** The sample's layout: kayaking pulled out as a section, words on day 1, a note and a route. */
-export const SAMPLE_LAYOUT: PageLayout = pageSchema({}).parse({
+/** The sample's page document: a title, a date and its layout. */
+const {
+  title: _title,
+  date: _date,
+  ...layout
+} = pageSchema({}).parse({
   title: "Sample trip",
   date: "2024-12-24",
   intro: "The trip *south*.",
@@ -98,6 +102,9 @@ export const SAMPLE_LAYOUT: PageLayout = pageSchema({}).parse({
     { id: "route", type: "place", places: "page", look: "route-line", at: { end: "kayaking" } },
   ],
 });
+
+/** The sample's layout: kayaking pulled out as a section, words on day 1, a note and a route. */
+export const SAMPLE_LAYOUT: PageLayout = layout;
 
 /**
  * Puts the sample's photos and film on the media host until the test finishes.

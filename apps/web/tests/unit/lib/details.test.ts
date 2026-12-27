@@ -213,6 +213,9 @@ describe("posts", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The chips of a project made of these materials. */
+const chipsMadeOf = (materials?: string) => texts(projectChips(ctx, buildProject({ materials })));
+
 describe("projectChips", { tags: ["sanity"] }, () => {
   test("its year, kinds, gear (linked to Toolkit), materials and status", () => {
     const chips = projectChips(
@@ -234,9 +237,8 @@ describe("projectChips", { tags: ["sanity"] }, () => {
   });
 
   test("its materials are split from the list written as text", () => {
-    const of = (materials?: string) => texts(projectChips(ctx, buildProject({ materials })));
-    expect(of("a, b and c")).toEqual(["2024", "A", "B", "C", "Done"]);
-    expect(of(undefined)).toEqual(["2024", "Done"]);
+    expect(chipsMadeOf("a, b and c")).toEqual(["2024", "A", "B", "C", "Done"]);
+    expect(chipsMadeOf(undefined)).toEqual(["2024", "Done"]);
   });
 });
 

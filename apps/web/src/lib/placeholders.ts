@@ -49,8 +49,5 @@ const placeholderKind = (key: string): PlaceholderKind => {
 /** The drawing a key shows, as an image. */
 export const placeholderImage = (key: string): ImageMetadata => PLACEHOLDERS[placeholderKind(key)];
 
-/** The album drawing's file: what a preview shows when nothing says which drawing fits. */
-export const ALBUM_PLACEHOLDER_FILE = `${DIR}/album.svg`;
-
 /** The drawing a key shows, as a file from the repo root. */
 export const placeholderFile = (key: string): string => `${DIR}/${placeholderKind(key)}.svg`;

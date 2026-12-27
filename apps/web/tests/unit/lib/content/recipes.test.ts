@@ -139,19 +139,20 @@ describe("a recipe's ingredients", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("a recipe's sections, steps and timers", { tags: ["sanity"] }, () => {
-  const kneaded = (): Recipe =>
-    read(
-      [
-        "== Dough ==",
-        "Mix @flour{2%cups} and @water{1%cup} in a #bowl{}.",
-        "Rest it for ~rest{30%minutes}.",
-        "== Bake ==",
-        "> Any oven works.",
-        "Bake in a #pan{} for ~{1-2%hours}, then brush with @water{}.",
-      ].join("\n\n"),
-    );
+/** A recipe in two named parts, with timers. */
+const kneaded = (): Recipe =>
+  read(
+    [
+      "== Dough ==",
+      "Mix @flour{2%cups} and @water{1%cup} in a #bowl{}.",
+      "Rest it for ~rest{30%minutes}.",
+      "== Bake ==",
+      "> Any oven works.",
+      "Bake in a #pan{} for ~{1-2%hours}, then brush with @water{}.",
+    ].join("\n\n"),
+  );
 
+describe("a recipe's sections, steps and timers", { tags: ["sanity"] }, () => {
   test("named parts keep their names, and steps number through the whole recipe", () => {
     const r = kneaded();
     expect(r.sections.map((s) => s.name)).toEqual(["Dough", "Bake"]);
@@ -361,20 +362,21 @@ describe("a recipe's facts", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The toast that uses the green sauce, with a swap for it, beside these other recipes. */
+const readToast = (others: Record<string, readonly [facts: string, body: string]>): Recipe[] => {
+  const root = tempDir();
+  const dir = join(root, "lab", "recipes");
+  put(
+    dir,
+    "toast",
+    `${FACTS}\nswaps:\n  sauce:\n    - use: butter\n  bread:\n    - use: crackers`,
+    "Spread @./sauce{2%tbsp} on @bread{2%slices}.",
+  );
+  for (const [slug, [facts, body]] of Object.entries(others)) put(dir, slug, facts, body);
+  return readRecipes(root, labels);
+};
+
 describe("links between recipes", { tags: ["sanity"] }, () => {
-  /** The toast that uses the green sauce, with a swap for it, beside these other recipes. */
-  const readToast = (others: Record<string, readonly [facts: string, body: string]>): Recipe[] => {
-    const root = tempDir();
-    const dir = join(root, "lab", "recipes");
-    put(
-      dir,
-      "toast",
-      `${FACTS}\nswaps:\n  sauce:\n    - use: butter\n  bread:\n    - use: crackers`,
-      "Spread @./sauce{2%tbsp} on @bread{2%slices}.",
-    );
-    for (const [slug, [facts, body]] of Object.entries(others)) put(dir, slug, facts, body);
-    return readRecipes(root, labels);
-  };
   const SAUCE = [
     "title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4",
     "Blend @parsley{1%cup}.",

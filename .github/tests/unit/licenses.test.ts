@@ -159,10 +159,9 @@ const locked = (): Set<string> =>
 describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
   test("allow the same licenses", () => {
     // Every license SPDX lists, alone and with each exception, each as a package of its own.
-    const every = [...LICENSES].flatMap((id) => [
-      id,
-      ...[...EXCEPTIONS].map((exception) => `${id} with ${exception}`),
-    ]);
+    const every = [...LICENSES].flatMap((id) =>
+      ["", ...EXCEPTIONS].map((exception) => (exception ? `${id} with ${exception}` : id)),
+    );
     const refused = refusedBy(Object.fromEntries(every.map((id) => [id, [{ name: id }]])));
     expect(
       reviewEntries("allow-licenses")
