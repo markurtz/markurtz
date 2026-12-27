@@ -8,8 +8,6 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   checkLocal,
-  EMPTY,
-  expand,
   foldersOf,
   isIn,
   known,
@@ -18,12 +16,12 @@ import {
   LOCAL_FILE,
   readLocal,
   routesOf,
-  saveLocal,
   stampOf,
   writeLocal,
 } from "../../../../src/app/albums/local.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee-party";
@@ -122,7 +120,10 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(checkLocal({ writeRaw: true, timeline: [] })).toEqual(EMPTY);
     expect(checkLocal(null)).toEqual(EMPTY);
     expect(checkLocal({ albums: { [ANT]: [] } })).toEqual(EMPTY);
-    expect(checkLocal({ timeline: ["~/T.json"] }).timeline).toEqual([join(homedir(), "T.json")]);
+    expect(checkLocal({ timeline: ["~/T.json", "~"] }).timeline).toEqual([
+      join(homedir(), "T.json"),
+      homedir(),
+    ]);
   });
 });
 
@@ -157,7 +158,6 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(() => known(local, "/elsewhere/a.jpg")).toThrow("in no folder the Site manager reads");
     expect(isIn("/a/b", "/a/")).toBe(true);
     expect(isIn("/ab", "/a")).toBe(false);
-    expect(expand("~")).toBe(homedir());
   });
 
   test("follows links, so none leads out of the folders", () => {

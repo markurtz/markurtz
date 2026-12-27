@@ -63,12 +63,12 @@ const expiresIn = (days: number, now = Date.now()): number =>
  *
  * @returns The new link.
  */
-export const makeLink = async (
+const makeLink = async (
   client: Client,
   gallery: string,
   opts: LinkRights & { readonly days?: number; readonly note?: string },
-  now = Date.now(),
 ): Promise<LedgerEntry> => {
+  const now = Date.now();
   const claims: Claims = Object.assign(
     {
       id: newLinkId(),
@@ -98,7 +98,7 @@ export const makeLink = async (
  * The links on the revoked list, read in one listing; undefined when the list can't be read
  * (offline, wrangler not signed in), so no link is called live on a guess.
  */
-export const revokedIds = async (client: Client): Promise<ReadonlySet<string> | undefined> => {
+const revokedIds = async (client: Client): Promise<ReadonlySet<string> | undefined> => {
   try {
     const listed = JSON.parse(await client.kv(["list", "--prefix", "revoked:"])) as {
       readonly name: string;

@@ -89,10 +89,10 @@ const localSchema = z.strictObject({
 export type Local = z.infer<typeof localSchema>;
 
 /** Local settings with nothing in them. */
-export const EMPTY: Local = { albums: {}, timeline: [] };
+const EMPTY: Local = { albums: {}, timeline: [] };
 
 /** A path as it may be typed: `~` for the home folder; resolved. */
-export const expand = (path: string): string =>
+const expand = (path: string): string =>
   resolve(path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path);
 
 /** Whether a path is a folder or inside it. */
@@ -193,16 +193,11 @@ export const writeLocal = (value: unknown, stamp?: string, file: string = LOCAL_
     if (!s || s.isDirectory() !== folder)
       throw new InputError(`${path}: no such ${folder ? "folder" : "file"}`);
   }
-  saveLocal(local, file);
-  return local;
-};
-
-/** Writes settings already checked, as they are. */
-export const saveLocal = (local: Local, file: string = LOCAL_FILE): void => {
   writeWhole(
     file,
     `# The Site manager's local settings: which folders feed which album. Never committed.\n${stringify(local)}`,
   );
+  return local;
 };
 
 /**

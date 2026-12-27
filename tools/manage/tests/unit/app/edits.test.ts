@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { undoNow } from "../../../src/app/edits.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
@@ -19,6 +18,7 @@ import { followDev } from "../../../src/shared/dev.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 const KEEP_PREVIEWS = 50;
 

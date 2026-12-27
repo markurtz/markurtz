@@ -20,7 +20,6 @@ import {
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -28,6 +27,7 @@ import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { hdrPhoto, photo, scratch } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 const UNREADABLE_HEADER = "X-Thumb-Unreadable";
 

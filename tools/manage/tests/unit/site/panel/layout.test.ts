@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { draftsFile, keepDraft } from "../../../../src/app/page/drafts.ts";
@@ -29,6 +28,7 @@ import { registerStructure } from "../../../../src/site/panel/structure/index.ts
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../helpers/settings.ts";
 
 registerStructure();
 

@@ -67,22 +67,15 @@ export const runsKey = (gallery: string): string => `galleries/${gallery}/runs.j
  * mise loads from .env for the infra tasks. That token is read-only, and wrangler would use it
  * over your `wrangler login`, so writes such as a revoke failed with an authentication error.
  */
-export const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+const wranglerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([name]) => name !== "CLOUDFLARE_API_TOKEN"));
 
 /** How long one KV command may take: wrangler starts slowly, and a dead network never answers. */
 const KV_MS = 60_000;
 
-/* v8 ignore start -- the real wrangler, which the integration tests run on a local namespace */
-/**
- * Runs `wrangler kv key` on the client Worker's LINKS namespace.
- *
- * @param dev The dev namespace instead of production's.
- * @param where Where the namespace is: Cloudflare's (the default), or a local one for tests,
- *   such as `["--local", "--persist-to", dir]`.
- */
-export const wranglerKv =
-  (dev: boolean, where: readonly string[] = ["--remote"]) =>
+/** Runs `wrangler kv key` on the client Worker's LINKS namespace: production's, or dev's. */
+const wranglerKv =
+  (dev: boolean) =>
   async (args: readonly string[]): Promise<string> => {
     const { stdout } = await run(
       "pnpm",
@@ -96,7 +89,7 @@ export const wranglerKv =
         ...args,
         "--binding",
         "LINKS",
-        ...where,
+        "--remote",
         "--env",
         dev ? "dev" : "",
       ],
@@ -104,7 +97,6 @@ export const wranglerKv =
     );
     return stdout;
   };
-/* v8 ignore stop */
 
 /** A KV entry in the local file: a value, and the metadata wrangler lists. */
 interface LocalEntry {
@@ -116,7 +108,7 @@ interface LocalEntry {
  * KV in a JSON file, answering the `wrangler kv key` commands the tool runs the way wrangler
  * does: `get` prints the value or "Value not found", `list` prints a JSON list, `put` stores.
  */
-export const fileKv =
+const fileKv =
   (file: string) =>
   (args: readonly string[]): string => {
     const all: Record<string, LocalEntry> = existsSync(file)
@@ -165,7 +157,6 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
       kv: fileKv(join(dir, "kv.json")),
     };
   }
-  /* v8 ignore start -- the real bucket and namespace, used only from Mark's machine */
   const need = (name: string): string => {
     const value = env[name];
     if (!value)
@@ -193,7 +184,6 @@ export const clientFromEnv = (dev: boolean, env: NodeJS.ProcessEnv = process.env
       cacheControl: "private, no-store",
     }),
   };
-  /* v8 ignore stop */
 };
 
 /** A JSON file from the bucket; undefined when it is missing. */
@@ -203,7 +193,7 @@ export const readJson = async <T>(storage: Storage, key: string): Promise<T | un
 };
 
 /** Writes a JSON file to the bucket. */
-export const writeJson = (storage: Storage, key: string, value: unknown): Promise<void> =>
+const writeJson = (storage: Storage, key: string, value: unknown): Promise<void> =>
   storage.put(key, jsonBytes(value), "application/json");
 
 /** A JSON file's bytes, as the bucket keeps them. */

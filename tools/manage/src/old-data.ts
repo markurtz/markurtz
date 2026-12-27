@@ -28,7 +28,7 @@ import { downloadKey, downloadsOf, type Gallery, keys } from "@markurtz/media-co
 import { claimsIn } from "@markurtz/media-contract/token";
 import { parse } from "yaml";
 import { galleryFolderIn } from "./app/page/file.ts";
-import { type Local, readLocal } from "./app/albums/local.ts";
+import { type Local, LOCAL_FILE, readLocal } from "./app/albums/local.ts";
 import { itemOf } from "./catalog/records.ts";
 import { galleriesIn, linksOf } from "./catalog/links.ts";
 import {
@@ -43,7 +43,7 @@ import { isLong } from "./sync/gallery-page.ts";
 import { GALLERY_YAML } from "./sync/gallery.ts";
 
 /** What is left from before, each as a line to read. */
-export interface OldData {
+interface OldData {
   /** Galleries whose gallery.yaml is in the long form, by their page. */
   readonly long: readonly string[];
   /** Galleries sent before downloads or HDR grid copies, with how many photos lack each. */
@@ -55,7 +55,7 @@ export interface OldData {
 }
 
 /** The galleries in the local settings whose gallery.yaml is still in the long form. */
-export const longGalleries = (local: Local): Pick<OldData, "long" | "unread"> => {
+const longGalleries = (local: Local): Pick<OldData, "long" | "unread"> => {
   const long: string[] = [];
   const unread: string[] = [];
   for (const [album, folders] of Object.entries(local.albums)) {
@@ -80,7 +80,7 @@ export const longGalleries = (local: Local): Pick<OldData, "long" | "unread"> =>
 };
 
 /** The galleries a client holds whose photos lack a Screen download or an HDR grid copy. */
-export const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | "unread">> => {
+const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | "unread">> => {
   const sends: string[] = [];
   const unread: string[] = [];
   /* oxlint-disable no-await-in-loop -- one gallery at a time */
@@ -106,7 +106,8 @@ export const oldSends = async (client: Client): Promise<Pick<OldData, "sends" | 
 };
 
 /** The links of a client's galleries that still work and say nothing of what they share. */
-export const oldLinks = async (client: Client, now = Date.now()): Promise<string[]> => {
+const oldLinks = async (client: Client): Promise<string[]> => {
+  const now = Date.now();
   const links: string[] = [];
   /* oxlint-disable no-await-in-loop -- one gallery at a time */
   for (const id of await galleriesIn(client)) {
@@ -119,7 +120,7 @@ export const oldLinks = async (client: Client, now = Date.now()): Promise<string
         .map((l) => l.id),
     );
     if (!old.size) continue;
-    for (const row of await linksOf(client, id, now)) {
+    for (const row of await linksOf(client, id)) {
       // One whose state couldn't be read may still work, so it is listed too.
       if (!old.has(row.id) || row.state === "revoked" || row.state === "expired") continue;
       const more = [row.note, row.state === "unknown" ? "may be revoked" : ""].filter(Boolean);
@@ -132,20 +133,8 @@ export const oldLinks = async (client: Client, now = Date.now()): Promise<string
   return links;
 };
 
-/** Everything left from before, in the local settings and in one client's storage. */
-export const oldData = async (local: Local, client: Client, now = Date.now()): Promise<OldData> => {
-  const folders = longGalleries(local);
-  const sent = await oldSends(client);
-  return {
-    long: folders.long,
-    sends: sent.sends,
-    links: await oldLinks(client, now),
-    unread: [...folders.unread, ...sent.unread],
-  };
-};
-
 /** The list as it is printed: each kind under its heading, or one line saying there is none. */
-export const report = (found: OldData, where: string): string => {
+const report = (found: OldData, where: string): string => {
   const parts: [string, readonly string[]][] = [
     [
       "Galleries whose gallery.yaml is in the long form (open each in the Site manager and Convert):",
@@ -163,11 +152,34 @@ export const report = (found: OldData, where: string): string => {
   return `${where}:\n${listed.map(([title, lines]) => `\n${title}\n${lines.map((l) => `  ${l}`).join("\n")}\n`).join("")}`;
 };
 
+/**
+ * Everything left from before, in the local settings and in one client storage.
+ *
+ * @returns The list as it is printed, and whether nothing is on it.
+ */
+export const oldData = async (
+  dev: boolean,
+  settings: string = LOCAL_FILE,
+): Promise<{ readonly text: string; readonly none: boolean }> => {
+  const client = clientFromEnv(dev);
+  const folders = longGalleries(readLocal(settings));
+  const sent = await oldSends(client);
+  const found = {
+    long: folders.long,
+    sends: sent.sends,
+    links: await oldLinks(client),
+    unread: [...folders.unread, ...sent.unread],
+  };
+  return {
+    text: report(found, dev ? "Dev" : "Production"),
+    none: Object.values(found).every((lines) => !lines.length),
+  };
+};
+
 /* v8 ignore if -- runs only as a command */
 if (import.meta.main) {
   refuseOldNames();
-  const dev = process.argv.includes("--dev");
-  const found = await oldData(readLocal(), clientFromEnv(dev));
-  process.stdout.write(report(found, dev ? "Dev" : "Production"));
-  process.exit(Object.values(found).some((lines) => lines.length) ? 1 : 0);
+  const { text, none } = await oldData(process.argv.includes("--dev"));
+  process.stdout.write(text);
+  process.exit(none ? 0 : 1);
 }

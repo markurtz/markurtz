@@ -7,7 +7,6 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
@@ -20,6 +19,7 @@ import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 import { heldCounts } from "../../../../src/app/albums/held.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;

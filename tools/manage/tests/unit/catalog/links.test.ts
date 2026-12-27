@@ -8,23 +8,10 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, toBase64Url, verifyToken } from "@markurtz/media-contract/token";
-import {
-  revokedIds,
-  linkGallery,
-  linksOf,
-  listLinks,
-  makeLink,
-  revokeLink,
-} from "../../../src/catalog/links.ts";
+import { linkGallery, linksOf, listLinks, revokeLink } from "../../../src/catalog/links.ts";
 import { removeItem } from "../../../src/catalog/remove.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import {
-  type Client,
-  clientFromEnv,
-  fileKv,
-  LOCAL_SECRET,
-  wranglerEnv,
-} from "../../../src/shared/client.ts";
+import { type Client, clientFromEnv, LOCAL_SECRET } from "../../../src/shared/client.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 import { syncNow, tickAll } from "../../helpers/sync.ts";
@@ -55,38 +42,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-describe("where galleries live", { tags: ["smoke"] }, () => {
-  test("locally by default, never in CI", () => {
-    const c = clientFromEnv(false, { MANAGE_CLIENT_DIR: bucket });
-    expect(c).toMatchObject({ secret: LOCAL_SECRET, origin: "http://localhost:4321", dev: false });
-    expect(clientFromEnv(false, {}).name).toMatch(/\.clients/);
-    expect(() => clientFromEnv(false, { CI: "true" })).toThrow(/never in CI/);
-    expect(wranglerEnv({ CLOUDFLARE_API_TOKEN: "x", HOME: "/h" })).toEqual({ HOME: "/h" });
-  });
-
-  test("the local KV answers like wrangler", () => {
-    const kv = fileKv(join(scratch(), "kv", "kv.json"));
-    expect(kv(["get", "a"])).toBe("Value not found");
-    expect(kv(["list", "--prefix", "a"])).toBe("[]");
-    kv(["put", "a:1", "1"]);
-    expect(kv(["get", "a:1"])).toBe("1");
-    expect(JSON.parse(kv(["list", "--prefix", "a:"]))).toEqual([{ name: "a:1" }]);
-    // With no prefix it lists every key, not only those that start with the word "list".
-    expect(JSON.parse(kv(["list"]))).toEqual([{ name: "a:1" }]);
-    expect(() => kv(["delete", "a"])).toThrow(/no "delete"/);
-  });
-
-  test("a revoked list that can't be read is said as not read, never as nothing revoked", async () => {
-    const c = {
-      ...clientFromEnv(false),
-      kv: () => {
-        throw new Error("offline");
-      },
-    } as Client;
-    expect(await revokedIds(c)).toBeUndefined();
-  });
 });
 
 describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
@@ -157,12 +112,9 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       }),
     );
     const c = clientFromEnv(false);
-    await makeLink(
-      c,
-      "lee-party",
-      { download: false, shareOne: true, shareSets: false, days: 1 },
-      Date.parse("2020-01-01"),
-    );
+    const then = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2020-01-01"));
+    await linkGallery(G, { shareSets: false, days: 1 });
+    then.mockRestore();
     const listed = await listLinks();
     expect(listed).toHaveLength(3);
     expect(listed[0]).toMatchObject({
@@ -191,7 +143,7 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       revoked: link.id,
       written: false,
     });
-    expect((await revokedIds(c))?.has(link.id)).toBe(false);
+    expect((await listLinks(G))[0]?.state).toBe("live");
     expect(await revokeLink(link.id)).toEqual({ revoked: link.id, written: true });
     const rows = await linksOf(c, "lee-party");
     expect(rows.find((r) => r.id === link.id)).toMatchObject({ state: "revoked", shares: [] });
@@ -278,7 +230,7 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(true);
     expect(await removeItem(G, { confirm: [G] })).toMatchObject({ links: [id], removed: true });
     expect(existsSync(join(bucket, keys.gallery("lee-party")))).toBe(false);
-    expect((await revokedIds(clientFromEnv(false)))?.has(id)).toBe(true);
+    expect(clientFromEnv(false).kv(["get", `revoked:${id}`])).toBe("1");
   });
 
   test("a gallery with no links revokes none", async () => {

@@ -72,7 +72,7 @@ const ONLINE_MS = 120_000;
 export type Git = (args: readonly string[]) => string | undefined | Promise<string | undefined>;
 
 /** git in the site's folder. */
-export const siteGit: Git = async (args) => {
+const siteGit: Git = async (args) => {
   try {
     return (await run("git", ["-C", siteDir(), ...args], { timeout: ONLINE_MS })).stdout;
   } catch {
@@ -81,13 +81,13 @@ export const siteGit: Git = async (args) => {
 };
 
 /** A release: its tag and when it was made, in ms. */
-export interface Release {
+interface Release {
   readonly tag: string;
   readonly at: number;
 }
 
 /** Every release tag (`v…`), oldest first; undefined when git can't list them. */
-export const releasesOf = async (git: Git): Promise<Release[] | undefined> =>
+const releasesOf = async (git: Git): Promise<Release[] | undefined> =>
   (
     await git([
       "for-each-ref",
@@ -107,7 +107,7 @@ export const releasesOf = async (git: Git): Promise<Release[] | undefined> =>
  * The release the deploy serves: the highest version that isn't a prerelease, as
  * `.github/scripts/deploy.mjs` picks it, whenever it was made.
  */
-export const deployedOf = (releases: readonly Release[]): Release | undefined =>
+const deployedOf = (releases: readonly Release[]): Release | undefined =>
   releases
     .filter((r) => !r.tag.includes("-"))
     .toSorted((a, b) => b.tag.localeCompare(a.tag, "en", { numeric: true }))[0];
@@ -116,7 +116,7 @@ export const deployedOf = (releases: readonly Release[]): Release | undefined =>
  * The releases a deployed site may still show: the deployed one, the newest, and each one a newer
  * release replaced less than the grace period ago.
  */
-export const keptReleases = (releases: readonly Release[], now: number): Release[] => {
+const keptReleases = (releases: readonly Release[], now: number): Release[] => {
   const deployed = deployedOf(releases);
   return releases.filter((r, i) => {
     const next = releases[i + 1];
@@ -133,7 +133,7 @@ const OLD_RECORDS = "media/";
  * @returns The keys, or undefined when the ref has no records (it predates them), so what it uses
  *   can't be told.
  */
-export const keysAt = async (git: Git, ref: string): Promise<Set<string> | undefined> => {
+const keysAt = async (git: Git, ref: string): Promise<Set<string> | undefined> => {
   const prefix = ((await git(["rev-parse", "--show-prefix"])) ?? "").trim();
   const dir = `${prefix}${CONTENT_DIR}`;
   // --full-tree: git runs in the site's folder, and the records' path is from the repository's top.
@@ -209,7 +209,7 @@ const staleRefs = async (git: Git): Promise<string[] | undefined> => {
 };
 
 /** What the host must keep: the keys in use, or why that can't be told. */
-export type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
+type InUse = { readonly keys: Set<string> } | { readonly unknown: string };
 
 /**
  * The keys the current records, origin's branches' records (main's, and an open pull request's,
@@ -220,7 +220,7 @@ export type InUse = { readonly keys: Set<string> } | { readonly unknown: string 
  * records, or a deploy history gh can't read or whose commits this clone lacks, what is in use
  * can't be told, and nothing may be deleted.
  */
-export const inUse = async (git: Git, now: number, gh: Gh = siteGh): Promise<InUse> => {
+const inUse = async (git: Git, now: number, gh: Gh = siteGh): Promise<InUse> => {
   if ((await git(["rev-parse", "--git-dir"])) === undefined)
     return { unknown: "the site's folder is not a git repository git can read" };
   // A stale main misses what the dev site shows; a missing, extra or moved tag changes which
@@ -288,7 +288,7 @@ export const inUse = async (git: Git, now: number, gh: Gh = siteGh): Promise<InU
 export type Gh = (path: string) => unknown;
 
 /** `gh api` in the site's folder, whose GitHub repository fills in `{owner}/{repo}`. */
-export const siteGh: Gh = async (path) => {
+const siteGh: Gh = async (path) => {
   try {
     const { stdout } = await run("gh", ["api", path], { cwd: siteDir(), timeout: ONLINE_MS });
     return JSON.parse(stdout) as unknown;
@@ -298,10 +298,10 @@ export const siteGh: Gh = async (path) => {
 };
 
 /** Production's GitHub environment, whose deploys put markurtz.com live. */
-export const PRODUCTION = "cloudflare-production";
+const PRODUCTION = "cloudflare-production";
 
 /** A deploy of markurtz.com: a commit whose content it may have shown, and when it was made, in ms. */
-export interface Deploy {
+interface Deploy {
   readonly sha: string;
   readonly at: number;
 }
@@ -325,7 +325,7 @@ const notedContent = (statuses: unknown[]): string | undefined =>
  * noted content as live, whose content was live when the 30 days began, however long ago (a
  * deploy whose content waited notes none). Undefined when GitHub's history can't be read.
  */
-export const keptDeploys = async (gh: Gh, now: number): Promise<Deploy[] | undefined> => {
+const keptDeploys = async (gh: Gh, now: number): Promise<Deploy[] | undefined> => {
   const kept: Deploy[] = [];
   const api = "repos/{owner}/{repo}/deployments";
   /* oxlint-disable no-await-in-loop -- page by page, stopping at the oldest it needs */
@@ -517,7 +517,7 @@ export const cleanHosts = async (
 };
 
 /** The smallest picture copy a file has on the host, which a preview is made from. */
-export const previewSource = (path: string, f: RecordFile): string | undefined => {
+const previewSource = (path: string, f: RecordFile): string | undefined => {
   const key = fileKey(path, f.n);
   if (f.kind === "video") return posterFile(key, f.version);
   const w = f.widths?.[0];
@@ -527,7 +527,7 @@ export const previewSource = (path: string, f: RecordFile): string | undefined =
 };
 
 /** What fill adds to one file, and the file with it. */
-export const fillFile = async (
+const fillFile = async (
   path: string,
   kind: MediaRecord["kind"],
   f: RecordFile,

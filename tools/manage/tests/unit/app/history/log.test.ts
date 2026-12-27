@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import {
   albumsOf,
   historyDir,
@@ -30,6 +29,7 @@ import {
 } from "../../../../src/app/history/log.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee";

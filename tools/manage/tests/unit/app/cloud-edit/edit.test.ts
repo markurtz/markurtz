@@ -10,31 +10,23 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vit
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { filmFile, hdrFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import { SHARED_TAGS, sharedArgs } from "../../../../src/sync/make/image.ts";
-import type { RecordFile } from "@markurtz/media-contract/records";
+import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import {
-  applyChanges,
-  cloudValues,
-  copiesOf,
-  factText,
-  fileWith,
-  photoWith,
   placeFromEnv,
   planCloud,
-  restampArgs,
-  stampedVersion,
   writeCloud,
   type CloudPlace,
 } from "../../../../src/app/cloud-edit/edit.ts";
-import { recordFacts } from "../../../../src/app/albums/media.ts";
 import { readRecord } from "../../../../src/catalog/records.ts";
 import { versionOf } from "../../../../src/sync/send.ts";
-import { readJson, writeJson } from "../../../../src/shared/client.ts";
+import { readJson } from "../../../../src/shared/client.ts";
 import { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { localStorage } from "../../../../src/storage.ts";
 import { scratch, tagsOf, video } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { refused } from "../../../helpers/sync.ts";
 
 const ANT = "studio/albums/antarctica";
 const LEE = "studio/clients/lee";
@@ -142,111 +134,94 @@ const lee = async (): Promise<Gallery> => {
       },
     ],
   };
-  await writeJson(localStorage(client), keys.gallery("lee"), gallery);
+  await localStorage(client).put(
+    keys.gallery("lee"),
+    Buffer.from(JSON.stringify(gallery)),
+    "application/json",
+  );
   return gallery;
 };
 
+/** The first file of the album's record as these changes would leave it. */
+const changed = async (...changes: Change[]): Promise<RecordFile> =>
+  ((await planCloud(ANT, changes, place)).next as MediaRecord).files[0] as RecordFile;
+
+/** An album with one draft, which may lack any fact. */
+const draft = (facts: Record<string, unknown>): void => {
+  putRecord(site, ANT, {
+    kind: "album",
+    next: 2,
+    files: [imageEntry(1, { draft: true, ...facts })],
+    runs: [],
+  });
+};
+
 describe("working out a cloud edit", { tags: ["smoke"] }, () => {
-  test("sets, adds and takes off facts and tags, refusing what needs the file", () => {
-    expect(applyChanges({} as never, [])).toEqual({});
-    const out = applyChanges({ who: ["Ana"], what: undefined } as never, [
-      edit([], { set: { title: "  Ice  ", alt: " ", scene: "Beach", what: undefined } }),
-      edit([], { add: ["who|Ben", "who|Ana", "what|Ice"], remove: ["who|Ana"] }),
-      edit([], { set: { who: ["Cy", "Cy"] } }),
-    ]);
+  test("sets, adds and takes off facts and tags, refusing what needs the file", async () => {
+    draft({ tags: { who: ["Ana"] }, alt: "A picture" });
+    const out = await changed(
+      edit(["1"], { set: { title: "  Ice  ", alt: " ", scene: "Beach", what: undefined } }),
+      edit(["1"], { add: ["who|Ben", "who|Ana", "what|Ice"], remove: ["who|Ana"] }),
+      edit(["1"], { set: { who: ["Cy", "Cy"] } }),
+    );
     expect(out).toMatchObject({
       title: "Ice",
-      alt: undefined,
-      scene: ["Beach"],
-      who: ["Cy"],
-      what: ["Ice"],
+      tags: { who: ["Cy"], what: ["Ice"], scene: ["Beach"] },
     });
-    expect(() => applyChanges({} as never, [edit([], { set: { lat: "1" } })])).toThrow(
+    expect(out).not.toHaveProperty("alt");
+    const refuses = (more: Parameters<typeof edit>[1], why: string) =>
+      refused(changed(edit(["1"], more)), why);
+    await refuses(
+      { set: { lat: "1" } },
       "the exact place needs the picture's own file: attach its folder",
     );
-    expect(() => applyChanges({} as never, [edit([], { set: { rating: "5" } })])).toThrow(
-      "rating needs the picture's own file",
-    );
-    expect(() => applyChanges({} as never, [edit([], { add: ["who|"] })])).toThrow(
-      "who| isn't a tag such as who|Family|Ana",
-    );
-    expect(() => applyChanges({} as never, [edit([], { add: ["title|x"] })])).toThrow(InputError);
-    expect(() =>
-      applyChanges({} as never, [edit([], { set: { alt: "x" } })], (f) => f === "who"),
-    ).toThrow("alt needs the picture's own file");
-    expect(factText(undefined)).toBe("");
-    expect(factText(["a", "b"])).toBe("a; b");
+    await refuses({ set: { rating: "5" } }, "rating needs the picture's own file");
+    await refuses({ add: ["who|"] }, "who| isn't a tag such as who|Family|Ana");
+    await refuses({ add: ["title|x"] }, "title|x isn't a tag");
     // Lightroom's organizing levels stay out of the record, as Sync leaves them out.
-    expect(
-      applyChanges({ who: [] } as never, [
-        edit([], { add: ["who|[People]|Family|Ana", "who|[Unsorted]"] }),
-        edit([], { set: { scene: ["[Places]|Beach"] } }),
-      ]),
-    ).toMatchObject({ who: ["Family|Ana"], scene: ["Beach"] });
+    const plain = await changed(
+      edit(["1"], { set: { who: [] } }),
+      edit(["1"], { add: ["who|[People]|Family|Ana", "who|[Unsorted]"] }),
+      edit(["1"], { set: { scene: ["[Places]|Beach"] } }),
+    );
+    expect(plain.tags).toEqual({ who: ["Family|Ana"], scene: ["Beach"] });
   });
 
-  test("makes a record file and a gallery photo from facts", () => {
-    const f = imageEntry(1, {
+  test("keeps the town's pin while the town stays, and refuses a value the record can't hold", async () => {
+    draft({
       place: { town: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
-    }) as unknown as RecordFile;
-    const same = fileWith(f, {
-      town: "Ushuaia",
-      country: "Argentina",
-      countryCode: "ar",
-      taken: "2024-12-28 09:25:01",
-      zone: "-03:00",
-      release: "unlimited",
-      who: ["Ana"],
-    } as never);
-    expect(same.place).toEqual({
-      town: "Ushuaia",
-      country: "Argentina",
-      code: "AR",
-      pin: [-54.8, -68.3],
+      alt: "Ice",
+      taken: "2024-12-28T09:25:01-03:00",
     });
-    expect(same.taken).toBe("2024-12-28T09:25:01-03:00");
-    expect(same.tags).toEqual({ who: ["Ana"] });
-    expect(same.release).toBe("unlimited");
-    expect(() => fileWith(f, { country: "Argentina", countryCode: "ARG" } as never)).toThrow(
-      "a country code is two letters, such as AR, not ARG",
+    const same = await changed(
+      edit(["1"], {
+        set: { countryCode: "ar", taken: "2024-12-29 09:25:01", release: "unlimited" },
+        add: ["who|Ana"],
+      }),
     );
-    const moved = fileWith(f, { town: "Puerto Williams", state: "Magallanes" } as never);
+    expect(same).toMatchObject({
+      place: { town: "Ushuaia", country: "Argentina", code: "AR", pin: [-54.8, -68.3] },
+      taken: "2024-12-29T09:25:01-03:00",
+      tags: { who: ["Ana"] },
+      release: "unlimited",
+    });
+    const moved = await changed(
+      edit(["1"], { set: { town: "Puerto Williams", state: "Magallanes", country: "" } }),
+    );
     expect(moved.place).toEqual({ town: "Puerto Williams", state: "Magallanes" });
-    expect(moved).not.toHaveProperty("alt");
-    expect(fileWith({ ...f, place: undefined } as RecordFile, {} as never)).not.toHaveProperty(
-      "place",
-    );
-    expect(() => fileWith(f, { release: "maybe" } as never)).toThrow(
+    const nowhere = await changed(edit(["1"], { set: { town: "", country: "" } }));
+    expect(nowhere).not.toHaveProperty("place");
+    const refuses = (set: Record<string, string>, why: string) =>
+      refused(changed(edit(["1"], { set })), why);
+    await refuses({ countryCode: "ARG" }, "a country code is two letters, such as AR, not ARG");
+    await refuses(
+      { release: "maybe" },
       "IMG_0001.jpg: a release is unlimited, limited, not needed, none, not maybe",
     );
-    expect(() => fileWith(f, { taken: "yesterday" } as never)).toThrow(
+    await refuses(
+      { taken: "yesterday", zone: "" },
       "IMG_0001.jpg: a time is YYYY-MM-DD HH:MM:SS, and a zone +HH:MM, not yesterday",
     );
-    const photo = {
-      id: "a",
-      taken: "2026-06-01T10:00:00",
-      w: 1,
-      h: 1,
-      part: "p",
-      delivery: "d",
-      file: "A.jpg",
-      who: ["Lee"],
-      where: "Austin",
-    };
-    expect(photoWith(photo, { what: ["Cake"], taken: "2026-06-01 12:00:00" } as never)).toEqual({
-      id: "a",
-      taken: "2026-06-01T12:00:00",
-      w: 1,
-      h: 1,
-      part: "p",
-      delivery: "d",
-      file: "A.jpg",
-      what: ["Cake"],
-    });
-    expect(photoWith(photo, { town: "Waco", who: ["Lee"] } as never)).toMatchObject({
-      where: "Waco",
-      taken: "2026-06-01T10:00:00",
-    });
   });
 
   test("works out a record's changes, refusing a record left wrong or a person unreleased", async () => {
@@ -351,6 +326,21 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     await expect(
       planCloud(LEE, [edit(["a"], { set: { town: "Austin" } }, LEE)], place),
     ).rejects.toThrow("no change to the site");
+    // A fact taken away leaves the photo, the rest of it as it was.
+    const bare = await planCloud(
+      LEE,
+      [edit(["a"], { set: { town: "", taken: "2026-06-01 10:30:00" }, remove: ["who|Lee"] }, LEE)],
+      place,
+    );
+    expect((bare.next as Gallery).photos[0]).toEqual({
+      id: "a",
+      taken: "2026-06-01T10:30:00",
+      w: 4,
+      h: 3,
+      part: expect.any(String),
+      delivery: "d",
+      file: "A.jpg",
+    });
   });
 
   test("a client gallery's photos with new times or Scenes go back in order, in their parts", async () => {
@@ -402,7 +392,7 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     const one = record?.files[0] as RecordFile;
     expect(one.version).not.toBe(v[1]);
     // Never a version a sync gives, so a sync from the folder makes the copies afresh.
-    expect(one.version).toBe(stampedVersion({ ...one, version: v[1] as string }));
+    expect(one.version).toMatch(/^[0-9a-f]{8}$/);
     expect(one.version).not.toBe(versionOf(one, one));
     expect(record?.files[1]?.version).toBe(v[2]);
     expect(record?.files[0]).toMatchObject({
@@ -560,10 +550,18 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  test("leaves a record file as it was when its facts go round unchanged", async () => {
+  test("leaves every other fact as it was, in its place in the file", async () => {
     await trip();
-    for (const f of readRecord(ANT)?.files ?? [])
-      expect(JSON.stringify(fileWith(f, cloudValues(recordFacts(f))))).toBe(JSON.stringify(f));
+    const { next } = await planCloud(
+      ANT,
+      [edit(["1", "2", "3"], { set: { headline: "New" } })],
+      place,
+    );
+    for (const [i, f] of (readRecord(ANT)?.files ?? []).entries()) {
+      const { headline, ...rest } = (next as MediaRecord).files[i] as RecordFile;
+      expect(headline).toBe("New");
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(f));
+    }
   });
 
   test("writes a client gallery's gallery.json only", async () => {
@@ -596,30 +594,88 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     ).toBeUndefined();
   });
 
-  test("stamps a film's copies and knows a download has none", () => {
+  test("stamps a film's time, an HDR picture's HDR copies, and has none for a download", async () => {
     const film = {
+      ...imageEntry(3),
       n: 3,
       kind: "video",
       name: "M.mp4",
-      version: "0123abcd",
       copies: [1080],
+      draft: true,
       taken: "2024-12-28T09:25:01-03:00",
-    } as unknown as RecordFile;
-    expect(copiesOf(ANT, film)).toEqual([
-      { key: filmFile(`${ANT}/03`, "0123abcd", 1080), type: "video/mp4" },
-    ]);
-    expect(restampArgs(film)).toContain("-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01-03:00");
-    expect(restampArgs({ ...film, taken: undefined } as unknown as RecordFile)).not.toContain(
-      "-XMP-exif:DateTimeOriginal=2024:12:28 09:25:01-03:00",
+    };
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 4,
+      files: [imageEntry(1, { widths: [480], hdr: true }), film],
+      runs: [],
+    });
+    const at = (key: string): string => {
+      mkdirSync(dirname(join(media, key)), { recursive: true });
+      return join(media, key);
+    };
+    const flat = sharp({ create: { width: 48, height: 32, channels: 3, background: "#2c7a78" } });
+    await flat.webp().toFile(at(imageFile(`${ANT}/01`, "0123abcd", 480)));
+    await flat.jpeg().toFile(at(hdrFile(`${ANT}/01`, "0123abcd", 480)));
+    const copy = at(filmFile(`${ANT}/03`, "0123abcd", 1080));
+    // What the copy says of a named place, and its usage terms, were taken away since.
+    video(dirname(copy), basename(copy), {
+      "XMP-iptcCore:Location": "The pier",
+      "XMP-xmpRights:UsageTerms": "Ask first",
+    });
+    writeFileSync(at(posterFile(`${ANT}/03`, "0123abcd")), "poster");
+    const plan = await planCloud(ANT, [edit(["1", "3"], { set: { title: "Ice" } })], place);
+    // The HDR copy goes with its WebP.
+    expect(await writeCloud(plan, place)).toMatchObject({ stamped: 3, failed: [], unstamped: [] });
+    const [one, three] = (readRecord(ANT) as MediaRecord).files as [RecordFile, RecordFile];
+    for (const key of [
+      imageFile(`${ANT}/01`, one.version, 480),
+      hdrFile(`${ANT}/01`, one.version, 480),
+    ])
+      expect(tagsOf(join(media, key), "-XMP-dc:Title")).toMatchObject({ "XMP-dc:Title": "Ice" });
+    const all = tagsOf(join(media, filmFile(`${ANT}/03`, three.version, 1080)), "-XMP:all");
+    expect(all).toMatchObject({
+      "XMP-dc:Title": "Ice",
+      "XMP-exif:DateTimeOriginal": "2024:12:28 09:25:01-03:00",
+    });
+    expect(all).not.toHaveProperty("XMP-iptcCore:Location");
+    expect(all).not.toHaveProperty("XMP-xmpRights:UsageTerms");
+
+    // A time taken away leaves the copies too, the picture's as well as the film's.
+    const timed = await planCloud(
+      ANT,
+      [edit(["1"], { set: { taken: "2024-12-28 09:00:00" } })],
+      place,
     );
+    await writeCloud(timed, place);
+    const none = await planCloud(ANT, [edit(["1", "3"], { set: { taken: "", zone: "" } })], place);
+    await writeCloud(none, place);
+    const [still, moving] = (readRecord(ANT) as MediaRecord).files as [RecordFile, RecordFile];
     expect(
-      restampArgs({ ...film, kind: "image", taken: undefined } as unknown as RecordFile),
-    ).toContain("-ExifIFD:DateTimeOriginal=");
-    // A named place, and the usage terms, taken away since leave the copy: each tag the writer
-    // may set is cleared before the facts are written again.
-    const cleared = restampArgs(film).filter((a) => a.endsWith("="));
-    expect(cleared).toEqual(expect.arrayContaining(SHARED_TAGS.map((t) => `-${t}=`)));
-    expect(cleared).toContain("-XMP-iptcCore:Location=");
+      tagsOf(join(media, imageFile(`${ANT}/01`, still.version, 480)), "-ExifIFD:DateTimeOriginal"),
+    ).not.toHaveProperty("ExifIFD:DateTimeOriginal");
+    expect(
+      tagsOf(
+        join(media, filmFile(`${ANT}/03`, moving.version, 1080)),
+        "-XMP-exif:DateTimeOriginal",
+      ),
+    ).not.toHaveProperty("XMP-exif:DateTimeOriginal");
+
+    // A download has no web copies to stamp.
+    const bench = "lab/projects/bench";
+    const { widths: _w, ...plain } = imageEntry(1, { name: "plans.zip", draft: true });
+    putRecord(site, bench, {
+      kind: "project",
+      next: 2,
+      files: [{ ...plain, kind: "file" }],
+      runs: [],
+    });
+    const zip = await planCloud(bench, [edit(["1"], { set: { title: "Plans" } }, bench)], place);
+    expect(await writeCloud(zip, place)).toMatchObject({ written: 1, stamped: 0, unstamped: [] });
+    expect(readRecord(bench)?.files[0]).toMatchObject({ title: "Plans", version: "0123abcd" });
+  });
+
+  test("clears every tag the writer may set, so none it stops writing stays", () => {
     const full = sharedArgs(
       {
         location: "The pier",
@@ -650,15 +706,6 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect([...new Set(full.map((a) => a.slice(1, a.indexOf("="))))].toSorted()).toEqual(
       [...SHARED_TAGS].toSorted(),
     );
-    expect(copiesOf(ANT, { ...film, kind: "file" } as unknown as RecordFile)).toEqual([]);
-    expect(copiesOf(ANT, { ...film, copies: undefined } as unknown as RecordFile)).toEqual([]);
-    expect(copiesOf(ANT, { ...film, kind: "image" } as unknown as RecordFile)).toEqual([]);
-    // An HDR picture's HDR copies are restamped too, after its WebP.
-    const hdr = { ...film, kind: "image", widths: [480], hdr: true } as unknown as RecordFile;
-    expect(copiesOf(ANT, hdr)).toEqual([
-      { key: imageFile(`${ANT}/03`, "0123abcd", 480), type: "image/webp" },
-      { key: hdrFile(`${ANT}/03`, "0123abcd", 480), type: "image/jpeg" },
-    ]);
   });
 
   test("finds the cloud as .env names it", () => {

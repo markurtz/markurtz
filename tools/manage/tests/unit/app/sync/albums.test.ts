@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { EMPTY, type Local, readLocal, saveLocal } from "../../../../src/app/albums/local.ts";
+import { type Local, readLocal } from "../../../../src/app/albums/local.ts";
 import { readHeld, writeHeld } from "../../../../src/app/albums/held.ts";
 import { waitingFile } from "../../../../src/app/cloud-edit/waiting.ts";
 import { historyDir, historyFile } from "../../../../src/app/history/log.ts";
@@ -19,6 +19,7 @@ import {
   renamedIn,
 } from "../../../../src/app/sync/albums.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const A = "studio/albums/a";
 const B = "studio/albums/b";

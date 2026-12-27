@@ -5,11 +5,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { PICK_FILE_SCRIPT, pickFile } from "../../../src/app/timeline.ts";
 import { FIXTURES, scratch } from "../../helpers/media.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;

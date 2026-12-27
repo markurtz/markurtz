@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs } from "../../../../src/app/jobs.ts";
 import { draftsFile, keepDraft, readDrafts } from "../../../../src/app/page/drafts.ts";
@@ -27,6 +26,7 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { layoutOf } from "../../../../src/sync/gallery-page.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../helpers/settings.ts";
 
 const LEE = "studio/clients/lee";
 const KEY = "launch-key";

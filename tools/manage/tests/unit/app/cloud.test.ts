@@ -14,10 +14,11 @@ import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
+import { type Local } from "../../../src/app/albums/local.ts";
 import { photo, scratch, type Tags } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { tickAll } from "../../helpers/sync.ts";
+import { EMPTY, saveLocal } from "../../helpers/settings.ts";
 
 const KEEP_PREVIEWS = 50;
 

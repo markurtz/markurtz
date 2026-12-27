@@ -7,7 +7,6 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import type { Scanner } from "../../../../src/app/scan.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
@@ -17,6 +16,7 @@ import { writeTicked } from "../../../../src/sync/ticked.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);

@@ -8,13 +8,7 @@ import { saveLog } from "../../../../src/site/history.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  EMPTY,
-  keptBeside,
-  type Local,
-  readLocal,
-  saveLocal,
-} from "../../../../src/app/albums/local.ts";
+import { keptBeside, type Local, readLocal } from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
@@ -29,6 +23,7 @@ import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 import { tick, tickAll, untick } from "../../../helpers/sync.ts";
 import { readTicked } from "../../../../src/sync/ticked.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;

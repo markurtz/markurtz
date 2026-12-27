@@ -5,11 +5,11 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { accountOf, accountSaved, placesOf } from "../../../../src/app/places/service.ts";
 import { GeoNamesService } from "../../../../src/meta/online.ts";
 import type { ExifTool } from "../../../../src/shared/exiftool.ts";
 import { tempFolder } from "../../../helpers/temp.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const ACCOUNT_MS = 3000;
 

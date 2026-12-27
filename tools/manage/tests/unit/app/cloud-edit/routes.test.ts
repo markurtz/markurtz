@@ -9,7 +9,6 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { imageFile } from "@markurtz/media-contract/files";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
-import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import { logTo } from "../../../../src/app/history/log.ts";
 import type { CloudPlan } from "../../../../src/app/cloud-edit/edit.ts";
@@ -29,6 +28,7 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { EMPTY, saveLocal } from "../../../helpers/settings.ts";
 
 const KEEP_PREVIEWS = 50;
 
