@@ -114,7 +114,7 @@ export const researchLink = (p: {
 };
 
 /** A file's size as people read it: 840 KB, 4.5 MB, 1.2 GB. */
-export const sizeText = (bytes: number): string => {
+const sizeText = (bytes: number): string => {
   const units = ["KB", "MB", "GB"] as const;
   let size = bytes / 1000;
   let unit = 0;
@@ -256,7 +256,7 @@ export interface HomeCard {
 }
 
 /** How high a record ranks on Home: its priority, or 3 when it's pinned on a list with none, else 1. */
-export const homeLevel = (r: {
+const homeLevel = (r: {
   readonly priority?: 1 | 2 | 3 | undefined;
   readonly pin?: boolean | undefined;
 }): number => r.priority ?? (r.pin ? 3 : 1);
@@ -331,7 +331,7 @@ export const homePicks = (
  * @param p The post.
  * @param i Its place in the row.
  */
-export const postCover = (p: Pick<Post, "list">, i = 0): string =>
+const postCover = (p: Pick<Post, "list">, i = 0): string =>
   placeholder(p.list === "explainers" ? "explainer" : p.list === "notes" ? "note" : "post", i);
 
 /**

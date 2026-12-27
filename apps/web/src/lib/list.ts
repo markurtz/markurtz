@@ -123,7 +123,7 @@ export const NAME = "az";
 export const OWN = "own";
 
 /** A name's letter for the A to Z rail: its first letter, without accents, or # for a digit. */
-export const letterOf = (name: string): string => {
+const letterOf = (name: string): string => {
   const c = unmark(name)
     .normalize("NFD")
     .replace(/[^\p{L}\p{N}]/gu, "")
@@ -170,7 +170,7 @@ interface SortGroup {
 }
 
 /** A group's anchor: a year's is `y-2024`, any other's `g-` and its heading. */
-export const groupId = (label: string): string =>
+const groupId = (label: string): string =>
   isYear(label) ? `y-${label}` : `g-${slug(label)}`;
 
 /**

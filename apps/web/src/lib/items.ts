@@ -43,7 +43,7 @@ export const wordsOf = (filters: readonly Filter[], param: string): Record<strin
  *
  * @param rank Its place within its group.
  */
-export const byList = (
+const byList = (
   order: readonly string[],
   value: string,
   words: Words,
@@ -61,7 +61,7 @@ export const byList = (
  * @param bands The bands' floors, highest first; below the last is "fewer".
  * @param band The heading of a band, with `{n}`; `few` heads the counts under every band.
  */
-export const byCount = (
+const byCount = (
   n: number,
   bands: readonly number[],
   band: string,
@@ -271,7 +271,7 @@ export const recipeItems = (
 };
 
 /** Each course's three animated drawings, which its recipe cards without a photo take turns showing. */
-export const RECIPE_ART = {
+const RECIPE_ART = {
   main: ["rec-pot", "mn-carve", "mn-burger"],
   side: ["sd-sheet", "sd-mash", "sd-col"],
   salad: ["sl-bowl", "sl-bottle", "sl-spin"],

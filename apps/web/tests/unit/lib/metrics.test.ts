@@ -6,26 +6,27 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { content } from "../../../src/lib/content";
-import {
-  CITATIONS,
-  PAPERS,
-  PATENTS,
-  STARS,
-  citesOf,
-  compact,
-  filledHandle,
-  homeStats,
-  roughly,
-} from "../../../src/lib/metrics";
+import { citesOf, compact, filledHandle, homeStats } from "../../../src/lib/metrics";
 import { siteConfig } from "../../../src/site.config";
 import { captureConsole } from "@markurtz/testing/console";
 import { withEnv } from "@markurtz/testing/env";
 import { server } from "../../helpers/setup";
 
+type Metrics = Pick<typeof import("../../../src/lib/metrics"), "homeStats" | "filledHandle">;
+
+/** A headline count as Home and a profile write it: the nearest 500 as "1.5K", under 500 exact. */
+const headline = (n: number): string =>
+  n < 500 ? String(n) : `${(Math.round(n / 500) / 2).toLocaleString("en-US")}K`;
+/** Home's star count, and a profile's citations, as a page shows them. */
+const starsShown = (m: Metrics): string | undefined => m.homeStats()[0]?.value;
+const citationsShown = (m: Metrics): string => m.filledHandle("{citations}");
+
 describe("metrics", { tags: ["smoke"] }, () => {
   test("without a fetch, stars and citations are the stored numbers", () => {
-    expect(STARS).toBe(siteConfig.metrics.stars);
-    expect(CITATIONS).toBe(siteConfig.metrics.citations);
+    expect(starsShown({ homeStats, filledHandle })).toBe(headline(siteConfig.metrics.stars));
+    expect(citationsShown({ homeStats, filledHandle })).toBe(
+      headline(siteConfig.metrics.citations),
+    );
   });
 
   test("the stored numbers say the day they were fetched", () => {
@@ -35,18 +36,20 @@ describe("metrics", { tags: ["smoke"] }, () => {
   });
 
   test("papers, patents and talks are counted from the stored items", () => {
+    const of = (...kinds: string[]): number =>
+      content.research.filter((p) => kinds.includes(p.kind)).length;
     // A report counts as a paper, as it does on a role's card.
-    expect(PAPERS).toBe(
-      content.research.filter((p) => p.kind === "Paper" || p.kind === "Report").length,
-    );
-    expect(PAPERS + PATENTS).toBe(content.research.length);
-    expect(PATENTS).toBe(content.research.filter((p) => p.kind === "Patent").length);
+    const [papers, patents] = [of("Paper", "Report"), of("Patent")];
+    expect(papers + patents).toBe(content.research.length);
     expect(homeStats().map((s) => s.value)).toEqual([
-      roughly(STARS),
-      String(PAPERS),
-      String(PATENTS),
+      headline(siteConfig.metrics.stars),
+      String(papers),
+      String(patents),
       String(content.talks.length),
     ]);
+    expect(filledHandle("{papers} papers · {citations} citations")).toBe(
+      `${papers} papers · ${headline(siteConfig.metrics.citations)} citations`,
+    );
   });
 
   test("only papers carry citations", () => {
@@ -54,23 +57,9 @@ describe("metrics", { tags: ["smoke"] }, () => {
       expect(citesOf(p) === undefined).toBe(p.kind !== "Paper" || p.cites === undefined);
   });
 
-  test("big counts are shortened and handles are filled", () => {
+  test("a sort band's heading shortens a big count", () => {
     expect(compact(950)).toBe("950");
     expect(compact(12_495)).toBe("12.5k");
-    expect(filledHandle("{papers} papers · {citations} citations")).toBe(
-      `${PAPERS} papers · ${roughly(CITATIONS)} citations`,
-    );
-  });
-
-  test("headline citations round to the nearest 500, and small counts stay exact", () => {
-    expect(roughly(65)).toBe("65");
-    expect(roughly(499)).toBe("499");
-    expect(roughly(836)).toBe("1K");
-    expect(roughly(1_240)).toBe("1K");
-    expect(roughly(1_250)).toBe("1.5K");
-    expect(roughly(12_495)).toBe("12.5K");
-    expect(roughly(12_760)).toBe("13K");
-    expect(homeStats()[1]?.n).toBe(roughly(CITATIONS));
   });
 });
 
@@ -95,7 +84,29 @@ const fresh = async (
   return import("../../../src/lib/metrics");
 };
 
+/** Answers for every repository's stars and for the Scholar profile, whose total is `citations`. */
+const answers = (citations: number): Parameters<typeof server.use> => [
+  http.get("https://api.github.com/repos/:owner/:name", () => HttpResponse.json({})),
+  http.get(scholarUrl(), () =>
+    HttpResponse.text(`<td class="gsc_rsb_std">${String(citations)}</td>`),
+  ),
+];
+
 describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () => {
+  test.each([
+    [65, "65"],
+    [499, "499"],
+    [836, "1K"],
+    [1_240, "1K"],
+    [1_250, "1.5K"],
+    [12_495, "12.5K"],
+    [12_760, "13K"],
+  ])("%i citations show as %s, on a profile and on Home", async (n, shown) => {
+    const m = await fresh(answers(n));
+    expect(citationsShown(m)).toBe(shown);
+    expect(m.homeStats()[1]?.n).toBe(shown);
+  });
+
   const paper = content.research.find((p) => p.kind === "Paper" && p.title.length > 20);
 
   test("adds up the stars and reads each paper's citations from Scholar", async () => {
@@ -109,16 +120,16 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
         }),
         http.get(scholarUrl(), () =>
           HttpResponse.text(
-            `<td class="gsc_rsb_std">1234</td>${row(title, "77")}${row("Something else", "")}`,
+            `<td class="gsc_rsb_std">432</td>${row(title, "77")}${row("Something else", "")}`,
           ),
         ),
       ],
       { GITHUB_TOKEN: "t" },
     );
     const repos = content.software.filter((r) => !r.closed && !r.url);
-    expect(m.STARS).toBe(2 * repos.length);
+    expect(starsShown(m)).toBe(headline(2 * repos.length));
     expect(auth.every((a) => a === "Bearer t")).toBe(true);
-    expect(m.CITATIONS).toBe(1234);
+    expect(citationsShown(m)).toBe("432");
     expect(paper && m.citesOf(paper)).toBe(77);
   });
 
@@ -129,7 +140,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
         HttpResponse.text(`<td class="gsc_rsb_std">5</td>${row("**Short** &amp;", "9")}`),
       ),
     ]);
-    expect(m.STARS).toBe(0);
+    expect(starsShown(m)).toBe("0");
     const base = { ...(paper as NonNullable<typeof paper>), cites: 3 };
     expect(m.citesOf({ ...base, title: "Short title, longer" })).toBe(9);
     expect(m.citesOf({ ...base, title: "Nothing alike" })).toBe(3);
@@ -148,8 +159,10 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
       http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
     ]);
     // The total counts the failed one by its stored stars.
-    expect(m.STARS).toBe(100_000 * (repos.length - 1) + (broken?.stars ?? 0));
-    expect(broken?.stars).toBeGreaterThan(0);
+    const others = 100_000 * (repos.length - 1);
+    expect(starsShown(m)).toBe(headline(others + (broken?.stars ?? 0)));
+    // It has enough of them to show in the total.
+    expect(starsShown(m)).not.toBe(headline(others));
     // A repository not fetched keeps its stored stars; the others take their fetched ones.
     expect(m.starsOf(broken as (typeof repos)[number])).toBe(broken?.stars);
     expect(m.starsOf(repos.at(1) as (typeof repos)[number])).toBe(100_000);
@@ -199,7 +212,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
       ),
       http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
     ]);
-    expect(m.STARS).toBe(siteConfig.metrics.stars);
+    expect(starsShown(m)).toBe(headline(siteConfig.metrics.stars));
   });
 
   test("a row's count is read within its own row, and an empty title matches nothing", async () => {
@@ -230,8 +243,8 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
       ],
       { GITHUB_ACTIONS: undefined },
     );
-    expect(m.STARS).toBe(siteConfig.metrics.stars);
-    expect(m.CITATIONS).toBe(siteConfig.metrics.citations);
+    expect(starsShown(m)).toBe(headline(siteConfig.metrics.stars));
+    expect(citationsShown(m)).toBe(headline(siteConfig.metrics.citations));
     expect(printed.warn).toEqual([
       expect.stringMatching(
         /^metrics: GitHub stars not fetched, using the stored number \(Error: https:\/\/api\.github\.com\/repos\/.*: 403\)$/,
@@ -277,7 +290,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
         HttpResponse.json({ stargazers_count: 1 }),
       ),
     ]);
-    expect(m.CITATIONS).toBe(siteConfig.metrics.citations);
+    expect(citationsShown(m)).toBe(headline(siteConfig.metrics.citations));
     expect(printed.warn[0]).toMatch(/no Google Scholar profile in site\.config\.ts/);
   });
 });

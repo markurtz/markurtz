@@ -7,7 +7,6 @@ import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { content } from "../../../src/lib/content";
 import {
-  CARD_ART,
   albumArt,
   ownPicture,
   placeholder,
@@ -16,7 +15,27 @@ import {
   researchSet,
 } from "../../../src/lib/card-art";
 
-const names = Object.values(CARD_ART).flat();
+/** Every kind of card: the type names them, so one added there and not here fails the type check. */
+const KINDS: Record<Parameters<typeof placeholder>[0], true> = {
+  paper: true,
+  patent: true,
+  talk: true,
+  software: true,
+  woodworking: true,
+  "3d-printing": true,
+  electronics: true,
+  photo: true,
+  experiment: true,
+  explainer: true,
+  note: true,
+  post: true,
+  album: true,
+  film: true,
+  plan: true,
+};
+const names = (Object.keys(KINDS) as (keyof typeof KINDS)[]).flatMap((kind) =>
+  [0, 1, 2].map((i) => placeholder(kind, i)),
+);
 
 describe("card drawings", { tags: ["sanity"] }, () => {
   test("each name ships a drawing and a still", () => {
