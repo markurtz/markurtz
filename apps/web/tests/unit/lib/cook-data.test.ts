@@ -4,11 +4,10 @@
 // @vitest-environment node
 // The dock's copy of a recipe: its steps, amounts, swaps and grams in a cup; and of a project's
 // guide: its materials, and each step's photo and tools.
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { recipes } from "../../../src/lib/content";
-import { readGuide } from "../../../src/lib/content/guides";
-import { readCollections } from "../../../src/lib/content/files";
+import { readGuides, type Guide } from "../../../src/lib/content/guides";
+import { content } from "../../../src/lib/content";
 import { cookRecipe, guideCook } from "../../../src/lib/cook-data";
 import { gearIndex } from "../../../src/lib/toolkit";
 
@@ -59,13 +58,12 @@ describe("cookRecipe", { tags: ["sanity"] }, () => {
 
 describe("guideCook", { tags: ["sanity"] }, () => {
   test("carries a guide's materials, its steps with their photos and tools, and no swaps", () => {
-    const g = readGuide(
-      "x",
-      readFileSync("tests/fixtures/guides/couches/guide.cook", "utf8"),
-      undefined,
-      gearIndex(readCollections().toolkit),
-      undefined,
-    );
+    const g = readGuides(
+      "tests/fixtures/guides",
+      [{ slug: "couches" }],
+      gearIndex(content.toolkit),
+      new Map(),
+    ).get("couches") as Guide;
     const photo = { src: "a.webp", width: 2, height: 1, alt: "A." };
     const c = guideCook(
       "couches",

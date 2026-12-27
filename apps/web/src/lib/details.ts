@@ -203,7 +203,7 @@ export const postLine = (p: Pick<Post, "date" | "read">): string =>
   `${longDate(p.date)} · ${fill("post.readTime", { n: p.read ?? 4 })}`;
 
 /** Splits a list written as text ("a, b and c") into its entries. */
-export const listOf = (text: string | undefined): string[] =>
+const listOf = (text: string | undefined): string[] =>
   splitList(text ?? "").map((s) => s.charAt(0).toUpperCase() + s.slice(1));
 
 /**

@@ -12,30 +12,32 @@ import {
   ALBUM_PLACEHOLDER_FILE,
   placeholderFile,
   placeholderImage,
-  placeholderKind,
 } from "../../../src/lib/placeholders";
 import { buildFilm, projectEntry, withMedia } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 
 const KINDS = ["album", "film", "build", "design"] as const;
 
-describe("placeholderKind", { tags: ["sanity"] }, () => {
+/** The drawing's file, by its kind. */
+const drawing = (kind: string): string => `src/assets/placeholders/${kind}.svg`;
+
+describe("which drawing a key shows", { tags: ["sanity"] }, () => {
   test.each([
     ["site/coming-soon", "album"],
     ["studio/an-album/02", "album"],
     ["lab/projects/no-such-project/01", "build"],
     ["lab/recipes/chili/01", "recipe"],
   ])("%s shows the %s drawing", (key, kind) => {
-    expect(placeholderKind(key)).toBe(kind);
+    expect(placeholderFile(key)).toBe(drawing(kind));
   });
 
   test("a film and its poster show the film drawing, by the films list and not by the key's name", () => {
     // A film's key is numbered like a photo's: `studio/albums/an-album/02`.
     withMedia({ films: [buildFilm({ key: "studio/albums/an-album/02", placeholder: true })] });
-    expect(placeholderKind("studio/albums/an-album/02")).toBe("film");
-    expect(placeholderKind("studio/albums/an-album/02-poster")).toBe("film");
-    expect(placeholderKind("studio/albums/an-album/01")).toBe("album");
-    expect(placeholderKind("studio/albums/other/film")).toBe("album");
+    expect(placeholderFile("studio/albums/an-album/02")).toBe(drawing("film"));
+    expect(placeholderFile("studio/albums/an-album/02-poster")).toBe(drawing("film"));
+    expect(placeholderFile("studio/albums/an-album/01")).toBe(drawing("album"));
+    expect(placeholderFile("studio/albums/other/film")).toBe(drawing("album"));
   });
 
   test("a Lab project's photo shows the design drawing only when it has no build", async () => {
@@ -48,8 +50,8 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
       },
       () => import("../../../src/lib/placeholders"),
     );
-    expect(fresh.placeholderKind("lab/projects/plans-only/01")).toBe("design");
-    expect(fresh.placeholderKind("lab/projects/made/01")).toBe("build");
+    expect(fresh.placeholderFile("lab/projects/plans-only/01")).toBe(drawing("design"));
+    expect(fresh.placeholderFile("lab/projects/made/01")).toBe(drawing("build"));
   });
 
   test("the image and the file name the same drawing", () => {

@@ -151,10 +151,6 @@ export const readOwnPage = (root: string, name: OwnPageName, site: Site): OwnRea
   return { name, file, page };
 };
 
-/** Every one of the site's own pages, read. */
-export const readOwnPages = (root: string, site: Site): OwnRead[] =>
-  (Object.keys(OWN_PAGES) as OwnPageName[]).map((name) => readOwnPage(root, name, site));
-
 /** An address as the site's page code writes it: `/lab/projects` is `lab/projects/`, `/` is empty. */
 const pathOf = (address: string): string => (address === "/" ? "" : `${address.slice(1)}/`);
 

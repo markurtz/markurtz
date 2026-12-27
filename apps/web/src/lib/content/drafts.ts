@@ -72,9 +72,6 @@ export const draftSlugs = (
   return new Set(folders.filter((f) => f.startsWith(at)).map((f) => f.slice(at.length)));
 };
 
-/** Forgets the drafts read, for a test that changes its content folder. */
-export const forgetDrafts = (): void => read.clear();
-
 /** Whether an address names one of the drafts. */
 export const namesDraft = (address: string, drafts: ReadonlySet<string>): boolean =>
   drafts.size > 0 && pointedAt(address, [...drafts]) !== undefined;

@@ -190,7 +190,7 @@ const fitExact = (ps: readonly Priority[]): Fit => {
  * @param ps The items' priorities, newest first.
  * @returns The rows, top to bottom.
  */
-export const fitGroup = (ps: readonly Priority[]): Row[] => {
+const fitGroup = (ps: readonly Priority[]): Row[] => {
   if (ps.length <= EXACT) return [...fitExact(ps).rows];
   const rows: Row[] = [];
   let left = ps.map((_, i) => i);

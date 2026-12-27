@@ -375,7 +375,7 @@ export const unitIssues = (ingredients: readonly RecipeIngredient[]): string[] =
  * @param labels The labels file.
  * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
  */
-export const readRecipe = (
+const readRecipe = (
   folder: string,
   slug: string,
   files: { readonly page: string; readonly cook: string },
@@ -450,7 +450,7 @@ export const readRecipe = (
  * @param drafts The slugs of draft recipes a build leaves out: a use of one is a plain ingredient,
  *   named by its slug's words.
  */
-export const linkRecipes = (
+const linkRecipes = (
   list: Recipe[],
   fileOf: (slug: string) => string,
   drafts: ReadonlySet<string> = new Set(),

@@ -140,13 +140,6 @@ const collectionPath = (name: RecordCollection | DocumentCollection): string =>
         ? `src/content/${name}/`
         : `src/content/${name}.yaml`;
 
-/**
- * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
- * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml`, its words its body rows); a folder starting
- * with `_` is a template.
- */
-export const POSTS_DIR = "posts";
-
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
 
@@ -160,7 +153,7 @@ export const PLAIN: readonly PlainCollection[] = RECORDS.filter(
  * What a reader of the content hands over, before it is put together: Astro's collections in a
  * build, the files themselves outside one (the README's blocks, the Site manager, the tests).
  */
-export interface Sources {
+interface Sources {
   /** One record collection's entries, as its files hold them. */
   readonly records: (name: PlainCollection) => readonly Entry<unknown>[];
   /** One single-document collection's document. */

@@ -137,7 +137,7 @@ const BUNDLED = "_astro";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /** The plain-text files the build writes, by their path from the site's root. */
-export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];
+const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];
 
 /**
  * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security

@@ -6,7 +6,6 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   clampScale,
-  parseQuantity,
   parseScale,
   plain,
   scaleCount,
@@ -29,14 +28,16 @@ describe("a recipe's scale as someone types it", { tags: ["sanity"] }, () => {
     ["½", 0.5],
     ["1½", 1.5],
     ["1 ¾", 1.75],
-  ])("parseQuantity reads %j as %d", (text, n) => {
-    expect(parseQuantity(text)).toBeCloseTo(n);
+  ])("a box reads %j as %d", (text, n) => {
+    // Servings of a recipe that makes one are the number itself.
+    expect(scaleForServings(text, 1)).toBeCloseTo(n);
   });
 
   test.each(["", "x", "abc", "0", "-2", "1/0", "1..5", "2 cups", "1/2/3"])(
-    "parseQuantity gives nothing for %j",
+    "a box gives nothing for %j",
     (text) => {
-      expect(parseQuantity(text)).toBeUndefined();
+      expect(scaleForServings(text, 1)).toBeUndefined();
+      expect(parseScale(text)).toBeUndefined();
     },
   );
 

@@ -46,7 +46,7 @@ export const itemMedia = (
  * key (`studio/albums/<album>/07` is `07`), which never changes when photos are added, removed or
  * reordered. A photo kept elsewhere on the media host falls back to its place in the album.
  */
-export const itemSlug = (s: Work, which: Which): string => {
+const itemSlug = (s: Work, which: Which): string => {
   if (which === "film") return "film";
   const own = (s.photos[which - 1] ?? "").slice(`studio/albums/${s.slug}/`.length);
   return (s.photos[which - 1] ?? "").startsWith(`studio/albums/${s.slug}/`) && /^\d+$/.test(own)

@@ -12,7 +12,6 @@ import {
   albumChips,
   albumShare,
   itemShare,
-  listOf,
   photoChips,
   postChips,
   postLine,
@@ -234,9 +233,10 @@ describe("projectChips", { tags: ["sanity"] }, () => {
     expect(texts(chips)).toEqual(["2024", "WIP"]);
   });
 
-  test("listOf splits a list written as text", () => {
-    expect(listOf("a, b and c")).toEqual(["A", "B", "C"]);
-    expect(listOf(undefined)).toEqual([]);
+  test("its materials are split from the list written as text", () => {
+    const of = (materials?: string) => texts(projectChips(ctx, buildProject({ materials })));
+    expect(of("a, b and c")).toEqual(["2024", "A", "B", "C", "Done"]);
+    expect(of(undefined)).toEqual(["2024", "Done"]);
   });
 });
 

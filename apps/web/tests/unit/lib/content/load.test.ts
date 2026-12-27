@@ -6,7 +6,6 @@
 // merged by date.
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { readCollections } from "../../../../src/lib/content/files";
 import {
   assemble,
   collectionsOf,
@@ -14,7 +13,6 @@ import {
   PLAIN,
   type Collections,
   type Entry,
-  type Sources,
 } from "../../../../src/lib/content/load";
 import { COMING_SOON } from "../../../../src/lib/content/pictures";
 import { ContentError } from "../../../../src/lib/content/problems";
@@ -25,7 +23,9 @@ import {
   type Post,
 } from "../../../../src/lib/content/schema";
 import { tempDir } from "@markurtz/testing/fs";
-import { withSamples } from "../../../helpers/astro-content";
+import { CONTENT_DIR, readContent } from "../../../../src/lib/content/files";
+import { getCollection, mediaRecords } from "../../../helpers/astro-content";
+import { withCollections } from "../../../helpers/content";
 import type { PageOf } from "../../../../src/lib/content/pages";
 import {
   buildRecord,
@@ -39,7 +39,25 @@ import {
   projectEntry,
 } from "../../../helpers/builders";
 
-const REAL = readCollections();
+const from = new Map(
+  await Promise.all(
+    [...PLAIN, ...DOCUMENTS, "studio", "projects", "hosted", "media"].map(
+      async (name) => [name, await getCollection(name as never)] as const,
+    ),
+  ),
+);
+const entriesOf = <T>(name: string): Entry<T>[] => from.get(name) as Entry<T>[];
+
+/** The repo's collections, put together as the site does. */
+const REAL = collectionsOf({
+  records: entriesOf,
+  document: (name) => entriesOf(name)[0]?.data,
+  albums: entriesOf("studio"),
+  projects: entriesOf("projects"),
+  hosted: entriesOf("hosted"),
+  media: entriesOf("media"),
+  root: CONTENT_DIR,
+});
 
 /** The repo's collections with some replaced. */
 const collections = (overrides: Partial<Collections> = {}): Collections => ({
@@ -87,7 +105,7 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 };
 
 /** A reader that hands over one of everything, and notes what it was asked for. */
-const reader = (asked: string[]): Sources => ({
+const reader = (asked: string[]): Parameters<typeof collectionsOf>[0] => ({
   records: (name) => {
     asked.push(name);
     return name === "posts" ? [buildPostEntry("2026-01-out", { title: "Out" })] : [];
@@ -127,9 +145,12 @@ describe("collectionsOf", { tags: ["sanity"] }, () => {
   });
 
   test("the files' reader and the build's give the same content", async () => {
-    const { content } = await import("../../../../src/lib/content");
-    // The tests' build reads the sample media records too, so the files' reader is given them.
-    const files = assemble(withSamples(readCollections())) as unknown as Record<string, unknown>;
+    // The tests' build reads the sample media records too, which the files' reader doesn't.
+    const { content } = await withCollections(
+      { media: mediaRecords(CONTENT_DIR) },
+      () => import("../../../../src/lib/content"),
+    );
+    const files = readContent() as unknown as Record<string, unknown>;
     const built = content as unknown as Record<string, unknown>;
     const differs = Object.keys({ ...files, ...built }).filter(
       (k) => JSON.stringify(files[k]) !== JSON.stringify(built[k]),

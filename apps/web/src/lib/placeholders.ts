@@ -36,7 +36,7 @@ const DIR = "src/assets/placeholders";
  * Which drawing a key shows. A film or its poster shows the film; a recipe's photo shows the wok; a Lab project's photo shows the build,
  * or the design for a project with only a design; anything else is an album photo.
  */
-export const placeholderKind = (key: string): PlaceholderKind => {
+const placeholderKind = (key: string): PlaceholderKind => {
   // A film's key is its file's number in its record, like a photo's, so the films list says.
   if (content.media.films.some((f) => f.key === key || `${f.key}-poster` === key)) return "film";
   if (key.startsWith("lab/recipes/")) return "recipe";

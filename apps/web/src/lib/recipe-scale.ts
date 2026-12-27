@@ -32,7 +32,7 @@ const VULGAR: Readonly<Record<string, number>> = {
  * @param text What was typed.
  * @returns The number, or undefined when it isn't one or isn't above zero.
  */
-export const parseQuantity = (text: string): number | undefined => {
+const parseQuantity = (text: string): number | undefined => {
   let s = text
     .trim()
     .toLowerCase()

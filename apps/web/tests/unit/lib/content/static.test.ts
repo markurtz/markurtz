@@ -13,11 +13,11 @@ import { readSiteFile } from "../../../../src/lib/content/short";
 import {
   accessibilityOf,
   copyOf,
+  OWN_PAGES,
   keptProse,
   ownLookups,
   type OwnPageName,
   readOwnPage,
-  readOwnPages,
   toolkitOf,
 } from "../../../../src/lib/content/static";
 
@@ -48,7 +48,9 @@ const unchecked = (block: { id: string; type: string; pick?: { path: string }[] 
 
 describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("every one reads and checks", () => {
-    expect(readOwnPages(CONTENT_DIR, site).map((p) => p.name)).toContain("home");
+    const names = Object.keys(OWN_PAGES) as OwnPageName[];
+    expect(names).toContain("home");
+    for (const name of names) expect(copy(name).data.title).not.toBe("");
   });
 
   test("Home: its rows in order, each section's ids from its title, picks by their kind", () => {

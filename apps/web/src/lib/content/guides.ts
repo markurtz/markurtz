@@ -56,7 +56,7 @@ export const hasGuide = (g: Guide | undefined): g is Guide =>
  * @param record The project's media record, which every step photo must be in; none has no items.
  * @throws {ContentError} Naming `guide.cook` or `page.yaml` and each problem.
  */
-export const readGuide = (
+const readGuide = (
   folder: string,
   text: string,
   photos: Readonly<Record<string, number>> | undefined,

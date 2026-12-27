@@ -7,7 +7,6 @@ import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
   headers,
-  TEXT_FILES,
   llms,
   redirects,
   robots,
@@ -179,8 +178,12 @@ describe("machine files", { tags: ["sanity"] }, () => {
     const written = readdirSync("src/pages", { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".txt.ts"))
       .map((f) => f.slice(0, -".ts".length));
-    expect(TEXT_FILES.toSorted()).toEqual(written.toSorted());
-    for (const file of TEXT_FILES)
+    expect(written.length).toBeGreaterThan(0);
+    const plain = blocks.filter((b) => b.includes("Content-Type: text/plain"));
+    expect(plain.map((b) => b.split("\n")[0]).toSorted()).toEqual(
+      written.map((f) => `/${f}`).toSorted(),
+    );
+    for (const file of written)
       expect(blocks).toContain(
         `/${file}\n  ! Content-Type\n  Content-Type: text/plain; charset=utf-8`,
       );

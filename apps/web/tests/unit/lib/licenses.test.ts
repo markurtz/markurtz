@@ -4,8 +4,9 @@
 // @vitest-environment node
 // The footer's license line, page by page: code and writing always, photos, films and YouTube
 // thumbnails only on a page that shows them, and never from the head or the footer itself.
-import { describe, expect, test } from "vitest";
-import { heldIn, licenseLine, withLicenses } from "../../../src/lib/licenses";
+import { describe, expect, test, vi } from "vitest";
+import { withEnv } from "@markurtz/testing/env";
+import { licenseLine, withLicenses } from "../../../src/lib/licenses";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import {
   FILM_COPIES,
@@ -26,38 +27,46 @@ const film = `<video poster="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg"><so
 const thumb = `<img src="https://i.ytimg.com/vi/abc/hqdefault.jpg">`;
 const home = `<img src="${MEDIA_BASE}home/01/800-0badc0de.webp" alt="">`;
 
-describe("heldIn", { tags: ["sanity"] }, () => {
+/** What the footer's line says a page holds, beyond code and writing. */
+const heldBy = (html: string, write = withLicenses): string[] => {
+  const line = /data-licenses>([^<]*)</.exec(write(html))?.[1] ?? "";
+  return line.split(" · ").slice(1, -1);
+};
+const PHOTOS = ["Photos CC BY-NC"];
+const FILMS = ["Films CC BY-NC"];
+
+describe("what a page holds", { tags: ["sanity"] }, () => {
   test("every file name the media contract makes is found, whatever its size or version", () => {
     const key = "studio/albums/antarctica/01";
     for (const size of [480, 2400, 12_000]) {
       const names = [imageFile(key, "0123abcd", size), hdrFile(key, "ffffffff", size)];
       for (const name of names)
-        expect([...heldIn(page("", `<img src="${MEDIA_BASE}${name}">`))]).toEqual(["photos"]);
+        expect(heldBy(page("", `<img src="${MEDIA_BASE}${name}">`))).toEqual(PHOTOS);
     }
     for (const name of [
       ...FILM_COPIES.map((c) => filmFile(key, "0badc0de", c)),
       posterFile(key, "0badc0de"),
     ])
-      expect([...heldIn(page("", `<video src="${MEDIA_BASE}${name}">`))]).toEqual(["films"]);
+      expect(heldBy(page("", `<video src="${MEDIA_BASE}${name}">`))).toEqual(FILMS);
     // A download on the media host is neither.
     const pdf = downloadFile("lab/projects/bench/03", "0123abcd", "Bench Plans.pdf");
-    expect(heldIn(page("", `<a href="${MEDIA_BASE}${pdf}">`)).size).toBe(0);
+    expect(heldBy(page("", `<a href="${MEDIA_BASE}${pdf}">`))).toEqual([]);
   });
 
   test("finds photos by their media-host address, HDR copies and the site's own included", () => {
-    expect([...heldIn(page("", photo))]).toEqual(["photos"]);
-    expect([...heldIn(page("", hdr))]).toEqual(["photos"]);
-    expect([...heldIn(page("", home))]).toEqual(["photos"]);
+    expect(heldBy(page("", photo))).toEqual(PHOTOS);
+    expect(heldBy(page("", hdr))).toEqual(PHOTOS);
+    expect(heldBy(page("", home))).toEqual(PHOTOS);
     // A mark alone, with no photo on the host, is nothing.
-    expect(heldIn(page("", `<img src="/_astro/bench.Bx1.webp" data-photo alt="">`)).size).toBe(0);
+    expect(heldBy(page("", `<img src="/_astro/bench.Bx1.webp" data-photo alt="">`))).toEqual([]);
   });
 
   test("finds films by their MP4s or posters, and YouTube thumbnails by their host", () => {
-    expect([...heldIn(page("", film))]).toEqual(["films"]);
-    expect([
-      ...heldIn(page("", `<img src="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg">`)),
-    ]).toEqual(["films"]);
-    expect([...heldIn(page("", thumb))]).toEqual(["thumbs"]);
+    expect(heldBy(page("", film))).toEqual(FILMS);
+    expect(heldBy(page("", `<img src="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg">`))).toEqual(
+      FILMS,
+    );
+    expect(heldBy(page("", thumb))).toEqual(["Video thumbnails © their owners"]);
   });
 
   test("a page of words holds nothing: drawings, downloads and the head's preview image don't count", () => {
@@ -65,18 +74,21 @@ describe("heldIn", { tags: ["sanity"] }, () => {
     const body =
       `<img src="/_astro/placeholder.svg" alt=""><a href="${MEDIA_BASE}workshop/bench/bench-plans.pdf">Plans</a>` +
       `<p>data-photos are a class of their own</p>`;
-    expect(heldIn(page(og, body)).size).toBe(0);
+    expect(heldBy(page(og, body))).toEqual([]);
   });
 
   test("the footer below the page doesn't count", () => {
     const html = page("", "", "Code").replace("</footer>", `${thumb}</footer>`);
-    expect(heldIn(html).size).toBe(0);
+    expect(heldBy(html)).toEqual([]);
   });
 
-  test("reads another media host when given one", () => {
-    const other = photo.replaceAll(MEDIA_BASE, "https://media.example.com/");
-    expect(heldIn(page("", other), "https://media.example.com/")).toEqual(new Set(["photos"]));
-    expect(heldIn(page("", other)).size).toBe(0);
+  test("reads another media host when the build is given one", async () => {
+    const other = page("", photo.replaceAll(MEDIA_BASE, "https://media.example.com/"));
+    expect(heldBy(other)).toEqual([]);
+    withEnv({ PUBLIC_MEDIA_BASE: "https://media.example.com/" });
+    vi.resetModules();
+    const elsewhere = await import("../../../src/lib/licenses");
+    expect(heldBy(other, elsewhere.withLicenses)).toEqual(PHOTOS);
   });
 });
 

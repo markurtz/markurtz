@@ -139,7 +139,7 @@ export const projectRecords = (entries: readonly Entry<ProjectPage>[]): Entry<Pr
  * @param p Its page document.
  * @param order Its place in the site's order.
  */
-export const projectRecord = (slug: string, p: ProjectPage, order: number): ProjectRecord => ({
+const projectRecord = (slug: string, p: ProjectPage, order: number): ProjectRecord => ({
   order,
   title: p.title,
   desc: p.summary,

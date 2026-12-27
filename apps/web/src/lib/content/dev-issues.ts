@@ -96,7 +96,7 @@ const COLLECTION_DIRS: Readonly<Record<string, readonly [dir: string, own: boole
  * @param collection The collection, when the lines name its entries.
  * @param lines One line per problem.
  */
-export const byPage = (
+const byPage = (
   file: string,
   collection: string | undefined,
   lines: readonly string[],

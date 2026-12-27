@@ -5,7 +5,6 @@
 // The dev server's content problems, each held for the page it costs.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
-  byPage,
   heldRead,
   inFolder,
   issueAt,
@@ -25,6 +24,18 @@ afterEach(() => {
   setIssues("one", new Map());
   setIssues("two", new Map());
 });
+
+/** Reports these lines and gives what each page that asks then holds, by its address. */
+const heldFor = (
+  collection: string | undefined,
+  lines: readonly string[],
+  pages: readonly string[],
+): Record<string, readonly string[] | undefined> => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  reportByPage("one")(new ContentError("src/content/", lines), collection);
+  logged.mockRestore();
+  return Object.fromEntries(pages.map((page) => [page, issueAt(page)?.issues]));
+};
 
 describe("dev issues", { tags: ["sanity"] }, () => {
   test("a page's problem is found with or without its last slash, from any source, until replaced", () => {
@@ -63,26 +74,36 @@ describe("dev issues", { tags: ["sanity"] }, () => {
   });
 
   test("problems go to the pages their lines name; a line naming no page costs none", () => {
-    const pages = byPage("src/content/", "projects", [
+    const lines = [
       "coffee-table: gear: x",
       "coffee-table: gear: y",
       "studio/albums/antarctica/media.yaml: file 3 names A",
       "blog/posts/2023-03-a-post/page.yaml: a block",
       "no name here",
-    ]);
-    expect([...pages.keys()]).toEqual([
-      "/lab/projects/coffee-table",
-      "/studio/albums/antarctica",
-      "/blog/a-post",
-    ]);
-    expect(pages.get("/lab/projects/coffee-table")?.issues).toEqual([
-      "coffee-table: gear: x",
-      "coffee-table: gear: y",
-    ]);
-    expect([...byPage("src/content/", "roles", ["burst: no talk"]).keys()]).toEqual([
-      "/professional",
-    ]);
-    expect([...byPage("src/content/", undefined, ["burst: no talk"]).keys()]).toEqual([]);
+    ];
+    expect(
+      heldFor("projects", lines, [
+        "/lab/projects/coffee-table",
+        "/studio/albums/antarctica",
+        "/blog/a-post",
+        "/lab/projects",
+        "/",
+      ]),
+    ).toEqual({
+      "/lab/projects/coffee-table": lines.slice(0, 2),
+      "/studio/albums/antarctica": [lines[2]],
+      "/blog/a-post": [lines[3]],
+      "/lab/projects": undefined,
+      "/": undefined,
+    });
+    // A role is on Professional; a line whose collection isn't known names no page.
+    expect(heldFor("roles", ["burst: no talk"], ["/professional"])).toEqual({
+      "/professional": ["burst: no talk"],
+    });
+    expect(heldFor(undefined, ["burst: no talk"], ["/professional", "/"])).toEqual({
+      "/professional": undefined,
+      "/": undefined,
+    });
   });
 
   test("a report logs each problem and holds it for its page, lines for one page together", () => {
@@ -98,22 +119,17 @@ describe("dev issues", { tags: ["sanity"] }, () => {
   });
 
   test("a media.yaml's problem goes to the page that shows it: Home, or a card-only entry's list", () => {
-    const pages = byPage("src/content/", undefined, [
-      "home/media.yaml: file 1 has no alt",
-      "professional/research/a-paper/media.yaml: file 1 has no alt",
-      "professional/speaking/a-talk/media.yaml: file 2 has no alt",
-      "professional/software/guidellm/media.yaml: file 1 has no alt",
-      "professional/experience/burst/media.yaml: file 1 has no alt",
-      "lab/projects/coffee-table/media.yaml: file 1 has no alt",
-    ]);
-    expect([...pages.keys()]).toEqual([
-      "/",
-      "/professional/research",
-      "/professional/speaking",
-      "/professional/software",
-      "/professional",
-      "/lab/projects/coffee-table",
-    ]);
+    const PAGES = {
+      "/": "home/media.yaml: file 1 has no alt",
+      "/professional/research": "professional/research/a-paper/media.yaml: file 1 has no alt",
+      "/professional/speaking": "professional/speaking/a-talk/media.yaml: file 2 has no alt",
+      "/professional/software": "professional/software/guidellm/media.yaml: file 1 has no alt",
+      "/professional": "professional/experience/burst/media.yaml: file 1 has no alt",
+      "/lab/projects/coffee-table": "lab/projects/coffee-table/media.yaml: file 1 has no alt",
+    };
+    expect(heldFor(undefined, Object.values(PAGES), Object.keys(PAGES))).toEqual(
+      Object.fromEntries(Object.entries(PAGES).map(([page, line]) => [page, [line]])),
+    );
   });
 
   describe("a read that stops at its first problem", () => {
