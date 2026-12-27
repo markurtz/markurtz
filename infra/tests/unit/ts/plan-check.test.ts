@@ -5,12 +5,15 @@
 // imports, additions and named ones pass, and a name the plan no longer needs is warned about.
 // --changes says whether applying the plan would do anything at all.
 import { captureConsole } from "@markurtz/testing/console";
+import { repoFile } from "@markurtz/testing/fs";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { changesMain, EXPECTED_FILE, EXPECTED_NAME, main } from "../../../.mise/lib/plan-check";
+import { changesMain, main } from "../../../.mise/lib/plan-check";
+
+/** The expected file, as every message names it: by its path from the repo. */
+const EXPECTED_NAME = "infra/tests/fixtures/expected-changes.json";
 
 const plan = (...changes: [string, string[]][]) => ({
   resource_changes: changes.map(([address, actions]) => ({ address, change: { actions } })),
@@ -180,14 +183,16 @@ describe("main", { tags: ["smoke"] }, () => {
 
 describe("the expected file", { tags: ["smoke"] }, () => {
   test("the real one is read, and names only addresses of this account's resources", () => {
-    const text = readFileSync(EXPECTED_FILE, "utf8");
+    const text = repoFile(EXPECTED_NAME);
     // The check reads it without complaint, on a plan that leaves everything as it is.
     expect(check(plan(), text).error).toEqual([]);
     const expected = JSON.parse(text) as Record<string, string[]>;
     expect(Object.keys(expected).toSorted()).toEqual(["change", "destroy"]);
     for (const address of [...(expected["change"] ?? []), ...(expected["destroy"] ?? [])])
       expect(address).toMatch(/^cloudflare_[a-z0-9_]+\.[a-z_]+(\[".+"\])?$/);
-    expect(EXPECTED_FILE.endsWith(`/${EXPECTED_NAME}`)).toBe(true);
+    // It is the one the check reads when it is given none.
+    captureConsole();
+    expect(main(JSON.stringify(plan()))).toBe(0);
   });
 
   test.each([

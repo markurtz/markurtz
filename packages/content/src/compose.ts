@@ -63,11 +63,8 @@ export interface ComposeItem {
   readonly text?: string | undefined;
 }
 
-/** The sorts a page can show. */
-export const SORTS = ["oldest", "newest", "az"] as const;
-
 /** Oldest first (the default), newest first, or A to Z. */
-export type Sort = (typeof SORTS)[number];
+export type Sort = "oldest" | "newest" | "az";
 
 /** What the Filter menu narrows by. */
 export const FACETS = ["who", "what", "scene", "place", "kind"] as const;

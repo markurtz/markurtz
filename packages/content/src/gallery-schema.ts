@@ -116,7 +116,7 @@ const dayOrTime = z.preprocess(
 export type Layout = (typeof LAYOUTS)[number];
 
 /** A page's top: its layout and covers. */
-export const topSchema = z.strictObject({
+const topSchema = z.strictObject({
   layout: z.enum(LAYOUTS).optional(),
   /** Its covers by number: the first is also its card's picture and its link preview. */
   covers: z.array(itemRefSchema).min(1).optional(),

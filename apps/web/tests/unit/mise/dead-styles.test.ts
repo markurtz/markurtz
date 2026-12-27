@@ -5,109 +5,152 @@
 // or its source can show.
 // @vitest-environment node
 
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import {
-  TEMPLATED,
-  astroClasses,
-  astroText,
-  classesIn,
-  main as deadMain,
-  namingText,
-  selectorClasses,
-  selectorData,
-  shipped,
-  source,
-} from "../../../.mise/lib/dead-styles";
+import { main as deadMain } from "../../../.mise/lib/dead-styles";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
+
+/** What the check calls unused in a site with these files: each selector's stylesheet line and name. */
+const unusedIn = (
+  css: string,
+  files: Readonly<Record<string, string>> = {},
+): [number, string][] => {
+  const printed = captureConsole();
+  const dir = tempDir({ "out/index.html": "", "src/styles/a.css": css, ...files });
+  const code = deadMain("out", dir);
+  const found = printed.error.flatMap((line): [number, string][] => {
+    const m = /^src\/styles\/a\.css:(\d+): (\S+) matches nothing/.exec(line);
+    return m ? [[Number(m[1]), m[2] ?? ""]] : [];
+  });
+  expect(code).toBe(found.length > 0 ? 1 : 0);
+  return found;
+};
+
+/** Of these names, the ones the check finds used in a site with these files. */
+const used = (names: readonly string[], files: Readonly<Record<string, string>>): string[] => {
+  const unused = new Set(
+    unusedIn(names.map((name) => `${name} {}`).join("\n"), files).map(([, name]) => name),
+  );
+  return names.filter((name) => !unused.has(name)).toSorted();
+};
+
+/** The classes a file of code names, out of every word it holds. */
+const classesOf = (file: string, code: string): string[] =>
+  used(
+    [...new Set(code.match(/(?<![\w-])-?[A-Za-z_][\w-]*/g))].map((word) => `.${word}`),
+    { [file]: code },
+  ).map((name) => name.slice(1));
+
+/** Each of these as a data attribute's selector. */
+const data = (...names: string[]): string[] => names.map((name) => `[data-${name}]`);
 
 describe("the dead-style check", { tags: ["sanity"] }, () => {
   test("it reads the classes in selectors, not in declarations or at-rule preludes", () => {
     const css =
       "/* .note */\n.a .b:not(.c) { width: 0.5em; }\n@media (min-width: 1.5em) {\n  .d { color: red; }\n}\n";
-    expect([...selectorClasses(css).keys()]).toEqual(["a", "b", "c", "d"]);
-    expect(selectorClasses(css).get("d")).toBe(4);
+    expect(unusedIn(css)).toEqual([
+      [2, ".a"],
+      [2, ".b"],
+      [2, ".c"],
+      [4, ".d"],
+    ]);
   });
 
   test("an @import ends a prelude, and a rule nested in another's declarations is read too", () => {
     const css =
       '@import "x.css";\n.a { color: x; .b { color: x; } &.e:hover { color: x; } }\n.a.c{}';
-    expect([...selectorClasses(css).keys()]).toEqual(["a", "b", "e", "c"]);
+    expect(unusedIn(css)).toEqual([
+      [2, ".a"],
+      [2, ".b"],
+      [2, ".e"],
+      [3, ".c"],
+    ]);
   });
 
   test("a dot or a brace inside a string or an attribute selector is no class and ends nothing", () => {
     const css =
       'a[href$=".pdf"] .a { content: "}.x{"; }\n.b[data-kind="x.y"]::after { content: ".z"; }';
-    expect([...selectorClasses(css).keys()]).toEqual(["a", "b"]);
+    expect(unusedIn(css)).toEqual([
+      [1, ".a"],
+      [2, ".b"],
+      [2, "[data-kind]"],
+    ]);
   });
 
   test("it reads the data attributes selectors name, with their lines", () => {
     const css =
       '.a[data-layout="side"] > [ data-open ] {}\n@media (max-width: 9px) {\n  [data-sel-group] {}\n}\n[aria-hidden] {}';
-    expect([...selectorData(css)]).toEqual([
-      ["data-layout", 1],
-      ["data-open", 1],
-      ["data-sel-group", 3],
+    expect(unusedIn(css)).toEqual([
+      [1, ".a"],
+      [1, "[data-layout]"],
+      [1, "[data-open]"],
+      [3, "[data-sel-group]"],
     ]);
   });
 
   test("the build ships classes and data attributes from its pages and SVGs, and the classes and strings of its scripts", () => {
-    const out = tempDir({
-      "index.html": '<p class="a  b" data-open data-kind="x"></p><p class=""></p>',
-      "x/i.svg": '<g class="c" data-n="1"/>',
-      "s.js": "el.classList.add('d')",
-      "other.txt": 'class="e" data-e',
-    });
-    const found = shipped(out);
-    expect([...found.classes].toSorted()).toEqual(["a", "b", "c"]);
-    expect([...found.data].toSorted()).toEqual(["data-kind", "data-n", "data-open"]);
-    expect([...found.named]).toEqual(["d"]);
-    expect(found.scripts).toBe("d\n");
+    const names = [".a", ".b", ".c", ".d", ".e", ...data("open", "kind", "n", "d", "e")];
+    expect(
+      used(names, {
+        "out/index.html": '<p class="a  b" data-open data-kind="x"></p><p class=""></p>',
+        "out/x/i.svg": '<g class="c" data-n="1"/>',
+        "out/s.js": "el.classList.add('d')",
+        "out/other.txt": 'class="e" data-e',
+      }),
+    ).toEqual([".a", ".b", ".c", ".d", ...data("d", "kind", "n", "open")]);
   });
 
   test("the source is its code: not wording, content, tests or installed packages", () => {
     const dir = tempDir({
-      "src/A.astro": "<i class={`dot--${lang}`} />",
-      "src/lib/content/load.ts": 'const name = "from-lib";',
-      "src/node_modules/x.js": '"skipped"',
-      "src/notes.txt": "skipped",
-      "src/README.md": "It's 'skipped' here",
-      "src/i18n/ui.ts": 'export const ui = { open: "skipped", note: "skipped" };',
-      "src/content/README.md": "skipped",
-      "src/content/x.ts": '"skipped"',
-      "packages/kit/src/a.ts": 'const name = "from-package";',
-      "packages/kit/tests/a.test.ts": 'expect("skipped")',
+      "apps/web/out/index.html": "",
+      "apps/web/src/styles/a.css": [
+        ".from-lib",
+        ...data("in-astro", "from-lib", "from-package", "skipped"),
+      ]
+        .map((name) => `${name} {}`)
+        .join("\n"),
+      "apps/web/src/A.astro": "<i title={`data-in-astro ${lang}`} />",
+      "apps/web/src/lib/content/load.ts": 'const name = "data-from-lib from-lib";',
+      "apps/web/src/node_modules/x.js": '"data-skipped"',
+      "apps/web/src/notes.txt": "data-skipped",
+      "apps/web/src/README.md": "It's 'data-skipped' here",
+      "apps/web/src/i18n/ui.ts": 'export const ui = { open: "data-skipped", note: "skipped" };',
+      "apps/web/src/content/README.md": "data-skipped",
+      "apps/web/src/content/x.ts": '"data-skipped"',
+      "packages/kit/src/a.ts": 'const name = "data-from-package";',
+      "packages/kit/tests/a.test.ts": 'expect("data-skipped")',
     });
-    const found = source([`${dir}/src`, `${dir}/packages`]);
-    expect(found.text).toContain("dot--${lang}");
-    expect(found.text).toContain("from-lib");
-    expect(found.text).toContain("from-package");
-    expect(found.text).not.toContain("skipped");
+    const printed = captureConsole();
+    expect(deadMain("out", join(dir, "apps/web"))).toBe(1);
     // A string that sits in no class context names no class.
-    expect([...found.classes]).toEqual([]);
+    expect(printed.error.slice(0, -1).map((line) => line.split(" ")[1])).toEqual([
+      ".from-lib",
+      "[data-skipped]",
+    ]);
   });
 
   test("in a component, attribute values and expression strings are its text; the words between tags aren't", () => {
     const code = [
       "---",
       "// It's the card's frontmatter",
-      'const cls = "from-front";',
+      'const cls = "data-from-front";',
       "---",
       "<!-- a 'hidden' row -->",
-      "<p class=\"from-attr\">It's a note the visitor's page shows, isn't it</p>",
-      "<Section data-x='from-prop' title={t(\"from-call\")}>",
+      "<p class=\"data-from-attr\">It's a note the visitor's page shows, isn't it</p>",
+      "<Section data-x='data-from-prop' title={t(\"data-from-call\")}>",
       "  {open && <b>Mark's card</b>}",
       "</Section>",
-      "<style>.from-style { color: x; }</style>",
-      "<script>el.dataset['from-script'] = '1'; // it's a comment</script>",
+      "<style>.data-from-style { color: x; }</style>",
+      "<script>el.dataset['data-from-script'] = '1'; // it's a comment</script>",
     ].join("\n");
-    const text = astroText(code);
-    for (const used of ["from-front", "from-attr", "from-prop", "from-call", "from-script"])
-      expect(text).toContain(used);
-    for (const unused of ["note", "hidden", "card", "visitor", "from-style", "comment"])
-      expect(text).not.toContain(unused);
+    const named = data("from-front", "from-attr", "from-prop", "from-call", "from-script");
+    const not = data("note", "hidden", "card", "visitor", "from-style", "comment");
+    expect(used([...named, ...not], { "src/X.astro": code })).toEqual(named.toSorted());
     // A component with no frontmatter is all markup.
-    expect(astroText("<p class='a'>It's here</p>")).toBe("a");
+    expect(used(data("a", "here"), { "src/X.astro": "<p class='a'>It's here</p>" })).toEqual(
+      data("a"),
+    );
   });
 
   test("a component names a class in a class attribute, a class expression and a name that expression uses", () => {
@@ -124,8 +167,7 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
       "</Section>",
       "<script>el.classList.add('from-script');</script>",
     ].join("\n");
-    expect(astroClasses(code).toSorted()).toEqual([
-      "card",
+    expect(classesOf("src/X.astro", code)).toEqual([
       "card",
       "card--wide",
       "dot",
@@ -157,7 +199,7 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
       'export const gridClass = (r: number): string => `h1 ${r < 1 ? "h2" : "h3"}`;',
       "const props = { class: 'i1', rowClass: \"i2\" };",
     ].join("\n");
-    expect(classesIn(code).toSorted()).toEqual(
+    expect(classesOf("src/x.ts", code)).toEqual(
       [
         ["a1", "a2", "a3", "b1", "b2", "b3", "c1"],
         ["d1", "d2", "d3", "e1", "e2", "e3", "f1", "f2", "f3", "f4"],
@@ -185,7 +227,7 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
       // The code a template holds is code, not a selector.
       "const sh = `${names\n  .filter((n) => n)\n  .map((n) => n)}`;",
     ].join("\n");
-    expect(classesIn(code)).toEqual([]);
+    expect(classesOf("src/x.ts", code)).toEqual([]);
   });
 
   test("the strings of code are read past comments and regular expressions", () => {
@@ -195,21 +237,22 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
       "const quote = /[\"'`]/g; // a regular expression with quotes in it",
       'const slash = /a\\/b"c/; // an escaped slash inside one',
       "const open = 1 / 2; // division isn't a regular expression",
-      'el.dataset["is-open"] = `a ${b ? `c ${"d"}` : ""} tail`;',
+      'el.dataset["data-is-open"] = `a ${b ? `c ${"d"}` : ""} tail`;',
       "label: 'esc\\'aped'",
     ].join("\n");
-    const text = namingText(code);
-    for (const used of ["is-open", "tail", "esc"]) expect(text).toContain(used);
-    for (const unused of ["note", "hidden", "division", "regular"])
-      expect(text).not.toContain(unused);
+    const named = data("is-open", "tail", "esc");
+    const not = data("note", "hidden", "division", "regular");
+    expect(used([...named, ...not], { "src/x.ts": code })).toEqual(named.toSorted());
   });
 
-  test("an unclosed comment or string ends at the end of the file", () => {
-    expect(namingText("a // tail")).toBe("");
-    expect(namingText("a /* tail")).toBe("");
-    expect(namingText("a <!-- tail")).toBe("");
-    expect(namingText('a "tail')).toBe("tail");
-    expect(namingText("a `b ${c")).toBe("b ${c");
+  test.each([
+    ["a // tail", []],
+    ["a /* tail", []],
+    ["a <!-- tail", []],
+    ['a "tail', data("tail")],
+    ["a `b ${c", data("b", "c")],
+  ])("unclosed, %j ends at the end of the file", (code, want) => {
+    expect(used(data("a", "b", "c", "tail"), { "src/x.ts": code })).toEqual(want);
   });
 
   test("a class named only in a comment, in prose or by a variable is unused", () => {
@@ -261,15 +304,22 @@ describe("the dead-style check", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("every listed family names where its template is, and its values are narrower than any word", () => {
-    for (const family of TEMPLATED) {
-      expect(family.prefix).toMatch(/-$/);
-      expect(family.from).toMatch(/\.(?:ts|astro)\)$/);
-      expect(family.values.test("anything-at-all-9")).toBe(false);
-      expect(family.values.test("zzz")).toBe(false);
-      expect(family.values.test("neverused")).toBe(false);
-    }
-  });
+  test.each([
+    ["r-", "16"],
+    ["pg-", "3"],
+    ["smap-r--", "2"],
+    ["cg-blk--", "note"],
+    ["dot--", "rust"],
+    ["status--", "active"],
+    ["hdr-", "full"],
+    ["view--", "grid"],
+  ])(
+    "%s vouches for a value its template makes, such as %s, and for no other word",
+    (prefix, value) => {
+      const words = [value, "anything-at-all-9", "zzz", "neverused"].map((w) => `.${prefix}${w}`);
+      expect(used(words, {})).toEqual([`.${prefix}${value}`]);
+    },
+  );
 
   test("a data attribute in a selector is unused unless a page has it or code names it", () => {
     const printed = captureConsole();

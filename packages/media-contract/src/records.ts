@@ -139,9 +139,6 @@ const inFolder = (folder: string, name: string): string =>
  */
 export const recordFile = (folder: string): string => inFolder(folder, RECORD_NAME);
 
-/** A page document's file, from the site's folder: `src/content/<folder>/page.yaml`. */
-export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
-
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
 const PAGE_KINDS: readonly ItemKind[] = [
   "home",

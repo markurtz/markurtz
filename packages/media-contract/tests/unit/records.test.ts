@@ -12,7 +12,6 @@ import {
   parseItemPath,
   preview,
   hasCovers,
-  pageFile,
   folderOfRecord,
   pathOfFolder,
   recordFile,
@@ -95,7 +94,6 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     expect(parseItemPath("studio/albums/Antarctica")).toBeUndefined();
     expect(itemPath("talk", "x")).toBe("professional/speaking/x");
     expect(recordFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/media.yaml");
-    expect(pageFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/page.yaml");
     expect(
       ["studio/albums/a", "lab/recipes/b", "professional/speaking/c", "nowhere"].map(hasCovers),
     ).toEqual([true, true, false, false]);
